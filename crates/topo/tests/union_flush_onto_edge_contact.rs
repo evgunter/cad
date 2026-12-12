@@ -11,46 +11,42 @@ use common::{brick, finished};
 use geom_core::Tol;
 use topo::SideCode;
 use topo::{
-    AtRestBody, Body, BooleanBody, BooleanError, BooleanInputs, BooleanOp, BooleanResult,
-    mass_properties, subtract, union, validate_pseudomanifold,
+    AtRestBody, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult, mass_properties,
+    subtract, union, validate_pseudomanifold,
 };
 
-/// `op` on `a` and `b`, carrying `inputs`' records.
+/// `op` on `a` and `b`, carrying their records.
 fn op_in(
     op: BooleanOp,
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
-    inputs: &BooleanInputs,
     tol: Tol,
 ) -> Result<BooleanResult<f64>, BooleanError> {
-    topo::boolean_op_with(op, a, b, inputs, topo::SweepStrategy::Realized, tol)
+    topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol)
 }
 
 fn union_in(
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
-    inputs: &BooleanInputs,
     tol: Tol,
 ) -> Result<BooleanResult<f64>, BooleanError> {
-    op_in(BooleanOp::Union, a, b, inputs, tol)
+    op_in(BooleanOp::Union, a, b, tol)
 }
 
 fn subtract_in(
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
-    inputs: &BooleanInputs,
     tol: Tol,
 ) -> Result<BooleanResult<f64>, BooleanError> {
-    op_in(BooleanOp::Subtract, a, b, inputs, tol)
+    op_in(BooleanOp::Subtract, a, b, tol)
 }
 
 fn intersect_in(
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
-    inputs: &BooleanInputs,
     tol: Tol,
 ) -> Result<BooleanResult<f64>, BooleanError> {
-    op_in(BooleanOp::Intersect, a, b, inputs, tol)
+    op_in(BooleanOp::Intersect, a, b, tol)
 }
 
 /// `c`'s x-range: over `b` alone, inside `a ∩ b`, and across `a`'s
@@ -159,8 +155,11 @@ fn operands<'a>(op: &str, named: &[(&str, &'a AtRestBody<f64>)]) -> [&'a AtRestB
     })
 }
 
-/// Folds `order`, each step, when `carry`, carrying the accumulator's own records in ([`carried_rows`]).
-/// Every step's result, or the refusal and the step it came at.
+/// Folds `order`, each step carrying the accumulator's own records in,
+/// or, unless `carry`, none: the accumulator finished again holding no
+/// record (its finish given up, `AtRestBody::into_body`, and paid again
+/// on a `Built` that holds none). Every step's result, or the refusal and
+/// the step it came at.
 fn fold(
     bodies: &[AtRestBody<f64>; 3],
     order: [usize; 3],
@@ -169,12 +168,17 @@ fn fold(
 ) -> Result<Vec<BooleanBody<f64>>, (usize, Box<BooleanError>)> {
     let mut steps: Vec<BooleanBody<f64>> = Vec::new();
     for (step, &next) in order[1..].iter().enumerate() {
-        let acc = steps.last().map_or(&bodies[order[0]], |s| &s.body);
-        let mut decls = BooleanInputs::default();
-        if carry && let Some(prev) = steps.last() {
-            decls.records_a = carried_rows(prev.contacts());
-        }
-        match union_in(acc, &bodies[next], &decls, tol).map_err(|e| (step + 1, Box::new(e)))? {
+        let unrecorded;
+        let acc = match steps.last() {
+            None => &bodies[order[0]],
+            Some(s) if carry => &s.body,
+            Some(s) => {
+                unrecorded = topo::finish(topo::Built::of(s.body.clone().into_body()), tol)
+                    .unwrap_or_else(|e| panic!("step {step} finishes unrecorded: {e}"));
+                &unrecorded
+            }
+        };
+        match union_in(acc, &bodies[next], tol).map_err(|e| (step + 1, Box::new(e)))? {
             BooleanResult::Body(out) => {
                 assert_classes(
                     &out,
@@ -250,18 +254,6 @@ fn carried_records_certify_every_order_of_the_fold() {
     }
 }
 
-/// Every row of `records` carried in: the v-v rows, and the
-/// `(vertex, edge)` and edge-edge rows a join leaves.
-fn carried_rows(records: &topo::ContactRecords) -> topo::OperandRecords {
-    records
-        .carried()
-        .rows()
-        .iter()
-        .filter(|c| !matches!(c.contact.kind(), topo::ContactKind::VertexFace(..)))
-        .copied()
-        .collect()
-}
-
 /// **With the records carried, every order certifies and builds one
 /// body.** The fold of [`fold`], each step's output joined by its own
 /// output stage, as maximal edges asks of every output
@@ -284,11 +276,7 @@ fn joined_folds_certify_and_build_one_body_in_every_order() {
             let mut acc: Option<BooleanBody<f64>> = None;
             for &next in &order[1..] {
                 let base = acc.as_ref().map_or(&bodies[order[0]], |s| &s.body);
-                let mut decls = BooleanInputs::default();
-                if let Some(prev) = &acc {
-                    decls.records_a = carried_rows(prev.contacts());
-                }
-                let out = match union_in(base, &bodies[next], &decls, tol) {
+                let out = match union_in(base, &bodies[next], tol) {
                     Ok(BooleanResult::Body(out)) => out,
                     other => panic!("c over {span:?}, order {order:?}: {other:?}"),
                 };
@@ -334,20 +322,16 @@ fn joined_folds_certify_and_build_one_body_in_every_order() {
     }
 }
 
-/// Two bricks touching along the z-axis over z ∈ (0.5, 1.5), and
-/// their records as carried rows: a v-v row at each end of the touch
-/// and the edge-edge row along it.
-fn pinch(tol: Tol) -> (BooleanBody<f64>, topo::OperandRecords) {
+/// Two bricks touching along the z-axis over z ∈ (0.5, 1.5), holding
+/// a v-v record at each end of the touch and the edge-edge record along
+/// it.
+fn pinch(tol: Tol) -> BooleanBody<f64> {
     quarter_pinch([(0.0, 0.0), (-1.0, -1.0)], (0.5, 1.5), tol)
 }
 
 /// Two unit bricks over `z` whose low corners in x and y are `lows`,
-/// touching along the z-axis, and their records as carried rows.
-fn quarter_pinch(
-    lows: [(f64, f64); 2],
-    z: (f64, f64),
-    tol: Tol,
-) -> (BooleanBody<f64>, topo::OperandRecords) {
+/// touching along the z-axis.
+fn quarter_pinch(lows: [(f64, f64); 2], z: (f64, f64), tol: Tol) -> BooleanBody<f64> {
     let [p, q] = lows.map(|(x, y)| {
         finished(
             "a quarter brick",
@@ -359,8 +343,7 @@ fn quarter_pinch(
         panic!("a union of two bricks came back empty");
     };
     assert_pinch_records(pinch.contacts());
-    let carried = carried_rows(pinch.contacts());
-    (pinch, carried)
+    pinch
 }
 
 /// A pinch's records: a v-v row at each end of the touch, and the
@@ -387,19 +370,17 @@ fn assert_pinch_records(records: &topo::ContactRecords) {
     );
 }
 
-/// **A pinch's edge-edge row is read off its shared ends.** Two bricks
-/// touching along an edge pass 3′ with their own records. The union
-/// put each end's two vertices on one point key (the v-v rows it
-/// decided), so the overlap between the two shared keys is structure,
-/// and the census passes it without the edge-edge row; the row stays,
-/// citing both ends' decisions, for the `unproven-coincidence` lint.
-/// Red if an end's two vertices sit on two keys. The shared ends
-/// are ratified on PR 4793: the records are the lint's evidence, not
-/// the census's.
+/// **A pinch's edge-edge row is owed, its ends shared or not.** Two
+/// bricks touching along an edge pass 3′ with their own records. The
+/// union put each end's two vertices on one point key (the v-v rows it
+/// decided), and the census infers no record from shared bounds (Ev,
+/// PR 5967, decision 3, superseding PR 4793's reading of the shared
+/// ends): without the edge-edge row the overlap between the two shared
+/// keys refuses unrecorded, and nothing else does.
 #[test]
-fn a_pinch_without_its_edge_edge_row_reads_its_shared_ends() {
+fn a_pinch_without_its_edge_edge_row_refuses_unrecorded() {
     let tol = Tol::witness();
-    let (pinch, _) = pinch(tol);
+    let pinch = pinch(tol);
     let verdict = validate_pseudomanifold(&pinch.body, pinch.contacts(), tol);
     assert!(verdict.is_ok(), "with its records: {verdict:?}");
     let bounds: topo::ContactRecords = pinch
@@ -413,11 +394,20 @@ fn a_pinch_without_its_edge_edge_row_reads_its_shared_ends() {
         let key = |v| pinch.body.get_vertex(v).unwrap().point;
         assert_eq!(key(x), key(y), "an end's two vertices share one key");
     }
-    assert_eq!(
-        validate_pseudomanifold(&pinch.body, &bounds, tol),
-        Ok(()),
-        "the overlap between two shared keys reads as structure (the shared ends \
-         ratified on PR 4793: the records are the lint's evidence, not the census's)"
+    let [(a, b)] = pinch.contacts().edge_edge().collect::<Vec<_>>()[..] else {
+        panic!("one edge-edge row: {:?}", pinch.contacts());
+    };
+    let errors = validate_pseudomanifold(&pinch.body, &bounds, tol)
+        .expect_err("the overlap between two shared keys is owed its row");
+    assert!(
+        matches!(
+            errors[..],
+            [topo::ValidationError::UnrecordedContact {
+                contact: topo::CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                ..
+            }] if [x, y] == [a, b] || [x, y] == [b, a]
+        ),
+        "the overlap refuses unrecorded, naming the row's edges: {errors:?}"
     );
 }
 
@@ -467,7 +457,7 @@ fn keys_at(body: &Body<f64>, p: (f64, f64, f64)) -> Vec<topo::VertexKey> {
 }
 
 /// Each op of `pinch` and `cutter`, in both operand orders and with
-/// `carried` as the pinch's own records, builds at its volume and
+/// the pinch's records carried, builds at its volume and
 /// passes 3′: `pinch ∪ cutter`, `pinch ∖ cutter`, `pinch ∩ cutter` and
 /// `cutter ∖ pinch`. An op given no volume refuses
 /// `BooleanError::LineWedges` instead: its result carries coincident
@@ -476,44 +466,27 @@ fn keys_at(body: &Body<f64>, p: (f64, f64, f64)) -> Vec<topo::VertexKey> {
 /// reverting the pinch, or a union pairing each operand's own faces).
 fn every_op_builds(
     pinch: &AtRestBody<f64>,
-    carried: &topo::OperandRecords,
     cutter: &AtRestBody<f64>,
     [union, pinch_less, common]: [Option<f64>; 3],
     cutter_less: Option<f64>,
     tol: Tol,
 ) {
-    let ab = BooleanInputs {
-        records_a: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let ba = BooleanInputs {
-        records_b: carried.clone(),
-        ..BooleanInputs::default()
-    };
     for (op, got, want) in topo::test_support::ops_under_test(|| {
         [
-            ("pinch ∪ cutter", union_in(pinch, cutter, &ab, tol), union),
+            ("pinch ∪ cutter", union_in(pinch, cutter, tol), union),
             (
                 "pinch ∖ cutter",
-                subtract_in(pinch, cutter, &ab, tol),
+                subtract_in(pinch, cutter, tol),
                 pinch_less,
             ),
-            (
-                "pinch ∩ cutter",
-                intersect_in(pinch, cutter, &ab, tol),
-                common,
-            ),
-            ("cutter ∪ pinch", union_in(cutter, pinch, &ba, tol), union),
+            ("pinch ∩ cutter", intersect_in(pinch, cutter, tol), common),
+            ("cutter ∪ pinch", union_in(cutter, pinch, tol), union),
             (
                 "cutter ∖ pinch",
-                subtract_in(cutter, pinch, &ba, tol),
+                subtract_in(cutter, pinch, tol),
                 cutter_less,
             ),
-            (
-                "cutter ∩ pinch",
-                intersect_in(cutter, pinch, &ba, tol),
-                common,
-            ),
+            ("cutter ∩ pinch", intersect_in(cutter, pinch, tol), common),
         ]
     }) {
         let Some(want) = want else {
@@ -571,7 +544,7 @@ fn every_op_builds(
 #[test]
 fn a_vertex_crossing_both_sides_of_a_pinch_builds_in_every_op() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     // The wedge's triangle is cut by the quadrants' walls; the part
     // between them, (0,0), (0, y), (x, 0) with the chord's two axis
     // crossings, lies outside the pinch, and the rest inside it.
@@ -586,7 +559,6 @@ fn a_vertex_crossing_both_sides_of_a_pinch_builds_in_every_op() {
     let (outside, inside) = (between * 0.5, (triangle - between) * 0.5);
     every_op_builds(
         &pinch.body,
-        &carried,
         &wedge(80.0, 190.0, (0.5, 1.0), tol),
         [Some(2.0 + outside), Some(2.0 - inside), Some(inside)],
         Some(outside),
@@ -645,15 +617,11 @@ fn clip(subject: &[(f64, f64)], window: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// wedges ([`every_op_builds`]). A nonzero `shear` leans the cutter by
 /// that much per unit of height ([`sheared`]).
 fn crossings_at_one_corner(spans: &[(f64, f64)], cutter: (f64, f64), shear: (f64, f64), tol: Tol) {
-    let fold = |acc: &BooleanBody<f64>, next: &AtRestBody<f64>| {
-        let decls = BooleanInputs {
-            records_a: carried_rows(acc.contacts()),
-            ..BooleanInputs::default()
-        };
-        match union_in(&acc.body, next, &decls, tol).expect("a touching wedge folds in") {
-            BooleanResult::Body(out) => out,
-            BooleanResult::Empty => panic!("a union of wedges came back empty"),
-        }
+    let fold = |acc: &BooleanBody<f64>, next: &AtRestBody<f64>| match union_in(&acc.body, next, tol)
+        .expect("a touching wedge folds in")
+    {
+        BooleanResult::Body(out) => out,
+        BooleanResult::Empty => panic!("a union of wedges came back empty"),
     };
     let wedges: Vec<AtRestBody<f64>> = spans
         .iter()
@@ -690,7 +658,6 @@ fn crossings_at_one_corner(spans: &[(f64, f64)], cutter: (f64, f64), shear: (f64
     };
     every_op_builds(
         &pinch.body,
-        &carried_rows(pinch.contacts()),
         &cutter_body,
         [
             Some(pinch_volume + cutter_volume - common),
@@ -758,17 +725,10 @@ fn four_crossings_at_one_corner_build_in_every_op() {
 #[test]
 fn two_pinches_crossing_on_one_line_refuse_their_union_typed() {
     let tol = Tol::witness();
-    let (pinch_a, carried_a) = pinch(tol);
-    let (pinch_b, carried_b) = quarter_pinch([(-1.0, 0.0), (0.0, -1.0)], (1.0, 2.0), tol);
+    let pinch_a = pinch(tol);
+    let pinch_b = quarter_pinch([(-1.0, 0.0), (0.0, -1.0)], (1.0, 2.0), tol);
     let minuend = 2.0 * 1.0 * 1.0;
-    for (name, a, b, ca, cb) in [
-        ("a, b", &pinch_a, &pinch_b, &carried_a, &carried_b),
-        ("b, a", &pinch_b, &pinch_a, &carried_b, &carried_a),
-    ] {
-        let decls = BooleanInputs {
-            records_a: ca.clone(),
-            records_b: cb.clone(),
-        };
+    for (name, a, b) in [("a, b", &pinch_a, &pinch_b), ("b, a", &pinch_b, &pinch_a)] {
         // At (0,0,1) the lower pinch's two vertices are its split edges'
         // and the upper pinch's are its corners; every pair crosses.
         // The refusal names A's vertex there and the two B vertices it
@@ -777,7 +737,7 @@ fn two_pinches_crossing_on_one_line_refuse_their_union_typed() {
             keys_at(&a.body, (0.0, 0.0, 1.0)),
             keys_at(&b.body, (0.0, 0.0, 1.0)),
         );
-        match union_in(&a.body, &b.body, &decls, tol) {
+        match union_in(&a.body, &b.body, tol) {
             Err(BooleanError::NonManifoldResult {
                 a_vertex: vertex,
                 b_vertices: [p0, p1],
@@ -796,7 +756,7 @@ fn two_pinches_crossing_on_one_line_refuse_their_union_typed() {
                 other.map(|_| ())
             ),
         }
-        let less = subtract_in(&a.body, &b.body, &decls, tol);
+        let less = subtract_in(&a.body, &b.body, tol);
         let BooleanResult::Body(less) = less.unwrap_or_else(|e| panic!("{name} ∖ refused: {e:?}"))
         else {
             panic!("{name} ∖ came back empty");
@@ -812,7 +772,7 @@ fn two_pinches_crossing_on_one_line_refuse_their_union_typed() {
         );
         let verdict = validate_pseudomanifold(&less.body, less.contacts(), tol);
         assert!(verdict.is_ok(), "{name} ∖: 3′ refused {:?}", verdict.err());
-        let common = intersect_in(&a.body, &b.body, &decls, tol);
+        let common = intersect_in(&a.body, &b.body, tol);
         assert!(
             matches!(common, Ok(BooleanResult::Empty)),
             "{name} ∩: want empty, got {:?}",
@@ -832,17 +792,13 @@ fn two_pinches_crossing_on_one_line_refuse_their_union_typed() {
 #[test]
 fn two_pinches_meeting_end_to_end_build_in_every_op() {
     let tol = Tol::witness();
-    let (low, low_rows) = quarter_pinch([(0.0, 0.0), (-1.0, -1.0)], (0.5, 1.0), tol);
-    let (high, high_rows) = quarter_pinch([(-1.0, 0.0), (0.0, -1.0)], (1.0, 2.0), tol);
+    let low = quarter_pinch([(0.0, 0.0), (-1.0, -1.0)], (0.5, 1.0), tol);
+    let high = quarter_pinch([(-1.0, 0.0), (0.0, -1.0)], (1.0, 2.0), tol);
     let (low_volume, high_volume) = (2.0 * 0.5, 2.0 * 1.0);
-    for (name, a, b, ca, cb, minuend) in [
-        ("low, high", &low, &high, &low_rows, &high_rows, low_volume),
-        ("high, low", &high, &low, &high_rows, &low_rows, high_volume),
+    for (name, a, b, minuend) in [
+        ("low, high", &low, &high, low_volume),
+        ("high, low", &high, &low, high_volume),
     ] {
-        let decls = BooleanInputs {
-            records_a: ca.clone(),
-            records_b: cb.clone(),
-        };
         let built = |op: &str, got: Result<BooleanResult<f64>, BooleanError>, want: f64| {
             let BooleanResult::Body(out) =
                 got.unwrap_or_else(|e| panic!("{name} {op} refused: {e:?}"))
@@ -869,7 +825,7 @@ fn two_pinches_meeting_end_to_end_build_in_every_op() {
         };
         let union = built(
             "∪",
-            union_in(&a.body, &b.body, &decls, tol),
+            union_in(&a.body, &b.body, tol),
             low_volume + high_volume,
         );
         assert_eq!(
@@ -877,8 +833,8 @@ fn two_pinches_meeting_end_to_end_build_in_every_op() {
             4,
             "{name} ∪: each brick's corner at (0,0,1) is its own vertex"
         );
-        built("∖", subtract_in(&a.body, &b.body, &decls, tol), minuend);
-        let common = intersect_in(&a.body, &b.body, &decls, tol);
+        built("∖", subtract_in(&a.body, &b.body, tol), minuend);
+        let common = intersect_in(&a.body, &b.body, tol);
         assert!(
             matches!(common, Ok(BooleanResult::Empty)),
             "{name} ∩: want empty, got {:?}",
@@ -948,7 +904,7 @@ fn swept_common(tri: &[(f64, f64)], shear: (f64, f64), window: &[(f64, f64)]) ->
 #[test]
 fn a_pinch_line_flat_in_the_shared_corners_face_builds_in_every_op() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     let (c, s) = (80f64.to_radians().cos(), 80f64.to_radians().sin());
     let shear = (-0.5 * c, -0.5 * s);
     let tri = triangle(80.0, 190.0);
@@ -960,7 +916,6 @@ fn a_pinch_line_flat_in_the_shared_corners_face_builds_in_every_op() {
     let cutter = area(&tri) * 0.5;
     every_op_builds(
         &pinch.body,
-        &carried,
         &sheared_wedge(shear, tol),
         [
             Some(2.0 + cutter - common),
@@ -993,7 +948,7 @@ fn a_pinch_line_flat_in_the_shared_corners_face_builds_in_every_op() {
 #[test]
 fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     let squares = [
         [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         [(-1.0, -1.0), (0.0, -1.0), (0.0, 0.0), (-1.0, 0.0)],
@@ -1008,7 +963,6 @@ fn a_pinch_line_in_a_face_flush_with_both_bricks_builds_in_every_op() {
         let cutter = area(&tri) * 0.5;
         every_op_builds(
             &pinch.body,
-            &carried,
             &sheared(tri, shear, tol),
             [
                 Some(2.0 + cutter - common),
@@ -1064,25 +1018,13 @@ fn three_pieces_two_of_whose_cuts_tie_build_in_every_op() {
 #[test]
 fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     let cutter = sheared_wedge((0.3, -0.3), tol);
     let block = finished(
         "block",
         brick::<f64>((-0.5, 0.5), (-0.5, 0.5), (0.0, 1.0), tol),
         tol,
     );
-    let ab = BooleanInputs {
-        records_a: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let ba = BooleanInputs {
-        records_b: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let block_first = BooleanInputs {
-        records_b: carried,
-        ..BooleanInputs::default()
-    };
     let volume_of = |op: &str, got: Result<BooleanResult<f64>, BooleanError>| {
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
@@ -1108,17 +1050,11 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
             .expect("the pinned resolution is met")
             .volume
     };
-    let union = volume_of("pinch ∪ cutter", union_in(&pinch.body, &cutter, &ab, tol));
-    let pinch_less = volume_of(
-        "pinch ∖ cutter",
-        subtract_in(&pinch.body, &cutter, &ab, tol),
-    );
-    let common = volume_of(
-        "pinch ∩ cutter",
-        intersect_in(&pinch.body, &cutter, &ab, tol),
-    );
-    let swapped = volume_of("cutter ∪ pinch", union_in(&cutter, &pinch.body, &ba, tol));
-    let refusal = subtract_in(&cutter, &pinch.body, &ba, tol);
+    let union = volume_of("pinch ∪ cutter", union_in(&pinch.body, &cutter, tol));
+    let pinch_less = volume_of("pinch ∖ cutter", subtract_in(&pinch.body, &cutter, tol));
+    let common = volume_of("pinch ∩ cutter", intersect_in(&pinch.body, &cutter, tol));
+    let swapped = volume_of("cutter ∪ pinch", union_in(&cutter, &pinch.body, tol));
+    let refusal = subtract_in(&cutter, &pinch.body, tol);
     assert!(
         matches!(
             refusal,
@@ -1129,10 +1065,7 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
         ),
         "cutter ∖ pinch: {refusal:?}, not the overlap's refusal"
     );
-    let common_swapped = volume_of(
-        "cutter ∩ pinch",
-        intersect_in(&cutter, &pinch.body, &ba, tol),
-    );
+    let common_swapped = volume_of("cutter ∩ pinch", intersect_in(&cutter, &pinch.body, tol));
     // Shearing keeps the cutter's volume: its triangle × the height.
     let cutter_volume = area(&triangle(80.0, 190.0)) * 0.5;
     for (what, got, want) in [
@@ -1143,10 +1076,7 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
     ] {
         assert!((got - want).abs() < 1e-9, "{what}: {got}, want {want}");
     }
-    let block_common = volume_of(
-        "block ∩ pinch",
-        intersect_in(&block, &pinch.body, &block_first, tol),
-    );
+    let block_common = volume_of("block ∩ pinch", intersect_in(&block, &pinch.body, tol));
     assert!(
         (block_common - 0.25).abs() < 1e-9,
         "block ∩ pinch: {block_common}, want two quarter-unit squares over z ∈ (0.5, 1)"
@@ -1168,20 +1098,12 @@ fn a_pinch_line_through_a_face_keeps_its_records_at_the_new_end() {
 #[test]
 fn a_face_through_a_pinch_line_builds_in_every_op() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     let wall = finished(
         "wall",
         common::prism_z::<f64>(&[(-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)], 0.0, 1.0, tol).body,
         tol,
     );
-    let ab = BooleanInputs {
-        records_a: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let ba = BooleanInputs {
-        records_b: carried.clone(),
-        ..BooleanInputs::default()
-    };
     // The same wall over z ∈ (0.75, 1.25) cuts the brick on its side
     // in two and leaves the other whole: the pinch survives below 0.75
     // with a new pair of vertices at its cut.
@@ -1190,31 +1112,19 @@ fn a_face_through_a_pinch_line_builds_in_every_op() {
         common::prism_z::<f64>(&[(-1.0, 1.0), (1.0, -1.0), (1.0, 1.0)], 0.75, 1.25, tol).body,
         tol,
     );
-    let cut = BooleanInputs {
-        records_a: carried,
-        ..BooleanInputs::default()
-    };
     // The prism holds the half x + y > 0 of the square, so it meets
     // the pinch in the brick on that side, z ∈ (0.5, 1): 0.5, and the
     // upper one over z ∈ (0.75, 1.25), 0.5 again.
     for (op, got, want) in [
         (
             "pinch ∖ upper wall",
-            subtract_in(&pinch.body, &upper, &cut, tol),
+            subtract_in(&pinch.body, &upper, tol),
             1.5,
         ),
-        ("pinch ∪ wall", union_in(&pinch.body, &wall, &ab, tol), 3.5),
-        (
-            "pinch ∖ wall",
-            subtract_in(&pinch.body, &wall, &ab, tol),
-            1.5,
-        ),
-        (
-            "pinch ∩ wall",
-            intersect_in(&pinch.body, &wall, &ab, tol),
-            0.5,
-        ),
-        ("wall ∪ pinch", union_in(&wall, &pinch.body, &ba, tol), 3.5),
+        ("pinch ∪ wall", union_in(&pinch.body, &wall, tol), 3.5),
+        ("pinch ∖ wall", subtract_in(&pinch.body, &wall, tol), 1.5),
+        ("pinch ∩ wall", intersect_in(&pinch.body, &wall, tol), 0.5),
+        ("wall ∪ pinch", union_in(&wall, &pinch.body, tol), 3.5),
     ] {
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
@@ -1254,7 +1164,7 @@ fn a_face_through_a_pinch_line_builds_in_every_op() {
 #[test]
 fn a_four_row_remap_group_certifies_a_subtract_of_two_pinches() {
     let tol = Tol::witness();
-    let (pinch_a, carried_a) = pinch(tol);
+    let pinch_a = pinch(tol);
     let q2 = finished(
         "q2",
         brick::<f64>((-1.0, 0.0), (0.0, 1.0), (1.0, 2.0), tol),
@@ -1268,12 +1178,8 @@ fn a_four_row_remap_group_certifies_a_subtract_of_two_pinches() {
     let BooleanResult::Body(pinch_b) = union(&q2, &q4, tol).expect("a pinch builds") else {
         panic!("a union of two bricks came back empty");
     };
-    let decls = BooleanInputs {
-        records_a: carried_a,
-        records_b: carried_rows(pinch_b.contacts()),
-    };
     let BooleanResult::Body(out) =
-        subtract_in(&pinch_a.body, &pinch_b.body, &decls, tol).expect("the subtract builds")
+        subtract_in(&pinch_a.body, &pinch_b.body, tol).expect("the subtract builds")
     else {
         panic!("the subtract of disjoint quadrants came back empty");
     };
@@ -1309,29 +1215,17 @@ pub(crate) fn corner_prism(rays: [[f64; 3]; 3], scale: f64, tol: Tol) -> AtRestB
 }
 
 /// The unit cube's corner at the origin against `y`'s, every op in
-/// both operand orders, with `carried` as `y`'s records.
-fn against_the_cube(
-    y: &AtRestBody<f64>,
-    carried: &topo::OperandRecords,
-    tol: Tol,
-) -> [(&'static str, BooleanOutcome); 6] {
+/// both operand orders, carrying `y`'s records.
+fn against_the_cube(y: &AtRestBody<f64>, tol: Tol) -> [(&'static str, BooleanOutcome); 6] {
     let cube = the_cube(tol);
-    let ab = BooleanInputs {
-        records_a: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let ba = BooleanInputs {
-        records_b: carried.clone(),
-        ..BooleanInputs::default()
-    };
     topo::test_support::ops_under_test(|| {
         [
-            ("y ∪ cube", union_in(y, &cube, &ab, tol)),
-            ("y ∖ cube", subtract_in(y, &cube, &ab, tol)),
-            ("y ∩ cube", intersect_in(y, &cube, &ab, tol)),
-            ("cube ∪ y", union_in(&cube, y, &ba, tol)),
-            ("cube ∖ y", subtract_in(&cube, y, &ba, tol)),
-            ("cube ∩ y", intersect_in(&cube, y, &ba, tol)),
+            ("y ∪ cube", union_in(y, &cube, tol)),
+            ("y ∖ cube", subtract_in(y, &cube, tol)),
+            ("y ∩ cube", intersect_in(y, &cube, tol)),
+            ("cube ∪ y", union_in(&cube, y, tol)),
+            ("cube ∖ y", subtract_in(&cube, y, tol)),
+            ("cube ∩ y", intersect_in(&cube, y, tol)),
         ]
     })
 }
@@ -1449,7 +1343,7 @@ impl Footing {
 /// prism in x = 0 holds a brick's bottom edge along its notch's reflex
 /// edge, and its `prism ∖ pinch` refuses as its test says.
 fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Footing, tol: Tol) {
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     let at = |deg: f64| {
         let (c, s) = (f64::to_radians(deg).cos(), f64::to_radians(deg).sin());
         (0.5 * c, 0.5 + 0.5 * s)
@@ -1489,44 +1383,36 @@ fn dangling_null_edges_meeting_on_the_pinch_line(notch: (f64, f64), footing: Foo
     ];
     let common: f64 = squares.iter().map(|q| area(&clip(&rect, q))).sum();
     let prism_volume = area(&profile);
-    let ab = BooleanInputs {
-        records_a: carried.clone(),
-        ..BooleanInputs::default()
-    };
-    let ba = BooleanInputs {
-        records_b: carried,
-        ..BooleanInputs::default()
-    };
     for (op, got, want) in topo::test_support::ops_under_test(|| {
         [
             (
                 "pinch ∪ prism",
-                union_in(&pinch.body, &prism, &ab, tol),
+                union_in(&pinch.body, &prism, tol),
                 Some(2.0 + prism_volume - common),
             ),
             (
                 "pinch ∖ prism",
-                subtract_in(&pinch.body, &prism, &ab, tol),
+                subtract_in(&pinch.body, &prism, tol),
                 Some(2.0 - common),
             ),
             (
                 "pinch ∩ prism",
-                intersect_in(&pinch.body, &prism, &ab, tol),
+                intersect_in(&pinch.body, &prism, tol),
                 Some(common),
             ),
             (
                 "prism ∪ pinch",
-                union_in(&prism, &pinch.body, &ba, tol),
+                union_in(&prism, &pinch.body, tol),
                 Some(2.0 + prism_volume - common),
             ),
             (
                 "prism ∖ pinch",
-                subtract_in(&prism, &pinch.body, &ba, tol),
+                subtract_in(&prism, &pinch.body, tol),
                 (footing == Footing::Diagonal).then_some(prism_volume - common),
             ),
             (
                 "prism ∩ pinch",
-                intersect_in(&prism, &pinch.body, &ba, tol),
+                intersect_in(&prism, &pinch.body, tol),
                 Some(common),
             ),
         ]
@@ -1721,17 +1607,9 @@ fn pit_holding_spikes_built(
     for &(rays, scale) in spikes {
         let spike = corner_prism(rays, scale, tol);
         let got = if spike_first {
-            let decls = BooleanInputs {
-                records_b: carried_rows(y.contacts()),
-                ..BooleanInputs::default()
-            };
-            union_in(&spike, &y.body, &decls, tol)
+            union_in(&spike, &y.body, tol)
         } else {
-            let decls = BooleanInputs {
-                records_a: carried_rows(y.contacts()),
-                ..BooleanInputs::default()
-            };
-            union_in(&y.body, &spike, &decls, tol)
+            union_in(&y.body, &spike, tol)
         };
         let BooleanResult::Body(next) = got.expect("the spike touches the pit's apex") else {
             panic!("the union came back empty");
@@ -1763,7 +1641,7 @@ fn pit_holding_spikes_built(
         1 + spikes.len(),
         "the pit's apex and each spike's corner"
     );
-    let ops = against_the_cube(&y.body, &carried_rows(y.contacts()), tol);
+    let ops = against_the_cube(&y.body, tol);
     for ((op, got), records) in ops.into_iter().zip(records) {
         let want = match op {
             "y ∪ cube" | "cube ∪ y" => y_volume + 1.0 - common,
@@ -1896,23 +1774,9 @@ fn lens_ys(
         panic!("the block ∖ lens came back empty");
     };
     let piece = lens(inner, scale, tol);
-    let cut_first = BooleanInputs {
-        records_a: carried_rows(cut.contacts()),
-        ..BooleanInputs::default()
-    };
-    let piece_first = BooleanInputs {
-        records_b: carried_rows(cut.contacts()),
-        ..BooleanInputs::default()
-    };
     [
-        (
-            "cut ∪ lens",
-            union_in(&cut.body, &piece.body, &cut_first, tol),
-        ),
-        (
-            "lens ∪ cut",
-            union_in(&piece.body, &cut.body, &piece_first, tol),
-        ),
+        ("cut ∪ lens", union_in(&cut.body, &piece.body, tol)),
+        ("lens ∪ cut", union_in(&piece.body, &cut.body, tol)),
     ]
     .map(|(order, got)| {
         let BooleanResult::Body(y) = got.unwrap_or_else(|e| panic!("{order} refused: {e:?}"))
@@ -2037,7 +1901,7 @@ fn lens_against_the_cube(
         (got - y_volume).abs() < 1e-9,
         "y = {order}: volume {got}, want {y_volume}"
     );
-    for (op, got) in against_the_cube(&y.body, &carried_rows(y.contacts()), tol) {
+    for (op, got) in against_the_cube(&y.body, tol) {
         if overlapping && matches!(op, "cube ∖ y" | "y ∪ cube" | "cube ∪ y") {
             assert!(
                 matches!(
@@ -2189,23 +2053,15 @@ fn two_dangling_null_edges_with_one_segment_ending_in_the_cubes_face_build_in_ev
 /// if given.
 fn notched(y: &BooleanBody<f64>, notch: Lens, fill: Option<Lens>, tol: Tol) -> BooleanBody<f64> {
     let notch = lens(notch.0, notch.1, tol);
-    let decls = BooleanInputs {
-        records_a: carried_rows(y.contacts()),
-        ..BooleanInputs::default()
-    };
     let BooleanResult::Body(mut y) =
-        subtract_in(&y.body, &notch.body, &decls, tol).expect("the notch is cut")
+        subtract_in(&y.body, &notch.body, tol).expect("the notch is cut")
     else {
         panic!("the notched y came back empty");
     };
     if let Some((rays, scale)) = fill {
         let fill = lens(rays, scale, tol);
-        let decls = BooleanInputs {
-            records_a: carried_rows(y.contacts()),
-            ..BooleanInputs::default()
-        };
         let BooleanResult::Body(next) =
-            union_in(&y.body, &fill.body, &decls, tol).expect("the fill touches the notch's apex")
+            union_in(&y.body, &fill.body, tol).expect("the fill touches the notch's apex")
         else {
             panic!("the filled y came back empty");
         };
@@ -2337,7 +2193,7 @@ fn a_corner_crossing_the_cubes_four_times_builds_every_op() {
         common > 0.0 && common < y_volume,
         "the corner crosses the cube"
     );
-    for (op, got) in against_the_cube(&band, &topo::OperandRecords::default(), tol) {
+    for (op, got) in against_the_cube(&band, tol) {
         let want = match op {
             "y ∪ cube" | "cube ∪ y" => y_volume + 1.0 - common,
             "y ∖ cube" => y_volume - common,
@@ -2429,11 +2285,7 @@ fn three_corners_alternating() {
     let BooleanResult::Body(two) = union(&i, &j, tol).expect("i ∪ j") else {
         panic!("i ∪ j came back empty");
     };
-    let decls = BooleanInputs {
-        records_a: carried_rows(two.contacts()),
-        ..BooleanInputs::default()
-    };
-    let BooleanResult::Body(y) = union_in(&two.body, &k, &decls, tol).expect("∪ k") else {
+    let BooleanResult::Body(y) = union_in(&two.body, &k, tol).expect("∪ k") else {
         panic!("∪ k came back empty");
     };
     let volume_of = |body: &AtRestBody<f64>| {
@@ -2445,7 +2297,7 @@ fn three_corners_alternating() {
     };
     let y_volume = volume_of(&y.body);
     let mut volumes = std::collections::BTreeMap::new();
-    for (op, got) in against_the_cube(&y.body, &carried_rows(y.contacts()), tol) {
+    for (op, got) in against_the_cube(&y.body, tol) {
         let BooleanResult::Body(out) = got.unwrap_or_else(|e| panic!("{op} refused: {e:?}")) else {
             panic!("{op} came back empty");
         };
@@ -2502,7 +2354,7 @@ fn three_corners_alternating() {
 #[test]
 fn a_face_holding_the_pinch_line_ties_the_pierces_germs() {
     let tol = Tol::witness();
-    let (pinch, carried) = pinch(tol);
+    let pinch = pinch(tol);
     for (slope, side) in [(0.5, -1.0), (0.5, 1.0), (2.0, -1.0), (-0.5, -1.0)] {
         // The near face is the plane through the z-axis with normal
         // n ∝ (1, −slope, 0); the cutter lies on `side` of it.
@@ -2535,33 +2387,13 @@ fn a_face_holding_the_pinch_line_ties_the_pierces_germs() {
             tol,
         );
         let cutter = finished("the cutter", cutter, tol);
-        let ab = BooleanInputs {
-            records_a: carried.clone(),
-            ..BooleanInputs::default()
-        };
-        let ba = BooleanInputs {
-            records_b: carried.clone(),
-            ..BooleanInputs::default()
-        };
         for (what, r) in [
-            ("pinch ∪ cutter", union_in(&pinch.body, &cutter, &ab, tol)),
-            (
-                "pinch ∖ cutter",
-                subtract_in(&pinch.body, &cutter, &ab, tol),
-            ),
-            (
-                "pinch ∩ cutter",
-                intersect_in(&pinch.body, &cutter, &ab, tol),
-            ),
-            ("cutter ∪ pinch", union_in(&cutter, &pinch.body, &ba, tol)),
-            (
-                "cutter ∖ pinch",
-                subtract_in(&cutter, &pinch.body, &ba, tol),
-            ),
-            (
-                "cutter ∩ pinch",
-                intersect_in(&cutter, &pinch.body, &ba, tol),
-            ),
+            ("pinch ∪ cutter", union_in(&pinch.body, &cutter, tol)),
+            ("pinch ∖ cutter", subtract_in(&pinch.body, &cutter, tol)),
+            ("pinch ∩ cutter", intersect_in(&pinch.body, &cutter, tol)),
+            ("cutter ∪ pinch", union_in(&cutter, &pinch.body, tol)),
+            ("cutter ∖ pinch", subtract_in(&cutter, &pinch.body, tol)),
+            ("cutter ∩ pinch", intersect_in(&cutter, &pinch.body, tol)),
         ] {
             let pose = format!("slope={slope} side={side} {what}");
             let Ok(BooleanResult::Body(out)) = r else {
@@ -2676,20 +2508,14 @@ fn a_pinch_lines_end_joins_where_the_next_union_straightens_it() {
         brick::<f64>((0.0, 1.0), (0.0, 1.0), (1.0, 2.0), tol),
         tol,
     );
-    let step = |a: &AtRestBody<f64>, b: &AtRestBody<f64>, prev: Option<&BooleanBody<f64>>| {
-        let mut decls = BooleanInputs::default();
-        if let Some(prev) = prev {
-            decls.records_a = carried_rows(prev.contacts());
-        }
-        match union_in(a, b, &decls, tol) {
-            Ok(BooleanResult::Body(out)) => out,
-            other => panic!("{other:?}"),
-        }
+    let step = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match union(a, b, tol) {
+        Ok(BooleanResult::Body(out)) => out,
+        other => panic!("{other:?}"),
     };
-    let pq = step(&p, &q, None);
-    let fold = step(&pq.body, &r, Some(&pq));
-    let pr = step(&p, &r, None);
-    let other = step(&pr.body, &q, Some(&pr));
+    let pq = step(&p, &q);
+    let fold = step(&pq.body, &r);
+    let pr = step(&p, &r);
+    let other = step(&pr.body, &q);
     let counts = |b: &Body<f64>| (b.vertices().count(), b.edges().count(), b.faces().count());
     let band = geom_core::Band::linear(tol).unwrap();
     assert_eq!(

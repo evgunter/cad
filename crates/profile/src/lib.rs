@@ -20,7 +20,8 @@
 //!   verbatim, plus one canonical [`Segment`] per edge: segment k runs
 //!   from vertex k to vertex k+1, and the **last segment is the
 //!   closing one back to the first vertex** — there is no open/closed
-//!   flag and no way to write an open chain. A segment is a carrier
+//!   flag; an open chain is a different type, the path lattice's
+//!   [`PlanarChain`], whose last leg ends where it ends. A segment is a carrier
 //!   plus a signed interval on it: a [`Segment::Line`] (the chord), or
 //!   a [`Segment::Arc`] (centre, radius, and the signed sweep Δθ,
 //!   positive counterclockwise). The vertices are authoritative;
@@ -183,15 +184,17 @@ pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
 pub use path::program::{
     ArcData, ArcMode, ClosedLoop, ConstructedLoop, Pen, PenAt, Refused, ReplayError,
     ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary,
-    arc_specs_at, pen, replay, replay_guided, replay_recording,
+    arc_specs_at, pen, replay, replay_guided, replay_open, replay_open_guided,
+    replay_open_recording, replay_recording,
 };
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
     ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath,
-    PathError, PathErrorKind, PathNoCornerReason, PointLeg, Radius, Recourse, ShapeFault,
-    ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via, chain_shape,
-    chain_states, circle, circle_split, rectangle,
+    FormTarget, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath,
+    OrderFault, PartialPath, PathError, PathErrorKind, PathNoCornerReason, PlanarChain, PointLeg,
+    Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_states, circle, circle_split,
+    path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -342,6 +345,11 @@ impl<T: Real> ConstructedSegment<T> {
     }
 }
 
+/// **A link of a loop's chain**: a vertex and the segment leaving it,
+/// as either kind of loop stores it (`S` a [`Segment`] or a
+/// [`ConstructedSegment`]).
+pub(crate) type Link<T, S> = (Point2<T>, S);
+
 /// **A segment as a loop stores it**, read the one way validation and
 /// reversal read either kind of loop: a table's [`Segment`] records no
 /// direction; a [`ConstructedSegment`] records those of its own kind.
@@ -403,9 +411,11 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
     }
 }
 
-/// **The reversed chain**, the one reindexing both kinds of loop
-/// reverse by: it visits `v0, v(n−1), …, v1`, and its segment `k`
-/// retraces segment `(n−k−1) mod n` ([`StoredSegment::retraced`]).
+/// **The reversed chain**, the reindexing both kinds of loop (and
+/// validation's orientation) reverse by: it visits `v0, v(n−1), …, v1`,
+/// and its segment `k` retraces segment `(n−k−1) mod n`
+/// ([`StoredSegment::retraced`]). A validated loop's traversal writes
+/// the same relabelling in the sweep (`sweep::swept::swept_segments`).
 pub(crate) fn retraced_chain<T: Real, S: StoredSegment<T>>(
     vertices: &[Point2<T>],
     segments: &[S],
@@ -627,6 +637,37 @@ impl<T: Real> BuiltArc<T> {
         Self::new(arc, Facts::Registered { radials })
     }
 
+    /// The same arc traversed the other way, from its end to its start:
+    /// the carrier kept and the sweep negated, the authored sense
+    /// reversed, and the radials swapped. Its facts are the arc's, so
+    /// the radials stay where they were proved.
+    pub(crate) fn reversed(self) -> Self {
+        Self {
+            arc: Arc2 {
+                sweep: -self.arc.sweep,
+                ..self.arc
+            },
+            sense: self.sense.map(ArcSweep::reversed),
+            facts: match self.facts {
+                Facts::Registered {
+                    radials: [start, end],
+                } => Facts::Registered {
+                    radials: [end, start],
+                },
+                other => other,
+            },
+            ..self
+        }
+    }
+
+    /// The same arc, authored as a bulge.
+    pub(crate) fn authored_as_bulge(self) -> Self {
+        Self {
+            bulge_authored: true,
+            ..self
+        }
+    }
+
     /// The arc as a constructed loop stores it, with the radials its
     /// construction holds.
     pub(crate) fn constructed(&self) -> ConstructedSegment<T> {
@@ -707,10 +748,11 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// - **the authoring door** — the [`path`] lattice's emission layer.
 ///   It classifies every junction as the chain is written, lowers each
-///   segment in its authored mode, and
-///   hands the crate's private constructor (`ProfileLoop::from_chain`)
-///   the (vertex, segment) chain. The only door on the presented
-///   surface.
+///   segment in its authored mode, and closes into a
+///   [`ConstructedLoop`]; giving that loop's provenance up
+///   ([`ConstructedLoop::into_loop`]) hands the crate's private
+///   constructor (`ProfileLoop::from_chain`) its (vertex, segment)
+///   chain. The only door on the presented surface.
 /// - **the materialization door** — [`ProfileLoop::map_scalar`]: a
 ///   table that already exists, read at another scalar. It authors
 ///   nothing; there is no table it can make that did not exist a moment
@@ -936,11 +978,11 @@ impl<T: Real> ProfileLoop<T> {
 
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
     /// (vertex, canonical segment) pairs stored verbatim, segment `k`
-    /// leaving vertex `k`. The emission layer, the fixture doors,
-    /// [`Self::map_scalar`] and the lift's re-seaming all build through
-    /// it; none of them derives a segment
-    /// from its vertices here.
-    pub(crate) fn from_chain(chain: impl IntoIterator<Item = (Point2<T>, Segment<T>)>) -> Self {
+    /// leaving vertex `k`. [`ConstructedLoop::into_loop`], the fixture
+    /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
+    /// through it; none of them derives a segment from its vertices
+    /// here.
+    pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
         let (vertices, segments) = chain.into_iter().unzip();
         Self { vertices, segments }
     }

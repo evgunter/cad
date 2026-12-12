@@ -14,8 +14,8 @@
 //!   neighbours are the two torus faces; the box's face `z = 2.2`,
 //!   parallel to the axis past the inner equator, cuts a general spiric
 //!   quartic, which the section value marches: every op answers its
-//!   closed form, and `point_in_solid` refuses typed on its result, whose
-//!   torus faces a marched edge bounds);
+//!   closed form, and `point_in_solid` on the result answers at its witnesses,
+//!   whose torus faces a marched edge bounds);
 //! - a tube authored with a vertex at `ρ = 1`, `y = 0` on its outer
 //!   side, which the revolve does not keep: its outer wall is one face.
 //!   The box top in that plane cuts an arc of the wall (every op
@@ -32,8 +32,8 @@
 //!   builds right with the read's tangent flipped too.
 //!
 //! Each op must refuse typed or answer its closed-form volume with
-//! `point_in_solid` agreeing on its set membership at witness points,
-//! or refusing typed there; which of the two each op does is pinned
+//! `point_in_solid` agreeing on its set membership at witness points
+//! (read from each operand's closed form), or refusing typed there; which of the two each op does is pinned
 //! too.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -142,8 +142,21 @@ fn donut_under_window(x: (f64, f64), z: (f64, f64), n: usize) -> f64 {
     sum * dx * dz
 }
 
-/// A witness point and its membership in each operand.
-type Witness = ([f64; 3], bool, bool);
+/// Set membership in one operand, read from its closed form.
+type Member = Box<dyn Fn([f64; 3]) -> bool>;
+
+/// The open box `x × y × z`.
+fn in_box(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Member {
+    Box::new(move |[px, py, pz]| {
+        x.0 < px && px < x.1 && y.0 < py && py < y.1 && z.0 < pz && pz < z.1
+    })
+}
+
+/// The open solid of revolution about `y` whose meridian, in
+/// `(ρ, y)` with `ρ = √(x² + z²)`, satisfies `meridian`.
+fn about_y(meridian: impl Fn(f64, f64) -> bool + 'static) -> Member {
+    Box::new(move |[x, y, z]| meridian(x.hypot(z), y))
+}
 
 struct Fixture {
     name: &'static str,
@@ -155,7 +168,11 @@ struct Fixture {
     /// The volume row's absolute tolerance: the quadrature's where the
     /// overlap is integrated numerically.
     abs: f64,
-    witnesses: Vec<Witness>,
+    in_a: Member,
+    in_b: Member,
+    /// Witness points, each clear of both operands' boundaries; their
+    /// membership is read from `in_a` and `in_b`.
+    witnesses: Vec<[f64; 3]>,
 }
 
 const DONUT_WINDOW: ((f64, f64), (f64, f64)) = ((-0.4, 0.4), (2.2, 3.0));
@@ -171,12 +188,14 @@ fn fixtures() -> Vec<Fixture> {
             vol_b: 3.0,
             overlap: disc_band(0.5),
             abs: 1e-9,
+            in_a: Box::new(|[x, y, z]: [f64; 3]| x.hypot(y) < 1.0 && z.abs() < 0.5),
+            in_b: in_box((0.0, 2.0), (-0.5, 0.5), (-1.0, 0.5)),
             witnesses: vec![
-                ([0.5, 0.0, 0.0], true, true),
-                ([-0.5, 0.0, 0.0], true, false),
-                ([1.5, 0.0, 0.0], false, true),
-                ([0.5, 0.8, 0.0], true, false),
-                ([0.5, 0.0, 0.7], false, false),
+                [0.5, 0.0, 0.0],
+                [-0.5, 0.0, 0.0],
+                [1.5, 0.0, 0.0],
+                [0.5, 0.8, 0.0],
+                [0.5, 0.0, 0.7],
             ],
         },
         Fixture {
@@ -190,12 +209,16 @@ fn fixtures() -> Vec<Fixture> {
             vol_b: 0.64,
             overlap: donut_under_window(DONUT_WINDOW.0, DONUT_WINDOW.1, 1000),
             abs: 1e-4,
+            in_a: about_y(|rho, y| (rho - 2.0).powi(2) + y * y < 0.25),
+            in_b: in_box(DONUT_WINDOW.0, (-1.0, 0.0), DONUT_WINDOW.1),
             witnesses: vec![
-                ([0.0, -0.2, 2.5], true, true),
-                ([0.0, -0.2, 2.25], true, true),
-                ([0.0, 0.2, 2.5], true, false),
-                ([0.0, -0.8, 2.5], false, true),
-                ([0.0, -0.2, 3.2], false, false),
+                [0.0, -0.2, 2.4],
+                [0.0, -0.2, 2.25],
+                [0.0, 0.2, 2.4],
+                [0.0, -0.2, 2.5],
+                [0.0, 0.2, 2.5],
+                [0.0, -0.8, 2.5],
+                [0.0, -0.2, 3.2],
             ],
         },
         Fixture {
@@ -206,11 +229,13 @@ fn fixtures() -> Vec<Fixture> {
             vol_b: 0.6,
             overlap: disc_band(0.3) - 0.48,
             abs: 1e-9,
+            in_a: about_y(|rho, y| 0.5 < rho && rho < 1.0 && y.abs() < 1.0),
+            in_b: in_box((-0.3, 0.3), (-2.0, 0.0), (0.8, 1.3)),
             witnesses: vec![
-                ([0.0, -0.5, 0.9], true, true),
-                ([0.0, 0.5, 0.9], true, false),
-                ([0.0, -0.5, 1.2], false, true),
-                ([0.0, 0.5, 1.2], false, false),
+                [0.0, -0.5, 0.9],
+                [0.0, 0.5, 0.9],
+                [0.0, -0.5, 1.2],
+                [0.0, 0.5, 1.2],
             ],
         },
         Fixture {
@@ -221,11 +246,13 @@ fn fixtures() -> Vec<Fixture> {
             vol_b: 18.0,
             overlap: 0.75 * PI,
             abs: 1e-9,
+            in_a: about_y(|rho, y| 0.5 < rho && rho < 1.0 && y.abs() < 1.0),
+            in_b: in_box((-1.5, 1.5), (-2.0, 0.0), (-1.5, 1.5)),
             witnesses: vec![
-                ([0.0, -0.5, 0.75], true, true),
-                ([0.0, 0.5, 0.75], true, false),
-                ([0.0, -0.5, 0.0], false, true),
-                ([0.0, 0.5, 0.0], false, false),
+                [0.0, -0.5, 0.75],
+                [0.0, 0.5, 0.75],
+                [0.0, -0.5, 0.0],
+                [0.0, 0.5, 0.0],
             ],
         },
         Fixture {
@@ -236,11 +263,15 @@ fn fixtures() -> Vec<Fixture> {
             vol_b: 4.0 / 3.0 * PI * 0.027,
             overlap: 2.0 / 3.0 * PI * 0.027,
             abs: 1e-9,
+            in_a: in_box((0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+            in_b: Box::new(|[x, y, z]: [f64; 3]| {
+                (x - 0.5).powi(2) + (y - 0.5).powi(2) + (z - 1.0).powi(2) < 0.09
+            }),
             witnesses: vec![
-                ([0.5, 0.5, 0.9], true, true),
-                ([0.5, 0.5, 0.5], true, false),
-                ([0.5, 0.5, 1.1], false, true),
-                ([0.5, 0.5, 1.5], false, false),
+                [0.5, 0.5, 0.9],
+                [0.5, 0.5, 0.5],
+                [0.5, 0.5, 1.1],
+                [0.5, 0.5, 1.5],
             ],
         },
     ]
@@ -303,8 +334,8 @@ fn every_op_refuses_or_answers_its_closed_form() {
                 ));
             }
             let mut partial = false;
-            for &([x, y, z], in_a, in_b) in &fx.witnesses {
-                let expect = if member(in_a, in_b) {
+            for &[x, y, z] in &fx.witnesses {
+                let expect = if member((fx.in_a)([x, y, z]), (fx.in_b)([x, y, z])) {
                     SolidContainment::In
                 } else {
                     SolidContainment::Out
@@ -312,8 +343,8 @@ fn every_op_refuses_or_answers_its_closed_form() {
                 let q = Point3::new(x, y, z);
                 match topo::point_in_solid(body, q, band, tol) {
                     Ok(c) if c == expect => {}
-                    // A torus face bounded by a marched (spline) edge is
-                    // not read by the ray lane: refused typed.
+                    // A torus face bounded by a marched (spline) edge,
+                    // where the ray lane cannot read it: refused typed.
                     Err(topo::PointInSolidError::PartialTorusFace { .. }) => partial = true,
                     got => failures.push(format!("{what}: point_in_solid{q:?} = {got:?}")),
                 }
@@ -336,16 +367,13 @@ fn every_op_refuses_or_answers_its_closed_form() {
 /// builds to its closed form, or refuses at the door named (module
 /// docs). Pinned per op, so a change that moves one is a red row rather
 /// than a refusal the row above would also accept.
-const OUTCOMES: [&str; 18] = [
+const OUTCOMES: [&str; 15] = [
     "cylinder cap in the box top: A ∪ B: builds",
     "cylinder cap in the box top: A ∩ B: builds",
     "cylinder cap in the box top: A ∖ B: builds",
     "outer equator arc in the box top: A ∪ B: builds",
-    "outer equator arc in the box top: A ∪ B: point_in_solid refuses a partial torus face",
     "outer equator arc in the box top: A ∩ B: builds",
-    "outer equator arc in the box top: A ∩ B: point_in_solid refuses a partial torus face",
     "outer equator arc in the box top: A ∖ B: builds",
-    "outer equator arc in the box top: A ∖ B: point_in_solid refuses a partial torus face",
     "tube strut arc in the box top: A ∪ B: builds",
     "tube strut arc in the box top: A ∩ B: builds",
     "tube strut arc in the box top: A ∖ B: builds",
@@ -358,20 +386,49 @@ const OUTCOMES: [&str; 18] = [
 ];
 
 /// The closed forms the row above holds an answer to, checked against
-/// the operands' own volumes, so an answer is not measured against a
-/// wrong constant while every op refuses; and the quadrature against
-/// itself at twice the resolution, inside the row's tolerance.
+/// the operands' own volumes and their own `point_in_solid` at every
+/// witness, so an answer is not measured against a wrong constant or a
+/// wrong membership while every op refuses; each witness against its
+/// membership a step `1e-3` away along each axis, so it is clear of
+/// both boundaries; and the quadrature against itself at twice the
+/// resolution, inside the row's tolerance.
 #[test]
 fn the_closed_forms_hold_on_the_operands() {
+    let band = Band::linear(Tol::witness()).unwrap();
     let tol = Tol::witness();
     for fx in fixtures() {
-        for (which, body, want) in [("A", &fx.a, fx.vol_a), ("B", &fx.b, fx.vol_b)] {
+        for (which, body, want, member) in [
+            ("A", &fx.a, fx.vol_a, &fx.in_a),
+            ("B", &fx.b, fx.vol_b, &fx.in_b),
+        ] {
             let got = topo::test_support::pinned_volume("the volume integrates", body, tol).volume;
             assert!(
                 (got - want).abs() < 1e-9 * want.max(1.0),
                 "{}: {which} volume {got} against {want}",
                 fx.name
             );
+            for &w in &fx.witnesses {
+                let inside = member(w);
+                let want = if inside {
+                    SolidContainment::In
+                } else {
+                    SolidContainment::Out
+                };
+                let got = topo::point_in_solid(body, Point3::new(w[0], w[1], w[2]), band, tol);
+                assert_eq!(got, Ok(want), "{}: {which} at {w:?}", fx.name);
+                for axis in 0..3 {
+                    for step in [-1e-3, 1e-3] {
+                        let mut near = w;
+                        near[axis] += step;
+                        assert_eq!(
+                            member(near),
+                            inside,
+                            "{}: the witness {w:?} is clear of {which}'s boundary",
+                            fx.name
+                        );
+                    }
+                }
+            }
         }
         assert!(
             fx.overlap > 0.0 && fx.overlap < fx.vol_a.min(fx.vol_b),

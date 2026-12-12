@@ -137,32 +137,27 @@ fn decide_3_no_predicate_loses_a_decision() {
             // sides too (`[96, 12] -> [98, 10]`, `[100, 8] -> [98, 10]`):
             // the two the canonical root took are theorems of the plain
             // form with it shut, and two it took on the `abs` spelling
-            // are numeric with it on.
+            // are numeric with it on. With the normal form in lowest
+            // terms (the mitre item, `sym/lowterms`) every one of them is
+            // a theorem on both sides (`[160, 20] -> [180, 0]`).
             let pinned: Option<([u64; 2], [u64; 2])> = match (*name, *p) {
+                // Lowest terms (`sym/lowterms`) takes the five left on
+                // each slot, on both sides (`[103, 5] -> [108, 0]`).
                 ("r2_link", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([103, 5], [103, 5]))
+                    Some(([108, 0], [108, 0]))
                 }
-                ("r2_link", "carrier_matches_mapped_source") => Some(([160, 20], [160, 20])),
-                // **The one decision rule G trades, against rule H**: on
-                // the bracket rule H's angle sums take six of
-                // `carrier_matches_mapped_source` with rule G shut and
-                // ten with it on, the canonical root re-keying four of
-                // the roots the rewrite's sums would meet. One attempt per
-                // rung is what this row runs; the drive's kept-atom
-                // ladder, whose first attempt shuts rule G, takes them
-                // back (`sym_9_retry_interval::sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins`).
+                ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
+                // **The bracket's fillet margins**: with the normal form
+                // in lowest terms (`sym/lowterms`) and the fillet recording
+                // the radials its centre is built by, every one of its
+                // `carrier_matches_mapped_source` and wall margins is a
+                // theorem with rule G and the decision read shut and with
+                // them on, so neither side trades any
+                // (`work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
-                    Some(([327, 6], [323, 10]))
+                    Some(([333, 0], [333, 0]))
                 }
-                // **A second trade on the bracket**, one decision on each
-                // wall slot: one `carrier_on_surface_1` margin and one
-                // `_2` margin are theorems with rule G and the decision
-                // read shut and numeric with them on
-                // (`work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`;
-                // which dial, and which margin, is not isolated).
-                ("r2_filleted_bracket", "carrier_on_surface_1" | "carrier_on_surface_2") => {
-                    Some(([242, 1], [241, 2]))
-                }
+                ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
                 _ => None,
             };
             let traded = matches!(

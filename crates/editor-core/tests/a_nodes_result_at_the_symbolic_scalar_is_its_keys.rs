@@ -26,13 +26,34 @@ fn budget() -> SymBudget {
     }
 }
 
+/// The term budget the RETRYING fixture runs at. With the normal form
+/// in lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+/// the pad freezes nothing the ladder takes at the drive's default, so
+/// the rows that need a retry read it where its forms still outgrow the
+/// budget: 64 terms, where the pad's drive retries 22 decisions and its
+/// root leaf 11 (measured, the test profile).
+const RETRY_TERMS: usize = 64;
+
+fn retry_budget() -> SymBudget {
+    SymBudget {
+        max_terms: RETRY_TERMS,
+        ..budget()
+    }
+}
+
 /// A document whose replays close decisions on the retry ladder: R2's
-/// filleted bracket at `scale`, with neither family, part nor product
-/// gather. Its fillet's mapped-source and wall margins freeze on the
-/// coefficient bound under the shipped rules, and the ladder's attempt
-/// with rule G shut decides them.
+/// rounded pad with its first leg spelled as an angle, at `scale`, read
+/// at [`RETRY_TERMS`]: there its forms outgrow the budget and the
+/// ladder's kept-atom attempt decides some of them. (At the drive's
+/// default budget, in lowest terms, nothing of the pad retries.)
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(scale * tol.eps(), tol).0
+    crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
+}
+
+/// A document with neither family, part nor product gather: R2's
+/// filleted bracket, at ten ε.
+fn bracket(tol: Tol) -> ProfileDoc {
+    crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities: the two-hole
@@ -61,6 +82,7 @@ fn leaf(
     doc: &ProfileDoc,
     box_: &ParamBox,
     table: &Arc<DriveMemo>,
+    budget: SymBudget,
     tol: Tol,
 ) -> (Evaluation<Sym<Interval>>, SymCounts) {
     let opts = EvalOptions {
@@ -68,7 +90,7 @@ fn leaf(
         ..EvalOptions::default()
     };
     with_session_memo_retry(
-        budget(),
+        budget,
         SymRules::shipped(),
         SymRetry::kept_atom(),
         table,
@@ -92,10 +114,14 @@ struct Read {
 }
 
 fn read(doc: &ProfileDoc, tol: Tol) -> Read {
-    let table = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    read_at(doc, budget(), tol)
+}
+
+fn read_at(doc: &ProfileDoc, budget: SymBudget, tol: Tol) -> Read {
+    let table = Arc::new(DriveMemo::new(budget, SymRules::shipped()));
     let mut out = Read::default();
     for box_ in boxes(doc) {
-        let (ev, session) = leaf(doc, &box_, &table, tol);
+        let (ev, session) = leaf(doc, &box_, &table, budget, tol);
         let mut nodes = SymCounts::default();
         for id in &ev.order {
             let record = match ev.result(*id) {
@@ -157,7 +183,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 }
 
 /// **One key, one result across leaves, where the retry ladder runs.**
-/// Every node of the bracket that has one content key in two leaves
+/// Every node of the pad that has one content key in two leaves
 /// has one result in them: the same verdict rows, escalations and
 /// marks, and the same symbolic record, its retried decisions among
 /// them.
@@ -169,7 +195,7 @@ fn assert_one_result_per_key(label: &str, read: &Read) {
 #[test]
 fn one_key_one_result_across_leaves_in_a_drive_that_retries() {
     let tol = Tol::witness();
-    let read = read(&retrying(1.0e1, tol), tol);
+    let read = read_at(&retrying(1.0e1, tol), retry_budget(), tol);
     println!(
         "retrying: {} keys, {} repeats, retried {}, registrations {}",
         read.results.len(),
@@ -214,10 +240,7 @@ fn one_key_one_result_across_leaves_in_a_drive_that_registers() {
 #[test]
 fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
     let tol = Tol::witness();
-    for (label, doc) in [
-        ("retrying", retrying(1.0e1, tol)),
-        ("registering", registering(tol)),
-    ] {
+    for (label, doc) in [("bracket", bracket(tol)), ("registering", registering(tol))] {
         for (i, (session, nodes)) in read(&doc, tol).receipts.iter().enumerate() {
             assert!(session.decisions() > 0, "{label} leaf {i} decided");
             assert_eq!(session, nodes, "{label} leaf {i}");
@@ -227,6 +250,7 @@ fn a_plain_documents_receipt_is_the_sum_of_its_nodes_records() {
 
 fn driven(
     doc: &ProfileDoc,
+    (max_leaves, max_terms): (usize, usize),
     parallel: bool,
     memo: editor_core::MemoDial,
     tol: Tol,
@@ -235,9 +259,13 @@ fn driven(
         doc,
         &analyzed_box(doc, &AnalysisPolicy::default()),
         &DriveConfig {
-            max_leaves: 8,
+            max_leaves,
             parallel,
             memo,
+            symbolic: editor_core::drive::SymbolicDials {
+                max_terms,
+                ..editor_core::drive::SymbolicDials::default()
+            },
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -257,12 +285,13 @@ fn driven(
 #[test]
 fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without() {
     let tol = Tol::witness();
-    // The bracket past the box it certifies whole, so the drive splits.
-    for (label, doc) in [
-        ("retrying", retrying(1.0e3, tol)),
-        ("registering", registering(tol)),
+    // The pad past the box it certifies whole, so the drive splits; its
+    // leaves are the costliest here, so three of them.
+    for (label, doc, max_leaves) in [
+        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        ("registering", registering(tol), (8, DEFAULT_SYM_MAX_TERMS)),
     ] {
-        let reference = driven(&doc, false, editor_core::MemoDial::Table, tol);
+        let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
             "{label}: the drive has more than one leaf"
@@ -276,7 +305,7 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
             (false, editor_core::MemoDial::Off),
             (true, editor_core::MemoDial::Off),
         ] {
-            let other = driven(&doc, parallel, memo, tol);
+            let other = driven(&doc, max_leaves, parallel, memo, tol);
             let what = format!("{label}: parallel {parallel}, {memo:?}");
             assert_eq!(reference.serialize(), other.serialize(), "{what}");
             assert_eq!(reference.certified(), other.certified(), "{what}");

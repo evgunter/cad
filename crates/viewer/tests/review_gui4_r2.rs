@@ -307,16 +307,14 @@ fn a_second_mate_beyond_the_pin_refuses_typed_at_the_door() {
     let proposal =
         common::proposed(&session, &tool, asm::seat_choice()).expect("the seat proposes");
     common::commit_mate(&mut session, proposal.op());
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "after the mate");
 
     // The same pair again, the shelf's underside slid a centimetre
     // along its own normal (a standoff), with no values: the two rests
     // cannot both hold.
     let lower = {
         use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
-        let seat = crate::fixture::flip(crate::fixture::plane(proposal.mates[0].to[0].clone()));
+        let seat = crate::fixture::plane(proposal.mates[0].to[0].clone());
         pncad::document::Operand::Pose(Box::new(PoseDef::Slide {
             pose: RoleRead::plain(seat.clone()),
             along: RoleRead::through(seat, PoseRole::Normal),
@@ -349,9 +347,7 @@ fn a_second_mate_beyond_the_pin_refuses_typed_at_the_door() {
         other => panic!("the door refuses the second mate, got {other:?}"),
     }
     session.pump();
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "after undo: {row:?}");
-    }
+    common::assert_every_row_built(&session, "after undo");
 }
 
 /// **A mate committed while a free-move GESTURE is in flight kills the
@@ -587,9 +583,7 @@ fn a_mid_session_file_deletion_is_absorbed_by_the_memo() {
     let tol = Tol::witness();
     let bench = asm::bench("r2memodel", tol);
     let mut session = asm::open_bench(&bench, tol);
-    for row in session.tree_rows() {
-        assert_eq!(row.status, RowStatus::Ok, "{row:?}");
-    }
+    common::assert_every_row_built(&session, "after the mate");
     std::fs::remove_file(bench.dir.join(format!("{}.pncad", bench.post.id)))
         .expect("the post file removes");
     let outcome = session.perform(SessionOp::Reevaluate);

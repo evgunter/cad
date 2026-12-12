@@ -338,7 +338,8 @@ fn p2c_line_arc_enclosing_refuses_typed() {
             // swallow the small carrier?
             let closed = b.line_to(Start, Tol::witness()).unwrap();
             let lp = closed.loop_;
-            let (t1, t2, bl) = fillet_arc(&lp.to_loop(), 2.5).expect("an emitted r=2.5 arc");
+            let (t1, t2, bl) =
+                fillet_arc(&lp.clone().into_loop(), 2.5).expect("an emitted r=2.5 arc");
             let (pf, _) = circle_from_bulge(t1, t2, bl);
             let d = (pf.x - ca.x).hypot(pf.y - ca.y);
             println!(

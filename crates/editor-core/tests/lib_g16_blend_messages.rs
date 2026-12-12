@@ -127,19 +127,22 @@ fn the_fillets_selection_refusal_is_byte_frozen_and_the_op_row_prefix_pinned() {
     // (`FaceKey(3v1)`) — deterministic under D9 replay identity, but a
     // key is the kernel's business and freezing one here would make
     // this row fail for an unrelated allocation change. The claim that
-    // belongs to THIS layer is the wrapper: the verb, then the kernel
-    // payload forwarded unaltered.
+    // belongs to THIS layer is the wrapper: the verb, the face the
+    // screen cites (its site's named entry), then the kernel payload
+    // forwarded unaltered.
     let (label, op) = &got[1];
     assert_eq!(label, &"op");
-    assert!(
-        op.starts_with("the fillet op refused: "),
-        "the fillet's op wrapper moved: {op}"
-    );
     // The kernel payload's own opening words, pinned past the wrapper:
     // verb-neutral (the wrapper above is the one verb on this path).
+    let Some((wrapper, _)) = op.split_once(": the clearance screen cannot certify") else {
+        panic!("the op row's kernel payload moved, or regained a verb prefix: {op}");
+    };
+    let at = wrapper
+        .strip_prefix("the fillet op refused at ")
+        .unwrap_or_else(|| panic!("the fillet's op wrapper moved: {op}"));
     assert!(
-        op.starts_with("the fillet op refused: the clearance screen cannot certify"),
-        "the op row's kernel payload moved, or regained a verb prefix: {op}"
+        !at.is_empty(),
+        "the wrapper names the face the screen cites: {op}"
     );
 }
 

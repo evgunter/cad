@@ -161,6 +161,22 @@ pub enum TieRefused {
     Narrow(TieGap),
 }
 
+impl TieRefused {
+    /// **What this tie is to a caller of the door whose result it
+    /// refuses**: the class of its one ending at rest
+    /// ([`Self::end`](crate::TieRefused::end), which the finding's words
+    /// render too): a parting or a width in band ranked by its margin, a
+    /// curvature that did not read a defect, and two sides that curve
+    /// alike or stay within the zero of each other unbuilt (row 2).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a curvature that did not read.
+    pub fn refusal(&self) -> geom_brep::recourse::Standing {
+        self.end().standing(geom_brep::recourse::Reading::AtRest)
+    }
+}
+
 /// How narrow a [`TieRefused::Narrow`] reads.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TieGap {
@@ -182,12 +198,25 @@ fn parting<T: Decide>(x: &Leaving<T>, y: &Leaving<T>) -> Vec3<T> {
 /// curvature's radius (`½·size/κ²`, the parting's sagitta at `1/κ`),
 /// reads Zero. A ratio, so it reads what the two curves are and not how
 /// long their edges run; where neither side curves at the vertex the two
-/// agree.
-fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -> bool {
+/// agree. `None` where the larger curvature does not read (a poisoned
+/// bend), which [`zero_cause`] refuses [`TieRefused::Unread`], a defect,
+/// so no poisoned reading stands unbuilt.
+///
+/// Two straight sides read alike here, and no tie of two lines stands
+/// [`TieRefused::CurveAlike`]: [`settle`] sends them to the census's
+/// collinear lane ([`Settled::StraightPair`]), and [`lune`] reads no
+/// pair of them (a pair alike is left to the vertex). A curvature in
+/// band of zero, both sides near straight, reads alike as well: such a
+/// pair's parting already read Zero, and nothing past second order tells
+/// it apart.
+fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -> Option<bool> {
     if x.straight && y.straight {
-        return true;
+        return Some(true);
     }
     let most = x.bend.norm().max(y.bend.norm());
+    if !geom_core::Real::is_bounded(most) {
+        return None;
+    }
     if !matches!(
         crate::validate::decide(
             "tied_vertex_curved",
@@ -196,26 +225,27 @@ fn curve_alike<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -
         ),
         Ok(Sign::Positive)
     ) {
-        return true;
+        return Some(true);
     }
-    matches!(
+    Some(matches!(
         crate::validate::decide(
             "tied_vertex_alike",
             Margin::levered_inv(size * T::from_f64(0.5) / most, most),
             band,
         ),
         Ok(Sign::Zero)
-    )
+    ))
 }
 
 /// The cause of a tie whose parting, of `size`, leaves the two within
 /// the band's zero along the shorter: [`TieRefused::CurveAlike`] where
-/// they curve alike ([`curve_alike`]), else [`TieRefused::Narrow`].
+/// they curve alike ([`curve_alike`]), [`TieRefused::Unread`] where a
+/// curvature does not read, else [`TieRefused::Narrow`].
 fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) -> TieRefused {
-    if curve_alike(x, y, size, band) {
-        TieRefused::CurveAlike
-    } else {
-        TieRefused::Narrow(TieGap::Zero)
+    match curve_alike(x, y, size, band) {
+        Some(true) => TieRefused::CurveAlike,
+        Some(false) => TieRefused::Narrow(TieGap::Zero),
+        None => TieRefused::Unread,
     }
 }
 
@@ -252,7 +282,7 @@ fn lune<T: Decide>(
     }
     let back = |side: &Leaving<T>| leaving(body, crate::validate::mate(body, side.he)?);
     if !(same_way(x, y, band) && same_way(&back(x)?, &back(y)?, band))
-        || curve_alike(x, y, parting(x, y).norm(), band)
+        || curve_alike(x, y, parting(x, y).norm(), band) != Some(false)
     {
         return None;
     }
@@ -960,6 +990,29 @@ mod rows {
             read_tie(&x, &y, None, band()),
             Err(TieRefused::InBand(_))
         ));
+    }
+
+    /// **A poisoned curvature reads no likeness**: where the larger
+    /// curvature does not read, [`curve_alike`] answers `None` and the
+    /// Zero's cause is [`TieRefused::Unread`], which aborts, not
+    /// [`TieRefused::CurveAlike`], which stands unbuilt. Red if a NaN or
+    /// infinite bend is read as two sides alike.
+    #[test]
+    fn a_poisoned_curvature_is_no_likeness() {
+        let line = side::<f64>(1, [1.0, 0.0, 0.0], [0.0; 3], 1.0);
+        for bad in [f64::INFINITY, f64::NAN] {
+            let arc = side::<f64>(2, [1.0, 0.0, 0.0], [0.0, bad, 0.0], 1.0);
+            assert_eq!(super::curve_alike(&line, &arc, 0.0, band()), None, "{bad}");
+            assert_eq!(
+                super::zero_cause(&line, &arc, 0.0, band()),
+                TieRefused::Unread
+            );
+            assert!(
+                super::zero_cause(&line, &arc, 0.0, band())
+                    .refusal()
+                    .is_err()
+            );
+        }
     }
 
     /// **A parting that does not read refuses, with a horn and without**:

@@ -78,6 +78,9 @@ pub enum VarKind {
     Bodies,
     /// A profile.
     Profile,
+    /// **A path**: a planar open chain of line and arc legs, written in
+    /// the PATHS steps with no closing step ([`crate::Node::Path`]).
+    Path,
     /// One face of a body ([`VarDef::Select`]).
     Face,
     /// One edge of a body ([`VarDef::Select`]).
@@ -114,6 +117,7 @@ impl VarKind {
             | Self::Body
             | Self::Bodies
             | Self::Profile
+            | Self::Path
             | Self::Face
             | Self::Edge
             | Self::Vertex
@@ -148,6 +152,7 @@ impl VarKind {
             | Self::Body
             | Self::Bodies
             | Self::Profile
+            | Self::Path
             | Self::Space => None,
         }
     }
@@ -174,6 +179,7 @@ impl VarKind {
             | Self::Body
             | Self::Bodies
             | Self::Profile
+            | Self::Path
             | Self::Face
             | Self::Edge
             | Self::Vertex
@@ -210,6 +216,7 @@ impl core::fmt::Display for VarKind {
                 Self::Body => "body",
                 Self::Bodies => "list of bodies",
                 Self::Profile => "profile",
+                Self::Path => "path",
                 Self::Face => "face",
                 Self::Edge => "edge",
                 Self::Vertex => "vertex",

@@ -107,7 +107,6 @@ fn shapes() -> Vec<(&'static str, SymRetry)> {
         ("no_abs_square", without(|m| m.abs_square = false)),
         ("no_root_magnitude", without(|m| m.root_magnitude = false)),
         ("no_rule_a", without(|m| m.sqrt_square = false)),
-        ("no_rule_e", without(|m| m.common_factor = false)),
         ("no_rule_f", without(|m| m.manifest_sign = false)),
         ("no_rule_g", without(|m| m.canonical_root = false)),
         // **The two that recover, together** — rule A off (the
@@ -195,6 +194,18 @@ fn replay(
     report: bool,
     tol: Tol,
 ) -> (Vec<DecisionShape>, SymCounts) {
+    replay_at(doc, box_, retry, report, budget(), tol)
+}
+
+/// [`replay`] under `budget`.
+fn replay_at(
+    doc: &ProfileDoc,
+    box_: &ParamBox,
+    retry: SymRetry,
+    report: bool,
+    budget: SymBudget,
+    tol: Tol,
+) -> (Vec<DecisionShape>, SymCounts) {
     for name in box_.axes().keys() {
         name_param(
             geom_core::ParamSymbol::new(name.0.digest()),
@@ -208,7 +219,7 @@ fn replay(
     if report {
         start_shape_report();
     }
-    let (_, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
+    let (_, counts) = with_session_retry(budget, SymRules::shipped(), retry, || {
         let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(doc, None, &CancelToken::new(), &opts, tol);
         ev.order.iter().for_each(|id| {
@@ -388,7 +399,10 @@ fn sym_9_what_each_retry_recovers() {
 /// under `SymbolicDials::default()` — the shipped ladder, through the
 /// drive's own door (`sym::with_session_memo_retry`, with the drive's
 /// plain memo installed) — against the same leaf with
-/// `SymRetry::none()`.
+/// `SymRetry::none()`, both at [`LADDER_TERMS`]: with the normal form in
+/// lowest terms the leaf retries nothing at the drive's default budget
+/// (1517 theorems, `retried` 0), and at 64 terms its forms outgrow the
+/// budget and the ladder retries.
 ///
 /// Both leaves certify and take the same decisions, and the shipped
 /// receipt is the bare one with each retry moved from `numeric` to
@@ -397,11 +411,24 @@ fn sym_9_what_each_retry_recovers() {
 /// attempt reached, exactly when the ladder retried something; the bare
 /// drive writes neither. It is the heaviest leaf here: this row costs
 /// minutes in a debug build.
+/// The term budget [`sym_9_the_drive_writes_the_ladders_receipt`]
+/// reads the pad's leaf at, where its forms outgrow the budget and the
+/// ladder retries.
+const LADDER_TERMS: usize = 64;
+
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (13 of
+/// them retried).
+const LADDER_THEOREMS: u64 = 1535;
+
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
     let tol = Tol::witness();
     let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(1.0e1 * tol.eps(), tol).0;
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let at = |dials: editor_core::drive::SymbolicDials| editor_core::drive::SymbolicDials {
+        max_terms: LADDER_TERMS,
+        ..dials
+    };
     let run = |symbolic: editor_core::drive::SymbolicDials| {
         editor_core::drive::drive(
             &doc,
@@ -417,11 +444,11 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         )
         .expect("the pad drives")
     };
-    let shipped = run(editor_core::drive::SymbolicDials::default());
-    let bare = run(editor_core::drive::SymbolicDials {
+    let shipped = run(at(editor_core::drive::SymbolicDials::default()));
+    let bare = run(at(editor_core::drive::SymbolicDials {
         retry: SymRetry::none(),
         ..editor_core::drive::SymbolicDials::default()
-    });
+    }));
     let (line, human) = (
         shipped.serialize(),
         shipped.render(&doc, &analyzed).to_string(),
@@ -439,6 +466,10 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
         "the tier proves something on the leaf: {d:?}"
     );
     assert_eq!(b.retried, 0, "no ladder, nothing retried");
+    assert!(
+        d.retried > 0,
+        "the ladder retries at {LADDER_TERMS} terms: {d:?}"
+    );
     assert_eq!(
         [d.symbolic, d.numeric],
         [b.symbolic + d.retried, b.numeric - d.retried],
@@ -463,13 +494,18 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // 1398 -> 1436 with an Intersection carrier's limb 2 read through
     // the within-band reader (`[ev]` PR 7898): its closed forms decide
     // the pad's rims before limb 2 does, and those decisions are added.
-    // 1436 -> 1492 on main by a move no row names (red there), and
-    // 1492 -> 1513 with the pad's fillets recording the radials their
-    // centres are built by: twenty-one decisions out of `numeric`.
+    // Main read 1489 by 2026-12-10 (this pin red there, moved by
+    // another change), 18 of them retried; 1489 -> 1517 with the normal
+    // form in lowest terms (the mitre item, `sym/lowterms`), and none
+    // through the ladder (`retried` 0: the leaf no longer needs one), so
+    // the row reads the leaf at [`LADDER_TERMS`], where it proves 1510,
+    // 11 of them through the ladder (hosted run 48722099660); 1510 -> 1535,
+    // 13 through the ladder, with the pad's fillets recording the radials
+    // their centres are built by.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
-        d.symbolic, 1513,
-        "the shipped ladder's leaf proves 1513 theorems: {d:?}"
+        d.symbolic, LADDER_THEOREMS,
+        "the shipped ladder's leaf proves {LADDER_THEOREMS} theorems at {LADDER_TERMS} terms: {d:?}"
     );
     let retried = d.retried > 0;
     assert_eq!(
@@ -495,12 +531,13 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
 }
 
 /// **The rule-G rung closes the bracket's fillet margins past a freeze.**
-/// R2's filleted bracket at `1e1·ε`, its whole-box leaf replayed with no
-/// ladder, with the ladder's rule-G attempt alone, with its rule-A
-/// attempt alone, and with the shipped ladder. The rule-G attempt
-/// closes six `carrier_matches_mapped_source` decisions and one each of
-/// `carrier_on_surface_1` and `_2`, and nothing else; the rule-A attempt
-/// closes nothing here; the shipped ladder closes what the rule-G
+/// R2's filleted bracket at `1e1·ε`, its whole-box leaf replayed at
+/// [`LADDER_TERMS`] (at the drive's default, in lowest terms, nothing of
+/// it freezes for a rung to take) with no ladder, with the ladder's
+/// rule-G attempt alone, with its rule-A attempt alone, and with the
+/// shipped ladder. The rule-G attempt closes two
+/// `carrier_matches_mapped_source` decisions and nothing else; the
+/// rule-A attempt closes nothing here; the shipped ladder closes what the rule-G
 /// attempt does. Each decision the rung closes is one the first attempt
 /// left numeric with a node FROZEN on its walk: the ladder takes it back
 /// by getting past the freeze, not by a registered fact.
@@ -514,6 +551,10 @@ fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
     let doc = crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0;
     let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
     geom_core::sym::report::explain_depth(40);
+    let ladder_budget = SymBudget {
+        max_terms: LADDER_TERMS,
+        ..budget()
+    };
     let only = |keep: usize| {
         let mut r = SymRetry::kept_atom();
         r.without[1 - keep] = None;
@@ -521,7 +562,7 @@ fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
     };
     let settings = [SymRetry::none(), only(0), only(1), SymRetry::kept_atom()];
     let [none, rule_g, rule_a, shipped] =
-        settings.map(|retry| replay(&doc, &root, retry, true, tol).0);
+        settings.map(|retry| replay_at(&doc, &root, retry, true, ladder_budget, tol).0);
     let closed = |run: &[DecisionShape]| -> Vec<bool> {
         run.iter()
             .map(|s| s.outcome == ShapeOutcome::Symbolic)
@@ -542,13 +583,15 @@ fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
         }
         by
     };
+    println!(
+        "PROBE rule_g {:?} rule_a {:?} shipped {:?}",
+        gained(&rule_g),
+        gained(&rule_a),
+        gained(&shipped)
+    );
     assert_eq!(
         gained(&rule_g),
-        BTreeMap::from([
-            ("carrier_matches_mapped_source", 6),
-            ("carrier_on_surface_1", 1),
-            ("carrier_on_surface_2", 1),
-        ]),
+        BTreeMap::from([("carrier_matches_mapped_source", 2)]),
         "what the rule-G attempt closes on the bracket's leaf"
     );
     assert!(

@@ -99,15 +99,17 @@ use crate::m10_9_pins_interval::measured_studies;
 /// is read and no form newly freezes. The floors rise by the Zeros asked
 /// again, the link 28, the bracket 14, the pad 56, each a `dihedral_wedge`
 /// Zero (805 → 833, 1310 → 1324, 1471 → 1527); the ceilings are main's.
+/// The documents read 857, 1356 and 1563, frozen 670, 376 and 59, at ε
+/// 1e-6, 1e-9 and 1e-12.
 ///
-/// A line×line fillet records the radials its centre is built by, its
-/// legs' directors turned. The bracket proves 1385 and freezes 22. The
-/// pad's ceiling counts four forms that are squares of distances whose
-/// operands carry its fillets' recorded radials, three in
-/// `pcurve_envelope`'s walks (which close at the early rung) and one sum
-/// in `carrier_pose_axes_parallel`'s, frozen on the coefficient and
-/// degree bounds; every decision they sit in closes as before. The
-/// documents read the same at ε 1e-6, 1e-9 and 1e-12.
+/// A station's share is the integers' quotient at `T`, and its form is
+/// the rational (`geom_core::sym::form`, the constant denominator
+/// folded): the link reads 857 symbolic, 670 frozen at ε 1e-9
+/// (2026-12-06). A range's end station is the node `SubRange::at` of one
+/// builds; spelled `n/n` it is another node of the same form, which the
+/// registered-identity door does not reach, and four of the link's
+/// scaffold decisions go numeric (853). Without the fold the link
+/// freezes 721.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),

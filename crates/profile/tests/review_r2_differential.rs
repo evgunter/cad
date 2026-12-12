@@ -24,7 +24,7 @@ fn record(out: &mut String, key: &str, lp: &Result<ConstructedLoop<f64>, PathErr
     match lp {
         Ok(lp) => {
             let _ = write!(out, "{key} BUILT joints={:?}", lp.constructed_joints());
-            for (v, s) in lp.vertices().iter().zip(lp.to_loop().segments()) {
+            for (v, s) in lp.vertices().iter().zip(lp.clone().into_loop().segments()) {
                 let b = match s {
                     profile::Segment::Line => 0.0,
                     profile::Segment::Arc(arc) => arc.sweep,
@@ -37,7 +37,8 @@ fn record(out: &mut String, key: &str, lp: &Result<ConstructedLoop<f64>, PathErr
                     b.to_bits()
                 );
             }
-            let verdict = match Profile::new(SketchPlane::xy(), vec![lp.to_loop()]).validate(tol())
+            let verdict = match Profile::new(SketchPlane::xy(), vec![lp.clone().into_loop()])
+                .validate(tol())
             {
                 Ok(_) => "ok".to_string(),
                 Err(e) => format!("{e:?}"),

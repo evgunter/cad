@@ -10,9 +10,7 @@
 
 use geom_core::{Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use topo::test_support::{brick, finished};
-use topo::{
-    AtRestBody, BooleanInputs, BooleanOp, BooleanResult, FinishedBody as _, Placed, SweepStrategy,
-};
+use topo::{AtRestBody, BooleanOp, BooleanResult, FinishedBody as _, Placed, SweepStrategy};
 
 /// A result's points and face count, as bits.
 fn bits(result: &BooleanResult<f64>) -> String {
@@ -64,13 +62,11 @@ fn the_placed_door_with_no_motion_is_the_pair_door_bit_for_bit() {
     let (a, b) = blocks(tol);
     let b = b.moved(&motion(), tol).expect("B moves");
     for op in OPS {
-        let inputs = BooleanInputs::default();
-        let plain = topo::boolean_op_with(op, &a, &b, &inputs, SweepStrategy::Realized, tol)
+        let plain = topo::boolean_op_with(op, &a, &b, SweepStrategy::Realized, tol)
             .expect("the pair door builds");
         let (placed, _) = topo::boolean_placed(
             op,
             (Placed::own(&a), Placed::own(&b)),
-            &inputs,
             SweepStrategy::Realized,
             tol,
         )
@@ -85,13 +81,11 @@ fn a_placed_operand_builds_what_its_moved_body_builds_bit_for_bit() {
     let (a, b) = blocks(tol);
     let moved = b.moved(&motion(), tol).expect("B moves");
     for op in OPS {
-        let inputs = BooleanInputs::default();
-        let by_hand = topo::boolean_op_with(op, &a, &moved, &inputs, SweepStrategy::Realized, tol)
+        let by_hand = topo::boolean_op_with(op, &a, &moved, SweepStrategy::Realized, tol)
             .expect("the pair door builds");
         let (placed, _) = topo::boolean_placed(
             op,
             (Placed::own(&a), Placed::at(&b, motion())),
-            &inputs,
             SweepStrategy::Realized,
             tol,
         )
@@ -112,7 +106,6 @@ fn a_placed_operand_past_the_box_refuses_naming_it() {
     let refused = topo::boolean_placed(
         BooleanOp::Union,
         (Placed::own(&a), Placed::at(&b, far)),
-        &BooleanInputs::default(),
         SweepStrategy::Realized,
         tol,
     );
@@ -176,16 +169,14 @@ fn boxed_placement_builds_alike(op: BooleanOp) {
         ),
         Err(e) => format!("refused {e}"),
     };
-    let inputs = BooleanInputs::default();
     let by_hand = match b.moved(&motion, tol) {
-        Ok(moved) => topo::boolean_op_with(op, &a, &moved, &inputs, SweepStrategy::Realized, tol)
+        Ok(moved) => topo::boolean_op_with(op, &a, &moved, SweepStrategy::Realized, tol)
             .map_err(|e| format!("{e:?}")),
         Err(e) => Err(format!("move {e:?}")),
     };
     let placed = topo::boolean_placed(
         op,
         (Placed::own(&a), Placed::at(&b, motion)),
-        &inputs,
         SweepStrategy::Realized,
         tol,
     )

@@ -214,7 +214,9 @@ what every line stores and what every door reads.
 
 The reader half (PR 7710) and the signed radius (PR 7686) have landed.
 This row's unit and `a-recorded-direction-claims-a-unit-and-is-held-as-two-numbers`
-both rewrite `SegmentKind::Line` and `SegmentDirections`: that unit
+both rewrite `SegmentKind::Line` and the constructed record of a
+direction (`SegmentDirections` then; since PR 8472 a constructed
+segment holds it in its arm, `ConstructedSegment::Line { director }`): that unit
 changes what a director IS (a `UnitVec2`), this one adds the signed
 length beside it and moves every reader onto the pair. They are
 coupled, so they go in order: this unit is cut from that unit's branch

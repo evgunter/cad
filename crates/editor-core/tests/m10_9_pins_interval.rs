@@ -134,9 +134,11 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             certifies_at: 3.029e2,
             refuses_at: Some(4.395e2),
             refused_by: None,
-            // Door shut the link certifies whole: the four decisions the
-            // registry discharges are numeric, inside the band.
-            door: Door::Buys(4),
+            // Door shut the link certifies whole. The four decisions the
+            // registry discharged are theorems of the tier's own algebra
+            // with the normal form in lowest terms (the mitre item,
+            // `sym/lowterms`), so shut it reads the shipped receipt.
+            door: Door::Buys(0),
             at: Box::new(move |s: f64| crate::m10_9_r2_probes_interval::link(s, tol).0),
         },
         Study {
@@ -148,9 +150,10 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // The fillet records the radials its centre is built by, its
             // legs' directors turned, and spells its setback with the
             // corner's decided turn as a literal sign, so its endpoint
-            // margins close without the door; the door discharges sixteen
-            // of the bracket's decisions, at every ε row.
-            door: Door::Buys(16),
+            // margins close without the door; with the normal form in
+            // lowest terms (`sym/lowterms`) the door discharges 27 of the
+            // bracket's decisions, at every ε row.
+            door: Door::Buys(27),
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {

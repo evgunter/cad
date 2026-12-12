@@ -43,7 +43,8 @@
 //!
 //! The paths read every loop of the face at once, rings included. An
 //! edge both of whose sides are the face (a seam) is no boundary of it
-//! and is left out. Nothing is read in the chart: no azimuth window, no
+//! and is left out, and a slit's two edges ([`region::mark_slits`]) are
+//! read by the boundary pass alone, no path crossing them. Nothing is read in the chart: no azimuth window, no
 //! height range, no period.
 //!
 //! # The apex

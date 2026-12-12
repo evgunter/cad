@@ -112,7 +112,7 @@ fn the_subdivided_square_closes_and_validates() {
     // The four `continue_to` joints are constructed tangent joints
     // (every zero-turn joint is one, 2026-09-02); the four corners turn.
     assert_eq!(loop_.constructed_joints(), &[1, 3, 5, 7]);
-    validate_ok(&loop_.to_loop());
+    validate_ok(&loop_.clone().into_loop());
 }
 
 /// **The authored target IS the vertex** (§4 item 3), not its

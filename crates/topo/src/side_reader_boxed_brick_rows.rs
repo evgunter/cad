@@ -307,7 +307,7 @@ fn beside(a: usize, c: usize, hi: f64, margin: f64) -> ([f64; 3], [f64; 3]) {
     n[a] = 1.0;
     let nv = Vec3::new(n[0], n[1], n[2]);
     let (b1, b2) = nv.orthonormal_basis();
-    let (turn_sin, turn_cos) = aim_turn();
+    let (turn_sin, turn_cos) = (AIM_TURN.0.get(), AIM_TURN.1.get());
     let tangent = b1 * turn_cos + b2 * turn_sin;
     let (along, across) = AIM_INCIDENCE;
     let out = nv * along + tangent * across;

@@ -887,14 +887,14 @@ impl ValidatedSegment<f64> {
                 director: director.lifted(),
             },
             SegmentKind::Arc { arc, turn, radials } => SegmentKind::Arc {
-                arc: arc.map(U::from_f64),
+                arc: arc.map(geom_core::test_support::fixture::<U>),
                 turn,
                 radials: radials.map(UnitVec2::lifted),
             },
         };
         ValidatedSegment {
-            start: self.start.map(U::from_f64),
-            end: self.end.map(U::from_f64),
+            start: self.start.map(geom_core::test_support::fixture::<U>),
+            end: self.end.map(geom_core::test_support::fixture::<U>),
             kind,
         }
     }
@@ -1113,7 +1113,7 @@ impl ValidatedLoop<f64> {
             vertices: self
                 .vertices
                 .into_iter()
-                .map(|v| v.map(U::from_f64))
+                .map(|v| v.map(geom_core::test_support::fixture::<U>))
                 .collect(),
             segments: self.segments.into_iter().map(|s| s.lift()).collect(),
             tangent_joints: self.tangent_joints,
@@ -1435,15 +1435,45 @@ impl ValidatedProfile<f64> {
 /// exhaustion escalates.
 const N_RAYS: usize = 16;
 
-/// Ray-direction schedule: angle k = `RAY_BASE` + k·`RAY_STEP` radians.
+/// Ray-direction schedule: ray `k` points along the angle
+/// `RAY_BASE + k·RAY_STEP` radians ([`RAYS`]).
 /// Arbitrary fixed constants (D9: documented, deterministic), chosen so
 /// no candidate aligns with axis-parallel or 45° human-scale data (the
 /// golden angle is as far from every low-order rational multiple of τ
 /// as an angle gets); the retry sequence is the same for every
 /// containment question.
+#[cfg(test)]
 const RAY_BASE: f64 = 0.5;
 /// The golden angle ([`geom_core::GOLDEN_ANGLE`]).
+#[cfg(test)]
 const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
+
+/// **The candidate rays' directions**, `(cos, sin)` of the schedule's
+/// angles, written out: a ray is scratch whose direction no formula has
+/// to agree with, so each is a number the source fixes and enters as a
+/// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
+/// holds the table to the angles.
+const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+    use geom_core::lit;
+    [
+        (lit!(0.8775825618903728), lit!(0.479425538604203)),
+        (lit!(-0.9709493672304443), lit!(0.2392850314474345)),
+        (lit!(0.5543131292807617), lit!(-0.8323082089628635)),
+        (lit!(0.1534828667467691), lit!(0.9881513090692101)),
+        (lit!(-0.7806601077953798), lit!(-0.6249558353171094)),
+        (lit!(0.99778606894439), lit!(-0.06650534279665746)),
+        (lit!(-0.6908126806440232), lit!(0.7230337753254814)),
+        (lit!(0.02098147363313225), lit!(-0.9997798646523054)),
+        (lit!(0.6598705092974407), lit!(0.7513793389224488)),
+        (lit!(-0.9941174278683776), lit!(-0.1083076156526445)),
+        (lit!(0.8061919956333807), lit!(-0.5916540088401895)),
+        (lit!(-0.19480434680343645), lit!(0.9808421210707086)),
+        (lit!(-0.5189066703389213), lit!(-0.8548308999315444)),
+        (lit!(0.9600556054737684), lit!(0.2798092821876998)),
+        (lit!(-0.8969235790630707), lit!(0.4421855869662551)),
+        (lit!(0.36267146095768266), lit!(-0.9319170625151254)),
+    ]
+};
 
 impl<T: Decide> Profile<T> {
     /// Validates the profile and produces its canonical form — the gate
@@ -1600,7 +1630,7 @@ fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
 }
 
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
-/// over any loop that reads as a [`ProfileLoop`]: a table, or a
+/// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
 fn validate_loops<T: Decide, L: LoopInput<T>>(
     plane: SketchPlane<T>,
@@ -1627,10 +1657,9 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
         // classification.
         let mut loop_segs: Vec<Vec<Seg<T>>> = Vec::with_capacity(loops_in.len());
         for (li, input) in loops_in.iter().enumerate() {
-            let kinds: Vec<Segment<T>> = input.stored().iter().map(|s| s.segment()).collect();
             loop_segs.push(build_loop_segs(
                 input.vertices(),
-                &kinds,
+                input.stored(),
                 li,
                 consistency,
                 band,
@@ -2021,9 +2050,9 @@ impl CanonGuide {
 /// Arity check + segment construction for one input loop. One vertex
 /// is enough: D1's full turn is one segment at one vertex
 /// ([`seg::build_loop_seg`]).
-pub(crate) fn build_loop_segs<T: Decide>(
+pub(crate) fn build_loop_segs<T: Decide, S: StoredSegment<T>>(
     vertices: &[Point2<T>],
-    segments: &[Segment<T>],
+    segments: &[S],
     loop_index: usize,
     consistency: Consistency,
     band: Band,
@@ -2043,7 +2072,11 @@ pub(crate) fn build_loop_segs<T: Decide>(
                 ProfileError::escalated(EscalationSite::Segment(at), source)
             })
         };
-        segs.push(build_loop_seg(vertices, segments, k, consistency, band).map_err(refuse)?);
+        segs.push(
+            build_loop_seg(vertices, segments, k, consistency, band)
+                .map_err(refuse)?
+                .seg,
+        );
     }
     Ok(segs)
 }
@@ -2302,11 +2335,8 @@ fn point_in_loop<T: Decide>(
     loop_index: usize,
     against_loop: usize,
 ) -> Result<bool, ProfileError> {
-    'ray: for k in 0..N_RAYS {
-        // k < 16: exactly representable in f64.
-        let angle = RAY_BASE + (k as f64) * RAY_STEP;
-        let (s, c) = T::from_f64(angle).sin_cos();
-        let dir = Vec2::new(c, s);
+    'ray: for (c, s) in RAYS {
+        let dir = Vec2::new(T::lit(c), T::lit(s));
         let mut crossings = 0usize;
         for seg in segs {
             match seg::ray_crossings(p, dir, seg, band) {
@@ -2424,7 +2454,6 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         (vertices.to_vec(), stored.to_vec())
     };
     let n = vertices.len();
-    let stored: Vec<Segment<T>> = chain.iter().map(|s| s.segment()).collect();
     // The joints `judge_joints` decided on the INPUT chain, carried to
     // the canonical one by the reindexing `reversed()` applies (joint
     // j ↦ (n − j) mod n). Whether a joint is tangent, and whether it
@@ -2462,7 +2491,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
     for k in 0..n {
-        let s = build_loop_seg(&vertices, &stored, k, consistency, band).map_err(|issue| {
+        let c = build_loop_seg(&vertices, &chain, k, consistency, band).map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
                 segment_index: k,
@@ -2488,6 +2517,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
         // structure the lane is watching change under it. Read off the
         // classification before the directions are minted, so a flipped
         // shape refuses without the mint's readings.
+        let s = &c.seg;
         let shape = match &s.kind {
             seg::SegKind::Line => SegmentShape::Line,
             seg::SegKind::Arc(g) => SegmentShape::Arc { turn: g.turn },
@@ -2508,7 +2538,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
                 None => StructureRefusal::shape(rec.segments.len(), n),
             }));
         }
-        let kind = seg::validated_kind(&s, chain[k]).map_err(|unsigned| {
+        let kind = seg::validated_kind(&c).map_err(|unsigned| {
             ProfileError::escalated(
                 EscalationSite::Segment(SegmentRef {
                     loop_index,
@@ -2606,4 +2636,47 @@ fn loop_orientation<T: Decide>(segs: &[Seg<T>], band: Band) -> Result<Sign, Esca
         Margin::over_lever(area + area, perimeter),
         band,
     )
+}
+
+/// The candidate rays' directions as `f64`, `(cos, sin)`: what a test
+/// that lays a vertex on a ray reads, so no test keeps a schedule of
+/// its own.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn ray_directions() -> [(f64, f64); N_RAYS] {
+    RAYS.map(|(c, s)| (c.get(), s.get()))
+}
+
+#[cfg(test)]
+mod ray_table_tests {
+    use super::{RAY_BASE, RAY_STEP, ray_directions};
+    use geom_core::{Bounds, Interval, Real};
+
+    /// Each written direction lies in the enclosure of `(cos, sin)` of
+    /// its schedule angle (`Interval::sin_cos` of the angle's point,
+    /// the angle formed as the schedule writes it), so the table is the
+    /// schedule's to the enclosure's width on every platform, whichever
+    /// way a platform's own `sin_cos` rounds. Red if an entry is
+    /// another angle's or is mistyped past that width.
+    #[test]
+    fn every_ray_of_the_table_is_its_schedule_angles() {
+        for (k, (c, s)) in ray_directions().into_iter().enumerate() {
+            #[allow(clippy::cast_precision_loss)] // k < 16
+            let angle = RAY_BASE + (k as f64) * RAY_STEP;
+            let (sin, cos) = Interval::from_f64(angle).sin_cos();
+            assert!(
+                Bounds::lo(cos) <= c && c <= Bounds::hi(cos),
+                "ray {k}: cos {c} outside [{}, {}]",
+                Bounds::lo(cos),
+                Bounds::hi(cos)
+            );
+            assert!(
+                Bounds::lo(sin) <= s && s <= Bounds::hi(sin),
+                "ray {k}: sin {s} outside [{}, {}]",
+                Bounds::lo(sin),
+                Bounds::hi(sin)
+            );
+            // The enclosure is narrow enough to tell a mistyped digit.
+            assert!(Bounds::hi(cos) - Bounds::lo(cos) < 1e-12, "ray {k}");
+        }
+    }
 }

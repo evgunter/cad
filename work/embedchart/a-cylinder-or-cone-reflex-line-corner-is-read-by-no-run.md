@@ -32,3 +32,41 @@ read by none") is the row to re-pin when it is opened.
 
 The cone needs a focal image read as a curve first
 (`work/embedcone/a-cones-section-arc-is-presented-as-a-curve-by-no-reading.md`).
+
+## 2026-12-06 (EMBED): measured on a cylinder's straight-angle corner, for whoever takes this row
+
+From EMBED's corner measurement (`embed/corner-run-probe` @
+`8544713ca0`, `probes/corner-run/README.md`; switch `CR_RUN`: the
+Cylinder arm of `reading_in` gives `Reflex::OneRun` where the other
+edge is not straight and its row is harmonic or projected).
+
+- **A limit.** With the switch on, the run still did not present the
+  corner measured (cylinder `12v1`, vertex `14v1`, of "the box corner
+  leaning square"). `run_from_line` runs, `reads_curve` holds, and
+  `present_curved(.., OnShared::Run)` refuses `Local` at every cell:
+  the shared arc is 5.2e-8 m long, and the run arm's clearing admits
+  no far end of the shared edge (`13v1`) nor the wall beside it
+  (`25v1`) in its rectangle. So a corner on a shared edge shorter
+  than a cell at the depth floor is not presented by the run at any
+  depth.
+- **Two pins move.** Over 588 topo tests (filter
+  `corner|reflex|presentation|run_`), the switch adds two failures,
+  both pins that assert no reading presents the corner, both now
+  presented by the run:
+  `presentation_rows::a_curve_tangent_to_a_rim_at_the_corner_is_not_read_by_the_line`
+  and
+  `presentation_rows::a_curve_that_rises_back_across_the_rim_is_not_read_by_the_line`.
+  Their docs say "Red if `leaves_line` admits …", so they guard the
+  line reading by asserting that nothing reads the corner. Three
+  designers read both fixtures by hand and judge the run's region to
+  be the face's in each (likely; not measured). The unit that wires
+  the run re-words them as pins of which reading took the corner,
+  each still red under its line-admission mutant, and adds a row
+  checking the run's region there.
+- **Not checked:** the run's handling of copies a whole turn on, on a
+  periodic axis.
+- **Sequencing.** EMBED's unit
+  `work/embed/a-straight-angle-corner-of-one-face-is-read-one-order-up`
+  reads a straight-angle corner one order up first and leaves this
+  row's wiring alone. It moves three plane pins from the run to the
+  line reading and keeps a bend-away twin of each on the run.

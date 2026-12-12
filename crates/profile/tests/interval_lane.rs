@@ -247,7 +247,11 @@ fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
         .map(|f| (f.fit_in, f.fit_out))
         .collect();
     assert_eq!(fits, [(Sign::Zero, Sign::Zero)], "both runs are absent");
-    assert_eq!(closed.loop_.to_loop().vertices().len(), 2, "the half disc");
+    assert_eq!(
+        closed.loop_.clone().into_loop().vertices().len(),
+        2,
+        "the half disc"
+    );
     let vp = profile::ConstructedProfile::new(profile::SketchPlane::xy(), vec![closed.loop_])
         .validate(tol())
         .expect("the half disc validates at Interval");

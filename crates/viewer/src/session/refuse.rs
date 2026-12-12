@@ -141,7 +141,8 @@ fn holds_body(doc: &Doc<ProfileProgram>, var: Option<VarId>) -> bool {
 pub(crate) fn seat_kind(node: &Node<ProfileProgram>) -> Option<NodeKindWanted> {
     match node {
         Node::Profile(_) => Some(NodeKindWanted::Profile),
-        Node::Split { .. }
+        Node::Path(_)
+        | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Extrude { .. }
         | Node::Revolve { .. }
@@ -623,6 +624,13 @@ pub enum Refusal {
         /// The copy's placement.
         copy: SpokenNode,
     },
+    /// **Add to the product** was asked of a node the landed run gave
+    /// no value ([`super::SessionOp::AddToProduct`]): a node that failed
+    /// to evaluate has no body to add.
+    NoValue {
+        /// The node.
+        node: SpokenNode,
+    },
     /// A finding's assertion asked of a document that already holds an
     /// assertion saying it ([`super::SessionOp::AssertQuieting`]):
     /// authoring it again would write a second one.
@@ -692,6 +700,7 @@ impl Refusal {
             Self::Draft(error) => Self::Draft(Box::new(error.respoken(doc))),
             Self::PlacementFails { fault } => Self::PlacementFails { fault },
             Self::InTheProduct { copy } => Self::InTheProduct { copy: again(copy) },
+            Self::NoValue { node } => Self::NoValue { node: again(node) },
             Self::ClaimHeld { assertion } => Self::ClaimHeld {
                 assertion: again(assertion),
             },
@@ -789,6 +798,7 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NoValue { .. }
             | Self::ClaimHeld { .. } => None,
         }
     }
@@ -844,6 +854,7 @@ impl Refusal {
             | Self::PlacementFails { .. }
             | Self::StrandedPick { .. }
             | Self::InTheProduct { .. }
+            | Self::NoValue { .. }
             | Self::ClaimHeld { .. }
             | Self::Io(_) => 1,
             // The ONE arm whose rank is a per-payload decision: the
@@ -1115,7 +1126,7 @@ impl Refusal {
     }
 
     /// Writes each arm through its payload's OWN words wherever the
-    /// payload has them — the same rule the feature tree's badges
+    /// payload has them — the same rule a node's status
     /// follow: the layer that raised the failure names it. A payload
     /// that is said (`EditError`, `MateFault`, `RangeRefusal`) is
     /// written as a sentence by `by`, and a staged one (`PersistError`
@@ -1437,6 +1448,13 @@ impl Refusal {
                  leave it naming a piece its copy no longer holds"
             ),
             Self::InTheProduct { copy } => say!(out, node(copy), " is in the product already"),
+            Self::NoValue { node: failed } => {
+                say!(
+                    out,
+                    node(failed),
+                    " failed to evaluate, so it has no body to add"
+                )
+            }
             Self::ClaimHeld { assertion } => {
                 say!(out, node(assertion), " says this already")
             }

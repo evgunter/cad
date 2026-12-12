@@ -2,10 +2,14 @@
 id: d2-addendum-has-no-row-for-an-admitted-input-answered-wrongly
 kind: issue
 title: design: the D2 addendum has no row for an input that is ADMITTED and answered wrongly, which is what issue 1598 was for three months
-status: open
+status: closed
+closed: 2026-12-09
 opened: 2026-09-16
 priority: P1
-cost: D
+cost: M
+design: true
+pr: 8808
+branch: verdict/wrong-answer
 ---
 
 
@@ -53,3 +57,26 @@ construction (there is nothing to fall back to; the wrong answer is
 already out), so what the row buys is not a recourse but a NAME for the
 state a reviewer is looking for, and the obligation that finding one is
 a stop-the-line event rather than an issue to schedule.
+
+## Weighed (VERDICT, 2026-12-09)
+
+Three designers, agreeing after three rounds: no row. A wrong answer to
+admitted input has no mechanism, so a row would read as a sixth
+deliberate disposition. The `[ev]` PR 8808 states the rule at its
+source (`[loud-failure]`: a door answers only on decided premises),
+names the state under the table ("A wrong answer takes no row", refuse
+first), and adds one implementer-discipline sentence (rows against
+independent truth over newly admitted input). Two corrections to this
+body: issue 1598 was KNOWN for 14 days (2026-09-02 → 09-16), not three
+months, with a green test pinning `volume: 0.0`; and the urgency half
+was ratified four days after filing — `work/README.md`'s P0 covers "a
+live wrong answer".
+
+## Closed (Ev, PR 8808, 2026-12-09)
+
+No change to the design text. Nothing is released yet, so the kernel
+needs no extra vigilance about wrong answers beyond what is already
+stated: the D2 addendum's "A torn body is a kernel bug" and
+`work/README.md`'s P0 band for a live wrong answer. The narrowed bullet
+("A wrong answer takes no row", refuse first) was written and then
+withdrawn in the same PR, so it stays in git history.

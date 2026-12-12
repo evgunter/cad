@@ -200,8 +200,9 @@ fn z1_fixtures_still_tessellate_with_the_falsifier_gated_out() {
     }
 }
 
-/// Z2 (d'): a NURBS-face half-edge with NO stored pcurve must refuse
-/// typed at the chord pass, before any Mesh exists.
+/// Z2 (d'): a NURBS-face half-edge with NO stored pcurve refuses typed
+/// at the face's domain read (`DomainUnread { Gap }`), before any Mesh
+/// exists.
 #[test]
 fn z2_detached_pcurve_refuses_typed() {
     let mut body = loft_prism(Tol::witness());
@@ -211,16 +212,12 @@ fn z2_detached_pcurve_refuses_typed() {
         .next()
         .expect("body has pcurve caches");
     body.detach_pcurve(hek);
-    match mesh::tessellate(&body, 1e-2, Tol::witness()) {
-        Err(e) => {
-            let s = format!("{e:?}");
-            assert!(
-                s.contains("UnsupportedCurve") || s.contains("pcurve"),
-                "refusal names the pcurve gap: {s}"
-            );
-        }
-        Ok(_) => panic!("tessellated with a detached pcurve cache"),
-    }
+    let got = mesh::tessellate(&body, 1e-2, Tol::witness()).map(|_| ());
+    assert!(
+        matches!(&got, Err(mesh::TessellateError::DomainUnread { cause, .. })
+            if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
+        "refusal names the pcurve gap: {got:?}"
+    );
 }
 
 /// Z5: cross-process bitwise determinism — print a hash of all
