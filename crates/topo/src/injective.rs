@@ -19216,7 +19216,10 @@ fn graph_slope(advance: Interval, rise: Interval) -> Option<Interval> {
 /// opposed there; the second-order arm reads only an edge
 /// tier 3 classed an end ([`second_order_edge`]), so such a pair splits
 /// to `CUSP_DEPTH` and refuses naming it. It routes a refusal and
-/// certifies nothing.
+/// certifies nothing. Reading at the middle point only, not over the
+/// whole side, is sound for that reason: the cusp certifies nothing, so
+/// a narrower read can only fail to route a refusal, and the pair then
+/// walks to arms that must answer for themselves.
 fn cusp(
     x: &Piece<'_>,
     near: &Near,
