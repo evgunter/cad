@@ -192,3 +192,11 @@ ones handled; fixed (`--mark-id`). Recorded Ev's decision in the fork log
 design flag, merged 8951. The failure lane (failure value, callout, unit
 rule) is next after viewport lands, alongside the layout lane, to keep
 the laptop at two build lanes.
+
+## 2026-12-11: 9033 in review; a design fork on the vanishing part
+
+`ux/editing` (PR 9033, seven rows) is green. Review tier: FULL, one
+Fable 5.2, because the loop placement and the scroll hold carry claims
+that reading alone does not settle. Its open half, what the viewport
+shows while a part's inputs are invalid, went to two designers; the draw
+is on `analysis/design-fork/a-failed-node-with-no-input-body-draws-nothing`.
