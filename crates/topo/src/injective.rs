@@ -3757,9 +3757,8 @@ pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 /// poles: the cell's slivers there.** The chart rectangles, at most one
 /// per pole, whose images hold every point of the face that the cell's
 /// image holds: the cell's `v` from its low end up to `south` and from
-/// `north` up to its high end, each kept where the cell reaches it. Empty
-/// where the cell reaches neither, a cell whose image holds no point of
-/// the face. Read where the cell's BAND, its points strictly between
+/// `north` up to its high end, each kept where the cell reaches it; a
+/// cell short of both poles is not read. Read where the cell's BAND, its points strictly between
 /// `south` and `north`, is shown to hold no chart point of the face, by
 /// either of two readings:
 ///
@@ -3829,6 +3828,13 @@ pub(crate) fn sphere_pole_slivers(
     if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
         return None;
     }
+    // Cost only: a cell short of both poles by more than the canonical
+    // sheet's slack can name no sliver, and is read whole.
+    let (s, n) = (pole_latitude(false), pole_latitude(true));
+    let reach = 2.0 * chart_slack(&[v.0, v.1, s.lo(), n.hi()]);
+    if !(v.0 <= s.hi() + reach || n.lo() - reach <= v.1) {
+        return None;
+    }
     let Ok(Extent::Known(extent)) = face_extent(surface, b, band) else {
         return None;
     };
@@ -3836,7 +3842,7 @@ pub(crate) fn sphere_pole_slivers(
     if !on_canonical_sheet(surface, (vlo, vhi)) {
         return None;
     }
-    let (pi, s, n) = (Interval::pi(), pole_latitude(false), pole_latitude(true));
+    let pi = Interval::pi();
     let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
     if ![s, n, south_twin, north_twin]
         .iter()

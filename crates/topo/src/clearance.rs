@@ -11798,6 +11798,85 @@ mod pole_part_rows {
         );
     }
 
+    /// **The two lunes' pair at the budget is discharged by the walk.**
+    /// The cells `the_door_reads_seam_regions_as_tier_3_does`'s union
+    /// refused on, on the lune sheet: the lune's cell
+    /// `u ∈ [2.63845, 2.64458]` from the window's south end to
+    /// `v = −1.56466`, holding the lune only at the pole, and the rest of
+    /// the sphere's cell over the same `u` at `v ∈ [−1.56773, −1.56466]`,
+    /// inside its rectangle, `3.07e-3` off the pole and holding nothing
+    /// shared. Asked of the injectivity walk as one task, the pair is
+    /// discharged, and nothing is split; the cells overlap on the one
+    /// carrier, so read whole the pair splits, at every depth.
+    ///
+    /// *Breaks if* the walk reads the lune's cell whole on its distance
+    /// path.
+    #[test]
+    fn the_two_lunes_pair_at_the_budget_is_discharged_unsplit() {
+        use std::collections::BTreeMap;
+
+        use super::{
+            AtRefusal, Bound, Candidate, CellReceipt, ClearanceBound, DischargeWidths, Question,
+            RegionMemo, Shared, Side, Sweep, Walk, WindowFaces,
+        };
+        let (body, face, other) = lune();
+        let w = Side {
+            body: &body,
+            faces: vec![face, other],
+        }
+        .windows(Which::First)
+        .unwrap();
+        let (x, y) = (&w.of[0], &w.of[1]);
+        let u = (2.63845, 2.64458);
+        let pole = Cell::on(x, u, (x.v.0, -1.56466));
+        let near = Cell::on(y, u, (-1.56773, -1.56466));
+        let sweep = Sweep {
+            bound: ClearanceBound::StrictlyPositive,
+            band: band(),
+            budgets: super::Budgets {
+                max_cell_depth: super::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        };
+        let shared = [Shared::of(&x.boundary, &y.boundary, false)];
+        let mut q = Bound {
+            sweep: &sweep,
+            injective: true,
+            shared: &shared,
+            at_refusal: AtRefusal::End,
+            faces: WindowFaces::of(&w.of, &w.of),
+            region: RegionMemo::at(band()),
+            locals: LocalMemo::default(),
+            across: BTreeMap::new(),
+            cornered: 0,
+            widths: DischargeWidths::empty(),
+            lower_refusal: None,
+            upper_refusal: None,
+            violation: None,
+            within: None,
+            box_dependent: core::cell::Cell::new(None),
+            verify: |_: Candidate<'_, '_, f64>| Err::<(), _>("unasked".to_owned()),
+        };
+        let mut walk = Walk {
+            budgets: sweep.budgets,
+            receipt: CellReceipt {
+                candidates: 1,
+                ..CellReceipt::default()
+            },
+            left: 0,
+            next: Vec::new(),
+        };
+        let mut t = task(0, 1, pole, near);
+        t.pair.depth = 20;
+        assert!(q.pair(&mut walk, t, x, y).is_continue(), "the walk goes on");
+        let r = walk.receipt;
+        assert_eq!(
+            (r.discharged, r.outside, r.splits, walk.next.len()),
+            (1, 0, 0, 0),
+            "discharged on its distance, unsplit: {r:?}"
+        );
+    }
+
     /// **A pole cell the face holds off the pole is read whole.**
     /// - The lune's cell `u ∈ [1.85, 2.25]` from the south end to
     ///   `v = −1.4` straddles the meridian `u = 1.9`, so the lune holds a
