@@ -182,3 +182,13 @@ completed. Filed 14 rows (4 P1: half-typed value hides the part and
 reflows the pane; new circle loops stack; path rows mixed units; a path
 ending on its start does not close), appended failure-wording cases to
 a-failure-reads-in-kernel-vocabulary and overflow to the properties row.
+
+## 2026-12-11 — 8951 decided and merged
+
+Ev's 16:54 reply (D2 "i like it", D3 understood) was swallowed by the
+watcher's `--mark`, which marked every comment present rather than the
+ones handled; fixed (`--mark-id`). Recorded Ev's decision in the fork log
+(bytes 44, 36; A = Fable 5.2, B = C = Opus 5.5), dropped the item's
+design flag, merged 8951. The failure lane (failure value, callout, unit
+rule) is next after viewport lands, alongside the layout lane, to keep
+the laptop at two build lanes.
