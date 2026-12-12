@@ -2,8 +2,9 @@
 id: chart-region-carrier-gates-read-vertices-not-arcs
 kind: issue
 title: chart_region's carrier gates (plane tilt worst, cylinder axial reach) read a face's boundary VERTICES only, so an arc-bounded face's tilt or reach is under-read
-status: open
+status: closed
 opened: 2026-10-06
+closed: 2026-12-09
 priority: P2
 cost: E
 refs: [an-edges-extent-has-four-dispatchers]
@@ -46,3 +47,23 @@ reads (`shell::carrier_box`).
 boundary vertices' axial coordinates only, so a curved edge bulging
 past its vertices leaves `hyp` short. Both sites are pinned unsourced
 (`work/oneround/unsourced-levers-await-a-source.md`).
+
+## Closed
+
+Already fixed, vetted against `origin/main` at f1ad5e4675 (2026-12-09).
+Neither gate reads `face_boundary_points` any more:
+- `crates/topo/src/chart_region.rs` `carrier_agreement`
+  (`chart_region_carrier_tilt`) reads each face's cover (`pair_cover`)
+  along both normals, through `Cover::range_along`. Its doc notes this
+  is "exact where the face's edges are segments and conic arcs", so an
+  arc-bounded face's far side is read.
+- The cylinder arm's lever for `chart_region_cyl_tilt`, which acts on
+  its Zero, is now read from above off each face's cover
+  (`ExtentBall::of_cover_from(Some(&pair_cover(..)), pivot).lever()`),
+  not off the vertices' axial reach. The sense row
+  (`chart_region_cyl_axis_sense`) acts on its sign and reads from below,
+  through `crate::cover::boundary_reach_below`, which folds each edge's
+  own reach.
+
+`face_boundary_points` is left with one reader, `transfer_residual`,
+which pairs vertices by position by design (this row's own exclusion).

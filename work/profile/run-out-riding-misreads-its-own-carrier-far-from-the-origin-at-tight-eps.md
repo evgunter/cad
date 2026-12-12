@@ -2,10 +2,12 @@
 id: run-out-riding-misreads-its-own-carrier-far-from-the-origin-at-tight-eps
 kind: issue
 title: PendingRunOut::rides decides a straight run out against a band that does not scale with the coordinates
-status: open
+status: closed
 opened: 2026-09-29
 priority: P3
 cost: M
+closed: 2026-12-06
+pr: 8642
 ---
 
 
@@ -42,3 +44,7 @@ cost: M
 Moved from `work/paths/` to PROFILETAIL (`work/profiletail/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILETAIL to PROFILE on 2026-11-20, by `git mv`, when PROFILETAIL merged into PROFILE: PROFILETAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## Closed
+
+2026-12-06, PR 8642: `PendingRunOut::rides` and its gate are deleted with the run-out takeover (`work/repeat/a-fillet-takes-no-legs-segment.md`). No name is decided geometrically any more, so the unscaled band has nothing left to misread.

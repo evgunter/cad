@@ -819,3 +819,55 @@ fn a_partner_inside_the_ring_parts_it_in_the_union() {
         }
     }
 }
+
+/// **A pyramid standing on the ringed top beside the ray unites with the
+/// plate at tier 3′, in either order.** Its apex lies on the ray at 0.1
+/// or 0.2 and its edge runs along it to 0.3, 0.4, 0.5 or 0.8, its base
+/// `[bearing(60, r, 0), bearing(150, 0.6, 0), bearing(20, 0.6, 0.7)]`
+/// relative to its apex. The ring's two edges are recorded edge–edge by
+/// the parting that made them (Ev, PR 5967 decision 2), and the union
+/// carries the record, so each result passes 3′ on its own records, the
+/// census inferring none from shared bounds: red where the parting
+/// records nothing, which refused
+/// `UnrecordedContact` here
+/// (`work/heldrecords/a-union-beside-a-slit-misses-an-edge-overlap-record.md`).
+/// At every pose.
+#[test]
+fn a_pyramid_beside_the_ray_unites_at_tier_3_prime_on_its_records() {
+    for pose in poses() {
+        let (y, _, _) = ringed_plate(&pose);
+        for apex in [0.1, 0.2] {
+            for end in [0.3, 0.4, 0.5, 0.8] {
+                let (x, _) = pyramid(
+                    bearing(60.0, apex, 0.0),
+                    &[
+                        bearing(60.0, end - apex, 0.0),
+                        bearing(150.0, 0.6, 0.0),
+                        bearing(20.0, 0.6, 0.7),
+                    ],
+                    &pose,
+                );
+                for (op, got) in [("x ∪ y", union(&x, &y, t())), ("y ∪ x", union(&y, &x, t()))]
+                {
+                    let what = format!("{}, apex {apex}, edge to {end}, {op}", pose.label);
+                    let Ok(BooleanResult::Body(r)) = got else {
+                        panic!("{what}: builds, got {:?}", got.map(|_| ()));
+                    };
+                    assert_eq!(
+                        topo::test_support::unrecorded_shared_segments(
+                            &r.body,
+                            r.contacts().edge_edge()
+                        ),
+                        Vec::<[topo::EdgeKey; 2]>::new(),
+                        "{what}: lines on one segment no record holds"
+                    );
+                    assert_eq!(
+                        validate_pseudomanifold(&r.body, r.contacts(), t()),
+                        Ok(()),
+                        "{what}: tier 3′"
+                    );
+                }
+            }
+        }
+    }
+}

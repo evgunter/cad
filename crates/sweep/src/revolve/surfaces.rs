@@ -14,7 +14,7 @@
 
 use geom::Surface;
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, MappedCurve, MappedSource};
-use geom_core::{Point2, Real, Sign};
+use geom_core::{ArcSweep, Point2, Real};
 
 use super::SweptSeg;
 use super::axis::{AxisFrame, WallKind};
@@ -58,7 +58,7 @@ pub(super) fn wall_surface<T: Real>(
 
 /// A latitude strut/rim spec: the sketch point's trajectory under the
 /// rotation family (`MappedSource::RevolvedPoint`), carrier the
-/// latitude circle. `axis_c` is the θ sign of the carrier axis (forward
+/// latitude circle. `axis_c` is the θ sense of the carrier axis (forward
 /// interval `(0, |θ|]`); `u_ref` points at the sketch point placed,
 /// which lies on the seam side of the axis (`r > 0`), so it is the
 /// frame's `u₃`.
@@ -72,7 +72,7 @@ pub(super) fn revolved_strut_spec<T: Real>(
     radius: geom_core::Size<T>,
     frame: &AxisFrame<T>,
     theta: T,
-    axis_c: Sign,
+    axis_c: ArcSweep,
 ) -> EdgeCurveSpec<T> {
     let center = frame.foot3(point);
     EdgeCurveSpec {

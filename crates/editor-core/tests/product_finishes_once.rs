@@ -340,8 +340,10 @@ fn a_copy_moved_past_the_box_refuses_at_the_box() {
             refused.node == far
                 && matches!(
                     &refused.kind,
-                    editor_core::NodeErrorKind::NotFinished { findings }
-                        if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                    editor_core::NodeErrorKind::PastSessionBox {
+                        stood: editor_core::StoodBy::Placement { placement },
+                        found: topo::BoxFinding::Outside(_),
+                    } if *placement == far
                 ),
             "{id:?} reports the far placement's box refusal alone: {refused:?}"
         );
@@ -406,11 +408,14 @@ fn a_member_past_the_box_refuses_at_its_placement_before_the_product() {
             editor_core::NodeErrorKind::MemberRefused { source, .. }
                 if matches!(
                     &**source,
-                    editor_core::NodeErrorKind::NotFinished { findings }
-                        if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                    editor_core::NodeErrorKind::PastSessionBox {
+                        stood: editor_core::StoodBy::Placement { placement },
+                        found: topo::BoxFinding::Outside(_),
+                    } if *placement == row
                 )
         ),
-        "the row refuses at its far member's placement, with the session box's finding alone: {refused:?}"
+        "the row refuses at its far member's placement, naming the row's placement, with the \
+         session box's finding alone: {refused:?}"
     );
     let product = editor_core::product_recorded(&doc, &ev, tol);
     assert!(
@@ -503,29 +508,25 @@ fn copies_either_side_of_the_origin_refuse(op: OverCopies) {
     );
     let ev = evaluated(&doc);
     let refused = ev.node_error(node).expect("the operation refuses");
-    let the_box = |findings: &topo::NotFinished| {
-        matches!(
-            &findings[..],
-            [topo::ValidationError::OutsideSessionBox { .. }]
-        )
+    let editor_core::NodeErrorKind::PastSessionBox {
+        stood: editor_core::StoodBy::ComputingFrame { operands },
+        found: topo::BoxFinding::Outside(_),
+    } = &refused.kind
+    else {
+        panic!("{op:?}: the computing frame's box refusal: {refused:?}")
     };
-    let said = match (&refused.kind, op) {
-        (editor_core::NodeErrorKind::NotFinished { findings }, OverCopies::Assemble) => {
-            the_box(findings)
-        }
-        (
-            editor_core::NodeErrorKind::UnfinishedLeaf {
-                input,
-                into,
-                findings,
-            },
-            OverCopies::Union | OverCopies::Subtract,
-        ) => *input == far && *into == Some(near) && the_box(findings),
-        _ => false,
+    let said = match op {
+        OverCopies::Assemble => operands.is_none(),
+        OverCopies::Union | OverCopies::Subtract => *operands == Some([far, near]),
     };
+    let words = refused.kind.to_string();
     assert!(
         refused.node == node && said,
         "{op:?} refuses at the operation, with the session box's finding alone: {refused:?}"
+    );
+    assert!(
+        words.contains("too far apart") && !words.contains("origin"),
+        "{op:?}: the copies are too far apart, and no word sends them to the origin: {words}"
     );
 }
 
@@ -702,8 +703,10 @@ fn a_sub_assembly_placed_far_out_is_asked_once_where_it_stands() {
         refused.node == instance
             && matches!(
                 &refused.kind,
-                editor_core::NodeErrorKind::NotFinished { findings }
-                    if matches!(&findings[..], [topo::ValidationError::OutsideSessionBox { .. }])
+                editor_core::NodeErrorKind::PastSessionBox {
+                    stood: editor_core::StoodBy::Placement { placement },
+                    found: topo::BoxFinding::Outside(_),
+                } if *placement == instance
             ),
         "at its placement, with the session box's finding alone: {refused:?}"
     );

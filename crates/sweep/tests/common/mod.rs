@@ -158,6 +158,10 @@ pub mod orient;
 /// than into it: nothing here evaluates a surface.
 pub mod cap_rims;
 
+/// An escalation read by its valid margin in band, for the rows that pin
+/// one.
+pub mod escalation;
+
 /// The Euler–Poincaré census — a built body's ring count and genus,
 /// through the kernel's census door. A check several suites make of
 /// a body they built, so it routes beside [`orient`].
@@ -349,6 +353,11 @@ pub mod op_census;
 /// their two causes: what a re-pinned row checks of its refusal, so
 /// beside [`op_census`].
 pub mod frame_cost;
+
+/// The gate's ask over a union's solids, refused at the departure arm
+/// past the clearance walk's depth floor: what two pinned rows check of
+/// their unions, so beside [`frame_cost`].
+pub mod departure_floor;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
@@ -932,6 +941,28 @@ pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
 pub const SESSION_BOX_RECOURSE: &str =
     "Recourse: place the geometry nearer the origin, or model it at a smaller size";
 
+/// **The margin of the farthest face a box refusal `finding` reaches
+/// past**, read off a refusal's `Debug`: the least of its faces' point
+/// margins (each the box's extent less the reach toward that face).
+/// `None` where `debug` holds no such finding, or a face's margin is no
+/// point value.
+fn farthest_margin(debug: &str, finding: &str) -> Option<f64> {
+    let (_, rest) = debug.split_once(&format!("{finding} {{ walls: PastWalls(["))?;
+    let (walls, _) = rest.split_once("]) }")?;
+    walls
+        .split("margin: MarginDiag(")
+        .skip(1)
+        .map(|m| {
+            m.strip_prefix("Value(")?
+                .split_once(',')?
+                .0
+                .parse::<f64>()
+                .ok()
+        })
+        .try_fold(f64::INFINITY, |least, m| Some(least.min(m?)))
+        .filter(|least| least.is_finite())
+}
+
 /// **The session box's refusal** (`[tolerance.units]`): `got`, a door's
 /// answer on a body whose largest `|coordinate|` is `reach`, past the
 /// 1 km box, is its refusal by the box: its finding `OutsideSessionBox`,
@@ -952,9 +983,7 @@ pub fn refused_by_the_session_box<T, E: core::fmt::Display + core::fmt::Debug>(
     };
     let recourse = SESSION_BOX_RECOURSE;
     let (said, debug) = (e.to_string(), format!("{e:?}"));
-    let margin = debug
-        .split_once("OutsideSessionBox { margin: MarginDiag(Value(")
-        .and_then(|(_, rest)| rest.split_once(',')?.0.parse::<f64>().ok())
+    let margin = farthest_margin(&debug, "OutsideSessionBox")
         .unwrap_or_else(|| panic!("{what}: the door refuses by the session box: {debug}"));
     let want = geom_core::tolerance::SESSION_BOX_EXTENT - reach;
     assert!(
@@ -981,9 +1010,7 @@ pub fn refused_as_a_session_box_limit<T, E: core::fmt::Display + core::fmt::Debu
         panic!("{what}: its cover reaches past the session box, yet the door builds it");
     };
     let (said, debug) = (e.to_string(), format!("{e:?}"));
-    let margin = debug
-        .split_once("SessionBoxUnshown { margin: MarginDiag(Value(")
-        .and_then(|(_, rest)| rest.split_once(',')?.0.parse::<f64>().ok())
+    let margin = farthest_margin(&debug, "SessionBoxUnshown")
         .unwrap_or_else(|| panic!("{what}: the door refuses as the box's limit: {debug}"));
     let want = geom_core::tolerance::SESSION_BOX_EXTENT - cover_reach;
     assert!(

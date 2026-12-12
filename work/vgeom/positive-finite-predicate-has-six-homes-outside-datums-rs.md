@@ -76,3 +76,29 @@ vseam and author (`python3 scripts/work.py territory --files -`), so a
 lane taking this owes an awareness pass rather than an exclusive.
 
 `crates/viewer/src/datums.rs` is NOT in scope: it has its door.
+
+## Re-checked against `origin/main` (2026-12-09)
+
+`crates/viewer/src/datums.rs` is gone; its `positive_length` door now
+lives in `crates/viewer/src/screen.rs` (private, two callers), and no
+`all_finite` door exists anywhere in the crate.
+
+The first table has moved. `camera.rs`'s direction-length guard is
+gone. Five of its sites stand: `input.rs`'s `Orbit::world_per_px`,
+`app.rs`'s `features_fraction`, `sketch.rs`'s unit-vector door, and
+`scene.rs`'s `DisplayTolerance::new` and normal normalizer. Three
+homes it never listed have appeared:
+
+| site | spelling |
+| --- | --- |
+| `combine.rs`, the row-spacing door (`RowSpacingFault::NotPositive`) | `!(clears.is_finite() && clears > 0.0)` |
+| `pane/create.rs`, `revolve_axis_x` | `!(width.is_finite() && width > 0.0 && lo.is_finite())`, a positive length and a finite value in one guard |
+| `pickindex.rs`, the insert step | `step.is_finite() && step > 0.0 && …`, a positive length inside a wider condition |
+
+The second table's three multi-value sites still stand
+(`camera.rs`'s bounds guard, `sketch.rs`'s drawable-point test and arc
+door), as does `camera.rs`'s `finite`/`op_finite` pair.
+
+The row's own fork (one generic door or an `f32` and an `f64` one;
+whether a one-value guard is worth routing) is still undecided, and the
+gain is consistency of one-line predicates rather than a defect.

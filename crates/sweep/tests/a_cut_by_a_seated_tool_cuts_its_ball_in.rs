@@ -16,7 +16,7 @@
 
 use geom_core::{Tol, Vec3};
 use sweep::test_support::{ball_poled_y, finished};
-use topo::{BooleanInputs, BooleanOp, BooleanResult, OperandRecords};
+use topo::{BooleanOp, BooleanResult};
 
 fn t() -> Tol {
     Tol::witness()
@@ -55,20 +55,21 @@ fn a_cut_by_a_seated_tool_cuts_its_ball_in_and_reads_back_to_the_tool() {
         })
         .collect();
     assert_eq!(seat.len(), 2, "the premise: the bricks meet on z = 3");
-    let records = OperandRecords::from_iter([topo::CarriedRecord {
-        contact: topo::Contact::new(&tool, topo::Cell::Face(seat[0]), topo::Cell::Face(seat[1]))
-            .unwrap(),
-        record: 0,
-    }]);
+    let tool = topo::test_support::unconfirmed::holding(
+        &tool,
+        [topo::Cited::new(
+            topo::Contact::new(&tool, topo::Cell::Face(seat[0]), topo::Cell::Face(seat[1]))
+                .unwrap(),
+            topo::Cites::decided(0),
+        )]
+        .into_iter()
+        .collect(),
+    );
     topo::test_support::take_cut_ins();
     let out = topo::boolean_op_with(
         BooleanOp::Subtract,
         &slab,
         &tool,
-        &BooleanInputs {
-            records_a: OperandRecords::default(),
-            records_b: records,
-        },
         topo::SweepStrategy::Realized,
         t(),
     )

@@ -239,6 +239,8 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
     ) -> Self {
         let at = |i: u32| {
             let phase = core::f64::consts::TAU * (f64::from(i) / f64::from(n.get()));
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a fixed station of a rim's uniform-phase schedule (WedgeWalk::around_circle)
             T::from_f64(phase)
         };
         let phase = |i: u32| Station::on(circle, at(i));

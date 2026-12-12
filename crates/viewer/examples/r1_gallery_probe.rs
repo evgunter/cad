@@ -9,8 +9,8 @@
 //! opens every `.pncad` in it (and in `assembly/`) through
 //! `SessionOp::Open`, and CHECKS, per document:
 //!
-//! - the open succeeds and every tree row evaluates `Ok` (the
-//!   resolver, on the real store);
+//! - the open succeeds and every tree row evaluates `Ok`, or is a
+//!   `new_space()`'s `NoResult` row (the resolver, on the real store);
 //! - per instance the picture draws, hide takes visible effect (the
 //!   drawn triangle count moves) or refuses typed — never
 //!   accepted-and-inert (the M1 class, measured on exactly this
@@ -126,7 +126,12 @@ fn main() {
             .collect();
         let failed: Vec<_> = rows
             .iter()
-            .filter(|r| !matches!(r.status, viewer::tree::RowStatus::Ok))
+            .filter(|r| {
+                !matches!(
+                    r.status,
+                    viewer::tree::RowStatus::Ok | viewer::tree::RowStatus::NoResult
+                )
+            })
             .collect();
         println!(
             "  {name}: {} row(s), {} instance(s), {} not-ok",

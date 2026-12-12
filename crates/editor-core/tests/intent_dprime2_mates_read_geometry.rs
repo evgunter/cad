@@ -119,7 +119,7 @@ fn boss_on_the_plate(turn: f64, through_union: bool) -> editor_core::Frame {
 /// **Test 24 (D′2): a value charts on the target space.** A boss rests
 /// on a side face of plate copy `B`, `B` turned 30° in the world, and
 /// `Slide(X) = 10`. The identity orientation puts the boss's bottom at
-/// `−z`, and the mated direction is the face's flipped outward normal
+/// `−z`, and the mated direction is the face's outward normal opposed,
 /// `−n`, `n = (cos θ, sin θ, 0)`; the slide is measured from the world's
 /// origin along the world's `x` as the least turn from `−z` onto `−n`
 /// carries it — `x' = (sin² θ, −sin θ cos θ, −cos θ)` — so the boss's
@@ -486,8 +486,8 @@ fn a_slide_value_sets_its_translation_with_no_width() {
     let placed = Placed {
         mates: vec![editor_core::Mate {
             on: fixture::plane(head(start)).into(),
-            to: fixture::flip(top).into(),
-            orient: editor_core::Orientation::IDENTITY,
+            to: top.into(),
+            sensed: Some(editor_core::Sensed::new(editor_core::MateSense::Opposed)),
         }],
         values: vec![
             (Coord::slide(TargetAxis::X), len(3.0)),

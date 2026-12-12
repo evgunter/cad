@@ -536,7 +536,14 @@ jobs:
     # sheet, `wild` needs only the wild generator. The `*_WANTED` flags below
     # are what actually select, per step.
     if: ${{ needs.checkout-target.outputs.run_lanes == 'true' }}
-    timeout-minutes: 75
+    # The outer stop for a pathological run. The tour's teapot draws its
+    # pot, handle and spout as one union: its evaluation, tier 3 and export
+    # in the walk, the gallery document's evaluation and checks of it, and
+    # the gallery probe's evaluation of that document again. That took this
+    # job from about 70 minutes (run 47614673529) to 111 (run 47669448276),
+    # and a 130-minute stop cancelled it once (run 47645373908)
+    # (`work/splice/a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran`).
+    timeout-minutes: 200
     env:
       # WHICH HALVES THIS RUN WANTS. Written once here rather than repeated
       # in nine `if:` expressions — the previous arrangement had the same

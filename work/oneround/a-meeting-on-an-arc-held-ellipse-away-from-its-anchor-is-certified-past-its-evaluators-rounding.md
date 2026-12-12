@@ -62,3 +62,5 @@ On the side the far arc leans toward, the belly is positive: by the stored numbe
 The height's own extremes stand at `−30ε` all round, because they take the frame as square. The door answers `ConicPlaneMeet::Miss` in every case, and main at `812374b83` answers the same. `Miss` is documented "the carrier definitely never meets the plane".
 
 So the door states a fact about the whole carrier, read on one model (the stated, squared conic), while it holds an exact reading on the other (the stored seam) that says the opposite. The span beside the anchor does miss. The crossing is megametres from the anchor, past the session box. This is cause 3 above, met by a parallel plane: the gate (`curve_face::pose::plane_conic`, the parallel arm, through `curve_pair::pose::own_extremes`) chooses the stated model and the span. What `Miss` promises past the box is this row's question.
+
+`Height::running_at` (offered above as a meter) is deleted by `oneround/dead-doors` (PR 8987), with no production caller; `Conic::running_point` is the evaluator's running bound that stands.

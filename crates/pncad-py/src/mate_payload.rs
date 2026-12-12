@@ -39,8 +39,8 @@
 //! `Unleverable`.
 
 use pncad::document::{
-    ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSide, NoChartWhy, Orientation,
-    ReachRefusal, RecipeNodeId, VarKind,
+    ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSense, MateSide, NoChartWhy,
+    Orientation, ReachRefusal, RecipeNodeId, VarId, VarKind,
 };
 
 use crate::tags::{lever_refusal_tag, node_error_tag};
@@ -84,7 +84,7 @@ pub struct MateFaultPayload<'a> {
     /// with no nested refusal has none.
     pub inner_variant: Option<&'static str>,
     /// The kind of pose a mate's `on` reads, where the two kinds
-    /// differ.
+    /// differ, or where the mate holds a sense against it.
     pub on_kind: Option<VarKind>,
     /// The kind of pose its `to` reads.
     pub to_kind: Option<VarKind>,
@@ -96,6 +96,11 @@ pub struct MateFaultPayload<'a> {
     pub orient: Option<Orientation>,
     /// The orientation to write in its place.
     pub write: Option<Orientation>,
+    /// The sense to write, where a side of a sensed mate reads its own
+    /// reversed.
+    pub sense: Option<MateSense>,
+    /// The variable a reversed side of a sensed mate reads.
+    pub var: Option<VarId>,
 }
 
 impl<'a> MateFaultPayload<'a> {
@@ -105,7 +110,7 @@ impl<'a> MateFaultPayload<'a> {
     /// The destructuring is exhaustive with no `..`, so a field added
     /// to the record and not answered here fails to compile — the
     /// same alarm the match over [`MateFault`] is, one level in.
-    pub fn presence(&self) -> [(&'static str, bool); 18] {
+    pub fn presence(&self) -> [(&'static str, bool); 20] {
         let Self {
             mate,
             side,
@@ -125,6 +130,8 @@ impl<'a> MateFaultPayload<'a> {
             why,
             orient,
             write,
+            sense,
+            var,
         } = self;
         [
             ("mate", mate.is_some()),
@@ -145,6 +152,8 @@ impl<'a> MateFaultPayload<'a> {
             ("why", why.is_some()),
             ("orient", orient.is_some()),
             ("write", write.is_some()),
+            ("sense", sense.is_some()),
+            ("var", var.is_some()),
         ]
     }
 
@@ -177,6 +186,8 @@ impl<'a> MateFaultPayload<'a> {
         why: None,
         orient: None,
         write: None,
+        sense: None,
+        var: None,
     };
 }
 
@@ -207,10 +218,31 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
             found_document: Some(*found),
             ..none
         },
-        MateFault::NotOnTheCopy { mate }
-        | MateFault::NotTheDatumsOwn { mate }
-        | MateFault::Unoriented { mate } => MateFaultPayload {
+        MateFault::NotOnTheCopy { mate } | MateFault::NotTheDatumsOwn { mate } => {
+            MateFaultPayload {
+                mate: Some(*mate),
+                ..none
+            }
+        }
+        // A sense held against the mate's kind: the kind is `on`'s.
+        MateFault::Unoriented { mate, kind } => MateFaultPayload {
             mate: Some(*mate),
+            on_kind: Some(*kind),
+            ..none
+        },
+        // A side reversed under a sensed mate, the variable it reads,
+        // and the sense to write.
+        MateFault::Reversed {
+            mate,
+            side,
+            var,
+            write,
+            ..
+        } => MateFaultPayload {
+            mate: Some(*mate),
+            side: Some(*side),
+            sense: Some(*write),
+            var: Some(*var),
             ..none
         },
         // No lever could be formed. A reach not in hand names the

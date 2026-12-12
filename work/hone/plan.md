@@ -93,13 +93,10 @@ composition of readings answers the same whichever is written first.
 | P2 | `boolean-conjunctions-of-two-readings-escalate-on-the-first-where-the-second-decides-false` | M | The boolean's two-reading conjunctions (a? && b?) refuse on the first reading's escalation where the second decides false |
 | P2 | `chart-ring-side-refuses-on-a-ray-level-margin` | E | chord_join::chart_ring_side refuses the re-homing on an in-band reading of one vertex's ray, where a Zero on the same rows tries the next vertex |
 | P2 | `conic-plane-parallel-offset-omits-the-in-band-amplitude` | M | a conic read parallel to a face plane serves its offset without the in-band amplitude beside it |
-| P2 | `containment-carrier-ball-levers-a-conic-arc-at-its-whole-turn` | E | the containment walk's carrier ball levers a conic arc round its whole turn |
-| P2 | `point-in-loop-plane-decides-a-circles-centre-and-tilt-one-at-a-time` | E | point_in_loop_plane decides a conic's centre and its tilt off the plane one at a time, not their sum |
 | P2 | `separating-axis-reads-swallow-their-unit-escalations` | E | separating.rs drops an undecided axis with .ok() and leaves its escalation on the log |
 | P2 | `split-coplanar-row-levers-a-tilt-at-the-euclidean-reach-not-its-support` | M | the split's coplanarity row levers a face's tilt at its Euclidean reach, not its support across the tilt |
 | P2 | `split-halves-volumes-sum-to-the-whole-only-within-their-pads` | M | A tilted split's two halves' volumes sum to the whole only within their quadrature pads, where the halves' cylinder-wall quadrature refines differently |
 | P2 | `split-sector-coplanar-tilt-beside-side-reads` | M | check whether the splitting rules' sector-coplanar tilt and its side reads are decided one at a time |
-| P2 | `split-sector-reads-the-span-alone-where-its-chord-reads-the-agreed-section` | E | the split's rule (a) reads a cylinder wall's reach over the span alone while its chords read the agreed section |
 | P2 | `the-section-table-admits-a-curve-on-its-resolution` | H | A minted section conic is stored anchored on the arc its edge uses, its centre derived (Ev, PR 4812) |
 | P2 | `the-sphere-re-cut-rotation-is-decided-at-the-door-not-minted` | E | the boolean's sphere re-cut builds its alignment rotation as twelve numbers and decides it at the rigid-motion door; its by-construction route is turned_between |
 | P2 | `the-splits-sector-wedge-reads-an-edge-at-its-chord` | M | The split's sector wedge reads an edge's two faces at the edge's chord, not their extent |
@@ -175,7 +172,6 @@ Nothing dispatched.
 |---|---|---|---|---|
 | P2 | `declared-cylinder-pair-offsets-read-off-the-reach` | M | open | chart_region_cyl_offset reads each declared cylinder's stored origin against the other's axis, levered from the stored origins |
 | P2 | `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces` | M | open | A declared pair is levered over both whole faces, so a small part on a large plate refuses a tilt its contact patch holds in band |
-| P2 | `tangent-witness-span-reads-vertices-not-arcs` | E | open | the tangent declaration's witness_span projects a face's boundary VERTICES only, so an arc-bounded face's span along the locus is under-read |
 | P2 | `the-arms-the-faces-lever-left-without-a-row` | M | open | Arms the faces' lever left without a reaching row: the extrude's first-order sliver and cap-rim smooth arms, a split's transversality, a fillet corner arc's in-band and pair verdicts |
 | P3 | `a-rigid-move-levers-its-certificate-at-the-source-bodys-reach` | E | open | transform_rigid and the boolean graft certify at the source body's wedge reach, where tier 3 reads the moved body's |
 | P3 | `ball-lever-reads-the-3d-distance-not-the-axial-travel` | M | open | a section row's ball lever is the 3-D distance from the pivot, not the consumed region's axial travel |
@@ -193,7 +189,7 @@ Nothing dispatched.
 ### Order
 
 1. The P2 rows first: `lever-a-declared-pair-by-its-contact-patch-…`,
-   `declared-cylinder-pair-offsets-…`, `tangent-witness-span-…` and
+   `declared-cylinder-pair-offsets-…` and
    `the-arms-the-faces-lever-left-without-a-row`.
 2. The E-cost P3 rows batch into one or two lanes.
 3. The plane × cylinder and section levers (`face-hinge-…`, `pc-face-…`,

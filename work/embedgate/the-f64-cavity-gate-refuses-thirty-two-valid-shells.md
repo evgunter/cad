@@ -6,7 +6,7 @@ status: open
 opened: 2026-11-12
 priority: P0
 cost: E
-refs: [the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding]
+refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
 Split out of lane A of `the-at-rest-gate-certifies-embedding` (PR
@@ -224,3 +224,103 @@ Seam note (STRUT U2, PR 7941, 2026-12-02): check 12 now refuses hand-split curve
 - editor-core's `names::emit_shell::tests` are retired.
 
 The two-arc lune's hollow rows in `self_intersection_proves_injectivity` now read a hollow assembled at construction state (`common::latitude_seam::split_hollow`). The dispositions are in `work/strut/check-12-on-curved-pairs-refuses-hand-split-curved-fixtures-and-a-torus-lens.md`.
+
+## Measured on main `136648b158` (EMBEDGATE, lane f64-cavity, 2026-12-06)
+
+**Setup.** The switch applied locally and uncommitted (`cavity_embedded`
+asks at every scalar that shells), the verdict and receipt of every ask
+printed. The cavity rows' whole modules: the 18 sweep modules this row
+names, `shell_cavity_embedded`, and editor-core's `lib_g17_shell_node`
+(242 tests, 333 cavities asked). Dev profile, topo at opt 0.
+
+**Two valid bodies refuse**, so the switch does not land:
+
+| row | refusal | receipt (discharged / splits) | traced to |
+|---|---|---|---|
+| `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root`, all three gaps (1e-12, 5e-10, 2e-8) | `Uncertified { 2v1 sphere, 3v1 cylinder, Edge(4v1), Departure }` | 18,429 / 26,615 at 1e-12; about 19 s each | the depth floor at the circle's seam vertex, at a crossing angle under about 3e-4; gaps 1e-6 and up certify. `work/embedchart/a-sphere-meeting-a-cylinder-at-a-shallow-angle-splits-to-the-depth-floor-at-the-circles-seam-vertex.md` |
+| `shell7_r2_probes::p2_the_torus_at_a_thickness_approaching_its_minor_radius`, `t = 0.499_999` | `Budget(Pairs { 65536 })` on `3v1 × 4v1` | 27,300 / 65,533; about 80 s | the cavity's two half tubes (minor radius 1e-6) are cut along the major circle until the budget runs out. The test only prints a refusal, so it stays green. `work/embedwalk/a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget.md` |
+
+On 2026-11-18 the domes shelled with the gate asking (lane pole). Their
+cavities then had two sphere faces (the table of that date refuses on
+`1v1 × 2v1`, sphere × sphere); today the operand is three full-turn
+faces, one per carrier, so the near-tangent circle runs through a seam
+vertex. Which change moved them was not bisected.
+
+Every row the earlier sections list as refusing now shells, or is
+retired: the six pole rows, the three nested tori, the two-arc lune
+(retired by STRUT), and both rational windows.
+
+**The two crossing pins:**
+- `shell5_r2_probes::r2_a_thin_curved_wall_shells_silently_into_crossing_walls`
+  reds as predicted: `CavityCrosses { 1v3, 3v1 }`, distance 5e-16.
+- `a_move_through_a_neighbour_inverts_the_body::the_shell_verb_refuses_the_crossing_at_its_closing_gate`
+  stays green: its two crossing walls (the frustum at 0.15, the tube at
+  0.25) never reach the verdict door. Three of the test's five shells
+  are asked (all `Embedded`), and the crossing two refuse `NotValid`
+  before it, as on main. Its pin does not move with the switch.
+
+**Time.** The 242 tests sum to 84 s on main and 337 s with the switch
+(run one at a time). Nearly all of it is the door's sweep, not the
+cavity's tier 3 battery (4 to 22 ms) or its windows (under 60 ms):
+`work/embedwalk/the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells.md`.
+23 tests go from under 1 s to over it, so the switch must move them
+to the slow set:
+
+| main (s) | switch (s) | test |
+|---:|---:|---|
+| 0.25 | 83.9 | `shell7_r2_probes::p2_the_torus_at_a_thickness_approaching_its_minor_radius` |
+| 0.30 | 18.9 | `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root` (refuses) |
+| 0.88 | 17.5 | `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges` |
+| 0.45 | 17.2 | `verbs_shell::the_klein_wall_pair_seals_to_its_measured_volume_and_opens_to_the_hand_built_tube` |
+| 0.57 | 16.5 | `spiric_rim::the_elbow_hollows_to_its_measured_volume` |
+| 0.64 | 14.7 | `verbs_shell::the_hand_built_klein_wall_hollows_past_ring_nesting_to_its_measured_volume` |
+| 0.95 | 9.5 | `shell7_r2_probes::p6_an_independent_corpus_differential` |
+| 0.38 | 8.7 | `torax_axial::torax_the_klein_elbow_hollows_to_its_measured_volume` |
+| 0.22 | 8.4 | `verbs_shell::the_klein_elbow_opens_at_one_cap_to_its_measured_volume` |
+| 0.33 | 6.3 | `shell7_seam_corner::a_partial_two_arc_torus_hollows_to_its_measured_volume` |
+| 0.28 | 6.2 | `shell7_r2_probes::e2e_a_consumer_shells_classifies_measures_and_tessellates_tori` |
+| 0.63 | 5.7 | `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows` |
+| 0.26 | 4.0 | `shell7_r2_probes::p3_the_seam_decide_at_small_major_radii` |
+| 0.26 | 3.2 | `shell7_seam_corner::the_seam_vertex_at_each_minor_angle_shells_to_the_closed_form` |
+| 0.24 | 2.6 | `shell9_r1_probes::r1_hunt_the_pcurve_arm` |
+| 0.08 | 2.6 | `torax_axial::torax_the_sphere_lune_lifts_its_rims_onto_the_caps` |
+| 0.23 | 2.6 | `verbs_shell::the_full_period_torus_shells_solid_and_hollow_alike` |
+| 0.30 | 1.9 | `cross_solid_apart::a_hollow_shelled_again_passes_the_census` |
+| 0.35 | 1.8 | `verbs_shell::a_bowl_sectors_spiric_bounded_end_walls_clear` |
+| 0.91 | 1.5 | `verbs_shell::the_record_reads_against_the_body_on_every_arm` |
+| 0.09 | 1.3 | `torax_axial::torax_the_sphere_lune_hollows_to_its_closed_form` |
+| 0.56 | 1.0 | `spiric_rim::the_sectioned_vessel_hollows_to_its_measured_volume` |
+| 0.84 | 1.0 | `shell8_r2_probes::r2_e2e_consumer_seat` |
+
+Main's column is a parallel run on the same box; the switch's column
+is the run with `--no-capture`, one test at a time.
+
+**Blind spot.** A test that accepts a refusal (as `p2` does) reds on
+no refusal, so the refusals here are read from the printed verdicts of
+all 333 asks, not from test failures. Only the cavity modules this row
+names were run; a shell reached from another module (the tour, the
+wild corpus, other suites) was not asked.
+
+## Measured on main (2026-12-09, the budget re-measure)
+
+This is evidence from `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`'s `## Measured (2026-12-09)`. The harness is main `47fbdfc848` with a log-and-pass gate ask: each finished solid that holds no record asks `clearance::embedded` at depth 40 and 65,536 pairs. It lives on `embedwalk/budget-remeasure-instrument`, which is not for merge. Each test below has at least one body refusing on the budget. Each is routed here by its family and by the refusing pair's shape (shared edges, shared vertices, nearest vertex distance); none is traced pair by pair.
+
+The hollowed cone bodies (a cavity cap against its cone, and the three-quarter frustum and conical wedge hollows) refuse `Budget(Depth)` Plane/Cone at the at-rest gate's ask, as they do at the cavity ask.
+
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_hollows_refuse_whole_at_the_depth_budget_by_an_outer_plane_and_the_cavitys_cone`: Depth Plane/Cone
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_three_quarter_frustums_cavity_cap_and_cone_hold_across_their_hyperbola`: Depth Plane/Cone
+- `sweep` `a_cone_cavitys_cap_holds_across_its_hyperbola::the_wedges_cavity_cap_and_cone_hold_across_their_hyperbola`: Depth Plane/Cone
+- `sweep` `sf2b_r2_probes::r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges`: Depth Plane/Cone
+- `sweep` `shell7_r1_diff::shell7_r1_diff_corpus`: Depth Plane/Cone
+- `sweep` `shell7_seam_corner::a_three_quarter_turn_cone_frustum_hollows`: Depth Plane/Cone
+
+## Trigger fired (2026-12-10, EMBEDWALK, PR 8769)
+
+This row was parked on
+`a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget`,
+which PR 8769 closes: the thin torus and rod a thousand ε round are
+`Embedded` turned off their stored pose at the default ε and `1e-6`.
+With its only blocker closed the row is open, not parked. Whether the
+switch still waits on other engine rows is this program's to
+re-measure; EMBEDWALK has not asked the shell's cavity gate.
+

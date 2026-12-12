@@ -652,10 +652,13 @@ mass has no valid build" — is not sayable about any macroscopic box.
   decisions, the structural question below.
 - **The identity test, on demand.** A `decide` site first asks the
   DAG whether the margin's expression is identically zero: the
-  node's POLYNOMIAL NORMAL FORM in the parameter symbols, with
-  EXACT rational coefficients, in which `sqrt`, the transcendentals
-  and every non-rational literal are OPAQUE ATOMS keyed by the normal
-  form of their argument. Normal forms are computed lazily and
+  node's NORMAL FORM, a quotient IN LOWEST TERMS of polynomials in
+  the parameter symbols and atoms, with EXACT rational coefficients.
+  `sqrt` and `abs` are ALGEBRAIC ATOMS whose squares the arithmetic
+  knows (`sqrt(X)² = X`, `abs(X)² = X²`), so no form carries one to
+  a power of two or more; the transcendentals and every non-rational
+  literal are OPAQUE ATOMS; every atom is keyed by the normal form of
+  its argument. Normal forms are computed lazily and
   memoized per node, so their cost is paid only for margins that
   reach a decide site (thousands per build), never per op. A form
   exceeding a stated term/degree budget is FROZEN into an atom —

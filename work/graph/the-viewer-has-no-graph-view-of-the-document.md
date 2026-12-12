@@ -2,11 +2,12 @@
 id: the-viewer-has-no-graph-view-of-the-document
 kind: issue
 title: viewer: there is no graph view of the document's dependency DAG
-status: parked
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
-blocked_on: [graph-retire-the-features-pane]
+closed: 2026-12-06
+pr: 8538
 ---
 
 **Ev suggested this** (in chat, 2026-11-22): "this would be a bigger project, but a graph display for the parts?".
