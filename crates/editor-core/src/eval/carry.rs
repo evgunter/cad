@@ -330,6 +330,26 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         self.census.as_ref().filter(|census| census.node == node)
     }
 
+    /// **`node`'s door has closed with `record`**: every census at that
+    /// door this carry holds, its own, those its pieces hold and each
+    /// member's, is handed the record its gather reads
+    /// ([`crate::product::Census::door_closed`]).
+    pub(crate) fn door_closed(
+        &self,
+        node: crate::node::RecipeNodeId,
+        record: &Arc<geom_core::sym::NodeRecord>,
+    ) {
+        if let Some(census) = self.census_at(node) {
+            census.door_closed(record);
+            for nested in census.nested() {
+                nested.door_closed(record);
+            }
+        }
+        for member in self.members.iter().flat_map(|members| members.iter()) {
+            member.door_closed(node, record);
+        }
+    }
+
     /// **Body `i`'s carry** ([`Self::members`]): a family's member's
     /// own, a split's side's own, and this on a value of one body.
     pub fn member(&self, i: usize) -> &Self {

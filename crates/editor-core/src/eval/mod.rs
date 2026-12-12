@@ -957,6 +957,16 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         }
     }
 
+    /// **What the node's scope left in the symbolic session**, if it
+    /// evaluated: its value's record, or a family's ([`NodeValue::sym`]).
+    pub(crate) fn sym(&self) -> Option<&Arc<geom_core::sym::NodeRecord>> {
+        match self {
+            Self::Ok(v) => Some(&v.sym),
+            Self::Members(family) => Some(&family.sym),
+            Self::Failed(_) | Self::Poisoned { .. } => None,
+        }
+    }
+
     /// **The node's content key**, if it evaluated: its value's, or a
     /// family's, over its members' ([`NodeValue::content_key`]).
     pub fn content_key(&self) -> Option<ContentKey> {
@@ -6647,7 +6657,7 @@ fn read_records<T: topo::AtRestPolicy + Decide>(
         return;
     }
     let read: std::collections::BTreeSet<RecipeNodeId> = reads.iter().map(|r| r.at).collect();
-    geom_core::sym::reads(
+    reads_records(
         reads.iter().map(|r| r.value.sym()).chain(
             stands
                 .iter()
@@ -6655,6 +6665,20 @@ fn read_records<T: topo::AtRestPolicy + Decide>(
                 .map(|(_, value)| value.sym()),
         ),
     );
+}
+
+/// **The open scope reads `records`**, the records of the values it
+/// reads, in the order given ([`geom_core::sym::reads`]): a node's
+/// ([`read_records`]) and the product's gather's
+/// (`crate::product::gather_sources`). No session, no record: every
+/// scalar but a symbolic one, and a symbolic one outside a replay.
+pub(crate) fn reads_records<'a>(
+    records: impl IntoIterator<Item = &'a Arc<geom_core::sym::NodeRecord>>,
+) {
+    if !geom_core::sym::session_installed() {
+        return;
+    }
+    geom_core::sym::reads(records);
 }
 
 /// Evaluates one node against the results so far ([`eval_node_in`]),
@@ -6695,7 +6719,7 @@ where
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
         None => record,
     };
-    let step = recorded(step, record);
+    let step = recorded(id, step, record);
     // A result this leaf computed for the drive's store goes there with
     // its record (`store::Pending::settle`).
     if let Some(pending) = claim {
@@ -6717,15 +6741,25 @@ fn fresh<T: topo::AtRestPolicy + Decide>(
 /// the result it made. A served result keeps the record of the run that
 /// made it, which is what its scope closed with (`geom_core::sym::serve`).
 fn recorded<T: topo::AtRestPolicy + Decide>(
+    id: RecipeNodeId,
     mut step: NodeStep<T>,
     record: geom_core::sym::NodeRecord,
 ) -> NodeStep<T> {
     if step.reused {
         return step;
     }
+    // A door's census reads the record of the door's value, which the
+    // op that set it ran inside and so could not hold.
     match &mut step.result {
-        NodeResult::Ok(value) => value.sym = Arc::new(record),
-        NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
+        NodeResult::Ok(value) => {
+            value.sym = Arc::new(record);
+            value.carry.door_closed(id, &value.sym);
+        }
+        NodeResult::Members(family) => {
+            let family = fresh(family);
+            family.sym = Arc::new(record);
+            family.carry.door_closed(id, &family.sym);
+        }
         NodeResult::Failed(error) => error.sym = Arc::new(record),
         NodeResult::Poisoned { .. } => {}
     }
