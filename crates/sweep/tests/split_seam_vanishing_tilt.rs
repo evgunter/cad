@@ -54,10 +54,12 @@ fn cylinder(phi: f64) -> AtRestBody<f64> {
 ///   `v` twice, between the rim and the ellipse leaving it at a turn of
 ///   about `ψ`; read in the band it is undecided, and past it at
 ///   ε = 1e-12 the rounding reads it crossed, both ending as a defect
-///   (`work/borders/a-split-merging-a-two-piece-wall-reads-its-seam-vertex-as-a-pinch-corner.md`).
-pub(crate) fn carrier_resolution(e: &ValidationError) -> bool {
+///   (`work/borders/a-split-merging-a-two-piece-wall-reads-its-seam-vertex-as-a-pinch-corner.md`);
+/// - check 8, a pcurve row the finish derives for the ellipse
+///   ([`Seam::rounding`]).
+pub(crate) fn carrier_resolution(e: &ValidationError, seam: &Seam) -> bool {
     use geom_brep::props::{PropsCheck, PropsError};
-    use topo::MassPropsError;
+    use topo::{MassPropsError, PcurveMintError};
     let msg = e.render(geom_brep::recourse::Reading::AtRest);
     let ending = match e {
         ValidationError::VolumeUncomputable {
@@ -74,9 +76,103 @@ pub(crate) fn carrier_resolution(e: &ValidationError) -> bool {
         } => msg.contains(geom_core::NOT_YET_ENDING),
         ValidationError::PinchCornerEscalated { .. }
         | ValidationError::PinchCornerCrossed { .. } => true,
+        ValidationError::Pcurve {
+            finding: PcurveMintError::Certify { half_edge, error },
+        } => seam.rounding(*half_edge, error),
         _ => false,
     };
     ending && !msg.contains("tighten") && !msg.contains("move the")
+}
+
+/// The ulps of the ellipse's semi-major axis its chart image's rounding
+/// reaches: each point is the centre plus a term of about the axis, and
+/// the image reads its height and its map residual off a handful of such
+/// sums.
+const ROUNDING_ULPS: f64 = 4.0;
+
+/// **What a split's seam ellipse can refuse at check 8 on rounding alone**:
+/// the half-edges of the ellipse's edges (read off the split through its
+/// join, whose kept records the finish keeps under their keys), the tilt
+/// and ε.
+pub(crate) struct Seam {
+    ellipse: Vec<topo::HalfEdgeKey>,
+    psi: f64,
+    eps: f64,
+}
+
+impl Seam {
+    /// The seam of the split of `operand` by `plane`, `psi` off the wall.
+    pub(crate) fn of(
+        operand: &AtRestBody<f64>,
+        plane: &topo::SplitPlane<f64>,
+        psi: f64,
+        tol: Tol,
+    ) -> Self {
+        let joined = topo::test_support::split_through_the_join(operand, plane, tol)
+            .expect("a split refused at rest runs through its join");
+        let ellipse = joined
+            .half_edges()
+            .filter(|(_, h)| {
+                joined
+                    .get_edge(h.edge)
+                    .and_then(|e| joined.get_curve_geom(e.curve))
+                    .and_then(|g| g.certified())
+                    .is_some_and(|c| matches!(c.carrier(), geom::Curve3::Ellipse(_)))
+            })
+            .map(|(k, _)| k)
+            .collect();
+        Self {
+            ellipse,
+            psi,
+            eps: tol.eps(),
+        }
+    }
+
+    /// The rounding bound: [`ROUNDING_ULPS`] ulps of the semi-major axis
+    /// `1/sin ψ` (the ellipse's points are read off its centre, that far
+    /// out).
+    fn bound(&self) -> f64 {
+        let axis = 1.0 / self.psi.sin();
+        ROUNDING_ULPS * (f64::from_bits(axis.to_bits() + 1) - axis)
+    }
+
+    /// **Whether `error` on `half_edge` is the ellipse's rounding**: a
+    /// half of the ellipse, refused on its map residual or its chart
+    /// height (`EnvelopeTerm(FidelityV)`), and either undecided in the
+    /// band with a margin within [`Self::bound`], or, at ε below 1e-9,
+    /// past the band where the bound itself exceeds the band's zero.
+    /// `ResidualExceeded` carries no residual, so its size is read off the
+    /// pose, not the payload.
+    fn rounding(
+        &self,
+        half_edge: topo::HalfEdgeKey,
+        error: &geom_brep::PcurveCertifyError,
+    ) -> bool {
+        use geom_brep::{EnvelopeTerm, PcurveCertifyError as E, PcurveCheck};
+        let read_off_the_centre = |check: &PcurveCheck| {
+            matches!(
+                check,
+                PcurveCheck::MapResidual | PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV)
+            )
+        };
+        if !self.ellipse.contains(&half_edge) {
+            return false;
+        }
+        match error {
+            E::Escalated { check, cause, .. } if read_off_the_centre(check) => {
+                let size = match cause.margin.diagnostic_f64_for_error_text() {
+                    geom_core::ErrorTextReading::Value(m) => m.abs(),
+                    geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+                    geom_core::ErrorTextReading::Invalid => return false,
+                };
+                size <= self.bound()
+            }
+            E::ResidualExceeded { check, .. } if read_off_the_centre(check) => {
+                self.eps < 1e-9 && self.bound() > self.eps
+            }
+            _ => false,
+        }
+    }
 }
 
 /// Every pose: `φ` (the seam's azimuth), `ψ` (the tilt), `L` (the stored
@@ -137,7 +233,17 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
                         )) => {
                             refused_at_rest += 1;
                             assert!(
-                                !errors.is_empty() && errors.iter().all(carrier_resolution),
+                                psi < 1e-3
+                                    || !errors
+                                        .iter()
+                                        .any(|e| matches!(e, ValidationError::Pcurve { .. })),
+                                "{pose}: a tilt of 10⁻³ off the wall certifies the ellipse's \
+                                 rows at every ε row: {errors:?}"
+                            );
+                            let seam = Seam::of(&cyl, &plane, psi, tol());
+                            assert!(
+                                !errors.is_empty()
+                                    && errors.iter().all(|e| carrier_resolution(e, &seam)),
                                 "{pose}: every finding is the ellipse's own rounding, ending \
                                  with no lever: {errors:?}"
                             );
@@ -171,10 +277,8 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         }
     }
     assert!(answered >= 20, "the ψ = 10⁻³ poses answer: {answered}");
-    // Measured: 26 at ε = 1e-9, 28 at 1e-12, none at 1e-6, where
-    // the semi-axis's rounding stays inside ε (re-measured with each
-    // split half ending with maximal faces: the same counts, the same
-    // poses).
+    // Measured: 30 at ε = 1e-9, 18 at 1e-12, none at 1e-6, where
+    // the semi-axis's rounding stays inside ε.
     if tol().eps() <= 1e-9 {
         assert!(
             refused_at_rest > 0,
@@ -182,5 +286,8 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
             tol().eps()
         );
     }
-    eprintln!("answered {answered}, refused at the at-rest gate {refused_at_rest}");
+    eprintln!(
+        "SEAM-TILT eps={:e}: answered {answered}, refused at the at-rest gate {refused_at_rest}",
+        tol().eps()
+    );
 }
