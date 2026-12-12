@@ -1932,3 +1932,11 @@ Standing files re-read in full after a compaction (22:15Z).
 **Pose-rate (PR 8458), post-main head `8f49f8890c`.** No conflicts. The hosted gate is red only on two slow rows already red on main, each with a row on another slate (`a_window_reading_the_dense_distance_contradicts_is_pinned_red`; `recourse_roster::every_decided_name_is_read` on `WALL_FRAME`). The fix list of 20:12Z is with the lane.
 
 **Read door (PR 8459):** freeze lifted at 21:20Z; the PR still shows the pre-main head `a34ecfd3fc` at 22:20Z, so the lane's merge of main is not pushed yet. It owes mutants, the cost table and pin 1 before its one report.
+
+## 2026-12-12 22:16 UTC: the gather's records dispatched, stacked on the gather PR
+
+**`a-documents-registrations-do-not-reach-its-products-gather` dispatched** (implementer on Opus 5.5, `session_013QoYWYQEsf4emdor3379Yy`, branch `boxfinish/gather-records` cut from `boxfinish/gather-carries`; brief `probe/briefs/gather-records.md` @ `25afa5ef895` on `boxfinish/briefs`). It was the track's one P1 row that nothing blocked and nobody held. Stacked on PR 7723 rather than waiting for it: the only thing still open there is the handedness guard's threshold, which does not touch `Pieces`, `Source` or the gather's scope.
+- **Tier: single FULL review on Fable 5.2.** The rule is ratified (ERROR-DESIGN E12) and the row writes the final state, so it is no design fork; but whether a registration reaches a decision cannot be believed from reading, so the review carries correctness claims. Letter M.
+- The brief asks for the measurement the row says was never taken (how many of the gather's decisions change once it reads its sources' records) and for a witness document where one turns: a count of records read cannot fail for the right reason.
+- The row's "Also" (a refused gather drops its record) is in the unit if it is small, and otherwise gets its own row from the lane.
+- Alternative not taken: wait for PR 7723 to merge and cut from main. Rejected on latency; the stack costs one merge.
