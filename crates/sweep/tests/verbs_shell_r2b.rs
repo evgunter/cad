@@ -210,7 +210,7 @@ fn r2b_one_holed_extrusion() {
             );
             assert_eq!(topo::validate_geometric(cup, tol), Ok(()), "tier 3");
             for delta in [1e-2, 1e-3, 2e-4] {
-                mesh::tessellate(&cup, delta, tol).unwrap_or_else(|e| {
+                mesh::tessellate(cup, delta, tol).unwrap_or_else(|e| {
                     panic!("VALIDATED WRONG BODY: valid but no mesh at {delta}: {e:?}")
                 });
             }
@@ -286,7 +286,7 @@ fn r2b_partial_revolve_reaches_the_rim() {
                 );
                 assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
                 for delta in [1e-2, 1e-3, 2e-4] {
-                    mesh::tessellate(&cup, delta, tol).unwrap_or_else(|e| {
+                    mesh::tessellate(cup, delta, tol).unwrap_or_else(|e| {
                         panic!("VALIDATED WRONG BODY at delta = {delta}: {e:?}")
                     });
                 }

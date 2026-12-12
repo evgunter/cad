@@ -171,7 +171,7 @@ fn r2_partial_revolve_axis_touching_cap() {
                 "a partial revolve's cup must be valid or refuse"
             );
             for delta in [1e-2, 1e-3, 2e-4] {
-                mesh::tessellate(&cup, delta, tol).unwrap_or_else(|e| {
+                mesh::tessellate(cup, delta, tol).unwrap_or_else(|e| {
                     panic!("VALIDATED WRONG BODY: valid but no mesh at {delta}: {e:?}")
                 });
             }
@@ -227,7 +227,7 @@ fn r2_partial_revolve_annular_cap() {
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
         for delta in [1e-2, 1e-3, 2e-4] {
-            mesh::tessellate(&cup, delta, tol).unwrap_or_else(|e| {
+            mesh::tessellate(cup, delta, tol).unwrap_or_else(|e| {
                 panic!("VALIDATED WRONG BODY: valid but no mesh at {delta}: {e:?}")
             });
         }
@@ -260,7 +260,7 @@ fn r2_axis_at_one_end_only() {
         if let Ok(cup) = &opened {
             assert_eq!(topo::validate_geometric(cup, tol), Ok(()), "{name}");
             for delta in [1e-2, 1e-3, 2e-4] {
-                mesh::tessellate(&cup, delta, tol)
+                mesh::tessellate(cup, delta, tol)
                     .unwrap_or_else(|e| panic!("{name}: VALIDATED WRONG BODY at {delta}: {e:?}"));
             }
         }
@@ -443,7 +443,7 @@ fn r2_one_holed_extrusion_opens() {
     if let Ok(cup) = &opened {
         assert_eq!(topo::validate_geometric(cup, tol), Ok(()));
         for delta in [1e-2, 1e-3, 2e-4] {
-            mesh::tessellate(&cup, delta, tol)
+            mesh::tessellate(cup, delta, tol)
                 .unwrap_or_else(|e| panic!("VALIDATED WRONG BODY at {delta}: {e:?}"));
         }
     }

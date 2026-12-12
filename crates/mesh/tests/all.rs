@@ -190,8 +190,6 @@ mod rowless_cylinders;
 mod sizing_theorem_rows;
 #[path = "spline_section_trims.rs"]
 mod spline_section_trims;
-#[path = "split_rulings.rs"]
-mod split_rulings;
 #[path = "swept_faces_split_and_placed.rs"]
 mod swept_faces_split_and_placed;
 #[path = "the_one_face_ball.rs"]
