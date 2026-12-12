@@ -233,3 +233,7 @@ All three worktrees survived with their uncommitted edits. Each lane is resumed 
 ## 2026-12-12 — 8898 merges (C-prism, level-row import)
 
 The iso-mint lane applied all seven dual-review fixes (head 744fe2eb0b): `bisect` returns an exact bracket-end root (pinned by `a_plane_through_a_boundary_row_holds_it_at_its_own_coordinate`, mutation-checked); the level test keeps the band with the ε concession stated at `level_iso`; `placed_m7_8_instance` counts isos on any carrier and pins {4,0} → 5 → {3,1}; docs, shared `Chosen::wall_iso`, the twice-wound QUAD check; the selector split noted against Ev's 2026-10-16 ruling. Delta read by the orchestrator, hosted CI green throughout; merged as 7e1a425e8b. The C-prism and import rows close.
+
+## 2026-12-12 — reflex carrier: PR 9049 to dual review
+
+The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) − r; `second` → `None`) and found no live torus reflex refusal waiting on a carrier; the one row it moves (bar less the fat ring, embedded in all ten poses) is a convex corner. Spindles have no buildable witness (every apple/lemon box refused at the operand gate); spline stopped at the separator fork. The row stays open. PR 9049 to two Opus reviewers (A soundness, B claims and record). The lane's main probe saw 31 slow rows red on main and the nightly red since 12-11; those belong to the green program's main-red rows, not filed again here. The lane filed `the-tie-bar-turned-refuses-departure-on-main` (P1) on its branch.
