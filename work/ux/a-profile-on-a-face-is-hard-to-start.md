@@ -72,3 +72,22 @@ or folds it, and an empty profile on a face is the quiet "no loops
 yet" state the XY profile has. Simpler still, "New profile on a face"
 could appear beside the selection while a planar face is selected, the
 way `Extrude` and `Revolve` appear beside a selected profile.
+
+## Landed (`ux/viewport`)
+
+- A face clicked while the form is open fills the empty `on` latch, with
+  no button pressed (`trace_rows`); the button re-points it.
+- An edge or a vertex picked says "an edge is picked: pick a face".
+- The latch button comes first and the latched face is said in normal
+  weight after it, wrapping, so a long name no longer pushes the button
+  out of the pane; a disabled button says "click a face in the viewport
+  first" on hover.
+- `trace` reads `trace (optional)` with a hover saying what it is.
+- The withheld commit says "no face to draw on picked yet: click one in
+  the viewport".
+- An empty profile on a face evaluates (editor-core `loops_reach`: a
+  profile with no loop reaches nowhere, so its lever is zero).
+
+Not done: offering "New profile on a face" beside a selected planar
+face (the row's "simpler still"), which is the one-path question the
+layout rows hold.

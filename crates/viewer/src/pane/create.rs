@@ -710,8 +710,27 @@ pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
 /// The form's latch for the face the profile is drawn on, on its chart.
 pub(crate) const ON_THE_FACE: &str = "on";
 
+/// What the `on` latch is, on its hover.
+const ON_THE_FACE_HOVER: &str = "the planar face the new profile is drawn on";
+
 /// The form's optional latch for a face the profile traces.
-pub(crate) const TRACE_FACE: &str = "trace";
+pub(crate) const TRACE_FACE: &str = "trace (optional)";
+
+/// What the `trace` latch is, on its hover.
+const TRACE_FACE_HOVER: &str = "a second face: the new profile's loop starts along the line where \
+     it crosses the face drawn on";
+
+/// What the profile-on-a-face form says while a curved face is
+/// selected, which it does not latch (`Drafts::selection_landed`).
+pub(crate) const CURVED_FACE_PICKED: &str =
+    "the face picked is curved: a profile is drawn on a flat face";
+
+/// What the profile-on-a-face form says when it opens on a selected
+/// flat face, which it latches as the face drawn on.
+pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
+
+/// What a latch button says on its hover while no face is selected.
+const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
 
 /// What the button that lets the form's face to trace go says.
 pub(crate) const TRACE_NOTHING: &str = "trace nothing";
@@ -724,6 +743,17 @@ const MAX_TRACE_CROSSING: u32 = 4;
 /// What a traced path's latch button says: it takes the viewport's face
 /// pick.
 pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
+
+/// **What the selection is, where it is a pick and not a face** — the
+/// profile-on-a-face form's word for a pick it cannot draw on: a click
+/// near a face's boundary picks its edge.
+fn not_a_face(selection: &Selection) -> Option<&'static str> {
+    match selection {
+        Selection::Edge(_) => Some("an edge"),
+        Selection::Vertex(_) => Some("a vertex"),
+        Selection::None | Selection::Node(_) | Selection::Variable(_) | Selection::Face(_) => None,
+    }
+}
 
 /// **What the placement editor says of a new mate row with a seat
 /// still empty** ([`PlacementEditor::incomplete`]): the bundle leaves it
@@ -1782,8 +1812,28 @@ impl ViewerBehavior<'_> {
     /// with its commit ([`crate::drafts::Drafts::accepted`]) or its
     /// Cancel.
     pub(crate) fn profile_on_face_ui(&mut self, ui: &mut egui::Ui) {
+        let was_open = self.drafts.on_face_open;
         if !form_door(ui, NEW_PROFILE_ON_FACE_DOOR, &mut self.drafts.on_face_open) {
             return;
+        }
+        // A face selected as the form opens is the face it draws on,
+        // and the form says so; a face selected later is latched where
+        // the selection lands (`Drafts::selection_landed`).
+        if !was_open
+            && let Selection::Face(face) = self.session.selection()
+            && self.drafts.latch_on_face(
+                face,
+                self.session.doc(),
+                self.session
+                    .evaluation_arc()
+                    .map(|evaluation| &**evaluation),
+            )
+        {
+            self.notices.push(frame::Message::new(
+                frame::Subject::Document,
+                SELECTED_FACE_LATCHED.to_owned(),
+                frame::Retold::Again,
+            ));
         }
         self.profile_drawn.create = true;
         self.trace_rows(ui);
@@ -1815,31 +1865,61 @@ impl ViewerBehavior<'_> {
     /// button, the face to trace let go on its own ([`TRACE_NOTHING`]);
     /// and, while a face to trace is latched, the trace the two show or
     /// its own refusal, and the trace's branches.
+    ///
+    /// **A face clicked while the form is open is the face drawn on**, as
+    /// a tool takes its picks from the viewport: each flat face selected
+    /// re-points the `on` latch (`Drafts::selection_landed`), and its
+    /// button re-points it to the selection. A curved face is not
+    /// latched and says so; a pick that is not a face says so while
+    /// nothing is latched ([`not_a_face`]).
     fn trace_rows(&mut self, ui: &mut egui::Ui) {
         let picked = match self.session.selection() {
             Selection::Face(face) => Some(face.clone()),
             _ => None,
         };
-        let speaker = frame::landed_speaker(self.session.landed_pair());
         let doc = self.session.doc();
+        let speaker = frame::landed_speaker(self.session.landed_pair());
         for (label, plane) in [(ON_THE_FACE, true), (TRACE_FACE, false)] {
-            ui.horizontal(|ui| {
-                ui.label(label);
-                let held = if plane {
-                    &mut self.drafts.on_face
+            ui.horizontal_wrapped(|ui| {
+                ui.label(label).on_hover_text(if plane {
+                    ON_THE_FACE_HOVER
                 } else {
-                    &mut self.drafts.trace_face
-                };
-                // Said as the sketch-face row beside it says its face.
-                ui.weak(crate::drafts::latch_said(held.as_ref(), speaker));
+                    TRACE_FACE_HOVER
+                });
                 if ui
                     .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
+                    .on_disabled_hover_text(PICK_A_FACE_FIRST)
                     .clicked()
                     && let Some(face) = &picked
                 {
-                    crate::drafts::latch(held, doc, face);
+                    if plane {
+                        self.drafts.latch_on_face(
+                            face,
+                            doc,
+                            self.session
+                                .evaluation_arc()
+                                .map(|evaluation| &**evaluation),
+                        );
+                    } else {
+                        self.drafts.latch_trace(face, doc);
+                    }
                 }
+                let held = if plane {
+                    &self.drafts.on_face
+                } else {
+                    &self.drafts.trace_face
+                };
+                // After the button, so a long name wraps rather than
+                // pushing the button out of the pane.
+                ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
             });
+        }
+        if picked.is_some() && picked == self.drafts.on_face_curved {
+            crate::widgets::message(ui, CURVED_FACE_PICKED);
+        } else if self.drafts.on_face.is_none()
+            && let Some(what) = not_a_face(self.session.selection())
+        {
+            crate::widgets::message(ui, format!("{what} is picked: pick a face"));
         }
         if self.drafts.trace_face.is_none() {
             return;
