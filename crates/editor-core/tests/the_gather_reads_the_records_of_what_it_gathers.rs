@@ -116,7 +116,7 @@ fn instancing(part: &ProfileDoc, count: usize, tol: Tol) -> ProfileDoc {
     let doc_ref = editor_core::DocRef { id: part.id(), pin };
     let mut doc = empty(&format!("gather-records-instances-{count}"), tol);
     for _ in 0..count {
-        doc = fixture::insert(doc, fixture::mated_instance(doc_ref.clone())).0;
+        doc = fixture::insert(doc, fixture::mated_instance(doc_ref)).0;
     }
     fixture::assemble_world_copies(doc)
 }
@@ -159,12 +159,23 @@ fn gather(
     product.expect("the product gathers")
 }
 
+/// A document, what it is called, and its part resolver.
+type Door = (
+    &'static str,
+    ProfileDoc,
+    Option<Arc<dyn editor_core::PartResolver>>,
+);
+
 /// The documents, one per door, each with its resolver.
-fn doors(tol: Tol) -> Vec<(&'static str, ProfileDoc, Option<Arc<dyn editor_core::PartResolver>>)> {
+fn doors(tol: Tol) -> Vec<Door> {
     let part = one_cylinder("gather-records-part", tol);
     let resolver = || Some(Arc::new(OneDoc(part.clone())) as Arc<dyn editor_core::PartResolver>);
     vec![
-        ("the plain read", one_cylinder("gather-records-plain", tol), None),
+        (
+            "the plain read",
+            one_cylinder("gather-records-plain", tol),
+            None,
+        ),
         (
             "a door's census",
             two_cylinders("gather-records-census", tol).0,
