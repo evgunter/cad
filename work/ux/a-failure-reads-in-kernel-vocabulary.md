@@ -104,3 +104,17 @@ junction cusp driven above, the callout and caption, told quantities
 and entity mentions in `editor-core`'s `Sentence`, and the unit rule;
 the remaining refusals that format `{} m` or carry their lever as
 prose are filed as a census, one row per crate.
+
+## More cases (exploratory drive 1, 2026-12-11)
+
+- Extrude distance 0: "the extrusion has no definite length across the
+  sketch plane (it is in-plane or sliver-thin). Recourse: move the
+  geometry". The fix is a non-zero distance.
+- Empty profile on a face: "the face's chart's turn cannot be levered
+  over what it carries … Recourse: mate a part that has a body". The fix
+  is to add a loop (PR 8981 takes this one).
+- Width 80 → 40 with holes at ±30: "profile has 5 outer boundaries
+  [0, 1, 2, 3, 4]; one face region per profile". It does not say the
+  holes now lie outside the outline; the plate, extrude and fillet all
+  vanish rather than showing last good (see
+  a-half-typed-value-hides-the-part-and-moves-the-pane).

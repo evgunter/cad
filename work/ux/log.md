@@ -173,3 +173,12 @@
   - should-fix: the axis on a framed profile; the face latch only works once; the scale bar in inches; the turn sense from the literal.
   - The fix pass was sent to the lane.
 - Ops: SSH pushes hang intermittently. Lanes and the orchestrator fall back to HTTPS via the gh credential helper (per command, with no config change).
+
+## 2026-12-11 — exploratory drive 1 reported
+
+Built a mounting plate (holes on a variable, fillet), a revolved knob, a
+boss on a face, and deliberate mistakes; datum part and path sweep not
+completed. Filed 14 rows (4 P1: half-typed value hides the part and
+reflows the pane; new circle loops stack; path rows mixed units; a path
+ending on its start does not close), appended failure-wording cases to
+a-failure-reads-in-kernel-vocabulary and overflow to the properties row.
