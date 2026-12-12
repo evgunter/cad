@@ -924,7 +924,7 @@ prefix `ux/`; tag `(UX orchestrator)`.
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
 | P1 | `a-datum-is-drawn-at-a-fixed-world-size` | issue | M | open | a datum is drawn as a 20 mm square whatever the zoom, where it should be a fixed size on screen |  |  |
-| P1 | `a-failure-reads-in-kernel-vocabulary` | issue | M +design | open | a failed feature explains itself in kernel vocabulary, in metres, with nothing in the viewport saying what the colours mean |  |  |
+| P1 | `a-failure-reads-in-kernel-vocabulary` | issue | M | open | a failed feature explains itself in kernel vocabulary, in metres, with nothing in the viewport saying what the colours mean |  |  |
 | P1 | `a-profile-on-a-face-is-hard-to-start` | issue | M | open | starting a profile on a face takes a pick, then a button whose effect is a grey line, and the empty profile it makes fails |  |  |
 | P1 | `clicking-a-profile-segment-does-not-open-its-step` | issue | M | open | clicking a segment of a profile in the viewport should take you to that step's row in the path editor |  |  |
 | P1 | `the-profile-editor-reads-as-code` | issue | M +design | open | the profile editor shows each step as three rows of identifiers and unlabelled controls |  |  |

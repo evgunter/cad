@@ -1321,19 +1321,28 @@ at the call site, which is why the draw hands the response back and
 names no window. `tree::RowStatus::badge`
 is the same shape at the row rather than the toolbar.
 
-**A failure is said in words once, in its node's status, and
-everything else that concerns it points there** (GUI-DESIGN G4, G6).
-The status section at the top of the Properties pane
+**A failure is one value, and every surface that shows it draws that
+value, never words of its own** (GUI-DESIGN G4, G6). The kernel writes
+a failure's story once per decision, as a headline (one line, in its
+lever's terms) and an account (the mechanism); its site is a mention the `Speaker` says
+as the editor shows it; its numbers are told quantities in the
+failure's notation (geom-core README, "A number told to a person");
+its lever is data the viewer turns into offers: a sized lever leads
+to its field with the bound beside it, and an act the failure fully
+determines is one click. The viewport draws
+the headline at its site: a callout anchored on the lit entity names the
+failed node as a link and carries the headline and its offers, and the
+stand-in body is captioned with the node it shows in place of the
+failed one. The status section at the top of the Properties pane
 (`pane::status::status_ui`) draws a selected node's whole row: its
-badge or what its value says, a failure's own words, the refusals they
+badge or what its value says, a failure's headline and account, the refusals they
 carry, its site (with `marks::say_unlit`'s word on each entry the
 picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
 offers. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
-draws none of the words; a hover on a lit site entity says where a
-failure stands and never what. The toolbar's `frame::failed_badge`
+draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the
 rows' own reading) as a link to it, loud,
 and says where and never what; a row the failure merely reached is
