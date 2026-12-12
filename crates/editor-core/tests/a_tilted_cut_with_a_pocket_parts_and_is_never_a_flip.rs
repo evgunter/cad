@@ -4,18 +4,22 @@
 //! door. With the nominal at lift -0.1 and a half-width of 0.2 at a
 //! 64-leaf budget, the leaves whose records differ from the witness's
 //! turn no decision: each is refused `Parted`, none is a `FlipCrossing`,
-//! and the box is not contained.
+//! the box is not contained, and a parted leaf costs its one replay (the
+//! receipt: 64 leaves, 63 splits).
 //!
-//! Red under the merge base `6de718b296` in substance (it does not
-//! build there: `RefusalReason::Parted` is this unit's): the same 32
-//! leaves are `flip_crossing unnamed` and the verdict says
-//! `containment true`. It goes red again, as it should, when the
-//! readers that leave a route on the record are behind the reader door
-//! and these leaves certify: the row is then rewritten to say so.
+//! What parts, read at the parted steps: at both subtracts, the
+//! Boolean's face-pair query for glue (`bool_glue_pairs`) hands on other
+//! candidates over a leaf's box than at the witness's point; at the
+//! first, the point-in-solid ray decides an extra advance
+//! (`bool_point_in_solid_advance`) where the witness's ray decides an
+//! edge. Both are readers that try readings in turn outside the reader
+//! door (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+//! a known cause on `a-parted-leaf-panics-once-its-known-causes-are-closed`).
+//! When they record their answers alone these leaves should certify, and
+//! this row goes red: the lane that lands that re-cuts it to say so.
 //!
-//! About 110 s at CI's opt-1 profile, so it is ignored by default:
-//! `cargo nextest run -p editor-core --test all -E
-//! 'test(/a_tilted_cut_with_a_pocket/)' --run-ignored only`.
+//! On the merge base the same 32 leaves were `flip_crossing unnamed`,
+//! with the same receipt, and the verdict said `containment true`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, slid, step};
@@ -121,7 +125,6 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
 
 /// The drive's leaves, by what they are called.
 #[test]
-#[ignore = "about 110 s: a 64-leaf drive of a two-boolean document"]
 fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
     let doc = pruning_doc(-0.1, 0.2, Some(0.2));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
@@ -136,6 +139,12 @@ fn the_leaves_that_differ_are_parted_and_none_is_a_flip() {
         Tol::witness(),
     )
     .expect("the witness builds");
+    let receipt = verdict.receipt();
+    assert_eq!(
+        (receipt.certified, receipt.refused, receipt.splits),
+        (16, 48, 63),
+        "a parted leaf costs one replay and no split"
+    );
     let count = |pick: fn(&RefusalReason) -> bool| {
         verdict.refused().iter().filter(|l| pick(&l.reason)).count()
     };

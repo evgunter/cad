@@ -11,8 +11,14 @@
 //! One test per document, each holding the first difference its
 //! witness records today beside the open row of its cause, or none: red
 //! on any other difference, and on a listed one that stops differing, so
-//! the list only shrinks. The tour's drives are held the same way in
-//! `demos/tour`.
+//! the list of documents only shrinks. The tour's drives are held the
+//! same way in `demos/tour`.
+//!
+//! What it does not hold: a document is driven over its first
+//! continuous variable only, so a difference that only another
+//! variable's box brings out is not seen; and a listed document pins
+//! its first difference only, so a second cause behind it stays green
+//! until the first is repaired.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;

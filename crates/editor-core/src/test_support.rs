@@ -1961,21 +1961,19 @@ pub fn lanes_at_the_nominal(
         }
     }
     let stop = crate::Stop::default();
-    let witness = crate::drive::witness_build(doc, analyzed, None, &stop, tol)?;
-    let opts = crate::drive::leaf_options(None, &stop);
-    let memo = crate::drive::DriveMemos::new(doc, config.memo, config.symbolic, &opts);
+    let opening = crate::drive::open(doc, analyzed, config, &stop, tol)?;
     let (lane, _, _) = crate::drive::replay(
         doc,
-        &std::sync::Arc::new(crate::ParamBox::of(analyzed).at_nominal()),
+        &std::sync::Arc::new(opening.root.at_nominal()),
         config.symbolic,
-        &memo,
-        &opts,
+        &opening.memo,
+        &crate::drive::leaf_options(None, &stop),
         &stop,
         tol,
         Vector(doc),
     )
     .expect("an unstopped replay runs to its end");
-    Ok([crate::drive::certifying_vector(doc, &witness), lane])
+    Ok([opening.witness_vector, lane])
 }
 
 #[cfg(test)]

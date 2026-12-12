@@ -253,10 +253,14 @@ refused at once. `FlipEvidence::is_empty`, the unnamed flip and
 `Unproven::FlipUnfounded` are gone. The third state (a check answered
 otherwise) is a named flip, `role: Check`. The lane-parity rule is held
 by `the_lanes_record_alike_at_the_nominal_interval` (the corpus, one
-test per document, eight listed with their rows) and the tour's
+test per document, 11 of 38 listed with their rows) and the tour's
 `lanes_at_the_nominal`. A parting at zero width is pinned at the leaf
 protocol (`drive::tests`); no drive replays a zero-width box, and
 `boss_union`, which parts there, bisects at every positive width it
-was driven at. The two-tree differential: every leaf certified on main
+was driven at. A parting through the public door is driven by
+`a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` (the review's
+row): 32 of 64 leaves `Parted`, each one replay, `containment false`,
+where the merge base said `flip_crossing unnamed` and
+`containment true`. The two-tree differential: every leaf certified on main
 is certified on the head; two budget-bound drives certify more, on
 ground main refused for its budget. (BOXFINISH parted-gate lane)

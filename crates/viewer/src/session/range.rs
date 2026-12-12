@@ -423,8 +423,9 @@ impl Say for Reason<'_> {
                     out.write_str("a decision here sits within tolerance of its boundary")
                 }
                 // The search reads a definite flip as a point proven
-                // different, never as a floor, so this arm says only
-                // what every floor says.
+                // different; a flip on the interval that holds the
+                // current value is a defect upstream it floors, so this
+                // arm says only what every floor says.
                 RefusalReason::FlipCrossing { .. } => {
                     out.write_str("the proof could not decide this ground")
                 }

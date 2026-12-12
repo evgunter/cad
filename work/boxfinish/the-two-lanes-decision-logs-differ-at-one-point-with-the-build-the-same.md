@@ -241,3 +241,15 @@ the corpus's new sweep document parts at the nominal, `f64` logging
 `pcurve_loop_branch` Negative (choice) where the box lane logs
 `pcurve_cylinder_chart_axial` Zero (choice). Untraced; listed beside
 this row in the parity test. (BOXFINISH parted-gate lane)
+
+**A same-named skip reads as a turn (the parted gate's review,
+2026-12-12).** The drive reads a turn by predicate name and position
+along the record. Where one lane logs `[p+, p−, …]` and the other
+`[p−, …]` (one lane skips a same-named check behind an unmarked
+filter), the first difference is `p` decided `+` against `−` at one
+index, and it reads as a flip of `p`, though no question was answered
+otherwise. Before the gate this misreading reached only the named
+evidence of a leaf already refused; with the gate's failure arm a
+failed node's record is read too, and there a misread turn settles the
+leaf as a flip where main bisected it. A lane difference of that shape
+is one this row's repairs remove. (BOXFINISH parted-gate lane)

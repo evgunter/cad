@@ -7186,8 +7186,10 @@ where
             }
             NodeResult::Failed(e) => {
                 debug_assert!(
-                    e.escalations.starts_with(&fresh.escalations),
-                    "a served refusal's pre-key escalations differ from its log's prefix"
+                    e.verdicts.starts_with(&fresh.verdicts)
+                        && e.escalations.starts_with(&fresh.escalations)
+                        && e.marks.starts_with(&fresh.marks),
+                    "a served refusal's pre-key decisions differ from its record's prefix"
                 );
                 geom_core::sym::serve(&e.sym);
             }

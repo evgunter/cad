@@ -25,3 +25,21 @@ their tests (`grep -rnE '\bverdicts:|escalations:|marks:'`: 461 lines on
 the PR's head), and `NodeValue` is being reshaped by the one-walk lane
 (`boxfinish/one-walk`) in the same file. Doing it after that lane lands
 moves each literal once. (BOXFINISH parted-gate lane)
+
+**Evidence from the review (2026-12-12).** Fields kept in step by hand
+went out of step three times in the one PR: the store's duplicate check
+(`eval/store.rs`, `Duplicate::check`) and the served-prefix check
+(`eval/mod.rs`) compared a refusal's escalations and not its verdicts
+or marks, and `eval/members.rs`'s `eval_family` wrote an empty record on
+`MemberRefused`. All three are fixed in that PR. The accessors stay
+apart too: `NodeResult::verdicts()`, `marks()` and `escalations()`
+answer `None` for a failure that holds all three, and
+`resolve::record_in` exists beside `path_in` to read a failed node's
+record. Readers of a log through `NodeResult`, by disposition:
+`vdiff::path_in` (the resolver's `diff_verdicts` and its parting rung:
+a failure names no flip there, by that engine's design,
+`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`),
+`vdiff::verdict_summary` and `VerdictVector::of` (a failed node's row is
+its standing, by design), `drive::turn_at` (`record_in`: reads it).
+(BOXFINISH parted-gate lane)
+

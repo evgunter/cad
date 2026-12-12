@@ -95,6 +95,13 @@ suites: the slab drives of `m10_3_driver_interval` and
 degenerate extrude now spend 87 to 261 leaves, every leaf certified on
 main certified still; the riser's far side
 (`a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict`)
-names its junction turn. A node that fails with no decision turned
-against the witness still bisects (`Unsettled::Failed`): no instance of
-one that fails definitely is measured. (BOXFINISH parted-gate lane)
+names its junction turn. A family whose member fails carries the
+members' records and the failing member's in its `MemberRefused`
+(`eval::members`'s `eval_family`; `g_index_families`' zero-depth
+member), so a member that fails on a turned decision settles the leaf
+too; its escalations stay the family's own, empty, as before. A failed
+`Assertion` is not settled by a turn (the certifying vector holds no
+assertion row), and bisects as on main. A node that fails with no
+decision turned against the witness still bisects
+(`Unsettled::Failed`): no instance of one that fails definitely is
+measured. (BOXFINISH parted-gate lane)

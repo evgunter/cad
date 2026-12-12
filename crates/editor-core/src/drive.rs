@@ -675,7 +675,9 @@ pub enum RefusalReason {
         /// The first node, in evaluation order, whose record differs.
         node: RecipeNodeId,
         /// Where its records first differ, along every decision and
-        /// every candidate handed on ([`crate::resolve::Parting`]).
+        /// every candidate handed on ([`crate::resolve::Parting`]); the
+        /// record's length where the records are equal and the node's
+        /// standing is not; 0 where one run holds no record of it.
         step: usize,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
@@ -1587,32 +1589,38 @@ pub(crate) enum Schedule {
     SomeHeldDuplicates(u64),
 }
 
-/// [`drive`] under `schedule`.
-pub(crate) fn drive_scheduled(
+/// **What a drive opens with**: the root box, the witness build, its
+/// certifying vector and key, and the drive's tables. A drive's leaves
+/// are replayed against these, and so is the lane-parity test's
+/// zero-width replay (`test_support::lanes_at_the_nominal`).
+pub(crate) struct Opening {
+    pub(crate) root: ParamBox,
+    pub(crate) witness: Evaluation<f64>,
+    pub(crate) witness_vector: VerdictVector,
+    pub(crate) witness_key: VerdictVectorKey,
+    pub(crate) memo: DriveMemos,
+}
+
+/// Opens a drive of `doc` over `analyzed` ([`Opening`]).
+///
+/// # Errors
+///
+/// [`DriveRefusal::NothingVaries`] for a box with no axis, and the
+/// witness's own refusal ([`witness_build`]).
+pub(crate) fn open(
     doc: &Doc<ProfileProgram>,
     analyzed: &AnalyzedBox,
     config: &DriveConfig,
-    schedule: Schedule,
     stop: &crate::Stop,
     tol: Tol,
-) -> Result<ParamBoxVerdict, DriveRefusal> {
+) -> Result<Opening, DriveRefusal> {
     let root = ParamBox::of(analyzed);
     if root.varying().next().is_none() {
         return Err(DriveRefusal::NothingVaries);
     }
-
     let witness = witness_build(doc, analyzed, None, stop, tol)?;
-    let witness_vector = Arc::new(certifying_vector(doc, &witness));
+    let witness_vector = certifying_vector(doc, &witness);
     let witness_key = witness_vector.key();
-    // The witness EVALUATION stays alive for the whole drive, not just
-    // long enough to take its vector: a leaf's turns are named against
-    // its records, a failed node's included, which the vector does not
-    // hold. One build's worth of geometry, held once per drive.
-
-    let mut certified: Vec<CertifiedLeaf> = Vec::new();
-    let mut refused: Vec<RefusedLeaf> = Vec::new();
-    let mut splits = 0usize;
-    let mut total = Total::default();
     // **The drive's table**, created before the level loop and dropped
     // after it, so it holds nothing of the next drive. One for the
     // drive and not one per worker: the `frozen` column it answers is
@@ -1625,7 +1633,42 @@ pub(crate) fn drive_scheduled(
     // session is installed and nothing reaches it: the alternative is
     // an `Option` every call site below would open for a case
     // `symbolic.enabled` already answers.
-    let mut memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
+    let memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
+    Ok(Opening {
+        root,
+        witness,
+        witness_vector,
+        witness_key,
+        memo,
+    })
+}
+
+/// [`drive`] under `schedule`.
+pub(crate) fn drive_scheduled(
+    doc: &Doc<ProfileProgram>,
+    analyzed: &AnalyzedBox,
+    config: &DriveConfig,
+    schedule: Schedule,
+    stop: &crate::Stop,
+    tol: Tol,
+) -> Result<ParamBoxVerdict, DriveRefusal> {
+    // The witness EVALUATION stays alive for the whole drive, not just
+    // long enough to take its vector: a leaf's turns are named against
+    // its records, a failed node's included, which the vector does not
+    // hold. One build's worth of geometry, held once per drive.
+    let Opening {
+        root,
+        witness,
+        witness_vector,
+        witness_key,
+        mut memo,
+    } = open(doc, analyzed, config, stop, tol)?;
+    let witness_vector = Arc::new(witness_vector);
+
+    let mut certified: Vec<CertifiedLeaf> = Vec::new();
+    let mut refused: Vec<RefusedLeaf> = Vec::new();
+    let mut splits = 0usize;
+    let mut total = Total::default();
     #[cfg(any(test, feature = "test-support"))]
     match schedule {
         Schedule::Natural => {}
@@ -2224,8 +2267,12 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
                 }
             },
             // A failure on a decision the leaf answered otherwise is
-            // settled, on another branch: the turn is named below.
-            _ if matches!(turn_at(witness, leaf, node), Reading::Turned(_)) => {}
+            // settled, on another branch: the turn is named below. Only
+            // at a node the certifying vector holds: a report node's
+            // failure is never the reason a leaf refuses, so settling it
+            // would let the leaf certify past it.
+            _ if !matches!(doc.node(node), Some(Node::Assertion(_)))
+                && matches!(turn_at(witness, leaf, node), Reading::Turned(_)) => {}
             _ => {
                 return LeafVerdict::Bisect {
                     deciding: node,
@@ -2346,7 +2393,12 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
 enum Reading {
     /// A decision answered with the other definite sign.
     Turned(Turn),
-    /// The records part with no decision turned, at `step`.
+    /// The records part with no decision turned, at `step`: the step
+    /// along the whole record (every decision and every candidate
+    /// handed on) where they first differ; where the two records are
+    /// equal and the standings are not, the record's length (the leaf
+    /// stopped where the witness went on); and 0 where one run holds no
+    /// record of the node (poisoned through an upstream failure).
     Parted { step: usize },
 }
 
@@ -2375,31 +2427,6 @@ fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
                 step: parting.step(),
             },
         },
-    }
-}
-
-/// What one escalation makes of the node that holds it.
-#[derive(Debug, PartialEq, Eq)]
-enum Undecided {
-    /// Its enclosure sits wholly inside the band: a terminal sliver,
-    /// naming the predicate.
-    Sliver(&'static str),
-    /// The cue to bisect.
-    Refinable,
-}
-
-impl Undecided {
-    /// The leaf's verdict when `node` is the one that holds it.
-    fn at(self, node: RecipeNodeId) -> LeafVerdict {
-        match self {
-            Self::Sliver(predicate) => {
-                LeafVerdict::Refused(RefusalReason::SliverTerminal { predicate })
-            }
-            Self::Refinable => LeafVerdict::Bisect {
-                deciding: node,
-                unsettled: Unsettled::Undecided,
-            },
-        }
     }
 }
 
@@ -3303,14 +3330,89 @@ mod tests {
         );
     }
 
-    /// **A failed node's record is a function of its inputs, as a built
-    /// node's is**: the slab at a depth inside the zero band, whose
-    /// extrude decides its depth `Zero` and fails on it, records the
-    /// same decisions before failing on one thread and on many, and
-    /// across two runs; the record holds the decisions asked up to the
-    /// failure, in order, ending at the one it failed on.
+    /// **A failed assertion is not settled by a turn**: the certifying
+    /// vector holds no assertion row, so the slab's assertion failing
+    /// after answering its bound otherwise leaves the leaf unsettled at
+    /// the assertion, as on main, where settling it would certify the
+    /// leaf past the failure.
     #[test]
-    fn a_failed_nodes_record_is_the_same_on_one_thread_and_many() {
+    fn a_failed_assertion_with_a_turned_record_is_unsettled() {
+        let slab = crate::test_support::measured_slab("drive-assertion", 1.0, Tol::witness());
+        let inserted = crate::apply(
+            &slab.doc,
+            &crate::DocEdit::InsertNode {
+                node: Box::new(Node::Assertion(crate::Claim::Value {
+                    value: crate::Formula::var(slab.thickness, crate::Dimension::Length),
+                    bound: crate::test_support::len(0.5),
+                    relation: crate::AssertionRelation::AtLeast,
+                })),
+                fresh: Vec::new(),
+            },
+            Tol::witness(),
+        )
+        .expect("the assertion inserts");
+        let (doc, assertion) = (
+            inserted.doc,
+            inserted.record.minted.expect("an insert mints a node"),
+        );
+        let analyzed =
+            crate::analysis::analyzed_box(&doc, &crate::analysis::AnalysisPolicy::default());
+        let stop = crate::Stop::default();
+        let witness = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");
+        let mut leaf = witness_build(&doc, &analyzed, None, &stop, Tol::witness()).expect("builds");
+        let Some(NodeResult::Ok(held)) = witness.nodes.get(&assertion) else {
+            panic!("the assertion evaluates at the witness");
+        };
+        let mut turned = held.verdicts.to_vec();
+        let last = turned.last_mut().expect("the assertion decides its bound");
+        last.sign = if last.sign == geom_core::Sign::Positive {
+            geom_core::Sign::Negative
+        } else {
+            geom_core::Sign::Positive
+        };
+        leaf.nodes.insert(
+            assertion,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: assertion,
+                kind: NodeErrorKind::MissingInput { input: assertion },
+                escalations: Arc::new(Vec::new()),
+                verdicts: Arc::new(turned),
+                marks: Arc::clone(&held.marks),
+                sym: Arc::default(),
+                keys: None,
+            }),
+        );
+        let vector = certifying_vector(&doc, &witness);
+        let verdict = classify_replay(
+            &doc,
+            &ParamBox::of(&analyzed),
+            &leaf,
+            &witness,
+            &vector,
+            vector.key(),
+            SymCounts::default(),
+        );
+        assert!(
+            matches!(
+                verdict,
+                LeafVerdict::Bisect { deciding, unsettled: Unsettled::Failed { .. } }
+                    if deciding == assertion
+            ),
+            "the failed assertion leaves the leaf unsettled: {}",
+            printed(&verdict)
+        );
+    }
+
+    /// **A failed node's record ends at the decision it failed on, and
+    /// a second run, sequential or parallel, records it alike**: the slab
+    /// at a depth inside the zero band, whose extrude decides its depth
+    /// `Zero` and fails on it. One node fails here, so a parallel schedule
+    /// has nothing to reorder; a record served from a drive's store is
+    /// held to the computed one by the store's own debug checks
+    /// (`eval::store`'s duplicate check, the served-prefix check), which
+    /// compare a refusal's verdicts and marks.
+    #[test]
+    fn a_failed_nodes_record_ends_at_its_decision_in_every_run() {
         // A fifth of the run's ε: inside the zero band at every ε row.
         let slab = crate::test_support::measured_slab(
             "drive-failed-record",

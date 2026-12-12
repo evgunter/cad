@@ -4,9 +4,11 @@
 //! [`FlipSet`], localizable to derivation paths. The engine is
 //! deliberately cause-agnostic: the same diff runs whether the two
 //! runs differ by a parameter edit, an ε change, or a recipe edit. Its
-//! consumers are `Diagnosis::PredicateFlip` attribution for `Vanished`
-//! names, and the subdivision driver's and the range reading's
-//! `FlipCrossing` evidence.
+//! consumer is `Diagnosis::PredicateFlip` attribution for `Vanished`
+//! names. The subdivision driver names a leaf's turns with this
+//! module's two readings directly ([`first_difference`], then
+//! [`first_turn`]), not through this engine: its `FlipCrossing` reads
+//! checks, which this engine does not.
 //!
 //! Why the diff is well-defined (N5): both evaluations carry their
 //! verdict logs ([`crate::eval::NodeValue::verdicts`] — k_stats names,
@@ -18,7 +20,8 @@
 //! Every verdict says, from where it was taken, whether it is a
 //! **choice** (another sign can change what the node builds or names)
 //! or a **check** (it can only make the node refuse):
-//! [`geom_core::k_stats::Role`]. Checks are not read. A node's two runs
+//! [`geom_core::k_stats::Role`]. The first turn reads no check (the
+//! whole-record reading, [`first_difference`], reads both). A node's two runs
 //! are read along their choices in decision order, and the flip is the
 //! FIRST choice they take differently: after an identical stretch of
 //! choices, the same predicate decided with the other sign
@@ -770,13 +773,14 @@ pub struct VerdictRow {
 ///   gates on.
 /// - **"What differs, and what should the report call it?"** wants the
 ///   first decision that steered the two runs apart — this module's
-///   first turn ([`first_turn`]), which `drive::FlipEvidence` carries
-///   verbatim.
+///   readings of the two records ([`first_difference`] along the whole
+///   record, [`first_turn`] along the choices), which `drive::FlipEvidence`
+///   names its turns by.
 ///
-/// The first-turn reading is deliberately WEAKER (it reads no check, and
-/// nothing past the first difference), so it can name but must not
-/// gate; this form cannot explain a difference it detects, so it gates
-/// but does not name. Neither subsumes the other, and neither is a
+/// Those readings are deliberately WEAKER (they read nothing past the
+/// first difference, and the first turn reads no check), so they can
+/// name but must not gate; this form cannot explain a difference it
+/// detects, so it gates but does not name. Neither subsumes the other, and neither is a
 /// rounding of the other: `crates/editor-core/tests/props_verdict_shapes.rs`
 /// is the asymmetry as rows — logs the engine names no flip in whose
 /// keys here differ.

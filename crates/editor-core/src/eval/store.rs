@@ -415,7 +415,9 @@ impl<T: topo::AtRestPolicy + Decide> Duplicate<'_, T> {
             (NodeResult::Failed(a), NodeResult::Failed(b)) => {
                 a.keys == b.keys
                     && format!("{:?}", a.kind) == format!("{:?}", b.kind)
+                    && a.verdicts == b.verdicts
                     && a.escalations == b.escalations
+                    && a.marks == b.marks
                     && a.sym == b.sym
             }
             _ => false,

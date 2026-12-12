@@ -51,3 +51,19 @@ Not yet measured: the sliding-body document (does the pair walk part
 a decided leaf today). It decides only whether the pair walk's
 conversion is urgent, not this row's shape.
 (BOXFINISH orchestrator)
+
+## A known cause, driven (the parted gate's review, 2026-12-12)
+
+`crates/editor-core/tests/a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs`
+drives the tilted cut with a pocket through the public door (lift
+-0.1 ± 0.2, 64 leaves, default ε) and 32 leaves are refused `Parted`.
+Read at the parted steps: at both subtracts the Boolean's face-pair
+query for glue (`bool_glue_pairs`) hands on other candidates over the
+leaf's box than at the witness's point (a parting at a mark), and at
+the first the point-in-solid ray decides an extra advance
+(`bool_point_in_solid_advance`) where the witness's decides an edge.
+These are the pair walk and the solid rays, which
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
+closes; that row's lane is expected to turn the test (its doc says
+so). (BOXFINISH parted-gate lane)
+
