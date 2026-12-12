@@ -2,7 +2,8 @@
 id: main-red-the-endpoint-census-reads-injective-at-348-against-346-since-the-plane-corner-part
 kind: issue
 title: main red: the endpoint census reads injective.rs at 348 against its pin of 346 since PR 8904's face_side_of
-status: open
+status: closed
+closed: 2026-12-12
 opened: 2026-12-10
 priority: P1
 cost: E
@@ -29,3 +30,9 @@ mean there. So the disposition is the owner's to write: whether taking
 the reach's far end is outward at every width (a cut that only keeps
 more of the cell), and if so, the roster's prose for `face_side_of`
 and the row moved to 348.
+
+## 2026-12-12: dispositioned on main
+
+Main's roster now names `face_side_of`'s curve reach in `injective.rs`'s
+prose (`e45ea0e9ee`), and the census is pinned past it, so nothing is left
+here.
