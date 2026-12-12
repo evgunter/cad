@@ -83,3 +83,41 @@ quantities, and `sphere_pole_left` refusing an in-band or Zero cusp
 and an in-band pole where it falls to the walk today. After it the
 function holds no rounding charge and reads nothing the band holds;
 this row then deletes it.
+
+## Evidence added 2026-12-12 (ONEROUND, `oneround/sphere-cusp`)
+
+`sphere_pole_left` now reads on props' premises:
+
+- the junctions' cusp premise reads `[topology.census]`'s number for the
+  two arcs, from below (`geom_brep::span_gap_from_below`), beside a
+  turn premise;
+- a pole against an arc is read on its distance to the arc's circle.
+
+An in-band or Zero cusp, or a pole in band of an arc, returns
+`SideUnread::Banded` or the new `SideUnread::Cusp`. It is never handed to
+the walk. Only a loop that is not one of circle arcs on the sphere
+(`PoleLeft::NoClosedForm`) still reaches `Sides::left_holds`'s walk.
+
+**Measured: a lens of two section circles through one chord.** Spheres of
+0.25 mm, 1 cm, 1 m and 100 m, at the origin and 1 m from it; ε = 1e-6,
+1e-9 and 1e-12; widths from 100·Kε down to 1e-4·Kε. Read through
+`boundary_material_sign`, `locate` and `import_step` of the ball cut by
+the two section planes:
+
+- From 1.2·Kε up, all three read the lens (import has refusals of its own
+  at 1.2·Kε, `props_sphere_loop_area`).
+- Below Kε, every door refuses: props with `props_sphere_loop_cusp`;
+  `locate` with `Side(Banded)` or `Side(Cusp)`; import with
+  `SingularitySideUndecided` at normalization, or `props_sphere_loop_cusp`
+  after it where the file's band is finer.
+- Nothing reads a side from the walk.
+
+On base, `locate` read sides of lenses down to 1e-4·Kε.
+
+What `scan` and `holds` tell the user for a Zero cusp: "which side of a
+face's boundary a sphere pole or cone apex lies on cannot be read: two of
+the loop's edges leave a vertex along one direction within the
+tolerance", ending in `LOOP_SIDE`'s lever ("widen the face where its
+boundary passes it") and the tolerance that would read it.
+
+This row deletes the function as before.

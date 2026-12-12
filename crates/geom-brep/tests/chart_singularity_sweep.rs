@@ -776,20 +776,26 @@ mod sampled_and_fuzzed {
             };
             LoopEdge::hand_built(c, t0, t1, fwd, s, e)
         };
-        for (k, want) in [(0.25, Some(false)), (0.5, Some(false)), (1.0, None), (2.0, Some(true))] {
+        for (k, want) in [
+            (0.25, Some(false)),
+            (0.5, Some(false)),
+            (1.0, None),
+            (2.0, Some(true)),
+        ] {
             let w = k * esc;
             let phi = w / (2.0 * h);
             let rot = |ang: f64| {
                 n0 * ang.cos() + t.cross(n0) * ang.sin() + t * t.dot(n0) * (1.0 - ang.cos())
             };
-            let lp = vec![arc(rot(phi), a, b, true, 0, 1), arc(rot(-phi), b, a, true, 1, 0)];
+            let lp = vec![
+                arc(rot(phi), a, b, true, 0, 1),
+                arc(rot(-phi), b, a, true, 1, 0),
+            ];
             let sphere = unit_sphere();
             let props = geom_brep::props::boundary_material_sign(&sphere, &lp, band);
             for sense in [true, false] {
-                let got = run(&[lp.clone()], sense, band);
-                let read = got
-                    .iter()
-                    .all(|l| matches!(l.lies, Ok(Lies::Outside)))
+                let got = run(core::slice::from_ref(&lp), sense, band);
+                let read = got.iter().all(|l| matches!(l.lies, Ok(Lies::Outside)))
                     || got.iter().all(|l| matches!(l.lies, Ok(Lies::Interior)));
                 let refused = got.iter().all(|l| {
                     matches!(
@@ -820,6 +826,65 @@ mod sampled_and_fuzzed {
                 ),
                 None => {}
             }
+        }
+    }
+
+    /// **A lens the band reads as one curve ends with a lever the user
+    /// holds** (`[tolerance.recourse]`): its tips' cusp premise decides
+    /// Zero, the side is unread as [`SideUnread::Cusp`], and the refusal
+    /// ends with [`geom_brep::chart_singularity::LOOP_SIDE`]'s lever and
+    /// the tolerance that would read it.
+    #[test]
+    fn a_lens_within_the_zero_band_ends_with_widening_or_a_tighter_tolerance() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let n1 = Vec3::new(0.0, 0.0, 1.0);
+        let chord = Vec3::new(0.0, 1.0, 0.0);
+        let d = 0.6_f64;
+        let n2 = n1 * 1e-10_f64.cos() + chord.cross(n1) * 1e-10_f64.sin();
+        let s = (1.0 - d * d).sqrt();
+        let ends = [n1 * d + chord * s, n1 * d - chord * s];
+        let edge = |n: Vec3<f64>, dn: f64, from: Vec3<f64>, to: Vec3<f64>, fwd: bool| {
+            let c = section(n, dn);
+            let Curve3::Circle(circle @ geom::Circle { .. }) = &c else {
+                unreachable!()
+            };
+            let frame = circle.frame();
+            let (centre, axis, u) = (frame.origin(), frame.axis(), frame.u_ref());
+            let at = |p: Vec3<f64>| {
+                let w = Point3::new(p.x, p.y, p.z) - centre;
+                w.dot(axis.cross(u)).atan2(w.dot(u)).rem_euclid(TAU)
+            };
+            let (a0, mut a1) = (at(from), at(to));
+            while a1 <= a0 {
+                a1 += TAU;
+            }
+            LoopEdge::hand_built(c, a0, a1, fwd, 0, 1)
+        };
+        let lp = vec![edge(n1, d, ends[0], ends[1], true), {
+            let mut e = edge(n2, d * n1.dot(n2), ends[0], ends[1], false);
+            (e.start, e.end) = (1, 0);
+            e
+        }];
+        let got = run(&[lp], true, band);
+        for l in &got {
+            let Err(
+                why @ Unread::Side {
+                    why: SideUnread::Cusp(_),
+                    ..
+                },
+            ) = &l.lies
+            else {
+                panic!("{:?}: a cusp the band holds, {:?}", l.singularity, l.lies);
+            };
+            let text = geom_brep::chart_singularity::Undecided::of(why)
+                .expect("a side is no exempt reading")
+                .recourse(geom_brep::recourse::Reading::AtRest);
+            assert!(
+                text.contains("widen the face where its boundary passes it")
+                    && text.contains("tighten the tolerance below"),
+                "{:?}: {text}",
+                l.singularity
+            );
         }
     }
 

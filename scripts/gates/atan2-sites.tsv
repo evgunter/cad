@@ -19,7 +19,7 @@ crates/geom-brep/src/props/closure.rs	new	1	turn
 crates/geom-brep/src/props/closure.rs	turn_about	1	turn
 crates/geom-brep/src/props/curved.rs	solid_angle	2	chart
 crates/geom-brep/src/props/curved.rs	triangle_solid_angle	1	turn
-crates/geom-brep/src/props/curved.rs	sphere_loop	1	turn
+crates/geom-brep/src/props/curved.rs	sphere_loop_uncusped	1	turn
 crates/geom-brep/src/props/curved.rs	pole_turning	2	turn
 crates/geom-brep/src/props/curved.rs	torus_chart_loop	2	turn
 crates/geom-brep/src/pcurve_cache/speed.rs	harmonic_extremes	1	harmonic

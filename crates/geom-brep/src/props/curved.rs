@@ -4453,10 +4453,6 @@ fn sphere_loops<T: Decide>(
 /// SIMPLE loop, and simplicity is not decided here: a loop that
 /// crosses itself, or visits a vertex twice (two whole circles joined
 /// at a point), answers the formula's value for it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn sphere_loop<T: Decide>(
     center: Point3<T>,
     radius: T,
@@ -4657,7 +4653,7 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
                 a.span,
                 &b.carrier,
                 b.span,
-                T::from_f64(band.escalate()),
+                band.escalate_width().at(),
             )
         };
         let (ab, ba) = (gap(arc, next), gap(next, arc));
@@ -8020,4 +8016,3 @@ mod ruling_on_wall_rows {
         assert_eq!(read, 3 * 4 * 6, "every row of the table read");
     }
 }
-
