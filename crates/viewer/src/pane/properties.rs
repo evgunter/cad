@@ -81,7 +81,7 @@ impl ViewerBehavior<'_> {
         // above its rows, where a reader who picked it looks first:
         // nothing at all unless the selection is a profile.
         self.sweep_ui(ui);
-        let room = self.hold_rows_under_the_pointer(ui, said_from);
+        let held = self.hold_rows_under_the_pointer(ui, said_from);
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -166,9 +166,13 @@ impl ViewerBehavior<'_> {
             self.source_row_ui(ui, &row);
         }
         self.add_variable_ui(ui);
-        // The room a held scroll needs below the last row, so a pane
-        // shorter than its window can still be scrolled to hold.
-        ui.add_space(room);
+        // A held scroll needs content to scroll over: while one is
+        // held, the pane reaches at least a window's height past it, so
+        // a pane shorter than its window can still hold its rows.
+        let short = ui.clip_rect().height() + held + HELD_SLACK - ui.min_rect().height();
+        if held > 0.0 && short > 0.0 {
+            ui.add_space(short);
+        }
     }
 
     /// **What the pane draws above the selection's rows does not move
@@ -181,17 +185,17 @@ impl ViewerBehavior<'_> {
     /// rows is on what changed, and the pane does not move under it; a
     /// tool form grows and shrinks under the hand working it, and is
     /// not counted; a new selection is a new layout, and is not held to
-    /// the last one's. Returns the room to leave under the last row: what
-    /// the held scrolls have added and not yet taken back, so a pane
-    /// that does not fill its window still has the scroll to give.
+    /// the last one's. Returns how far the held scrolls have moved the
+    /// pane and not yet taken back, which the pane's foot leaves room to
+    /// scroll over.
     fn hold_rows_under_the_pointer(&self, ui: &mut egui::Ui, said_from: f32) -> f32 {
         let id = ui.id().with(ROWS_TOP);
         let top = ui.cursor().top();
         let height = top - said_from;
         let node = self.session.selection().node();
         let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32, f32, f32)>(id));
-        let room = match was {
-            Some((was_node, was_height, was_top, room)) if was_node == node => {
+        let held = match was {
+            Some((was_node, was_height, was_top, held)) if was_node == node => {
                 let moved = height - was_height;
                 let on_the_rows = ui.ctx().pointer_hover_pos().is_some_and(|pointer| {
                     ui.clip_rect().contains(pointer) && pointer.y >= was_top.min(top)
@@ -203,15 +207,15 @@ impl ViewerBehavior<'_> {
                     );
                     // The scroll takes effect on the next frame: draw it.
                     ui.ctx().request_repaint();
-                    (room + moved).max(0.0)
+                    (held + moved).max(0.0)
                 } else {
-                    room
+                    held
                 }
             }
             _ => 0.0,
         };
-        ui.data_mut(|data| data.insert_temp(id, (node, height, top, room)));
-        room
+        ui.data_mut(|data| data.insert_temp(id, (node, height, top, held)));
+        held
     }
 
     /// **The variables list: every variable a door can name is its
@@ -2398,6 +2402,9 @@ const VARIABLES_SAW: &str = "variables_saw";
 /// Where the pane remembers how far below its top the selection's rows
 /// began ([`ViewerBehavior::hold_rows_under_the_pointer`]).
 const ROWS_TOP: &str = "rows_top";
+
+/// Points of room past a held scroll, for the pane's own margins.
+const HELD_SLACK: f32 = 8.0;
 
 /// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
