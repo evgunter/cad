@@ -58,6 +58,7 @@ ladder crates/topo/src/boolean/join.rs seam_germ_side 1 row a-ladder-that-answer
 ladder crates/topo/src/boolean/overlap.rs any_corner_meets 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 ladder crates/topo/src/boolean/reduce.rs junction_end_boundary_clear 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 ladder crates/topo/src/boolean/sectors.rs any_holds 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+ladder crates/topo/src/boolean/sectors.rs bounds_overlap 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 ladder crates/topo/src/boolean/sectors.rs crescent 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 ladder crates/topo/src/boolean/sectors.rs every_holds 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 ladder crates/topo/src/boolean/sectors.rs rays_within 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
@@ -99,6 +100,7 @@ ladder crates/topo/src/stands.rs ladder_agreeing 1 row a-ladder-that-answers-pas
 #
 # detached
 detached crates/editor-core/src/eval/mod.rs evaluate_at_descent 3 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+detached crates/editor-core/src/eval/wire.rs prepare_path 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/editor-core/src/eval/wire.rs prepare_profile 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-brep/src/certify.rs gap_orientation 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-brep/src/certify.rs named_by_parallelism 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
@@ -110,7 +112,8 @@ detached crates/geom-brep/src/curve_pair/span.rs far_inside 2 row the-foots-gap-
 detached crates/geom-brep/src/curve_pair/span.rs held_end 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 detached crates/geom-brep/src/curve_pair/span.rs of 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
 detached crates/geom-brep/src/curve_pair/span.rs read 1 row the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door
-detached crates/geom-brep/src/edge_nurbs.rs measured_ends 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+detached crates/geom-brep/src/edge_nurbs.rs measured_ends 2 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+detached crates/geom-brep/src/locus.rs carriers_crossed 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-brep/src/locus.rs cylinders_locus 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-brep/src/locus.rs definite_over_in_band 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-brep/src/locus.rs locus_of 2 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
@@ -126,7 +129,6 @@ detached crates/geom-brep/src/reach.rs above 1 row a-ladder-that-answers-past-a-
 detached crates/geom-brep/src/within_band.rs read 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom-core/src/period.rs not_over 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/geom/src/curves/on_carrier.rs restart 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
-detached crates/mesh/src/tessellate.rs of 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/mesh/src/tessellate.rs route_of 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/mesh/src/tessellate.rs tessellate_impl 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/boolean/contact_verify.rs tangent_pass 3 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
@@ -139,6 +141,7 @@ detached crates/topo/src/chart_region.rs wrap_band 1 row a-ladder-that-answers-p
 detached crates/topo/src/cover.rs constraint 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/cover.rs holds_points 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/cover.rs sphere_window 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
+detached crates/topo/src/offset_axial.rs meeting_pairs 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/pcurves/site.rs site_rows 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/props.rs decide_each 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
 detached crates/topo/src/props.rs decide_faces 1 row a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node
@@ -169,7 +172,7 @@ logged crates/editor-core/src/measure.rs 1
 logged crates/geom-brep/src/certify.rs 1
 logged crates/geom-brep/src/chart_singularity.rs 8
 logged crates/geom-brep/src/conic_bend.rs 1
-logged crates/geom-brep/src/curve_face/carrier_distance.rs 3
+logged crates/geom-brep/src/curve_face/carrier_distance.rs 7
 logged crates/geom-brep/src/curve_face/circle_roots.rs 1
 logged crates/geom-brep/src/curve_face/composite/walk.rs 13
 logged crates/geom-brep/src/curve_face/conic_quadric.rs 1
@@ -189,7 +192,7 @@ logged crates/geom-brep/src/curve_pair/walk.rs 2
 logged crates/geom-brep/src/dihedral.rs 3
 logged crates/geom-brep/src/dihedral_side.rs 1
 logged crates/geom-brep/src/edge_nurbs.rs 1
-logged crates/geom-brep/src/half_angle.rs 9
+logged crates/geom-brep/src/half_angle.rs 8
 logged crates/geom-brep/src/intersect.rs 5
 logged crates/geom-brep/src/locus.rs 1
 logged crates/geom-brep/src/pair_section.rs 3
@@ -210,7 +213,7 @@ logged crates/geom-brep/src/props/curved.rs 5
 logged crates/geom-brep/src/quartic.rs 1
 logged crates/geom-brep/src/ssi.rs 1
 logged crates/geom-brep/src/ssi/boundary.rs 1
-logged crates/geom-brep/src/ssi/certify.rs 1
+logged crates/geom-brep/src/ssi/certify.rs 2
 logged crates/geom-brep/src/ssi/march.rs 1
 logged crates/geom-brep/src/ssi/node.rs 1
 logged crates/geom-brep/src/ssi/section.rs 2
@@ -244,24 +247,26 @@ logged crates/topo/src/boolean/ops.rs 1
 logged crates/topo/src/boolean/point_touch.rs 3
 logged crates/topo/src/boolean/reduce.rs 8
 logged crates/topo/src/boolean/section_cert.rs 2
-logged crates/topo/src/boolean/sectors.rs 2
-logged crates/topo/src/boolean/slit.rs 2
+logged crates/topo/src/boolean/sectors.rs 5
+logged crates/topo/src/boolean/slit.rs 3
 logged crates/topo/src/boolean/spline_known.rs 1
 logged crates/topo/src/boolean/stretch_reading.rs 2
 logged crates/topo/src/boolean/vtxfac.rs 1
 logged crates/topo/src/cell_region.rs 1
 logged crates/topo/src/census.rs 17
 logged crates/topo/src/census/in_plane.rs 3
+logged crates/topo/src/census/point.rs 2
 logged crates/topo/src/chart_region.rs 3
 logged crates/topo/src/chord_join.rs 3
-logged crates/topo/src/clearance.rs 3
+logged crates/topo/src/clearance.rs 4
 logged crates/topo/src/contain.rs 1
 logged crates/topo/src/face_normal.rs 1
-logged crates/topo/src/injective.rs 13
+logged crates/topo/src/injective.rs 16
 logged crates/topo/src/link.rs 1
 logged crates/topo/src/loop_winding.rs 1
-logged crates/topo/src/offset_axial.rs 1
-logged crates/topo/src/offset_derive.rs 4
+logged crates/topo/src/offset_axial.rs 2
+logged crates/topo/src/offset_derive.rs 3
+logged crates/topo/src/one_record.rs 1
 logged crates/topo/src/pcurves/decision.rs 2
 logged crates/topo/src/pcurves_rings.rs 1
 logged crates/topo/src/props/settle.rs 1
@@ -273,7 +278,8 @@ logged crates/topo/src/shell.rs 10
 logged crates/topo/src/solid_contain.rs 11
 logged crates/topo/src/solid_contain/curved_edges.rs 2
 logged crates/topo/src/spline_region.rs 1
-logged crates/topo/src/splitting/classify.rs 1
+logged crates/topo/src/splitting/classify.rs 2
+logged crates/topo/src/splitting/finish.rs 1
 logged crates/topo/src/splitting/join.rs 1
 logged crates/topo/src/splitting/order.rs 1
 logged crates/topo/src/splitting/pieced_arc.rs 4

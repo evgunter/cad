@@ -46,13 +46,15 @@ dropped, it leaves nothing at all (the unlogged door's shape).
 ## How many (at the reader door's merge base)
 
 - Ladders answering past a kept rung (`Answering::Any`,
-  `climb_agreeing`, `climb_differing`): 55 sites, geom-brep 5, profile
-  1, topo 49. Four of them (`ray_walk::walk`, `solid_contain`'s two)
+  `climb_agreeing`, `climb_differing`): 56 sites after the merge with
+  main of 2026-12-12 (55 at the merge base), geom-brep 5, profile 1,
+  topo 50. Four of them (`ray_walk::walk`, `solid_contain`'s two)
   are the point-in-solid rays, registered beside
   `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`.
 - Runs held by hand (`detached`, `map_detached` outside the funnel's
-  and the ladder's homes): 54 sites, editor-core 4, geom 1, geom-brep
-  27, geom-core 1, mesh 3, topo 18. Seven of them (`curve_pair::span`'s,
+  and the ladder's homes): 57 sites after the merge with main of
+  2026-12-12 (54 at the merge base), editor-core 5, geom 1, geom-brep
+  29, geom-core 1, mesh 2, topo 19. Seven of them (`curve_pair::span`'s,
   the foot's gap; `splitting::containment`'s, `point_in_loop`'s arm)
   are registered beside that row. Which of the rest splice whole (no
   catch: a parallel walk spliced in order) and which supersede or drop

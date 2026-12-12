@@ -40,7 +40,7 @@ is which is read site by site, not here.
 
 ## How many (at the reader door's merge base)
 
-332 catches (at the merge with main of 2026-12-06): topo 146, geom-brep 144, profile 17, editor-core 8,
+349 catches (at the merge with main of 2026-12-12; 332 at that of 2026-12-06): topo 159, geom-brep 148, profile 17, editor-core 8,
 step-import 5, geom 5, sweep 4, geom-core 3. Seven sites among them run
 inside the side reader's attempts and are pinned by site against
 `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
