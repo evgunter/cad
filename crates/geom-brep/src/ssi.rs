@@ -155,7 +155,7 @@ pub use march::{
     STEP_BOUND_MINORITY, SettlingRefusal, StepBound, StepCap, StepFault, StepperMode,
 };
 pub use pair::{PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, Section};
-pub use refine::{RefineStop, RefusedRound, ResidualTrend, RoundMargin};
+pub use refine::{RefineStop, RefusedRound, RoundMargin};
 pub use section::{BandVerdict, BoundarySection, SectionRoot, boundary_section};
 
 use enclose::{Box3, NurbsBoxes};
@@ -1236,12 +1236,18 @@ impl core::fmt::Display for SsiError {
                          {off_domain} settling outside the domain): {refusal}",
                         if rounds == 1 { "" } else { "s" }
                     ),
-                    (RefineStop::StepBudget { budget, .. }, 0) => write!(
+                    (RefineStop::Stalled, rounds) => write!(
+                        f,
+                        "ssi: refined over {rounds} round{} to {samples} samples, then the \
+                         refused residual stopped falling: {refusal}",
+                        if rounds == 1 { "" } else { "s" }
+                    ),
+                    (RefineStop::StepBudget { budget }, 0) => write!(
                         f,
                         "ssi: refining the branch's {samples} samples would overrun its \
                          {budget}-step budget: {refusal}"
                     ),
-                    (RefineStop::StepBudget { budget, .. }, rounds) => write!(
+                    (RefineStop::StepBudget { budget }, rounds) => write!(
                         f,
                         "ssi: refined over {rounds} round{} to {samples} samples, then the \
                          {budget}-step budget stopped it: {refusal}",
@@ -1576,19 +1582,20 @@ impl SsiError {
                 fault: StepFault::SpeedUnusable,
                 ..
             } => End::Defect,
-            // The march's wall, met by refinement: where the refused
-            // residual was still falling it is the branch's size, whose
-            // levers are the curvature-held march's. One that stopped
-            // falling is no between-sample error, so what the wall met is
-            // the arithmetic's floor, and the tolerance alone is left
+            // The march's wall, met by refinement while the refused
+            // residual was still falling: the branch's size, whose levers
+            // are the curvature-held march's.
+            Self::RefinementExhausted {
+                stop: RefineStop::StepBudget { .. },
+                ..
+            } => step_budget_end(StepBound::Curvature),
+            // Refinement stopped on its stall, the carrier one arc: no
+            // lever moves the residual, so the tolerance alone is left
             // (D4 ¶1 (i)'s last resort).
             Self::RefinementExhausted {
-                stop: RefineStop::StepBudget { trend, .. },
+                stop: RefineStop::Stalled,
                 ..
-            } => match trend {
-                ResidualTrend::Stalled => End::last_resort(STEP_BUDGET_FLOOR_RECOURSE),
-                ResidualTrend::Falling => step_budget_end(StepBound::Curvature),
-            },
+            } => End::last_resort(REFINE_STALL_RECOURSE),
             // Refinement reached the band where the refusal sits: the
             // certificate's own ending is the one that applies.
             Self::RefinementExhausted {
@@ -2344,12 +2351,11 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
     }
 }
 
-/// [`SsiError::RefinementExhausted`]'s ending where the step budget
-/// stopped a refinement whose refused residual had stopped falling: the
-/// arithmetic's floor at this ε and scale, so the tolerance alone.
-const STEP_BUDGET_FLOOR_RECOURSE: &str = concat!(
-    "Recourse: loosen the tolerance; the refused residual stopped falling, so at this ε and scale ",
-    "it is the arithmetic's floor, not the geometry's size, ",
+/// [`SsiError::RefinementExhausted`]'s ending where refinement stopped
+/// on its stall ([`RefineStop::Stalled`]): the tolerance alone.
+const REFINE_STALL_RECOURSE: &str = concat!(
+    "Recourse: loosen the tolerance; refinement stopped where the refused residual stopped ",
+    "falling over two rounds, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -4396,7 +4402,7 @@ mod ending_tests {
     };
 
     use super::{
-        RefineStop, RefusedRound, ResidualTrend, RoundMargin, SSI_MAX_STEPS, SsiError, SsiLimb,
+        RefineStop, RefusedRound, RoundMargin, SSI_MAX_STEPS, SsiError, SsiLimb,
         TraceDecision,
     };
     use crate::recourse::{Classified, Reading, Refused};
@@ -4851,13 +4857,10 @@ mod ending_tests {
             pair: super::TangentPair::CylinderSphere,
             verdict: zero,
         };
-        // The step budget met by refinement: where the refused residual
-        // stopped falling (rose), and where it was still falling.
-        let wall = |trend, before: f64, last: f64| SsiError::RefinementExhausted {
-            stop: RefineStop::StepBudget {
-                budget: SSI_MAX_STEPS,
-                trend,
-            },
+        // Refinement stopped: on its stall (the refused residual rose),
+        // and by the step budget while it was still falling.
+        let wall = |stop, before: f64, last: f64| SsiError::RefinementExhausted {
+            stop,
             samples: 10_221,
             refusal: Box::new(SsiError::CertificateLimb {
                 limb: SsiLimb::HullSupChart,
@@ -4876,8 +4879,14 @@ mod ending_tests {
                 },
             ],
         };
-        let budget = wall(ResidualTrend::Stalled, 1.0e-14, 1.17e-14);
-        let size = wall(ResidualTrend::Falling, 1.30e-10, 2.15e-11);
+        let stall = wall(RefineStop::Stalled, 1.0e-14, 1.17e-14);
+        let size = wall(
+            RefineStop::StepBudget {
+                budget: SSI_MAX_STEPS,
+            },
+            1.30e-10,
+            2.15e-11,
+        );
         let short = SsiError::Fit(geom::FitError::TooFewPoints { have: 3, need: 4 });
         let single = SsiError::Fit(geom::FitError::TooFewPoints { have: 1, need: 2 });
         let unresolved = SsiError::TraceUnresolved {
@@ -4908,11 +4917,10 @@ mod ending_tests {
                     .to_owned(),
             ),
             (
-                &budget,
+                &stall,
                 format!(
-                    "Recourse: loosen the tolerance; the refused residual stopped falling, so at \
-                     this ε and scale it is the arithmetic's floor, not the geometry's size, \
-                     {KERNEL_LIMIT_LAST_RESORT}"
+                    "Recourse: loosen the tolerance; refinement stopped where the refused \
+                     residual stopped falling over two rounds, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),
@@ -4923,7 +4931,14 @@ mod ending_tests {
             assert_eq!(rendered, format!("{shown}. {ending}"));
             assert!(!rendered.contains("declare"), "{rendered}");
         }
-        let rendered = budget.render(Reading::Build);
+        let rendered = stall.render(Reading::Build);
+        assert!(
+            rendered.contains(
+                "refined over 2 rounds to 10221 samples, then the refused residual stopped falling"
+            ),
+            "the stall and the rounds before it: {rendered}"
+        );
+        let rendered = size.render(Reading::Build);
         assert!(
             rendered.contains(
                 "refined over 2 rounds to 10221 samples, then the 20000-step budget stopped it"
@@ -4933,7 +4948,6 @@ mod ending_tests {
         let unrefined = SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget {
                 budget: SSI_MAX_STEPS,
-                trend: ResidualTrend::Falling,
             },
             samples: 18_299,
             refusal: Box::new(SsiError::CertificateLimb {
@@ -5135,9 +5149,9 @@ mod ending_tests {
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
             (
-                "refinement exhausted, step budget, floor",
-                super::STEP_BUDGET_FLOOR_RECOURSE,
-                super::STEP_BUDGET_FLOOR_RECOURSE,
+                "refinement exhausted, stalled",
+                super::REFINE_STALL_RECOURSE,
+                super::REFINE_STALL_RECOURSE,
             ),
             (
                 "refinement exhausted, step budget, size",
@@ -5411,7 +5425,6 @@ mod ending_tests {
                 SsiError::RefinementExhausted {
                     stop: RefineStop::StepBudget {
                         budget: SSI_MAX_STEPS,
-                        trend: ResidualTrend::Falling,
                     },
                     samples: 17_375,
                     refusal: Box::new(SsiError::CertificateLimb {
@@ -5426,14 +5439,11 @@ mod ending_tests {
                 },
             ),
             (
-                // The shape the escalated floor takes: limb 2 in band
-                // round after round, the longest the wall renders.
-                "refinement exhausted, step budget, floor",
+                // The shape a stall takes: limb 2 in band round after
+                // round, the longest refinement renders.
+                "refinement exhausted, stalled",
                 SsiError::RefinementExhausted {
-                    stop: RefineStop::StepBudget {
-                        budget: SSI_MAX_STEPS,
-                        trend: ResidualTrend::Stalled,
-                    },
+                    stop: RefineStop::Stalled,
                     samples: 14_965,
                     refusal: Box::new(SsiError::CertificateEscalated {
                         limb: SsiLimb::HullSupChart,

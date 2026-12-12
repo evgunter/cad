@@ -39,14 +39,13 @@
 //!   most [`PROJECT_MAX_ITERS`] steps, each clamped to the knot
 //!   domain rectangle (clamped-v1 surfaces; periodic wraparound is a
 //!   designed absence until the periodic form exists).
-//! - **Acceptance**, exactly the Book's three conditions as named
-//!   constants: *point coincidence* `|r| ≤`
-//!   [`PROJECT_EPS_POINT`]; *cosine*, **both** directions
+//! - **Acceptance**: the Book's *cosine* condition, **both** directions
 //!   `|S_u·r| ≤ ε₂·|S_u|·|r|` **and** `|S_v·r| ≤ ε₂·|S_v|·|r|` with
-//!   ε₂ = [`PROJECT_EPS_COSINE`]; *stagnation*
-//!   `|Δu·S_u + Δv·S_v| ≤` [`PROJECT_EPS_POINT`] (this is how a
-//!   domain-edge foot converges: the clamp pins the parameters and the
-//!   step dies).
+//!   ε₂ = [`PROJECT_EPS_COSINE`]; or the iteration's own *progress*
+//!   (`crate::projection_policy`, "Where Newton stops"), read off the
+//!   step's length through the chart, `|Δu·S_u + Δv·S_v|` (a
+//!   domain-edge foot stops there: the clamp pins the parameters and
+//!   the step is zero).
 //! - **Non-convergence** is the typed [`SurfaceProjectionInconclusive`]
 //!   refusal — never a best-effort answer.
 //!
@@ -63,7 +62,7 @@
 use geom_core::{Bounds, CertifiedBounds, Point3, Readable, Real};
 
 use crate::projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, mid,
+    PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Progress, mid,
 };
 use crate::surfaces::NurbsSurface;
 
@@ -78,12 +77,12 @@ use crate::surfaces::NurbsSurface;
 /// produce — `S_u`, `S_v` for `foot`; `S_u·r/|r|` and `S_v·r/|r|` for
 /// `distance`.
 ///
-/// **The iteration bounds `distance`'s dropped terms on ONE of the three
+/// **The iteration bounds `distance`'s dropped terms on ONE of its two
 /// exits** — the *cosine* one, where its coefficients
 /// are the acceptance quantities in both directions and the dropped terms
 /// are at most `ε₂·|S_u|·|du*/dp|` and `ε₂·|S_v|·|dv*/dp|`. The
-/// *coincidence* exit holds no orthogonality condition, and *stagnation*
-/// fires at any foot whose step dies rather than only at a domain edge.
+/// *progress* exit fires at any foot whose steps stop falling rather
+/// than only at a domain edge, and holds no orthogonality condition.
 /// Every VALUE channel is the plain-`T` run's bit-identically (D9); only
 /// the tangents are at stake; `geom/tests/dual_foot_tangent.rs` pins it.
 /// The curve half's type carries the same analysis in one parameter.
@@ -233,13 +232,14 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
         let mut last_fu = f64::NAN;
         let mut last_fv = f64::NAN;
         let mut last_dist = f64::NAN;
+        let mut progress = Progress::new();
         while iterations < PROJECT_MAX_ITERS {
             // A NaN seed has no window: the projection is inconclusive.
             let Some(win) = self.window_at(u, v) else {
                 break;
             };
             // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-            //   Newton's iterate or the stagnation foot, the foot project returns
+            //   Newton's iterate or the foot its progress stopped at, the foot project returns
             let j = win.ders_in_span(T::from_computed(u), T::from_computed(v));
             let r = j.point - p;
             // The iteration reads structure through the brackets; the
@@ -253,10 +253,9 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             last_dist = dist;
             let speed_u = mid(j.du.norm());
             let speed_v = mid(j.dv.norm());
-            // Acceptance: coincidence, then the two cosines together.
-            if dist <= PROJECT_EPS_POINT
-                || (fu.abs() <= PROJECT_EPS_COSINE * speed_u * dist
-                    && fv.abs() <= PROJECT_EPS_COSINE * speed_v * dist)
+            // Acceptance: the two cosines together.
+            if fu.abs() <= PROJECT_EPS_COSINE * speed_u * dist
+                && fv.abs() <= PROJECT_EPS_COSINE * speed_v * dist
             {
                 return Ok(SurfaceProjection {
                     u,
@@ -279,24 +278,23 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let un = (u + step_u).clamp(ulo, uhi);
             let vn = (v + step_v).clamp(vlo, vhi);
             iterations += 1;
-            // Acceptance: parameter stagnation, measured in meters
-            // through the chart (domain-edge feet land here). The step is
-            // a length decided against a tolerance, so it is read at
-            // `f64` on the speeds' brackets, as the curve's is.
+            // Acceptance: the iteration's progress, its step measured in
+            // metres through the chart, read at `f64` on the speeds'
+            // brackets, as the curve's is.
             let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
-            if moved <= PROJECT_EPS_POINT {
-                let Some(win) = self.window_at(un, vn) else {
+            if let Some((su, sv)) = progress.step((u, v), moved) {
+                let Some(win) = self.window_at(su, sv) else {
                     break;
                 };
                 // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                //   Newton's iterate or the stagnation foot, the foot project returns
-                let jn = win.ders_in_span(T::from_computed(un), T::from_computed(vn));
+                //   Newton's iterate or the foot its progress stopped at, the foot project returns
+                let jn = win.ders_in_span(T::from_computed(su), T::from_computed(sv));
                 let r = jn.point - p;
                 let dist = r.norm();
                 if !mid(dist).is_nan() {
                     return Ok(SurfaceProjection {
-                        u: un,
-                        v: vn,
+                        u: su,
+                        v: sv,
                         foot: jn.point,
                         distance: dist,
                         iterations,

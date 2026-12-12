@@ -13,7 +13,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::num::NonZeroUsize;
-use geom::{NurbsSurface, PROJECT_EPS_POINT};
+use geom::NurbsSurface;
 use geom_core::Point3;
 use geom_core::spline::KnotVector;
 
@@ -146,7 +146,7 @@ fn a_domain_edge_foot_clamps_to_the_edge_with_its_honest_distance() {
     // boundary, where the gradient does not vanish.
     let p = Point3::new(-4.0, 0.5, 0.0);
     let pr = s.project(p).unwrap();
-    assert!(pr.u <= PROJECT_EPS_POINT, "clamped to u = 0: {pr:?}");
+    assert!(pr.u <= 0.0, "clamped to u = 0: {pr:?}");
     // The bump vanishes on the boundary ring, so the u = 0 edge is the
     // segment x = z = 0 with y = v, and the exact foot is (0, 0.5, 0).
     assert!((pr.distance - 4.0).abs() < 1e-9, "{pr:?}");

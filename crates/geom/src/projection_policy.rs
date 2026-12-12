@@ -66,6 +66,24 @@
 //! truth. Neither half decides anything; both report. Each half's docs
 //! name its own residual set and its planted-fixture rows.
 //!
+//! # Where Newton stops: on its own progress
+//!
+//! Besides the cosine condition, an iteration stops when its own
+//! iterates stop improving ([`Progress`]). Its measure of progress is
+//! the length of its step in metres, read through the chart: near a
+//! regular foot Newton's step is its own reading of how far the iterate
+//! stands from the foot, and it falls quadratically there until the
+//! arithmetic ends the fall. So the iteration stops where the step is
+//! no shorter than the shortest step so far on two iterations in a row,
+//! once it has fallen at least once, and the foot is the iterate the
+//! shortest step was taken from; or where a step is exactly zero (a
+//! clamp at the domain's edge pins the parameter, or the iterate is
+//! Newton's fixed point), and the foot is that iterate. No length is
+//! compared with a threshold, so a point a kilometre from the origin
+//! stops where its steps do, as a point near it does. A run whose step
+//! never falls (an iteration oscillating or wandering from its seed)
+//! never stops on progress and spends the budget.
+//!
 //! # Non-convergence
 //!
 //! Never a best-effort answer: each half returns its own typed
@@ -132,9 +150,56 @@ pub const PROJECT_MAX_ITERS: usize = 32;
 /// seeds, a surface span cell gets this many squared.
 pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
-/// Point-coincidence and parameter-stagnation threshold, in meters
-/// (the Book's ε₁ role).
-pub const PROJECT_EPS_POINT: f64 = 1e-13;
+/// **Newton's progress, read off its own steps** (module docs, "Where
+/// Newton stops"): fed each step's length in metres with the iterate
+/// it was taken from, it answers the foot once the steps stop falling.
+///
+/// It terminates within the budget it is read under: every step
+/// either falls below the shortest so far or counts toward the two
+/// that end the run, and a NaN length does neither, so poison spends
+/// the budget and refuses.
+pub(crate) struct Progress<P: Copy> {
+    /// The shortest step so far, and the iterate it was taken from.
+    least: Option<(f64, P)>,
+    /// Whether a step has fallen below an earlier one.
+    fell: bool,
+    /// Steps in a row no shorter than `least`.
+    idle: u8,
+}
+
+impl<P: Copy> Progress<P> {
+    pub(crate) const fn new() -> Self {
+        Self {
+            least: None,
+            fell: false,
+            idle: 0,
+        }
+    }
+
+    /// Reads a step of `length` metres taken from `at`: the foot where
+    /// the iteration has stopped on its progress, else `None`.
+    pub(crate) fn step(&mut self, at: P, length: f64) -> Option<P> {
+        if length == 0.0 {
+            return Some(at);
+        }
+        match self.least {
+            None if !length.is_nan() => self.least = Some((length, at)),
+            Some((least, _)) if length < least => {
+                self.least = Some((length, at));
+                self.fell = true;
+                self.idle = 0;
+            }
+            Some((least, best)) if length >= least => {
+                self.idle += 1;
+                if self.fell && self.idle >= 2 {
+                    return Some(best);
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+}
 
 /// Cosine-zero threshold, dimensionless (the Book's ε₂ role):
 /// `|g| ≤ ε₂·|C′|·|C − P|` is `|cos ∠(C′, C − P)| ≤ ε₂`, and the

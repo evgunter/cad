@@ -24,12 +24,12 @@
 //!   `t ← t − g(t)/g′(t)`, `g′ = C″·(C − P) + |C′|²`, each step
 //!   clamped to the knot domain (clamped-v1 curves; periodic
 //!   wraparound is a designed absence until the periodic form exists).
-//! - **Acceptance** (the Book's two zero conditions plus its
-//!   parameter-stagnation condition, as named constants):
-//!   *point coincidence* `|C(t) − P| ≤` [`PROJECT_EPS_POINT`];
-//!   *cosine* `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`;
-//!   *stagnation* `|Δt|·|C′| ≤` [`PROJECT_EPS_POINT`] (this is how a
-//!   domain-end foot converges: the clamp pins `t` and the step dies).
+//! - **Acceptance**: the Book's *cosine* condition
+//!   `|g| ≤` [`PROJECT_EPS_COSINE`]`·|C′|·|C − P|`; or the iteration's
+//!   own *progress* (`crate::projection_policy`, "Where Newton stops"),
+//!   read off the step's length along the curve, `|Δt|·|C′|` (a
+//!   domain-end foot stops there: the clamp pins `t` and the step is
+//!   zero).
 //! - **Non-convergence** is the typed [`ProjectionInconclusive`]
 //!   refusal — never a best-effort answer.
 //!
@@ -51,7 +51,7 @@ use geom_core::{Bounds, CertifiedBounds, Point2, Point3, Readable, Real};
 
 use crate::curves::{NurbsCurve2, NurbsCurve3};
 use crate::projection_policy::{
-    PROJECT_EPS_COSINE, PROJECT_EPS_POINT, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, mid,
+    PROJECT_EPS_COSINE, PROJECT_MAX_ITERS, PROJECT_SEEDS_PER_SPAN, Progress, mid,
 };
 
 /// The typed non-convergence refusal: Newton spent its fixed budget
@@ -100,14 +100,13 @@ macro_rules! nurbs_project {
         /// for `foot` and `C′·(C − P)/|C − P|` for `distance`.
         ///
         /// **The iteration bounds `distance`'s dropped term on ONE of
-        /// the three exits.** Its coefficient is the
+        /// its two exits.** Its coefficient is the
         /// cosine acceptance quantity itself, so on the *cosine* exit
         /// the dropped term is at most `ε₂·|C′|·|dt*/dp|` — small, not
-        /// zero. The *coincidence* exit returns with no orthogonality
-        /// condition held at all, and *stagnation* fires at any foot
-        /// whose parameter step dies — domain-end feet land there, and
-        /// are not the only ones that do — so on both of those the
-        /// coefficient is bounded only by `|C′|`. Every VALUE channel is
+        /// zero. The *progress* exit fires at any foot whose steps stop
+        /// falling — domain-end feet land there, and are not the only
+        /// ones that do — and holds no orthogonality condition, so there
+        /// the coefficient is bounded only by `|C′|`. Every VALUE channel is
         /// the plain-`T` run's bit-identically (D9); only the tangents
         /// are at stake, and `geom/tests/dual_foot_tangent.rs` pins both
         /// halves of that so this paragraph cannot quietly go stale.
@@ -196,6 +195,7 @@ macro_rules! nurbs_project {
                 let mut iterations = 0usize;
                 let mut last_g = f64::NAN;
                 let mut last_dist = f64::NAN;
+                let mut progress = Progress::new();
                 while iterations < PROJECT_MAX_ITERS {
                     // A NaN seed has no span: the projection is
                     // inconclusive.
@@ -203,7 +203,7 @@ macro_rules! nurbs_project {
                         break;
                     };
                     // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                    //   Newton's iterate or the stagnation foot, the foot project returns
+                    //   Newton's iterate or the foot its progress stopped at, the foot project returns
                     let (c, c1, c2) = span.ders_in_span(T::from_computed(t));
                     let d = c - p;
                     // The iteration reads structure through the
@@ -215,8 +215,8 @@ macro_rules! nurbs_project {
                     last_g = g;
                     last_dist = dist;
                     let speed = mid(c1.norm());
-                    // Acceptance: coincidence, then cosine.
-                    if dist <= PROJECT_EPS_POINT || g.abs() <= PROJECT_EPS_COSINE * speed * dist {
+                    // Acceptance: the cosine.
+                    if g.abs() <= PROJECT_EPS_COSINE * speed * dist {
                         return Ok($Projection {
                             t,
                             foot: c,
@@ -231,20 +231,20 @@ macro_rules! nurbs_project {
                     }
                     let tn = (t - step).clamp(lo, hi);
                     iterations += 1;
-                    // Acceptance: parameter stagnation (domain-end
+                    // Acceptance: the iteration's progress (domain-end
                     // feet land here — module docs).
-                    if ((tn - t) * speed).abs() <= PROJECT_EPS_POINT {
-                        let Some(span) = self.span_at(tn) else {
+                    if let Some(at) = progress.step(t, ((tn - t) * speed).abs()) {
+                        let Some(span) = self.span_at(at) else {
                             break;
                         };
                         // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — project_from_seed:
-                        //   Newton's iterate or the stagnation foot, the foot project returns
-                        let c = span.eval_in_span(T::from_computed(tn));
+                        //   Newton's iterate or the foot its progress stopped at, the foot project returns
+                        let c = span.eval_in_span(T::from_computed(at));
                         let d = c - p;
                         let dist = d.norm();
                         if !mid(dist).is_nan() {
                             return Ok($Projection {
-                                t: tn,
+                                t: at,
                                 foot: c,
                                 distance: dist,
                                 iterations,

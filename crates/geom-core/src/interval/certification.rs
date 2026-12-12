@@ -230,7 +230,7 @@ pub trait Certification: sealed::Sealed + Copy {
     ///   `a_segment_cut_many_times_keeps_its_rows_ulp_wide`,
     ///   `the_monotone_step_is_no_wider_than_the_convex_step_on_every_battery_row`
     ///   and `geom-brep`'s
-    ///   `m5_pr7_ssi::refinement_past_the_arithmetics_floor_meets_the_wall_typed`;
+    ///   `m5_pr7_ssi::refinement_whose_margin_does_not_fall_stops_on_its_stall`;
     /// - the hull meet, dropped: `a_refined_weight_stays_between_its_sources`
     ///   and `between_exact_fuzz` (its hull bound).
     ///

@@ -26,8 +26,10 @@
 //! The rule is fixed (D9), and it stops on its own terms, which the
 //! refusal then names ([`RefineStop`]): where no selected gap can be
 //! halved, half of each falling in the band (`ssi_refine_halving`), its
-//! midpoint not settling, or settling outside the domain, and where the
-//! next round
+//! midpoint not settling, or settling outside the domain; where the
+//! refused residual stopped falling over the last two rounds
+//! ([`stopped_falling`]), once limb 3 has read the carrier one arc; and
+//! where the next round
 //! would give the branch more steps than its budget
 //! ([`super::SSI_MAX_STEPS`], the march's own). The band stop is the
 //! termination: a gap is halved only while half of it clears the band,
@@ -41,12 +43,13 @@
 //!
 //! The refusal carries the earlier rounds' refused limbs and margins
 //! ([`RefusedRound`]) beside its own, so a margin that stays flat while
-//! the samples double shows as the floor it is. What refinement routes
+//! the samples double shows as the stall it is. What refinement routes
 //! on is not that report but the refused residual each limb leaves it
-//! ([`RefusedResidual`]): whether it stopped falling over the last two
-//! rounds ([`stopped_falling`]) asks limb 3, and names the wall the step
-//! budget met ([`ResidualTrend`]). Each round's time is
-//! linear in the samples, and only the wall bounds the rounds
+//! ([`RefusedResidual`]): where it stopped falling over the last two
+//! rounds ([`stopped_falling`]), limb 3 is asked of the carrier, and
+//! refinement stops there. Each round's time is linear in the samples,
+//! so a residual that keeps falling is bounded by the step budget, and
+//! one that stops falling ends the rounds where it stops
 //! (`work/ssiarith/ssi-refinement-can-spend-hours-on-one-branch-before-the-step-wall.md`).
 
 use geom::NurbsCurve3;
@@ -77,30 +80,19 @@ pub enum RefineStop {
         /// end.
         off_domain: usize,
     },
+    /// The refused residual stopped falling over the last two rounds
+    /// ([`stopped_falling`]): both undecided in the band, or both
+    /// definite with the later no smaller. Limb 3 read the carrier one
+    /// arc, so the halving that did not move the residual stops.
+    Stalled,
     /// The next round would have given the branch more steps, the gaps
     /// between its samples, than the step budget the march spends
-    /// ([`super::SSI_MAX_STEPS`]): a resource wall, not a verdict on
-    /// the carrier.
+    /// ([`super::SSI_MAX_STEPS`]), while the refused residual was still
+    /// falling: a resource wall, not a verdict on the carrier.
     StepBudget {
         /// The budget.
         budget: usize,
-        /// What the refused residual did over the last two rounds, which
-        /// names the wall the budget met.
-        trend: ResidualTrend,
     },
-}
-
-/// What the refused residual did over refinement's last two rounds
-/// ([`RefineStop::StepBudget`]), as the driver decided it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ResidualTrend {
-    /// It stopped falling: both rounds undecided in the band, or both
-    /// definite with the later bound no smaller. No between-sample error
-    /// stays flat while the samples double, so the wall met is the
-    /// arithmetic's floor.
-    Stalled,
-    /// It fell, or no earlier round shows it did not: the branch's size.
-    Falling,
 }
 
 /// One refinement round's refusal, as the certificate reported it. The
@@ -150,8 +142,8 @@ pub(crate) enum RefusedResidual {
 /// Whether the refused residual stopped falling over two consecutive
 /// rounds: both in the band, or both definite of one kind with the later
 /// no smaller. A round whose residual changed kind has not shown it. It
-/// decides when refinement asks limb 3 of the carrier, and the step
-/// budget's [`ResidualTrend`].
+/// decides where refinement asks limb 3 of the carrier and stops
+/// ([`RefineStop::Stalled`]).
 pub(crate) fn stopped_falling(
     before: Option<RefusedResidual>,
     last: Option<RefusedResidual>,
@@ -173,7 +165,9 @@ pub(crate) fn stopped_falling(
 /// `SsiError::PolylineNotOneArc` where a refined midpoint shows its
 /// gap does not hold one arc; a refusal the certificate does not locate
 /// (limb 3, a foot point, a limb whose margin is no number, the fit), as
-/// it is; and a located one that refinement cannot answer as
+/// it is; limb 3's refusal where the refused residual stalled, or the
+/// refusal itself where what stalled is the image's hold to its
+/// rectangle; and a located one that refinement cannot answer as
 /// [`SsiError::RefinementExhausted`], naming where it stopped, on how
 /// many samples, and every round's refusal.
 pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
@@ -189,7 +183,6 @@ where
     let mut states = fit_minimum(sys, states, ctx, band)?;
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
-    let mut tube_asked = false;
     loop {
         let (error, at) = match certify(&states, Limbs::All) {
             Ok(certified) => return Ok(certified),
@@ -199,16 +192,21 @@ where
             }) => (error, at),
             Err(Located { error, at: None }) => return Err(error),
         };
-        let stalled = stopped_falling(before, Some(at.refusal.residual));
         // A refused residual that stopped falling may be a carrier across
-        // two arcs, which no halving answers: limb 3 is asked once. Where
-        // what stalled is the image's hold to its rectangle, the stall is
-        // an escape no halving moves, and the hold's refusal names it.
-        if !tube_asked && stalled {
-            tube_asked = true;
+        // two arcs, which no halving answers: limb 3 is asked. Where what
+        // stalled is the image's hold to its rectangle, the stall is an
+        // escape no halving moves, and the hold's refusal names it. A
+        // carrier limb 3 reads one arc stops on the stall.
+        if stopped_falling(before, Some(at.refusal.residual)) {
             if let Err(Located { error: tube, .. }) = certify(&states, Limbs::Tube) {
                 return Err(if at.refusal.rectangle { error } else { tube });
             }
+            return Err(SsiError::RefinementExhausted {
+                stop: RefineStop::Stalled,
+                samples: states.len(),
+                refusal: Box::new(error),
+                earlier,
+            });
         }
         // The fit just read these same points, so this does not refuse.
         let Some(halved) = halve_spans(sys, &states, &at.spans, ctx, band)? else {
@@ -229,11 +227,6 @@ where
         } else if finer.len() - 1 > ctx.max_steps {
             Some(RefineStop::StepBudget {
                 budget: ctx.max_steps,
-                trend: if stalled {
-                    ResidualTrend::Stalled
-                } else {
-                    ResidualTrend::Falling
-                },
             })
         } else {
             None
@@ -487,8 +480,8 @@ mod tests {
     use geom_core::{Band, MarginDiag};
 
     use super::{
-        BranchBound, Limbs, Located, RefineStop, RefusedResidual, RefusedRound, ResidualTrend,
-        RoundMargin, SsiError, SsiLimb, refine_by_certificate, stopped_falling,
+        BranchBound, Limbs, Located, RefineStop, RefusedResidual, RefusedRound, RoundMargin,
+        SsiError, SsiLimb, refine_by_certificate, stopped_falling,
     };
     use crate::ssi::SSI_MAX_STEPS;
     use crate::ssi::certify::{LimbRefusal, RefusedSpan, Spans};
@@ -685,49 +678,53 @@ mod tests {
         );
     }
 
-    /// **A floor refinement cannot pass meets the step budget, typed,
-    /// with the floor in its history.** The stand-in refuses the whole
-    /// branch at a margin that does not move, as an enclosure's floor
-    /// would, so every round doubles the samples; the round that would
-    /// overrun the context's 64 steps is not taken, and every round reads
-    /// the same margin.
+    /// **A margin that does not move stops refinement on its stall,
+    /// typed, with the margin in its history.** The stand-in refuses the
+    /// whole branch at a margin that does not fall as the samples double;
+    /// the second round shows it stalled, limb 3 is asked once and reads
+    /// the carrier one arc, and refinement stops there rather than
+    /// doubling on to the step budget.
     #[test]
-    fn a_flat_margin_stops_at_the_step_budget_with_its_history() {
+    fn a_flat_margin_stops_on_its_stall_with_its_history() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
         let sys = FixedSpeedR3::at_speed(1.0);
         let ctx = unit_ctx(band);
         let floor = 3.0e-9;
+        let mut tube = 0usize;
         let r = refine_by_certificate(&sys, axis_states(), &ctx, band, |_, limbs| match limbs {
-            Limbs::Tube => Ok(()),
+            Limbs::Tube => {
+                tube += 1;
+                Ok(())
+            }
             Limbs::All => Err(refusal(-0.8, 0.8, floor)),
         });
         match r {
             Err(SsiError::RefinementExhausted {
-                stop: RefineStop::StepBudget { budget, trend },
+                stop: RefineStop::Stalled,
                 samples,
                 earlier,
                 ..
             }) => {
-                assert_eq!(budget, ctx.max_steps);
-                assert_eq!(trend, ResidualTrend::Stalled, "the flat residual stalled");
-                assert_eq!(samples, 65, "the doubling the wall stopped: 128 steps next");
-                let counts: Vec<usize> = earlier.iter().map(|r| r.samples).collect();
-                assert_eq!(counts, [5, 9, 17, 33], "the samples doubled each round");
-                assert!(
-                    earlier
-                        .iter()
-                        .all(|r| r.margin == RoundMargin::Over(MarginDiag::value(floor))),
-                    "the flat margin, round by round: {earlier:?}"
+                assert_eq!(samples, 9, "the round that showed the stall");
+                assert_eq!(
+                    earlier,
+                    [RefusedRound {
+                        samples: 5,
+                        limb: SsiLimb::HullSupChart,
+                        margin: RoundMargin::Over(MarginDiag::value(floor)),
+                    }],
+                    "the first round's flat margin"
                 );
             }
-            other => panic!("expected refinement exhausted at the step budget, got {other:?}"),
+            other => panic!("expected refinement stalled, got {other:?}"),
         }
+        assert_eq!(tube, 1, "limb 3 asked once, at the stall");
     }
 
     /// **A residual still falling meets the step budget as the branch's
     /// size.** The stand-in's bound halves as the samples double, so no
-    /// two rounds show it stalled: limb 3 is never asked, and the wall's
-    /// trend is `Falling`.
+    /// two rounds show it stalled: limb 3 is never asked, and the wall
+    /// stops it.
     #[test]
     fn a_falling_residual_stops_at_the_step_budget_as_falling() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -741,11 +738,10 @@ mod tests {
             });
         match r {
             Err(SsiError::RefinementExhausted {
-                stop: RefineStop::StepBudget { trend, .. },
+                stop: RefineStop::StepBudget { .. },
                 samples,
                 ..
             }) => {
-                assert_eq!(trend, ResidualTrend::Falling, "the halving residual fell");
                 assert_eq!(samples, 65, "the doubling the wall stopped: 128 steps next");
             }
             other => panic!("expected refinement exhausted at the step budget, got {other:?}"),
@@ -784,10 +780,11 @@ mod tests {
     /// **A refusal that creeps one gap a round is bounded.** The
     /// stand-in refuses only the leftmost gap longer than 1e-3, so the
     /// branch would certify on 1601 samples, more than the context's 64
-    /// steps: refusal by refusal, the leftmost coarse gap moves right. A
-    /// refused gap is halved with at least one neighbour, so a round adds
-    /// at least two samples and the rounds are at most `(64 − 4)/2 + 1`;
-    /// the refusal names the step budget.
+    /// steps: refusal by refusal, the leftmost coarse gap moves right,
+    /// its residual falling round by round. A refused gap is halved with
+    /// at least one neighbour, so a round adds at least two samples and
+    /// the rounds are at most `(64 − 4)/2 + 1`; the refusal names the
+    /// step budget.
     #[test]
     fn a_creeping_refusal_is_bounded_by_the_neighbours_it_halves() {
         let band = Band::new(1.0e-9, 1.0e-8).unwrap();
@@ -800,8 +797,10 @@ mod tests {
                 return Ok(());
             }
             calls += 1;
+            #[allow(clippy::cast_precision_loss)]
+            let falling = 1.0 / calls as f64;
             match s.windows(2).find(|g| g[1][0] - g[0][0] > tau) {
-                Some(g) => Err(refusal(g[0][0] + 1e-12, g[1][0] - 1e-12, g[1][0] - g[0][0])),
+                Some(g) => Err(refusal(g[0][0] + 1e-12, g[1][0] - 1e-12, falling)),
                 None => Ok(()),
             }
         });
