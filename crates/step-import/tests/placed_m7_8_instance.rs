@@ -54,13 +54,16 @@ fn a_placed_m7_8_instance_imports() {
             "{p:?}"
         );
     }
-    re_mints_the_rims(placed.clone().into_body(), 4);
-    offsets_beside_the_wall(&placed, 4);
+    // The wall is bowed across its `u` alone, so its rims at `u = 0` and
+    // `1` are straight (stated on their lines) and those at `v = 0` and
+    // `1` curved (on the wall's own rows).
+    re_mints_the_rims(placed.clone().into_body(), 2);
+    offsets_beside_the_wall(&placed, 2);
 }
 
-/// The wall's rims on spline carriers, by statement: the wall's iso (a
-/// `Chart` edge whose image in a NURBS chart is an `IsoLine`) or the
-/// pair's section (an M7-8 `Intersection`).
+/// The wall's rims, by statement: the wall's iso (a `Chart` edge whose
+/// image in a NURBS chart is an `IsoLine`, on any carrier) or the pair's
+/// section (an M7-8 `Intersection` on a spline carrier).
 #[derive(Debug, PartialEq, Eq)]
 struct Rims {
     isos: usize,
@@ -77,9 +80,7 @@ fn rims(body: &topo::Body<f64>) -> Rims {
         let topo::CurveGeom::Certified(c) = c else {
             continue;
         };
-        if !matches!(c.carrier(), geom::Curve3::Nurbs(_)) {
-            continue;
-        }
+        let spline = matches!(c.carrier(), geom::Curve3::Nurbs(_));
         match c.description() {
             geom_brep::EdgeDescription::Chart(chart)
                 if matches!(surfaces.get(&chart.surface), Some(geom::Surface::Nurbs(_)))
@@ -87,7 +88,7 @@ fn rims(body: &topo::Body<f64>) -> Rims {
             {
                 rims.isos += 1;
             }
-            geom_brep::EdgeDescription::Intersection { .. } => rims.sections += 1,
+            geom_brep::EdgeDescription::Intersection { .. } if spline => rims.sections += 1,
             _ => {}
         }
     }
@@ -113,7 +114,7 @@ fn census(body: &topo::Body<f64>) -> String {
         .collect()
 }
 
-/// The planar faces that meet the wall along a rim (the caps the
+/// The planar faces that meet the wall along a curved rim (the caps the
 /// wall's rims lie in), offset through `replace_face_offset`. The
 /// moved cap's rim, the wall's iso before, is restated as the moved
 /// pair's section (`replace_face`'s neighbour-chart arm): once the plane
@@ -153,7 +154,7 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
         assert_eq!(
             rims(&inward),
             Rims {
-                isos: count - 1,
+                isos: 3,
                 sections: 1
             },
             "the moved cap's rim is the moved pair's section, the others the wall's isos"
@@ -177,7 +178,7 @@ fn offsets_beside_the_wall(body: &topo::Body<f64>, count: usize) {
     }
 }
 
-/// The imported rims re-mint through the plain edge doors at `f64`:
+/// The imported curved rims re-mint through the plain edge doors at `f64`:
 /// each re-describes with its own restated spec through
 /// `set_edge_curve`, then one splits through `split_edge` into two isos
 /// of the wall.
@@ -206,7 +207,7 @@ fn re_mints_the_rims(mut body: topo::Body<f64>, count: usize) {
     assert_eq!(
         rims(&body),
         Rims {
-            isos: count + 1,
+            isos: 5,
             sections: 0
         },
         "both children of the split are the wall's isos"
