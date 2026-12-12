@@ -71,7 +71,7 @@ pub fn ellipse_torus_roots<T: crate::ScalarLanes>(
 /// unposed only in this module's rows, which show the pose is what
 /// decides): at the run's rounding reach, its refusal's bracket read on
 /// the carrier and the torus as stored
-/// ([`crate::ScalarLanes::stored_distance_sign`]).
+/// ([`crate::ScalarLanes::enclosed_distance_sign`]).
 pub(super) fn distance_walk<T: crate::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     torus: &geom::Surface<T>,
@@ -89,7 +89,7 @@ pub(super) fn distance_walk<T: crate::ScalarLanes>(
     };
     let posed = posed.then(|| crate::conic_distance::Posed {
         reach: crate::conic_distance::rounding_reach(band),
-        stored: T::stored_distance_sign(carrier, torus),
+        enclosed: T::enclosed_distance_sign(carrier, torus),
     });
     super::cross::Walked::of_walk(
         (t0, t1),

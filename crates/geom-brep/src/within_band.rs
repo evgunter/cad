@@ -406,28 +406,47 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
         band: Band,
     ) -> Result<BandReading, BandRefusal>;
 
-    /// **The sign of a conic's distance from a torus, a sphere or a
-    /// wall, read on the carrier and the surface as stored**
-    /// (`crate::conic_distance::Enclosed`): a reader of the sign at a
-    /// parameter, answering `None` where it is not definite; `None` for a
-    /// carrier that is no conic or a surface of another kind. At
-    /// `Dual<T>` there is no such read: a dual's frame crosses into an
-    /// enclosure by none ([`geom_core::RigidMotion::map_scalar`]).
-    fn stored_distance_sign(
+    /// **The enclosed sign of a conic's distance from a torus, a sphere
+    /// or a wall**: a reader of the sign the enclosure of the distance
+    /// shows at a parameter (`crate::conic_distance::Enclosed`),
+    /// answering `None` where that enclosure does not decide one off
+    /// zero; `None` for a carrier that is no conic or a surface of
+    /// another kind. What the answer is at each scalar:
+    ///
+    /// - at `f64` and at `Interval`, the sign the enclosure of the
+    ///   distance shows at that parameter, read on the carrier and the
+    ///   surface lifted through their certified enclosures, so that a
+    ///   frame stored at `f64` is read as the enclosure of its polar
+    ///   factor ([`geom_core::RigidMotion::map_scalar`]);
+    /// - at `Sym<T>`, none: a sign read off the brackets of one valuation
+    ///   holds at that valuation only, and a decision at the symbolic
+    ///   scalar is one that holds at every valuation of the document's
+    ///   unknowns;
+    /// - at `Dual<T>`, none: a dual's frame crosses into an enclosure by
+    ///   no read ([`geom_core::RigidMotion::map_scalar`]), and a sign read
+    ///   on its value part alone would be a selection its tangent does
+    ///   not follow;
+    /// - at the probe, none: the probe's census counts the decisions the
+    ///   walk takes at its own scalar, and a sign decided in a lane it
+    ///   does not see would be taken outside that census.
+    ///
+    /// Where there is none, a root whose pose does not clear refuses over
+    /// its monotone piece, a wider window and a sound one.
+    fn enclosed_distance_sign(
         carrier: &Curve3<Self>,
         surface: &Surface<Self>,
-    ) -> Option<StoredSign<Self>>;
+    ) -> Option<EnclosedSign<Self>>;
 }
 
-/// [`ScalarLanes::stored_distance_sign`]'s reader.
-pub type StoredSign<T> = Box<dyn Fn(T) -> Option<geom_core::Sign>>;
+/// [`ScalarLanes::enclosed_distance_sign`]'s reader.
+pub type EnclosedSign<T> = Box<dyn Fn(T) -> Option<geom_core::Sign>>;
 
-/// The stored-sign reader at a scalar that crosses into `Interval`
+/// The enclosed-sign reader at a scalar that crosses into `Interval`
 /// through its certified enclosure.
-fn stored_sign<T: CertifiedBounds>(
+fn enclosed_sign<T: CertifiedBounds>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
-) -> Option<StoredSign<T>> {
+) -> Option<EnclosedSign<T>> {
     use geom_core::lift::{Certified, Lift};
     let enclosed = crate::conic_distance::Enclosed::new(carrier, surface)?;
     Some(Box::new(move |theta: T| enclosed.sign(Certified.of(theta))))
@@ -474,9 +493,10 @@ impl Reader {
     }
 }
 
-/// The scalars whose method is the reader.
+/// The scalars whose method is the reader; `enclosed` names the
+/// enclosed-sign reader at each.
 macro_rules! the_reader {
-    ($($scalar:ty),*) => {$(
+    ($enclosed:expr; $($scalar:ty),*) => {$(
         impl ScalarLanes for $scalar {
             fn within_band(
                 reader: Reader,
@@ -488,19 +508,27 @@ macro_rules! the_reader {
                 read(carrier, params, surface, reader.locus(), band)
             }
 
-            fn stored_distance_sign(
+            fn enclosed_distance_sign(
                 carrier: &Curve3<Self>,
                 surface: &Surface<Self>,
-            ) -> Option<StoredSign<Self>> {
-                stored_sign(carrier, surface)
+            ) -> Option<EnclosedSign<Self>> {
+                $enclosed(carrier, surface)
             }
         }
     )*};
 }
 
-the_reader!(f64, geom_core::Interval);
+/// No enclosed-sign reader ([`ScalarLanes::enclosed_distance_sign`]).
+fn no_enclosed_sign<T>(_: &Curve3<T>, _: &Surface<T>) -> Option<EnclosedSign<T>>
+where
+    T: Real,
+{
+    None
+}
+
+the_reader!(enclosed_sign; f64, geom_core::Interval);
 #[cfg(feature = "probe")]
-the_reader!(geom_core::Probe);
+the_reader!(no_enclosed_sign; geom_core::Probe);
 
 impl<T: Real> ScalarLanes for geom_core::Sym<T>
 where
@@ -516,11 +544,11 @@ where
         read(carrier, params, surface, reader.locus(), band)
     }
 
-    fn stored_distance_sign(
+    fn enclosed_distance_sign(
         carrier: &Curve3<Self>,
         surface: &Surface<Self>,
-    ) -> Option<StoredSign<Self>> {
-        stored_sign(carrier, surface)
+    ) -> Option<EnclosedSign<Self>> {
+        no_enclosed_sign(carrier, surface)
     }
 }
 
@@ -538,11 +566,11 @@ macro_rules! the_base {
                 <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
             }
 
-            fn stored_distance_sign(
-                _: &Curve3<Self>,
-                _: &Surface<Self>,
-            ) -> Option<StoredSign<Self>> {
-                None
+            fn enclosed_distance_sign(
+                carrier: &Curve3<Self>,
+                surface: &Surface<Self>,
+            ) -> Option<EnclosedSign<Self>> {
+                no_enclosed_sign(carrier, surface)
             }
         }
     )*};

@@ -550,10 +550,6 @@ const NEAR_TANGENT: &str = "conic_distance_near_tangent";
 /// ([`walk`]).
 const IN_PIECE: &str = "conic_distance_bracket_in_piece";
 
-/// `δ`'s sign at a parameter, read on the carrier and the surface as
-/// stored ([`Enclosed::sign`]), where the scalar has that read.
-pub(crate) type StoredSign<T> = Box<dyn Fn(T) -> Option<Sign>>;
-
 /// **The rounding reach a root's pose is decided at**, read through the
 /// one `Tolerance` door ([`geom_core::Tolerance::rounding_reach`]) at the
 /// band's `ε` and `K`.
@@ -574,8 +570,8 @@ pub(crate) fn rounding_reach<T: geom_core::Real>(band: Band) -> T {
 pub(crate) struct Posed<T> {
     /// The rounding reach.
     pub(crate) reach: T,
-    /// `δ`'s sign as stored, or `None` where the scalar has no such read.
-    pub(crate) stored: Option<StoredSign<T>>,
+    /// `δ`'s enclosed sign, or `None` where the scalar has no such read.
+    pub(crate) enclosed: Option<crate::within_band::EnclosedSign<T>>,
 }
 
 /// **The certified subdivision on a conic's distance from `surface`**
@@ -624,14 +620,14 @@ pub(crate) fn walk<T: Decide>(
     };
     let half = band.zero_width().at::<T>() / two;
     let bracket = |root: T, (l, r): (T, T)| -> Option<(T, T)> {
-        let stored = posed?.stored.as_ref()?;
+        let enclosed = posed?.enclosed.as_ref()?;
         let mut h = half / distance.offset(root).1.norm();
         loop {
             let (a, b) = (root - h, root + h);
             if !(positive(IN_PIECE, a - l) && positive(IN_PIECE, r - b)) {
                 return None;
             }
-            if let (Some(sa), Some(sb)) = (stored(a), stored(b))
+            if let (Some(sa), Some(sb)) = (enclosed(a), enclosed(b))
                 && sa != sb
             {
                 return Some((a, b));
@@ -1066,4 +1062,62 @@ mod tests {
         }
         assert!(brackets > 0, "no row crosses at the places read");
     }
+
+    /// **A root whose pose does not clear refuses over the narrowest
+    /// bracket its ends' enclosed signs show, and over its monotone piece
+    /// where the scalar reads no enclosed sign** ([`walk`], [`Posed`]):
+    /// at a reach of zero no pose clears, so every root on every row
+    /// refuses. With the enclosed sign each refusal is a bracket inside
+    /// the refusal read without it (the piece), and the series of `δ`
+    /// changes sign across it; without, the piece alone, which holds it.
+    #[test]
+    fn an_uncleared_root_refuses_over_its_bracket_or_else_its_piece() {
+        use geom_core::lift::Lift;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let turn = core::f64::consts::TAU;
+        let near = |x: f64, to: f64| x + ((to - x) / turn).round() * turn;
+        let (mut brackets, mut pieces) = (0, 0);
+        for (label, carrier, surface) in rows() {
+            let conic = carrier.conic().unwrap();
+            let d = ConicDistance::new(&conic, surface);
+            let degree = match (&carrier, surface) {
+                (geom::Curve3::Ellipse(..), Surface::Torus(..)) => 4,
+                _ => 2,
+            };
+            let enclosed = Enclosed::new(&carrier, &face(surface)).unwrap();
+            let with = Posed {
+                reach: 0.0,
+                enclosed: Some(Box::new(move |t: f64| {
+                    enclosed.sign(geom_core::lift::Certified.of(t))
+                })),
+            };
+            let without = Posed {
+                reach: 0.0,
+                enclosed: None,
+            };
+            let rows = &crate::rows::ELLIPSE_TORUS;
+            let read = |posed: &Posed<f64>| {
+                walk(&conic, surface, (-1.0, 1.0), (degree, rows), Some(posed), band)
+            };
+            let (Ok(a), Ok(b)) = (read(&with), read(&without)) else {
+                continue;
+            };
+            assert!(a.roots.is_empty() && b.roots.is_empty(), "{label}: a root placed at reach zero");
+            assert_eq!(a.refused.len(), b.refused.len(), "{label}");
+            for (&((alo, ahi), _), &((blo, bhi), _)) in a.refused.iter().zip(&b.refused) {
+                let (blo, bhi) = (near(blo, alo), near(bhi, ahi));
+                assert!(blo <= alo && ahi <= bhi, "{label}: [{alo}, {ahi}] outside [{blo}, {bhi}]");
+                if (alo, ahi) == (blo, bhi) {
+                    pieces += 1;
+                } else {
+                    let (sl, sr) = (delta(&d, alo).derivative(0), delta(&d, ahi).derivative(0));
+                    assert!(sl * sr < 0.0, "{label}: no crossing across [{alo}, {ahi}]");
+                    brackets += 1;
+                }
+            }
+        }
+        assert!(brackets > 0, "no refusal read a bracket");
+        eprintln!("{brackets} brackets, {pieces} pieces");
+    }
+
 }

@@ -399,7 +399,7 @@ pub(super) fn conic_quadric_method<T: crate::ScalarLanes>(
                 let spine = Spine::of(surface).ok_or(DESYNC)?;
                 let posed = crate::conic_distance::Posed {
                     reach: crate::conic_distance::rounding_reach(band),
-                    stored: T::stored_distance_sign(carrier, surface),
+                    enclosed: T::enclosed_distance_sign(carrier, surface),
                 };
                 Walked::of_walk(
                     (t0, t1),
