@@ -2496,7 +2496,8 @@ mod decided_frame_rows {
     /// square keeps its bits; a seam along the axis (an exact multiple of
     /// it in its stored numbers, so its residual is zero: a tilted axis
     /// normalizes to other bits, off which a multiple has a part square
-    /// to it),
+    /// to it of its own rounding, which the least band admits, filed as
+    /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
     /// where the square poisons the frame, is `None`. Red with the axis
     /// kept as given rather than squared (the row's draws include axes
     /// whose square moves a bit, counted), and red with the undecided

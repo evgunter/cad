@@ -899,7 +899,11 @@ fn an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone() {
 ///
 /// **A measured figure, not a pin**: the three envelopes read 52, 75
 /// and 120 `u` (the chart's frame rounding charged), and this is a tenth
-/// over the largest. It says the image
+/// over the largest. The third moves with the frames' last bits: its
+/// remainder and sense drift (the image's slant coefficients against the
+/// carrier's, `focal_section_envelope`'s `outside`) read `2.5e-14` m on
+/// one spelling of the squared seam and `5.7e-14` m on another, while
+/// the second pose's terms fall, the frame's own term the same. It says the image
 /// has not got worse; it does not hold the image's construction, and
 /// was 48 while the carrier and its image were both built from one
 /// centre. The image is still built from the derived centre while the

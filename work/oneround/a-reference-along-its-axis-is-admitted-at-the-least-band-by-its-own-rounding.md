@@ -1,0 +1,47 @@
+---
+id: a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding
+kind: issue
+title: A reference along its axis is admitted at the least band by its own rounding, so the importer's 'a parallel pair states no frame' holds on neither tree
+status: open
+opened: 2026-12-11
+priority: P1
+refs: [9007]
+---
+
+The importer decides its frames at `Band::least`, an exact nonzero test
+of the reference's part square to the axis. Its contract for
+`AXIS2_PLACEMENT_3D` (`step_import::entities`, `placement_built`: "whose
+reference direction is not parallel to its axis (a parallel pair states
+no frame)") is delivered by neither main nor PR 9006: a reference stated
+as a multiple of its axis has a part square to the stored, normalized
+axis of its own rounding, nonzero for most axes, and the door admits it.
+
+Measured by PR 9006's review (reference `k·axis`, 20,000 drawn axes per
+cell, admitted on main → on PR 9006's head): unit axis, k = 1: 8,700 →
+3,492; k = 3: 12,060 → 14,669; six printed digits, k = 1: 11,219 →
+13,770; fifteen digits, k = 1: 10,948 → 10,271; one zero component,
+k = 1: 8,059 → 1,615. Only an axis whose normalization returns its own
+bits refuses `4·axis` on both.
+
+What is admitted differs. On main the seam was `u − a(a·u)`, so an
+admitted parallel pair stores no rotation: axis `(1, 1, 1)` against
+itself is `Ok` with `u = −w`. On PR 9006's head the seam is `a × (u × a)`
+and every admitted frame is a rotation to a few units of roundoff, its
+seam drawn from rounding (reported `PlacementReMinted` where the stated
+pair does not pass `check_rigid`). Non-parallel pairs are unaffected:
+about 630,000 pairs of widths 1e-8 to 1e-15 over the same axis families
+decide alike on both trees.
+
+The seven doors that decide this way, each through
+`RigidMotion::from_axis_and_reference` or `gram_schmidt` at
+`Band::least`: `entities::placement_built`,
+`entities::unit_line_direction`, `recognize::try_plane`,
+`recognize::decided_frame`, the recognized circle
+(`recognize_curve`), `adopt::line_frame`, `snap::snapped_frame`.
+
+Which twelve numbers state a rigid motion is the question with Ev on
+PR 9007; this row waits on it.
+
+**Acceptance**: every `axis * k`, k in `[1, −1, 2, 3, 4, 0.1, π]`, over
+drawn unit axes, refuses at `Band::least` through
+`from_axis_and_reference` (red on main and on PR 9006's head).

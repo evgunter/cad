@@ -728,7 +728,8 @@ const TORUS_SQUARE: [(f64, f64); 5] = [
 /// **A torus cut square to its axis is read square.** At each ε row the
 /// concentric circles the table stands in for the face refuse in every
 /// op and order as [`SectionEndReading::SquareToAxis`], with its
-/// question and lever. The face moved square builds in every op and
+/// question and lever, or, through the torus's centre, where the face
+/// stands off the rim by exactly the band's zero, at the rings' homing. The face moved square builds in every op and
 /// order; turned clearly off square it cuts the spiric quartic, which
 /// the section value marches, and the union and the intersection build
 /// valid bodies at their volumes.
@@ -782,6 +783,15 @@ fn a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds() {
                             wrong.push(format!("{tag}: reads otherwise: {text}"));
                         }
                     }
+                    // Through the torus's centre the face stands off the
+                    // rim by exactly `ε`, the band's zero: the rings'
+                    // homing reads that stand-off first, and whether it
+                    // reads Zero (then the section end, read square) or
+                    // in band is the frames' last bit.
+                    Err(BooleanError::Join(j))
+                        if h == 0.0
+                            && matches!(j.error(), JoinError::RingHoming(e)
+                                if format!("{e:?}").contains("point_in_loop_plane")) => {}
                     got => wrong.push(format!("{tag}: got {:?}", got.err())),
                 }
             }
