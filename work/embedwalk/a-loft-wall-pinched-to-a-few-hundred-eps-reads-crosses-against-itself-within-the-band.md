@@ -202,7 +202,9 @@ points decide it with no enclosure of the derivative.
 + 64), each afresh (`NurbsSurface::without_rect_memo`), so the walk's
 per-question memo does not grow by them. An offer calls `joins` once
 per confirming station pair; on the pinch every pair confirms and
-joins. Measured on the elbow row: see the PR.
+joins. Measured on the elbow row's three asks (probe counters,
+48903741742): 833 to 12,408 `joins` calls an ask, at most 23 in one
+offer, and one leg read a call bar 56, against about 65,500 splits.
 
 **What moved** (hosted `probe.yml`, `sweep`, harness
 `embedwalk/loft-crosses-probe36b`, 48862784070): all 36 asks refuse
