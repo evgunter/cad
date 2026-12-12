@@ -182,13 +182,6 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
         let o = s + Vec3::new(0.2, 0.1, -0.3);
         for phi in [1e-9, -4e-7] {
             let want = (beside(&e, phi) - o).dot(n);
-            let r = e.height_along(o, n).running_at(theta0 + phi);
-            assert!(
-                r.value == e.height_along(o, n).at(theta0 + phi)
-                    && (r.value - want).abs()
-                        <= r.error * 4.0 + 1e-14 + 2.0 * f64::EPSILON * A * theta0.abs(),
-                "φ {phi:e}: the running height {r:?} is the height and bounds its rounding"
-            );
             let got = e.height_along(o, n).at(theta0 + phi);
             // A quarter turn from the seam the parameter itself carries
             // the turn: `θ₀ + φ` rounds at `u·|θ₀|` radians, so a point

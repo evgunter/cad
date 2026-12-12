@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # from-computed-sites.sh — `Real::from_computed` has no caller outside
 # the admitting door(s), a scalar's impl and the place step, but the
-# sites a listed work item owns. ONE home; ci.yml's `lint` job runs
+# sites a work item owns, each site carrying its class and reason where
+# it is written. ONE home; ci.yml's `lint` job runs
 # every gate here.
 #
 # THE SUBJECT (`crates/geom-core/README.md`, DL5.2). A computed `f64`
@@ -12,7 +13,7 @@
 # (`geom_core::solved`). So `from_computed` is called by the door, by
 # a scalar's own impl, and by the place step a place-taking evaluator
 # keeps private; every other call is a re-entry some open work item
-# still owes, listed here until it lands.
+# still owes, marked at the site until it lands.
 #
 # THE SCAN is the production code (`lib.sh`'s reader, `#[cfg(test)]`
 # dropped) of every crate under `crates/*/src` and every demo under
@@ -24,13 +25,24 @@
 # (`fn from_computed`). No argument is exempt by its shape: a constant
 # enters through `from_f64`, never here.
 #
-# THE KEY of a listed site is its file, the `fn` it stands in (the last
-# `fn` the file declares before it, `-` before any) and its argument's
-# text with whitespace collapsed (`<fn>` for a point-free use); the entry
-# carries how many such sites that `fn` holds. No line numbers: they
-# move with every edit above them.
+# THE MARKER. Every site carries its reviewed class where it is
+# written, as an ordinary comment line
 #
-# THE CLASSES (the TSV's third column). Three are no debt, and each is
+#   // from_computed: CLASS — REASON
+#
+# on the site's line or above it in the same statement. The walk up
+# from a site passes comment-only lines and the lines of its own
+# statement and stops where another statement ends (a line ending in
+# `;`, `{` or `}`, a match arm's `,`, a blank line, a `fn`, an
+# attribute), so a marker covers the statement it heads and never a
+# later one; the nearest marker the walk meets is the site's, so one
+# marker covers every site of its statement below it, and two sites of
+# one statement with different classes each carry their own. The walk
+# is `site_markers.py`'s. There is no table: a new site carries its
+# marker, and a site that goes takes its marker with it. The `fn` a
+# site stands in is the last `fn` the file declares before it.
+#
+# THE CLASSES (the marker's CLASS). Three are no debt, and each is
 # held to where it may stand, so a label cannot admit a site:
 #
 #   door          the solved-value door, which runs the check at `T`
@@ -44,8 +56,8 @@
 #                 that function is crate-private (no bare `pub`);
 #   owed(R)       a re-entry the work item R owns: a stored value not yet
 #                 behind a door, a bound, a place held at `T`, data to
-#                 build at `T`, a fitted value. The hand-kept part of the
-#                 list, and each entry goes when its site does.
+#                 build at `T`, a fitted value. Each marker goes when its
+#                 site does.
 #
 # R owns its sites while its file has a `status:` line that is not
 # `closed`: `open`, `dispatched`, and `parked` or `deferred` too (the
@@ -53,25 +65,23 @@
 #
 # WHAT REDS, each with its own tag:
 #
-#   UNLISTED  a site whose key is not on the list, or a `fn` holding
-#             more such sites than its entry says;
-#   STALE     an entry whose `fn` holds fewer sites than it says (a site
-#             moved behind a door: drop or lower the entry in the same
-#             change);
-#   CLASS     an entry whose class is not one of the above, whose reason
-#             is empty, or whose owed class names a work item that does
-#             not own it (missing, no status line, or closed);
-#   WHERE     a class that is no debt, listed where it may not stand, or
+#   UNMARKED  a site no marker covers;
+#   STALE     a marker no site's walk meets (its site moved behind a
+#             door: the marker goes in the same change);
+#   CLASS     a marker whose class is not one of the above, whose reason
+#             is empty, that does not parse as `CLASS — REASON`, or
+#             whose owed class names a work item that does not own it
+#             (missing, no status line, or closed);
+#   WHERE     a class that is no debt, marked where it may not stand, or
 #             a place step whose function is public.
 #
 # KNOWN GAPS. What a token scan cannot see:
 #   - An alias: `let lift = T::from_computed;` is one `<fn>` site and
 #     the calls through `lift` are not read.
-#   - One site swapped for another in the same `fn` with the same
-#     argument text (every key, not only `<fn>`: many are `u`, `t`,
-#     `lo`, `x`).
+#   - A marker covers its statement: a new site written into a statement
+#     that already carries one, below it, is covered by it unread.
 #   - A helper that passes an `f64` through: a function taking an `f64`
-#     and returning `T` by way of a listed site (`measured_foot`,
+#     and returning `T` by way of a marked site (`measured_foot`,
 #     `computed_foot`) adds no site when a new caller hands it a value.
 #   - What the door cannot hold, all of it the caller's: a residual that
 #     does not depend on the value the door hands it, a band of the
@@ -95,21 +105,24 @@
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+FROM_COMPUTED_MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
-FROM_COMPUTED_LIST=scripts/gates/from-computed-sites.tsv
-FROM_COMPUTED_RULES=(UNLISTED STALE CLASS WHERE)
+FROM_COMPUTED_RULES=(UNMARKED STALE CLASS WHERE)
 
 from_computed_rule_message() {
   case "$1" in
-    UNLISTED) printf '%s' "a from_computed site outside the admitting door(s), a scalar's impl and the place step, and not listed. A stored solved value enters through geom_core::solved::decide_admit; a place goes to a place-taking evaluator as an f64; a bound decides at f64 (crates/geom-core/README.md, DL5.2). A re-entry an open work item owns goes on $FROM_COMPUTED_LIST with its class and reason" ;;
-    STALE) printf '%s' "a listed from_computed site is gone (or fewer remain than listed): drop or lower its entry in $FROM_COMPUTED_LIST in the change that removed it" ;;
-    CLASS) printf '%s' "an entry in $FROM_COMPUTED_LIST has an unknown class, an empty reason, or an owed class naming no work item under work/ that owns it (a status line, not closed)" ;;
-    WHERE) printf '%s' "an entry in $FROM_COMPUTED_LIST is classed where its class may not stand: a door only in geom-core's solved module, a scalar impl only in its own fn from_computed, a place step only at a crate-private function FROM_COMPUTED_PLACE_STEPS names" ;;
+    UNMARKED) printf '%s' "a from_computed site outside the admitting door(s), a scalar's impl and the place step, and not marked. A stored solved value enters through geom_core::solved::decide_admit; a place goes to a place-taking evaluator as an f64; a bound decides at f64 (crates/geom-core/README.md, DL5.2). A re-entry an open work item owns is marked '// from_computed: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
+    STALE) printf '%s' "a '// from_computed:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
+    CLASS) printf '%s' "a '// from_computed:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
+    WHERE) printf '%s' "a '// from_computed:' marker's class may not stand at its site: a door only in geom-core's solved module, a scalar impl only in its own fn from_computed, a place step only at a crate-private function FROM_COMPUTED_PLACE_STEPS names" ;;
   esac
 }
 
-# The sites, one `file<TAB>argument<TAB>fn<TAB>visibility` per line,
-# over the statement view on stdin.
+# The sites, one per line over the statement view on stdin:
+# `file<TAB>line<TAB>word<TAB>ordinal<TAB>argument<TAB>fn<TAB>visibility
+# <TAB>text`, the first four and the last saying where it stands for
+# `site_markers.py` (the line its record starts at, the word matched and
+# which match of it in the record).
 from_computed_sites() {
   gate_record_awk '
     {
@@ -124,14 +137,17 @@ from_computed_sites() {
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
         vis = (head ~ /(^|[^A-Za-z0-9_])pub[ \t]*$/) ? "pub" : "private"
       }
+      at = GR_FILE "\t" GR_LINE
+      o = 0
       while (match(t, /(^|[^A-Za-z0-9_])from_computed([^A-Za-z0-9_]|$)/)) {
+        o++
         pre = substr(t, 1, RSTART)
         s = RSTART + (substr(t, RSTART, 1) ~ /[A-Za-z0-9_]/ ? 0 : 1) + 13
         rest = substr(t, s)
         t = rest
         if (pre ~ /fn[ \t]+$/) continue
         sub(/^[ \t]+/, "", rest)
-        if (substr(rest, 1, 1) != "(") { print GR_FILE "\t<fn>\t" fn "\t" vis; continue }
+        if (substr(rest, 1, 1) != "(") { print at "\tfrom_computed\t" o "\t<fn>\t" fn "\t" vis "\t" GR_TEXT; continue }
         d = 0; a = ""
         for (i = 1; i <= length(rest); i++) {
           c = substr(rest, i, 1)
@@ -143,7 +159,7 @@ from_computed_sites() {
         gsub(/[ \t]+/, " ", a); sub(/^ /, "", a); sub(/ ?,? ?$/, "", a)
         # The record ended inside the call: the view cut it at a `{`.
         if (d != 0 || a == "") a = "<block> " a
-        print GR_FILE "\t" a "\t" fn "\t" vis
+        print at "\tfrom_computed\t" o "\t" a "\t" fn "\t" vis "\t" GR_TEXT
       }
     }'
 }
@@ -164,13 +180,13 @@ FROM_COMPUTED_PLACE_STEPS=(
 gate() {
   gate_require_crate_sources
   gate_production_sources
-  gate_require_file "$FROM_COMPUTED_LIST"
   local files=("${GATE_PRODUCTION_FILES[@]}") f
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}"); then
+  local view lines
+  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
+    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
@@ -178,54 +194,45 @@ gate() {
   sites=$(printf '%s\n' "$view" | from_computed_sites) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
-  if [ "${FROM_COMPUTED_DUMP:-}" = 1 ]; then printf '%s\n' "$sites" | sort | uniq -c; exit 0; fi
+  local marked
+  status=0
+  marked=$(python3 "$FROM_COMPUTED_MARKERS" from_computed \
+    <(printf '%s\n' "$sites") \
+    <(printf '%s\n' "$lines") \
+    <(printf '%s\n' "${files[@]}")) || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  if [ "${FROM_COMPUTED_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
   local verdicts
   status=0
-  verdicts=$(printf '%s\n' "$sites" | awk -F'\t' \
-    -v LIST="$FROM_COMPUTED_LIST" \
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' \
     -v CLASS_RE="$FROM_COMPUTED_CLASS_RE" \
     -v DOOR_RE="$FROM_COMPUTED_DOOR_RE" \
     -v STEPS="${FROM_COMPUTED_PLACE_STEPS[*]}" '
-    BEGIN {
-      n = split(STEPS, st, " "); for (i = 1; i <= n; i++) step[st[i]] = 1
-      while ((getline line < LIST) > 0) {
-        if (line ~ /^#/ || line ~ /^[ \t]*$/) continue
-        k = split(line, col, "\t")
-        key = col[1] "\t" col[4] "\t" col[5]
-        want[key] += col[2] + 0
-        cls = col[3]; why = (k >= 6) ? col[6] : ""
-        if (cls !~ CLASS_RE || why ~ /^[ \t]*$/) { print "CLASS " line; continue }
-        class[key] = cls
-        # A class that is no debt says where it may stand, and the gate
-        # holds it there: the door in the solved-value module, a scalar
-        # impl in a `fn from_computed`, a place step at a function the
-        # gate names by path.
-        if (cls == "door" && col[1] !~ DOOR_RE) print "WHERE " line " (a door stands only in " DOOR_RE ")"
-        if (cls == "scalar" && col[4] != "from_computed") print "WHERE " line " (a scalar impl stands only in its own fn from_computed)"
-        if (cls == "place-step" && !((col[1] ":" col[4]) in step)) print "WHERE " line " (no place step the gate names: FROM_COMPUTED_PLACE_STEPS)"
-        if (match(cls, /\(.*\)/)) {
-          row = substr(cls, RSTART + 1, RLENGTH - 2)
-          print "OWED " row "\t" line
-          owed_n += col[2]
-        }
-        listed_n += col[2]
+    BEGIN { n = split(STEPS, st, " "); for (i = 1; i <= n; i++) step[st[i]] = 1 }
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // from_computed: CLASS — REASON)"; next }
+    NF >= 7 {
+      file = $1; arg = $2; fn = $3; vis = $4; cls = $6; why = $7
+      site = $5 ": from_computed(" arg ") in " fn
+      if (cls == "-") { print "UNMARKED " site; next }
+      if (cls !~ CLASS_RE) { print "CLASS " site ": class " cls; next }
+      if (why ~ /^[ \t]*$/) print "CLASS " site ": " cls " with no reason"
+      # A class that is no debt says where it may stand, and the gate
+      # holds it there: the door in the solved-value module, a scalar
+      # impl in a `fn from_computed`, a place step at a crate-private
+      # function the gate names by path.
+      if (cls == "door" && file !~ DOOR_RE) print "WHERE " site " (a door stands only in " DOOR_RE ")"
+      if (cls == "scalar" && fn != "from_computed") print "WHERE " site " (a scalar impl stands only in its own fn from_computed)"
+      if (cls == "place-step" && !((file ":" fn) in step)) print "WHERE " site " (no place step the gate names: FROM_COMPUTED_PLACE_STEPS)"
+      if (cls == "place-step" && vis == "pub") print "WHERE " site ": " fn " is public: a place step is private to its evaluator"
+      if (match(cls, /\(.*\)/)) {
+        print "OWED " substr(cls, RSTART + 1, RLENGTH - 2) "\t" site
+        owed_n++
       }
+      listed_n++
     }
-    NF >= 4 {
-      key = $1 "\t" $3 "\t" $2
-      have[key]++
-      if (class[key] == "place-step" && $4 == "pub") print "WHERE " $1 ": " $3 " is public: a place step is private to its evaluator"
-    }
-    END {
-      for (k in have) if (have[k] > want[k] + 0) {
-        split(k, p, "\t"); print "UNLISTED " p[1] ": " p[2] ": from_computed(" p[3] ") x" have[k] " (listed " want[k] + 0 ")"
-      }
-      for (k in want) if (want[k] > have[k] + 0) {
-        split(k, p, "\t"); print "STALE " p[1] ": " p[2] ": from_computed(" p[3] ") listed x" want[k] ", found " have[k] + 0
-      }
-      printf "COUNT %d %d\n", listed_n + 0, owed_n + 0
-    }') || status=$?
-  [ "$status" -eq 0 ] || gate_reader_died_refusal "the list walk" "$status" "What it did not compare is unknown."
+    END { printf "COUNT %d %d\n", listed_n + 0, owed_n + 0 }') || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker check" "$status" "What it did not compare is unknown."
   # An owed class names a work item that still owns the site: an item
   # file under `work/` with a `status:` line that is not `closed`.
   # `parked` and `deferred` still own it (the debt is scheduled, not
@@ -242,7 +249,7 @@ gate() {
     elif grep -q '^status: closed' "$item"; then
       verdicts=$(printf '%s\nCLASS %s (work item %s is closed)' "$verdicts" "$entry" "$row")
     fi
-  done < <(printf '%s\n' "$owed" | awk -F'\t' '{ r = $1; $1 = ""; sub(/^\t/, ""); print r "\t" $0 }' OFS='\t')
+  done <<< "$owed"
   local rule line hit any=false
   for rule in "${FROM_COMPUTED_RULES[@]}"; do
     hit=false
@@ -260,7 +267,7 @@ gate() {
   local listed owed_n
   read -r listed owed_n < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
   GATE_SCAN_FILES=${#files[@]}
-  gate_ok "every from_computed in crates/*/src and demos/*/src production code is a listed site ($listed): the admitting door(s), a scalar's impl, the place step, and $owed_n re-entries still owed to open work items"
+  gate_ok "every from_computed in crates/*/src and demos/*/src production code carries its marker ($listed): the admitting door(s), a scalar's impl, the place step, and $owed_n re-entries still owed to open work items"
 }
 
 # --- SELF-TEST ---------------------------------------------------------
@@ -270,24 +277,18 @@ step_file=crates/geom/src/places.rs
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/crates/geom/src" "$1/crates/geom-core/src" "$1/scripts/gates" "$1/work/geom"
-  printf 'pub fn decide_admit<T: Certifies>(c: f64) -> T {\n    T::from_computed(c)\n}\n' > "$1/$door_file"
-  printf 'fn at_place<T: Real>(x: f64) -> T {\n    T::from_computed(x)\n}\n' > "$1/$step_file"
+  mkdir -p "$1/crates/geom/src" "$1/crates/geom-core/src" "$1/work/geom"
+  printf 'pub fn decide_admit<T: Certifies>(c: f64) -> T {\n    // from_computed: door — the door\n    T::from_computed(c)\n}\n' > "$1/$door_file"
+  printf 'fn at_place<T: Real>(x: f64) -> T {\n    T::from_computed(x) // from_computed: place-step — the place step\n}\n' > "$1/$step_file"
   {
-    printf 'pub fn f<T: Real>(foot: P) -> T {\n    T::from_computed(\n        foot.x,\n    )\n}\n'
-    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self {\n        X(Y::from_computed(x))\n    }\n}\n'
-    printf 'pub fn g() { let _ = v.map(T::from_computed); }\n'
+    printf 'pub fn f<T: Real>(foot: P) -> T {\n    // A note about the foot.\n    // from_computed: owed(owed-row) — a foot, owed\n    T::from_computed(\n        foot.x,\n    )\n}\n'
+    printf 'impl Real for X {\n    fn from_computed(x: f64) -> Self {\n        // from_computed: scalar — the impl forwards\n        X(Y::from_computed(x))\n    }\n}\n'
+    printf 'pub fn g() {\n    // from_computed: owed(owed-row) — a point-free lift, owed\n    let _ = v.map(T::from_computed);\n}\n'
+    printf 'pub fn pair<T: Real>(a: f64, b: f64) -> (T, T) {\n    (\n        // from_computed: owed(owed-row) — the first\n        T::from_computed(a),\n        // from_computed: owed(other-row) — the second, owed elsewhere\n        T::from_computed(b),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_computed(x.lo()); }\n}\n'
   } > "$1/$fixture_file"
-  {
-    printf '# file\tcount\tclass\tfn\targument\treason\n'
-    printf '%s\t1\tdoor\tdecide_admit\tc\tthe door\n' "$door_file"
-    printf '%s\t1\tplace-step\tat_place\tx\tthe place step\n' "$step_file"
-    printf '%s\t1\towed(owed-row)\tf\tfoot.x\ta foot, owed\n' "$fixture_file"
-    printf '%s\t1\tscalar\tfrom_computed\tx\tthe impl forwards\n' "$fixture_file"
-    printf '%s\t1\towed(owed-row)\tg\t<fn>\ta point-free lift, owed\n' "$fixture_file"
-  } > "$1/$FROM_COMPUTED_LIST"
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
+  printf -- '---\nid: other-row\nstatus: open\n---\n' > "$1/work/geom/other-row.md"
 }
 
 plant_unlisted() { printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"; }
@@ -296,8 +297,7 @@ plant_unlisted_literal() { printf 'pub fn h<T: Real>() -> T {\n    T::from_compu
 # A number read on a value view and entered again as the build's own
 # (`crates/geom-core/README.md`, DL5.3: no `T` comes back).
 plant_unlisted_value_view() { printf 'pub fn h<T: Decide>(c: &C<T>) -> T {\n    T::from_computed(c.value_view().eval_at(0.5).x.value_channel())\n}\n' >> "$1/$fixture_file"; }
-plant_one_more_listed() { printf 'pub fn h<T: Real>(foot: P) -> T {\n    T::from_computed(foot.x)\n}\n' >> "$1/$fixture_file"; }
-plant_one_more_in_listed_fn() { sed -i 's/^pub fn f<T: Real>(foot: P) -> T {$/&\n    let _ = T::from_computed(foot.x);/' "$1/$fixture_file"; }
+plant_one_more_in_marked_fn() { sed -i 's/^pub fn f<T: Real>(foot: P) -> T {$/&\n    let _ = T::from_computed(foot.x);/' "$1/$fixture_file"; }
 plant_unlisted_demo() {
   mkdir -p "$1/demos/tour/src"
   printf 'pub fn h<S: Real>(p: P) -> P2 {\n    p.map(S::from_computed)\n}\n' > "$1/demos/tour/src/main.rs"
@@ -306,24 +306,35 @@ plant_unlisted_other_crate() {
   mkdir -p "$1/crates/topo/src"
   printf 'pub fn h<T: Real>(t: f64) -> T {\n    T::from_computed(t)\n}\n' > "$1/crates/topo/src/lib.rs"
 }
+# A marker heads the statement before the site, not the site's own.
+plant_marker_past_statement() {
+  printf 'pub fn h<T: Real>(r: R) -> T {\n    // from_computed: owed(owed-row) — the root\n    let m = r.root;\n    T::from_computed(m)\n}\n' >> "$1/$fixture_file"
+}
+# A marker trailing the statement before the site is that statement's.
+plant_marker_trailing_previous() {
+  printf 'pub fn h<T: Real>(r: R) -> T {\n    let m = r.root; // from_computed: owed(owed-row) — the root\n    T::from_computed(m)\n}\n' >> "$1/$fixture_file"
+}
 plant_relabel() {
-  printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_computed(r.root)\n}\n' >> "$1/$fixture_file"
-  printf '%s\t1\t%s\th\tr.root\tsays it is fine\n' "$fixture_file" "$2" >> "$1/$FROM_COMPUTED_LIST"
+  printf 'pub fn h<T: Real>(r: R) -> T {\n    // from_computed: %s — says it is fine\n    T::from_computed(r.root)\n}\n' "$2" >> "$1/$fixture_file"
 }
 plant_relabel_door() { plant_relabel "$1" door; }
 plant_relabel_place_step() { plant_relabel "$1" place-step; }
 plant_relabel_scalar() { plant_relabel "$1" scalar; }
 plant_public_place_step() { sed -i 's/^fn at_place/pub fn at_place/' "$1/$step_file"; }
 plant_stale() { sed -i 's/T::from_computed($/foot_t(/' "$1/$fixture_file"; }
-plant_bad_class() { printf '%s\t1\tfine\tf\tz\tit is fine\n' "$fixture_file" >> "$1/$FROM_COMPUTED_LIST"; }
-plant_empty_reason() { printf '%s\t1\tdoor\tf\tz\t\n' "$fixture_file" >> "$1/$FROM_COMPUTED_LIST"; }
-plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$FROM_COMPUTED_LIST"; }
+plant_stale_in_test() { sed -i 's/^    fn t() {/    \/\/ from_computed: owed(owed-row) — a test site needs none\n&/' "$1/$fixture_file"; }
+plant_bad_class() { plant_relabel "$1" fine; }
+plant_empty_reason() { sed -i 's/ — a foot, owed$/ —/' "$1/$fixture_file"; }
+plant_no_dash() { sed -i 's/ — a foot, owed$/ a foot, owed/' "$1/$fixture_file"; }
+plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$fixture_file"; }
 plant_closed_row() { printf -- '---\nid: owed-row\nstatus: closed\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_statusless_row() { printf -- '---\nid: owed-row\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_parked_row() { printf -- '---\nid: owed-row\nstatus: parked\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_near_misses() {
   {
     printf '// T::from_computed(x.lo()) in a comment\n'
+    printf '/// from_computed: a doc comment is not a marker\n'
+    printf '/// a `// from_computed: caller` marker quoted in prose is not one\n'
     printf 'pub const WHY: &str = "T::from_computed(x.lo())";\n'
     printf 'pub fn k<T: Real>() -> T { T::from_computedx(1.0) }\n'
     printf 'impl Real for Z {\n    fn from_computed(x: f64) -> Self { Z(x) }\n}\n'
@@ -338,28 +349,31 @@ from_computed_case() {
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_without_tool awk "could not build the statement view"
-  from_computed_case UNLISTED plant_unlisted
-  from_computed_case UNLISTED plant_unlisted_qualified
-  from_computed_case UNLISTED plant_unlisted_literal
-  from_computed_case UNLISTED plant_unlisted_value_view
-  from_computed_case UNLISTED plant_one_more_listed
-  from_computed_case UNLISTED plant_one_more_in_listed_fn
-  from_computed_case UNLISTED plant_unlisted_demo
-  from_computed_case UNLISTED plant_unlisted_other_crate
+  from_computed_case UNMARKED plant_unlisted
+  from_computed_case UNMARKED plant_unlisted_qualified
+  from_computed_case UNMARKED plant_unlisted_literal
+  from_computed_case UNMARKED plant_unlisted_value_view
+  from_computed_case UNMARKED plant_one_more_in_marked_fn
+  from_computed_case UNMARKED plant_unlisted_demo
+  from_computed_case UNMARKED plant_unlisted_other_crate
+  from_computed_case UNMARKED plant_marker_past_statement
+  from_computed_case UNMARKED plant_marker_trailing_previous
   from_computed_case WHERE plant_relabel_door
   from_computed_case WHERE plant_relabel_place_step
   from_computed_case WHERE plant_relabel_scalar
   from_computed_case WHERE plant_public_place_step
   from_computed_case STALE plant_stale
+  from_computed_case STALE plant_stale_in_test
   from_computed_case CLASS plant_bad_class
   from_computed_case CLASS plant_empty_reason
+  from_computed_case CLASS plant_no_dash
   from_computed_case CLASS plant_missing_row
   from_computed_case CLASS plant_closed_row
   from_computed_case CLASS plant_statusless_row
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
-  gate_selftest_passes "a comment, a string literal, a longer name and a definition in a listed file" \
+  gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, a longer name and a definition in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, a place step, a scalar impl, a wrapped and a point-free owed call, a cfg(test) site) and a parked owner; fires UNLISTED on a computed call, a qualified call, a literal, a value read on a value view and entered again, a site in another fn with a listed argument, one site more than a fn lists, a demo site and a site in another crate; WHERE on a new site labelled door, place-step or scalar and on a public place step; STALE on a listed site that went away; CLASS on an unknown class, an empty reason, and a missing, closed or statusless work item; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, a trailing-marked place step, a scalar impl, a wrapped owed call under a prose comment, a point-free owed use, two sites of one statement each with its own marker, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, a qualified call, a literal, a value read on a value view and entered again, one more site in a marked fn, a demo site, a site in another crate, a site whose marker heads the statement before and one whose marker trails it; WHERE on a new site marked door, place-step or scalar and on a public place step; STALE on a marker whose site went away and one over test code; CLASS on an unknown class, an empty reason, a marker with no dash, and a missing, closed or statusless work item; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

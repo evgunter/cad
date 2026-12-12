@@ -107,6 +107,11 @@ mated one.
   lone `0` is a constant, not a variable (DESIGN
   `[variables.literals]`), so typing it draws no offer, and a default
   `0` is never the one offered.
+- A node is named by its label alone, or by its kind when it has none,
+  never by its tag. The name has a look of its own that marks it as a
+  node, it is a link to the node, and its hover gives the rest: its
+  kind, its tag, and whatever else tells two nodes apart. Plain text
+  outside the viewer keeps DESIGN's `"label" (tag)` spelling.
 
 ## Colour (G5)
 

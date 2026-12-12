@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # from-f64-allowlist.sh — `Real::from_f64` is called by the doors a
 # constant enters by, by a scalar's own impl, with a literal, at the
-# concrete `Interval`, or at a site a listed work item still owes. ONE
+# concrete `Interval`, or at a site a work item still owes, each site
+# carrying its class and reason where it is written. ONE
 # home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE SUBJECT (`crates/geom-core/README.md`, DL5.2, the table's last
@@ -23,11 +24,9 @@
 # The first four take no `f64`. No door enters a quotient as a bare
 # number: a station is `Real::station`, formed at the scalar from its
 # span's ends, and calls no `from_f64` of its own. The two authored
-# doors take an `f64` and check nothing, so THEIR CALLERS ARE LISTED
-# TOO: every use of `expr::authored` in `editor-core` and of `pncad`'s
-# `real` wherever it is in scope is a site (`<call authored>`,
-# `<call real>`), counted per file against the list, and a new caller
-# reds as a new bare call does. The test's door takes an `f64` too, and
+# doors take an `f64` and check nothing, and their callers are not
+# marked: a call that names an authored door states that its number is
+# authored, and that name is the decision (Ev, PR 8965). The test's door takes an `f64` too, and
 # what holds it is that only test builds compile it: its module is
 # declared under `cfg(any(test, feature = "test-support"))`, which this
 # gate reads (TESTDOOR), and no manifest wires that feature onto a
@@ -40,14 +39,14 @@
 # claims only that the `f64` is exact (the paragraph after the table).
 # A site whose receiver is spelled `Interval` (`Interval::from_f64`,
 # `<Interval as Real>::from_f64`, with or without the `geom_core::`
-# path) carries no class and no reason. Its count per file is pinned
-# (`from-f64-concrete.counts`, CONCRETE), so a new one is read when it
-# lands: an `f64` that is not exact has no business there either.
+# path) is classed `concrete`, and its reason says why the `f64` is
+# exact: an `f64` that is not has no business there either, and the
+# marker is where a new one is read.
 #
 # Anything else that reaches `from_f64` is one of the things DL5.2
 # sorts elsewhere (a bound, a place, data built at `f64`, a solved
-# value) or a constant not yet on its door, and is listed here against
-# the work item that owns it until it lands. What CATCHES a laundered
+# value) or a constant not yet on its door, and is marked against the
+# work item that owns it until it lands. What CATCHES a laundered
 # value is the re-valuation row,
 # `crates/editor-core/tests/revalue_corpus.rs`.
 #
@@ -65,18 +64,27 @@
 # grouping parentheses and binary `+ - * /`. Each is a constant at
 # compile time; each is a site `Real::lit` will take, and the gate
 # prints how many are left. A dereference (`*LAZY`) and a call
-# (`SCREAMING_FN()`) are not constant shapes and are listed. An argument
-# the statement view cut at a `{` (a block, an `if`) is never exempt: it
-# is keyed `<block> <prefix>` and listed.
+# (`SCREAMING_FN()`) are not constant shapes and are marked. An argument
+# the statement view cut at a `{` (a block, an `if`) is never exempt.
 #
-# THE KEY of a listed site is its file, the `fn` it stands in (the last
-# `fn` the file declares before it, `-` before any) and its argument's
-# text with whitespace collapsed (`<fn>` for a point-free use); the
-# entry carries how many such sites that `fn` holds. No line numbers:
-# they move with every edit above them.
+# THE MARKER. Every other site carries its reviewed class where it is
+# written, as an ordinary comment line
 #
-# THE CLASSES (the TSV's third column). Three are no debt. What the
-# gate holds of each, and what stays a reviewer's label:
+#   // from_f64: CLASS — REASON
+#
+# on the site's line or above it in the same statement. The walk up
+# from a site passes comment-only lines and the lines of its own
+# statement and stops where another statement ends (a line ending in
+# `;`, `{` or `}`, a match arm's `,`, a blank line, a `fn`, an
+# attribute), so a marker covers the statement it heads and never a
+# later one; the nearest marker the walk meets is the site's, so one
+# marker covers every site of its statement below it, and two sites of
+# one statement with different classes each carry their own. The walk
+# is `site_markers.py`'s. There is no table: a new site carries its
+# marker, and a site that goes takes its marker with it.
+#
+# THE CLASSES (the marker's CLASS). Three are no debt. What the gate
+# holds of each, and what stays a reviewer's label:
 #
 #   door          a door's one step to the scalar. HELD: the file, the
 #                 function's name and the argument's text are one of
@@ -90,14 +98,13 @@
 #                 `fn from_f64(x: f64) -> Self` (or `from_computed`),
 #                 which no free function can be, and the last `impl`
 #                 the file opened before it is `impl .. Real for ..`;
-#   caller        a use of an authored door (`<call authored>`,
-#                 `<call real>`). HELD: the count per file. A LABEL:
-#                 that what each caller hands the door is authored;
+#   concrete      a point of the concrete `Interval`. HELD: it stands
+#                 only at a receiver spelled `Interval`, and every such
+#                 site carries it. A LABEL: that the `f64` is exact;
 #   owed(R)       a site the work item R owns: a place, a bound, data
 #                 built at `f64`, an edge's parameter end, or a constant
 #                 of one of the four sources that is not yet on its
-#                 door. The hand-kept part of the list, and each entry
-#                 goes when its site does.
+#                 door. Each marker goes when its site does.
 #
 # R owns its sites while its file has a `status:` line that is not
 # `closed`: `open`, `dispatched`, and `parked` or `deferred` too (the
@@ -105,21 +112,18 @@
 #
 # WHAT REDS, each with its own tag:
 #
-#   UNLISTED  a site whose key is not on the list, or a `fn` holding
-#             more such sites than its entry says;
-#   STALE     an entry whose `fn` holds fewer sites than it says (a site
-#             moved onto a door: drop or lower the entry in the same
-#             change);
-#   CLASS     an entry whose class is not one of the above, whose reason
-#             is empty, or whose owed class names a work item that does
-#             not own it (missing, no status line, or closed);
-#   WHERE     a class that is no debt, listed where the gate holds it
-#             may not stand, or a door taking an `f64` whose function is
+#   UNMARKED  a site no marker covers;
+#   STALE     a marker no site's walk meets (its site moved onto a
+#             door: the marker goes in the same change);
+#   CLASS     a marker whose class is not one of the above, whose reason
+#             is empty, that does not parse as `CLASS — REASON`, or
+#             whose owed class names a work item that does not own it
+#             (missing, no status line, or closed);
+#   WHERE     a class that is no debt, marked where the gate holds it
+#             may not stand (a door the second site of its key), a point
+#             of the concrete `Interval` classed anything but
+#             `concrete`, or a door taking an `f64` whose function is
 #             public;
-#   CONCRETE  a file holds more or fewer points of the concrete
-#             `Interval` than `from-f64-concrete.counts` pins for it
-#             (the class is outside the rule and has no reasons; the
-#             count is pinned so that a new one is read);
 #   UNITSPAN  a `station(T::zero(), T::one(), …)` in production: the
 #             unit span's station is the bare quotient. Read on the
 #             statement view, by that spelling of the two ends at any
@@ -132,17 +136,11 @@
 # KNOWN GAPS. What a token scan cannot see; the re-valuation row sees
 # each wherever the corpus reaches it.
 #   - The bare door is still a trait method: nothing in the type stops a
-#     new caller, only this list. It closes when the literal sites have
+#     new caller, only its marker. It closes when the literal sites have
 #     moved onto `Real::lit` and the owed list is empty.
 #   - A door that takes an `f64`: `editor_core::expr::authored` and
-#     `pncad::real` admit whatever a listed caller hands them, and a
-#     caller outside the scan (a user's program) is not listed. The
-#     caller scan reads `authored` bare or as `expr::authored` in
-#     `editor-core`, and `real` as `authoring::real`, `prelude::real`,
-#     `pncad::real`, or bare in a file that imports it or a `pncad`
-#     glob; a re-export under another name, and an alias's later calls,
-#     are not read. A local closure named `real` in such a file reads as
-#     a caller.
+#     `pncad::real` admit whatever a caller hands them, and no caller
+#     is read.
 #   - The other doors, each admitting a computed number the type cannot
 #     see: an integer cast from a computed float into `Real::integer`,
 #     `Share::of` or `Real::station` (`(x * 1e9) as i64`), which is
@@ -158,15 +156,16 @@
 #     (`Knots::lift(T::from_f64)`, `scale_pow2(k)`, `apart_along(.., pad,
 #     ..)`): a new caller handing it a computed value adds no site.
 #   - A name: a point-free use bound to a local (`let f = T::from_f64;`)
-#     is one `<fn>` site and the calls through `f` are not read; one
-#     site swapped for another in the same `fn` with the same argument
-#     text keeps the count. A SCREAMING_CASE local
+#     is one `<fn>` site and the calls through `f` are not read.
+#   - A marker covers its statement: a new site written into a statement
+#     that already carries one, below it, is covered by it unread.
+#   - A SCREAMING_CASE local
 #     (`#[allow(non_snake_case)] let N = x.lo();`) reads as a constant
 #     path.
 #   - The receiver is text: a type alias of `Interval` is not read as
 #     concrete, which cries wolf; a local type NAMED `Interval` would be,
 #     which does not; and `Self::from_f64` inside an inherent `impl
-#     Interval` is not read as concrete and is listed.
+#     Interval` is not read as concrete and is marked as a generic site.
 #   - A concrete `Interval` point is no claim at `Sym` or at a dual, and
 #     the gate does not ask what the number was: a bound entered as a
 #     point and then handed to generic code as `T = Interval` is not
@@ -185,26 +184,27 @@
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+FROM_F64_MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
 
-FROM_F64_LIST=scripts/gates/from-f64-sites.tsv
-FROM_F64_CONCRETE=scripts/gates/from-f64-concrete.counts
-FROM_F64_RULES=(UNLISTED STALE CLASS WHERE TESTDOOR CONCRETE UNITSPAN)
+FROM_F64_RULES=(UNMARKED STALE CLASS WHERE TESTDOOR UNITSPAN)
 
 from_f64_rule_message() {
   case "$1" in
-    UNLISTED) printf '%s' "a from_f64 site that is neither a literal nor a listed site, or a new use of an authored door (expr::authored, pncad's real: read what it hands the door, then raise its file's caller entry). A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A site that cannot move yet goes on $FROM_F64_LIST as owed(<work item>)" ;;
-    STALE) printf '%s' "a listed from_f64 site is gone (or fewer remain than listed): drop or lower its entry in $FROM_F64_LIST in the change that removed it" ;;
-    CLASS) printf '%s' "an entry in $FROM_F64_LIST has an unknown class, an empty reason, or an owed class naming no work item under work/ that owns it (a status line, not closed)" ;;
-    WHERE) printf '%s' "an entry in $FROM_F64_LIST is classed where its class may not stand: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, a caller only as <call authored> or <call real>; anything else is owed(<work item>)" ;;
-    CONCRETE) printf '%s' "the points of the concrete Interval in a file are not the count $FROM_F64_CONCRETE pins for it. The class is outside the rule, so a new one needs no reason, and it is seen: an f64 that is exact enters there and nothing computed does. Read the new site, then set its file to the count found in the change that moved it" ;;
+    UNMARKED) printf '%s' "a from_f64 site that is neither a literal nor marked. A number the source wrote enters through Real::lit(geom_core::lit!(..)), an integer through Real::integer, a share that f64 structure holds (a knot, a break) through Real::share(Share::of(i, n)), a band through BandWidth::at, an authored value through the document's parameter door, a test's number through geom_core::test_support::fixture; i of n along a span is Real::station(t0, t1, i, n), formed at T; a place goes to a place-taking evaluator as an f64, a bound decides at f64, data is built at T. A point of the concrete Interval is marked '// from_f64: concrete — <why the f64 is exact>'; a site that cannot move yet is marked '// from_f64: owed(<work item>) — <reason>', on its line or above it in the same statement" ;;
+    STALE) printf '%s' "a '// from_f64:' marker covers no site (the walk up from every site stops before it, or its site is gone): remove it in the change that removed its site, or move it into the statement it is about" ;;
+    CLASS) printf '%s' "a '// from_f64:' marker has an unknown class, an empty reason, does not parse as 'CLASS — REASON', or is owed to no work item under work/ that owns it (a status line, not closed)" ;;
+    WHERE) printf '%s' "a '// from_f64:' marker's class may not stand at its site: a door only as the one site FROM_F64_DOORS names by file, function and argument (crate-private if it takes an f64, but for FROM_F64_PUBLIC_DOORS), a scalar impl only in a fn from_f64 or fn from_computed under an impl of Real, concrete exactly at a receiver spelled Interval; anything else is owed(<work item>)" ;;
     UNITSPAN) printf '%s' "a station of the unit span, station(T::zero(), T::one(), i, n), is a quotient entered as a bare number under another name: form the station on the span it is then carried onto (Real::station with that span's ends, or the span type's own method), or, where the parameter itself is what the code names, write T::integer(i) / T::integer(n)" ;;
     TESTDOOR) printf '%s' "the test door (geom_core::test_support::fixture) takes an f64 and checks nothing, so only test builds may compile it: declare its module under $FROM_F64_TEST_DOOR_CFG" ;;
   esac
 }
 
-# The sites, one `file<TAB>argument<TAB>fn<TAB>visibility<TAB>receiver`
-# per line, over the statement view on stdin. The receiver is `Interval`
-# where the call names that type, `-` anywhere else.
+# The sites, one per line over the statement view on stdin:
+# `file<TAB>line<TAB>word<TAB>ordinal<TAB>argument<TAB>fn<TAB>visibility
+# <TAB>receiver<TAB>impl<TAB>text`, the first four and the last saying
+# where it stands for `site_markers.py` (the line its record starts at,
+# the word matched and which match of it in the record). The receiver
+# is `Interval` where the call names that type, `-` anywhere else.
 from_f64_sites() {
   gate_record_awk '
     {
@@ -220,13 +220,15 @@ from_f64_sites() {
       # The view holds no braces, so where an impl ends is not read.
       if (t ~ /(^|[^A-Za-z0-9_])impl([ \t]|<)/) under = (t ~ /Real[ \t]+for[ \t]/)
       if (t ~ /(^|[^A-Za-z0-9_])fn[ \t]/) imp = (under && t ~ /^[ \t]*fn[ \t]+(from_f64|from_computed)[ \t]*[(][a-z_]+:[ \t]*f64[)][ \t]*->[ \t]*Self[ \t]*$/) ? "real-impl" : "-"
-      callers(t)
       if (match(t, /(^|[^A-Za-z0-9_])fn[ \t]+[A-Za-z_][A-Za-z0-9_]*/)) {
         decl = substr(t, RSTART, RLENGTH); head = substr(t, 1, RSTART)
         sub(/^.*fn[ \t]+/, "", decl); fn = decl
         vis = (head ~ /(^|[^A-Za-z0-9_])pub[ \t]*$/) ? "pub" : "private"
       }
+      at = GR_FILE "\t" GR_LINE
+      o = 0
       while (match(t, /(^|[^A-Za-z0-9_])from_f64([^A-Za-z0-9_]|$)/)) {
+        o++
         pre = substr(t, 1, RSTART)
         s = RSTART + (substr(t, RSTART, 1) ~ /[A-Za-z0-9_]/ ? 0 : 1) + 8
         rest = substr(t, s)
@@ -236,7 +238,7 @@ from_f64_sites() {
         if (pre ~ /(^|[^A-Za-z0-9_:])(geom_core::)?Interval::$/) recv = "Interval"
         if (pre ~ /<[ \t]*(geom_core::)?Interval[ \t]+as[ \t]+(geom_core::)?Real[ \t]*>::$/) recv = "Interval"
         sub(/^[ \t]+/, "", rest)
-        if (substr(rest, 1, 1) != "(") { print GR_FILE "\t<fn>\t" fn "\t" vis "\t" recv "\t" imp; continue }
+        if (substr(rest, 1, 1) != "(") { print at "\tfrom_f64\t" o "\t<fn>\t" fn "\t" vis "\t" recv "\t" imp "\t" GR_TEXT; continue }
         d = 0; a = ""
         for (i = 1; i <= length(rest); i++) {
           c = substr(rest, i, 1)
@@ -248,38 +250,8 @@ from_f64_sites() {
         gsub(/[ \t]+/, " ", a); sub(/^ /, "", a); sub(/ ?,? ?$/, "", a)
         # The record ended inside the call: the view cut it at a `{`.
         if (d != 0 || a == "") a = "<block> " a
-        print GR_FILE "\t" a "\t" fn "\t" vis "\t" recv "\t" imp
+        print at "\tfrom_f64\t" o "\t" a "\t" fn "\t" vis "\t" recv "\t" imp "\t" GR_TEXT
       }
-    }
-    # The uses of the two doors that take an `f64`, one site each, keyed
-    # by file alone (`<call authored>`, `<call real>`).
-    function callers(t,    s, pre, post, qual) {
-      if (GR_FILE ~ /^crates\/editor-core\/src\//) {
-        u = t
-        while (match(u, /(^|[^A-Za-z0-9_])authored([^A-Za-z0-9_]|$)/)) {
-          s = RSTART + (substr(u, RSTART, 1) ~ /[A-Za-z0-9_]/ ? 0 : 1)
-          pre = substr(u, 1, s - 1); post = substr(u, s + 8); u = post
-          if (pre ~ /fn[ \t]+$/ || pre ~ /[.][ \t]*$/) continue
-          qual = (pre ~ /(^|[^A-Za-z0-9_])expr::$/)
-          if (pre ~ /::$/ && !qual) continue
-          if (qual || post ~ /^[ \t]*([(]|::<)/) print GR_FILE "\t<call authored>\t-\t-\t-\t-"
-        }
-      }
-      if (GR_FILE == "crates/pncad/src/authoring.rs") reach[GR_FILE] = 1
-      if (t ~ /(pncad::prelude|authoring)::[*]/ || t ~ /(authoring|prelude)::([{][^}]*[^A-Za-z0-9_])?real([^A-Za-z0-9_]|$)/) reach[GR_FILE] = 1
-      u = t
-      while (match(u, /(^|[^A-Za-z0-9_])real([^A-Za-z0-9_]|$)/)) {
-        s = RSTART + (substr(u, RSTART, 1) ~ /[A-Za-z0-9_]/ ? 0 : 1)
-        pre = substr(u, 1, s - 1); post = substr(u, s + 4); u = post
-        if (pre ~ /fn[ \t]+$/ || pre ~ /[.][ \t]*$/) continue
-        qual = (pre ~ /(^|[^A-Za-z0-9_])(authoring|prelude|pncad)::$/)
-        if (pre ~ /::$/ && !qual) continue
-        if (qual && t !~ /(^|[^A-Za-z0-9_])use[ \t]/) print GR_FILE "\t<call real>\t-\t-\t-\t-"
-        else if (!qual && post ~ /^[ \t]*([(]|::<)/) bare[GR_FILE]++
-      }
-    }
-    END {
-      for (f in bare) if (f in reach) for (i = 0; i < bare[f]; i++) print f "\t<call real>\t-\t-\t-\t-"
     }'
 }
 
@@ -289,7 +261,7 @@ from_f64_sites() {
 # `-v`, which processes backslash escapes, and gawk and mawk do not agree
 # on what is left (`certification-doors.sh`, CERT_GLOB_RE).
 FROM_F64_TOKEN_RE='^([0-9][0-9_]*([.][0-9_]*)?([eE][0-9]+)?(_?f64)?|([A-Za-z_][A-Za-z0-9_]*::)*[A-Z][A-Z0-9_]*)$'
-FROM_F64_CLASS_RE='^(door|scalar|caller|owed[(][A-Za-z0-9_.-]+[)])$'
+FROM_F64_CLASS_RE='^(door|scalar|concrete|owed[(][A-Za-z0-9_.-]+[)])$'
 # Where a class that is no debt may stand.
 # A door is its file, its function and its argument, `:`-joined, the
 # argument's parentheses and spaces written `_`.
@@ -316,14 +288,13 @@ FROM_F64_TEST_DOOR_CFG='#[cfg(any(test, feature = "test-support"))]'
 gate() {
   gate_require_crate_sources
   gate_production_sources
-  gate_require_file "$FROM_F64_LIST"
-  gate_require_file "$FROM_F64_CONCRETE"
   local files=("${GATE_PRODUCTION_FILES[@]}") f
   if [ -d demos ]; then
     while IFS= read -r f; do files+=("$f"); done < <(find demos/*/src -type f -name '*.rs' 2>/dev/null | sort)
   fi
-  local view
-  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}"); then
+  local view lines
+  if ! view=$(gate_rust_code --skip-cfg-test --statements "${files[@]}") ||
+    ! lines=$(gate_rust_code --skip-cfg-test "${files[@]}"); then
     gate_error "$(gate_name): the shared Rust reader could not build the statement view, so what it did not match is unknown — that is not a pass"
     exit 1
   fi
@@ -331,16 +302,10 @@ gate() {
   sites=$(printf '%s\n' "$view" | from_f64_sites) || status=$?
   [ "$status" -eq 0 ] || gate_reader_died_refusal "the site walk over the statement view" "$status" \
     "What it did not read is unknown."
-  if [ "${FROM_F64_DUMP:-}" = 1 ]; then printf '%s\n' "$sites" | sort | uniq -c; exit 0; fi
-  local verdicts
+  # A literal needs no marker; every other site goes to the marker walk.
+  local shaped
   status=0
-  verdicts=$(printf '%s\n' "$sites" | awk -F'\t' \
-    -v LIST="$FROM_F64_LIST" \
-    -v PINS="$FROM_F64_CONCRETE" \
-    -v TOKEN_RE="$FROM_F64_TOKEN_RE" \
-    -v CLASS_RE="$FROM_F64_CLASS_RE" \
-    -v DOORS="${FROM_F64_DOORS[*]}" \
-    -v PUBLIC_DOORS="${FROM_F64_PUBLIC_DOORS[*]}" '
+  shaped=$(printf '%s\n' "$sites" | awk -F'\t' -v TOKEN_RE="$FROM_F64_TOKEN_RE" '
     function constant_shape(a,    k, n, tok, b) {
       if (a ~ /^</) return 0
       # A call, and a dereference (a `*` with no operand before it), are
@@ -355,58 +320,59 @@ gate() {
       for (k = 1; k <= n; k++) if (tok[k] != "" && tok[k] !~ TOKEN_RE) return 0
       return 1
     }
+    NF >= 10 { if (constant_shape($5)) print "LIT"; else print "SITE\t" $0 }') || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the literal walk" "$status" "What it did not sort is unknown."
+  local marked
+  status=0
+  marked=$(python3 "$FROM_F64_MARKERS" from_f64 \
+    <(printf '%s\n' "$shaped" | sed -n 's/^SITE\t//p') \
+    <(printf '%s\n' "$lines") \
+    <(printf '%s\n' "${files[@]}")) || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker walk (site_markers.py)" "$status" "What it did not read is unknown."
+  if [ "${FROM_F64_DUMP:-}" = 1 ]; then printf '%s\n' "$marked"; exit 0; fi
+  local verdicts
+  status=0
+  verdicts=$(printf '%s\n' "$marked" | awk -F'\t' \
+    -v LITS="$(printf '%s\n' "$shaped" | grep -c '^LIT$' || true)" \
+    -v CLASS_RE="$FROM_F64_CLASS_RE" \
+    -v DOORS="${FROM_F64_DOORS[*]}" \
+    -v PUBLIC_DOORS="${FROM_F64_PUBLIC_DOORS[*]}" '
     BEGIN {
       n = split(DOORS, st, " "); for (i = 1; i <= n; i++) door[st[i]] = 1
       n = split(PUBLIC_DOORS, st, " "); for (i = 1; i <= n; i++) public_door[st[i]] = 1
-      while ((getline line < LIST) > 0) {
-        if (line ~ /^#/ || line ~ /^[ \t]*$/) continue
-        k = split(line, col, "\t")
-        key = col[1] "\t" col[4] "\t" col[5]
-        want[key] += col[2] + 0
-        cls = col[3]; why = (k >= 6) ? col[6] : ""
-        if (cls !~ CLASS_RE || why ~ /^[ \t]*$/) { print "CLASS " line; continue }
-        class[key] = cls; entry[key] = line
-        # A class that is no debt says where it may stand, and the gate
-        # holds it there.
-        at = col[1] ":" col[4]
-        item = col[5]; gsub(/[() ]/, "_", item)
-        if (cls == "door" && (!((at ":" item) in door) || col[2] != 1)) print "WHERE " line " (not one site of a door the gate names by file, function and argument: FROM_F64_DOORS)"
-        if (cls == "scalar" && col[4] != "from_f64" && col[4] != "from_computed") print "WHERE " line " (a scalar impl stands only in its own fn from_f64 or fn from_computed)"
-        if (cls == "caller" && col[5] !~ /^<call (authored|real)>$/) print "WHERE " line " (a caller entry is <call authored> or <call real>)"
-        if (cls != "caller" && col[5] ~ /^<call /) print "WHERE " line " (a use of an authored door is classed caller)"
-        if (cls == "caller") { callers_n += col[2]; listed_n -= col[2] }
-        if (match(cls, /\(.*\)/)) {
-          row = substr(cls, RSTART + 1, RLENGTH - 2)
-          print "OWED " row "\t" line
-          owed_n += col[2]
-        }
-        listed_n += col[2]
+    }
+    /^STALE / { print; next }
+    /^MALFORMED / { print "CLASS " substr($0, 11) " (not // from_f64: CLASS — REASON)"; next }
+    NF >= 9 {
+      file = $1; arg = $2; fn = $3; vis = $4; recv = $5; imp = $6; cls = $8; why = $9
+      site = $7 ": from_f64(" arg ") in " fn
+      if (cls == "-") { print "UNMARKED " site; next }
+      if (cls !~ CLASS_RE) { print "CLASS " site ": class " cls; next }
+      if (why ~ /^[ \t]*$/) print "CLASS " site ": " cls " with no reason"
+      # A class that is no debt says where it may stand, and the gate
+      # holds it there.
+      if (recv == "Interval") {
+        if (cls != "concrete") print "WHERE " site " (a point of the concrete Interval is classed concrete)"
+        concrete++
+        next
       }
-      while ((getline line < PINS) > 0) {
-        if (line ~ /^#/ || line ~ /^[ \t]*$/) continue
-        split(line, col, " "); pin[col[1]] = col[2] + 0
+      if (cls == "concrete") { print "WHERE " site " (concrete stands only at a receiver spelled Interval)"; next }
+      item = arg; gsub(/[() ]/, "_", item)
+      if (cls == "door") {
+        key = file ":" fn ":" item
+        if (!(key in door)) print "WHERE " site " (not a door the gate names by file, function and argument: FROM_F64_DOORS)"
+        else if (++doors[key] > 1) print "WHERE " site " (a door is one site, and " key " has another)"
+        if (vis == "pub" && !((file ":" fn) in public_door)) print "WHERE " site ": " fn " is public: a door that takes an f64 is private to its crate"
+      }
+      if (cls == "scalar" && ((fn != "from_f64" && fn != "from_computed") || imp != "real-impl")) print "WHERE " site " (a scalar impl stands only in its own fn from_f64 or fn from_computed under an impl of Real)"
+      listed_n++
+      if (match(cls, /\(.*\)/)) {
+        print "OWED " substr(cls, RSTART + 1, RLENGTH - 2) "\t" site
+        owed_n++
       }
     }
-    NF >= 5 {
-      if (constant_shape($2)) { lit++; next }
-      if ($5 == "Interval") { concrete++; conc[$1]++; next }
-      key = $1 "\t" $3 "\t" $2
-      have[key]++
-      if (class[key] == "door" && $4 == "pub" && !(($1 ":" $3) in public_door)) print "WHERE " $1 ": " $3 " is public: a door that takes an f64 is private to its crate"
-      if (class[key] == "scalar" && $6 != "real-impl") print "WHERE " entry[key] " (a scalar impl stands only under an impl of Real)"
-    }
-    END {
-      for (k in have) if (have[k] > want[k] + 0) {
-        split(k, p, "\t"); print "UNLISTED " p[1] ": " p[2] ": from_f64(" p[3] ") x" have[k] " (listed " want[k] + 0 ")"
-      }
-      for (k in want) if (want[k] > have[k] + 0) {
-        split(k, p, "\t"); print "STALE " p[1] ": " p[2] ": from_f64(" p[3] ") listed x" want[k] ", found " have[k] + 0
-      }
-      for (f in conc) if (conc[f] != pin[f] + 0) print "CONCRETE " f ": " conc[f] " points of the concrete Interval (pinned " pin[f] + 0 ")"
-      for (f in pin) if (!(f in conc)) print "CONCRETE " f ": no point of the concrete Interval (pinned " pin[f] ")"
-      printf "COUNT %d %d %d %d %d\n", lit + 0, listed_n + 0, owed_n + 0, callers_n + 0, concrete + 0
-    }') || status=$?
-  [ "$status" -eq 0 ] || gate_reader_died_refusal "the list walk" "$status" "What it did not compare is unknown."
+    END { printf "COUNT %d %d %d %d\n", LITS + 0, listed_n + 0, owed_n + 0, concrete + 0 }') || status=$?
+  [ "$status" -eq 0 ] || gate_reader_died_refusal "the marker check" "$status" "What it did not compare is unknown."
   # An owed class names a work item that still owns the site: an item
   # file under `work/` with a `status:` line that is not `closed`.
   local owed row entry item
@@ -421,7 +387,7 @@ gate() {
     elif grep -q '^status: closed' "$item"; then
       verdicts=$(printf '%s\nCLASS %s (work item %s is closed)' "$verdicts" "$entry" "$row")
     fi
-  done < <(printf '%s\n' "$owed" | awk -F'\t' '{ r = $1; $1 = ""; sub(/^\t/, ""); print r "\t" $0 }' OFS='\t')
+  done <<< "$owed"
   # No station of the unit span: the spelling, at any generic letter.
   local unit
   unit=$(printf '%s\n' "$view" | grep -E 'station[[:space:]]*\([[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::zero\(\)[[:space:]]*,[[:space:]]*[A-Za-z_][A-Za-z0-9_:<>]*::one\(\)' || true)
@@ -448,17 +414,17 @@ gate() {
     fi
   done
   [ "$any" = false ] || exit 1
-  local lit listed owed_n callers_n concrete_n
-  read -r lit listed owed_n callers_n concrete_n < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
+  local lit listed owed_n concrete_n
+  read -r lit listed owed_n concrete_n < <(printf '%s\n' "$verdicts" | sed -n 's/^COUNT //p')
   GATE_SCAN_FILES=${#files[@]}
-  gate_ok "every from_f64 in crates/*/src and demos/*/src production code is a literal ($lit, each one Real::lit will take) a point of the concrete Interval ($concrete_n, outside the rule) or a listed site ($listed): the doors, a scalar's impl, and $owed_n sites still owed to open work items; the two authored doors have $callers_n listed uses; and the test door's module is compiled by test builds only"
+  gate_ok "every from_f64 in crates/*/src and demos/*/src production code is a literal ($lit, each one Real::lit will take) or carries its marker: a point of the concrete Interval ($concrete_n), the doors, a scalar's impl, and $owed_n sites still owed to open work items ($listed in all); and the test door's module is compiled by test builds only"
 }
 
 # --- SELF-TEST ---------------------------------------------------------
 #
 # The clean fixture is a tree of its own: a door, the test door in a
 # module test builds alone compile, a scalar impl, a concrete point,
-# owed sites, literals, and the work item an owed class names.
+# owed sites, literals, and the work items an owed class names.
 fixture_file=crates/geom/src/lib.rs
 door_file=crates/geom-core/src/constant.rs
 authored_file=crates/editor-core/src/expr.rs
@@ -467,33 +433,25 @@ support_mod=crates/geom-core/src/lib.rs
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/crates/geom/src" "$1/crates/geom-core/src" "$1/crates/editor-core/src" "$1/scripts/gates" "$1/work/geom"
-  printf 'pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {\n    T::from_f64(n.to_f64())\n}\n' > "$1/$door_file"
-  printf 'pub(crate) fn authored<T: Real>(value: f64) -> T {\n    T::from_f64(value)\n}\nfn leaf<T: Real>(q: Q) -> T {\n    authored(q.value) + q.coord.authored() + Coord::authored(q)\n}\n' > "$1/$authored_file"
-  printf 'pub fn fixture<T: Real>(x: f64) -> T {\n    T::from_f64(x)\n}\n' > "$1/$support_file"
+  mkdir -p "$1/crates/geom/src" "$1/crates/geom-core/src" "$1/crates/editor-core/src" "$1/work/geom"
+  printf 'pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {\n    // from_f64: door — the integer door\n    T::from_f64(n.to_f64())\n}\n' > "$1/$door_file"
+  printf 'pub(crate) fn authored<T: Real>(value: f64) -> T {\n    // from_f64: door — the parameter door\n    T::from_f64(value)\n}\nfn leaf<T: Real>(q: Q) -> T {\n    authored(q.value) + q.coord.authored() + Coord::authored(q)\n}\n' > "$1/$authored_file"
+  printf 'pub fn fixture<T: Real>(x: f64) -> T {\n    T::from_f64(x) // from_f64: door — the test door\n}\n' > "$1/$support_file"
   printf 'pub mod real;\n%s\npub mod test_support;\n' "$FROM_F64_TEST_DOOR_CFG" > "$1/$support_mod"
   {
     printf 'pub fn f<T: Real>(foot: P) -> T {\n'
     printf '    let a = T::from_f64(0.5) + T::from_f64(f64::consts::PI) + T::from_f64(2.0 * K as f64);\n'
+    printf '    // A note about the foot.\n    // from_f64: owed(owed-row) — a foot, owed\n'
     printf '    let b = T::from_f64(\n        foot.x,\n    );\n'
+    printf '    // from_f64: owed(owed-row) — a point-free lift, owed\n'
     printf '    let _ = v.map(T::from_f64);\n'
     printf '    a + b\n}\n'
-    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        X(Y::from_f64(x))\n    }\n}\n'
-    printf 'fn hull(lo: f64) -> Interval {\n    Interval::from_f64(lo) + <Interval as Real>::from_f64(lo) + <geom_core::Interval as geom_core::Real>::from_f64(lo)\n}\n'
+    printf 'impl Real for X {\n    fn from_f64(x: f64) -> Self {\n        // from_f64: scalar — the impl forwards\n        X(Y::from_f64(x))\n    }\n}\n'
+    printf 'fn hull(lo: f64) -> Interval {\n    // from_f64: concrete — an end the hull is formed at, exact\n    Interval::from_f64(lo) + <Interval as Real>::from_f64(lo) + <geom_core::Interval as geom_core::Real>::from_f64(lo)\n}\n'
+    printf 'fn mix<T: Real>(lo: f64, foot: P) -> (T, Interval) {\n    (\n        // from_f64: owed(owed-row) — a foot, owed\n        T::from_f64(foot.z),\n        // from_f64: concrete — an end, exact\n        Interval::from_f64(lo),\n    )\n}\n'
     printf '#[cfg(test)]\nmod tests {\n    fn t() { let _ = T::from_f64(x.lo()); }\n}\n'
   } > "$1/$fixture_file"
-  {
-    printf '# file\tcount\tclass\tfn\targument\treason\n'
-    printf '%s\t1\tdoor\tinteger\tn.to_f64()\tthe integer door\n' "$door_file"
-    printf '%s\t1\tdoor\tauthored\tvalue\tthe parameter door\n' "$authored_file"
-    printf '%s\t1\tcaller\t-\t<call authored>\ta quantity literal\n' "$authored_file"
-    printf '%s\t1\tdoor\tfixture\tx\tthe test door\n' "$support_file"
-    printf '%s\t1\towed(owed-row)\tf\tfoot.x\ta foot, owed\n' "$fixture_file"
-    printf '%s\t1\towed(owed-row)\tf\t<fn>\ta point-free lift, owed\n' "$fixture_file"
-    printf '%s\t1\tscalar\tfrom_f64\tx\tthe impl forwards\n' "$fixture_file"
-  } > "$1/$FROM_F64_LIST"
   printf -- '---\nid: owed-row\nstatus: open\n---\n' > "$1/work/geom/owed-row.md"
-  printf '# file count\n%s 3\n' "$fixture_file" > "$1/$FROM_F64_CONCRETE"
 }
 
 plant_unlisted() { printf 'pub fn g<T: Real>(r: R) -> T {\n    T::from_f64(r.lo())\n}\n' >> "$1/$fixture_file"; }
@@ -502,8 +460,7 @@ plant_unlisted_wrapped() {
 }
 plant_unlisted_point_free() { printf 'pub fn g() {\n    let _ = w.map_scalar(T::from_f64);\n}\n' >> "$1/$fixture_file"; }
 plant_unlisted_qualified() { printf 'pub fn g<T: Real>(r: R) -> T {\n    <T as Real>::from_f64(r.root)\n}\n' >> "$1/$fixture_file"; }
-plant_one_more_listed() { printf 'pub fn g<T: Real>(foot: P) -> T {\n    T::from_f64(foot.x)\n}\n' >> "$1/$fixture_file"; }
-plant_one_more_in_listed_fn() { sed -i 's/^pub fn f<T: Real>(foot: P) -> T {$/&\n    let _ = T::from_f64(foot.x);/' "$1/$fixture_file"; }
+plant_one_more_in_marked_fn() { sed -i 's/^pub fn f<T: Real>(foot: P) -> T {$/&\n    let _ = T::from_f64(foot.x);/' "$1/$fixture_file"; }
 plant_unlisted_other_crate() {
   mkdir -p "$1/crates/topo/src"
   printf 'pub fn g<T: Real>(u1: f64, u0: f64) -> T {\n    T::from_f64(u1 - u0)\n}\n' > "$1/crates/topo/src/lib.rs"
@@ -520,20 +477,28 @@ plant_unlisted_block() { printf 'pub fn g<T: Real>(r: R) -> T {\n    T::from_f64
 plant_unlisted_block_constant_prefix() {
   printf 'pub fn g<T: Real>(r: R) -> T {\n    T::from_f64(SCALE * {\n        let m = r.lo();\n        m\n    })\n}\n' >> "$1/$fixture_file"
 }
+# A marker heads the statement before the site, not the site's own.
+plant_marker_past_statement() {
+  printf 'pub fn g<T: Real>(r: R) -> T {\n    // from_f64: owed(owed-row) — the low end\n    let m = r.lo();\n    T::from_f64(m)\n}\n' >> "$1/$fixture_file"
+}
+# A marker trailing the statement before the site is that statement's.
+plant_marker_trailing_previous() {
+  printf 'pub fn g<T: Real>(r: R) -> T {\n    let m = r.lo(); // from_f64: owed(owed-row) — the low end\n    T::from_f64(m)\n}\n' >> "$1/$fixture_file"
+}
 plant_relabel() {
-  printf 'pub fn h<T: Real>(r: R) -> T {\n    T::from_f64(r.root)\n}\n' >> "$1/$fixture_file"
-  printf '%s\t1\t%s\th\tr.root\tsays it is fine\n' "$fixture_file" "$2" >> "$1/$FROM_F64_LIST"
+  printf 'pub fn h<T: Real>(r: R) -> T {\n    // from_f64: %s — says it is fine\n    T::from_f64(r.root)\n}\n' "$2" >> "$1/$fixture_file"
 }
 plant_relabel_door() { plant_relabel "$1" door; }
 plant_unlisted_deref() { printf 'pub fn g<T: Real>() -> T {\n    T::from_f64(*LAZY)\n}\n' >> "$1/$fixture_file"; }
 plant_unlisted_call() { printf 'pub fn g<T: Real>() -> T {\n    T::from_f64(-SCREAMING_FN() * 2.0)\n}\n' >> "$1/$fixture_file"; }
 plant_free_scalar() {
-  printf 'pub fn from_computed<T: Real>(x: f64) -> T {\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
-  printf '%s\t1\tscalar\tfrom_computed\tx\tsays it is an impl\n' "$fixture_file" >> "$1/$FROM_F64_LIST"
+  printf 'pub fn from_computed<T: Real>(x: f64) -> T {\n    // from_f64: scalar — says it is an impl\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
 }
 plant_second_door() {
-  printf 'impl Other {\n    pub fn integer<T: Real>(x: f64) -> T {\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
-  printf '%s\t1\tdoor\tinteger\tx\tsays it is the door\n' "$door_file" >> "$1/$FROM_F64_LIST"
+  printf 'impl Other {\n    pub fn integer<T: Real>(x: f64) -> T {\n        // from_f64: door — says it is the door\n        T::from_f64(x)\n    }\n}\n' >> "$1/$door_file"
+}
+plant_door_twice() {
+  printf 'pub(crate) fn integer<T: Real, N: Integer>(n: N) -> T {\n    // from_f64: door — says it is the door too\n    T::from_f64(n.to_f64())\n}\n' >> "$1/$door_file"
 }
 plant_new_authored_caller() {
   printf 'pub fn g<T: Real>(x: f64) -> T {\n    crate::expr::authored::<T>(x.sqrt())\n}\n' > "$1/crates/editor-core/src/ratio.rs"
@@ -544,38 +509,44 @@ plant_new_real_caller() {
   printf 'use pncad::prelude::*;\npub fn g<S: Real>(r: f64) -> S {\n    real(r.sqrt())\n}\n' > "$1/demos/tour/src/main.rs"
 }
 plant_qualified_real_caller() { printf 'pub fn g<T: Real>(r: f64) -> T {\n    pncad::authoring::real(r)\n}\n' >> "$1/$fixture_file"; }
+plant_authored_callers() { plant_new_authored_caller "$1"; plant_one_more_authored_caller "$1"; }
+plant_real_callers() { plant_new_real_caller "$1"; plant_qualified_real_caller "$1"; }
+plant_retired_caller() { plant_relabel "$1" caller; }
 plant_real_namesake() { printf 'pub fn g(r: f64) -> P {\n    let real = |x: f64| P(x);\n    real(r) + other.real(r)\n}\n' >> "$1/$fixture_file"; }
 plant_relabel_scalar() { plant_relabel "$1" scalar; }
 plant_relabel_concrete() { plant_relabel "$1" concrete; }
+plant_relabel_fixture() { plant_relabel "$1" fixture; }
+plant_concrete_owed() { sed -i 's/from_f64: concrete — an end the hull/from_f64: owed(owed-row) — an end the hull/' "$1/$fixture_file"; }
 plant_one_more_concrete() { printf 'fn wide(i: usize, n: usize) -> Interval {\n    Interval::from_f64(i as f64 / n as f64)\n}\n' >> "$1/$fixture_file"; }
 plant_concrete_in_a_new_file() {
   mkdir -p "$1/crates/topo/src"
   printf 'fn wide(x: f64) -> Interval {\n    Interval::from_f64(x)\n}\n' > "$1/crates/topo/src/lib.rs"
 }
-plant_stale_concrete_pin() { printf 'crates/geom/src/gone.rs 1\n' >> "$1/$FROM_F64_CONCRETE"; }
 plant_unit_span_station() { printf 'pub fn g<T: Real>(i: u32, n: u32) -> T {\n    T::station(T::zero(), T::one(), i, n)\n}\n' >> "$1/$fixture_file"; }
 plant_unit_span_station_wrapped() {
   printf 'pub fn g<S: Real>(i: u32, n: u32) -> S {\n    S::station(\n        S::zero(),\n        S::one(),\n        i,\n        n,\n    )\n}\n' >> "$1/$fixture_file"
 }
-plant_relabel_fixture() { plant_relabel "$1" fixture; }
 plant_generic_beside_concrete() { sed -i 's/^fn hull(lo: f64) -> Interval {$/&\n    let _ = T::from_f64(lo);/' "$1/$fixture_file"; }
 plant_test_door_in_every_build() { sed -i '/^#\[cfg(any(test, feature = "test-support"))\]$/d' "$1/$support_mod"; }
 plant_test_door_under_another_cfg() { sed -i 's/^#\[cfg(any(test, feature = "test-support"))\]$/#[cfg(not(test))]/' "$1/$support_mod"; }
 plant_second_test_door() {
-  printf 'pub fn fixture<T: Real>(x: f64) -> T {\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
-  printf '%s\t1\tdoor\tfixture\tx\tsays it is the test door\n' "$fixture_file" >> "$1/$FROM_F64_LIST"
+  printf 'pub fn fixture<T: Real>(x: f64) -> T {\n    // from_f64: door — says it is the test door\n    T::from_f64(x)\n}\n' >> "$1/$fixture_file"
 }
 plant_public_door() { sed -i 's/^pub(crate) fn authored/pub fn authored/' "$1/$authored_file"; }
 plant_stale() { sed -i 's/T::from_f64($/foot_t(/' "$1/$fixture_file"; }
-plant_bad_class() { printf '%s\t1\tconstant\tf\tz\tit is a constant\n' "$fixture_file" >> "$1/$FROM_F64_LIST"; }
-plant_empty_reason() { printf '%s\t1\tdoor\tinteger\tz\t\n' "$door_file" >> "$1/$FROM_F64_LIST"; }
-plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$FROM_F64_LIST"; }
+plant_stale_on_a_literal() { printf 'pub fn g<T: Real>() -> T {\n    // from_f64: owed(owed-row) — a literal needs none\n    T::from_f64(0.5)\n}\n' >> "$1/$fixture_file"; }
+plant_bad_class() { plant_relabel "$1" constant; }
+plant_empty_reason() { sed -i 's/ — the integer door$/ —/' "$1/$door_file"; }
+plant_no_dash() { sed -i 's/ — a point-free lift, owed$/ a point-free lift, owed/' "$1/$fixture_file"; }
+plant_missing_row() { sed -i 's/owed(owed-row)/owed(no-such-row)/' "$1/$fixture_file"; }
 plant_closed_row() { printf -- '---\nid: owed-row\nstatus: closed\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_statusless_row() { printf -- '---\nid: owed-row\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_parked_row() { printf -- '---\nid: owed-row\nstatus: parked\n---\n' > "$1/work/geom/owed-row.md"; }
 plant_near_misses() {
   {
     printf '// T::from_f64(x.lo()) in a comment\n'
+    printf '/// from_f64: a doc comment is not a marker\n'
+    printf '/// a `// from_f64: caller` marker quoted in prose is not one\n'
     printf 'pub const WHY: &str = "T::from_f64(x.lo())";\n'
     printf 'pub fn k<T: Real>() -> T { T::from_f64x(1.0) + T::from_f64_bits(2) }\n'
     printf 'impl Real for Z {\n    fn from_f64(x: f64) -> Self { Z(x) }\n}\n'
@@ -591,50 +562,53 @@ from_f64_case() {
 gate_selftest() {
   gate_selftest_clean
   gate_selftest_without_tool awk "the scan's file set was not decided"
-  from_f64_case UNLISTED plant_unlisted
-  from_f64_case UNLISTED plant_unlisted_wrapped
-  from_f64_case UNLISTED plant_unlisted_point_free
-  from_f64_case UNLISTED plant_unlisted_qualified
-  from_f64_case UNLISTED plant_one_more_listed
-  from_f64_case UNLISTED plant_one_more_in_listed_fn
-  from_f64_case UNLISTED plant_unlisted_other_crate
-  from_f64_case UNLISTED plant_unlisted_unwalked_crate
-  from_f64_case UNLISTED plant_unlisted_demo
-  from_f64_case UNLISTED plant_unlisted_block
-  from_f64_case UNLISTED plant_unlisted_block_constant_prefix
-  from_f64_case UNLISTED plant_unlisted_deref
-  from_f64_case UNLISTED plant_unlisted_call
-  from_f64_case UNLISTED plant_new_authored_caller
-  from_f64_case UNLISTED plant_one_more_authored_caller
-  from_f64_case UNLISTED plant_new_real_caller
-  from_f64_case UNLISTED plant_qualified_real_caller
+  from_f64_case UNMARKED plant_unlisted
+  from_f64_case UNMARKED plant_unlisted_wrapped
+  from_f64_case UNMARKED plant_unlisted_point_free
+  from_f64_case UNMARKED plant_unlisted_qualified
+  from_f64_case UNMARKED plant_one_more_in_marked_fn
+  from_f64_case UNMARKED plant_unlisted_other_crate
+  from_f64_case UNMARKED plant_unlisted_unwalked_crate
+  from_f64_case UNMARKED plant_unlisted_demo
+  from_f64_case UNMARKED plant_unlisted_block
+  from_f64_case UNMARKED plant_unlisted_block_constant_prefix
+  from_f64_case UNMARKED plant_unlisted_deref
+  from_f64_case UNMARKED plant_unlisted_call
+  from_f64_case UNMARKED plant_marker_past_statement
+  from_f64_case UNMARKED plant_marker_trailing_previous
+  from_f64_case UNMARKED plant_generic_beside_concrete
+  from_f64_case UNMARKED plant_one_more_concrete
+  from_f64_case UNMARKED plant_concrete_in_a_new_file
   from_f64_case WHERE plant_free_scalar
   from_f64_case WHERE plant_second_door
+  from_f64_case WHERE plant_door_twice
   from_f64_case WHERE plant_relabel_door
   from_f64_case WHERE plant_relabel_scalar
-  from_f64_case CLASS plant_relabel_concrete
-  from_f64_case CLASS plant_relabel_fixture
-  from_f64_case UNLISTED plant_generic_beside_concrete
+  from_f64_case WHERE plant_relabel_concrete
+  from_f64_case WHERE plant_concrete_owed
   from_f64_case WHERE plant_second_test_door
-  from_f64_case CONCRETE plant_one_more_concrete
-  from_f64_case CONCRETE plant_concrete_in_a_new_file
-  from_f64_case CONCRETE plant_stale_concrete_pin
+  from_f64_case WHERE plant_public_door
+  from_f64_case CLASS plant_relabel_fixture
+  from_f64_case CLASS plant_retired_caller
   from_f64_case UNITSPAN plant_unit_span_station
   from_f64_case UNITSPAN plant_unit_span_station_wrapped
   from_f64_case TESTDOOR plant_test_door_in_every_build
   from_f64_case TESTDOOR plant_test_door_under_another_cfg
-  from_f64_case WHERE plant_public_door
   from_f64_case STALE plant_stale
+  from_f64_case STALE plant_stale_on_a_literal
   from_f64_case CLASS plant_bad_class
   from_f64_case CLASS plant_empty_reason
+  from_f64_case CLASS plant_no_dash
   from_f64_case CLASS plant_missing_row
   from_f64_case CLASS plant_closed_row
   from_f64_case CLASS plant_statusless_row
   gate_selftest_passes "a parked work item still owns its site" plant_parked_row
+  gate_selftest_passes "a new caller of the parameter door, in another file and as an alias" plant_authored_callers
+  gate_selftest_passes "a new caller of pncad's real, under a glob and qualified" plant_real_callers
   gate_selftest_passes "a closure named real, and a method of that name, in a file that imports no pncad door" plant_real_namesake
-  gate_selftest_passes "a comment, a string literal, longer names, a definition, literals and a SCREAMING_CASE constant in a listed file" \
+  gate_selftest_passes "a comment, a doc comment, a marker quoted in prose, a string literal, longer names, a definition, literals and a SCREAMING_CASE constant in a marked file" \
     plant_near_misses
-  printf '%s selftest OK: passes a clean fixture (a door, the parameter door and its one listed caller beside two namesakes, a scalar impl, three unlisted spellings of a concrete Interval point, the test door under its cfg, a wrapped and a point-free owed call, literals, a cfg(test) site) and a parked owner; fires UNLISTED on a computed call, one wrapped over lines, a point-free use, a qualified call, a site in another fn with a listed argument, one more in a listed fn, a site in another crate, in a crate the old list did not walk and in a demo, and a block argument whether its prefix is empty or reads as a constant; a dereference and a call that read as constants, a new use of expr::authored in another file, one more (an alias) in a listed file, a bare use of real under a pncad glob and a qualified one; a generic call beside concrete ones; WHERE on a site relabelled door or scalar where that class may not stand, on a free fn from_computed labelled scalar, on a second fn with a door name labelled door, on a second fn named as the test door, and on a public door that takes an f64; TESTDOOR on the module of the test door declared under no cfg or under another; STALE on a listed site that went away; CLASS on the retired classes constant, concrete and fixture, an empty reason, an owed class naming no work item, a closed one and one with no status; passes every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture (a door, the parameter door and an unmarked caller beside two namesakes, a scalar impl, three spellings of a concrete Interval point under one marker, the test door under its cfg with a trailing marker, a wrapped owed call under a prose comment and a point-free one, a generic and a concrete site of one statement each with its own marker, literals, a cfg(test) site) and a parked owner; fires UNMARKED on a computed call, one wrapped over lines, a point-free use, a qualified call, one more in a marked fn, a site in another crate, in a crate the old list did not walk and in a demo, a block argument whether its prefix is empty or reads as a constant, a dereference and a call that read as constants, a site whose marker heads the statement before and one whose marker trails it, a generic call beside concrete ones, and a concrete point unmarked in a marked file and in a new one; WHERE on a site marked door, scalar or concrete where that class may not stand, on a concrete point marked owed, on a free fn from_computed marked scalar, on a second fn with a door name marked door and a door key marked twice, on a second fn named as the test door, and on a public door that takes an f64; TESTDOOR on the module of the test door declared under no cfg or under another; STALE on a marker whose site went away and one over a literal; CLASS on the retired classes fixture and caller, an unknown class, an empty reason, a marker with no dash, an owed class naming no work item, a closed one and one with no status; passes new callers of both authored doors and every near miss; and stays RED when awk cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

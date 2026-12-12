@@ -268,6 +268,8 @@ fn sketch_axis<S: Scalar>() -> RevolveAxis<S> {
 /// traversed window is always `[0, |turn|]` from `u_ref`.
 fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFrames<S>) {
     let sense = if spec.turn >= 0.0 { -1.0 } else { 1.0 };
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let revolved = tube_along_arc(
         axis_frame(
             spec.center.map(S::from_f64),
@@ -277,6 +279,8 @@ fn tube_arc<S: Scalar>(spec: ArcSpec, tube: f64, tol: Tol) -> (Body<S>, WedgeFra
         ),
         S::from_f64(spec.ring),
         TubeWindow::Arc {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             t0: S::from_f64(0.0),
             t1: S::from_f64(spec.turn.abs()),
         },
@@ -409,6 +413,8 @@ fn lantern<S: Scalar>(
     // flower axis (into the flower), u the in-plane radial — the
     // flower axis turned a quarter turn in the plant's own plane,
     // i.e. crossed with ŷ.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let plane = sketch_frame::<S>(
         attach.map(S::from_computed),
         dir.cross(Vec3::unit_y()).map(S::from_computed),
@@ -467,7 +473,11 @@ fn roll_the_mouth<S: Scalar>(
     roll: f64,
     tol: Tol,
 ) -> Body<S> {
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let at = attach.map(S::from_computed);
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let along = dir.map(S::from_computed);
     let depth = |e: EdgeKey| {
         let c = sharp
@@ -496,6 +506,8 @@ fn roll_the_mouth<S: Scalar>(
         1,
         "the lantern's mouth is one circle, one closed edge"
     );
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     fillet_edges(
         &finished("the sharp lantern", sharp.clone(), tol),
         &mouth,
@@ -579,6 +591,8 @@ fn corm<S: Scalar>(
 /// circle: a boolean operand's curved wall must be maximal-faced, and
 /// the split count is part of what the seam looks like.
 fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let rim = pncad::profile::circle_split(p2(0.0, 0.0), S::from_f64(r), 3, S::from_f64(0.0), tol)
         .expect("the foot's three-arc rim authors");
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, z0));
@@ -586,6 +600,8 @@ fn foot<S: Scalar>(z0: f64, z1: f64, r: f64, tol: Tol) -> Body<S> {
     extrude(
         &profile,
         Extrusion::Distance {
+            // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
+            //   demo's program wrote or computed at f64, entered at the scene's scalar
             depth: S::from_f64(z1 - z0),
             side: ExtrudeSide::Along,
         },
@@ -754,7 +770,11 @@ fn bud<S: Scalar>(
         // is only perpendicular to the BUD's axis, not to this
         // segment's. All three share the ATTACHMENT: the tilt splays
         // their tips, not their bellies.
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let attach = attach.map(S::from_computed);
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames
+        //   and points a demo lifts into its scalar
         let spine = axis_frame::<S>(
             attach,
             (dir * ct + l * st).map(S::from_computed),
@@ -772,6 +792,8 @@ fn bud<S: Scalar>(
                 ))
                 .expect("a turn of a finite frame is finite"),
         );
+        // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+        //   program wrote or computed at f64, entered at the scene's scalar
         revolve(
             &validated(
                 plane,
@@ -1033,6 +1055,8 @@ fn leaf<S: Scalar>(
     let path = pncad::geom::NurbsCurve3::interpolate(&pts, 3).expect("the leaf spine interpolates");
     // The frame's inputs are computed in `f64`, so they enter `S` as
     // the computed values they are, and the frame is minted at `S`.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     let place = sketch_frame::<S>(
         base.map(S::from_computed),
         u.map(S::from_computed),
@@ -1209,6 +1233,8 @@ fn blade_station<S: Scalar>(
     let vv = vk * ct - u * st;
     // The frame's inputs are computed in `f64`, so they enter `S` as
     // the computed values they are.
+    // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — f64 frames and
+    //   points a demo lifts into its scalar
     (
         section.outline(tol),
         sketch_frame::<S>(
@@ -2026,6 +2052,8 @@ pub fn weld_circle<S: Scalar>(
 /// axis — the shape a tepal seam would be carved with.
 pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
     // The xy plane turned a quarter turn about x̂: sketch `v` up ẑ.
+    // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the demo's
+    //   program wrote or computed at f64, entered at the scene's scalar
     let plane = SketchPlane::from_frame(RigidMotion::turned(
         c.map(S::from_f64),
         UnitVec3::exact_x(),
