@@ -3060,6 +3060,56 @@ mod tests {
             }
         }
 
+        /// **The span locator at K slots**: the hull of two duals hulls
+        /// slot `i` of one with slot `i` of the other, as the one-slot
+        /// hull of those two tangents does; a clip keeps every slot; and
+        /// a dual is a plain constant only with every slot exactly zero,
+        /// whichever slot moves. Red under a hull that reads the other
+        /// operand's slot 0 in every slot, and under a constant test
+        /// that reads the first slot alone.
+        #[test]
+        fn the_span_hull_and_the_plain_constant_read_every_slot() {
+            use crate::spline::SpanLocate;
+            let iv = Interval::from_bounds;
+            let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+            let ta = [iv(1.0, 2.0), iv(-3.0, -2.0), iv(0.0, 0.0), iv(5.0, 7.0)];
+            let tb = [iv(4.0, 5.0), iv(0.5, 1.0), iv(-1.0, -1.0), iv(6.0, 6.5)];
+            let (va, vb) = (iv(0.0, 1.0), iv(2.0, 3.0));
+            let hull = Dual::new(va, Slots(ta)).enclosure_hull(Dual::new(vb, Slots(tb)));
+            let clip = Dual::new(va, Slots(ta)).clip_to(0.25, 0.5);
+            for (i, (a, b)) in ta.into_iter().zip(tb).enumerate() {
+                let one = Dual::new(va, a).enclosure_hull(Dual::new(vb, b));
+                assert_eq!(
+                    (bits(hull.value), bits(hull.slot(TangentSlot(i)).unwrap())),
+                    (bits(one.value), bits(one.deriv)),
+                    "hull, slot {i}"
+                );
+                assert_eq!(
+                    bits(clip.slot(TangentSlot(i)).unwrap()),
+                    bits(a),
+                    "clip, slot {i}"
+                );
+            }
+            assert_eq!(
+                Dual::<f64, Slots<f64, 4>>::still(2.5).plain_constant(),
+                Some(2.5)
+            );
+            assert_eq!(
+                Dual::<Interval, Slots<Interval, 8>>::still(iv(2.5, 2.5)).plain_constant(),
+                Some(2.5)
+            );
+            for i in 0..4 {
+                let moved = Dual::<f64, Slots<f64, 4>>::seeded(2.5, TangentSlot(i)).unwrap();
+                assert_eq!(moved.plain_constant(), None, "f64, slot {i} moves");
+            }
+            for i in 0..8 {
+                let moved =
+                    Dual::<Interval, Slots<Interval, 8>>::seeded(iv(2.5, 2.5), TangentSlot(i))
+                        .unwrap();
+                assert_eq!(moved.plain_constant(), None, "interval, slot {i} moves");
+            }
+        }
+
         /// **A tangent is admitted only at the compiled counts, over its
         /// value's own scalar** (module docs, "Slots"): a unit lands in
         /// its slot and nowhere else, a slot past the count is none, and

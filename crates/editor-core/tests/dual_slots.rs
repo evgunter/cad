@@ -195,6 +195,192 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
     }
 }
 
+/// **At eight slots too**: the corpus row above at the other compiled
+/// count, on the documents with the most parameters (each costs nine
+/// builds). Red under a `Slots` whose `zip` or `map` is wrong past
+/// slot 3, which four slots cannot see.
+#[test]
+fn slot_i_of_an_eight_slot_build_is_the_one_slot_build_seeded_on_parameter_i() {
+    let mut docs = with_params(2);
+    docs.sort_by_key(|(_, ps)| core::cmp::Reverse(ps.len()));
+    docs.truncate(6);
+    assert!(!docs.is_empty(), "no corpus document has two parameters");
+    let mut compared = 0;
+    for (doc, ps) in &docs {
+        compared += slots_match_one_slot_runs::<Dual<f64, Slots<f64, 8>>>(doc, ps, 8);
+    }
+    assert!(compared > 0, "nothing compared");
+}
+
+/// **The corpus rows compare tangents that move**: in some document a
+/// node's word in slot 0 and in slot 1 each differs from its unseeded
+/// word and from the other's, so the rows above are not agreeing over
+/// zero tangents or refused nodes. Red when no dual run of the corpus
+/// carries a derivative to a node the digest reads.
+#[test]
+fn the_corpus_carries_a_derivative_in_two_slots_of_some_node() {
+    let mut live = 0;
+    for (doc, ps) in with_params(2).into_iter().take(8) {
+        let rec = record(&doc.doc);
+        let many: Evaluation<Dual4> =
+            run(&doc.doc, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
+        let (s0, s1, still) = (
+            slot_words(&many, 0),
+            slot_words(&many, 1),
+            slot_words(&many, 3),
+        );
+        live += s0
+            .iter()
+            .zip(&s1)
+            .zip(&still)
+            .filter(|((a, b), z)| a != b && a != z && b != z)
+            .count();
+    }
+    assert!(
+        live > 0,
+        "no node carries a derivative in both seeded slots"
+    );
+}
+
+/// **At `Dual<Interval>` through the evaluator**: slot `i` of a
+/// four-slot interval build is the one-slot interval build seeded on
+/// parameter `i`, value and tangent enclosure and decoration, node by
+/// node, on a closed-form document and one with a spline wall (the
+/// budget `m10_di_dual_corpus` runs the interval dual on). The `f64`
+/// rows cannot see the interval kinks' hull arms or decoration caps.
+#[test]
+fn slot_i_of_a_four_slot_interval_build_is_its_one_slot_interval_build() {
+    use geom_core::{DualInterval, Interval};
+    type DualInterval4 = Dual<Interval, Slots<Interval, 4>>;
+    let any = |seeding: Seeding| EvalOptions {
+        seeding,
+        ..EvalOptions::default()
+    };
+    let docs = corpus::documents();
+    let mut compared = 0;
+    for name in ["measured_web", "loft_prism"] {
+        let doc = docs
+            .iter()
+            .find(|d| d.name == name)
+            .unwrap_or_else(|| panic!("no corpus document {name}"));
+        let ps: Vec<VarId> = params(&doc.doc).into_iter().take(4).collect();
+        let many = editor_core::test_support::evaluate_any::<DualInterval4>(
+            &doc.doc,
+            None,
+            &CancelToken::new(),
+            &any(Seeding::of(ps.clone()).unwrap()),
+            Tol::witness(),
+        );
+        for slot in 0..4 {
+            let one = editor_core::test_support::evaluate_any::<DualInterval>(
+                &doc.doc,
+                None,
+                &CancelToken::new(),
+                &any(ps
+                    .get(slot)
+                    .map_or_else(Seeding::default, |&p| Seeding::one(p))),
+                Tol::witness(),
+            );
+            let (want, got) = (slot_words(&one, 0), slot_words(&many, slot));
+            assert_eq!(want.len(), got.len(), "{name}: node count, slot {slot}");
+            for (w, g) in want.iter().zip(&got) {
+                assert_eq!(w, g, "{name}: slot {slot} at node {:?}", w.0);
+                compared += 1;
+            }
+        }
+    }
+    assert!(compared > 0, "nothing compared");
+}
+
+/// **Two nodes share a content key only where every slot agrees**, read
+/// off the keys themselves: over two four-slot runs of one document
+/// seeded `(p, q)` and `(q, p)`, and a third seeded `(p)`, every node
+/// whose key is the same in two runs reads the same word in every slot
+/// of both, on the first eight documents with two parameters. The row
+/// above reads this through a prior; this one cannot pass by the prior
+/// going unused. Red under a key that feeds the value and slot 0 alone.
+#[test]
+fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
+    let mut two = with_params(2);
+    two.truncate(8);
+    assert!(!two.is_empty(), "no corpus document has two parameters");
+    let (mut shared, mut apart) = (0, 0);
+    for (doc, ps) in &two {
+        let rec = record(&doc.doc);
+        let (p, q) = (ps[0], ps[1]);
+        let runs: Vec<Evaluation<Dual4>> = [
+            Seeding::of([p, q]).unwrap(),
+            Seeding::of([q, p]).unwrap(),
+            Seeding::one(p),
+            Seeding::one(q),
+        ]
+        .into_iter()
+        .map(|s| run(&doc.doc, &rec, s, None))
+        .collect();
+        let words: Vec<Vec<_>> = runs
+            .iter()
+            .map(|ev| (0..4).map(|slot| slot_words(ev, slot)).collect())
+            .collect();
+        for a in 0..runs.len() {
+            for b in a + 1..runs.len() {
+                for (i, &id) in runs[a].order.iter().enumerate() {
+                    let key = |ev: &Evaluation<Dual4>| {
+                        ev.result(id).and_then(editor_core::NodeResult::content_key)
+                    };
+                    let (Some(ka), Some(kb)) = (key(&runs[a]), key(&runs[b])) else {
+                        continue;
+                    };
+                    if ka != kb {
+                        apart += 1;
+                        continue;
+                    }
+                    shared += 1;
+                    for (slot, (wa, wb)) in words[a].iter().zip(&words[b]).enumerate() {
+                        assert_eq!(
+                            wa[i], wb[i],
+                            "{}: node {id:?} has one key in runs {a} and {b} and differs in slot {slot}",
+                            doc.name
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(shared > 0 && apart > 0, "shared {shared}, apart {apart}");
+}
+
+/// **A solve's zero test and its angle read every slot**: a dual zero
+/// in value is zero everywhere only with every slot zero, whichever
+/// slot moves, and the solve's angle carries in slot `i` what the
+/// one-slot solve seeded there carries. Red under a zero test that
+/// reads the first slot alone.
+#[test]
+fn a_solves_zero_test_and_angle_read_every_slot() {
+    use editor_core::mate::SolveScalar;
+    assert!(Dual4::still(0.0).zero_everywhere());
+    for slot in (0..4).map(TangentSlot) {
+        let moved = Dual4::seeded(0.0, slot).unwrap();
+        assert!(!moved.zero_everywhere(), "slot {} moves", slot.0);
+        // y = 3·s, x = 2 − s, with s the parameter seeded in `slot`.
+        let s4 = Dual4::seeded(0.25, slot).unwrap();
+        let s1 = Dual64::variable(0.25);
+        let (three, two) = (Dual4::still(3.0), Dual4::still(2.0));
+        let got = SolveScalar::solve_atan2(three * s4, two - s4);
+        let want = SolveScalar::solve_atan2(Dual64::constant(3.0) * s1, Dual64::constant(2.0) - s1);
+        assert_eq!(got.value.to_bits(), want.value.to_bits());
+        for other in (0..4).map(TangentSlot) {
+            let expect = if other == slot { want.deriv } else { 0.0 };
+            assert_eq!(
+                got.slot(other).unwrap().to_bits(),
+                expect.to_bits(),
+                "seeded in {}, read in {}",
+                slot.0,
+                other.0
+            );
+        }
+    }
+}
+
 /// **The build time of each compiled count** against the plain `f64`
 /// build and the one-slot dual, per document with parameters (the
 /// figure the counts are chosen by), and the memo's hit rate on one

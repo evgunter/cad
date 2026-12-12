@@ -106,9 +106,19 @@ impl ValueChannelBits for geom_core::Interval {
     }
 }
 
-impl ValueChannelBits for geom_core::DualInterval {
+/// As the `f64` dual's: the value channel, and beside it the tangent
+/// slot the digest reads, when it reads one.
+impl<D: geom_core::Tangent<geom_core::Interval>> ValueChannelBits
+    for geom_core::Dual<geom_core::Interval, D>
+{
     fn feed(self, d: &mut Digest) {
         self.value.feed(d);
+        if let Some(slot) = d.slot {
+            match self.slot(slot) {
+                Some(t) => t.feed(d),
+                None => d.u64(u64::MAX),
+            }
+        }
     }
 }
 
