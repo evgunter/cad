@@ -1147,7 +1147,7 @@ pub fn turned_brick<T: geom_core::Decide + crate::props::AtRestPolicy>(
         let n = (37.0_f64.powi(2) + 21.0_f64.powi(2) + 13.0_f64.powi(2)).sqrt();
         (37.0 / n, -21.0 / n, 13.0 / n)
     };
-    let (s, c) = 0.7_f64.sin_cos();
+    let (s, c) = geom_core::Real::sin_cos(0.7_f64);
     let k = 1.0 - c;
     let r = [
         [c + x.powi(2) * k, x * y * k - z * s, x * z * k + y * s],
