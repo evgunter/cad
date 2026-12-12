@@ -533,12 +533,6 @@ fn startup_error_forwards_every_payload_arm() {
     let outer = StartupError::Scene(SceneError::EmptyMesh).to_string();
     assert!(outer.contains(&scene.to_string()), "{outer}");
 
-    let doc = StartupError::Document(SceneDocError::NoNodeMinted).to_string();
-    assert!(
-        doc.contains(&SceneDocError::NoNodeMinted.to_string()),
-        "{doc}"
-    );
-
     let entropy = || pncad::workspace::WorkspaceError::RandomnessUnavailable {
         message: "the entropy source is closed".to_owned(),
     };

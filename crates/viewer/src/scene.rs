@@ -1059,7 +1059,7 @@ pub fn scene_of_body(
 ///
 /// δ is a chord tolerance in metres, and nothing about an absolute
 /// length knows how big a model is or how curved: the same 0.1 mm the
-/// application starts at is a small picture of the startup plate and
+/// application starts at is a small picture of the plate fixture and
 /// a 1.6·10⁵-triangle picture of the tour's `hollowring`
 /// (a torus of R = 0.30 m), and a body a few times larger or a δ a
 /// decade finer asks for millions. What that costs is latency and
@@ -1651,7 +1651,10 @@ fn fetch(points: &[Point3<f64>], corners: &[u32; 3]) -> Option<[Point3<f64>; 3]>
 /// ([`DEGENERATE_NORMAL`]) rather than a NaN, because a NaN in a vertex
 /// buffer poisons the shading of everything the rasterizer blends it
 /// with, while a wrong-facing sliver is invisible at the size a
-/// degenerate triangle has.
+/// degenerate triangle has. A mesh `mesh::tessellate` returns holds
+/// none (`crates/mesh/README.md` `[mesh.winding]`: every triangle's
+/// cross product clears the rounding of its corners); [`Mesh`]'s fields
+/// are public, so one of other provenance may.
 ///
 /// **A direction is the one thing at this seam that cannot overflow**,
 /// which is why it falls back where a POSITION refuses

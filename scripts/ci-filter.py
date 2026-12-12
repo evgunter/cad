@@ -96,6 +96,17 @@ $GITHUB_OUTPUT and to parse with `while IFS='=' read -r k v`.
   CLOSURE_SCOPE=<-p flags for the closure less the gate's packages, plus
                 the pin crates; empty on every tier but closure and when the
                 seeds are the whole closure. closure.yml's scope>
+  SLOW_EXPR=<nextest filterset>|<empty>
+  SLOW_SCOPE=<-p flags>|<empty>
+  SLOW_TARGETS=<--lib / --test flags>|<empty>
+                                with `--slow-tokens FILE` only: the slow-set
+                                tests the diff adds or edits in a SEED (the
+                                tokens are `check-fast-set-times.py
+                                --new-since`'s), the packages owning them
+                                plus the pin crates, and the test targets
+                                holding them. ci.yml's `slow set` job builds
+                                and runs exactly these; all empty when the
+                                diff selects none. See `slow_shard`
   RUN_BUILD=true|false          any cargo/grep row at all (false only for docs)
   RUN_EDITOR_CORE=true|false    the editor-core rows (see JOB_ROOTS)
   RUN_STL=true|false            watertight (admesh) row
@@ -3200,6 +3211,32 @@ def with_gate_features(scope: str) -> str:
     return " ".join(f"-p {p}" for p in [*pkgs, *tail])
 
 
+def slow_shard(pairs: list[tuple[str, str]], tokens: set[str], seeds: str) -> tuple[str, str, str]:
+    """`(SLOW_EXPR, SLOW_SCOPE, SLOW_TARGETS)`: the slow-set entries `pairs`
+    that the diff's `tokens` select (`slow_set.selected`) in a SEED, as one
+    filterset, the packages owning them with the pin crates
+    (`with_gate_features`), and the test targets holding them: `--lib` for a
+    binary id naming the package alone, `--test <name>` for `<pkg>::<name>`.
+    ci.yml's `slow set` job builds only these targets, on its own runner
+    beside the test job, so it compiles no example, no other test binary
+    and no doc-test. A target flag reaches every package the scope selects,
+    so two packages owning different binaries build a few extra. All three
+    are empty when nothing is selected."""
+    seeded = {s for s in seeds.split(",") if s}
+    chosen = [(b, n) for b, n in slow_set.selected(pairs, tokens) if b.split("::")[0] in seeded]
+    if not chosen:
+        return "", "", ""
+    binaries = sorted({b for b, _ in chosen})
+    pkgs = sorted({b.split("::")[0] for b in binaries})
+    tests = sorted({b.split("::", 1)[1] for b in binaries if "::" in b})
+    targets = (["--lib"] if any("::" not in b for b in binaries) else []) + [f"--test {t}" for t in tests]
+    return (
+        slow_set.chosen_expr(pairs, chosen),
+        with_gate_features(" ".join(f"-p {p}" for p in pkgs)),
+        " ".join(targets),
+    )
+
+
 def closure_scope(tier: str, cargo_scope: str, gate_scope: str) -> str:
     """CLOSURE_SCOPE: the closure's members the gate does not test, as `-p`
     flags, for closure.yml, with `-p gate-features` added
@@ -4112,6 +4149,7 @@ def selftest() -> None:
                 {"TIER": "all", "RUN_BUILD": "true"})
 
         _selftest_slow_set_edits(t)
+        _selftest_slow_shard(t)
 
     # --- THE VIEWER TOOLKIT AXIS, on its own fixture (`_VIEWER_FIXTURE_PKGS`).
     #
@@ -4490,6 +4528,46 @@ def _selftest_test_shards(t: str) -> None:
         pass
     else:
         raise SystemExit(f"ci-filter selftest FAILED: test shards: a build with no shard returned {got}")
+
+
+def _selftest_slow_shard(t: str) -> None:
+    """SLOW_EXPR / SLOW_SCOPE / SLOW_TARGETS through `--slow-tokens` on the
+    fixture's slow set (topo::all a::slow, a::slower; stl b::slow), and the
+    app pins through `slow_shard` directly."""
+    tok = os.path.join(t, "tokens.txt")
+
+    def case(what: str, files: list[str], tokens: str, **want: str) -> None:
+        with open(tok, "w") as fh:
+            fh.write(tokens)
+        got = _selftest_invoke(t, ["--files", "-", "--slow-tokens", tok], "\n".join(files) + "\n")
+        _expect(f"slow shard: {what}", got, want)
+
+    case("one edited slow test builds its package's one binary",
+         ["crates/topo/src/lib.rs"], "topo:fn:slower topo:fn:other",
+         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (test(=a::slower)))))",
+         SLOW_SCOPE="-p topo -p gate-features", SLOW_TARGETS="--test all")
+    case("a slow test of a crate the diff does not seed is not run",
+         ["crates/topo/src/lib.rs"], "stl:file:lib stl:fn:slow",
+         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
+    case("no slow test selected runs no slow job",
+         ["crates/topo/src/lib.rs"], "topo:fn:fast",
+         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
+    case("a lib binary and an integration binary in two seeds",
+         ["crates/topo/src/lib.rs", "crates/stl/src/lib.rs"], "topo:file:a stl:slow",
+         SLOW_EXPR="(not default() & ((binary_id(topo::all) & (all())) | (binary_id(stl) & (test(=b::slow)))))",
+         SLOW_SCOPE="-p stl -p topo -p gate-features", SLOW_TARGETS="--lib --test all")
+    case("a docs change seeds nothing", ["docs/DESIGN.md"], "topo:fn:slower",
+         SLOW_EXPR="", SLOW_SCOPE="", SLOW_TARGETS="")
+    got = _selftest_invoke(t, ["--files", "-"], "crates/topo/src/lib.rs\n")
+    if "SLOW_SCOPE" in got:
+        raise SystemExit("ci-filter selftest FAILED: slow shard: printed without --slow-tokens")
+    err = _selftest_run(t, ["--files", "-", "--slow-tokens", os.path.join(t, "absent.txt")],
+                        "crates/topo/src/lib.rs\n", allow_fail=True)
+    if err.returncode == 0 or "slow-set tests" not in err.stderr:
+        raise SystemExit(f"ci-filter selftest FAILED: slow shard: an unreadable token file was served\n{err.stderr}")
+    got = slow_shard([("viewer::all", "m::x"), ("topo", "y")], {"viewer:fn:x", "topo:fn:y"}, "viewer,mesh")
+    if got[1:] != ("-p viewer -p gate-features -p gate-features-app", "--test all"):
+        raise SystemExit(f"ci-filter selftest FAILED: slow shard: app pins: {got!r}")
 
 
 def _selftest_slow_set_edits(t: str) -> None:
@@ -5227,6 +5305,13 @@ def main() -> int:
         "suites this run skips) to FILE, so a caller can relay them verbatim "
         "instead of restating them; truncated to empty when there are none",
     )
+    ap.add_argument(
+        "--slow-tokens",
+        metavar="FILE",
+        help="the diff's tokens (`check-fast-set-times.py --new-since`): also "
+        "print SLOW_EXPR, SLOW_SCOPE and SLOW_TARGETS, the slow-set tests it "
+        "adds or edits in a seed (`slow_shard`)",
+    )
     args = ap.parse_args()
     if args.selftest:
         selftest()
@@ -5342,6 +5427,28 @@ def main() -> int:
         print(f"::error::{exc}", file=sys.stderr)
         return 1
     out["CLOSURE_SCOPE"] = closure_scope(out["TIER"], out["CARGO_SCOPE"], out["GATE_SCOPE"])
+    # Outside the fail-closed wrapper too: the slow job runs ONLY what this
+    # prints, so a slow set or token file it cannot read is a red step.
+    if args.slow_tokens is not None:
+        tokens, pairs = set(), []
+        try:
+            with open(args.slow_tokens, encoding="utf-8") as fh:
+                tokens = set(fh.read().split())
+            if out.get("SEEDS"):
+                with open(os.path.join(root, slow_set.CONFIG), encoding="utf-8") as fh:
+                    pairs = slow_set.entries(slow_set.ci_filter(fh.read()))
+        except (OSError, slow_set.SlowSetError) as exc:
+            print(f"::error::the slow-set tests this diff adds or edits: {exc}", file=sys.stderr)
+            return 1
+        out["SLOW_EXPR"], out["SLOW_SCOPE"], out["SLOW_TARGETS"] = slow_shard(
+            pairs, tokens, out.get("SEEDS", "")
+        )
+        print(
+            f"ci-filter: slow set: {len(slow_set.selected(pairs, tokens))} of {len(pairs)} entries "
+            f"selected by the diff's tokens; run over the seeds: "
+            f"{out['SLOW_SCOPE'] or 'none'} {out['SLOW_TARGETS']}",
+            file=sys.stderr,
+        )
 
     # THE NOTICES ARE COMPOSED HERE AND WRITTEN TWICE, TO ONE WORDING. They go
     # to stderr, where the local half and anyone running this by hand sees

@@ -958,6 +958,16 @@ impl Mints {
         self.divisions[operand.index()].root(edge)
     }
 
+    /// The edge of `operand`'s clone the piece `edge` was split from,
+    /// where a split cut it off.
+    pub(in crate::boolean) fn parent(
+        &self,
+        operand: Operand,
+        edge: crate::entity::EdgeKey,
+    ) -> Option<crate::entity::EdgeKey> {
+        self.divisions[operand.index()].from(edge)
+    }
+
     /// Records `v`, minted inside face `face` of `operand`'s clone.
     pub(crate) fn push_in_face(&mut self, operand: Operand, v: VertexKey, face: FaceKey) {
         self.in_faces[operand.index()].push((v, face));
@@ -3300,8 +3310,10 @@ pub enum NodeWhy {
     /// leave it opposite.
     Corner(Operand),
     /// Two edges at the node lie in one of its sectors and their order is
-    /// not read: two of the operand's in a row, or an edge of the
-    /// operand's other than its rim's in a sector the partner's rim cuts.
+    /// not read: every edge of the operand's in one sector, or an edge of
+    /// the operand's in a sector the partner's rim cuts that is neither
+    /// its rim's nor a line the sweep read on one side of the partner's
+    /// cap or lying in it.
     EdgesInOneSector(Operand),
     /// Two rims through the node leave it tangent to each other, their
     /// caps' line lying in the walls' tangent plane: naming the operand
@@ -4672,15 +4684,27 @@ pub enum BooleanError {
     },
     /// A face a one-carrier glue moved onto the kept record has a
     /// boundary that does not certify there
-    /// ([`crate::Body::one_record`]): the glue decided the pair one
-    /// carrier over every face it moves, so the boundary lay within the
-    /// band of the kept carrier, and a certificate that refuses it
-    /// contradicts that verdict.
+    /// ([`crate::Body::one_record`]): the class reading held every cell
+    /// it moves within ε of the kept record, read with the gate's own
+    /// instruments, so this is the kernel's defect: the two disagreeing,
+    /// or a reading of the gate's the class does not take
+    /// ([`crate::Body::one_record`] lists them).
     ///
     /// An abort: a kernel fault (row 4).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
+    },
+    /// A class of faces the operation would leave on one record, read
+    /// whole, where no record it wears holds every cell of the faces it
+    /// moves within ε: a Boolean's glued classes with the output merge's
+    /// runs they meet, or an n-ary fold's class across its members, read
+    /// before any step (`NaryRefusal::Class`)
+    /// ([`crate::one_record::ClassUnheld`]): the input's geometry,
+    /// refused with the class's lever.
+    ClassUnheld {
+        /// The class reading's refusal.
+        refusal: crate::one_record::ClassUnheld,
     },
     /// The A/B lockstep invariant failed during joining, finishing, or
     /// the combine door (a kernel bug or corrupt reduction, loudly).
@@ -5220,6 +5244,8 @@ pub enum BooleanErrorKind {
     CarryRefused,
     /// [`BooleanError::OneRecordUncertified`].
     OneRecordUncertified,
+    /// [`BooleanError::ClassUnheld`].
+    ClassUnheld,
     /// [`BooleanError::JoinDesync`].
     JoinDesync,
     /// [`BooleanError::Carve`].
@@ -5500,6 +5526,7 @@ impl BooleanError {
             Self::JoinCarrierUnsupported { .. } => BooleanErrorKind::JoinCarrierUnsupported,
             Self::CarryRefused { .. } => BooleanErrorKind::CarryRefused,
             Self::OneRecordUncertified { .. } => BooleanErrorKind::OneRecordUncertified,
+            Self::ClassUnheld { .. } => BooleanErrorKind::ClassUnheld,
             Self::JoinDesync { .. } => BooleanErrorKind::JoinDesync,
             Self::Carve { .. } => BooleanErrorKind::Carve,
             Self::LineageRow { .. } => BooleanErrorKind::LineageRow,
@@ -5571,10 +5598,13 @@ impl BooleanError {
             Self::SplineCrossingUnsettled { why, .. } => why.refusal(),
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
+            Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
-                ToolFuseRefusal::Step(error) => error.refusal(),
+                ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
+                    error.refusal()
+                }
                 ToolFuseRefusal::Holding { .. } => Ok(Refusal::Limit),
             },
             Self::ResultInvalid { findings } => findings.refusal(),
@@ -6519,6 +6549,16 @@ impl BooleanError {
                     f,
                     "fusing the cut's resting tool pieces into one material refused: {error}",
                 ),
+                ToolFuseRefusal::Class {
+                    kept,
+                    member,
+                    error,
+                } => write!(
+                    f,
+                    "fusing the cut's resting tool pieces into one material refused on the \
+                     class their faces make, read across pieces {kept} and {member} of the \
+                     fused group before any of them was joined: {error}",
+                ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
                     "the cut's tool is pieces resting on each other, which the Boolean fuses \
@@ -6606,6 +6646,11 @@ impl BooleanError {
                 f,
                 "a face the Boolean decided one carrier with its partner does not certify on \
                  the record they were left on: {source}. {KERNEL_DEFECT_ENDING}"
+            ),
+            Self::ClassUnheld { refusal } => write!(
+                f,
+                "the class of faces the operation's one-carrier verdicts glue, read whole \
+                 across its operands: {refusal}"
             ),
             Self::JoinDesync { what } => write!(
                 f,
@@ -7381,6 +7426,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
     )?;
     let mut mints = core::mem::take(&mut acc.splits);
     let node_tags = acc.take_nodes();
+    let line_sides = acc.take_line_sides();
     let mut planes = acc.take_planes();
     if FORGET_BRANCHES.with(core::cell::Cell::get) {
         planes.clear();
@@ -7679,7 +7725,7 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
         (&mut a, &mut b),
         (a_operand, b_operand),
         &walls,
-        &claims,
+        (&claims, &line_sides, &mints),
         &tips,
         band,
         tol,
@@ -10131,6 +10177,20 @@ pub enum ToolFuseRefusal {
     /// solids carved out of it: a seat the union has no glue arm for
     /// refuses here, naming the carrier pair.
     Step(BooleanError),
+    /// The union's read of a class of the solids' faces its verdicts
+    /// glue, before any fold step, refused ([`crate::NaryRefusal::Class`]):
+    /// `kept` and `member` are the solids, by their places in the group
+    /// of `B`'s solids the fuse joins (its solids in `B`'s solid order),
+    /// whose face the refusal reads against and whose cell or face
+    /// refused; `error` is in those solids' keys.
+    Class {
+        /// The solid whose face wears the description read against.
+        kept: usize,
+        /// The solid whose cell or face refused.
+        member: usize,
+        /// The refusal.
+        error: BooleanError,
+    },
     /// What `face`, a face of the union, holds of `B`'s faces could not
     /// be read, so the cut cannot name the tool's faces it cuts along.
     Holding {
@@ -10224,6 +10284,17 @@ mod merge_lift {
     /// undescribed edge reaches a caller one way.
     impl From<MergeCoplanarError> for BooleanError {
         fn from(error: MergeCoplanarError) -> Self {
+            // The output merge reads the glue's classes with its runs, so
+            // its class reading and its act refuse as the Boolean's own.
+            let error = match error {
+                MergeCoplanarError::ClassUnheld { refusal } => {
+                    return Self::ClassUnheld { refusal };
+                }
+                MergeCoplanarError::OneRecordUncertified { error } => {
+                    return Self::OneRecordUncertified { source: error };
+                }
+                error => error,
+            };
             match error.kept_boundary() {
                 Some(described) => super::ops::of_describe(described),
                 None => Self::Merge(BooleanMerge(error)),
@@ -11328,6 +11399,7 @@ mod tests {
                 BooleanErrorKind::JoinCarrierUnsupported => "JoinCarrierUnsupported",
                 BooleanErrorKind::CarryRefused => "CarryRefused",
                 BooleanErrorKind::OneRecordUncertified => "OneRecordUncertified",
+                BooleanErrorKind::ClassUnheld => "ClassUnheld",
                 BooleanErrorKind::JoinDesync => "JoinDesync",
                 BooleanErrorKind::Carve => "Carve",
                 BooleanErrorKind::LineageRow => "LineageRow",

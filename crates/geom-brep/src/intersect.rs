@@ -1481,12 +1481,13 @@ pub fn plane_plane_section<T: Decide>(
         return Ok(PlanePlaneSection::Parallel);
     }
     let dir = UnitVec3::squared(n1.cross(n2));
-    let o = Point3::origin();
+    // Solved for the offset `x` from `at`: the third plane, across the
+    // line through `at`, has a zero right-hand side.
     let d = dir.get();
-    let (d1, d2, d3) = (n1.dot(q1 - o), n2.dot(q2 - o), d.dot(at - o));
+    let (d1, d2) = (n1.dot(q1 - at), n2.dot(q2 - at));
     let det = n1.dot(n2.cross(d));
-    let x = (n2.cross(d) * d1 + d.cross(n1) * d2 + n1.cross(n2) * d3) / det;
-    Ok(PlanePlaneSection::Line(Curve3::line(o + x, dir)))
+    let x = (n2.cross(d) * d1 + d.cross(n1) * d2) / det;
+    Ok(PlanePlaneSection::Line(Curve3::line(at + x, dir)))
 }
 
 /// The classified plane×sphere section — every configuration's closed

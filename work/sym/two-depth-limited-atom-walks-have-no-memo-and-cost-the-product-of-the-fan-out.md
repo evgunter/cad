@@ -4,6 +4,8 @@ kind: issue
 title: Two depth-limited walks through atom arguments have no memo: a node's test costs the product of the fan-out over the levels, not the sub-tree's size
 status: open
 opened: 2026-11-24
+priority: P3
+cost: E
 ---
 
 

@@ -257,7 +257,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     (a, b): (&mut Body<T>, &mut Body<T>),
     (a_operand, b_operand): (&Body<T>, &Body<T>),
     walls: &[(crate::entity::FaceKey, crate::entity::FaceKey)],
-    claims: &Claims,
+    (claims, line_sides, mints): (&Claims, &super::reduce::LineSides, &super::Mints),
     tips: &[crate::sector_shape::SlitTips; 2],
     band: Band,
     tol: Tol,
@@ -267,12 +267,19 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
     let mut out = Vec::new();
     // The component of a cap's pair with the other operand's wall that a
     // germ leaving the node along `dir` rides: the one the node lies on.
-    let trace = |(fa, fb), at, dir| {
+    // The operands as given hold no edge the sweep split, so a germ along
+    // a piece is read along the edge it was cut from, on its carrier.
+    let root = |operand, locus: super::Locus| {
+        locus.edge().map_or(locus, |e| {
+            super::sectors::germ_along(mints.root(operand, e))
+        })
+    };
+    let trace = |(fa, fb), (la, lb), at, dir| {
         super::join::germ_branch(
             sections,
             (a_operand, fa),
             (b_operand, fb),
-            (super::Locus::InFace(fa), super::Locus::InFace(fb)),
+            (root(Operand::A, la), root(Operand::B, lb)),
             (at, dir),
             band,
         )
@@ -350,8 +357,7 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
             sides,
             tips,
             node,
-            &arc,
-            &trace,
+            (&arc, &trace, (line_sides, mints)),
             held.lever(),
             band,
             tol,
@@ -416,8 +422,11 @@ pub(super) fn mint_nodes<T: Decide + crate::props::AtRestPolicy>(
                 (NodeSide::Lone(fa), NodeSide::Lone(fb)),
                 tips,
                 node,
-                &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
-                &trace,
+                (
+                    &|ray: usize, _| Ok(geom_brep::SectionPick::Component(arcs[ray])),
+                    &trace,
+                    (line_sides, mints),
+                ),
                 held.lever(),
                 band,
                 tol,

@@ -354,6 +354,11 @@ pub mod op_census;
 /// beside [`op_census`].
 pub mod frame_cost;
 
+/// The gate's ask over a union's solids, refused at the departure arm
+/// past the clearance walk's depth floor: what two pinned rows check of
+/// their unions, so beside [`frame_cost`].
+pub mod departure_floor;
+
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 use profile::{Open, Profile, SketchPlane, Start};

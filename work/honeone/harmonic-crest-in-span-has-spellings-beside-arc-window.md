@@ -53,3 +53,5 @@ caller selecting between two bounds that each hold either way; what is
 duplicated is the crest's membership, not that door.
 
 Moved from PREDTAIL to HONEONE on 2026-11-02, by `git mv`, when PREDTAIL merged into HONEONE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the two came in under one budget.
+
+`implicit::conic_arc_residual_range` and `conic_residual_extremes` are deleted by `oneround/dead-doors` (2026-12-11): `topo::boolean::reduce`'s `conic_clearance` no longer exists and no production code called either, so that entry above is gone.

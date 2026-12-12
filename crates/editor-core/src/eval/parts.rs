@@ -216,7 +216,7 @@ impl<T: topo::AtRestPolicy + Decide> PartValue<T> {
         };
         super::Carry {
             findings: Arc::new(findings),
-            ..self.carry.clone()
+            ..self.carry.through_part(through)
         }
     }
 }

@@ -2,10 +2,12 @@
 id: a-blend-refusal-citing-a-face-has-an-empty-site
 kind: issue
 title: a blend's site reads only BlendError::edge, so a refusal citing a face (FaceClearanceUncertified) lights and says nothing
-status: open
+status: review
 opened: 2026-12-01
 priority: P2
 cost: E
+pr: 8868
+branch: vgeom/blend-site
 ---
 
 
@@ -27,3 +29,14 @@ Wanted:
 
 Reproduce: `crates/viewer/tests/failure_site.rs`'s free-move fixture at
 radius `SIDE` over every edge.
+
+## Taken (2026-12-09, `vgeom/blend-site`)
+
+`BlendError::site` (`crates/sweep/src/blend/mod.rs`) cites every face,
+edge and vertex an arm names, the one it is about first, exhaustive with
+no catch-all down through `UnbuiltEnd` and `BlendSite`; `BlendError::edge`
+is now its first edge. `wire_blend`'s refusal arm reads it through
+`eval::site::read`, and the node's sentence says "refused at" the
+site's first named entry.
+Pinned on `m5_pr12_fillet_node.rs`'s `an_inadmissible_radius_fails_the_node_typed`
+(`FaceClearanceUncertified` on the unit cube at r = 0.625).
