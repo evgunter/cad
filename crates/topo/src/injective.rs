@@ -7056,6 +7056,9 @@ fn partial_zero(
 /// **A strip's end** is not a two-line corner: the cell holds a third
 /// line edge, the end's other neighbour across the face, which caps the
 /// rectangle of the end's convex corner.
+///
+/// **A strip's middle**, two line edges with no common end and no vertex
+/// in the cell, is read on the shared one, capped at the other.
 fn present_plane<'a>(
     piece: &Piece<'a>,
     near_edges: &[usize],
@@ -7146,8 +7149,9 @@ fn present_plane<'a>(
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
     // or on a corner's two edges (the frame), and whose far sides are the
-    // cell's reach or, at a strip's end, the end's other neighbour across
-    // the face from them (the cap). Every point of `R` off the face is a
+    // cell's reach or a line edge across the face from them (the cap): at
+    // a strip's end, the end's other neighbour; in a strip's middle, the
+    // strip's other long side. Every point of `R` off the face is a
     // point of the plane `R`'s reading holds too, so `R` need only hold
     // the face's part. The face is convex in the cell where each corner in
     // it is convex and the cap and the edge it caps stand on each other's
@@ -7161,24 +7165,19 @@ fn present_plane<'a>(
     // only where nothing else in the cell bounds the face, so a cap is
     // read, and its leans decided, before the cell is placed.
     //
-    // Two lines with no common end (a strip's middle) are not read: no
-    // measured body needs them
-    // (`work/embed/a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width.md`).
-    //
-    // **The cap**: `f`, the end's other neighbour, a line across the face
-    // from the frame's base line `o + x·a`, through the frame's `(0, 1)`,
-    // its corner with `e2`: the highest its line stands in the frame's `y`
-    // over the reach `x`, where the base stands on its face side there.
-    // That lean is a distance in metres (the base's points along `f`'s
-    // face normal), read at `SELF_INTERSECTION_CORNER` as a corner's lean
-    // is, and linear in `x`, read in the base's own frame, so a face
-    // turned in its chart reads no more slack than one along its axes.
-    // The cap's line, at height 1 at `x = 0` and kept off the base's line
-    // over the reach by that lean, stands above the base there too.
+    // **The cap**: `f`, a line across the face from the frame's base line
+    // `o + x·a`: its height in the frame's `y` over the reach `x`, where
+    // the base stands on its face side there. That lean is a distance in
+    // metres (the base's points along `f`'s face normal), read at
+    // `SELF_INTERSECTION_CORNER` as a corner's lean is, and linear in
+    // `x`, read in the base's own frame, so a face turned in its chart
+    // reads no more slack than one along its axes. Each caller decides
+    // that the cap's line stands above the base over the reach; the
+    // height is uncertified where its run along `x` is not decided.
     let capped = |f: usize,
                   (o, a, bv): (Point2<Interval>, [Interval; 2], [Interval; 2]),
                   x: Interval|
-     -> Result<f64, Unpresented> {
+     -> Result<Interval, Unpresented> {
         let ((pf, _), (qf, _)) = segment(f)?;
         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
@@ -7186,18 +7185,19 @@ fn present_plane<'a>(
         if !positive(base, SELF_INTERSECTION_CORNER) {
             return Err(Unpresented::Local(None));
         }
-        // A height whose run along `x` is not decided bounds nothing: the
-        // far side is then the cell's reach, which holds the face's part
-        // too.
-        let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
-        Ok(if h.is_certified() {
-            h.hi()
-        } else {
-            f64::INFINITY
-        })
+        Ok(y0 + (y1 - y0) / (x1 - x0) * (x - x0))
     };
-    // One line edge `e` as `y = 0`, the face `y ≥ 0`.
-    let along = |e: usize| -> Result<Presentation<'a>, Unpresented> {
+    // One line edge `e` as `y = 0`, the face `y ≥ 0`, and, in a strip's
+    // middle, `cap`, the strip's other long side, a line edge with no end
+    // in the cell.
+    //
+    // **A strip's middle**: the cell holds no vertex, so each line's
+    // chord crosses the cell's ball whole. The cap's line stands above
+    // the base over the reach, its height times the base's length decided
+    // positive at `SELF_INTERSECTION_CORNER`, and the base stands on the
+    // cap's face side there, so each is on the other's face side and the
+    // face's part of the cell lies between them, under the cap's height.
+    let along = |e: usize, cap: Option<usize>| -> Result<Presentation<'a>, Unpresented> {
         if !piece.local.vertices.is_empty() {
             return Err(Unpresented::Local(None));
         }
@@ -7208,6 +7208,17 @@ fn present_plane<'a>(
         let d = [cell_u - p.x, cell_v - p.y];
         let x = (d[0] * a[0] + d[1] * a[1]) / len2;
         let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
+        let len = len2.sqrt();
+        let top = match cap {
+            None => y.hi(),
+            Some(f) => {
+                let h = capped(f, (p, a, bv), x)?;
+                if !positive(h * len, SELF_INTERSECTION_CORNER) {
+                    return Err(Unpresented::Local(None));
+                }
+                h.hi().min(y.hi())
+            }
+        };
         // Wholly on the edge's non-face side holds none of the face: the
         // disk's half off the face side is all outside the face. The cell
         // lies in that half. A `len2` holding zero leaves `y`
@@ -7215,7 +7226,6 @@ fn present_plane<'a>(
         if y.is_certified() && y.hi() <= 0.0 {
             return Ok(Presentation::Vacuous);
         }
-        let len = len2.sqrt();
         let inside = (x * len).min((at(1.0) - x) * len);
         if !positive(inside, SELF_INTERSECTION_SPAN) {
             return Err(Unpresented::Local(None));
@@ -7238,7 +7248,7 @@ fn present_plane<'a>(
                 b: bv,
             },
             x: (x.lo(), x.hi()),
-            y: (0.0, y.hi()),
+            y: (0.0, top),
             zero,
             corner: false,
             cache: Cache::default(),
@@ -7330,7 +7340,16 @@ fn present_plane<'a>(
         if near_vertices.contains(&end) && !z2 {
             return Err(Unpresented::Local(None));
         }
-        let capped_at = capped(f, (o, a, bv), iv((0.0, x.hi().max(0.0))))?;
+        // The cap's line, at height 1 at `x = 0` and kept off the base's
+        // line over the reach by its lean, stands above the base there
+        // too. A height not decided bounds nothing: the far side is then
+        // the cell's reach, which holds the face's part too.
+        let h = capped(f, (o, a, bv), iv((0.0, x.hi().max(0.0))))?;
+        let capped_at = if h.is_certified() {
+            h.hi()
+        } else {
+            f64::INFINITY
+        };
         if x.hi() <= 0.0 || y.hi() <= 0.0 {
             return Ok(Presentation::Vacuous);
         }
@@ -7694,10 +7713,14 @@ fn present_plane<'a>(
         r.ends.iter().find(|v| s.ends.contains(v)).copied()
     };
     match *edges.as_slice() {
-        [e] => along(e),
-        [e1, e2] => match meet(e1, e2) {
-            Some(vtx) => pieces(e1, e2, vtx),
-            None => Err(Unpresented::Local(None)),
+        [e] => along(e, None),
+        // Two lines with no common end, a strip's middle, read on the
+        // shared one. With both shared, no one side holds the zero.
+        [e1, e2] => match (meet(e1, e2), near_edges.contains(&e1), near_edges.contains(&e2)) {
+            (Some(vtx), _, _) => pieces(e1, e2, vtx),
+            (None, true, true) => Err(Unpresented::Local(None)),
+            (None, false, true) => along(e2, Some(e1)),
+            (None, _, false) => along(e1, Some(e2)),
         },
         // An edge `m` with a neighbour at each end, the one of a sliver
         // triangle's three whose ends the cell holds: read at either of
@@ -25112,33 +25135,86 @@ mod presentation_rows {
         ])
     }
 
-    /// **`present_plane` does not read a strip's middle**: a cell across a
-    /// thin face, holding both its long sides and no end, is `Local`
-    /// whichever side is shared. A cell holding one side and a lone
-    /// vertex is `Local`: the side's chord is not all the boundary there.
-    /// Red if a strip's middle is presented again without a body that
-    /// needs it (`work/embed/a-plane-cell-holding-both-sides-of-a-thin-face-is-read-only-below-its-width.md`).
+    /// **`present_plane`, a strip's middle**: a cell across a thin face,
+    /// holding both its long sides and no end, presents the strip between
+    /// them, anchored on the shared side and capped at the other: its
+    /// rectangle's image reaches no further across than the face's width,
+    /// where the cell reaches twice as far. With neither side shared it
+    /// is presented with no zero; with both, no one side holds the zero.
+    /// A cell holding a vertex, or one side and a lone vertex, is
+    /// `Local`: the sides' chords are not all the boundary there. Red on a
+    /// planar arm that reads two lines with no common end as `Local`, or
+    /// caps nothing.
     #[test]
-    fn a_strip_middle_is_not_read() {
+    fn a_cell_across_a_thin_face_presents_the_strip_between_its_sides() {
         let (plane, b) = thin_face();
         let cell = ((4.0, 5.0), (-1e-3, 2e-3));
         let pair = holding(&[0, 2], &[]);
-        for shared in [&[][..], &[0], &[2], &[0, 2]] {
-            assert!(
-                matches!(
-                    present_in(&plane, &b, cell, &pair, shared),
-                    Err(Unpresented::Local(_))
+        for (shared, key) in [(&[0][..], Some(1)), (&[2], Some(3)), (&[], None)] {
+            let Ok(Presentation::Of(q)) = present_in(&plane, &b, cell, &pair, shared) else {
+                panic!("{shared:?} shared: the strip is presented");
+            };
+            match key {
+                Some(key) => assert!(
+                    matches!(&q.zero, Zero::Side(Side::YLo, a) if a.edges == [edge(key)] && a.on_edges),
+                    "edge {key} shared: it is the zero side, on its edge"
                 ),
-                "{shared:?} shared: a strip's middle is Local"
+                None => assert!(matches!(q.zero, Zero::None), "nothing shared: no zero"),
+            }
+            let across = q.whole().y;
+            assert!(
+                -1e-12 < across.lo() && across.hi() < 1e-3 + 1e-12,
+                "{shared:?} shared: the image is the strip, not the cell: {across:?}"
             );
         }
-        assert!(
-            matches!(
-                present_in(&plane, &b, cell, &holding(&[0], &[9]), &[0]),
-                Err(Unpresented::Local(_))
-            ),
-            "a lone vertex in the cell beside one side: the side's chord is not all there is"
-        );
+        for (what, local, shared) in [
+            ("both sides shared", holding(&[0, 2], &[]), &[0, 2][..]),
+            ("a vertex in the cell", holding(&[0, 2], &[1]), &[0]),
+            ("a lone vertex beside one side", holding(&[0], &[9]), &[0]),
+        ] {
+            assert!(
+                matches!(
+                    present_in(&plane, &b, cell, &local, shared),
+                    Err(Unpresented::Local(_))
+                ),
+                "{what}: Local"
+            );
+        }
+    }
+
+    /// **A strip turned in its chart presents at every cell size**: the
+    /// face `[0, 10] × [0, w]`, `w` a millimetre and `100Kε`, turned by
+    /// up to 45° in its chart, read in square cells about its middle from
+    /// a unit half-size down, each image no wider than the strip. Red
+    /// where the cap's lean or rise is read per chart coordinate over the
+    /// reach, picking up reach·|sin·cos| of slack.
+    #[test]
+    fn a_strip_turned_in_its_chart_presents_at_every_cell_size() {
+        let l = 10.0;
+        for w in [1e-3_f64, 100.0 * band().escalate()] {
+            for turn in [0.0_f64, 0.01, 0.3, 0.785] {
+                let (c, s) = (turn.cos(), turn.sin());
+                let r = |(x, y): (f64, f64)| (c * x - s * y, s * x + c * y);
+                let (plane, b) = segments(&[
+                    (1, r((0.0, 0.0)), r((l, 0.0)), [1, 2]),
+                    (3, r((l, w)), r((0.0, w)), [3, 4]),
+                ]);
+                let (cx, cy) = r((5.0, 0.5 * w));
+                let pair = holding(&[0, 1], &[]);
+                for half in [1.0, 1e-1, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+                    let cell = ((cx - half, cx + half), (cy - half, cy + half));
+                    let Ok(Presentation::Of(q)) = present_in(&plane, &b, cell, &pair, &[0]) else {
+                        panic!("w = {w:e}, turned {turn}, half-size {half:e}: presented");
+                    };
+                    // The frame's `y` is in lengths of the base, `l`.
+                    assert!(
+                        q.y.1 * l <= w + 1e-12,
+                        "w = {w:e}, turned {turn}, half-size {half:e}: capped at the strip: {:?}",
+                        q.y
+                    );
+                }
+            }
+        }
     }
 
     /// **`present_plane`, a strip's end**: a cell holding a thin face's
@@ -25251,14 +25327,15 @@ mod presentation_rows {
         );
     }
 
-    /// **Lines that are not of one convex piece are no strip's end**:
-    /// the two sides of a slot or of a hole, each with the face on its far
-    /// side from the other; two sides whose face lies above both; a slit's
-    /// two sides, meeting at its tip; a rim and a hole's side; and ends
-    /// whose far corner turns in, whose sides cross in the cell, or whose
-    /// three edges meet at one vertex. Each is `Local`. Red if the end's
-    /// leans read a face side the wrong way, or not at all, or if two
-    /// lines with no common end are presented.
+    /// **Lines that are not of one convex piece are no strip**: the two
+    /// sides of a slot or of a hole, each with the face on its far side
+    /// from the other; two sides whose face lies above both; a slit's two
+    /// sides, meeting at its tip; and ends whose far corner turns in,
+    /// whose sides cross in the cell, or whose three edges meet at one
+    /// vertex. Each is `Local`. A rim and a hole's side facing it are a
+    /// strip, presented. Red if a strip's or an end's leans read a face
+    /// side the wrong way, or not at all, or if a strip's cap is read
+    /// without its rise.
     #[test]
     fn lines_not_of_one_convex_end_are_local() {
         let (l, w) = (10.0, 1e-3);
@@ -25365,17 +25442,19 @@ mod presentation_rows {
             "three edges at one vertex are no strip's end"
         );
         // The face's rim along `y = 0` and a hole's side at `y = w`, its
-        // hole above: a strip's middle, which is not read.
+        // hole above: the face between them, a strip's middle.
         let (plane, beside) = segments(&[
             (1, (0.0, 0.0), (l, 0.0), [1, 2]),
             (3, (l, w), (0.0, w), [4, 3]),
         ]);
+        let pair = holding(&[0, 1], &[]);
+        let Ok(Presentation::Of(q)) = present_in(&plane, &beside, cell, &pair, &[0]) else {
+            panic!("a rim and a hole facing it bound a strip");
+        };
+        let across = q.whole().y;
         assert!(
-            matches!(
-                present_in(&plane, &beside, cell, &holding(&[0, 1], &[]), &[0]),
-                Err(Unpresented::Local(_))
-            ),
-            "a rim and a hole facing it: a strip's middle, Local"
+            -1e-12 < across.lo() && across.hi() < w + 1e-12,
+            "the strip between the rim and the hole, not the cell: {across:?}"
         );
     }
 
@@ -25621,12 +25700,13 @@ mod presentation_rows {
         );
     }
 
-    /// **A strip's end read off a cell's own ball**: a thin face's end,
-    /// the cell's local boundary read by [`Local::of`] (its short side and
-    /// both neighbours), presents with the short side as the zero; its
-    /// middle, both long sides, is `Local`. Red where the end is `Local`.
+    /// **A strip and its end read off cells' own balls**: a thin face's
+    /// middle and its end, each cell's local boundary read by
+    /// [`Local::of`], present with the shared side as the zero: the
+    /// middle's cell holds both long sides, the end's the short side and
+    /// both neighbours. Red where the strip or the end is `Local`.
     #[test]
-    fn a_strip_end_read_off_a_real_ball_presents() {
+    fn a_strip_and_its_end_read_off_real_balls_present() {
         let (l, w) = (10.0, 1e-3);
         let thin = || {
             segments(&[
@@ -25636,21 +25716,9 @@ mod presentation_rows {
                 (4, (0.0, w), (0.0, 0.0), [4, 1]),
             ])
         };
-        for (what, cell, shared, held, presented) in [
-            (
-                "the end",
-                ((9.99, 10.5), (-1.0, 1.0)),
-                1,
-                vec![0, 1, 2],
-                true,
-            ),
-            (
-                "the middle",
-                ((4.0, 5.0), (-1e-4, 2e-3)),
-                0,
-                vec![0, 2],
-                false,
-            ),
+        for (what, cell, shared, held, key) in [
+            ("the end", ((9.99, 10.5), (-1.0, 1.0)), 1, vec![0, 1, 2], 2),
+            ("the middle", ((4.0, 5.0), (-1e-4, 2e-3)), 0, vec![0, 2], 1),
         ] {
             let (plane, mut b) = thin();
             let (local, ball) = real_local(&mut b, cell);
@@ -25665,15 +25733,13 @@ mod presentation_rows {
                 local: &local,
                 ball,
             };
-            let got = present_plane(&piece, &[shared], &[], band());
-            if presented {
-                assert!(
-                    matches!(&got, Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(2)])),
-                    "{what}: presented, its short side the zero"
-                );
-            } else {
-                assert!(matches!(got, Err(Unpresented::Local(_))), "{what}: Local");
-            }
+            assert!(
+                matches!(
+                    present_plane(&piece, &[shared], &[], band()),
+                    Ok(Presentation::Of(q)) if matches!(&q.zero, Zero::Side(_, a) if a.edges == [edge(key)])
+                ),
+                "{what}: presented, edge {key} its zero side"
+            );
         }
     }
 
