@@ -148,10 +148,7 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         }
         // The key-only arms: the offending entity is an arena key, so
         // there is nothing to project that a caller may hold.
-        T::UnsupportedSurface { .. }
-        | T::NullScaffoldEdge { .. }
-        | T::EmptyLoop { .. }
-        | T::Triangulation { .. }
+        T::Triangulation { .. }
         | T::SelfTouchingTrimLoop { .. }
         | T::PinchWedge { .. }
         | T::BoundaryBoundsNoRegion { .. }

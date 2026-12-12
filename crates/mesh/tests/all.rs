@@ -182,8 +182,6 @@ mod review_m2_pr6_determinism;
 mod review_m2_pr6_errors;
 #[path = "review_m2_pr6_walk_shapes.rs"]
 mod review_m2_pr6_walk_shapes;
-#[path = "review_m3_pr1_mesh.rs"]
-mod review_m3_pr1_mesh;
 #[path = "revolves.rs"]
 mod revolves;
 #[path = "rowless_cylinders.rs"]
@@ -482,8 +480,6 @@ mod r2_mesh7_probes;
 #[path = "r2_sense_e2e.rs"]
 mod r2_sense_e2e;
 
-#[path = "a_pending_face_is_refused_before_meshing.rs"]
-mod a_pending_face_is_refused_before_meshing;
 #[path = "a_rim_corner_is_the_lifts.rs"]
 mod a_rim_corner_is_the_lifts;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]

@@ -144,7 +144,7 @@ impl Patch {
     }
 }
 
-/// Tessellates a closed body into a watertight [`Mesh`] within the
+/// Tessellates a finished body into a watertight [`Mesh`] within the
 /// chordal tolerance `chordal` (δ, meters) of its exact surfaces —
 /// watertight as [`crate::validate::check_mesh`] reads it, which a body
 /// with two coincident edges between one vertex pair does not yet meet
@@ -156,26 +156,22 @@ impl Patch {
 /// determinism contract (byte-identical mesh for identical
 /// `(body, chordal)`).
 ///
-/// The input is expected to be a closed solid at rest (tier 2, with
-/// tier-3 geometry); tessellation does not re-validate — corrupt input
-/// surfaces as typed errors where cheaply detectable (dangling keys,
-/// pending faces, certificate failures) and is otherwise
-/// garbage-in/garbage-out on the mesh *values*.
-/// [`crate::validate::check_mesh`] is the backstop for that, and
-/// **this function does not call it**: it is available to a caller,
-/// and the acceptance suites run it, but nothing on this path does.
+/// The body is one the at-rest gate passed ([`AtRestBody`]): a closed
+/// solid at rest, every face described and every row stored, so
+/// tessellation does not re-validate it.
+/// [`crate::validate::check_mesh`] is not called on this path: it is
+/// available to a caller, and the acceptance suites run it.
 /// What this path does census is the sides two faces' patches can share:
 /// one that two patches both have inside is split in each
 /// (`crate::join`).
 ///
 /// # Errors
 ///
-/// [`TessellateError`] (closed enum): invalid δ, a pending face, NURBS
-/// faces outside the chart lane's spline inventory (illegal-rational /
-/// C⁰-creased — `nurbs_cert`), unsupported carriers, a curved face whose
-/// loops have no reading in one sheet of its chart, empty loops, dangling
-/// keys, resolution overflow, certificate failure (a split's halves
-/// included), CDT insertion failure.
+/// [`TessellateError`] (closed enum): invalid δ, NURBS faces outside the
+/// chart lane's spline inventory (illegal-rational / C⁰-creased —
+/// `nurbs_cert`), unsupported carriers, a curved face whose loops have no
+/// reading in one sheet of its chart, dangling keys, resolution overflow,
+/// certificate failure (a split's halves included), CDT insertion failure.
 pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
@@ -251,9 +247,7 @@ pub(crate) enum Lane {
 /// the lift's door and sizes nothing.
 ///
 /// A described NURBS face and an approximating surface's fit are the
-/// chart lane's like any other non-planar face (M7 — the flip of the
-/// historical first-arm refusal, whose record is on
-/// [`TessellateError::UnsupportedSurface`]); illegal-rational/C⁰ classes
+/// chart lane's like any other non-planar face (M7); illegal-rational/C⁰ classes
 /// refuse [`TessellateError::UnsupportedNurbsFace`] there. The fit is the
 /// geometry, so the triangles it produces are the face's own. The
 /// certificate's bound is deliberately NOT folded into the mesh tolerance
@@ -379,15 +373,17 @@ impl Routes {
 
 /// A face's surface ([`Body::face_surface`]), its misses named as the
 /// tessellator names them: the one door the tessellator reads a face's
-/// surface through, so a pending face is refused here and nowhere
-/// past it.
+/// surface through. A finished body has no pending face (tier 2 refuses
+/// one at rest).
 pub(crate) fn face_surface(
     body: &Body<f64>,
     fk: FaceKey,
 ) -> Result<&Surface<f64>, TessellateError> {
     body.face_surface(fk).map_err(|miss| match miss {
         topo::SurfaceMiss::Stale => TessellateError::MissingEntity { what: "face" },
-        topo::SurfaceMiss::Pending => TessellateError::UnsupportedSurface { face: fk },
+        topo::SurfaceMiss::Pending => {
+            unreachable!("a finished body's face {fk:?} has a pending surface")
+        }
     })
 }
 
@@ -933,18 +929,9 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// the report states the count, the expected two per chord, and the
 /// causes known — without claiming the list is complete.
 ///
-/// **PRECONDITION: the body is CLOSED, and that is the caller's, not
-/// this census's.** [`tessellate`]'s contract says the input is a
-/// closed solid at rest and that it does not re-validate; it never
-/// calls `topo::validate_closed`. On an OPEN body — a tier-1-legal
-/// scaffolding strut, say, which `topo::validate` accepts and
-/// `validate_closed` rejects — a chord polyline exists that no face
-/// triangle can use twice, and this census reports it. That firing is
-/// a broken PRECONDITION, not the D2-row-5 kernel bug the assert is
-/// worded for. It stays a `debug_assert` on that basis: the
-/// precondition is documented at the door, an open body is already
-/// outside what `tessellate` promises anything about, and no shipped
-/// build is made to panic by it that was not already garbage-in.
+/// **The body is closed by type.** [`tessellate`] takes a finished body
+/// ([`AtRestBody`]), which the gate passed closed (tier 2), so a firing
+/// is the mesher's defect.
 ///
 /// **No closed body is known to reach it.** A closed body one of whose
 /// curved faces lifts to a zero-width domain would emit nothing for
@@ -965,17 +952,6 @@ fn faces_using(mesh: &Mesh, (a, b): (u32, u32)) -> Vec<FaceKey> {
 /// (`a_split_wrap_edge_is_one_strip_whichever_half_the_walk_opens_on`). A
 /// lift that put the wrap edge's two sides on one column again is what
 /// this census would catch.
-///
-/// **The route is documented, not demonstrated, and the difference is
-/// recorded rather than glossed.** A reviewer's probe
-/// (`r2_mesh6_probes::r2_scaffold_strut_body_through_tessellate`)
-/// mints the strut body through the Euler doors and calls
-/// [`tessellate`] on it; the call refuses EARLIER and typed —
-/// `UnsupportedSurface`, because faces assembled that way carry no
-/// surface description — so the census is never reached and no open
-/// body is yet known to reach it. The probe is kept as the record of
-/// that attempt: it pins where the door actually stops, which is the
-/// honest state of the precondition claim.
 #[cfg(debug_assertions)]
 fn unpaired_chord_segment(
     uses: &HashMap<(u32, u32), (usize, usize)>,

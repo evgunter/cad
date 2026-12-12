@@ -105,18 +105,6 @@ pub enum TessellateError {
         /// The offending value.
         value: f64,
     },
-    /// A face's surface is still **pending**
-    /// ([`topo::SurfaceMiss::Pending`]) — a face mid-construction has
-    /// no description to tessellate against.
-    ///
-    /// A DESCRIBED `Nurbs` face never lands here: it routes through
-    /// `trimmed` with the control-net Hessian certificate, and one
-    /// outside the certified inventory refuses
-    /// [`Self::UnsupportedNurbsFace`] instead, naming its class.
-    UnsupportedSurface {
-        /// The offending face.
-        face: FaceKey,
-    },
     /// A DESCRIBED NURBS face outside the trimmed-NURBS lane's
     /// certified inventory: an ILLEGAL rational description (a
     /// non-positive/non-finite weight voids the convex-combination
@@ -150,25 +138,14 @@ pub enum TessellateError {
         /// runtime-visible through `Debug`.
         note: &'static str,
     },
-    /// An edge is null-edge scaffolding (`topo::null` — no carrier
-    /// by type): the body is mid-surgery; tier 2 refuses null entities
-    /// at rest, and tessellation is defined on at-rest bodies.
-    NullScaffoldEdge {
-        /// The scaffolding edge.
-        edge: EdgeKey,
-    },
     /// A curved face's loops have no reading in one sheet of its chart
     /// (`topo::Body::face_lift`), so the chart lane has no domain to
     /// triangulate: the outer loop or a ring does not close in the chart
     /// (a seamless band, a loop about a pole or apex inside the face), a
-    /// ring has no one decided place against the outer loop, a loop
-    /// stores no lift, or a ringed spline face's trim is not read in its
-    /// chart. This is the lane's one refusal of a loop that does not
-    /// close: the door's cause, carried whole.
-    ///
-    /// A face with no stored row, on a body whose rows were never
-    /// completed (built through the Euler doors and never finished,
-    /// `topo::finish`), refuses here too (`Gap`).
+    /// ring has no one decided place against the outer loop, or a ringed
+    /// spline face's trim is not read in its chart. This is the lane's one
+    /// refusal of a loop that does not close: the door's cause, carried
+    /// whole.
     DomainUnread {
         /// The offending face.
         face: FaceKey,
@@ -176,12 +153,6 @@ pub enum TessellateError {
         /// times the size of every other arm's payload, and every caller
         /// that holds a `TessellateError` by value pays its largest arm.
         cause: Box<topo::pcurves::RingPlacementError>,
-    },
-    /// A face has an empty loop (a tier-1 scaffolding state; closed
-    /// tier-2 bodies never carry one at rest).
-    EmptyLoop {
-        /// The offending face.
-        face: FaceKey,
     },
     /// A key referenced by the body's own topology failed to resolve —
     /// corrupt input (unreachable for tier-valid bodies), surfaced
@@ -499,11 +470,6 @@ impl TessellateError {
                  strictly positive length — δ is refused rather than clamped; \
                  ask for a real sag budget",
             ),
-            Self::UnsupportedSurface { .. } => f.write_str(
-                "tessellate: a face's surface is still pending — there is no \
-                 description to tessellate against; give the face its surface \
-                 before meshing the body",
-            ),
             Self::UnsupportedNurbsFace { note, .. } => write!(
                 f,
                 "tessellate: a NURBS face is outside the trimmed-NURBS lane's \
@@ -513,11 +479,6 @@ impl TessellateError {
                 f,
                 "tessellate: an edge's carrier is outside the certified \
                  inventory — {note}",
-            ),
-            Self::NullScaffoldEdge { .. } => f.write_str(
-                "tessellate: an edge is null-edge scaffolding and has no \
-                 carrier by type — the body is mid-surgery; tessellation is \
-                 defined on at-rest bodies, so finish the surgery first",
             ),
             Self::DomainUnread { cause, .. } => {
                 use topo::pcurves::RingPlacementError as R;
@@ -579,11 +540,6 @@ impl TessellateError {
                      its chart, so the chart lane has no domain to mesh — {why}",
                 )
             }
-            Self::EmptyLoop { .. } => f.write_str(
-                "tessellate: a face has an empty loop — that is a tier-1 \
-                 scaffolding state; tessellation is defined on at-rest bodies, \
-                 so finish the surgery first",
-            ),
             Self::MissingEntity { what } => write!(
                 f,
                 "tessellate: a key the body's own topology references failed to \

@@ -364,8 +364,12 @@ fn checked(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str, volume: f64) -> O
     if let Err(e) = topo::validate_geometric(&body, Tol::witness()) {
         panic!("{what}: tier 3 refused the body: {e:?}");
     }
-    let mesh = mesh::tessellate(&body, 1e-3, Tol::witness())
-        .unwrap_or_else(|e| panic!("{what}: tessellation refused: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("{what}: tessellation refused: {e:?}"));
     let v = mesh::validate::signed_volume(&mesh);
     assert!(
         (v - volume).abs() < 1e-9,

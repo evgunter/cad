@@ -236,7 +236,7 @@ fn seating_refusal_payload(e: &pncad::select::SeatingRefusal) {
 
 // The display/export crates carry topo entity keys.
 fn tessellate_payload(e: &TessellateError) {
-    if let TessellateError::UnsupportedSurface { face, .. } = e {
+    if let TessellateError::DomainUnread { face, .. } = e {
         named::<&FaceKey>(face);
     }
 }

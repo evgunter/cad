@@ -547,12 +547,11 @@ class TessellateError(PncadError):
     """The tessellator refused a body.
 
     `variant` is the refusing arm's tag —
-    `invalid_chordal_tolerance`, `unsupported_surface`,
-    `unsupported_nurbs_face`, `unsupported_curve`,
-    `null_scaffold_edge`, `domain_unread`, `empty_loop`,
-    `missing_entity`, `resolution_overflow`, `step_not_positive`,
-    `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop` or `unresolved_winding`.
+    `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
+    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
+    or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always

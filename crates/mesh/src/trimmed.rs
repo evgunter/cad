@@ -7,8 +7,8 @@
 //! combinatorial flood fill, no geometric classification) picks the
 //! interior, which is the outer loop's region less each ring's. A face
 //! whose loops have no reading in one sheet (a loop that winds its chart,
-//! a ring with no one place) refuses with the door's cause, and a face
-//! with no stored row refuses `Gap` ([`TessellateError::DomainUnread`]).
+//! a ring with no one place) refuses with the door's cause
+//! ([`TessellateError::DomainUnread`]).
 //!
 //! **Two emitters.** A cylinder or cone face whose lift is two rows (its
 //! rims, or a rim and the apex) is **walked** ([`walkable`],
@@ -547,18 +547,24 @@ pub(crate) fn arm_steps(row: &AnalyticRow<'_>, target: f64) -> (f64, f64) {
 /// # Errors
 ///
 /// [`TessellateError::DomainUnread`] with the door's cause: the lane's one
-/// refusal of a loop that does not close in the chart, a ring with no
-/// one place, a ring that is one vertex, or a loop with no lift.
+/// refusal of a loop that does not close in the chart or a ring with no
+/// one place. A finished body stores every loop's lift and holds no loop
+/// that is one vertex, so those causes panic.
 pub(crate) fn face_domain(
     body: &Body<f64>,
     fk: FaceKey,
     band: geom_core::Band,
 ) -> Result<FaceLift<f64>, TessellateError> {
-    body.face_lift(fk, band)
-        .map_err(|cause| TessellateError::DomainUnread {
+    use topo::pcurves::RingPlacementError as R;
+    body.face_lift(fk, band).map_err(|cause| {
+        if let R::Gap(_) | R::OuterEmpty | R::RingEmpty { .. } = cause {
+            unreachable!("face {fk:?} of a finished body: {cause:?}, which tier 2 refuses at rest");
+        }
+        TessellateError::DomainUnread {
             face: fk,
             cause: Box::new(cause),
-        })
+        }
+    })
 }
 
 /// Tessellates one trimmed curved face (module docs) over its domain
@@ -3096,7 +3102,9 @@ fn loop_polygon(
     singular: &HashSet<u32>,
 ) -> Result<LoopPoints, TessellateError> {
     if lift.is_empty() {
-        return Err(TessellateError::EmptyLoop { face: fk });
+        unreachable!(
+            "face {fk:?} of a finished body has an empty loop, which tier 2 refuses at rest"
+        );
     }
     let mut travs: Vec<Vec<(f64, f64, u32)>> = Vec::with_capacity(lift.rows().len());
     let mut trav_edges: Vec<EdgeKey> = Vec::with_capacity(lift.rows().len());

@@ -693,7 +693,11 @@ fn an_interior_column_intersection_mints_a_general_image() {
         want.enclosure.volume,
         want.enclosure.volume_pad
     );
-    let tess = mesh::tessellate(&body, 1e-5, Tol::witness());
+    let tess = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-5,
+        Tol::witness(),
+    );
     let Err(mesh::TessellateError::UnsupportedNurbsFace { note, .. }) = tess else {
         panic!("the trimmed face's tessellation lane moved — re-pin this row")
     };
@@ -1040,11 +1044,19 @@ fn a_degree_two_widening_tessellates_against_the_oracle() {
         "E2 is about the General image; the seam carries {:?}",
         body.pcurve(he).unwrap().pcurve()
     );
-    let got = mesh::tessellate(&body, delta, Tol::witness())
-        .unwrap_or_else(|e| panic!("E2: the General-imaged body tessellates: {e:?}"));
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    )
+    .unwrap_or_else(|e| panic!("E2: the General-imaged body tessellates: {e:?}"));
     let oracle = prism(INTERIOR_COLUMN_SCALE);
-    let want = mesh::tessellate(&oracle, delta, Tol::witness())
-        .expect("the oracle prism tessellates on its own charts");
+    let want = mesh::tessellate(
+        &topo::test_support::finished("the body", oracle.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    )
+    .expect("the oracle prism tessellates on its own charts");
 
     // The `General`-faced wall against the oracle's four walls, which
     // are all one another's equals — so "the oracle's wall" is not a

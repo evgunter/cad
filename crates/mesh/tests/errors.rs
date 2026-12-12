@@ -62,25 +62,6 @@ fn infinite_delta_is_refused() {
 }
 
 #[test]
-fn an_mvfs_seed_face_is_refused() {
-    // The mvfs seed face's surface is still pending (and its outer loop
-    // is one vertex). The pending slot is refused at the one door the
-    // tessellator reads a surface through, before the domain is read.
-    let mut body = topo::Body::<f64>::new();
-    let seed = body
-        .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
-        .unwrap();
-    match tessellate(
-        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
-        0.1,
-        Tol::witness(),
-    ) {
-        Err(TessellateError::UnsupportedSurface { face }) => assert_eq!(face, seed.face),
-        other => panic!("expected UnsupportedSurface, got {:?}", other.map(|_| ())),
-    }
-}
-
-#[test]
 fn absurdly_fine_delta_overflows_typed() {
     // A denormal δ is finite and positive but demands ~10^162 chords
     // per circle — refused before allocating.
@@ -101,12 +82,9 @@ test_utils::f6_variants! {
     /// [`test_utils::f6::assert_f6_every_variant`].
     const TESSELLATE_ERROR: TessellateError = [
         InvalidChordalTolerance,
-        UnsupportedSurface,
         UnsupportedNurbsFace,
         UnsupportedCurve,
-        NullScaffoldEdge,
         DomainUnread,
-        EmptyLoop,
         MissingEntity,
         ResolutionOverflow,
         StepNotPositive,
@@ -175,10 +153,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
             vec!["δ", "positive"],
         ),
         (
-            TessellateError::UnsupportedSurface { face },
-            vec!["pending", "surface"],
-        ),
-        (
             TessellateError::UnsupportedNurbsFace {
                 face,
                 note: "a C⁰-creased direction",
@@ -191,10 +165,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 note: "an illegal-rational carrier",
             },
             vec!["carrier", "illegal-rational carrier"],
-        ),
-        (
-            TessellateError::NullScaffoldEdge { edge },
-            vec!["scaffolding", "at-rest"],
         ),
         (
             TessellateError::DomainUnread {
@@ -213,10 +183,6 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
                 "one sheet of its chart",
                 "does not close in the face's chart",
             ],
-        ),
-        (
-            TessellateError::EmptyLoop { face },
-            vec!["empty loop", "at-rest"],
         ),
         (
             TessellateError::MissingEntity {
