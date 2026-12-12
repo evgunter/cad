@@ -233,6 +233,8 @@ macro_rules! nurbs_project {
                     iterations += 1;
                     // Acceptance: the iteration's progress (domain-end
                     // feet land here — module docs).
+                    if dist <= 1e-13 || ((tn - t) * speed).abs() <= 1e-13 { if let Ok(path) = std::env::var("LS_MARK") { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let a: Vec<String> = std::env::args().skip(1).filter(|x| !x.starts_with('-')).collect(); let _ = writeln!(f, "proj-old-c\t{}", a.join(" ")); } } }
+                    if std::env::var("LS_DBG").is_ok() { eprintln!("DBC it={iterations} t={t:e} dist={dist:e} moved={:e} tn={tn:e}", ((tn - t) * speed).abs()); }
                     if let Some(at) = progress.read(t, dist, ((tn - t) * speed).abs()) {
                         let Some(span) = self.span_at(at) else {
                             break;

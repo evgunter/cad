@@ -151,28 +151,24 @@ pub const PROJECT_SEEDS_PER_SPAN: usize = 8;
 
 /// **Newton's progress, read off its own iterates** (module docs,
 /// "Where Newton stops"): fed each iterate with its distance from the
-/// query point and the length in metres of the step taken from it, it
-/// answers the foot once the iterates stop improving.
+/// query point and the length of the step taken from it, it answers the
+/// foot once an iterate repeats.
 ///
-/// It terminates within the budget it is read under: every iterate
-/// either improves on the best so far or counts toward the two that end
-/// the run, and an iterate whose distance or step is not a number does
-/// neither, so poison spends the budget and refuses.
-pub(crate) struct Progress<P: Copy> {
-    /// The shortest step so far.
-    step: f64,
-    /// The least distance so far, and the iterate that holds it.
-    nearest: Option<(f64, P)>,
-    /// Iterates in a row that improved on neither.
-    idle: u8,
+/// It terminates within the budget it is read under: it holds at most
+/// [`PROJECT_MAX_ITERS`] iterates, and an iterate whose distance or step
+/// is not a number is not held, so poison spends the budget and refuses.
+pub(crate) struct Progress<P: Copy + PartialEq> {
+    /// The iterates read so far, each with its distance.
+    held: [Option<(P, f64)>; PROJECT_MAX_ITERS],
+    /// How many are held.
+    count: usize,
 }
 
-impl<P: Copy> Progress<P> {
+impl<P: Copy + PartialEq> Progress<P> {
     pub(crate) const fn new() -> Self {
         Self {
-            step: f64::INFINITY,
-            nearest: None,
-            idle: 0,
+            held: [None; PROJECT_MAX_ITERS],
+            count: 0,
         }
     }
 
@@ -181,28 +177,27 @@ impl<P: Copy> Progress<P> {
     /// iteration has stopped on its progress, else `None`.
     pub(crate) fn read(&mut self, at: P, distance: f64, length: f64) -> Option<P> {
         if length == 0.0 {
+            { if let Ok(path) = std::env::var("LS_MARK") { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let a: Vec<String> = std::env::args().skip(1).filter(|x| !x.starts_with('-')).collect(); let _ = writeln!(f, "proj-zero\t{}", a.join(" ")); } } }
             return Some(at);
         }
         if length.is_nan() || distance.is_nan() {
             return None;
         }
-        let shorter = length < self.step;
-        let nearer = self.nearest.is_none_or(|(d, _)| distance < d);
-        if shorter {
-            self.step = length;
+        if std::env::var("LS_NOSTOP").is_ok() { return None; }
+        let held = &self.held[..self.count];
+        if let Some(first) = held.iter().position(|h| h.is_some_and(|(p, _)| p == at)) {
+            { if let Ok(path) = std::env::var("LS_MARK") { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let a: Vec<String> = std::env::args().skip(1).filter(|x| !x.starts_with('-')).collect(); let _ = writeln!(f, "proj-cycle\t{}", a.join(" ")); } } }
+            return held[first..]
+                .iter()
+                .flatten()
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|&(foot, _)| foot);
         }
-        if nearer {
-            self.nearest = Some((distance, at));
+        if let Some(slot) = self.held.get_mut(self.count) {
+            *slot = Some((at, distance));
+            self.count += 1;
         }
-        if shorter || nearer {
-            self.idle = 0;
-            return None;
-        }
-        self.idle += 1;
-        if self.idle < 2 {
-            return None;
-        }
-        self.nearest.map(|(_, foot)| foot)
+        None
     }
 }
 

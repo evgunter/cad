@@ -282,6 +282,8 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             // metres through the chart, read at `f64` on the speeds'
             // brackets, as the curve's is.
             let moved = (j.du.map(mid) * (un - u) + j.dv.map(mid) * (vn - v)).norm();
+            if dist <= 1e-13 || moved <= 1e-13 { if let Ok(path) = std::env::var("LS_MARK") { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) { let a: Vec<String> = std::env::args().skip(1).filter(|x| !x.starts_with('-')).collect(); let _ = writeln!(f, "proj-old-s\t{}", a.join(" ")); } } }
+            if std::env::var("LS_DBG").is_ok() { eprintln!("DBG it={iterations} u={u:e} v={v:e} dist={dist:e} moved={moved:e} un={un:e} vn={vn:e}"); }
             if let Some((su, sv)) = progress.read((u, v), dist, moved) {
                 let Some(win) = self.window_at(su, sv) else {
                     break;

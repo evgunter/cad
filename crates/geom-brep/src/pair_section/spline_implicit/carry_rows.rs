@@ -624,3 +624,7 @@ fn a_reaching_classification_is_carried_from_its_whole_reading() {
     );
     assert_eq!(one(&listed(&level(1.0), &wall(1.0))).winds, [false, false]);
 }
+
+#[cfg(test)]
+#[path = "/home/user/ls-scratch/zz_ls_probe.rs"]
+mod zz_ls_probe;
