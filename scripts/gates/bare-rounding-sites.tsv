@@ -22,7 +22,7 @@ crates/geom-brep/src/carrier_resolution.rs	test	2	oracle
 crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	2	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
-crates/geom-brep/src/curve_face/circle_torus.rs	prod	2	re-pose
+crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/conic_quadric.rs	prod	5	re-pose
 crates/geom-brep/src/curve_face/conic_quadric/circle_sphere_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_face/conic_quadric/circle_wall_rows.rs	test	1	oracle
@@ -47,10 +47,12 @@ crates/geom-brep/src/implicit.rs	prod	55	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
-crates/geom-brep/src/pair_section/cones.rs	prod	1	re-pose
+crates/geom-brep/src/pair_section/cone_torus.rs	prod	1	re-pose
+crates/geom-brep/src/pair_section/cones.rs	prod	2	re-pose
 crates/geom-brep/src/pair_section/gap.rs	prod	24	re-pose
 crates/geom-brep/src/pair_section/gap.rs	test	2	oracle
-crates/geom-brep/src/pair_section/ruling.rs	prod	13	re-pose
+crates/geom-brep/src/pair_section/ruling.rs	prod	15	re-pose
+crates/geom-brep/src/pair_section/torus.rs	prod	2	re-pose
 crates/geom-brep/src/pair_section/torus_arms.rs	prod	2	re-pose
 crates/geom-brep/src/pcurve_cache.rs	prod	14	re-pose
 crates/geom-brep/src/pcurve_cache.rs	test	5	oracle
@@ -144,7 +146,7 @@ crates/mesh/src/validate.rs	test	5	oracle
 crates/mesh/tests/lift_probes.rs	test	1	oracle
 crates/pncad/tests/all.rs	test	1	oracle
 crates/profile/src/path.rs	test	7	oracle
-crates/profile/src/seg.rs	prod	4	far-centre
+crates/profile/src/seg.rs	prod	5	far-centre
 crates/profile/src/seg.rs	test	2	oracle
 crates/profile/src/seg_reach_fuzz.rs	test	2	oracle
 crates/profile/src/sugar.rs	prod	1	re-pose
@@ -236,7 +238,7 @@ crates/topo/src/ring_path.rs	test	2	oracle
 crates/topo/src/ring_path/graze_rows.rs	test	4	oracle
 crates/topo/src/separating.rs	test	1	oracle
 crates/topo/src/separation.rs	prod	1	re-pose
-crates/topo/src/solid_contain.rs	prod	2	re-pose
+crates/topo/src/solid_contain.rs	prod	5	re-pose
 crates/topo/src/spline_region_rows.rs	test	45	oracle
 crates/topo/src/spline_trim.rs	prod	36	re-pose
 crates/topo/src/spline_trim.rs	test	2	oracle
