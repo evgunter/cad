@@ -6,6 +6,7 @@ status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
+pr: 9056
 branch: embedcorner/strip-middle
 ---
 
