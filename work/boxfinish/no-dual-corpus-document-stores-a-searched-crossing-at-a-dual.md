@@ -2,7 +2,8 @@
 id: no-dual-corpus-document-stores-a-searched-crossing-at-a-dual
 kind: issue
 title: No document of the dual corpus stores a searched crossing at a dual, so the record comparison never reaches the storing door
-status: open
+status: closed
+closed: 2026-12-12
 opened: 2026-12-06
 priority: P2
 cost: E
@@ -16,3 +17,8 @@ Over the dual corpus (the 29 files of `crates/editor-core/tests/` that name a du
 So every comparison of a dual build against its record or its plain build over the corpus (the copy-out's bit-for-bit row; the switch's node-for-node refusal comparison in `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`) holds vacuously for the storing door: a searched crossing's value bits, its tangent and the reach its readers placed it by are never compared at the document level.
 
 **Wanted**: one corpus document whose build stores a searched crossing (a spline-composite edge through a wall, as the topo row reads; or a leaning circle across a cylinder or a torus, a bisected conic), evaluated at `f64` and at `Dual64` in the corpus's dual rows. Before the switch lands, so its record comparison reaches the door while the record exists.
+
+**Closed by** `the-storing-door-admits-at-a-dual-on-the-value-channel`, with `crates/editor-core/tests/a_dual_stores_a_searched_crossing_as_its_record_does.rs`: an arc traced onto a ring torus from a plane turned off its axis, a bisected conic stored by the trace's caller, evaluated of record at `f64` and bound at `Dual64`. The dual admits it where the record does (the node's verdict log) and its extrusion's copy-out stores the record's numbers bit for bit.
+
+What that document does not reach, and why: the other two callers at a dual. A spline-composite edge through a wall cannot be authored with an analytic face: no profile step is a spline, and the bodies whose edges are splines (loft, sweep) have NURBS faces, which a split refuses (`CurvedBooleanUnsupported { kind: Nurbs }`, tried on the loft prism split at `z = 0.5`). A conic through a curved wall in a boolean meets a general section, which the section certifier refuses at a dual (no SSI lane, `Section::NoLane`; read, by the census appendix, not run here), so the reduce's placed crossing is reached at a dual only by topo's unit rows.
+
