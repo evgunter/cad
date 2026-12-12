@@ -66,3 +66,31 @@ So the page stands as PR 7592 wrote it, and the check and the export refusal abo
 What the sign check does not catch, measured in PR 7573's delta review and said to Ev before the answer: a thin cap clipped by a third face comes back closed, positive and within δ at a few percent of its volume (113 of 2,048 cells under half of main's volume, the worst at 1.4% where main has 78%), at a δ ten or more times the cap's height. Whether the join keeps such caps open is PR 7573's measurement, and no promise of this page.
 
 This row no longer waits on the join's split: the check and the refusal read a returned mesh and a body, whatever the join did.
+
+## Evidence: a second family, a thin ring (2026-12-06, TESSLANE, a review of PR 8331)
+
+Found on that unit's base and on its head alike, so it is not that unit's.
+
+The unit ball (`sweep::test_support::ball_poled_y(1.0)`) less a rod along z through its centre, of radius √(1 − 0.1²) = 0.99498743710662 (`profile::circle` on `SketchPlane::xy_at((0, 0, −2))`, extruded 4), `topo::subtract(ball, rod, Tol::witness())`. What is left is the ball's equatorial ring outside the rod: 0.2 tall, 0.00501 thick at the equator, volume π·0.2³/6 = 0.004188790.
+
+`mesh::tessellate(&body, δ, Tol::witness())` at ε 1e-9, then `validate::check_mesh`, a directed-edge census, a 21-point sample per triangle against the body's surfaces, and the divergence volume Σ p·(q × r)/6 over the triangles as wound:
+
+| δ | on main `23b86d3d7f`: triangles, volume | on PR 8331's head `45808492b7`: triangles, volume |
+|---|---|---|
+| 1e-1 | 946, **−0.005904940** | 394, **−0.004821415** |
+| 2e-2 | 2116, 0.001015498 | 740, 0.001420135 |
+| 5e-3 | 2056, 0.002188874 | 816, 0.002769615 |
+| 1e-3 | 5600, 0.003676890 | 2744, 0.003806745 |
+| 2e-4 | 17762, 0.004073748 | 11250, 0.004105512 |
+
+In every cell the mesh is closed (every directed edge once and its reverse once), `check_mesh` is true and every sampled point is within δ of the body's surfaces (0.42 δ at δ 1e-1). At δ 1e-1 the signed volume is negative: the mesh, read as a solid, is inside out.
+
+**Not established:**
+
+The cause. The wall is 0.005 thick against a δ of 0.1, so the sphere face's chords can pass inside the cylinder face's, and each face can be within δ of its own surface and wound outward while the two cross; that would give this, and nobody has looked at the triangles, tested for self-intersection, or read which face carries the sign.
+
+It bears on what says a mesh has an inside (PR 8244) as the bored ball above does. First step for this family: measure whether the two faces' meshes cross at δ 1e-1, and from which δ down they stop.
+
+## Two volume rows that assert a measurement (2026-12-08)
+
+Found weighing `how-few-pieces-a-turn-the-angular-cap-can-allow`. `split_rulings::a_shell_thinner_than_delta_meshes_split_or_unsplit` bounds the mesh's volume above by the body's (`1 + 1e-9`), which is not a relation a body with a bore has: at 6 pieces a turn the bored ball at δ 3 encloses 1.105 of it (run 47922529184). `snowman::a_cap_thinner_than_delta_encloses_its_volume` asks for at least half, by its own doc a relation measured on its cells, and a cap of height 0.05 at δ 1 encloses 0.236 at 6. Both rows are rewritten to what this row's answer promises when it closes; until then each is a pin on one sizing.

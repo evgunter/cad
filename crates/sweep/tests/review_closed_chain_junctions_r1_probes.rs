@@ -445,7 +445,7 @@ fn r1_mixed_line_and_arc_closed_rims_pair_by_the_bodys_incidence() {
         )
         .unwrap_or_else(|e| panic!("{name}: the mixed rim fillets whole, got {e:?}"));
         validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{name}: tier 3: {e:?}"));
-        let rec = out.naming.as_ref().expect("the carve's records");
+        let rec = &out.naming;
         assert_eq!(rec.blends.len(), n, "{name}: one band face per link");
         assert_eq!(rec.sections.len(), n, "{name}: one section per junction");
     }

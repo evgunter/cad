@@ -172,7 +172,7 @@ impl BooleanSpec {
 /// `[repetition]`): `{k in xs: op(xs[k])}`. The creation is written
 /// inside the binder the family is yielded from, its seat reading the
 /// member at the binder's own indices, and the binder yields what it
-/// makes. One arm per creation whose seat for one body a tree pick
+/// makes. One arm per creation whose seat for one body a graph pick
 /// fills, each holding that creation's payload with the family at the
 /// seat.
 #[derive(Clone, Debug, PartialEq)]

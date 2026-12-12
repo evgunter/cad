@@ -4,7 +4,7 @@
 //! toggle; the drawing rule decides only the default, so a body it
 //! leaves out can be shown and any drawn one hidden, each click decided
 //! against what the toggle reads now; and none of it reaches the
-//! document (GUI-DESIGN G3). That the feature tree's and the Properties
+//! document (GUI-DESIGN G3). That the View pane's and the Properties
 //! pane's checkboxes read the same toggle is driven in
 //! `app::properties_pane_tests`.
 //!

@@ -24,3 +24,7 @@ every analytic arm now meshes, and `trimmed::repeat_columns` keeps
 #678's one-column shape off it. The causes this row would rename are
 `PastPole | BothNappes | SingularUndecided`, plus `ThroughPole`,
 `ChordBudget` and `DevelopedMerge`.
+
+## `ChordBudget` is gone (TESSLANE, 2026-12-05, branch `tesslane/near-pole-circle`)
+
+`SphereTrimCause::ChordBudget` no longer exists: the chord schedule is graded along the edge (`mesh`'s `chords::Schedule`, `schedule.rs`), so a circle near a pole asks a few hundred chords where the uniform schedule asked 10⁴ to 10⁶, and the sphere arm's per-edge budget (`trimmed::MAX_SPHERE_EDGE_CHORDS`) retired with it. The causes this row would rename are `PastPole | ThroughPole | BothNappes | DevelopedMerge | SingularUndecided`. Its readers outside `mesh` were the Python binding's note (`SphereTrimCause::name`, `"chord_budget"`), which no stub or test names, and this row.

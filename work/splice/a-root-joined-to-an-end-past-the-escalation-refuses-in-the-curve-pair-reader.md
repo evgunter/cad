@@ -2,8 +2,10 @@
 id: a-root-joined-to-an-end-past-the-escalation-refuses-in-the-curve-pair-reader
 kind: issue
 title: A root joined to a span end by an in-band run, past the band's escalation from it, refuses in curve_pair::meet where the end rule gives it to the end
-status: open
+status: closed
 opened: 2026-11-30
+closed: 2026-12-06
+pr: 8579
 ---
 
 
@@ -33,3 +35,9 @@ It refuses, so nothing is wrong today. It is the one input on which the curve-pa
 ## What a fix needs
 
 A certificate that a run of one span is everywhere decided on the other span. The curve × face lane's (`curve_face::carrier_distance::run_within`) reads a signed distance with a bounded second derivative; a point's distance from a curve has none at the curve, so only its 1-Lipschitz bound holds there, which costs about one piece per zero band of run. And a candidate the rule gives an end that already holds a meeting must be read as that meeting, not as a second one at the same end.
+
+## Closed
+
+`curve_face::carrier_distance::run_on_curve` certifies a run on a line or circle. The distance to the curve is split into two smooth distances, from a plane holding the curve and the run and from the curve's extrusion square to it, each read by `run_within` on the band narrowed by √2. So no piece per zero band is spent.
+
+`curve_pair::meet` reads an inside meeting that a certified run joins to an end already holding a meeting as that end's (`joined_to_ends`). The pinning row turned around as `end_rule_rows::a_joined_root_past_the_escalation_is_the_ends`. An ellipse or a spline is not certified and refuses as before.

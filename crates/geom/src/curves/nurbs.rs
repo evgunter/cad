@@ -875,6 +875,9 @@ macro_rules! nurbs_curve {
             /// A value a knot operation brings in at the caller's `f64`
             /// parameter, entered as the constant it is.
             fn inserted(v: f64) -> T {
+                // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — a
+                //   knot at a caller's f64 parameter: a value a knot operation brings in at the
+                //   caller's f64 parameter (inserted)
                 T::from_f64(v)
             }
 
@@ -1302,8 +1305,8 @@ macro_rules! nurbs_curve {
                 by_span
                     .iter()
                     .flat_map(|(i, pieces)| {
-                        let (start, width, per) = (held[*i], held[*i + 1] - held[*i], pieces.len());
-                        let at = move |j: usize| start + width * T::count_ratio(j, per);
+                        let (start, end, per) = (held[*i], held[*i + 1], pieces.len());
+                        let at = move |j: usize| T::station(start, end, j, per);
                         pieces.iter().enumerate().map(move |(j, piece)| {
                             let covered = hi.min(at(j + 1)) - lo.max(at(j));
                             piece.sup_norm() * covered.max(T::zero())
@@ -1964,6 +1967,9 @@ macro_rules! nurbs_curve {
             /// polynomial extension it returns as [`Self::ders1`]
             /// does); only a NaN `at` poisons.
             pub fn derivative_at(&self, at: f64) -> $Vector<T> {
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: derivative_at's parameter, a point its caller states at f64 (a station's
+                //   sample site, as `span_at`'s)
                 let t = T::from_f64(at);
                 let p = self.knots.degree();
                 let Some(window) = self.span_at(at) else {
@@ -2086,6 +2092,8 @@ fn rational_corrections<T: Real, const N: usize>(a: [T; N], w: [T; N]) -> [T; N]
                 - if binom == 1.0 {
                     term
                 } else {
+                    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a count held
+                    //   as f64: a binomial coefficient
                     term * T::from_f64(binom)
                 };
         }

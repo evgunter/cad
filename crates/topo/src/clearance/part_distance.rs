@@ -413,7 +413,7 @@ pub(super) fn distance_to_face<T: geom_brep::ScalarLanes + geom_core::CertifiedB
                 match halves {
                     Some(halves) => {
                         for (u, v) in halves {
-                            let cell = Cell::on(&w.surface, u, v);
+                            let cell = Cell::on(w, u, v);
                             place(cell, &pair.piece, pair.low, region, &mut high, &mut live);
                         }
                         true
@@ -465,7 +465,7 @@ fn a_point_clear_of<T: geom_brep::ScalarLanes + geom_core::CertifiedBounds>(
                     ((mu, c.u.1), (mv, c.v.1)),
                 ]
             })
-            .map(|(u, v)| Cell::on(&mine_w.surface, u, v))
+            .map(|(u, v)| Cell::on(mine_w, u, v))
             .collect();
     }
     for cell in grid {

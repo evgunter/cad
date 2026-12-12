@@ -42,13 +42,13 @@ mod chrome {
     }
 
     #[test]
-    fn the_starting_layout_stacks_features_over_properties() {
+    fn the_starting_layout_stacks_the_graph_over_properties() {
         let tree = initial_layout();
-        for pane in [Pane::Viewport, Pane::Features, Pane::Properties, Pane::View] {
+        for pane in [Pane::Viewport, Pane::Graph, Pane::Properties, Pane::View] {
             assert!(tree.tiles.find_pane(&pane).is_some(), "{pane:?} has a tile");
         }
-        // Features and Properties share one container — the tile the
-        // `Model` tab title and the content-driven split both key off.
+        // The graph and Properties share one container — the tile the
+        // `Model` tab title keys off.
         assert!(
             model_stack(&tree.tiles).is_some(),
             "the starting layout stacks the two panes the user reads together"

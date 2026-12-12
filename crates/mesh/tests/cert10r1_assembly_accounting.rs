@@ -11,7 +11,7 @@
 //! `tessellate()` runs `compute_chords` BEFORE the per-face dispatch,
 //! and the chord pass's `tighten` calls `face_bound` on every
 //! described NURBS face adjacent to an edge. With a memo of the
-//! WHOLE-PATCH bound, the trimmed lane's later ask was therefore always
+//! WHOLE-PATCH bound, the chart lane's later ask was therefore always
 //! a hit — on a value it could not refine into cells — so
 //! `NurbsCellGrid::patch` was never reached and the lane paid for two
 //! assemblies per face:
@@ -25,7 +25,7 @@
 //!
 //! The memo now holds the CELL TABLE (`nurbs_cert::face_bound`), and the
 //! whole-patch bound is a reading of it. The chord pass fills the memo
-//! with the finer fact; the trimmed lane clones it. Re-measured:
+//! with the finer fact; the chart lane clones it. Re-measured:
 //!
 //! ```text
 //! swept_elbow, memo of NurbsCellGrid (this head):
@@ -71,6 +71,6 @@ fn cert10r1_one_assembly_per_described_nurbs_face() {
         assemblies, faces,
         "{assemblies} cell-table assemblies for {faces} described NURBS faces — the \
          reviewed head measured 2.00/face because the memo held the whole-patch bound, \
-         a fact too coarse for the trimmed lane to refine; see this file's docs"
+         a fact too coarse for the chart lane to refine; see this file's docs"
     );
 }

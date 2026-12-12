@@ -71,3 +71,14 @@ glibc 2.39; red/green before → after, and whether the output is the same:
 - `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`, `CAD_FUZZ_SEED=0x19c2a5d15cbd7260` (effort 1): default: green → green, 1e-6: red → red, 1e-12: green → green.
 
 No seed of this row draws a different input that is red: every red above has the same text on both sides, so its recorded input stands as written.
+
+## 2026-12-07 — a third seed (HELDRECORDS `exemption-out`, PR 8721)
+
+Probe run 47848153799 (`topo`, slow set, ε 1e-6, branch
+`heldrecords/exemption-out-measure-topo-e6`) drew seed
+`0x68fe72ff0c456465` (`CAD_FUZZ_EFFORT=1`): 12 bystanders, one
+`RingHomingAmbiguous { ring: LoopKey(3v1) }` at centre
+`(0.7, 0.1, −0.2)`, cuts `[0.8592066307797325]`
+(`chord_join::wall_ring_rows` `a_spline_bounded_wall_island_re_homes_its_bystanders_as_the_ball_says`).
+The PR changes only the census's edge–edge lane, which the chord join
+does not read; the base run drew another seed and passed.
