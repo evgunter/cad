@@ -4,7 +4,7 @@ kind: issue
 title: A plane face's cell holding a vertex where a line meets an arc has no part on the distance path, so it is read whole against a partner across crossing carriers and the pair halves to the depth floor
 status: open
 opened: 2026-12-10
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -59,3 +59,39 @@ curve's, read through the corner as the curve readings read it
 (`present_curved` through a `Corner`), or the cell clipped to the face
 side of the line's carrier where the curve is decided onto that side.
 Not designed here.
+
+## Measured on the inflection ruling (2026-12-10, EMBEDWALK lane junction-trace)
+
+Measured on `embedwalk/junction-trace-probe` (MEASUREMENT ONLY): main
+`2ec87308a4` with the gate's ask logged and passed. The distance-path
+pairs are logged at depth 24 and at the floor, giving both cells, the
+kind of each edge (`L`/`C`), their `Local` and the part read. Only asks
+that refuse are kept. Hosted probe run 48581642102.
+
+`sweep` `a_box_along_a_fillets_line_arc_junction::a_box_along_an_inflection_ruling`
+refuses `Budget(Depth)` on 26 asks. In 22 of them, all Plane/Plane,
+this row's cell is one side of the floor pair. It holds a line and an
+arc meeting at their vertex, read whole. Its partner is a cell of the
+box's face `y = 1`, inside its face or
+holding one line, and also read whole. Ten of the 22 are at rest:
+`2v1`/`14v1`, `2v1`/`9v5`, `2v1`/`16v1`, `5v1`/`10v5`, `9v3`/`10v3`.
+The other 12 are turned: `2v1`/`14v1`, `11v7`/`12v3`, `5v3`/`12v3`,
+`5v1`/`8v5`, `5v1`/`10v5`, `9v3`/`10v3`. Each pair has two asks.
+
+At rest, the line–arc cell of `2v1` spans `u ∈ [0.79883, 0.80078]` and
+holds `4v1` (C), `30v1` (L) and `16v1`. `14v1`'s cell starts at
+`x = 0.80078`, as in this row's turned witness. On `5v1`/`10v5` at rest the
+partner `5v1` holds one line (`18v3`) and is also read whole. Why it
+is read whole is not traced. The other 4 of the 26 are a curved face
+read whole
+(`work/embedwalk/the-box-test-and-curved-faces-read-a-cells-carrier-where-its-faces-part-is-asked.md`).
+
+Re-banded P2 → P1: the P1 row
+`the-inflection-ruling-box-refuses-budget-on-26-asks-untraced` is parked
+on it.
+
+Past the distance path, what these pairs meet is not measured. The same
+vertices refuse `Departure` on that test's other asks, and at rest on
+`a_box_along_the_junction_at_rest`
+(`an-arc-leaving-a-shared-lines-end-tangent-into-the-partner-planes-corner-is-parted-by-no-separator`,
+`a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`).

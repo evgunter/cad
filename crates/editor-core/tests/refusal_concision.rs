@@ -514,14 +514,6 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
-            "NodeUnbuilt (a seam along a trace)",
-            BooleanError::NodeUnbuilt {
-                a_face: face,
-                b_face: face,
-                why: topo::NodeWhy::SeamAlongTrace(topo::Operand::A),
-            },
-        ),
-        (
             "NodeUnbuilt (tangent rims)",
             BooleanError::NodeUnbuilt {
                 a_face: face,

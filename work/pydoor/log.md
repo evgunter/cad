@@ -47,3 +47,13 @@
 - 2026-12-07 — **From REPEAT:** added a hazard to `python-writes-each-k-around-a-loop-or-a-run`: `AuthoredStep::after` (used by `path.step()`) builds a step's address from the kernel recording, which counts copies once runs exist. A block-writing door must return written addresses.
 - 2026-12-07 — (TESSLANE orchestrator, unit 6, PR 8613) Six `mesh::TessellateError` variants retire with the curved lane: `UnsupportedCurvedDomain`, `UnsupportedCurvedShape`, `MeridianFreeCurvedFace`, `SingleColumnCurvedFace`, `WrapStripTurn`, `LiftedColumnOff`. Their tags come out of `crates/pncad-py/src/tags.rs`, `pncad.pyi`, `src/py/mesh.rs`, `src/tests.rs` and `tests/test_binding_census.py` in the same PR; a row here that names one of the six names a tag that no longer exists.
 - 2026-12-09 — **From VERDICT:** re-homed `mc-lanes-draws-are-not-reproducible-from-outside-the-crate` here (P2 E): the Rust half is done; what is left is binding `mc::sample_offsets` in Python (census `B-MC-DRAWS` GAP). (VERDICT orchestrator)
+- 2026-12-12 — **Sitting opens (DOCTAIL's orchestrator, on a few percent
+  of Opus usage left before the reset); the track goes `active`** for one
+  row: `the-impeller-spells-its-blade-ring-where-bolt-circle-names-it`
+  (P1 E), dispatched to an Opus 5.5 implementer on
+  `pydoor/impeller-bolt-circle`. **Tier: orchestrator's read** — a
+  one-call swap to the named preset, whose node and digest should not
+  move; neither correctness nor style is meaningfully at risk, and
+  Fable's usage is out. The neighbouring FORMWORDS row on the same
+  sites stays FORMWORDS's. The track goes back `ready` when this lands.
+  (PYDOOR orchestrator, sitting in)

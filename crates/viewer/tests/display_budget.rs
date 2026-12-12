@@ -98,13 +98,14 @@ fn the_gallery_ring_at_the_starting_delta_is_inside_the_budget() {
 /// The other side of the same rule: a document the budget does not
 /// bind is drawn at exactly the δ it was asked for, and says nothing.
 ///
-/// The startup plate is the application's own first picture, so if the
-/// budget ever started moving δ here, every session would open on a
-/// coarsened picture with a status line explaining itself.
+/// The plate fixture is a small part of the kind a session opens on,
+/// so if the budget ever started moving δ here, every such session
+/// would open on a coarsened picture with a status line explaining
+/// itself.
 #[test]
 fn a_document_inside_the_budget_is_drawn_as_asked() {
     let tol = Tol::witness();
-    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the startup document");
+    let (doc, _) = viewer::scene::plate_with_hole(tol).expect("the plate fixture");
     let mut session = crate::common::inline_without_door(doc, tol);
     session.pump();
     let body = session.landed_body().expect("the plate gathers");

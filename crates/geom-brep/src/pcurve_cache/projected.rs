@@ -349,6 +349,9 @@ impl<T: SpanLocate> FramedCarrier<T> {
     fn piece_span(&self, a: f64, b: f64) -> (T, T) {
         match self {
             Self::Net(net) => (net_param(net, a), net_param(net, b)),
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a circle image's partition break on its unit piece parameter, a point the
+            //   partition chose
             Self::Conic { origin, span, .. } | Self::Line { origin, span, .. } => (
                 *origin + *span * T::from_f64(a),
                 *origin + *span * T::from_f64(b),
@@ -794,6 +797,10 @@ fn net_param<T: SpanLocate>(net: &NurbsCurve3<T>, v: f64) -> T {
 /// [`net_param`] over a net's held knots, whichever its dimension.
 pub(super) fn held_param<T: SpanLocate>(knots: &geom_core::spline::Knots<T>, v: f64) -> T {
     match knots.value_at(v) {
+        // from_f64: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — an edge end:
+        //   held_param (net_param over a net's held knots): a parameter that is no net breakpoint:
+        //   an edge enclosure's f64 end (a computed value, laundered), or a partition or halving
+        //   break (a genuine constant)
         Ok(k) => k.unwrap_or_else(|| T::from_f64(v)),
         Err(e) => {
             unreachable!("a carrier's door admits only point knots (`CarrierKnotNotAPoint`): {e}")
@@ -1031,7 +1038,13 @@ impl<T: SpanLocate> ProjectedImage<T> {
                     } => (point, &zero, &zero, dir, origin, span),
                     FramedCarrier::Net(_) => unreachable!("matched above"),
                 };
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut ta = *origin + *span * T::from_f64(s0);
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a circle image's partition break on its unit piece parameter, a point
+                //   the partition chose
                 let mut tb = *origin + *span * T::from_f64(s1);
                 if s0 <= knots[0] {
                     ta = ta.min(t0);
@@ -1283,11 +1296,17 @@ impl<T: SpanLocate> ProjectedImage<T> {
         let ta = if first {
             t0
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_lo)).max(t0)
         };
         let tb = if last {
             t1
         } else {
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a projected image's piece break on its unit piece parameter, the clip of a
+            //   span to its piece, a point the partition chose
             (origin + span * T::from_f64(k_hi)).min(t1)
         };
         (ta, tb)
@@ -2535,8 +2554,14 @@ pub(super) fn hull_sector<T: Decide>(
 /// `Sym` an unknown.
 fn axial_floor<T: Real>(z: (f64, f64), locus: Locus) -> T {
     match locus {
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Opening) => T::from_computed(z.0),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Nappe(Nappe::Mirror) => T::zero() - T::from_computed(z.1),
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — axial_floor: a
+        //   hull bound as a T operand
         Locus::Carrier => T::from_computed(abs_z(z).0),
     }
 }
@@ -2721,6 +2746,8 @@ impl<S: Real> Meters<S> {
     /// the apexes.
     fn sheet_apex_reach(major: S, minor: S, rho_hi: S, z: (f64, f64)) -> S {
         let height = geom::sheet_apex(major, minor).height;
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_apex_reach:
+        //   a hull bound as a T operand
         let (z0, z1) = (S::from_computed(z.0), S::from_computed(z.1));
         let reach = |apex: S| {
             let along = (z0 - apex).abs().max((z1 - apex).abs());
@@ -2745,6 +2772,8 @@ impl<S: Real> Meters<S> {
         positive: impl Fn(S) -> bool,
     ) -> Option<S> {
         let (near, far) = abs_z(z);
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — sheet_at_height:
+        //   a bound as a T operand
         let (near, far) = (S::from_computed(near), S::from_computed(far));
         let h = geom::sheet_apex(major, minor).height;
         let inside = positive(major) && positive(near - h) && positive(minor - far);
@@ -2763,6 +2792,8 @@ impl<S: Real> Meters<S> {
     /// NaN (a part whose composite did not certify).
     pub(crate) fn apex_part(self, f: S, span: &SpanHull) -> Option<S> {
         match self {
+            // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — apex_part:
+            //   a span bound as a T operand
             Self::Spindle { .. } => span
                 .meters
                 .is_finite()
@@ -2845,6 +2876,8 @@ impl<S: Real> Meters<S> {
                 // keeps one sign (every apple), its greatest everywhere,
                 // weighted by the sheet's sign `σ = sgn R` (±1, exact).
                 let (near, far) = abs_z(z);
+                // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — over_at:
+                //   a hull height squared at T
                 let z2 = |at: f64| S::from_computed(at).powi(2);
                 let (lo, hi) = ((rho + major).powi(2), (rho_hi + major).powi(2));
                 let least = lo.min(hi) + z2(near) - minor.powi(2);
@@ -3051,14 +3084,20 @@ pub(super) fn net_incidence<T: Decide>(
                 "a knot span's radial or axial floor is not certified",
             ));
         }
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let rho = T::from_computed(span.rho_lo);
         let floor = (rho - d).max(T::zero());
         rho_floor = Some(rho_floor.map_or(floor, |m| m.min(floor)));
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let f = T::from_computed(span.f_sup);
         // Not [`Meters::part_bound`]: this reading is at the lane scalar
         // `T`, and decides each lever at the band, escalating where the
         // band cannot tell, where `part_bound` reads interval enclosures
         // and takes a lever positive only where its lower end is.
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — net_incidence:
+        //   a span bound as a T operand
         let over = meters.over(
             f,
             (rho, T::from_computed(span.rho_hi)),
@@ -3260,6 +3299,8 @@ pub(crate) fn offset_rounds<T: Decide>(
             hull.uncleared(band, &mut uncleared);
             OffsetRead {
                 offset: Offset::Miss {
+                    // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — offset_rounds:
+                    //   Offset::Miss's floor held as T
                     floor: T::from_computed(floor),
                     bound: bound(&hull.data.0),
                 },

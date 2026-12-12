@@ -147,6 +147,16 @@ pub enum NaryAt {
         /// The member.
         member: u32,
     },
+    /// The read of a class of faces the judgements glue across members,
+    /// before any fold step: `kept`, the member whose face wears the
+    /// description read against, and `member`, the member whose cell or
+    /// face refused.
+    Class {
+        /// The member whose face the refusal reads against.
+        kept: u32,
+        /// The member whose cell or face refused.
+        member: u32,
+    },
 }
 
 /// **A body a cited key indexes**, as the node read it.

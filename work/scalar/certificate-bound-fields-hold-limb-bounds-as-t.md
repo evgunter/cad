@@ -16,6 +16,7 @@ Limb 2's floor and supremum and limb 3's clearance are `f64` bounds, and the cer
 
 - `geom_brep::ssi::certify::hull_limb` (`crates/geom-brep/src/ssi/certify.rs`) lifts `hull.sup` through `T::from_computed`, decides it as `Margin::of` and returns it into `SsiCertificate::hull_sup`. Its `floor` is decided and dropped, and takes `Margin::bound`.
 - `tube_transversality` (same file) lifts `clearance` and returns `Margin::value()` of the levered product into `SsiCertificate::tube_transversality`; `certificate` maps `rung.tube` through `T::from_computed`.
+- `analytic_limbs` (same file) lifts limb 1's worst floor against an analytic operand (the within-band reader's measured miss, `within_band::MissMeter`, an `f64` bound since SSIEDGE's `the-ssi-searchs-limb-1-reads-the-linearized-residual-not-the-within-band-readers-measured-miss`) through `T::from_computed` into `SsiCertificate::on_locus_max`, which a chart operand's limb 1 fills with its foot distance, honestly `T`.
 - `edge_nurbs::PlaneNurbsLimbs` copies both fields (`hull_sup: T`, `tube_transversality: T`), and `certify.rs`'s edge certificate folds `limbs.hull_sup.abs()` into `max_residual: T` beside the sampled residuals, which are honestly `T`.
 
 The `sup` and clearance decisions alone could take `Margin::bound` and `Margin::bound_levered` today. They were left, because the lifted value is also the certificate's reported field, so moving the decision alone keeps the lift and adds a second spelling of one number.
