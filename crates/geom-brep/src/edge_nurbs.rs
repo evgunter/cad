@@ -2340,6 +2340,24 @@ pub(crate) fn limb2<T: Decide>(
     ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
+    let got = limb2_inner(carrier, params, operand, read, ends, band);
+    let what = match &got {
+        Ok(_) => "certified".to_string(),
+        Err(AnalyticRung3Refusal::KernelLimit { .. }) => format!("KernelLimit:{}", crate::hullstop_log::LAST.with(|l| l.get())),
+        Err(e) => { let d = format!("{e:?}"); d.split(|c: char| c == ' ' || c == '{' || c == '(').next().unwrap_or("").to_string() }
+    };
+    crate::hullstop_log::log(&format!("LIMB2\t{}\t{}\t{}", what, crate::hullstop_log::LAST.with(|l| l.get()), format!("{:?}", T::WITNESS).chars().take(12).collect::<String>()));
+    got
+}
+
+fn limb2_inner<T: Decide>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+    operand: &Surface<T>,
+    read: Result<crate::pcurve_cache::projected::OffsetRead<T>, crate::PcurveCertifyError>,
+    ends: Option<[(geom_core::Interval, geom_core::Interval); 2]>,
+    band: Band,
+) -> Result<MarginDiag, AnalyticRung3Refusal> {
     use crate::pcurve_cache::projected::{Offset, OffsetRead};
     let kind = operand.kind();
     let refused = |e| AnalyticRung3Refusal::of_offset(kind, e);

@@ -33,7 +33,7 @@ on:
         required: false
         type: choice
         default: default
-        options: [default, 1e-6, 1e-9, 1e-12]
+        options: [default, 1e-6, 1e-9, 1e-12, 2e-13]
       slow:
         description: "include the slow set (--ignore-default-filter)"
         required: false
@@ -134,6 +134,7 @@ jobs:
           mapfile -t args < "$RUNNER_TEMP/probe-args"
           mapfile -t run < "$RUNNER_TEMP/probe-run-args"
           if [ "$EPS" != default ]; then export CAD_TOLERANCE_EPS="$EPS"; fi
+          export HULLSTOP_LOG="$RUNNER_TEMP/hs.log"
           echo "CAD_TOLERANCE_EPS=${CAD_TOLERANCE_EPS:-default}"
           rc=0
           cargo nextest run "${args[@]}" "${run[@]}" ${FILTER:+-E "$FILTER"} || rc=$?
@@ -142,3 +143,10 @@ jobs:
       - name: failing tests (name, panic, seed)
         if: failure()
         run: cat "$RUNNER_TEMP/nextest-failures.txt" 2>/dev/null || echo "no nextest row failed; the red is in another step"
+      - name: hullstop log
+        if: always()
+        run: |
+          touch "$RUNNER_TEMP/hs.log"
+          echo "HSLINES $(wc -l < "$RUNNER_TEMP/hs.log")"
+          awk -F'\t' '$3=="LIMB2"{print "L2AGG\t"$2"\t"$4"\t"$5"\t"$6} $3=="ROUNDS"{print "RDAGG\t"$2"\t"$4}' "$RUNNER_TEMP/hs.log" | sort | uniq -c
+          awk -F'\t' '$3=="ROUNDS"{print "RDTIME\t"$2"\t"$4"\t"$5}' "$RUNNER_TEMP/hs.log" | sort -t$'\t' -k4,4nr | head -300

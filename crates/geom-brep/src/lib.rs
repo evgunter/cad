@@ -66,6 +66,8 @@ pub mod curvature_arm;
 pub mod curve_face;
 pub mod curve_pair;
 pub(crate) mod descent;
+#[doc(hidden)]
+pub mod hullstop_log;
 pub mod description;
 pub mod dihedral;
 pub mod dihedral_side;

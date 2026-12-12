@@ -3278,11 +3278,20 @@ pub(crate) fn offset_rounds<T: Decide>(
     // ends the rounds anyway — nothing left to halve, or a NaN bound —
     // and no later round reads a `before` that skipped one.
     let last = core::cell::Cell::new(None::<f64>);
+    let fired = core::cell::Cell::new(false);
     let floored = |h: &Hull<(ProjectedHull, NetSize)>| {
         let before = last.replace(Some(h.sup));
-        round_floored(h.sup, before, h.data.1.rounding, band)
+        let f = round_floored(h.sup, before, h.data.1.rounding, band);
+        fired.set(f);
+        f
     };
-    Ok(match subdivide_until(round, band, floored)? {
+    let t0 = std::time::Instant::now();
+    crate::hullstop_log::SUB.with(|l| l.set("none"));
+    let got = subdivide_until(round, band, floored);
+    let name: &'static str = match &got { Ok(Subdivided::Bound(_)) => if fired.get() { "Floor" } else { crate::hullstop_log::SUB.with(|l| l.get()) }, Ok(Subdivided::Value { .. }) => "Value", Err(_) => "Err" };
+    crate::hullstop_log::LAST.with(|l| l.set(name));
+    crate::hullstop_log::log(&format!("ROUNDS\t{name}\t{}", t0.elapsed().as_micros()));
+    Ok(match got? {
         Subdivided::Bound(hull) => {
             let mut uncleared = Vec::new();
             hull.uncleared(band, &mut uncleared);

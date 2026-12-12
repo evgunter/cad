@@ -1169,6 +1169,7 @@ pub(crate) fn subdivide_until<P, E>(
     loop {
         let h = hull(&cuts)?;
         if clears(h.sup, band) {
+            crate::hullstop_log::SUB.with(|l| l.set("Cleared"));
             return Ok(Subdivided::Bound(h));
         }
         // Against a NURBS operand the value is the bound's own quantity
@@ -1194,7 +1195,8 @@ pub(crate) fn subdivide_until<P, E>(
         let rounds = Descent::after(descent.take(), h.sup, h);
         // Every stop reads the limb on the lowest hull, so which stop
         // spoke is not read here.
-        if rounds.stop(exhausted, wall).is_some() {
+        if let Some(stop) = rounds.stop(exhausted, wall) {
+            crate::hullstop_log::SUB.with(|l| l.set(match stop { Stop::Stall => "Stall", Stop::Wall(()) => "Work" }));
             return Ok(Subdivided::Bound(rounds.into_lowest().1));
         }
         descent = Some(rounds);

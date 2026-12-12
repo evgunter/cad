@@ -4620,6 +4620,7 @@ pub(crate) fn limb2_offset_sup<T: Decide + geom_core::Bounds + geom_core::Certif
     locus: Limb2Locus,
     band: Band,
 ) -> Result<projected::OffsetRead<T>, PcurveCertifyError> {
+    crate::hullstop_log::LAST.with(|l| l.set("quick"));
     let net = Limb2Net::of(carrier, window, surface, locus, band)?;
     let Limb2Net {
         locus,
