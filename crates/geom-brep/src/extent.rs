@@ -2327,6 +2327,7 @@ struct RunPair<T: Real> {
 /// nothing); otherwise the middle at the scalar.
 fn cut_middle<T: SpanLocate>(t0: T, t1: T) -> T {
     match (t0.point_value(), t1.point_value()) {
+        // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — a cut place read off the span's point ends
         (Some(a), Some(b)) => T::from_f64(geom::mid_param(a, b)),
         _ => geom::mid_param(t0, t1),
     }
@@ -2354,6 +2355,7 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
         return (t0, t1);
     }
     let shift = turns * period;
+    // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }
 

@@ -15,7 +15,7 @@
 //! is the least, over pairs of a piece of the part and a cell of the
 //! other face's window, of their enclosures' separation, every cell its
 //! window's region decides [`CellRegion::Outside`] dropped: the window
-//! holds the face ([`window_of`]), a cell decided outside holds no point
+//! holds the face ([`window_of`](super::window_of)), a cell decided outside holds no point
 //! of it, so every point of the face lies in a kept cell, and a kept
 //! cell's enclosure holds its points. Cells neither decided are kept,
 //! which only lowers the bound. Each piece is also read off the face's
@@ -36,6 +36,8 @@
 //! end falls inside it, under [`RUN_CUTS`]; the boundary's bracket is
 //! first cut to where it decides, under a quarter of that.
 
+use geom::cover::Cover;
+use geom_brep::curve_face::carrier_distance::{self, MedialDistance};
 use geom_brep::{NearRun, RunFrom, RunPart};
 use geom_core::Real as _;
 
@@ -45,6 +47,106 @@ use super::{
 };
 use crate::cell_region::centre;
 use crate::injective::near_run::{Keyed, PartAt, RUN_CUTS};
+
+/// The least magnitude of an enclosure: zero where it straddles zero.
+fn magnitude(x: Interval) -> f64 {
+    if lo_signed(x) > 0.0 {
+        lo_signed(x)
+    } else if hi(x) < 0.0 {
+        -hi(x)
+    } else {
+        0.0
+    }
+}
+
+/// **The carrier's signed distances at `p`, with their gradients**: the
+/// one a plane, a sphere, a cylinder or a ring torus has in closed form
+/// (`carrier_distance::distance`, its unit normal the gradient), else a
+/// cone's two lines ([`geom::cover::cone_lines`]), the distance the
+/// lesser magnitude. `None` for any other carrier.
+fn signed_forms(
+    surface: &geom::Surface<Interval>,
+    p: &Point3<Interval>,
+) -> Option<Vec<(Interval, geom_core::Vec3<Interval>)>> {
+    carrier_distance::distance(surface, *p)
+        .map(|(d, _, n)| vec![(d, n)])
+        .or_else(|| geom::cover::cone_lines(surface, p).map(Vec::from))
+}
+
+/// The carrier's reach, from below (`carrier_distance::reach`): a
+/// plane's unbounded; `None` where it has none or none above zero.
+fn carrier_reach(surface: &geom::Surface<Interval>) -> Option<f64> {
+    let r = match carrier_distance::reach(surface)? {
+        MedialDistance::Unbounded => f64::INFINITY,
+        MedialDistance::Bounded(r) => lo_signed(r),
+    };
+    (r > 0.0).then_some(r)
+}
+
+/// **How far the region `piece` stands off a carrier at a level, from
+/// below** ([`geom::Surface::level_over`]): about each of the level's
+/// sites, the piece's nearest less the level's farthest, or the level's
+/// nearest less the piece's farthest. Zero where the carrier lies at no
+/// level.
+fn off_level(surface: &geom::Surface<Interval>, piece: &Cover<Interval>) -> f64 {
+    let Some(level) = surface.level_over(piece) else {
+        return 0.0;
+    };
+    level
+        .about()
+        .iter()
+        .map(|site| {
+            let (near, far) = piece.range_about(site);
+            let (level_near, level_far) = level.range_about(site);
+            lo_signed(near - level_far)
+                .max(lo_signed(level_near - far))
+                .max(0.0)
+        })
+        .fold(0.0, f64::max)
+}
+
+/// **How far the region `piece` stands off a plane, from below**: a
+/// plane's distance is affine (`carrier_distance::reach` unbounded), so
+/// over the piece it is the distance at `at` plus the piece's support
+/// along the normal less `at`'s (a line's ends, an arc's harmonic). Zero
+/// for any other carrier.
+fn off_flat(
+    surface: &geom::Surface<Interval>,
+    piece: &Cover<Interval>,
+    at: &Point3<Interval>,
+) -> f64 {
+    let (Some(MedialDistance::Unbounded), Some((d, _, n))) = (
+        carrier_distance::reach(surface),
+        carrier_distance::distance(surface, *at),
+    ) else {
+        return 0.0;
+    };
+    let (down, up) = piece.range_along(n);
+    let base = n.x * at.x + n.y * at.y + n.z * at.z;
+    let (low, high) = (d + down - base, d + up - base);
+    if lo_signed(low) > 0.0 {
+        lo_signed(low)
+    } else if hi(high) < 0.0 {
+        -hi(high)
+    } else {
+        0.0
+    }
+}
+
+/// **The box `b`'s distance to the whole carrier, from below**: the
+/// least magnitude of its signed forms ([`signed_forms`]), and its range
+/// off a carrier at a level ([`off_level`]), the greater. Zero for any
+/// other carrier.
+fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
+    let forms = signed_forms(surface, b).map_or(0.0, |forms| {
+        forms
+            .iter()
+            .map(|(g, _)| magnitude(*g))
+            .fold(f64::INFINITY, f64::min)
+    });
+    let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
+    forms.max(level)
+}
 
 /// What one reading of a distance to a face came to.
 #[derive(Clone, Copy, Debug)]
@@ -64,8 +166,8 @@ struct Piece {
     t: Option<(f64, f64)>,
     enc: Point3<Interval>,
     on: Point3<Interval>,
-    /// Its distance from the other face's carrier plane, from below:
-    /// zero where the face is no plane.
+    /// Its distance from the other face's whole carrier, from below:
+    /// zero where no reading holds one.
     floor: f64,
 }
 
@@ -104,6 +206,7 @@ fn past_the_band(d: f64, band: Band) -> bool {
     matches!(
         crate::validate::decide(
             SELF_INTERSECTION_GAP,
+            // from_f64: concrete — a bound decided at f64, entered as the value it is
             Margin::of(Interval::from_f64(d)),
             band
         ),
@@ -158,7 +261,9 @@ fn point_on(
     };
     let mid = |x: Interval| geom::mid_param(lo_signed(x), hi(x));
     let (a, b) = (
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
         carrier.eval(Interval::from_f64(t0)).map(mid),
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
         carrier.eval(Interval::from_f64(t1)).map(mid),
     );
     let d = b - a;
@@ -168,6 +273,7 @@ fn point_on(
     } else {
         0.5
     };
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
     carrier.eval(Interval::from_f64(t0 + (t1 - t0) * f))
 }
 
@@ -225,7 +331,7 @@ fn by_placement(
         return None;
     }
     let surface = w.surface;
-    let reach = geom::cover::carrier_reach(surface)?;
+    let reach = carrier_reach(surface)?;
     // The caller asks only where `trim_low` is past the band
     // ([`distance_to_face`]); what is left to check is the reach's share.
     if !past_the_band(0.25 * reach, band) {
@@ -251,6 +357,7 @@ fn by_placement(
                     geom::Curve3::Nurbs(n) => n.span_enclosure(t0, t1)?,
                     _ => carrier.eval(Interval::from_bounds(t0, t1)),
                 },
+                // from_f64: concrete — a parameter place the reading chose, an exact f64
                 carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
             ),
             (PartAt::Point(p), _) => (*p, *p),
@@ -270,7 +377,7 @@ fn by_placement(
             pieces.push(Some((t0, tm)));
             true
         };
-        if past_the_band(lo(geom::cover::carrier_distance(surface, &enc)?), band) {
+        if past_the_band(lo(carrier_distance::distance(surface, enc)?.0.abs()), band) {
             run = None;
             continue;
         }
@@ -282,7 +389,7 @@ fn by_placement(
             .map(|(&e, m)| (hi(e) - lo_signed(m)).max(hi(m) - lo_signed(e)).powi(2))
             .sum::<f64>()
             .sqrt();
-        let top = hi(geom::cover::carrier_distance(surface, &mid)?) + spread;
+        let top = hi(carrier_distance::distance(surface, mid)?.0.abs()) + spread;
         if top.partial_cmp(&l) != Some(core::cmp::Ordering::Less) {
             run = None;
             if !split(&mut pieces) {
@@ -361,8 +468,9 @@ fn off_carrier_along(
         _ => carrier.deriv(Interval::from_bounds(t0, t1)),
     };
     let (Some(at_mid), Some(over_box)) = (
-        geom::cover::carrier_signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
-        geom::cover::carrier_signed_forms(surface, enc),
+        // from_f64: concrete — a parameter place the reading chose, an exact f64
+        signed_forms(surface, &carrier.eval(Interval::from_f64(tm))),
+        signed_forms(surface, enc),
     ) else {
         return 0.0;
     };
@@ -406,13 +514,30 @@ fn piece_of(
         }),
         _ => carrier.eval(Interval::from_bounds(t0, t1)),
     };
-    let floor = geom::cover::carrier_floor(surface, &enc)
-        .max(geom::cover::carrier_piece_floor(surface, carrier, (t0, t1)))
+    // from_f64: concrete — a parameter place the reading chose, an exact f64
+    let on = carrier.eval(Interval::from_f64(geom::mid_param(t0, t1)));
+    let along = carrier
+        .cover_over(geom::cover::ParamWindow::new(
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t0),
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
+            Interval::from_f64(t1),
+        ))
+        .map_or(0.0, |piece| {
+            off_level(surface, &piece).max(off_flat(surface, &piece, &on))
+        });
+    let floor = carrier_floor(surface, &enc)
+        .max(along)
+        .max(geom::cover::arc_off_cone_or_torus(
+            surface,
+            carrier,
+            (t0, t1),
+        ))
         .max(off_carrier_along(surface, carrier, (t0, t1), &enc));
     Piece {
         t: Some((t0, t1)),
         enc,
-        on: carrier.eval(Interval::from_f64(geom::mid_param(t0, t1))),
+        on,
         floor,
     }
 }
@@ -457,7 +582,7 @@ pub(super) fn distance_to_face(
                 t: None,
                 enc: *p,
                 on: *p,
-                floor: geom::cover::carrier_floor(w.surface, p),
+                floor: carrier_floor(w.surface, p),
             },
         ),
     };
@@ -642,6 +767,7 @@ fn a_point_clear_of(
     for part in mine.edges.values() {
         if let Some((carrier, span)) = &part.arc {
             let t = geom::mid_param(lo_signed(span.0), hi(span.1));
+            // from_f64: concrete — a parameter place the reading chose, an exact f64
             boundary.push(carrier.eval(Interval::from_f64(t)));
         }
     }
@@ -760,7 +886,7 @@ mod rows {
     use geom::{Curve3, Surface};
     use geom_core::{Interval, Point3, Tol, UnitVec3, Vec3};
 
-    use super::{lo_signed, off_carrier_along, piece_of};
+    use super::{carrier_floor, lo_signed, off_carrier_along, piece_of};
 
     /// The carriers a floor reads, posed about a generic axis and off the
     /// origin: a plane, a sphere, a cylinder, a cone and a ring torus.
@@ -951,6 +1077,41 @@ mod rows {
         assert!(matches!(got, Some(Read::InBand(_))), "{got:?}");
     }
 
+    /// **A lemon's own points stand at no floor**: a spindle sheet's
+    /// lemon lies nearer its core circle than its minor radius, so a
+    /// floor read as `|d_core − r|` (true of a ring torus and an apple,
+    /// whose points stand at `r` from the core) clears a point of the
+    /// lemon itself. Points of a lemon (`R = −0.4`, `r = 1`), posed off
+    /// the origin, each read a floor within rounding of zero. Red if the
+    /// spindle's floor reads the inner side of the tube.
+    #[test]
+    fn a_lemons_own_points_stand_at_no_floor() {
+        let lemon = Surface::Spindle {
+            frame: geom::Frame::new(
+                Point3::new(0.3, -0.2, 0.1),
+                Vec3::new(1.0, 2.0, 3.0),
+                Vec3::new(3.0, 0.0, -1.0),
+            ),
+            sheet: geom::SpindleSheet::fixture(-0.4, 1.0, Tol::witness()),
+        };
+        let lifted = lemon.map_scalar(geom_core::lift::Certified);
+        let mut wrong = Vec::new();
+        for i in 0..16 {
+            for j in 1..16 {
+                let (u, v) = (
+                    std::f64::consts::TAU * f64::from(i) / 16.0,
+                    -1.0 + 2.0 * f64::from(j) / 16.0,
+                );
+                let p = lifted.point_jet(u, v).point;
+                let floor = carrier_floor(&lifted, &p);
+                if floor > 1e-12 {
+                    wrong.push(format!("({u}, {v}): floor {floor:e}"));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "{wrong:#?}");
+    }
+
     /// **Every carrier floor is a distance to the carrier from below, its
     /// singular sets included**: over chords through a cylinder's or
     /// cone's axis, a sphere's centre, a cone's apex and apex plane and a
@@ -980,7 +1141,7 @@ mod rows {
                 let icurve = curve.map_scalar(geom_core::lift::Certified);
                 let enc = icurve.eval(Interval::from_bounds(t0, t1));
                 let floors = [
-                    ("box", geom::cover::carrier_floor(&lifted, &enc)),
+                    ("box", carrier_floor(&lifted, &enc)),
                     (
                         "mean value",
                         off_carrier_along(&lifted, &icurve, (t0, t1), &enc),
