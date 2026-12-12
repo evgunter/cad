@@ -124,7 +124,7 @@ so the curved ring ships again. Measured on that branch at the default
   1e-2 and 0.1 with the tip at 0 and `+0.6 ε`, and meshes clean at
   `−0.6 ε`.
 - **The Boolean's twin**
-  (`crates/sweep/tests/a_curved_keel_on_the_floor_refuses_its_slit_form.rs`),
+  (`crates/sweep/tests/a_curved_keel_on_the_floor_builds_its_slit_form.rs`),
   both forms: clean at 1e-2 and 0.1, `Triangulation` at 1e-3.
 
 ## Re-banded P1 (2026-11-23, HELDRECORDS split-on, on its orchestrator's word)
@@ -145,3 +145,17 @@ silent half before the mesh itself is built right.
 ## A curved witness, and what it does at a coarse δ (TESSLANE, 2026-12-08, trace 7i)
 
 Measured by TESSLANE's traces lane on main as it stood on 2026-12-08 (local debug runs, throwaway rows; `work/tesslane/how-few-pieces-a-turn-the-angular-cap-can-allow.md`, trace 7i): a disc of radius 1 less a rod of radius 0.2 at (0.8, 0), tangent inside the rim along the line through (1, 0). At δ 0.01 `tessellate` returns `Ok` and `check_mesh` refuses `NonManifoldEdge { count: 4 }`, this row's shape with curved faces on both sides. At δ 1e9 and 0.1 the same body does not mesh at all: `UnresolvedWinding` at eight pieces a turn, and `Triangulation` at five at δ 1e9. There the hole's chord points lie on the outer rim's chord lines to rounding (dots about 1e-17 against a bound of 1.4e-15, measured); which step refuses was not traced. That puts the coarse refusal with the rim-chord rows (`work/tesslane/a-shallow-frustum-walks-into-a-fold.md`, `[ev]` PR 8761) and not with this one; it is noted here because a fix of this row would be judged on a body that today meshes only at a fine δ.
+
+## 2026-12-12 — the curved slits and rings finish again (EMBEDCORNER)
+
+`embedcorner/coincident-tie-to-gate` changes tier 3. It now hands two
+edges that leave a vertex along one curve to the gate as a coincidence,
+backed by its record, where before it refused them `CurveAlike`. So the
+shapes this row measures are finished bodies again:
+- the walls' side of `a_curved_keel_in_the_plane`'s `keeled` split by
+  `y = 1`, the slit and the ring;
+- the Boolean's twin, renamed
+  `a_curved_keel_on_the_floor_builds_its_slit_form`.
+
+The mesher's reading of the two coincident edges is what this row owes.
+Nothing in that change touches the mesher.

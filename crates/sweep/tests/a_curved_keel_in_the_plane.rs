@@ -157,7 +157,8 @@ fn a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads() 
 
 /// **A split records the keel's lips, and its gate reads them**: `body`
 /// split by `plane` finishes, one side holding one record, the edge–edge
-/// pair of the keel's two arcs, and finishing at tier 3′ on it; that side
+/// pair of the keel's two arcs citing the keel's one `SplitOn` row, and
+/// finishing at tier 3′ on it; that side
 /// handed no record refuses `UnrecordedContact { EdgeEdgeOverlap }`
 /// naming the pair alone. The side it returns is that one. *Breaks if*
 /// tier 3 refuses the coincidence, or passes it to a gate that reads
@@ -169,6 +170,7 @@ fn lips_recorded(
 ) -> topo::AtRestBody<f64> {
     let cut =
         topo::split(body, plane, tol()).unwrap_or_else(|e| panic!("{what}: the split: {e:?}"));
+    let rows = cut.coincidences;
     let mut held = [cut.above, cut.below]
         .into_iter()
         .filter_map(|side| match side {
@@ -187,6 +189,18 @@ fn lips_recorded(
     let topo::ContactKind::EdgeEdge(a, b) = row.kind() else {
         panic!("{what}: the side's record is {row:?}, not an edge pair");
     };
+    let split_on: Vec<_> = row
+        .cites
+        .iter()
+        .filter_map(|c| match c {
+            topo::Backing::Decided(k) => Some(rows[k as usize].site),
+            topo::Backing::Carried { .. } => None,
+        })
+        .collect();
+    assert!(
+        matches!(split_on.as_slice(), [topo::DecisionSite::SplitOn]),
+        "{what}: the record cites the keel's one `SplitOn` row, not {split_on:?}"
+    );
     assert_eq!(lips.bar(), topo::Bar::Tier3Prime, "{what}: the side's bar");
     let bare = topo::finish(topo::Built::of(lips.clone().into_body()), tol()).map(drop);
     assert!(
