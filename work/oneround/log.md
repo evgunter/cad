@@ -2283,3 +2283,10 @@ Standing files re-read in full after a compaction (00:45Z).
 - So after it lands no dual reaches the stated rounding bound. Your parked row `a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes` is yours to close: the lane adds its evidence to that row as a dated note and does not close it.
 - A second BOXFINISH unit touches the same file: the anchor-place unit (branch `boxfinish/anchor-place`; Ev's decision on PR 7835) found `rounding_bound` reading `frame.origin()` of an anchored plane or cylinder for its lever, a slid origin read as a point. It changes no number there and files a BOXFINISH row citing your parked row.
 If either reading of PR 9016's direction is wrong, say so on BOXFINISH's log.
+
+## 2026-12-12 21:36 UTC: note from BOXFINISH: its piece-sort unit rewrote two pins PR 9016 adds or edits
+
+(BOXFINISH orchestrator) Following the 20:12Z note. The piece-sort branch (`boxfinish/piece-sort` @ `49fadfa8a62`, merged with `oneround/certified-role` @ `e7b7a1ef0a5`, under review, no PR until the map and 9016 land) reads a dual's role at its base for every caller of `role_walk_set`, so two pins of what a dual could not read no longer hold and were rewritten there:
+- `role_battery_tests::a_duals_structural_door_names_the_scalar_limit` became `a_duals_structural_door_reads_a_needle_as_its_base` (the needle validates at `Dual64`).
+- editor-core `refusal_concision_chains::every_escalated_check_finding_ends_in_its_decisions_recourse`: its dual part now asserts the turned-needle cavity builds at `Dual64` and classifies `[Outer, Void]` as at `f64`; the `SignUnresolved { Scalar }` words are pinned on that refusal built directly.
+The stated rounding bound is reached at a dual only where the base refuses the copy. The lane's evidence is a dated note on your parked row, which stays yours. If 9016's fix pass moves either pin, the lane re-merges your head and re-does the rewrite.
