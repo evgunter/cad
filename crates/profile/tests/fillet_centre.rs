@@ -200,3 +200,70 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
         other => panic!("a run inside the window's band escalates at the fit, got {other:?}"),
     }
 }
+
+/// **A candidate that rounds nothing does not decide the fillet.** Two
+/// arc × arc corners (r = 0.001, both legs clockwise and nested) whose
+/// offset pair's other centre stands past the corner on one leg (its
+/// reach decided Negative) with its fit in the band, while the fillet's
+/// own runs are decided: B1's are 733ε and 727ε at ε = 1e-6, B2 lands
+/// on one anchor and runs 206ε on the other at ε = 1e-9. Both build;
+/// read the rival's fit and they escalate `fillet_leg_fit`.
+#[test]
+fn a_candidate_past_the_corner_does_not_decide_the_fillet() {
+    let p = Point2::new;
+    let bodies = [
+        (
+            "B1",
+            1e-6_f64,
+            (
+                p(1.754697229249029, 0.7254182426348718),
+                p(1.7539796718192038, 0.7264520111041111),
+            ),
+            (
+                p(1.7546213527906935, 0.7256409457375187),
+                p(1.7556777937596943, 0.7254255657440445),
+            ),
+        ),
+        (
+            "B2",
+            1e-9_f64,
+            (
+                p(-0.5217524746829308, -1.5961503425510928),
+                p(-0.5213754267800488, -1.5952240186932736),
+            ),
+            (
+                p(-0.5217580462285307, -1.5961515554697876),
+                p(-0.520771522392176, -1.5959557338211403),
+            ),
+        ),
+    ];
+    for (what, eps, (c1, head), (c2, next)) in bodies {
+        if tol().eps().to_bits() != eps.to_bits() {
+            test_utils::vacuity::stood_down(
+                what,
+                "the body is built about its own ε; other rows read other gates on it",
+            );
+            continue;
+        }
+        let built = Open
+            .arc_fillet_arc(
+                Center {
+                    c: c1,
+                    winding: ArcSweep::Cw,
+                    p: head,
+                },
+                0.001,
+                Center {
+                    c: c2,
+                    winding: ArcSweep::Cw,
+                    p: next,
+                },
+                tol(),
+            )
+            .map_err(|e| e.refusal().clone());
+        let lp = built
+            .and_then(|path| Ok(path.line_to(Start, tol())?.loop_.into_loop()))
+            .unwrap_or_else(|e| panic!("{what}: the fillet's own runs are decided, got {e}"));
+        fillet(&lp, 0.001);
+    }
+}
