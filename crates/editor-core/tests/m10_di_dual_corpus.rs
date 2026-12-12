@@ -33,7 +33,7 @@
 //! appearing) is loud.
 //!
 //! **What refuses there is check 7's closed form, and only it.** The
-//! twin holds no certified lane and makes check 7 through the closed
+//! twin holds no quadrature lane and measures check 7 through the closed
 //! form, which computes at any scalar with a zero pad and refuses
 //! TYPED, as `VolumeUncomputable`, on a face that needed the certified
 //! quadrature — a conic- or spiric-trimmed curved face, a described
@@ -164,7 +164,7 @@ fn the_gather_opens_at_dual64_and_the_witness_set_is_pinned() {
 
 /// **DL3's two named witnesses are refused at `Dual64` by check 7's
 /// closed form alone, and pass the composed door at `f64`.** The door a
-/// dual can take holds no certified lane, so check 7 is made through
+/// dual can take holds no quadrature lane, so check 7 is measured through
 /// the closed form, which has no flux for an ellipse-trimmed cylinder or
 /// a NURBS wall and refuses each typed (`VolumeUncomputable`); no other
 /// check refuses either body, and the composed door, holding the

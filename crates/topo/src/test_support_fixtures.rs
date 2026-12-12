@@ -1135,6 +1135,36 @@ pub fn mapped_cube<T: geom_core::Decide + crate::props::AtRestPolicy>(
     body
 }
 
+/// **A brick `size[0] × size[1] × size[2]` turned off the axes**: about
+/// `(37, −21, 13)` by 0.7 rad, its corner moved to `at`, so every
+/// coordinate rounds and no face lies along an axis.
+pub fn turned_brick<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    size: [f64; 3],
+    at: [f64; 3],
+    tol: Tol,
+) -> Body<T> {
+    let (x, y, z) = {
+        let n = (37.0_f64.powi(2) + 21.0_f64.powi(2) + 13.0_f64.powi(2)).sqrt();
+        (37.0 / n, -21.0 / n, 13.0 / n)
+    };
+    let (s, c) = geom_core::Real::sin_cos(0.7_f64);
+    let k = 1.0 - c;
+    let r = [
+        [c + x.powi(2) * k, x * y * k - z * s, x * z * k + y * s],
+        [y * x * k + z * s, c + y.powi(2) * k, y * z * k - x * s],
+        [z * x * k - y * s, z * y * k + x * s, c + z.powi(2) * k],
+    ];
+    mapped_cube::<T>(
+        move |a, b, c| {
+            let p = [a * size[0], b * size[1], c * size[2]];
+            let at = |i: usize| r[i][0] * p[0] + r[i][1] * p[1] + r[i][2] * p[2] + at[i];
+            let f = geom_core::test_support::fixture::<T>;
+            Point3::new(f(at(0)), f(at(1)), f(at(2)))
+        },
+        tol,
+    )
+}
+
 /// **A wedge cornered on a block's top**: the block `[−1, 3] × [−2, 2.5]
 /// × [0, 1]`, and a parallelepiped cornered at `(0.5, 0.2, 1)` by an
 /// `opening_deg` wedge angle, its face in the block's top plane tilted
