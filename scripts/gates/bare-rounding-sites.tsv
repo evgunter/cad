@@ -79,6 +79,7 @@ crates/geom-brep/src/props/loop_area.rs	test	1	oracle
 crates/geom-brep/src/props/quad/rotational/swap_rows/torus.rs	test	1	oracle
 crates/geom-brep/src/props/quad/trimmed.rs	test	1	oracle
 crates/geom-brep/src/props/spiric.rs	test	1	oracle
+crates/geom-brep/src/props/trig.rs	test	1	oracle
 crates/geom-brep/src/recourse.rs	prod	1	re-pose
 crates/geom-brep/src/ssi.rs	test	1	oracle
 crates/geom-brep/src/ssi/certify.rs	prod	1	pose
