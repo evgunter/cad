@@ -2212,3 +2212,12 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - notes on tesslie's mesh P1, the closed-rider P3, the rim-record P2, and GREEN's square-wall row;
     - closed the unit, the rim row, and heldrecords' curved-slit row.
   - **Scratch refs the lane names for deletion:** `embedcorner/coincident-tie-to-gate-{probe,base}-{topo,sweep}`, `-closure-{head,base}`, `-h2-{topo,sweep,closure}` and `-mut-{M3,M10}`.
+
+- 2026-12-12 23:45Z — **Horn at one end (PR 9069, against `embed/corner-order-up`): frozen `2bf79fe077`.** Single FULL review dispatched on Fable (session_013QoYWWgvAX7B4emCc6gxAj, brief `briefs/review-horn-one-end.md`, `51f0b935ba`).
+  - **On the inflection ruling:**
+    - the 16 witnesses leave their Plane/Plane shared-line `Departure` and refuse next on Cylinder/Plane pairs, which is the corner-unshared unit's ground;
+    - 24 further asks of that family keep `Departure` and move to a Cylinder/Plane edge. The review is asked whether these share the witnesses' mechanism;
+    - the 20 `Crosses` do not move.
+  - `at_rest` and `turned` are unchanged ask for ask.
+  - **The `parting_dir` premise checked:** on a plane face the whole parting lies in the plane, so it is the horn's part.
+  - **The base's reds** (four 1e-6 presentation rows, and the census at 373/147) are filed on EMBED's slate and noted on EMBED's log.
