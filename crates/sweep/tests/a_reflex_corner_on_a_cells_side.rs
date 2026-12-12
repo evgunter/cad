@@ -332,6 +332,7 @@ fn refuses<T: Scalar>(what: &str, body: &Body<T>, kinds: Kinds, gap: bool) {
             predicate: "self_intersection_gap",
             a,
             b,
+            ..
         }) if gap => (a, b),
         _ => panic!(
             "{what}: refuses {}: {verdict:?}",

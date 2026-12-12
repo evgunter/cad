@@ -212,8 +212,11 @@ struct FaceRead<'a> {
     root: Cell,
     posed: bool,
     side_b: bool,
-    cell_on: Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>,
+    cell_on: CellMaker<'a>,
 }
+
+/// A window's cell maker: the cell over a `u` × `v` rectangle of it.
+type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
 
 /// **What the part reading asks of a face's region**: where its region
 /// places a cell, or where its point door places a station.
