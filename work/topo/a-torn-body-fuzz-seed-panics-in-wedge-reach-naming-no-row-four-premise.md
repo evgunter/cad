@@ -2,11 +2,11 @@
 id: a-torn-body-fuzz-seed-panics-in-wedge-reach-naming-no-row-four-premise
 kind: issue
 title: review_d18's torn-body fuzz at seed 0x74818d5bf00d4475 panics in wedge_reach naming no row-4 premise
-status: dispatched
+status: closed
 opened: 2026-11-17
 priority: P1
 cost: M
-branch: topo/wedge-reach-torn-half
+closed: 2026-12-09
 ---
 
 
@@ -25,3 +25,4 @@ A counterexample the fuzz found, not a flake. It makes the job red on any PR tha
 
 - 2026-11-21 — **another seed, from ONEROUND's PR 7227** (its diff touches no file under `wedge_reach`, `splitting/` or `review_d18.rs`): CI's `corrupt input (release profile)` job drew `0x2dc7388623d34e51` on head `59e6e11f` and panicked at `crates/topo/src/wedge_reach.rs:182` ("HalfEdgeKey(5v1), a half of live EdgeKey(3v1), has no face"), reached from `classify_neighborhood`.
 - 2026-12-05 — **another seed, from EMBEDCHART's PR 8295** (its diff touches `injective.rs`, the endpoint census and `work/`, nothing under `wedge_reach`, `splitting/` or `review_d18.rs`): CI's `corrupt input (release profile)` job drew `0x4310a53ea7cc9b3c` on head `d34b1ea40` and panicked at `crates/topo/src/wedge_reach.rs:648` ("HalfEdgeKey(5v1), a half of live EdgeKey(3v1), has no face"), reached from `classify_neighborhood`.
+- 2026-12-06 — **another seed, from EMBEDCHART's PR 8558** (its diff touches `injective.rs`, one line of `clearance.rs`'s `boundary_of`, sweep tests and `work/`, nothing under `wedge_reach`, `splitting/` or `review_d18.rs`): CI's `corrupt input (release profile)` job drew `0xd966467e4e8290a9` on head `3accdfe44` and panicked at `crates/topo/src/wedge_reach.rs:663` ("HalfEdgeKey(6v1), a half of live EdgeKey(3v1), has no face"), reached from `classify_neighborhood`.

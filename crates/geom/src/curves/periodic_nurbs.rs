@@ -668,6 +668,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         shift: f64,
         (s0, s1): (f64, f64),
     ) -> Option<NurbsCurve3<T>> {
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+        //   a whole-turn shift, a count of periods
         let shift = T::from_computed(shift);
         let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
         let last = runs.len().checked_sub(1)?;
@@ -676,8 +678,12 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
             .enumerate()
             .map(|(i, &(k, m))| {
                 let value = if i == 0 {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s0)
                 } else if i == last {
+                    // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — restated:
+                    //   a stored end beside the shift
                     T::from_computed(s1)
                 } else {
                     k + shift
@@ -707,6 +713,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if shift == 0.0 || !shift.is_finite() {
             return s;
         }
+        // from_computed: owed(a-periodic-views-whole-turn-shift-is-a-count-of-its-period) — reduced:
+        //   a whole-turn shift, a count of periods
         s - T::from_computed(shift)
     }
 

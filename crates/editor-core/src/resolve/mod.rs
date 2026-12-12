@@ -3139,6 +3139,7 @@ mod tests {
                 ProfileEdgeRef::Piece {
                     step: crate::node::StepId::new(0, u64::from(seg)),
                     role: crate::names::PieceRole::Leg,
+                    member: Vec::new(),
                 }
                 .into(),
             )],

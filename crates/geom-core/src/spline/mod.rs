@@ -72,6 +72,7 @@ pub use blossom::{BlossomError, SpanRow, diagonal_in_span, restrict_segment};
 pub use built::{Built, Fact};
 pub use compose::{
     BernsteinSpans, CanonicalSurface, ComposeError, CompositeForm, CurveCertData, ImplicitSurface,
+    TorusPose,
 };
 pub use derivative::{
     AreaSlopes, AxisCut, CellAxis, CellBlock, CellFirstQuotients, CellMeasureQuotients,

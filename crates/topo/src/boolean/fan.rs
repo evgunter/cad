@@ -689,6 +689,7 @@ mod rows {
             );
             let unit = geom_core::test_support::fixture_lever(1.0);
             let sector = BoolSector {
+                carried: None,
                 he: HalfEdgeKey::from(key(1)),
                 start,
                 end: apex.ruling_from(start, core::f64::consts::FRAC_PI_2),
@@ -746,6 +747,7 @@ mod rows {
         );
         let arm = geom_core::test_support::fixture_lever(arm);
         BoolSector {
+            carried: None,
             he: HalfEdgeKey::from(key(face)),
             start,
             end: apex.ruling_from(start, core::f64::consts::FRAC_PI_2),

@@ -23,6 +23,13 @@ pub fn bulge_loop<T: geom_core::Decide>(chain: Vec<(Point2<T>, T)>) -> ProfileLo
     ProfileLoop::from_chain(crate::lower_chain(&chain))
 }
 
+/// The containment rays' directions, `(cos, sin)` in retry order: the
+/// table validation reads, for a test that lays a vertex on a ray.
+#[must_use]
+pub fn ray_directions() -> [(f64, f64); 16] {
+    crate::validate::ray_directions()
+}
+
 /// How far past its boundary a fillet lever's value still fits exactly
 /// at `band`: the reach the fillet doors offer their levers within.
 #[must_use]
@@ -185,7 +192,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
     q: T,
     t: geom_core::Tol,
 ) -> crate::ConstructedLoop<T> {
-    let l = T::from_f64;
+    let l = geom_core::test_support::fixture::<T>;
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     match verb {
         "circle" => crate::circle(p(0.3, 0.2), q, t).unwrap().loop_,

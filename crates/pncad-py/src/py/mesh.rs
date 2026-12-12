@@ -127,45 +127,6 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             fields[4] = ("note", PyString::new(py, what).unbind().into_any());
             Ok(())
         }
-        T::UnsupportedCurvedDomain { max_distance, .. } => {
-            float(*max_distance).map(|v| fields[1] = ("value", v))
-        }
-        // The route's refusal is props' own, and its prose names the
-        // decision or the premise that failed (an escalated predicate, an
-        // incidence name); that sentence is the payload a caller can act
-        // on, so it rides as the note. The band arm's payload is
-        // the run's configuration failure, likewise a sentence.
-        T::UnsupportedCurvedShape { source, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(
-                    py,
-                    &source.render(pncad::geom_brep::recourse::Reading::AtRest),
-                )
-                .unbind()
-                .into_any(),
-            );
-            Ok(())
-        }
-        // The face is a key and does not cross; the KIND of surface it
-        // lies on is a word, and it is the part of the refusal a caller
-        // can sort by.
-        T::MeridianFreeCurvedFace { surface, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(py, surface.name()).unbind().into_any(),
-            );
-            Ok(())
-        }
-        // The same shape, for the same reason: the KIND is the sortable
-        // part of the refusal and the face key does not cross.
-        T::SingleColumnCurvedFace { surface, .. } => {
-            fields[4] = (
-                "note",
-                PyString::new(py, surface.name()).unbind().into_any(),
-            );
-            Ok(())
-        }
         T::Band { error } => {
             fields[4] = (
                 "note",
@@ -194,10 +155,9 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
         | T::SelfTouchingTrimLoop { .. }
         | T::PinchWedge { .. }
         | T::BoundaryBoundsNoRegion { .. }
+        | T::ChordedLoopsDoNotBoundFace { .. }
         | T::TrimLoopOrientation { .. }
-        | T::FoldedTriangle { .. }
-        | T::WrapStripTurn { .. }
-        | T::LiftedColumnOff { .. } => Ok(()),
+        | T::FoldedTriangle { .. } => Ok(()),
     };
     if let Err(failed) = projected {
         return failed;
@@ -392,7 +352,7 @@ impl Mesh {
     /// How many triangles the mesh carries in total.
     #[getter]
     fn triangle_count(&self) -> usize {
-        self.inner.patches.iter().map(|p| p.triangles.len()).sum()
+        pncad::mesh::validate::triangle_count(&self.inner)
     }
 
     /// **Every edge's chord polyline**, as index sequences into

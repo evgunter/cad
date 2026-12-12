@@ -252,6 +252,37 @@ impl<T: Real> SubRange<T> {
         self.span
     }
 
+    /// `u` at station `i` of `n` of this range: `start + span·(i/n)`,
+    /// the share formed at `T` from the two integers and each absent
+    /// term dropped as [`Self::at`] drops it, so the whole range's
+    /// station is the rational itself. The range's own station: it
+    /// holds a start and a span, never a far end to hand
+    /// [`Real::station`].
+    ///
+    /// A schedule that names an end assigns it: station `0` is
+    /// [`Self::at`] of zero and station `n` is [`Self::at`] of one, the
+    /// nodes every other reader of the range's ends builds (`0/n = 0`
+    /// and `n/n = 1` are identities of the integers, not a test of any
+    /// rounding). At `Sym` a fact registered on the range's end is
+    /// stated on that node, and reaches no other spelling of it.
+    ///
+    /// # Panics
+    ///
+    /// On `n = 0` and on `i > n`, a schedule's broken precondition:
+    /// what returns is a point of the range.
+    pub fn station(self, i: u32, n: u32) -> T {
+        assert!(n > 0, "SubRange::station: {i} of {n}, a share of nothing");
+        assert!(
+            i <= n,
+            "SubRange::station: {i} of {n}, a point off the span"
+        );
+        self.at(match i {
+            0 => T::zero(),
+            _ if i == n => T::one(),
+            _ => T::integer(i) / T::integer(n),
+        })
+    }
+
     /// `u` at normalized parameter `s`: `start + span·s`, each absent
     /// term dropped, so the whole range reads `s` itself.
     pub fn at(self, s: T) -> T {
@@ -332,6 +363,16 @@ impl<T: Real> MappedCurve<T> {
     pub fn eval(&self, s: T) -> Point3<T> {
         self.source.eval(self.range.at(s))
     }
+
+    /// The described point at station `i` of `n` of this edge's range
+    /// ([`SubRange::station`]): the source there.
+    ///
+    /// # Panics
+    ///
+    /// As [`SubRange::station`].
+    pub fn at_station(&self, i: u32, n: u32) -> Point3<T> {
+        self.source.eval(self.range.station(i, n))
+    }
 }
 
 impl<T: Real> MappedSource<T> {
@@ -368,6 +409,30 @@ mod tests {
     use core::f64::consts::{FRAC_PI_2, PI};
 
     use super::*;
+
+    /// A schedule that names an end assigns it: at `Sym` the range's
+    /// station `n` of `n` is the very node [`SubRange::at`] of one
+    /// builds and station `0` the node of zero, so a fact registered on
+    /// the range's end reaches the station. An interior station is the
+    /// integers' quotient.
+    #[test]
+    fn a_ranges_end_stations_are_its_end_nodes_at_sym() {
+        use geom_core::{Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let ((), _) = geom_core::sym::with_session(budget, || {
+            let range =
+                SubRange::<Sym<f64>>::whole().restrict(Sym::opaque(0.25), Sym::opaque(0.75));
+            for n in [1_u32, 3, 8] {
+                assert_eq!(range.station(n, n).node(), range.at(Sym::one()).node());
+                assert_eq!(range.station(0, n).node(), range.at(Sym::zero()).node());
+            }
+            let third = Sym::<f64>::integer(1_u32) / Sym::<f64>::integer(3_u32);
+            assert_eq!(range.station(1, 3).node(), range.at(third).node());
+        });
+    }
 
     #[test]
     fn line_segment_sweeps_the_chord() {

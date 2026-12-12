@@ -560,7 +560,7 @@ fn the_lanterns_arms_fold_both_sense_bits() {
 /// plus this fixture's counts: the rim crosses its supports' one seam
 /// once, so one crossing mints a foot on EACH side, and the rows are
 /// per-crossing. Dropping a crossing's rows leaves its host foot
-/// unaccounted for — and `emit_fillet` consumes `rim_feet`, so the same
+/// unaccounted for — and `emit_blend` consumes `rim_feet`, so the same
 /// drop would silently lose a document name.
 #[test]
 fn a_revolved_rims_band_records_every_birth_and_every_death() {
@@ -574,7 +574,7 @@ fn a_revolved_rims_band_records_every_birth_and_every_death() {
     )
     .unwrap_or_else(|e| panic!("the shoulder fillets, got {e:?}"));
     assert_naming_totality(&source, &out, &arcs, "the shoulder");
-    let rec = out.naming.as_ref().expect("recorded");
+    let rec = &out.naming;
     assert_eq!(
         rec.rim_feet.len(),
         1,

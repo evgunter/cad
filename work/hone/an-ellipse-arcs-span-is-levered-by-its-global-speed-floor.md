@@ -2,7 +2,9 @@
 id: an-ellipse-arcs-span-is-levered-by-its-global-speed-floor
 kind: issue
 title: An ellipse arc's span check is levered by the ellipse's global speed floor (its minor semi-axis), so a 24-band arc on a steep flank reads 3.4 bands and escalates
-status: open
+status: review
+branch: hone/ellipse-span-floor
+pr: 8886
 opened: 2026-10-12
 priority: P2
 cost: E
@@ -61,3 +63,12 @@ Moved from LEVER to HONE on 2026-11-20, by `git mv`, when LEVER merged into HONE
 ## Note (SECTCONE, 2026-11-22)
 
 Two designers weighing PR 7354's fork independently traced `band_apart_partners_on_a_steep_ellipse`'s k = 60 refusal (`Merge(Pcurve{Certify{IntervalNotForward}})`) to this row. The finger's arc span is about 0.28ε rad at the flank speed of about 42, metered at the ellipse's global floor of 1, so it reads Zero. Once 7354 moves plane × cylinder onto the carried lane, this row is the stopper at both k values. Both designers propose metering with `geom::carrier_speed::speed_between` over the span, in check 2 of `pcurve_interval_forward` and in certify's check 2. The join's foot travel takes the same change in 7354. (SECTCONE orchestrator)
+
+## Vetted (2026-12-09, HONE vetting lane)
+
+`geom_brep::certify`'s check 2 is fixed on `origin/main`: it decides a
+periodic span forward by `Extent::forward_by_arc` (the chord, sensed at
+the sup speed, where the floor under-reads). `pcurve_cache`'s check 2
+(`pcurve_interval_forward`) still metered at `param_rate`, the global
+floor, in the harmonic and focal-section lanes. PR 8886 meters it at
+`speed_between` over the span (`span_rate`).

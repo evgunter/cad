@@ -151,7 +151,7 @@ pub struct EvalRequest {
     /// The document seam this run resolves `InstantiatePart` nodes
     /// through — the session's workspace over the opened file's own
     /// directory, or [`crate::docio::NoFile`] for a document with no
-    /// backing file, whose refusal renders as the tree's badges. `None`
+    /// backing file, whose refusal renders as its nodes' status badges. `None`
     /// refuses every instantiate node with the kernel's no-resolver
     /// semantics. Shared by `Arc` so the worker holds a handle, not a
     /// copy of the store.

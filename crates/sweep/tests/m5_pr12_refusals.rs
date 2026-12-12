@@ -14,9 +14,10 @@ use geom_core::{Point2, Point3, Sign, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::blend::battery::{
-    BlendRequest, chain_g1, corner_independence, face_clearance, run_battery, spine_regularity,
+    BlendRequest, chain_g1, corner_independence, face_clearance, run_battery, run_battery_for,
+    spine_regularity,
 };
-use sweep::blend::{BlendDecision, BlendError, BlendSite, UnbuiltEnd};
+use sweep::blend::{BlendDecision, BlendError, BlendKind, BlendSite, PairMiss, UnbuiltEnd};
 use sweep::test_support::cube;
 use sweep::test_support::disc_of_arcs;
 use sweep::{Extrusion, extrude};
@@ -116,8 +117,16 @@ fn corner_tag_dependent_normals_refuses_definitely() {
         Vec3::new(1.0, 0.0, 0.0),
     ];
     match corner_independence(v, normals, 0.1, band()) {
-        Err(BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals { vertex })) => {
+        Err(BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals { vertex, margin })) => {
             assert_eq!(vertex, v);
+            let margin = margin.expect("the decided refusal carries its margin");
+            assert_eq!(margin.predicate, "fillet3_corner_independence");
+            assert_eq!(margin.sign, Sign::Zero, "|det| = 0 decides Zero");
+            assert_eq!(
+                margin.reading,
+                geom_core::MarginDiag::value(0.0),
+                "|det(n)|·r is exactly 0"
+            );
         }
         other => panic!("expected a dependent-normals refusal, got {other:?}"),
     }
@@ -612,7 +621,56 @@ fn trio_corner_independence() {
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
     }
-    assert_same_recourse(&exact, &escalated, "tilt the faces meeting at the corner");
+    // The whole lever, so a definite arm that names another one fails.
+    assert_same_recourse(
+        &exact,
+        &escalated,
+        sweep::blend::FILLET3_CORNER_INDEPENDENCE_RECOURSE,
+    );
+    // Decided Zero on a spread under ε: the refusal carries the reading,
+    // and ends on the tolerance that would decide it, as the in-band arm
+    // does. At a radius other than one, so the reading shows the lever.
+    let (spread, radius) = (0.1 * tol().eps(), 0.5);
+    let under = corner_independence(
+        v,
+        [
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(0.0, spread, spread),
+        ],
+        radius,
+        b,
+    )
+    .unwrap_err();
+    let BlendError::UnbuiltEnd(UnbuiltEnd::DependentNormals {
+        margin: Some(margin),
+        ..
+    }) = under
+    else {
+        panic!("a spread under ε is a decided dependent trihedron: {under:?}")
+    };
+    assert_eq!(margin.sign, Sign::Zero);
+    assert_eq!(
+        margin.reading,
+        geom_core::MarginDiag::value(spread * radius),
+        "|det(n)|·r, with |det(n)| = {spread:e} at r = {radius}"
+    );
+    let text = under.render(geom_brep::recourse::Reading::Build);
+    // Sized either way: the tolerance that decides it is offered, or,
+    // under the floor ε a run admits, named as out of reach.
+    let sized = |text: &str| {
+        text.contains("if this spread of the face normals is intended")
+            || text.contains("no tolerance a run admits decides this spread")
+    };
+    assert!(
+        text.contains(&margin.to_string()) && sized(&text),
+        "a decided Zero that shows a size ends on the tolerance that decides it: {text}"
+    );
+    let exact_text = exact.render(geom_brep::recourse::Reading::Build);
+    assert!(
+        !sized(&exact_text),
+        "an exactly dependent trihedron shows no size to keep: {exact_text}"
+    );
 }
 
 /// A cylinder whose top cap sits on a plane tilted off the rim
@@ -728,18 +786,44 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
 }
 
 /// The battery's verdict on the whole raised rim of [`tilted_rim`]'s
-/// body at one departure.
-fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+/// body at one departure, for one verb.
+fn tilted_rim_verdict_for(departure: f64, kind: BlendKind) -> Result<(), BlendError> {
     let (body, arcs) = tilted_rim(departure);
-    run_battery(
+    run_battery_for(
         &BlendRequest {
             body: &body,
             edges: arcs,
             size: geom_core::Size::fixture(0.05),
         },
         band(),
+        kind,
     )
     .map(|_| ())
+}
+
+/// [`tilted_rim_verdict_for`] the fillet.
+fn tilted_rim_verdict(departure: f64) -> Result<(), BlendError> {
+    tilted_rim_verdict_for(departure, BlendKind::Fillet)
+}
+
+/// The coaxiality a definite non-coaxial refusal carries, checked as
+/// the reading [`tilted_rim`] planted: `departure` at the rim's lever.
+fn assert_coaxiality_carried(miss: PairMiss, departure: f64, verb: &str) {
+    let PairMiss::NotCoaxial(margin) = miss else {
+        panic!("the {verb}'s decided refusal must carry its margin, got {miss:?}")
+    };
+    assert_eq!(margin.predicate, "fillet3_support_coaxiality", "{verb}");
+    assert_eq!(margin.sign, Sign::Positive, "{verb}: decided off the axis");
+    assert_eq!(margin.band, band(), "{verb}: judged against the run's band");
+    let reading = margin
+        .reading
+        .diagnostic_f64_for_error_text()
+        .value()
+        .expect("a point reading at f64");
+    assert!(
+        (reading - departure).abs() < 1e-9,
+        "{verb}: the margin is the planted departure {departure} m, got {reading} m"
+    );
 }
 
 #[test]
@@ -751,9 +835,19 @@ fn trio_support_coaxiality() {
     tilted_rim_verdict(0.0).expect("an exactly coaxial rim resolves");
     // Definitely parted: a millimetre off the axis at the rim's lever.
     let definite = tilted_rim_verdict(1e-3).unwrap_err();
+    let BlendError::SpineUnsupported { miss, .. } = definite else {
+        panic!("a definitely non-coaxial pair is refused, not escalated: {definite:?}")
+    };
+    assert_coaxiality_carried(miss, 1e-3, "fillet");
+    let chamfer = tilted_rim_verdict_for(1e-3, BlendKind::Chamfer).unwrap_err();
+    let BlendError::ChamferArmUnsupported { miss, .. } = chamfer else {
+        panic!("the chamfer refuses the same pair through its own table: {chamfer:?}")
+    };
+    assert_coaxiality_carried(miss, 1e-3, "chamfer");
+    let text = chamfer.render(geom_brep::recourse::Reading::Build);
     assert!(
-        matches!(definite, BlendError::SpineUnsupported { .. }),
-        "a definitely non-coaxial pair is refused, not escalated: {definite:?}"
+        text.contains("fillet3_support_coaxiality decided"),
+        "the chamfer's text quotes the margin: {text}"
     );
     // In band: a departure strictly inside (ε, K·ε).
     let escalated = tilted_rim_verdict(in_band()).unwrap_err();

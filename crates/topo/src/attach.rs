@@ -683,19 +683,16 @@ impl<T: Decide> Body<T> {
                     Reading::Residuals {
                         door, band, charts, ..
                     } => match self.slot_surface(charts, sides.after[side]) {
-                        Ok(&Surface::Plane { frame, .. }) => {
-                            let (origin, normal) = (frame.origin(), frame.axis());
-                            Some((*door, origin, normal, *band))
-                        }
+                        Ok(surface @ Surface::Plane { .. }) => Some((*door, surface, *band)),
                         _ => None,
                     },
                     Reading::Keys => None,
                 };
-                let Some((door, origin, normal, band)) = plane else {
+                let Some((door, plane, band)) = plane else {
                     out.push(edge);
                     break;
                 };
-                self.edge_on_plane(door, edge, curve, (face, side), (origin, normal, band))?;
+                self.edge_on_plane(door, edge, curve, (face, side), (plane, band))?;
             }
         }
         Ok(out)
@@ -713,22 +710,22 @@ impl<T: Decide> Body<T> {
         }
     }
 
-    /// Whether `edge`, described by `curve`, lies on the plane through
-    /// `origin` with `normal` under `band`: its ends, in the order its
-    /// half on `face` (`side` 0 for `he_plus`) runs them, then its
-    /// interior certification samples — tier 3's planar residual
-    /// checks, asked of `face`'s boundary before it moves. Pure.
+    /// Whether `edge`, described by `curve`, lies on `plane` under
+    /// `band`: its ends, in the order its half on `face` (`side` 0 for
+    /// `he_plus`) runs them, then its interior certification samples
+    /// ([`edge_sample_residuals`]) — tier 3's planar residual checks,
+    /// asked of `face`'s boundary before it moves. Pure.
     fn edge_on_plane(
         &self,
         door: RechartDoor,
         edge: EdgeKey,
         curve: &EdgeCurve<T>,
         (face, side): (FaceKey, usize),
-        (origin, normal, band): (Point3<T>, geom_core::Vec3<T>, Band),
+        (plane, band): (&Surface<T>, Band),
     ) -> Result<(), EulerOpError> {
-        let on_plane = |p: Point3<T>, on: EntityId| match decide(
+        let on_plane = |residual: T, on: EntityId| match decide(
             "rechart_boundary_residual",
-            Margin::of(geom::plane_offset(origin, normal, p)),
+            Margin::of(residual),
             band,
         ) {
             Ok(Sign::Zero) => Ok(()),
@@ -747,13 +744,13 @@ impl<T: Decide> Body<T> {
             ends.reverse();
         }
         for (vertex, point) in ends {
-            on_plane(point, EntityId::Vertex(vertex))?;
-        }
-        for i in 1..(geom_brep::CERT_SAMPLES - 1) {
             on_plane(
-                curve.carrier().eval(curve.sample_param(i)),
-                EntityId::Edge(edge),
+                geom_brep::implicit_residual(plane, point),
+                EntityId::Vertex(vertex),
             )?;
+        }
+        for residual in edge_sample_residuals(curve, plane, 1..(geom_brep::CERT_SAMPLES - 1)) {
+            on_plane(residual, EntityId::Edge(edge))?;
         }
         Ok(())
     }
@@ -1737,6 +1734,24 @@ impl<T: Decide> Body<T> {
             data.record(),
         ))
     }
+}
+
+/// **An edge's residuals against `surface` at its certification
+/// samples `at`** ([`geom_brep::sample_param`] over its certified
+/// interval; [`geom_brep::implicit_residual`], a plane's offset on a
+/// plane): the one spelling of the residual reading the re-chart's
+/// planar boundary check takes of an unvouched side (its interior
+/// samples) and the one-record class reading takes of a cell
+/// (`crate::one_record`'s `worst_cell`, every sample, as the edge
+/// certificate's per-sample check reads a carried edge's carrier).
+pub(crate) fn edge_sample_residuals<'a, T: Decide>(
+    curve: &'a EdgeCurve<T>,
+    surface: &'a Surface<T>,
+    at: core::ops::Range<u32>,
+) -> impl Iterator<Item = T> + 'a {
+    at.map(move |i| {
+        geom_brep::implicit_residual(surface, curve.carrier().eval(curve.sample_param(i)))
+    })
 }
 
 /// The **description-adjacency coherence** check (module docs), one

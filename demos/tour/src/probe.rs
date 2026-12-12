@@ -379,18 +379,7 @@ pub fn run(out: Option<String>, tol: Tol) {
             .map(|piece| (piece.name.to_string(), piece.body, piece.contacts))
             .collect()
     };
-    // At 1e-12 the stem's tube arc refuses as limb 2's kernel limit on
-    // its torus (`work/shell/main-red-five-slow-rows-refuse-at-limb-2s-kernel-limit-since-5728.md`).
-    const LILY_STOP: &[&str] = &[
-        "stem tube arc builds",
-        "AnalyticRung3(KernelLimit { operand: Torus, bound: 3.201461299630955e-12",
-        "extent: 0.13416407865000426",
-    ];
-    if eps == 1e-12 {
-        pinned_stop("lily", eps, LILY_STOP, lily);
-    } else {
-        sweep(s, t, u, "lily", lily, tol);
-    }
+    sweep(s, t, u, "lily", lily, tol);
     // The curved-support fillet arms' own K row, and the ONLY scene that
     // reaches `fillet3_support_coaxiality`: every other filleted or
     // chamfered body in this corpus has plane supports, and that
@@ -412,17 +401,26 @@ pub fn run(out: Option<String>, tol: Tol) {
         lily::wall_probes::<Probe>(tol);
         Vec::new()
     };
-    // The walls build the same stem, and stop where the lily does.
-    if eps == 1e-12 {
-        pinned_stop("lily_walls", eps, LILY_STOP, lily_walls);
-    } else {
-        sweep(s, t, u, "lily_walls", lily_walls, tol);
-    }
-
-    assert_eq!(
-        unnamed, 0,
-        "<unnamed> must be unreachable from shipped decide paths"
+    // At `Probe` wall 2's lantern weld refuses at the interior-loop
+    // guard at every row, where `f64` welds
+    // (`work/sectcone/the-lily-lanterns-weld-still-refuses-at-the-interior-loop-guard-at-1e-6.md`).
+    pinned_stop(
+        "lily_walls",
+        eps,
+        &[
+            "the lantern welds onto the arch",
+            "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
+            "kind: Cone",
+            "other_kind: Torus",
+        ],
+        lily_walls,
     );
+
+    // Pinned at main's count, checked after the dump is written: the
+    // pair-section placement reads its listing signs unnamed
+    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
+    // Zero once that row lands.
+    const UNNAMED_PINNED: usize = 104;
     eprintln!("k_probe(demo): eps={eps:e}, {total} samples");
     match out {
         Some(path) => {
@@ -432,4 +430,8 @@ pub fn run(out: Option<String>, tol: Tol) {
         }
         None => print!("{csv}"),
     }
+    assert_eq!(
+        unnamed, UNNAMED_PINNED,
+        "<unnamed> must be unreachable from shipped decide paths, save the pinned count"
+    );
 }

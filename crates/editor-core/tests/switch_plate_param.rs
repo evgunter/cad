@@ -103,7 +103,7 @@ fn replay_refusal(
     let ev = eval::<f64>(doc);
     match ev.nodes.iter().find(|(n, _)| **n == id).map(|(_, r)| r) {
         Some(NodeResult::Failed(e)) => match &e.kind {
-            NodeErrorKind::ProfileReplay { loop_, error } => match &error.kind {
+            NodeErrorKind::ProfileReplay { loop_, error, .. } => match &error.kind {
                 ReplayErrorKind::Path(path) => Some((*loop_, error.step(), path.kind())),
                 ReplayErrorKind::Transition { .. } => None,
             },
@@ -231,7 +231,7 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
     let NodeResult::Failed(err) = failed else {
         panic!("a zero hole radius must refuse: {failed:?}");
     };
-    let NodeErrorKind::ProfileReplay { loop_, error } = &err.kind else {
+    let NodeErrorKind::ProfileReplay { loop_, error, .. } = &err.kind else {
         panic!("expected the replay class, got {:?}", err.kind);
     };
 

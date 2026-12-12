@@ -500,3 +500,40 @@ returns.
 Since PR 7801, the census reads cylinder × sphere results' spline chords through `curve_face::cross`. Two poses that pinned this row's `CensusUndecidable { MayOverlap }` now pass tier 3′, and are re-pinned SOUND: `cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops` and `…_turned` (A ∖ B). The census now tells the drum's two parts apart. Whether other poses this row holds have moved is not measured. `a_closed_conic_in_the_partners_face.rs` still pins `Ends::PartsUndecided` for its own run.
 
 **2026-11-27, from LATHE's one-band full revolve (PR 7414).** The tube instance decides too: `sweep/tests/a_closed_conic_in_the_partners_face.rs`'s `a_tube_through_a_ball_across_its_wrap_edge_builds_every_op`, whose `A ∖ B` cuts the one-seam tube in two, passes tier 3′ outright (`validate_pseudomanifold` is `Ok`) on main at `1ec3a6a6c0` and on PR 7414 alike, and is pinned `Ends::Sound`. No row pins `Ends::PartsUndecided` any longer, and the variant is gone. The shell results this row measured were still not re-run.
+
+## 2026-12-07 — a split witness: two revolved pieces touching along a circle (HELDRECORDS, `heldrecords/split-records`)
+
+`crates/sweep/tests/a_curved_keel_in_the_plane.rs` `keeled_round` (the
+whole annulus less the whole V) split by `y = 1`, read from the V's
+side: two solids, the inner and outer annular pieces, touching along
+the keel's circle. The split now records that touch (one edge–edge
+record on the two circles). Tier 3′ against it then finds only this
+row's reading: `CensusUndecidable { MayOverlap }` for each pair of
+curved faces of the two pieces whose boxes overlap (six face pairs and
+the solid pair, at the tip on the plane and `±0.6 ε` off it, either way
+up). Pinned in `a_round_keels_two_circles_are_recorded_on_the_vs_side`:
+it goes red the day the census reads those pairs.
+
+## 2026-12-09 — a rim through a node, two solids at the node (TANG, branch `tang/pinch-u2d-star`)
+
+TANG U2d builds a rim through an equal cylinder pair's node
+(`crates/sweep/tests/rim_star_nodes.rs`, unit rods, nodes `±x̂`). Each
+two-solid result below passes tier 3 at its closed form, and its tier
+3′ on its own records answers only this row: `CensusUndecidable`
+between curved faces of the two solids, and the two solids' pair. The
+row pins it (`Shape::frontier`, read through
+`touch_union::only_curved_within_reach`, or the solid pair left
+`Unexamined` where the touch is recorded); it goes red the day the
+census reads them.
+
+- the square mouth (a brick less a rod about `z`) ∩ a rod about `y`
+  through: two horns on one point key per node, either operand order;
+- the foot (a plate and a rod about `z`) ∖ that rod, and that rod ∖ the
+  foot: two solids on one point key per node;
+- a rod's end cut at `z = 2y` ∖ that rod and the rod ∖ the end, through
+  and with the rod over `y ≤ 0`;
+- the square mouth ∩ a foot about `y` (a plate and a rod over `y ≥ 0`);
+- the bore whose mouth is cut at `z = 2y` ∪ a rod over `y ≥ 0`: two
+  solids touching at the nodes alone, one edge–edge record per node.
+
+Each as built and re-posed. The pieces touch at the nodes only.
