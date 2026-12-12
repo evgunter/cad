@@ -60,4 +60,4 @@ Cylinder pairs beside a lens or rim-star node run the distance path to the depth
 - `sweep` `rim_star_nodes::a_bores_square_mouth_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Cylinder; Depth Plane/Plane
 - `sweep` `rim_star_nodes::a_rods_foot_on_a_plate_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Plane
 - `sweep` `rim_star_nodes::a_rods_steep_end_through_the_nodes_builds`: Depth Cylinder/Cylinder; Depth Plane/Cylinder
-- `sweep` `rim_star_nodes::the_square_mouth_against_a_foot_and_an_oblique_cap_builds`: Depth Cylinder/Cylinder
+- `sweep` `rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build`: Depth Cylinder/Cylinder

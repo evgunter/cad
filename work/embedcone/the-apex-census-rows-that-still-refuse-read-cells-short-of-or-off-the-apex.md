@@ -4,7 +4,7 @@ kind: issue
 title: Sixteen apex census tests still refuse on main: a plane through one or both rulings at a cone's apex signs neither face or only itself (shapes A, B, B′, S), a cone cell with no zero or Local off the apex (C, D), and the walk's budget with no departure reading (E)
 status: open
 opened: 2026-11-21
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -331,7 +331,7 @@ and along the edge as `Side(YLo)`. Examples:
   every cut refuses in the split before a body is built
   (`work/embedcone/an-interval-cut-through-a-cones-apex-refuses-its-sector-window.md`),
   and the pin holds that refusal.
-- `a_cone_cut_a_thousandth_past_a_graze_refuses_beside_its_ruling_at_the_walks_depth`.
+- `a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`.
   The same two cones cut `1e-3` past the graze, sliver side, every
   pose. Mirrored is `Embedded`; every other pose refuses on the cone
   and its plane sharing an edge, at the departure arm. At `Interval`
@@ -430,3 +430,152 @@ one class, a liveness question rather than soundness:
   `sides_are_the_faces` exit beside the cone's wrap seam) and E (the
   `r2` budgets on two planes sharing no cell), both traced above. The
   row stays open on those refusals.
+
+## Shape S moved (2026-12-10, PR 8901)
+
+With a split's named axis (`a-split-names-the-axis-its-failed-reading-needs-halved-where-a-cell-holds-two-opposite-zero-sides`),
+`r1_apex_down`'s four S asks leave `Budget(Pairs)` and refuse at shape A's
+Departure on the shared edge. Measured on the apex lane's measure tree (PR
+8840 at `c8afb51556`, f64; before 48529327363, after 48529624042), refused
+asks before → after:
+
+| test | before | after |
+|---|---|---|
+| `r1_other_half_angles` | 22 | 16 |
+| `r1_partial_windows` | 66 | 58 |
+| `r1_a_cone_on_a_cylinder` | 1 | 0 |
+| `r1_a_wedge_over_a_half_turn…` | 1 | 0 |
+| `r1_apex_down` | 4 (S) | 4 (A) |
+
+The other eleven census tests read the same verdicts. These counts are the
+measure snapshot's, not main's; on main, PR 8901's review ran every slow
+test base and head share (168, all pass on both sides). S's sliver, built
+directly (`cut_past_a_graze`, δ = 1e-6), now refuses Departure at the apex,
+between the cone and the plane, in every pose. That refusal is pinned by
+`a_cone_cut_a_millionth_past_a_graze_refuses_at_its_apex_short_of_the_pair_budget`.
+
+
+## What a rate-named axis would move (2026-12-10, embedcone/rate-axis, not merged)
+
+A candidate in which a straddling departure names the axis across its
+zero side (row
+`a-straddling-rate-names-the-axis-to-halve-under-a-bound-the-walk-keeps`,
+whose dated section has the candidates and why none merged) moved these
+on main's tree with the gate harness (`embedcone/rate-axis-harness`,
+f64; before 48558073648, after 48569026704), refused asks before → after:
+
+| test | before | after |
+|---|---|---|
+| `a_plane_through_a_30_degree_cones_apex_cuts_its_closed_forms` | 2 | 0 |
+| `r1_other_half_angles` | 16 | 8 (edge 12 → 4; the 4 at the vertex stay) |
+| `r1_partial_windows` | 58 | 25 (edge Departure 34 → 2; Depth Cone/Plane 6 → 5; Depth Plane/Plane 18) |
+| `r1_apex_down` | 4 (edge) | 4 (Departure at the apex vertex) |
+| `r1_a_cone_on_a_cylinder` | 0 | 0 (39,235 → 34,558 splits) |
+
+The thousandth sliver, in five poses, refused in 6 of 10 under it (8 on
+main, all at the shared edge's Departure): turned `Embedded`; as built,
+out and non-dyadic `Budget(Depth)` on the distance path between the cone
+and its plane. On main it still refuses at the edge's departure in every
+pose but mirrored, and its pin says so.
+
+**Not moved, traced to their exit** (run 48566202822, a trace tree that
+counts every `Unpresented::Local(None)` by its line over each ask):
+
+- **D** (`a_cone_apex_on_an_edge::an_edge_across…` and `…an_edge_along…`,
+  the 80° cone): verdicts unchanged. The `Local` exits are dominated by `present_chart_in`'s `sides_are_the_faces` check, then
+  `graph`'s (`graph_read` returning none) and `present_plane`'s: the
+  cone's cell beside the box edge is not presented, so no rate is read.
+- **E** (`r2_partial_cones`' Plane/Plane `Depth`): `present_plane`'s
+  three-edge sliver-triangle arm, at its `corner(...)` cap check (not
+  every vertex in the cell is the corner's or its cap's). Two planes;
+  no departure rate is read, so the rate's axis cannot reach it.
+
+**The thousandth sliver's exit under that candidate** (trace run 48576394791): each of the
+six `Budget(Depth)` legs is a cone cell `0.049` wide across its ruling, a
+few thousandths off the apex, against a plane cell beside the apex. Their
+enclosures touch (separation's lower end 0 to `10⁻¹³`), the support test
+does not part them, and the walk finds no `Near` piece, so it reads the
+pair by distance alone and halves it by metres along `v` to depth 40. The
+axis did not make the pair: the walk stops at its first refusal, which
+on main is the ruling's departure; signed beside the ruling, it walks on
+to this pair. Filed as
+`a-cone-plane-cell-pair-touching-beside-the-apex-is-never-read-as-touching-and-halves-along-the-ruling-to-the-depth-floor`
+(EMBEDWALK's walk ground).
+
+## The thousandth sliver now holds (2026-12-10, EMBEDWALK, PR 8769)
+
+`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose`
+(renamed from `…_refuses_beside_its_ruling_at_the_walks_depth`,
+`crates/sweep/tests/self_intersection_proves_injectivity.rs`) reads
+`Embedded` in every pose at f64, both cones; the `Interval` leg still
+refuses at the apex window. Hosted `probe.yml`, default ε, slow set:
+PR 8907's head `4acbc9cda9` (without PR 8643) refuses as the old pin
+read (run 48653688362); main `df0e599bd9` (8643, before 8907) already
+reads `Embedded` in its four poses (run 48653666001), and so do main
+before PR 8910 (run 48652100983) and main `65bc9018c8` (run
+48649168899). So the move is 8643's cover reading of a cell's support
+(`clearance` `Hull::Chart`), not 8910's `clip_to_cell`: 8907 was gated
+without 8643. The pin is re-pinned at `Embedded` by PR 8769, with
+EMBEDCONE's OK.
+
+## Re-measured on main with the per-cell floor (2026-12-11, embedcone/apex-funnel)
+
+Main `80588231f1` (PR 8930 merged), the gate-log harness
+(`embedcone/rate-axis-harness`) merged on top, hosted `probe.yml` with the
+slow set, f64. Counts are refused asks / asks; an ask ends at its first
+refusal. The harness caps each test (15 min, then 150 min on the re-runs),
+so a test that ran out of time is a lower bound, marked ≥.
+
+Runs: default ε sweep 48746783236, mesh 48746968381 and 48753489983;
+1e-6 sweep 48747102443 and 48753470869, mesh 48747253611 and 48753510303;
+1e-12 sweep 48747389399, mesh 48747543428 and 48753531241.
+
+| test | default | 1e-6 | 1e-12 |
+|---|---|---|---|
+| `r1_other_half_angles` | 4/1,640 Pairs (cone `2v1` against planes `5v1`, `6v3`) | 56/1,632 Pairs | **0**/1,632 |
+| `r1_apex_down` | 4/834 Pairs (cone `3v1` against `4v7`, `5v1`) | 38/826 Pairs | **0**/826 |
+| `r1_partial_windows` | **0**/3,152 | ≥47 of 1,257 Pairs (timed out at 150 min) | **0**/3,168 |
+| `r1_a_cone_on_a_cylinder` | **0**/413 | 20/413 Pairs | **0**/413 |
+| `r1_a_wedge_over_a_half_turn…` | **0**/7 | **0**/7 | **0**/7 |
+| `a_plane_through_a_30_degree_cones_apex…`, `…45_degree…` | **0**/117 each | 0/21 each, then the test fails at a split refusing `ConsecutiveOnSectors` (HONE's `a-crossing-vertex-under-a-grazing-plane-refuses-consecutive-on-sectors-as-a-kernel-bug`) | **0**/117 each |
+| `an_edge_along_the_axis…`, `an_edge_across_the_apex…` | **0**/189 each | **0**/189 each | 16/189 each, Departure at an edge, cone against a box plane |
+| `an_80_degree_cones_top_against_a_box…` | **0**/63 | **0**/63 | 6/63, Departure at an edge |
+| `a_small_box_whose_side_holds_the_wrap_seam…` | **0**/13 | **0**/13 | **0**/13 |
+| `a_box_face_through_a_virtual_apex_builds_every_op` | **0**/30 | **0**/3 | 12/30 Plane/Plane: Departure at an edge 8, Depth 4 |
+| `r2_partial_cones`, `r2_partial_over_a_half_turn…` | **0**/585, **0**/398 | **0**/581, **0**/396 | **0**/585, **0**/398 |
+| `a_needle_cone_cut_off_its_apex_lands_its_closed_forms` | 2/18: Sliver (`1v3`/`5v1`), Pairs (`2v1`/`4v3`) | 1/18 Sliver | 14/17 Pairs (`1v3`/`5v1`, `2v1`/`4v3`) |
+| `a_cap_moved_off_a_frustum_wedge_apex…` | panics before its asks (`replace_face_offset`, SHELL's row) | the same | the same |
+| mesh `a_cone_face_met_on_its_axis…` | 21/60: 18 Pairs Cone/Cone, 3 Departure at an edge | 21/60: 18 Pairs, 3 Depth | as at default |
+| mesh `ringed_curved_faces_that_still_refuse…` | 12/108 Departure at an edge, Torus/Plane | 0/72 | 12/108 |
+| mesh `split_rulings::a_run_on_a_cone_face_cut_by_an_oblique_plane_meshes` | 3/17 Departure at an edge | 3/17 | 3/17 |
+
+The 1e-12 Departures on the box-edge rows are the ones PR 8930 pinned
+(`a_cone_top_against_a_box_edge_across_its_apex_is_embedded_in_every_pose`
+refuses under ε `1e-9`).
+
+**Traced** (default ε, trace trees `embedcone/apex-funnel-t2-*` counting
+every `Local` exit by line, and `-t3-*` counting every split by its arm,
+shared cell, refining side and the two cells' size ratio; runs
+48752567602, 48752591876, 48828731325, 48828737430). The four refusing
+asks of `r1_other_half_angles` and `r1_apex_down` read almost no `Local`
+(16 a pair): each cell pair is presented. They spend the budget on one
+cone/plane pair splitting at `Departure` across the shared **apex
+vertex** (about 35,000 to 40,000 splits an ask) and on that pair's distance
+splits (20,000 to 35,000), with cells of equal size and no refining side
+on most. That is the class of
+`a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget`: a pair
+at the apex whose departure no halving signs. `a_cone_face_met_on_its_axis`
+reads the same way at a shared edge. These do not share a cause with the
+funnels (`a-needle-funnel-cut-…`, which see).
+
+- 2026-12-11 — (lane `embedcone/apex-funnel`) **Moved since 2026-12-10:**
+  at the default ε every census test but `r1_other_half_angles`,
+  `r1_apex_down` (4 `Pairs` each), the cut needle cone and the mesh rows
+  holds; at 1e-12 the r1 rows hold too, and the box-edge and virtual-apex
+  rows refuse; at 1e-6 the r1 rows refuse `Pairs` many times over.
+  **Left:** the apex pairs no halving signs (the stuck-pair row), the
+  1e-12 box-edge Departures, the frustum wedge's panic, F.
+
+## Re-banded P1 → P2 (2026-12-11, EMBEDCONE orchestrator)
+
+No census test reads a wrong verdict, and no remaining refusal has a cause in the certificate (PR 8962's trace). At the default ε what refuses is the pair budget on a cone/plane pair no halving signs (`r1_other_half_angles`, `r1_apex_down`, `a_cone_face_met_on_its_axis`), which is `a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget` (P2), a design choice of which pairs to type; and the funnel shape, parked on EMBEDWALK. Off the default ε the refusals are timeouts under the harness cap at 1e-6 and edge departures at 1e-12, all pinned. P2 until one of those rows moves a verdict.

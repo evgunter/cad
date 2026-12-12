@@ -586,6 +586,7 @@ pub(super) fn within<T: ScalarLanes>(
 ) -> Result<Option<MarginDiag>, PoseRefusal> {
     let (t0, t1) = span.params();
     match T::within_band(
+        crate::within_band::Reader::Pose,
         &span.carrier().value_view(),
         (t0.without_tangent(), t1.without_tangent()),
         &surface.value_view(),

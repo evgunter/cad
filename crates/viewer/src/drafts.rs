@@ -86,6 +86,10 @@ pub(crate) struct Drafts {
     /// `edit <var>` door clicked, or the add-variable form's
     /// declaration accepted.
     pub(crate) variable_focus: Option<VariableFocus>,
+    /// **The slot whose field the Properties pane focuses on its next
+    /// drawing**, once: the value a creation inserted at a default the
+    /// person is meant to type over ([`Self::creation_landed`]).
+    pub(crate) slot_focus: Option<(RecipeNodeId, SlotId)>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -254,11 +258,44 @@ pub(crate) struct ProfileEdit {
     /// as, carried through every row edit ([`Self::edit_row`]); `None`
     /// for a row the editor made. The same shape as `loops`, always.
     loaded_as: Vec<Vec<Option<StepId>>>,
+    /// Per held loop, the editor's rows in order: one [`Row::Step`] per
+    /// held step, and a [`Row::Blank`] where the person added a row and
+    /// has not picked its verb. The document never sees a blank row.
+    rows: Vec<Vec<Row>>,
     /// **Where the draft stands with the document** ([`Offer`]).
     offer: Offer,
+    /// The draft as it was offered last ([`Self::offer`]): what the
+    /// next settled change is a change from.
+    mark: Mark,
+    /// The draft before each settled change, oldest first, each over
+    /// the base it was made over: what Undo takes back
+    /// ([`Self::take_back`], [`Self::resume`]).
+    past: Vec<Mark>,
     /// The node as the document it was loaded from spoke it, for what
     /// is said when a pending draft is dropped.
     said: String,
+}
+
+/// **What one row of the profile editor's step list is**: a held step,
+/// or a row with no verb yet — added by `+`, "Add step" or a path loop,
+/// drawn with nothing in it and left out of the program until its verb
+/// is picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Row {
+    /// The next held step of its loop.
+    Step,
+    /// A row with no verb yet.
+    Blank,
+}
+
+/// **The draft at one moment** — its rows over the base they were made
+/// over: one entry of the draft's undo ([`ProfileEdit::past`]).
+#[derive(Clone, Debug, PartialEq)]
+struct Mark {
+    base: ProfileProgram<Formula>,
+    loops: Vec<Vec<HeldStep>>,
+    loaded_as: Vec<Vec<Option<StepId>>>,
+    rows: Vec<Vec<Row>>,
 }
 
 /// **Why the document did not take a draft the profile editor
@@ -400,14 +437,112 @@ impl ProfileEdit {
     /// The draft of `program`, every step held as written
     /// ([`sketch::held_rows`]) and loaded as itself.
     fn load(node: RecipeNodeId, program: ProfileProgram<Formula>, said: String) -> Self {
+        let loops = sketch::held_rows(&program);
+        let mark = Mark {
+            rows: loops
+                .iter()
+                .map(|steps| vec![Row::Step; steps.len()])
+                .collect(),
+            loaded_as: program.kept_in_place(),
+            loops,
+            base: program,
+        };
+        Self::at(node, mark, Vec::new(), said)
+    }
+
+    /// The draft `mark` of `node`, quiet, with `past` behind it.
+    fn at(node: RecipeNodeId, mark: Mark, past: Vec<Mark>, said: String) -> Self {
         Self {
             node,
-            loops: sketch::held_rows(&program),
-            loaded_as: program.kept_in_place(),
-            base: program,
+            base: mark.base.clone(),
+            loops: mark.loops.clone(),
+            loaded_as: mark.loaded_as.clone(),
+            rows: mark.rows.clone(),
             offer: Offer::Quiet,
+            mark,
+            past,
             said,
         }
+    }
+
+    /// The draft as it now stands.
+    fn marked(&self) -> Mark {
+        Mark {
+            base: self.base.clone(),
+            loops: self.loops.clone(),
+            loaded_as: self.loaded_as.clone(),
+            rows: self.rows.clone(),
+        }
+    }
+
+    /// **Undo, taken by the draft**: the draft goes back to what it was
+    /// before its last settled change, when that change was made over
+    /// the program the document still holds — a change that is pending,
+    /// a blank row, or one formed this frame and not yet landed. A
+    /// change that landed is the history's to step, and the reload
+    /// after it resumes the draft from before it ([`Self::resume`]).
+    /// Answers whether it took the undo.
+    fn take_back(&mut self) -> bool {
+        if matches!(self.offer, Offer::Landed { .. })
+            || self.past.last().is_none_or(|last| last.base != self.base)
+        {
+            return false;
+        }
+        let Some(last) = self.past.pop() else {
+            unreachable!("the last mark was read just above")
+        };
+        self.restore(last);
+        true
+    }
+
+    /// The draft back at `mark`, to be offered again.
+    fn restore(&mut self, mark: Mark) {
+        self.base = mark.base.clone();
+        self.loops = mark.loops.clone();
+        self.loaded_as = mark.loaded_as.clone();
+        self.rows = mark.rows.clone();
+        self.mark = mark;
+        self.offer = Offer::Unsettled(None);
+    }
+
+    /// **The draft over `now`, the document's program after it moved,
+    /// where the draft goes on rather than reloading bare**: over the
+    /// program its own op wrote, it keeps its blank rows and its undo;
+    /// over the program its last landed change was made over (an undo
+    /// of that change), it is the draft from before that change. `None`
+    /// otherwise.
+    fn resume(&mut self, now: &ProfileProgram<Formula>) -> Option<Self> {
+        let past = core::mem::take(&mut self.past);
+        if let Offer::Landed { written, .. } = &self.offer
+            && written == now
+        {
+            let mut loaded = Self::load(self.node, now.clone(), self.said.clone());
+            let fits = loaded.loops.len() == self.rows.len()
+                && loaded.loops.iter().zip(&self.rows).all(|(steps, rows)| {
+                    rows.iter().filter(|row| **row == Row::Step).count() == steps.len()
+                });
+            if fits {
+                loaded.rows.clone_from(&self.rows);
+                loaded.mark.rows.clone_from(&self.rows);
+            }
+            loaded.past = past;
+            return Some(loaded);
+        }
+        let mut past = past;
+        let last = past.pop().filter(|last| last.base == *now)?;
+        let mut resumed = Self::at(self.node, last.clone(), past, self.said.clone());
+        resumed.restore(last);
+        Some(resumed)
+    }
+
+    /// Whether a row has no verb yet.
+    fn has_blank(&self) -> bool {
+        self.rows.iter().flatten().any(|row| *row == Row::Blank)
+    }
+
+    /// Held loop `loop_`'s rows, in order.
+    pub(crate) fn rows(&self, loop_: usize) -> &[Row] {
+        &self.rows[loop_]
     }
 
     /// **The base's step `id`**: where it stands, as `(loop, step)`,
@@ -653,9 +788,15 @@ impl ProfileEdit {
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`.
     ///
+    /// The edit names rows as the editor draws them, blank rows
+    /// included ([`Self::rows`]). A blank row is the editor's alone:
+    /// adding, moving or removing one changes no held step, and
+    /// replacing one inserts its step where the row stands.
+    ///
     /// # Errors
     ///
-    /// [`HeldStep::fresh`]'s, for the step a row is made of.
+    /// [`HeldStep::fresh`]'s, for the step a row is made of; the draft
+    /// is then as it was.
     pub(crate) fn edit_row(
         &mut self,
         loop_: usize,
@@ -666,7 +807,48 @@ impl ProfileEdit {
             RowEdit::Replace { step, .. } | RowEdit::Insert { step, .. } => {
                 Some(HeldStep::fresh(*step, notation, &|_| None)?)
             }
-            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear => None,
+            RowEdit::Remove(_) | RowEdit::Swap(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
+        };
+        let rows = &mut self.rows[loop_];
+        let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
+        let step_of = |rows: &[Row], row: usize| steps_before(rows, row);
+        let edit = match edit {
+            RowEdit::Blank(at) => {
+                rows.insert(at, Row::Blank);
+                return Ok(());
+            }
+            RowEdit::Remove(index) if blank(rows, index) => {
+                rows.remove(index);
+                return Ok(());
+            }
+            RowEdit::Swap(a, b) if blank(rows, a) || blank(rows, b) => {
+                rows.swap(a, b);
+                return Ok(());
+            }
+            RowEdit::Replace { index, step } if blank(rows, index) => {
+                let at = step_of(rows, index);
+                rows[index] = Row::Step;
+                RowEdit::Insert { at, step }
+            }
+            RowEdit::Replace { index, step } => RowEdit::Replace {
+                index: step_of(rows, index),
+                step,
+            },
+            RowEdit::Remove(index) => {
+                let at = step_of(rows, index);
+                rows.remove(index);
+                RowEdit::Remove(at)
+            }
+            RowEdit::Insert { at, step } => {
+                let step_at = step_of(rows, at);
+                rows.insert(at, Row::Step);
+                RowEdit::Insert { at: step_at, step }
+            }
+            RowEdit::Swap(a, b) => RowEdit::Swap(step_of(rows, a), step_of(rows, b)),
+            RowEdit::Clear => {
+                rows.clear();
+                RowEdit::Clear
+            }
         };
         edit.shape(&mut self.loaded_as[loop_], |_| None);
         edit.shape(&mut self.loops[loop_], |_| {
@@ -676,7 +858,8 @@ impl ProfileEdit {
     }
 
     /// Append a loop of `steps`, every one a row the editor made,
-    /// written in `notation`.
+    /// written in `notation` — or, for no steps, a loop of one blank
+    /// row, which the person starts by picking its verb.
     ///
     /// # Errors
     ///
@@ -690,6 +873,11 @@ impl ProfileEdit {
             .into_iter()
             .map(|step| HeldStep::fresh(step, notation, &|_| None))
             .collect::<Result<Vec<_>, _>>()?;
+        self.rows.push(if held.is_empty() {
+            vec![Row::Blank]
+        } else {
+            vec![Row::Step; held.len()]
+        });
         self.loaded_as.push(vec![None; held.len()]);
         self.loops.push(held);
         Ok(())
@@ -699,6 +887,7 @@ impl ProfileEdit {
     /// committed steps are then steps the program does not keep, and
     /// every other loop's rows keep the ids they hold.
     pub(crate) fn remove_loop(&mut self, loop_: usize) {
+        self.rows.remove(loop_);
         self.loaded_as.remove(loop_);
         self.loops.remove(loop_);
     }
@@ -861,9 +1050,15 @@ impl ProfileEdit {
     /// changes pending, not yet offered, offered and still to land, or
     /// waiting on another change — which is what letting go of it would
     /// lose. A draft whose op has landed loses nothing but the changes
-    /// that waited on it.
+    /// that waited on it, and a blank row holds no value to lose.
     fn holds_changes(&self) -> bool {
         self.offer.holds_changes(self.differs_from_base())
+    }
+
+    /// **Whether "Discard pending changes" has anything to discard**:
+    /// a held program the document does not hold, or a blank row.
+    pub(crate) fn discardable(&self) -> bool {
+        self.differs_from_base() || self.has_blank()
     }
 
     /// **A change was made to the draft**: it waits to be offered.
@@ -935,6 +1130,10 @@ impl ProfileEdit {
     ) -> Option<SessionOp> {
         if !self.settles(dragging) {
             return None;
+        }
+        let now = self.marked();
+        if now != self.mark {
+            self.past.push(core::mem::replace(&mut self.mark, now));
         }
         self.offer = Offer::Quiet;
         if held_back || !self.differs_from_base() {
@@ -1052,6 +1251,8 @@ pub(crate) enum RowEdit {
     Swap(usize, usize),
     /// Every row goes.
     Clear,
+    /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
+    Blank(usize),
 }
 
 impl RowEdit {
@@ -1066,8 +1267,19 @@ impl RowEdit {
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
             Self::Swap(a, b) => rows.swap(*a, *b),
             Self::Clear => rows.clear(),
+            // A blank row is no held step's.
+            Self::Blank(_) => {}
         }
     }
+}
+
+/// **Which held step row `row` of `rows` is, or would be**: the steps
+/// the rows before it hold — a blank row holds none.
+pub(crate) fn steps_before(rows: &[Row], row: usize) -> usize {
+    rows[..row]
+        .iter()
+        .filter(|each| **each == Row::Step)
+        .count()
 }
 
 /// **The naming field**: the slot it is drawn under, the variable it
@@ -1142,6 +1354,7 @@ impl Default for Drafts {
             new_variable_open: false,
             new_variable_dimension: None,
             variable_focus: None,
+            slot_focus: None,
             new_variable_offer: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1259,9 +1472,18 @@ impl Drafts {
         doc: &Doc<ProfileProgram>,
         made: Option<RecipeNodeId>,
     ) {
-        if let Some(node) = made.and_then(|id| doc.node(id)) {
+        if let Some((id, node)) = made.and_then(|id| Some((id, doc.node(id)?))) {
             self.creation_labels
                 .remove(pncad::document::node_kind_noun(node));
+            // The one value the creation could not read off what it
+            // reads, focused for the person to type over.
+            let typed_over = match node {
+                Node::Extrude { .. } => Some(SlotId::Distance),
+                Node::Fillet { .. } => Some(SlotId::Radius),
+                Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
+                _ => None,
+            };
+            self.slot_focus = typed_over.map(|slot| (id, slot));
         }
     }
 
@@ -1317,18 +1539,43 @@ impl Drafts {
                     }) if current.as_ref() == Some(program) => core::mem::take(deferred),
                     _ => Vec::new(),
                 };
-                let why = match (&self.profile_edit, &current) {
-                    (Some(was), _) if was.node != node => DropWhy::SelectionLeft,
-                    (_, None) => DropWhy::NodeGone,
-                    (Some(was), Some(_)) if matches!(was.offer, Offer::Landed { .. }) => {
-                        DropWhy::NotLanded
-                    }
-                    _ => DropWhy::DocumentMoved,
+                // The draft goes on over what its own op wrote, or from
+                // before its last landed change where an undo took
+                // that change back.
+                let resumed = match (
+                    self.profile_edit.as_mut().filter(|held| held.node == node),
+                    current.as_ref(),
+                ) {
+                    (Some(held), Some(now)) => held.resume(now),
+                    _ => None,
                 };
-                self.let_go(why);
-                let base = sketch::held_written(doc, node)?;
-                let mut loaded =
-                    ProfileEdit::load(node, base, crate::tree::spelled(&doc.spoken(node)));
+                // Changes that waited on a landed op the document no
+                // longer holds are not made over another program: the
+                // resumed draft goes on without them, and says so.
+                let stranded = self.profile_edit.as_ref().is_some_and(|held| {
+                    matches!(&held.offer, Offer::Landed { deferred, .. } if !deferred.is_empty())
+                });
+                let mut loaded = match resumed {
+                    Some(resumed) => {
+                        if stranded {
+                            self.say_dropped(resumed.said.clone(), DropWhy::NotLanded);
+                        }
+                        resumed
+                    }
+                    None => {
+                        let why = match (&self.profile_edit, &current) {
+                            (Some(was), _) if was.node != node => DropWhy::SelectionLeft,
+                            (_, None) => DropWhy::NodeGone,
+                            (Some(was), Some(_)) if matches!(was.offer, Offer::Landed { .. }) => {
+                                DropWhy::NotLanded
+                            }
+                            _ => DropWhy::DocumentMoved,
+                        };
+                        self.let_go(why);
+                        let base = sketch::held_written(doc, node)?;
+                        ProfileEdit::load(node, base, crate::tree::spelled(&doc.spoken(node)))
+                    }
+                };
                 if !deferred.is_empty() {
                     loaded.offer = Offer::Deferred(deferred);
                 }
@@ -1347,12 +1594,22 @@ impl Drafts {
     /// document no longer holds the program it was loaded from (an
     /// undo, a redo, an apply), dropped when that reload refuses. It
     /// never LOADS a draft that is not held — opening one is the
-    /// pane's act ([`Self::profile_edit`]).
+    /// pane's act ([`Self::profile_edit`]). A [`Self::slot_focus`] for
+    /// another node than the selected one is let go of here too.
     pub(crate) fn sync_profile_edit(
         &mut self,
         doc: &Doc<ProfileProgram>,
         selected: Option<RecipeNodeId>,
     ) {
+        // A focus waiting for a node's row is for that node's surface:
+        // a selection elsewhere lets it go, so it never lands on the
+        // row later.
+        if self
+            .slot_focus
+            .is_some_and(|(node, _)| Some(node) != selected)
+        {
+            self.slot_focus = None;
+        }
         if self
             .profile_edit
             .as_ref()
@@ -1453,17 +1710,29 @@ impl Drafts {
         });
     }
 
-    /// **Undo takes back a pending draft first**: when the editor holds
-    /// changes the document does not, they are let go of
-    /// ([`Self::let_go`], said) and the undo is spent on them — the
-    /// history does not step; the editor reopens on the document's
-    /// program. Answers whether it did.
+    /// **Undo takes back the draft's own changes first**: the last
+    /// change made over the program the document holds — a pending one,
+    /// a blank row, one formed and not yet landed — is taken back
+    /// ([`ProfileEdit::take_back`]), said when it was the draft's last;
+    /// a draft holding changes no mark reaches is let go of
+    /// ([`Self::let_go`], said). Either way the undo is spent and the
+    /// history does not step. A blank row alone is no change the
+    /// document is without, so it never spends an undo the history
+    /// owns: the history steps, and the draft resumes from before its
+    /// landed change ([`ProfileEdit::resume`]). Answers whether the
+    /// draft took the undo.
     pub(crate) fn undo_pending(&mut self) -> bool {
-        if !self
-            .profile_edit
-            .as_ref()
-            .is_some_and(ProfileEdit::holds_changes)
-        {
+        let Some(edit) = self.profile_edit.as_mut() else {
+            return false;
+        };
+        if edit.take_back() {
+            if !edit.holds_changes() {
+                let said = edit.said.clone();
+                self.say_dropped(said, DropWhy::Undo);
+            }
+            return true;
+        }
+        if !edit.holds_changes() {
             return false;
         }
         self.let_go(DropWhy::Undo);
@@ -1626,6 +1895,7 @@ impl Drafts {
             rename_draft: _,
             new_variable_offer: _,
             variable_focus: _,
+            slot_focus: _,
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,
@@ -1823,12 +2093,15 @@ impl Drafts {
 ///
 /// Inside a box, a template is centred in it and sized to the box's
 /// shorter side `m`: a circle of radius `m / 4`, a rectangle half the
-/// box's width and height, a chain around a square of side `m / 2`. So
-/// a loop added to a profile anywhere starts inside it, clear of its
-/// outline, rather than across it. On no box, a circle of radius
-/// 2.5 mm or a 2.5 mm square on the origin, or a 10 mm square chain
-/// from it. The centre of the box is not always inside every loop (a
-/// central hole, a concave outline); the editor's door says so then.
+/// box's width and height. So a loop added to a profile anywhere
+/// starts inside it, clear of its outline, rather than across it. On
+/// no box, a circle of diameter [`sketch::NOTHING_DRAWN`] or a square
+/// of that side on the origin. The centre of the box is not always
+/// inside every loop (a central hole, a concave outline); the editor's
+/// door says so then.
+///
+/// A path starts as no steps: one row with no verb yet
+/// ([`ProfileEdit::add_loop`]), whose verb the person picks.
 pub(crate) fn template_steps(kind: ShapeKind, within: Option<[[f64; 2]; 2]>) -> Vec<Step<f64>> {
     let (centre, side) = match within {
         Some([lo, hi]) => (
@@ -1844,32 +2117,18 @@ pub(crate) fn template_steps(kind: ShapeKind, within: Option<[[f64; 2]; 2]>) -> 
     match kind {
         ShapeKind::Circle => vec![Step::Circle {
             centre,
-            radius: short.map_or(0.0025, |m| 0.25 * m),
+            radius: short.map_or(0.5 * sketch::NOTHING_DRAWN, |m| 0.25 * m),
         }],
         ShapeKind::Rectangle => {
-            let [width, height] = side.map_or([0.0025; 2], |[w, h]| [0.5 * w, 0.5 * h]);
+            let [width, height] =
+                side.map_or([sketch::NOTHING_DRAWN; 2], |[w, h]| [0.5 * w, 0.5 * h]);
             vec![Step::Rectangle {
                 centre,
                 width,
                 height,
             }]
         }
-        ShapeKind::Path => {
-            let (lo, edge) = match short {
-                Some(m) => (
-                    Point2::new(centre.x - 0.25 * m, centre.y - 0.25 * m),
-                    0.5 * m,
-                ),
-                None => (Point2::origin(), 0.01),
-            };
-            vec![
-                Step::At(lo),
-                Step::LineTo(Target::Point(Point2::new(lo.x + edge, lo.y))),
-                Step::LineTo(Target::Point(Point2::new(lo.x + edge, lo.y + edge))),
-                Step::LineTo(Target::Point(Point2::new(lo.x, lo.y + edge))),
-                Step::LineTo(Target::Start),
-            ]
-        }
+        ShapeKind::Path => Vec::new(),
     }
 }
 
@@ -2271,7 +2530,7 @@ mod tests {
     }
 
     /// **Loops added as templates preview every one, holes included.**
-    /// A 20 × 10 mm rectangle with two circle templates moved apart:
+    /// A 40 × 20 mm rectangle with two circle templates moved apart:
     /// the preview draws three whole loops in description order, each
     /// hole's polyline on its own circle, and validation passes —
     /// containment makes the two circles holes.
@@ -2279,11 +2538,11 @@ mod tests {
     fn template_loops_preview_each_and_their_holes() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
-        let holes = [[-0.005, 0.0], [0.005, 0.0]];
+        let holes = [[-0.01, 0.0], [0.01, 0.0]];
         let mut loops = vec![vec![Step::Rectangle {
             centre: Point2::origin(),
-            width: 0.02,
-            height: 0.01,
+            width: 0.04,
+            height: 0.02,
         }]];
         for centre in holes {
             let mut hole = super::template_steps(ShapeKind::Circle, None);
@@ -2305,7 +2564,7 @@ mod tests {
             assert!(
                 drawn.points.iter().all(|p| {
                     let r = (p[0] - centre[0]).hypot(p[1] - centre[1]);
-                    (r - 0.0025).abs() < 1e-9
+                    (r - 0.5 * sketch::NOTHING_DRAWN).abs() < 1e-9
                 }),
                 "the hole at {centre:?} is drawn on its own circle: {:?}",
                 drawn.points
@@ -2313,26 +2572,27 @@ mod tests {
         }
     }
 
-    /// A document holding one loop of the editor's path template
-    /// ([`super::template_steps`]), lowered in the default notation.
+    /// A document holding one 10 mm square path loop
+    /// ([`crate::test_support::square_path`]), lowered in the default
+    /// notation.
     /// Answers the document, fresh drafts, and the profile node.
-    fn authored_by_the_template() -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
+    fn authored_as_a_square() -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("drafts-edit", tol);
         let loops = vec![
             sketch::path_program(
-                &super::template_steps(ShapeKind::Path, None),
+                &crate::test_support::square_path(),
                 Notation::DEFAULT,
                 &|_, _| None,
             )
-            .expect("the path template lowers"),
+            .expect("the square lowers"),
         ];
         let node = Node::Profile(ProfileProgram {
             loops,
             ids: Vec::new(),
             on: None,
         });
-        let (doc, profile) = try_inserted(&doc, node, tol).expect("the path template is a profile");
+        let (doc, profile) = try_inserted(&doc, node, tol).expect("the square is a profile");
         (doc, Drafts::default(), profile)
     }
 
@@ -2346,7 +2606,7 @@ mod tests {
     fn a_held_refused_expression_is_released_when_its_program_may_reshape() {
         use pncad::document::{SlotId, StepArg};
 
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let base = drafts
             .profile_edit(&doc, profile)
             .expect("held")
@@ -2395,16 +2655,16 @@ mod tests {
             .0
     }
 
-    /// **A template's profile opens in the editor untouched**: the
-    /// draft holds the template's own steps, says nothing moved, and
-    /// what it would commit writes no argument.
+    /// **A committed square opens in the editor untouched**: the draft
+    /// holds the square's own steps, says nothing moved, and what it
+    /// would commit writes no argument.
     #[test]
-    fn a_templates_profile_opens_untouched_and_would_write_nothing() {
-        let (doc, mut drafts, profile) = authored_by_the_template();
-        let authored = vec![super::template_steps(ShapeKind::Path, None)];
+    fn a_committed_square_opens_untouched_and_would_write_nothing() {
+        let (doc, mut drafts, profile) = authored_as_a_square();
+        let authored = vec![crate::test_support::square_path()];
         let edit = drafts
             .profile_edit(&doc, profile)
-            .expect("the editor holds the template's profile");
+            .expect("the editor holds the square");
         assert!(
             !edit.differs_from_base(),
             "a fresh load has nothing to apply"
@@ -2493,7 +2753,7 @@ mod tests {
 
     #[test]
     fn the_edit_draft_reloads_on_undo_and_is_abandoned_off_selection() {
-        let (before, mut drafts, profile) = authored_by_the_template();
+        let (before, mut drafts, profile) = authored_as_a_square();
         let moved_to = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
         let same_step = |a: Step<f64>, b: Step<f64>| {
             sketch::authors_same_loops(
@@ -2559,6 +2819,213 @@ mod tests {
         (doc, Drafts::default(), profile)
     }
 
+    /// The held loop 0 of `edit` at plain numbers, as `doc` reads it.
+    fn drawn_steps(edit: &ProfileEdit, doc: &Doc<ProfileProgram>) -> Vec<Step<f64>> {
+        edit.shapes(doc, Tol::witness())
+            .expect("every step has a view")
+            .remove(0)
+    }
+
+    /// **A row with no verb yet is the editor's alone, and its verb
+    /// places a step that keeps the loop valid.** On the closed square,
+    /// a blank row after each step but the closing one reshapes no
+    /// held step and writes no program, yet is a change to discard; a
+    /// `line_to` picked for it lands where the row stands, and the loop
+    /// still previews whole and valid — the step bends out off the leg
+    /// it splits rather than doubling back on it.
+    #[test]
+    fn a_blank_row_is_the_editors_and_its_verb_places_a_step_that_keeps_the_loop_valid() {
+        use super::Row::{Blank, Step as Held};
+        use pncad::profile::Verb;
+        let tol = Tol::witness();
+        for after in 0..4 {
+            let (doc, mut drafts, profile) = held_path(crate::test_support::square_path());
+            let edit = drafts.profile_edit(&doc, profile).expect("held");
+            let program = edit.programs().expect("a program");
+            let at = after + 1;
+            edit.edit_row(0, RowEdit::Blank(at), Notation::CANONICAL)
+                .expect("a blank row makes no step");
+            let mut rows = vec![Held; 5];
+            rows.insert(at, Blank);
+            assert_eq!(edit.rows(0), rows, "row {at} is blank");
+            assert_eq!(
+                edit.programs().expect("a program"),
+                program,
+                "row {at}: the program does not see a blank row"
+            );
+            assert!(!edit.differs_from_base(), "row {at}: nothing to offer");
+            assert!(edit.discardable(), "row {at}: a blank row is discarded");
+            let steps = drawn_steps(edit, &doc);
+            let placed =
+                sketch::placed_step(Verb::LineTo, None, (&steps[..at], &steps[at..]), None, tol);
+            edit.edit_row(
+                0,
+                RowEdit::Replace {
+                    index: at,
+                    step: placed,
+                },
+                Notation::CANONICAL,
+            )
+            .expect("the picked verb makes a step");
+            assert_eq!(edit.rows(0), vec![Held; 6], "row {at} holds its step");
+            let steps = drawn_steps(edit, &doc);
+            assert!(
+                sketch::same_step(&steps[at], &placed),
+                "row {at}: the step went in where the row stood: {steps:?}"
+            );
+            let preview = sketch::preview(sketch::profile_plane(), &[steps], tol, 1.0e-4)
+                .expect("the loop previews");
+            assert!(
+                preview.hold().is_none(),
+                "row {at}: the loop closes and validates: {:?}",
+                preview.hold().map(|hold| hold.to_string())
+            );
+        }
+    }
+
+    /// **A blank row moves and goes without touching a held step**,
+    /// and a step row's edit is made on the step it shows, the blank
+    /// rows before it not counted.
+    #[test]
+    fn a_row_edit_past_a_blank_row_edits_the_step_the_row_shows() {
+        use super::Row::{Blank, Step as Held};
+        let (doc, mut drafts, profile) = held_path(crate::test_support::square_path());
+        let edit = drafts.profile_edit(&doc, profile).expect("held");
+        let ids = edit.ids();
+        edit.edit_row(0, RowEdit::Blank(1), Notation::CANONICAL)
+            .expect("blank");
+        edit.edit_row(0, RowEdit::Swap(1, 2), Notation::CANONICAL)
+            .expect("the blank moves past a step");
+        assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held, Held]);
+        assert_eq!(edit.ids(), ids, "no held step moved");
+        edit.edit_row(0, RowEdit::Remove(3), Notation::CANONICAL)
+            .expect("the step after the blank goes");
+        assert_eq!(edit.rows(0), [Held, Held, Blank, Held, Held]);
+        let mut kept = ids[0].clone();
+        kept.remove(2);
+        assert_eq!(
+            edit.ids()[0],
+            kept,
+            "the step row 3 showed went: the program's step 2"
+        );
+        edit.edit_row(0, RowEdit::Remove(2), Notation::CANONICAL)
+            .expect("the blank goes");
+        assert_eq!(edit.rows(0), [Held; 4]);
+        assert_eq!(edit.ids()[0], kept, "removing a blank row removes no step");
+    }
+
+    /// **Undo takes back the editor's changes one at a time, a landed
+    /// one too.** A blank row added, then its verb picked and landed:
+    /// the first undo is the history's (the landing), and the draft
+    /// reopens as it stood before that change, its blank row back; the
+    /// second takes back the blank row, said as the draft's last
+    /// pending change gone.
+    #[test]
+    fn undo_takes_back_the_drafts_changes_one_at_a_time() {
+        use super::Row::{Blank, Step as Held};
+        use pncad::profile::Verb;
+        let tol = Tol::witness();
+        let (before, mut drafts, profile) = held_path(crate::test_support::square_path());
+        let take = |_: &ProfileProgram<pncad::document::Formula>, _, _| Ok(());
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        edit.edit_row(0, RowEdit::Blank(4), Notation::CANONICAL)
+            .expect("blank");
+        edit.changed();
+        assert!(
+            edit.offer(false, false, take).is_none(),
+            "a blank row offers nothing"
+        );
+        let steps = drawn_steps(edit, &before);
+        let placed = sketch::placed_step(Verb::LineTo, None, (&steps[..4], &steps[4..]), None, tol);
+        edit.edit_row(
+            0,
+            RowEdit::Replace {
+                index: 4,
+                step: placed,
+            },
+            Notation::CANONICAL,
+        )
+        .expect("filled");
+        edit.changed();
+        let op = edit
+            .offer(false, false, take)
+            .expect("the filled row is offered");
+        let after = applied(&before, edit);
+        drafts.landed(&op, Some(&after));
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        assert_eq!(edit.rows(0), [Held; 6], "landed, the filled row is a step");
+        assert!(
+            !drafts.undo_pending(),
+            "a landed change is the history's to undo"
+        );
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        assert_eq!(
+            edit.rows(0),
+            [Held, Held, Held, Held, Blank, Held],
+            "undone, the draft is as it stood before the landed change"
+        );
+        assert!(
+            drafts.undo_pending(),
+            "the blank row is the draft's to undo"
+        );
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        assert_eq!(edit.rows(0), [Held; 5], "the blank row is taken back");
+        assert!(!edit.discardable());
+        assert!(
+            drafts
+                .take_dropped()
+                .iter()
+                .any(|dropped| dropped.why == super::DropWhy::Undo),
+            "said"
+        );
+        assert!(!drafts.undo_pending(), "nothing left for the draft to undo");
+    }
+
+    /// **A blank row left over a landed change does not spend its
+    /// undo.** A blank row added to the square, then a corner moved
+    /// and landed: the draft goes on over the landing with its blank
+    /// row, and Undo is the history's — the draft reopens as it stood
+    /// before the move, blank row and all, nothing said dropped.
+    #[test]
+    fn a_blank_row_left_over_a_landed_change_leaves_its_undo_to_the_history() {
+        use super::Row::{Blank, Step as Held};
+        let (before, mut drafts, profile) = held_path(crate::test_support::square_path());
+        let take = |_: &ProfileProgram<pncad::document::Formula>, _, _| Ok(());
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        edit.edit_row(0, RowEdit::Blank(4), Notation::CANONICAL)
+            .expect("blank");
+        edit.changed();
+        assert!(edit.offer(false, false, take).is_none());
+        let moved = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
+        edit.edit_row(
+            0,
+            RowEdit::Replace {
+                index: 1,
+                step: moved,
+            },
+            Notation::CANONICAL,
+        )
+        .expect("moved");
+        edit.changed();
+        let op = edit.offer(false, false, take).expect("the move is offered");
+        let after = applied(&before, edit);
+        drafts.landed(&op, Some(&after));
+        let edit = drafts.profile_edit(&after, profile).expect("held");
+        assert_eq!(edit.rows(0), [Held, Held, Held, Held, Blank, Held]);
+        assert!(
+            !drafts.undo_pending(),
+            "the landed move is the history's to undo, blank row or no"
+        );
+        let edit = drafts.profile_edit(&before, profile).expect("held");
+        assert_eq!(
+            edit.rows(0),
+            [Held, Held, Held, Held, Blank, Held],
+            "the draft reopens from before the move"
+        );
+        assert!(!edit.differs_from_base(), "over the square as it was");
+        assert!(drafts.take_dropped().is_empty(), "nothing was lost");
+    }
+
     /// **A held step is its committed step through every row edit
     /// around it**: an insert is new, a removal is dropped, a reorder
     /// moves the id with its row, and a moved number or a changed
@@ -2566,10 +3033,10 @@ mod tests {
     /// combo is a fresh step, and so is a verb changed any other way.
     #[test]
     fn a_held_step_keeps_its_id_through_row_edits_and_loses_it_with_its_verb() {
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let edit = drafts.profile_edit(&doc, profile).expect("held");
         let &[a, b, c, d, e] = edit.base().ids[0].as_slice() else {
-            panic!("the path template is five steps")
+            panic!("the square is five steps")
         };
         let point = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
         let notation = Notation::DEFAULT;
@@ -2698,7 +3165,7 @@ mod tests {
     fn the_edited_profile_is_drawn_only_as_its_preview() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
-        let (doc, mut drafts, profile) = authored_by_the_template();
+        let (doc, mut drafts, profile) = authored_as_a_square();
         let evaluation = evaluate(
             &doc,
             None,
