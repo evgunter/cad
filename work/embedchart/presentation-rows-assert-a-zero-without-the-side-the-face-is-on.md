@@ -2,7 +2,8 @@
 id: presentation-rows-assert-a-zero-without-the-side-the-face-is-on
 kind: issue
 title: Seven presentation rows of the injectivity certificate assert a curve or a line as the zero without the side the face is on, so a presentation that puts the face on the zero's other side passes them
-status: open
+status: dispatched
+branch: embedchart/presentation-rows-side
 opened: 2026-11-23
 priority: P2
 cost: C

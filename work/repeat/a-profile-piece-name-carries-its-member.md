@@ -2,11 +2,14 @@
 id: a-profile-piece-name-carries-its-member
 kind: unit
 title: A profile piece's name carries its member, empty outside a block
-status: open
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
+pr: 8505
+branch: repeat/a-profile-piece-name-carries-its-member
+closed: 2026-12-06
 ---
 
 
@@ -86,3 +89,11 @@ not settled here.
 - Review: **single STYLE**. The change is mechanical once the `Copy`
   question is answered, and the wire test is the substance. Difficulty
   **M**.
+
+## Closed
+
+2026-12-06, PR 8505. `ProfileEdgeRef::Piece` and `ProfileVertexRef::Piece` carry `member: MemberAt`, and both lose `Copy` (34 library sites and about 60 test sites, all `.clone()`). The key keeps its ruled shape.
+- **Writers:** `publish` and `drawn` write the member from `WrittenAt`. `ProfileProgram::piece` reads its loop's one member or refuses with `MemberNotOne`.
+- **Wire:** the wire skips an empty member, so no bytes and no golden moved. A hand-written `Debug` keeps the committed `{:?}` digests still; that class is on GREEN's `a-fixture-digest-pin-moves-on-a-debug-respelling`.
+- **Review:** single STYLE on Opus 5.5, no MAJOR; the fix pass is in the PR.
+- **Filed:** `work/pydoor/a-python-piece-cannot-carry-a-member`.

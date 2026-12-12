@@ -40,3 +40,13 @@ is", so one cutter of a window keeps its cuts points and the other
 does not.
 
 Class: other halving loops in the scalar that feed `ParamWindow`.
+
+A periodic loop off the unit turn still falls into it. A loop's
+locus is its base turn, whose ends are held points, but the turn's
+halvings round like any other span's. Measured by the delta check of
+PR 8395's review: loops built through `PeriodicNurbs3::new` with
+(base, period) = (0.1, 0.7) and (5, 1/3), in both senses, cut into 64
+of 64 pieces with an end off a point, and a station reads `Interval`
+[0, 0] where `f64` reads 0.138343. `PeriodicNurbs3::interpolate`
+always yields base 0 and period 1, so only a loop built through `new`
+reaches this. Conservative, as above.

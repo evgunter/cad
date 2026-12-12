@@ -2,10 +2,12 @@
 id: tangent-perp-takes-an-unchecked-unit-direction
 kind: issue
 title: geom-brep tangent.rs perp takes a unit direction it does not check — carrier-derived, so no caller holds the witness yet
-status: open
+status: review
 opened: 2026-09-15
 priority: P1
 cost: E
+pr: 8856
+branch: scalar/tangent-perp-unit
 ---
 
 ## Where this came from

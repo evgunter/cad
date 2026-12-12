@@ -11,8 +11,8 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Backing, Body, BooleanBody, BooleanInputs, BooleanResult, Cell, Coincidence,
-    DecisionSite, Operand, Relation, RowCell, union,
+    AtRestBody, Backing, Body, BooleanBody, BooleanResult, Cell, Coincidence, DecisionSite,
+    Operand, Relation, RowCell, union,
 };
 
 fn tol() -> Tol {
@@ -23,13 +23,12 @@ fn box_of(x: (f64, f64), y: (f64, f64), z: (f64, f64), what: &str) -> AtRestBody
     finished(what, brick::<f64>(x, y, z, tol()), tol())
 }
 
-/// `a ∪ b` under `inputs`, which must build a body.
-fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>, inputs: &BooleanInputs) -> BooleanBody<f64> {
+/// `a ∪ b`, which must build a body.
+fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> BooleanBody<f64> {
     let built = topo::boolean_op_with(
         topo::BooleanOp::Union,
         a,
         b,
-        inputs,
         topo::SweepStrategy::Realized,
         tol(),
     );
@@ -76,7 +75,7 @@ fn cited_rows(r: &BooleanBody<f64>) -> Vec<Vec<&Coincidence>> {
 fn a_corner_kiss_cites_the_vertex_fusion_that_decided_it() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), "b");
-    let r = united(&a, &b, &BooleanInputs::default());
+    let r = united(&a, &b);
     assert_eq!(
         r.contacts().vertex_vertex().count(),
         1,
@@ -128,7 +127,7 @@ fn a_corner_kiss_cites_the_vertex_fusion_that_decided_it() {
 fn a_crossing_union_emits_no_vertex_fusion() {
     let a = box_of((0.0, 2.0), (0.0, 2.0), (0.0, 2.0), "a");
     let b = box_of((1.0, 3.0), (1.0, 3.0), (1.0, 3.0), "b");
-    let r = united(&a, &b, &BooleanInputs::default());
+    let r = united(&a, &b);
     assert!(
         r.contacts().cell_pairs().next().is_none(),
         "{:?}",
@@ -152,13 +151,9 @@ fn a_crossing_union_emits_no_vertex_fusion() {
 fn a_carried_record_cites_its_operands_record() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), "b");
-    let kiss = united(&a, &b, &BooleanInputs::default());
+    let kiss = united(&a, &b);
     let far = box_of((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), "far");
-    let carried = BooleanInputs {
-        records_a: kiss.contacts().carried(),
-        ..BooleanInputs::default()
-    };
-    let r = united(&kiss.body, &far, &carried);
+    let r = united(&kiss.body, &far);
     assert_eq!(
         r.contacts().vertex_vertex().count(),
         1,
@@ -308,9 +303,12 @@ fn a_block_apart_in_an_l_notch_records_no_row() {
 fn a_cell_reached_from_both_sides_cites_its_shortest_chain() {
     let a = box_of((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), "a");
     let b = box_of((1.0, 2.0), (1.0, 2.0), (1.0, 2.0), "b");
-    let kiss = united(&a, &b, &BooleanInputs::default());
+    // The kiss finished again holding no record, so every record of the
+    // union cites a decision of its own.
+    let kiss = topo::finish(topo::Built::of(united(&a, &b).body.into_body()), tol())
+        .expect("the kiss finishes unrecorded");
     let c = box_of((1.0, 2.0), (0.0, 1.0), (0.0, 1.0), "c");
-    let r = united(&kiss.body, &c, &BooleanInputs::default());
+    let r = united(&kiss, &c);
     let cited = cited_rows(&r);
     assert_eq!(
         (cited.len(), r.contacts().edge_edge().count()),
@@ -391,7 +389,7 @@ fn a_carried_vertex_on_face_record_cites_its_operands_record() {
         topo::transform_rigid(&turned, &lift).expect("a rigid lift"),
         tol(),
     );
-    let kiss = united(&a, &on_corner, &BooleanInputs::default());
+    let kiss = united(&a, &on_corner);
     assert_eq!(
         (
             kiss.contacts().vertex_face().count(),
@@ -407,11 +405,7 @@ fn a_carried_vertex_on_face_record_cites_its_operands_record() {
         .position(|k| matches!(k, topo::ContactKind::VertexFace(..)))
         .expect("the vertex-on-face record");
     let far = box_of((5.0, 6.0), (5.0, 6.0), (5.0, 6.0), "far");
-    let carried = BooleanInputs {
-        records_a: kiss.contacts().carried(),
-        ..BooleanInputs::default()
-    };
-    let r = united(&kiss.body, &far, &carried);
+    let r = united(&kiss.body, &far);
     let carried: Vec<_> = r.contacts().cites().cloned().collect();
     assert_eq!(
         carried,
@@ -604,16 +598,11 @@ fn cutting_a_touching_pair_out_of_a_slab_refuses_its_revert() {
     let slab = box_of((-1.0, 4.0), (-1.0, 3.0), (0.5, 2.5), "the slab");
     let p1 = box_of((1.0, 1.5), (-2.0, 1.0), (0.3, 2.0), "p1");
     let p2 = box_of((1.5, 2.0), (1.0, 4.0), (0.27, 1.73), "p2");
-    let blocks = united(&p1, &p2, &BooleanInputs::default());
-    let inputs = BooleanInputs {
-        records_b: blocks.contacts().carried(),
-        ..BooleanInputs::default()
-    };
+    let blocks = united(&p1, &p2);
     let got = topo::boolean_op_with(
         topo::BooleanOp::Subtract,
         &slab,
         &blocks.body,
-        &inputs,
         topo::SweepStrategy::Realized,
         tol(),
     );

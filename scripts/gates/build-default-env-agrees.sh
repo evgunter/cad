@@ -3,8 +3,8 @@
 # rust-cache key (`build-default`, `lint`) declares the same CARGO_* /
 # RUST* job env as the job that primes it, as do nightly-attribution.yml's
 # `build-default` jobs, and so does every set of nightly.yml jobs that
-# names one `shared-key`. fast-set-drift.yml's and probe.yml's
-# build-default jobs are held to the same block, and set the test job's
+# names one `shared-key`. fast-set-drift.yml's, probe.yml's and
+# closure.yml's build-default jobs are held to the same block, and set the test job's
 # opt-level-0 wrapper and run its check, since they time or probe the
 # binaries the gate runs. ONE home; ci.yml's
 # `lint` job runs every gate in this directory.
@@ -36,6 +36,7 @@ NIGHTLY=.github/workflows/nightly.yml
 ATTRIBUTION=.github/workflows/nightly-attribution.yml
 DRIFT=.github/workflows/fast-set-drift.yml
 PROBE=.github/workflows/probe.yml
+CLOSURE=.github/workflows/closure.yml
 WRAPPER='RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh'
 WRAPPER_CHECK='name: every integration binary built went through the opt-level-0 wrapper'
 GATE_SCAN_NOUN=workflow
@@ -83,6 +84,7 @@ gate() {
   gate_require_file "$ATTRIBUTION"
   gate_require_file "$DRIFT"
   gate_require_file "$PROBE"
+  gate_require_file "$CLOSURE"
   local rows count distinct primed total=0 f
   for primed in build-default lint; do
     rows=$({
@@ -102,7 +104,7 @@ gate() {
     fi
     total=$((total + count))
   done
-  for f in "$DRIFT" "$PROBE"; do
+  for f in "$DRIFT" "$PROBE" "$CLOSURE"; do
     rows=$(shared_key_envs "$f" | awk -F '\t' '$1 == "build-default"')
     if ! printf '%s\n' "$rows" | grep -q .; then
       gate_error "$(gate_name): $f names no shared-key build-default job, so it does not build the gate's binaries or the gate's reading of the file is wrong; update the gate with it"
@@ -117,7 +119,7 @@ gate() {
     fi
     total=$((total + 1))
   done
-  for f in "$WORKFLOW" "$DRIFT" "$PROBE"; do
+  for f in "$WORKFLOW" "$DRIFT" "$PROBE" "$CLOSURE"; do
     if ! grep -qF "$WRAPPER" "$f" || ! grep -qF "$WRAPPER_CHECK" "$f"; then
       gate_error "$f does not set the opt-level-0 wrapper ($WRAPPER) and run its check, so its build-default binaries are not the ones the test job builds and nothing would say so"
       exit 1
@@ -136,7 +138,7 @@ gate() {
     gate_error "the $NIGHTLY jobs sharing rust-cache key(s)$bad disagree on their CARGO_*/RUST* job env, so all but one of them miss the cache and compile cold"
     exit 1
   fi
-  gate_ok "$total jobs on build-default (ci.yml's, the attribution's, the drift check's and the probe's) and lint declare one CARGO_*/RUST* env per key; $shared shared nightly key(s) each declare one"
+  gate_ok "$total jobs on build-default (ci.yml's, the attribution's, the drift check's, the probe's and closure.yml's) and lint declare one CARGO_*/RUST* env per key; $shared shared nightly key(s) each declare one"
 }
 
 plant_workflow() {
@@ -241,7 +243,9 @@ plant_drift() {
   } > "$1/${4:-$DRIFT}"
 }
 
-gate_plant_clean() { plant_workflow "$1" 1 '      UNRELATED: "x"'; plant_nightly "$1" 2; plant_attribution "$1" 1; plant_drift "$1" 1 0; plant_drift "$1" 1 0 "$PROBE"; }
+gate_plant_clean() { plant_workflow "$1" 1 '      UNRELATED: "x"'; plant_nightly "$1" 2; plant_attribution "$1" 1; plant_drift "$1" 1 0; plant_drift "$1" 1 0 "$PROBE"; plant_drift "$1" 1 0 "$CLOSURE"; }
+plant_closure_env() { plant_drift "$1" 0 0 "$CLOSURE"; }
+plant_closure_no_wrapper_check() { plant_drift "$1" 1 1 "$CLOSURE"; }
 plant_probe_env() { plant_drift "$1" 0 0 "$PROBE"; }
 plant_probe_no_wrapper_check() { plant_drift "$1" 1 1 "$PROBE"; }
 plant_drift_env() { plant_drift "$1" 0 0; }
@@ -273,7 +277,9 @@ gate_selftest() {
   gate_selftest_case "does not set the opt-level-0 wrapper" plant_drift_no_wrapper_check
   gate_selftest_case "probe.yml job disagrees with the jobs restoring build-default" plant_probe_env
   gate_selftest_case "probe.yml does not set the opt-level-0 wrapper" plant_probe_no_wrapper_check
-  printf '%s selftest OK: passes two build-default jobs whose blocks agree in another order and around a comment, plus an attribution job that agrees with them, beside two lint jobs that agree with each other and differ from them, and two nightly jobs on one key that agree beside a nightly job alone on its key; fires on a changed value, on an added RUST* variable, on a nightly job whose block drifts from its key-mate, on a lint job whose block drifts from its primer'"'"'s, on an attribution job whose block drifts from the build-default writer, on a file where it finds fewer than two build-default or two lint jobs, on a fast-set-drift.yml or probe.yml job whose block drifts from the build-default jobs, and on a drift or probe workflow that leaves out the opt-level-0 wrapper check\n' "$(gate_name)"
+  gate_selftest_case "closure.yml job disagrees with the jobs restoring build-default" plant_closure_env
+  gate_selftest_case "closure.yml does not set the opt-level-0 wrapper" plant_closure_no_wrapper_check
+  printf '%s selftest OK: passes two build-default jobs whose blocks agree in another order and around a comment, plus an attribution job that agrees with them, beside two lint jobs that agree with each other and differ from them, and two nightly jobs on one key that agree beside a nightly job alone on its key; fires on a changed value, on an added RUST* variable, on a nightly job whose block drifts from its key-mate, on a lint job whose block drifts from its primer'"'"'s, on an attribution job whose block drifts from the build-default writer, on a file where it finds fewer than two build-default or two lint jobs, on a fast-set-drift.yml, probe.yml or closure.yml job whose block drifts from the build-default jobs, and on a drift, probe or closure workflow that leaves out the opt-level-0 wrapper check\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -622,6 +622,9 @@ impl<T: Decide> Curve3<T> {
             if t.point_value().is_none()
                 && let Some((lo, hi)) = t.structure_bracket()
             {
+                // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — Curve3::polish's
+                //   re-centred iterate at an enclosure scalar; OnCarrier::On admits the foot by its
+                //   gap in the band at Decide, a dual reaching it
                 t = T::from_computed(crate::mid_param(lo, hi));
             }
             let next = self.foot_at(q, t);

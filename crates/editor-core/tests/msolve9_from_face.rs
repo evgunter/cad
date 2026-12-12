@@ -310,20 +310,16 @@ fn a1_the_mate_follows_the_edited_face() {
         could_look(&s.doc, &ev).err()
     );
 
-    // Nothing stored twice: the target is the face's plane, flipped —
+    // Nothing stored twice: the target is the face's plane, opposed —
     // a read of the face, with no number of where it was.
     let mate = fixture::constraint(&s.doc, s.mate);
-    let to = mate.to.read;
-    let flipped = match s.doc.var(to).map(editor_core::Var::def) {
-        Some(VarDef::Pose(PoseDef::Flip { pose })) => pose.read,
-        other => panic!("the target is the cap's plane, flipped: {other:?}"),
-    };
+    assert_eq!(mate.sense(), Some(editor_core::MateSense::Opposed));
     assert!(
         matches!(
-            s.doc.var(flipped).map(editor_core::Var::def),
+            s.doc.var(mate.to.read).map(editor_core::Var::def),
             Some(VarDef::Pose(PoseDef::Plane { .. }))
         ),
-        "the flipped pose is the face read as a plane"
+        "the target is the face read as a plane"
     );
 }
 
@@ -897,8 +893,9 @@ fn c5_every_tracked_document_loads_on_this_wire_and_re_saves_identically() {
                 .map(|o| o.keys().cloned().collect())
                 .unwrap_or_default();
             assert!(
-                keys == ["on", "orient", "to"],
-                "{}: a mate is two poses and an orientation: {mate}",
+                keys == ["on", "sensed", "to"] || keys == ["on", "to"],
+                "{}: a mate is two poses, and for a plane, an axis or a direction \
+                 its sense and orientation: {mate}",
                 path.display()
             );
             seen += 1;

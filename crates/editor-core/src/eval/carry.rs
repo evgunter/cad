@@ -186,6 +186,39 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         })
     }
 
+    /// **This, as an instance `through` carries it**: every piece at
+    /// every depth, and each member's, is a part's piece entered through
+    /// `through` ([`super::Piece::through`]). The part's census is its
+    /// own door's, keyed by a node of the part's document, so none rides
+    /// in: what it decided is carried as the part's findings
+    /// ([`Self::findings`]).
+    pub(crate) fn through_part(&self, through: crate::RecipeNodeId) -> Self {
+        Self {
+            census: None,
+            pieces: self.pieces.as_ref().map(|pieces| {
+                Arc::new(super::Pieces {
+                    by: pieces.by,
+                    pieces: pieces
+                        .pieces
+                        .iter()
+                        .map(|piece| super::Piece {
+                            through: Some(through),
+                            carry: piece.carry.through_part(through),
+                            ..piece.clone()
+                        })
+                        .collect(),
+                })
+            }),
+            members: self.members.as_ref().map(|members| {
+                members
+                    .iter()
+                    .map(|member| member.through_part(through))
+                    .collect()
+            }),
+            ..self.clone()
+        }
+    }
+
     /// **Its body's contact records as this value cites them**: `held`,
     /// the records the value's body holds, each backed as [`Citing`]
     /// says.
@@ -286,6 +319,15 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
             censused: !members.is_empty() && members.iter().all(|member| member.censused),
             members: Some(Arc::from(members)),
         }
+    }
+
+    /// **The census at `node`'s door**, where this carry holds it: the
+    /// door's own, not one a copy carries from another door's.
+    pub(crate) fn census_at(
+        &self,
+        node: crate::node::RecipeNodeId,
+    ) -> Option<&Arc<crate::product::Census<T>>> {
+        self.census.as_ref().filter(|census| census.node == node)
     }
 
     /// **Body `i`'s carry** ([`Self::members`]): a family's member's

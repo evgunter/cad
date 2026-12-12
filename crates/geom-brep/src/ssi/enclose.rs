@@ -23,16 +23,17 @@
 //!   a cone box off its gate the double cone's quadric.
 //! - [`implicit_gradient_enclosure`] — `∇f(B)`, the input to the
 //!   transversality/graph enclosure.
-//! - [`graph_margin`] — `(∇f₁ × ∇f₂)·e` over a box. This number carries
-//!   the graph half of the uniqueness-tube argument: if its enclosure
-//!   excludes zero then, on every slice `e·x = const` meeting the box,
-//!   the 2×2 system `(f₁, f₂)` has non-singular Jacobian, so by the
-//!   implicit function theorem the solution set inside the box is a
-//!   **graph over the `e` axis**: at most one solution on each slice,
-//!   no branch, no loop. A second arc beside the first along `e` is a
-//!   graph too; that it is absent is `super::one_arc`'s proof.
-//!   Straddling zero escalates: either a genuine sliver (F6) or the
-//!   enclosure's remaining slack.
+//! - [`graph_quantity`] — limb 3's graph quantity over a box, which
+//!   carries the graph half of the uniqueness-tube argument: if its
+//!   enclosure excludes zero then the solution set inside the box is a
+//!   **graph over the `e` axis**: at most one solution on each slice
+//!   `e·x = const`, no branch, no loop. It is `(∇f₁ × ∇f₂)·e` with the
+//!   two gradients at independent points of the box ([`graph_margin`]),
+//!   and at one point where both forms are quadratic. A second arc
+//!   beside the first along `e` is a graph too; that it is absent is
+//!   `super::one_arc`'s proof. Straddling zero at every rung
+//!   escalates: a genuine sliver (F6), or a box the cover's halving
+//!   stopped short of.
 //! - [`NurbsBoxes`] — the same three readings for a NURBS chart,
 //!   assembled from control-net hulls: the rational surface's point box
 //!   is the *Cartesian* control hull over a span cell (positive weights
@@ -437,13 +438,29 @@ trait MeanValue {
 /// and `at` the form over the centre's point box. Sound where `f` is
 /// C¹ over `b`, which each form's own refusals secure.
 fn mean_value_met<F: MeanValue>(b: Box3, over: &F, at: impl FnOnce(Box3) -> Option<F>) -> Interval {
-    let c = b.center();
-    let mid = Box3::between(c, c);
-    let Some(centre) = at(mid) else {
+    let about = Centred::of(b);
+    let Some(centre) = at(about.mid) else {
         return Interval::refused();
     };
-    let d = [b.x - mid.x, b.y - mid.y, b.z - mid.z];
-    (centre.residual() + dot(&over.gradient(), &d)).meet(over.residual())
+    (centre.residual() + dot(&over.gradient(), &about.d)).meet(over.residual())
+}
+
+/// **A box about its centre**: the centre's point box, and the box's
+/// offsets from it, which a centred form multiplies its slopes by.
+struct Centred {
+    mid: Box3,
+    d: [Interval; 3],
+}
+
+impl Centred {
+    fn of(b: Box3) -> Self {
+        let c = b.center();
+        let mid = Box3::between(c, c);
+        Self {
+            mid,
+            d: [b.x - mid.x, b.y - mid.y, b.z - mid.z],
+        }
+    }
 }
 
 /// The enclosure over `b` of the gradient of [`implicit_enclosure`]'s
@@ -462,29 +479,13 @@ pub(crate) fn implicit_gradient_enclosure<T: CertifiedBounds>(
             let normal = frame.axis();
             constv(normal)
         }
+        // A quadratic form about its centre or axis point: `∇f = J·q`,
+        // its Hessian against the offset ([`Hessian`]).
         Surface::Sphere { frame, radius, .. } => {
-            let center = frame.origin();
-            let q = subp(b, center);
-            let r = Interval::from_certified(radius.get());
-            [q[0] / r, q[1] / r, q[2] / r]
+            Hessian::scaled(radius.get()).apply(&subp(b, frame.origin()))
         }
         Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            // The exact derivative of [`implicit_enclosure`]'s own form
-            // `(|w|² − r²)/2r`, `w = q − â h`, `h = q·â`:
-            // `(q − â h (2 − |â|²))/r`. An `f64` unit axis is not exactly
-            // unit, and Krawczyk's uniqueness reads this as that form's
-            // Jacobian, so `|â|²` is kept; it is one thin constant, so
-            // the enclosure is as tight as the unit form's.
-            let q = subp(b, origin);
-            let a = constv(axis);
-            let h = dot(&q, &a) * (Interval::from_bounds(2.0, 2.0) - norm_sq(&a));
-            let r = Interval::from_certified(radius.get());
-            [
-                (q[0] - a[0] * h) / r,
-                (q[1] - a[1] * h) / r,
-                (q[2] - a[2] * h) / r,
-            ]
+            Hessian::axial(frame.axis(), radius.get()).apply(&subp(b, frame.origin()))
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -766,6 +767,154 @@ pub(crate) fn graph_margin<T: CertifiedBounds>(
     dot(&cross(&g1, &g2), &constv(e))
 }
 
+/// **Limb 3's graph quantity over `b`, read as the pair's forms allow**
+/// (C2). Zero-free, it proves the solution set in `b` a graph over the
+/// `e` axis: no critical point, and at most one solution on each slice.
+///
+/// Two solutions `x ≠ y` on one slice give `∇f₁(ξ₁)·(x − y) = 0` and
+/// `∇f₂(ξ₂)·(x − y) = 0` at mean-value points `ξ₁`, `ξ₂` of the chord,
+/// which differ in general: the quantity that must be zero-free is
+/// `(∇f₁(ξ₁) × ∇f₂(ξ₂))·e` with the two gradients read at independent
+/// points of the box ([`graph_margin`]).
+///
+/// Where both forms are quadratic ([`Hessian::of`]: a plane, a sphere,
+/// a cylinder) the identity `f(x) − f(y) = ∇f((x + y)/2)·(x − y)` is
+/// exact, so both mean-value points are the chord's midpoint, which
+/// lies in the convex box, and the quantity is `(∇f₁(x) × ∇f₂(x))·e` at
+/// one point `x` ([`OnePoint::margin`]).
+///
+/// Which reading a pair takes is its forms' alone: a torus's form is
+/// quartic and a cone's is its elevation, so a pair with either reads
+/// two points whatever the box.
+pub(crate) fn graph_quantity<T: CertifiedBounds>(
+    s1: &Surface<T>,
+    s2: &Surface<T>,
+    b: Box3,
+    e: Vec3<T>,
+) -> Interval {
+    match OnePoint::of(s1, s2, b) {
+        Some(one_point) => one_point.margin(e),
+        None => graph_margin(s1, s2, b, e),
+    }
+}
+
+/// A quadratic form's Hessian `J`, constant and symmetric, by the form.
+/// It is the one source of the sphere's and the cylinder's gradients:
+/// [`implicit_gradient_enclosure`] reads `J·q` off it, and the one-point
+/// reading its `J`.
+enum Hessian {
+    /// The plane's: zero.
+    Zero,
+    /// The sphere's: `I/r`.
+    Scaled { r: Interval },
+    /// The cylinder's: `(I − k·ââᵀ)/r`, `k = 2 − |â|²`, the exact
+    /// Hessian of [`implicit_enclosure`]'s own form `(|w|² − r²)/2r`,
+    /// `w = q − â h`, `h = q·â`. An `f64` unit axis is not exactly unit,
+    /// and Krawczyk's uniqueness reads `J·q` as that form's Jacobian, so
+    /// `|â|²` is kept; it is one thin constant, so the enclosure is as
+    /// tight as the unit form's.
+    Axial {
+        a: [Interval; 3],
+        k: Interval,
+        r: Interval,
+    },
+}
+
+impl Hessian {
+    fn scaled<T: CertifiedBounds>(radius: T) -> Self {
+        Self::Scaled {
+            r: Interval::from_certified(radius),
+        }
+    }
+
+    fn axial<T: CertifiedBounds>(axis: Vec3<T>, radius: T) -> Self {
+        let a = constv(axis);
+        Self::Axial {
+            a,
+            k: Interval::from_bounds(2.0, 2.0) - norm_sq(&a),
+            r: Interval::from_certified(radius),
+        }
+    }
+
+    /// The Hessian of `surface`'s form where that form is a polynomial
+    /// of degree at most two (the plane's is linear), whatever the box;
+    /// `None` for every other kind.
+    fn of<T: CertifiedBounds>(surface: &Surface<T>) -> Option<Self> {
+        match *surface {
+            Surface::Plane { .. } => Some(Self::Zero),
+            Surface::Sphere { radius, .. } => Some(Self::scaled(radius.get())),
+            Surface::Cylinder { frame, radius, .. } => {
+                Some(Self::axial(frame.axis(), radius.get()))
+            }
+            Surface::Torus { .. }
+            | Surface::Cone { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => None,
+        }
+    }
+
+    /// `J·v`.
+    fn apply(&self, v: &[Interval; 3]) -> [Interval; 3] {
+        match self {
+            Self::Zero => [Interval::point(0.0); 3],
+            Self::Scaled { r } => [v[0] / *r, v[1] / *r, v[2] / *r],
+            Self::Axial { a, k, r } => {
+                let h = dot(v, a) * *k;
+                [
+                    (v[0] - a[0] * h) / *r,
+                    (v[1] - a[1] * h) / *r,
+                    (v[2] - a[2] * h) / *r,
+                ]
+            }
+        }
+    }
+}
+
+/// **Two quadratic forms' gradients over one box, each as the affine
+/// map it is**: `∇fᵢ(c + d) = gᵢ + Jᵢ·d`, `c` the box's centre and
+/// `gᵢ = ∇fᵢ(c)`. Both are held about the one box, so the reading
+/// cannot be asked over another.
+struct OnePoint {
+    about: Centred,
+    /// `∇f₁(c)` and `∇f₂(c)`, each enclosed at the centre's point box.
+    g: [[Interval; 3]; 2],
+    j: [Hessian; 2],
+}
+
+impl OnePoint {
+    /// `Some` where both forms are quadratic.
+    fn of<T: CertifiedBounds>(s1: &Surface<T>, s2: &Surface<T>, b: Box3) -> Option<Self> {
+        let j = [Hessian::of(s1)?, Hessian::of(s2)?];
+        let about = Centred::of(b);
+        let g = [
+            implicit_gradient_enclosure(s1, about.mid),
+            implicit_gradient_enclosure(s2, about.mid),
+        ];
+        Some(Self { about, g, j })
+    }
+
+    /// `(∇f₁(x) × ∇f₂(x))·e` over the box, both gradients at the one
+    /// point `x = c + d`:
+    ///
+    /// `(g₁ × g₂)·e + L·d + (J₁d × J₂d)·e`, `L = J₁(g₂ × e) + J₂(e × g₁)`.
+    ///
+    /// The first-order term is one vector against `d`, so what the two
+    /// gradients share of `d` cancels in `L` before the box's width is
+    /// read; the last term is second order in the box.
+    fn margin<T: CertifiedBounds>(&self, e: Vec3<T>) -> Interval {
+        let e = constv(e);
+        let ([g1, g2], [j1, j2], d) = (&self.g, &self.j, &self.about.d);
+        let first = {
+            let l1 = j1.apply(&cross(g2, &e));
+            let l2 = j2.apply(&cross(&e, g1));
+            [l1[0] + l2[0], l1[1] + l2[1], l1[2] + l2[2]]
+        };
+        let second = cross(&j1.apply(d), &j2.apply(d));
+        dot(&cross(g1, g2), &e) + dot(&first, d) + dot(&second, &e)
+    }
+}
+
 /// **The partner a chart tube reads `φ` of**, along the wall `S`: the
 /// partner's canonical form `f∘S`
 /// ([`ImplicitForm`](super::residual::ImplicitForm)), the plane's `f = z`
@@ -834,18 +983,73 @@ impl ChartPhi<'_> {
     }
 }
 
+/// The chart probe's readings of the wall along a chart direction `e`
+/// over a region ([`CellNet::transverse_readings`]).
+#[derive(Clone, Copy, Debug)]
+struct TransverseReadings {
+    /// An enclosure of `n·(S_u·e_x + S_v·e_y)`.
+    along: Interval,
+    /// An upper bound on `‖S_u·e_x + S_v·e_y‖`, rounded up; `NaN` when
+    /// refused.
+    sup: f64,
+    /// A lower bound on it, rounded down; `NaN` when refused.
+    inf: f64,
+}
+
+impl TransverseReadings {
+    /// The readings of a region nothing could be read over.
+    fn refused() -> Self {
+        Self {
+            along: Interval::refused(),
+            sup: f64::NAN,
+            inf: f64::NAN,
+        }
+    }
+}
+
+/// **What [`chart_transverse_margin`] read over one chart window.**
+#[derive(Clone, Copy, Debug)]
+pub(super) enum ChartMargin {
+    /// The stretch or `‖∇f‖` has no finite upper bound over the window:
+    /// nothing normalises, so the window reads no margin at all.
+    Unbounded,
+    /// `∇φ`'s enclosure is refused ([`tube_margin`]): it measured
+    /// nothing.
+    Refused,
+    /// The window's transversality enclosure, normalised.
+    Read(Clearance),
+}
+
+#[cfg(test)]
+impl ChartMargin {
+    /// The window's clearance: `None` where nothing normalised it,
+    /// `Some(None)` where its enclosure is refused.
+    fn clearance(self) -> Option<Option<Clearance>> {
+        match self {
+            Self::Unbounded => None,
+            Self::Refused => Some(None),
+            Self::Read(c) => Some(Some(c)),
+        }
+    }
+}
+
 /// The chart probe's transversality margin over one chart window
 /// `rect`: `∇φ = (∇f·S_u, ∇f·S_v)` read along the chart direction
 /// transverse to the pcurve's tangent, divided by the chart's stretch
-/// along that direction and by an upper bound on `‖∇f‖` over the window
-/// ([`ChartPhi`]). `tangent` is `(t.x, t.y, ‖t‖)`,
-/// the tangent's bracket tops and a positive finite norm, which select
-/// the direction (structure, not a bound). Both readings come from the
-/// derivative numerators' vector terms ([`CellNet::transverse_readings`],
-/// `∇f` over the window's box), so a rigid map that carries the partner with the wall moves
-/// the margin by its rounding width. `Ok(None)` when the stretch or
-/// `‖∇f‖` has no finite bound; `NaN` where `∇φ`'s enclosure is refused
-/// ([`tube_margin`]), which measured nothing.
+/// along that direction and by `‖∇f‖` over the window ([`ChartPhi`]).
+/// `tangent` is `(t.x, t.y, ‖t‖)`, the tangent's bracket tops and a
+/// positive finite norm, which select the direction (structure, not a
+/// bound). Both readings come from the derivative numerators' vector
+/// terms ([`CellNet::transverse_readings`], `∇f` over the window's box),
+/// so a rigid map that carries the partner with the wall moves the
+/// margin by its rounding width.
+///
+/// The enclosure is divided by the denominator's whole enclosure, its
+/// certified lower bound to its upper one, so each end of the quotient
+/// bounds the sine-like quantity on its own side: a clearance's near end
+/// over the upper bound, and every far end over the lower bound. Where
+/// the lower bound is not positive, the far ends are unbounded: such a
+/// window can clear, but can never read as a sliver.
 ///
 /// # Errors
 ///
@@ -857,7 +1061,7 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     phi: ChartPhi<'_>,
     rect: UvWindow,
     tangent: (f64, f64, f64),
-) -> Result<Option<f64>, SsiError> {
+) -> Result<ChartMargin, SsiError> {
     let (tx, ty, tn) = tangent;
     // e⊥ = (−t.y, t.x)/‖t‖; the transverse derivative of φ.
     let ex = Interval::point(-ty / tn);
@@ -868,48 +1072,130 @@ pub(super) fn chart_transverse_margin<T: CertifiedBounds>(
     // the chart's own stretch along e⊥ — ‖S_u·ex + S_v·ey‖, metres per
     // chart unit — and by `‖∇f‖` (a unit, to its rounding, on the plane) cancels the
     // units and leaves the dimensionless sine-like quantity the ℝ³
-    // lane's `(∇f₁×∇f₂)·e` already is. UPPER bounds on both are used,
-    // which can only shrink the margin: the safe direction.
+    // lane's `(∇f₁×∇f₂)·e` already is.
     let (n, gradient) = (
         phi.gradient(boxes, Some(rect)),
         phi.gradient_sup(boxes, rect),
     );
     if !(gradient.is_finite() && gradient > 0.0) {
-        return Ok(None);
+        return Ok(ChartMargin::Unbounded);
     }
-    let (phi, stretch) = boxes.transverse_readings(rect, n, ex, ey);
+    let TransverseReadings {
+        along: phi,
+        sup: stretch,
+        inf: stretch_inf,
+    } = boxes.transverse_readings(rect, n, ex, ey);
     // An admitted `+∞` stretch divides the margin to an exact `0`,
     // which the caller's fold then records as the certificate's worst
     // transversality — a number manufactured from an overflow, not a
     // measurement. A `NaN` stretch is refused the same way, and a
     // finite one is never negative, so `<= 0` is zero.
     if !stretch.is_finite() {
-        return Ok(None);
+        return Ok(ChartMargin::Unbounded);
     }
     if stretch <= 0.0 {
         return Err(SsiError::TubeDegenerate(
             TubeDegeneracy::WallConstantAcrossLocus,
         ));
     }
-    // A lower bound over an upper bound stays one only rounded down.
+    // The denominator's enclosure: `stretch · ‖∇f‖` between the product
+    // of the lower bounds, rounded down, and that of the upper ones,
+    // rounded up. A `NaN` lower bound fails `> 0` and is no bound.
     let per = (Interval::point(stretch) * Interval::point(gradient)).hi();
-    Ok(Some(
-        tube_margin(phi).map_or(f64::NAN, |m| div_down(m, per)),
-    ))
+    let least = (Interval::point(stretch_inf) * Interval::point(norm_inf(&n))).lo();
+    let den = (least > 0.0).then(|| Interval::from_bounds(least.min(per), per));
+    Ok(match tube_margin(phi) {
+        None => ChartMargin::Refused,
+        Some(Clearance::Clear(i)) => ChartMargin::Read(Clearance::Clear(match den {
+            Some(den) => i / den,
+            None => Interval::from_bounds(div_down(i.lo(), per), f64::INFINITY),
+        })),
+        Some(Clearance::Straddles(i)) => ChartMargin::Read(Clearance::Straddles(match den {
+            Some(den) => i / den,
+            None => Interval::from_bounds(f64::NEG_INFINITY, f64::INFINITY),
+        })),
+    })
+}
+
+/// A certified lower bound on `‖v‖` over the box `v`, `NaN` when it is
+/// refused: the root of `Σ vₖ²`'s lower end, where a component that
+/// holds zero contributes nothing.
+fn norm_inf(v: &[Interval; 3]) -> f64 {
+    let n = norm_sq(v).sqrt();
+    if n.is_certified() { n.lo() } else { f64::NAN }
+}
+
+/// **What a uniqueness tube's transversality enclosure proves of its
+/// distance from zero**, one box's or, folded by [`Clearance::least`],
+/// a chain's.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Clearance {
+    /// The enclosure is zero-free, held as an enclosure of its magnitude:
+    /// its certified distance from zero ([`zero_free_lower_bound`]) to
+    /// its farthest reach. The near end decides whether it clears; the
+    /// far end, whether an enclosure that does not clear lies wholly
+    /// inside the zero band.
+    Clear(Interval),
+    /// The enclosure holds zero, so it proves no distance from zero. It
+    /// is kept whole: a straddle is no measured margin of `0`, and the
+    /// verdict decides it as the enclosure it is.
+    Straddles(Interval),
+}
+
+impl Clearance {
+    /// The positive clearance, where the enclosure proved one: the near
+    /// end of a zero-free enclosure.
+    pub(crate) fn clear(self) -> Option<f64> {
+        match self {
+            Self::Clear(i) if i.lo() > 0.0 => Some(i.lo()),
+            _ => None,
+        }
+    }
+
+    /// The chain's reading of two of its boxes': a straddle over a
+    /// clearance, of two straddles the one nearer zero at its far end
+    /// (the narrower claim of a sliver), and of two clearances an
+    /// enclosure of the lesser transversality, from the lesser near end
+    /// to the lesser far end.
+    pub(crate) fn least(self, other: Self) -> Self {
+        let reach = |i: Interval| i.lo().abs().max(i.hi().abs());
+        match (self, other) {
+            // Both are certified enclosures of magnitudes, so the two
+            // lesser ends are ordered and bound the lesser of the two.
+            (Self::Clear(a), Self::Clear(b)) => Self::Clear(Interval::from_bounds(
+                a.lo().min(b.lo()),
+                a.hi().min(b.hi()),
+            )),
+            (Self::Straddles(a), Self::Straddles(b)) => {
+                Self::Straddles(if reach(b) < reach(a) { b } else { a })
+            }
+            (s @ Self::Straddles(_), Self::Clear(_)) | (Self::Clear(_), s @ Self::Straddles(_)) => {
+                s
+            }
+        }
+    }
 }
 
 /// A uniqueness tube's reading of one transversality enclosure: its
-/// certified distance from zero ([`zero_free_lower_bound`]), or `None`
-/// where the enclosure is refused. A refused enclosure measured
-/// nothing, so its rung is not probed; read as `0` it would be a
-/// sliver's margin.
-pub(crate) fn tube_margin(i: Interval) -> Option<f64> {
-    i.is_certified().then(|| zero_free_lower_bound(i))
+/// [`Clearance`], or `None` where the enclosure is refused. A refused
+/// enclosure measured nothing, so its rung is not probed.
+pub(crate) fn tube_margin(i: Interval) -> Option<Clearance> {
+    i.is_certified().then(|| {
+        if i.lo() > 0.0 {
+            Clearance::Clear(i)
+        } else if i.hi() < 0.0 {
+            Clearance::Clear(-i)
+        } else {
+            Clearance::Straddles(i)
+        }
+    })
 }
 
 /// The certified distance of an enclosure from zero: `0` when it
-/// straddles or is refused, the vacuous lower bound. A reading that
-/// must tell a refusal from a straddle asks [`tube_margin`].
+/// straddles or is refused, the vacuous lower bound. That `0` is no
+/// measured margin: a band verdict reads it as a decided `Zero`, so a
+/// reading that decides must tell a refusal and a straddle from a zero,
+/// as [`tube_margin`] does.
 /// (The mignitude. `offset_meters::mig` is the same arithmetic read
 /// as a coefficient-hull assembly term rather than a decision; noted
 /// at both sites.)
@@ -1295,24 +1581,33 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     }
 
     /// The chart probe's readings over the rectangle along the chart
-    /// direction `(ex, ey)`: an enclosure of `n·(S_u·ex + S_v·ey)` and an
-    /// upper bound on `‖S_u·ex + S_v·ey‖` ([`CellNet::transverse_readings`]),
-    /// each cell cut to the rectangle and met with its whole net.
+    /// direction `(ex, ey)` ([`CellNet::transverse_readings`]), each cell
+    /// cut to the rectangle and met with its whole net: two readings of
+    /// one cell meet (the tighter bound of each kind), and cells join
+    /// (the looser).
     fn transverse_readings(
         &self,
         w: UvWindow,
         n: [Interval; 3],
         ex: Interval,
         ey: Interval,
-    ) -> (Interval, f64) {
+    ) -> TransverseReadings {
         self.fold_cells(
             w,
             Some((true, true)),
             |net| net.transverse_readings(n, ex, ey),
-            |(a, s), (b, t)| (a.meet(b), min_bound(s, t)),
-            |(a, s), (b, t)| (Interval::hull(a, b), max_bound(s, t)),
+            |a, b| TransverseReadings {
+                along: a.along.meet(b.along),
+                sup: min_bound(a.sup, b.sup),
+                inf: max_bound(a.inf, b.inf),
+            },
+            |a, b| TransverseReadings {
+                along: Interval::hull(a.along, b.along),
+                sup: max_bound(a.sup, b.sup),
+                inf: min_bound(a.inf, b.inf),
+            },
         )
-        .unwrap_or((Interval::refused(), f64::NAN))
+        .unwrap_or_else(TransverseReadings::refused)
     }
 
     /// `read` over every nonempty span cell the rectangle touches,
@@ -1810,25 +2105,28 @@ impl CellNet {
             .unwrap_or(f64::NAN)
     }
 
-    /// The chart probe's two readings along the chart direction
-    /// `e = (ex, ey)` over the block's region:
-    /// `(n·(S_u·ex + S_v·ey), sup ‖S_u·ex + S_v·ey‖)`, the first an
-    /// enclosure and the second an upper bound rounded outward (`NaN`
-    /// when refused).
+    /// The chart probe's readings along the chart direction
+    /// `e = (ex, ey)` over the block's region ([`TransverseReadings`]).
     ///
     /// On each piece `S_u` and `S_v` are quotients over the one weight
     /// power `W²` at one degree, so `S_u·ex + S_v·ey` is the quotient of
     /// `ex·N_u + ey·N_v` over `W²`: a convex combination of the ratios
-    /// `(ex·a_k + ey·a′_k)/b_k`, whose `n·` hull encloses it and whose
-    /// largest norm bounds it.
-    fn transverse_readings(&self, n: [Interval; 3], ex: Interval, ey: Interval) -> (Interval, f64) {
+    /// `(ex·a_k + ey·a′_k)/b_k`. Their `n·` hull encloses `n·(S_u·ex +
+    /// S_v·ey)`, their largest norm bounds its norm from above, and their
+    /// box, which holds every convex combination, bounds it from below.
+    fn transverse_readings(
+        &self,
+        n: [Interval; 3],
+        ex: Interval,
+        ey: Interval,
+    ) -> TransverseReadings {
         let (Some(us), Some(vs)) = (self.u.as_ref(), self.v.as_ref()) else {
-            return (Interval::refused(), f64::NAN);
+            return TransverseReadings::refused();
         };
         let mut ratios: Vec<[Interval; 3]> = Vec::new();
         for (qu, qv) in us.iter().zip(vs) {
             if qu.denom().len() != qv.denom().len() {
-                return (Interval::refused(), f64::NAN);
+                return TransverseReadings::refused();
             }
             ratios.extend(
                 qu.numer()
@@ -1848,7 +2146,12 @@ impl CellNet {
             .map(norm_sup)
             .reduce(max_bound)
             .unwrap_or(f64::NAN);
-        (along, sup)
+        let inf = ratios
+            .iter()
+            .copied()
+            .reduce(|a, b| core::array::from_fn(|k| Interval::hull(a[k], b[k])))
+            .map_or(f64::NAN, |hull| norm_inf(&hull));
+        TransverseReadings { along, sup, inf }
     }
 }
 
@@ -2221,6 +2524,16 @@ pub(super) mod tests {
         margins: Vec<f64>,
     }
 
+    /// A chart margin's distance from zero, the rigid-map rows' reading
+    /// of it: a straddle's is `0`, and a refused enclosure's `NaN`.
+    fn mignitude(margin: Option<Clearance>) -> f64 {
+        match margin {
+            Some(Clearance::Clear(m)) => m.lo(),
+            Some(Clearance::Straddles(_)) => 0.0,
+            None => f64::NAN,
+        }
+    }
+
     /// The windows [`chart_readings`] reads the margin over: the whole
     /// domain, a sub-rectangle across span cells, and one cut inside a
     /// cell.
@@ -2245,9 +2558,11 @@ pub(super) mod tests {
         let margins = MARGIN_WINDOWS
             .into_iter()
             .map(|rect| {
-                chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
+                let margin = chart_transverse_margin(&boxes, ChartPhi(&plane), win(rect), tangent)
                     .expect("no window is degenerate")
-                    .expect("every stretch is finite")
+                    .clearance()
+                    .expect("every stretch is finite");
+                mignitude(margin)
             })
             .collect();
         ChartReadings {
@@ -2511,7 +2826,7 @@ pub(super) mod tests {
                 fold_stretch,
                 boxes.speed_sup(win((0.0, 1.0, 0.0, 1.0)), true),
                 boxes.speed_sup(win((0.0, 1.0, 0.0, 1.0)), false),
-                boxes.transverse_readings(win(whole), n, ex, ey).1,
+                boxes.transverse_readings(win(whole), n, ex, ey).sup,
             ]
         };
         let wall = rational_wall(0.0);
@@ -2802,7 +3117,11 @@ pub(super) mod tests {
                 let dv = boxes.deriv_box(win((u0, u1, v0, v1)), false);
                 let sup =
                     [true, false].map(|along_u| boxes.speed_sup(win((u0, u1, v0, v1)), along_u));
-                let (phi, stretch) = boxes.transverse_readings(
+                let TransverseReadings {
+                    along: phi,
+                    sup: stretch,
+                    inf: stretch_inf,
+                } = boxes.transverse_readings(
                     win((u0, u1, v0, v1)),
                     plane_n.map(Interval::point),
                     Interval::point(e.0),
@@ -2827,6 +3146,13 @@ pub(super) mod tests {
                             along.norm() <= stretch + slack(along.norm()),
                             "{name}: |S_u·e.x + S_v·e.y|({u}, {v}) = {} above the stretch \
                              {stretch} over [{u0}, {u1}]×[{v0}, {v1}]",
+                            along.norm()
+                        );
+                        assert!(
+                            stretch_inf.is_nan()
+                                || stretch_inf <= along.norm() + slack(along.norm()),
+                            "{name}: |S_u·e.x + S_v·e.y|({u}, {v}) = {} below the stretch's \
+                             lower bound {stretch_inf} over [{u0}, {u1}]×[{v0}, {v1}]",
                             along.norm()
                         );
                         for (which, b, d, s) in
@@ -2869,6 +3195,54 @@ pub(super) mod tests {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), n, u_ref),
         })
         .expect("a plane has a form")
+    }
+
+    /// **A straddling chart margin holds every sine the window reads,
+    /// where the stretch varies across it.** The flat quad in `z = 0`
+    /// with its far corner drawn out to `(3, 2)`, so `S_u = (1 + 2v, v)`
+    /// grows threefold from `v = 0` to `v = 1` and turns, against the
+    /// plane whose normal is `(−½, 2, 0)`. Read along `u`, `n·S_u` changes
+    /// sign at `v = ½`, so the enclosure straddles, and its normalised
+    /// ends must hold the sine `n̂·S_u/‖S_u‖` at every sampled point: about
+    /// `−0.24` at `v = 0`, where the stretch is least. Red against a
+    /// straddle divided by the upper bound on the stretch alone, which
+    /// shrinks its ends toward zero to about `±0.08`.
+    #[test]
+    fn a_straddling_chart_margin_holds_every_sampled_sine() {
+        let k = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1)
+            .expect("clamped linear");
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(0.0, 1.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(3.0, 2.0, 0.0),
+        ];
+        let quad = NurbsSurface::new(k.clone(), k, control, vec![1.0; 4]).expect("quad");
+        let boxes = NurbsBoxes::new(&quad);
+        let n = Vec3::new(-0.5, 2.0, 0.0);
+        let plane = plane_form(n);
+        // e⊥ = (−t.y, t.x)/‖t‖ = (1, 0): the transverse direction is `u`.
+        let margin = chart_transverse_margin(
+            &boxes,
+            ChartPhi(&plane),
+            win((0.0, 1.0, 0.0, 1.0)),
+            (0.0, -1.0, 1.0),
+        )
+        .expect("the window is not degenerate");
+        let ChartMargin::Read(Clearance::Straddles(i)) = margin else {
+            panic!("the margin straddles: {margin:?}");
+        };
+        for j in 0..=20 {
+            let v = f64::from(j) / 20.0;
+            let su = Vec3::new(1.0 + 2.0 * v, v, 0.0);
+            let sine = n.dot(su) / (n.norm() * su.norm());
+            assert!(
+                i.lo() <= sine && sine <= i.hi(),
+                "v = {v}: the sine {sine} outside the margin [{}, {}]",
+                i.lo(),
+                i.hi()
+            );
+        }
     }
 
     /// **A curved partner's chart margin is a sine, whatever the form's
@@ -2916,7 +3290,10 @@ pub(super) mod tests {
                 (tx, ty, 1.0),
             )
             .expect("the window is not degenerate")
+            .clearance()
             .expect("the stretch is finite")
+            .and_then(Clearance::clear)
+            .unwrap_or(f64::NAN)
         };
         let (unit, large) = (margin(1.0), margin(100.0));
         for (r, m) in [(1.0, unit), (100.0, large)] {
@@ -2969,7 +3346,10 @@ pub(super) mod tests {
             (0.0, 1.0, 1.0),
         )
         .expect("the window is not degenerate")
-        .expect("the stretch is finite");
+        .clearance()
+        .expect("the stretch is finite")
+        .and_then(Clearance::clear)
+        .unwrap_or(f64::NAN);
         let least = (0..=20)
             .flat_map(|i| (0..=20).map(move |j| (f64::from(i) / 20.0, f64::from(j) / 20.0)))
             .map(|(x, y)| (x + 1.0) / (x + 1.0).hypot(y - 0.5))
@@ -3174,6 +3554,392 @@ pub(super) mod tests {
             m.lo(),
             m.hi()
         );
+    }
+
+    /// The wall of radius `1/2` about `z` and the ball of radius `0.699`
+    /// centred `0.2` from the axis, whose loop turns back a millimetre
+    /// short of the far ruling; and the loop's point at height `z` on
+    /// the side `y > 0`.
+    fn sliver_pair() -> (Surface<f64>, Surface<f64>) {
+        let at =
+            |x: f64| geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        (
+            Surface::Cylinder {
+                frame: at(0.0),
+                radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+            },
+            Surface::Sphere {
+                frame: at(0.2),
+                radius: geom::Radius::fixture(0.699, geom_core::Tol::witness()),
+            },
+        )
+    }
+
+    fn on_sliver(z: f64) -> Point3<f64> {
+        let cos = (z * z + 0.29 - 0.699 * 0.699) / 0.2;
+        Point3::new(0.5 * cos, 0.5 * (1.0 - cos * cos).sqrt(), z)
+    }
+
+    /// **One point proves a quadric box that two points leave no graph**
+    /// (C2): a box hulling 35 mm of the sliver loop beside its tip, where
+    /// the surfaces cross at about 0.1 rad. The two-point enclosure
+    /// straddles zero, the one-point quantity is zero-free at every
+    /// sampled point of the box, and limb 3's reading, which a quadric
+    /// pair takes at one point, is zero-free and holds every sample.
+    #[test]
+    fn one_point_proves_a_quadric_box_two_points_leave_no_graph() {
+        let (wall, ball) = sliver_pair();
+        let (p, q) = (on_sliver(0.012), on_sliver(0.047));
+        let b = Box3::between(p, q);
+        let e = (q - p).normalize();
+        let two = graph_margin(&wall, &ball, b, e);
+        assert!(
+            matches!(tube_margin(two), Some(Clearance::Straddles(_))),
+            "two points straddle: {two:?}"
+        );
+        let one = graph_quantity(&wall, &ball, b, e);
+        let margin = tube_margin(one)
+            .and_then(Clearance::clear)
+            .unwrap_or_else(|| panic!("one point is zero-free: {one:?}"));
+        let mut least = f64::INFINITY;
+        for i in 0..=6 {
+            for j in 0..=6 {
+                for k in 0..=6 {
+                    let at = |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 6.0;
+                    let x = Point3::new(at(b.x, i), at(b.y, j), at(b.z, k));
+                    let value = implicit_gradient(&wall, x)
+                        .cross(implicit_gradient(&ball, x))
+                        .dot(e);
+                    assert!(
+                        one.lo() <= value && value <= one.hi(),
+                        "{value:e} at {x:?} outside {one:?}"
+                    );
+                    least = least.min(value.abs());
+                }
+            }
+        }
+        // Tight as well as sound: within a quarter of the least sample.
+        assert!(
+            margin > 0.75 * least,
+            "margin {margin:e}, least sample {least:e}"
+        );
+        // The other order reads the same margin: a reader of a
+        // certificate's cover need not know the pair's order.
+        assert_eq!(
+            tube_margin(graph_quantity(&ball, &wall, b, e)).and_then(Clearance::clear),
+            Some(margin)
+        );
+    }
+
+    /// **The one-point enclosure holds the quantity on every quadratic
+    /// pairing**: plane, sphere and cylinder, each against each, at a
+    /// grid of a box's points, its corners among them. Over a box wide
+    /// against their radii the second-order term carries the width, and
+    /// over one a fiftieth of that the first-order term does.
+    #[test]
+    fn the_one_point_reading_encloses_the_quantity_on_every_quadratic_pairing() {
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.1, 0.2, -0.1),
+                Vec3::new(0.3, -0.5, 0.8).normalize(),
+                Vec3::new(0.8, 0.0, -0.3).normalize(),
+            ),
+        };
+        let tilted = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(-0.2, 0.1, 0.3),
+                Vec3::new(0.4, 0.1, 0.9).normalize(),
+                Vec3::new(0.9, 0.0, -0.4).normalize(),
+            ),
+            radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
+        };
+        let kinds = [plane, sphere(), cylinder(), tilted];
+        let corner = Point3::new(0.9, -0.3, 0.2);
+        let e = Vec3::new(0.2, 0.9, -0.4).normalize();
+        for size in [1.0, 0.02] {
+            let b = Box3::between(corner, corner + Vec3::new(0.4, 0.4, 0.3) * size);
+            for s1 in &kinds {
+                for s2 in &kinds {
+                    let one = OnePoint::of(s1, s2, b)
+                        .expect("two quadratic forms")
+                        .margin(e);
+                    assert!(one.is_certified(), "{:?} × {:?}", s1.kind(), s2.kind());
+                    for n in 0..125 {
+                        let at =
+                            |s: Interval, n: i32| s.lo() + (s.hi() - s.lo()) * f64::from(n) / 4.0;
+                        let x = Point3::new(at(b.x, n % 5), at(b.y, n / 5 % 5), at(b.z, n / 25));
+                        let value = implicit_gradient(s1, x)
+                            .cross(implicit_gradient(s2, x))
+                            .dot(e);
+                        assert!(
+                            one.lo() <= value && value <= one.hi(),
+                            "{:?} × {:?}, size {size}: {value:e} at {x:?} outside {one:?}",
+                            s1.kind(),
+                            s2.kind()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A torus pair reads two points, and one would be wrong** (C2):
+    /// the torus `R = 1`, `r = 0.4` and a sphere through two of its
+    /// points `x`, `y`, with `e` square to their chord, so both lie on
+    /// one slice of the box that hulls them: no graph. The one-point
+    /// quantity `(∇g(p) × ∇f(p))·e` is zero-free over that whole box all
+    /// the same, shown by reading it over the box's parts, so a
+    /// one-point reading would call the box a graph. Limb 3's reading
+    /// of a torus pair is the two-point one, bound for bound, and
+    /// straddles. A cone pair's is the two-point one too.
+    #[test]
+    fn a_torus_pair_reads_two_points_where_one_would_call_two_solutions_a_graph() {
+        let donut = Surface::Torus {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            ring: geom::RingTorus::fixture(1.0, 0.4, geom_core::Tol::witness()),
+        };
+        let on = |u: f64, v: f64| {
+            let rho = 1.0 + 0.4 * v.cos();
+            Point3::new(rho * u.cos(), rho * u.sin(), 0.4 * v.sin())
+        };
+        let (x, y) = (on(0.6, 1.63), on(-0.06, 2.05));
+        let chord = (x - y).normalize();
+        let mid = x + (y - x) * 0.5;
+        // The centre, moved onto the chord's bisecting plane.
+        let near = Point3::new(0.3445, 0.2619, 0.1320);
+        let centre = near - chord * (near - mid).dot(chord);
+        let radius = (x - centre).norm();
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+        };
+        let across = Vec3::new(-0.211, -0.0744, 0.9747);
+        let e = (across - chord * across.dot(chord)).normalize();
+        for (what, p) in [("x", x), ("y", y)] {
+            assert!(
+                torus_g(&donut, p).abs() < 1e-14
+                    && ((p - centre).norm() - radius).abs() < 1e-14
+                    && (p - mid).dot(e).abs() < 1e-14,
+                "{what} is a solution on the slice through the chord's midpoint"
+            );
+        }
+        let b = Box3::between(x, y).pad(1e-9);
+        // The one-point quantity over the box, as the hull of the
+        // two-point enclosure over parts small against the crossing.
+        let cuts = [4, 192, 12];
+        let part = |s: Interval, n: usize, of: usize| {
+            let at = |k: usize| s.lo() + (s.hi() - s.lo()) * (k as f64) / (of as f64);
+            Interval::from_bounds(at(n), at(n + 1))
+        };
+        let mut one_point: Option<Interval> = None;
+        for i in 0..cuts[0] {
+            for j in 0..cuts[1] {
+                for k in 0..cuts[2] {
+                    let sub = Box3 {
+                        x: part(b.x, i, cuts[0]),
+                        y: part(b.y, j, cuts[1]),
+                        z: part(b.z, k, cuts[2]),
+                    };
+                    let m = graph_margin(&donut, &ball, sub, e);
+                    one_point = Some(one_point.map_or(m, |acc| Interval::hull(acc, m)));
+                }
+            }
+        }
+        let one_point = one_point.expect("parts");
+        assert!(
+            tube_margin(one_point).and_then(Clearance::clear).is_some(),
+            "the one-point quantity is zero-free over the box: {one_point:?}"
+        );
+        let read = graph_quantity(&donut, &ball, b, e);
+        let two = graph_margin(&donut, &ball, b, e);
+        assert_eq!(
+            (read.lo(), read.hi()),
+            (two.lo(), two.hi()),
+            "a torus pair reads two points"
+        );
+        assert!(
+            matches!(tube_margin(read), Some(Clearance::Straddles(_))),
+            "and is no graph: {read:?}"
+        );
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(0.6),
+        };
+        let beside = Box3::around(Point3::new(0.6, 0.1, 0.9), 0.02);
+        let (read, two) = (
+            graph_quantity(&cone, &sphere(), beside, e),
+            graph_margin(&cone, &sphere(), beside, e),
+        );
+        assert!(two.is_certified(), "the cone box reads");
+        assert_eq!(
+            (read.lo(), read.hi()),
+            (two.lo(), two.hi()),
+            "a cone pair reads two points"
+        );
+    }
+
+    /// A plane, a sphere or a cylinder drawn from `rng` about `far`, its
+    /// axis within `1e-6` of `near` where one is given.
+    fn drawn_quadric(
+        rng: &mut test_utils::fuzz::Rng,
+        far: Point3<f64>,
+        near: Option<Vec3<f64>>,
+    ) -> Surface<f64> {
+        let mut jitter = |scale: f64| {
+            Vec3::new(
+                rng.range(-scale, scale),
+                rng.range(-scale, scale),
+                rng.range(-scale, scale),
+            )
+        };
+        let origin = far + jitter(1.0);
+        let axis = match near {
+            Some(axis) => (axis + jitter(1e-6)).normalize(),
+            None => (jitter(1.0) + Vec3::new(0.0, 0.0, 1e-3)).normalize(),
+        };
+        let frame = geom::Frame::new(origin, axis, axis.orthonormal_basis().0);
+        let radius = rng.log_uniform(0.05, 2.0);
+        match rng.below(3) {
+            0 => Surface::Plane { frame },
+            1 => Surface::Sphere {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            },
+            _ => Surface::Cylinder {
+                frame,
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            },
+        }
+    }
+
+    /// **The one-point reading holds the quantity at every point**,
+    /// counterexample search: plane, sphere and cylinder pairs about
+    /// origins from zero to a thousand kilometres out, a third of them with
+    /// near-parallel axes and a seventh sharing a frame (coaxial,
+    /// concentric, a plane through a centre), over boxes from a micron
+    /// to ten metres. At each of 27 points of a box, corners among them,
+    /// the quantity is enclosed rigorously by the two-point reading over
+    /// the point's own box, and limb 3's reading over the whole box must
+    /// meet it.
+    #[test]
+    fn the_one_point_reading_meets_the_quantity_at_every_point_of_random_quadric_boxes() {
+        let mut rng = test_utils::fuzz::start("one-point graph quantity");
+        let replay = test_utils::fuzz::replay();
+        for case in 0..test_utils::fuzz::scaled(700) {
+            let far = match case % 6 {
+                0 => Point3::origin(),
+                1 => Point3::new(1e3, -7e2, 3e2),
+                2 => Point3::new(4.9e4, 1.0, -3e4),
+                3 => Point3::new(1e6, -1e6, 5e5),
+                _ => Point3::new(0.3, 0.2, 0.1),
+            };
+            let s1 = drawn_quadric(&mut rng, far, None);
+            let (Surface::Plane { frame }
+            | Surface::Sphere { frame, .. }
+            | Surface::Cylinder { frame, .. }) = s1
+            else {
+                unreachable!("a drawn quadric")
+            };
+            let mut s2 = drawn_quadric(&mut rng, far, (case % 3 == 0).then_some(frame.axis()));
+            if case % 7 == 0 {
+                s2 = match s2 {
+                    Surface::Sphere { radius, .. } => Surface::Sphere { frame, radius },
+                    Surface::Cylinder { radius, .. } => Surface::Cylinder { frame, radius },
+                    _ => Surface::Plane { frame },
+                };
+            }
+            let size = [1e-6, 1e-3, 0.1, 1.0, 10.0][case % 5];
+            let corner = far + Vec3::new(rng.unit(), rng.unit(), rng.unit()) * 1.5;
+            let b = Box3::between(
+                corner,
+                corner + Vec3::new(rng.unit(), rng.unit(), rng.unit()) * size,
+            );
+            let e = Vec3::new(
+                rng.range(-1.0, 1.0),
+                rng.range(-1.0, 1.0),
+                rng.range(0.1, 1.0),
+            )
+            .normalize();
+            let read = graph_quantity(&s1, &s2, b, e);
+            assert!(
+                read.is_certified(),
+                "case {case}: {:?} × {:?} refused ({replay})",
+                s1.kind(),
+                s2.kind()
+            );
+            for n in 0..27 {
+                let at = |s: Interval, k: i32| match k {
+                    0 => s.lo(),
+                    1 => 0.5 * (s.lo() + s.hi()),
+                    _ => s.hi(),
+                };
+                let x = Point3::new(at(b.x, n % 3), at(b.y, n / 3 % 3), at(b.z, n / 9));
+                let exact = graph_margin(&s1, &s2, Box3::between(x, x), e);
+                assert!(
+                    exact.is_certified() && exact.lo() <= read.hi() && read.lo() <= exact.hi(),
+                    "case {case}: {:?} × {:?}, size {size}: the quantity {exact:?} at {x:?} \
+                     misses {read:?} ({replay})",
+                    s1.kind(),
+                    s2.kind()
+                );
+            }
+        }
+    }
+
+    /// **No box holding two solutions on one slice reads as a graph**,
+    /// counterexample search on the theorem itself: a wall of radius
+    /// `1/2` against balls of drawn centre and radius, two points of
+    /// their section drawn at random, `e` drawn square to their chord,
+    /// and the box that hulls them, padded by up to a centimetre. Both
+    /// points lie on one slice of it, so limb 3's reading must not be
+    /// zero-free.
+    #[test]
+    fn no_box_holding_two_solutions_on_a_slice_reads_as_a_graph() {
+        let mut rng = test_utils::fuzz::start("two solutions on a slice");
+        let replay = test_utils::fuzz::replay();
+        let upright = |at: Point3<f64>| geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x());
+        let wall = Surface::Cylinder {
+            frame: upright(Point3::origin()),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        for _ in 0..test_utils::fuzz::scaled(300) {
+            let (d, big) = (rng.range(0.05, 0.45), rng.range(0.3, 0.8));
+            let ball = Surface::Sphere {
+                frame: upright(Point3::new(d, 0.0, 0.0)),
+                radius: geom::Radius::fixture(big, geom_core::Tol::witness()),
+            };
+            let on_section = |rng: &mut test_utils::fuzz::Rng| {
+                let t = rng.range(0.0, core::f64::consts::TAU);
+                let z2 = big * big - 0.25 - d * d + d * t.cos();
+                let side = if rng.below(2) == 0 { 1.0 } else { -1.0 };
+                (z2 >= 0.0).then(|| Point3::new(0.5 * t.cos(), 0.5 * t.sin(), side * z2.sqrt()))
+            };
+            for _ in 0..20 {
+                let (Some(x), Some(y)) = (on_section(&mut rng), on_section(&mut rng)) else {
+                    continue;
+                };
+                if (x - y).norm() < 1e-6 {
+                    continue;
+                }
+                let chord = (x - y).normalize();
+                let across = Vec3::new(
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                    rng.range(-1.0, 1.0),
+                );
+                let e = across - chord * across.dot(chord);
+                if e.norm() < 0.1 {
+                    continue;
+                }
+                let b = Box3::between(x, y).pad(1e-9 + rng.range(0.0, 0.01));
+                let read = graph_quantity(&wall, &ball, b, e.normalize());
+                assert!(
+                    tube_margin(read).and_then(Clearance::clear).is_none(),
+                    "d {d}, R {big}: {x:?} and {y:?} on one slice of a box read a graph, \
+                     {read:?} ({replay})"
+                );
+            }
+        }
     }
 
     /// A spindle sheet has no arm: off the roster, every box refuses,
@@ -3611,7 +4377,9 @@ pub(super) mod tests {
             let cut = plane([0.0, 0.0, sigma], [0.0, 0.0, 1.0]);
             let m = graph_margin(&c, &cut, b, Vec3::new(0.0, 1.0, 0.0));
             assert!(
-                tube_margin(m).is_some_and(|m| (m - half).abs() < 1e-2),
+                tube_margin(m)
+                    .and_then(Clearance::clear)
+                    .is_some_and(|m| (m - half).abs() < 1e-2),
                 "nappe {sigma}: the graph margin {m:?}, against |sin α| = {half}"
             );
         }

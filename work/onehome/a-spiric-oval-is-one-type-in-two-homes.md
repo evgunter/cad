@@ -2,7 +2,9 @@
 id: a-spiric-oval-is-one-type-in-two-homes
 kind: issue
 title: A spiric oval's data is one type in two homes: ring_path::Oval and splitting::spiric_arc::Oval both hold the spiric's frame, major, minor and offset
-status: open
+status: review
+pr: 8878
+branch: onehome/spiric-oval-home
 opened: 2026-11-24
 priority: P2
 cost: E

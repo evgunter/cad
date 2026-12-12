@@ -89,6 +89,7 @@ from pncad import (
     MeridianEnd,
     Node,
     PoseDef,
+    MateSense,
     NodeId,
     NodePick,
     NodePickError,
@@ -610,13 +611,16 @@ after_edit: list[Maintenance] = doc.last_maintenance
 
 # The authored mate: two poses of one kind, each read off geometry,
 # and the values that set what the mates leave free.
-floor: PoseDef = PoseDef.flip(PoseDef.plane(plate, "c-name"))
-mate: Mate = Mate(PoseDef.plane(instance, "a-name"), floor)
+floor: PoseDef = PoseDef.plane(plate, "c-name")
+mate: Mate = Mate(PoseDef.plane(instance, "a-name"), floor, sense=MateSense.Opposed)
 between: Mate = Mate(
-    PoseDef.plane(instance, "a-name"), PoseDef.flip(PoseDef.plane(sideways, "b-name"))
+    PoseDef.plane(instance, "a-name"),
+    PoseDef.plane(sideways, "b-name"),
+    sense=MateSense.Opposed,
 )
 mate_on: PoseDef | RoleRead = mate.on
 mate_to: PoseDef | RoleRead = mate.to
+mate_sense: MateSense | None = mate.sense
 pinned_on: DocEdit = DocEdit.add_constraint(instance, mate)
 placer: Node = Node.place(
     sideways, doc.world, [mate, MateValue(Coord.slide("x"), 0.1 * m)]

@@ -107,14 +107,27 @@ fn a_ray_past_a_partial_walls_ball_crosses_it() {
         let geos = [(face, geo)];
         let f = T::from_f64;
         let ray = |z: f64| geom::Ray::new(Point3::new(f(-3.0), f(0.5), f(z)), UnitVec3::exact_x());
-        let arm = geom_core::test_support::fixture_lever(f(100.0));
+        let ball = |z: f64| selection_ball(&body, &[face], ray(z).line().origin, band()).unwrap();
         assert!(
-            ray_crossings(&body, &geos, &ray(50.0), arm, band(), SCHEDULE_ROWS).is_ok(),
+            ray_crossings(
+                &body,
+                &geos,
+                (ball(50.0), ray(50.0).line().dir, f(0.0)),
+                band(),
+                SCHEDULE_ROWS
+            )
+            .is_ok(),
             "a ray past the ball crosses"
         );
         assert!(
             matches!(
-                ray_crossings(&body, &geos, &ray(0.5), arm, band(), SCHEDULE_ROWS),
+                ray_crossings(
+                    &body,
+                    &geos,
+                    (ball(0.5), ray(0.5).line().dir, f(0.0)),
+                    band(),
+                    SCHEDULE_ROWS
+                ),
                 Err(RayFault::Blocked(
                     PointInSolidError::WallOutlineUnsupported { .. }
                 ))
@@ -176,14 +189,27 @@ fn a_partial_cone_refuses_only_inside_its_ball() {
         );
         let geos = [(face, geo)];
         let ray = |z: f64| geom::Ray::new(p(-2.0 * z - 1.0, 0.3, z), UnitVec3::exact_x());
-        let arm = |z: f64| geom_core::test_support::fixture_lever(f(4.0 * z + 2.0));
+        let ball = |z: f64| selection_ball(&body, &[face], ray(z).line().origin, band()).unwrap();
         assert!(
-            ray_crossings(&body, &geos, &ray(50.0), arm(50.0), band(), SCHEDULE_ROWS).is_ok(),
+            ray_crossings(
+                &body,
+                &geos,
+                (ball(50.0), ray(50.0).line().dir, f(0.0)),
+                band(),
+                SCHEDULE_ROWS
+            )
+            .is_ok(),
             "a ray past the ball crosses"
         );
         assert!(
             matches!(
-                ray_crossings(&body, &geos, &ray(1.0), arm(1.0), band(), SCHEDULE_ROWS),
+                ray_crossings(
+                    &body,
+                    &geos,
+                    (ball(1.0), ray(1.0).line().dir, f(0.0)),
+                    band(),
+                    SCHEDULE_ROWS
+                ),
                 Err(RayFault::Blocked(PointInSolidError::PartialConeFace { .. }))
             ),
             "a ray through the face is blocked"
