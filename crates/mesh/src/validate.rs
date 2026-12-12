@@ -10,6 +10,48 @@ use geom::Surface;
 use geom_core::{Point3, Vec3};
 use topo::FaceKey;
 
+/// **What an edge's triangle uses say about it**: the one verdict
+/// [`check_mesh`] reads of every edge and the cross-face census where
+/// the patches join (`tessellate::joined`, and `join::census`'s trigger)
+/// reads of every side between two shared ids. `uses` counts the
+/// triangles with the edge as a side; `balance` is `+1` for each that
+/// traverses it from its lesser end to its greater and `−1` for each the
+/// other way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum EdgeUses {
+    /// Two triangles, traversing it in opposite directions: an edge of
+    /// the mesh of a solid.
+    Paired,
+    /// Fewer than two: a boundary edge, or an edge no triangle has.
+    Short,
+    /// More than two: an edge that is not manifold.
+    Past,
+    /// Two, the same way: their windings disagree.
+    OneWay,
+}
+
+impl EdgeUses {
+    /// The verdict on `uses` triangles with direction balance `balance`.
+    pub(crate) const fn of(uses: usize, balance: i64) -> Self {
+        if Self::past(uses) {
+            Self::Past
+        } else if uses < 2 {
+            Self::Short
+        } else if balance != 0 {
+            Self::OneWay
+        } else {
+            Self::Paired
+        }
+    }
+
+    /// Whether `uses` is more than an edge of the mesh of a solid has,
+    /// whatever its directions: what `join::census` asks before any
+    /// direction is read.
+    pub(crate) const fn past(uses: usize) -> bool {
+        uses > 2
+    }
+}
+
 /// Typed mesh-validity failure (closed enum).
 #[derive(Clone, Debug, PartialEq)]
 pub enum MeshError {
@@ -155,24 +197,21 @@ pub fn check_mesh(mesh: &Mesh) -> Result<(), MeshError> {
             if tri[0] == tri[1] || tri[1] == tri[2] || tri[0] == tri[2] {
                 return Err(MeshError::DegenerateTriangle { triangle: *tri });
             }
-            for k in 0..3 {
-                let (a, b) = (tri[k], tri[(k + 1) % 3]);
-                let key = crate::boundary::edge_key(a, b);
-                let entry = edges.entry(key).or_insert((0, 0));
+            for (a, b) in crate::boundary::directed_sides(*tri) {
+                let entry = edges
+                    .entry(crate::boundary::edge_key(a, b))
+                    .or_insert((0, 0));
                 entry.0 += 1;
                 entry.1 += if a < b { 1 } else { -1 };
             }
         }
     }
     for (edge, (count, balance)) in edges {
-        match count {
-            1 => return Err(MeshError::BoundaryEdge { edge }),
-            2 => {
-                if balance != 0 {
-                    return Err(MeshError::MismatchedWinding { edge });
-                }
-            }
-            _ => return Err(MeshError::NonManifoldEdge { edge, count }),
+        match EdgeUses::of(count as usize, balance) {
+            EdgeUses::Paired => {}
+            EdgeUses::Short => return Err(MeshError::BoundaryEdge { edge }),
+            EdgeUses::OneWay => return Err(MeshError::MismatchedWinding { edge }),
+            EdgeUses::Past => return Err(MeshError::NonManifoldEdge { edge, count }),
         }
     }
     Ok(())

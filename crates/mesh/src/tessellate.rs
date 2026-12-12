@@ -15,6 +15,7 @@ use crate::nurbs_cert::FaceBounds;
 use crate::planar::tessellate_planar;
 use crate::sizing::{Eps, SizingTols};
 use crate::types::{BoundaryPolyline, FacePatch, Mesh, TessellateError};
+use crate::validate::EdgeUses;
 
 /// One corner of a face patch's triangle, named the way the lane that
 /// emitted it can name it.
@@ -815,15 +816,21 @@ fn tessellate_impl(
 ///   the segment under other ids or not at all (issue 897), or an open
 ///   body, which [`tessellate`] does not re-validate: a chord no second
 ///   face uses is a side of one triangle there. It is read in debug
-///   builds only (`debug_assertions`), since a release build cannot tell
-///   that broken precondition from the bug.
-/// - **Either, at a tie one face holds whose chains are apart**
+///   builds only (`debug_assertions`), and panics there as a debug
+///   assertion. A `Body` does not say whether it is closed, so this arm
+///   moves to every profile with `tessellate` taking the finished body
+///   (`work/tesslie/tessellate-takes-the-finished-body.md`).
+/// - **Either, at a chain of a tie one face holds, its chains apart**
 ///   ([`tie_chains_apart`]), refuses typed,
-///   [`TessellateError::TieChainsApart`]: the face holds two edges whose
-///   chords lie on each other without being one chain bitwise, and
-///   reads a side of either from where the chains fall, which can give a
-///   triangle the other edge's ids. Chording a tie's edges alike is
-///   `[mesh.ties]`'s and not yet built.
+///   [`TessellateError::TieChainsApart`], in the profile its arm runs in:
+///   the face holds two edges between one vertex pair whose chords lie
+///   on each other without being one chain bitwise, and reads a side of
+///   either from where the chains fall, which can give a triangle the
+///   other edge's ids. A triangle with a chain's segment as a side then
+///   puts the other chain's segment past twice; one that meets a chain
+///   only at its chord point leaves sides used once and nothing past
+///   twice, which only the debug arm reads. Chording a tie's edges alike
+///   is `[mesh.ties]`'s and not yet built.
 fn joined(
     body: &Body<f64>,
     mesh: Mesh,
@@ -873,16 +880,17 @@ fn joined(
     Ok(mesh)
 }
 
-/// A side used past twice, or twice the same way.
+/// A side used past twice, or twice the same way
+/// ([`EdgeUses::Past`], [`EdgeUses::OneWay`]).
 const fn past_two_or_one_way(n: usize, balance: i64) -> bool {
-    n > 2 || (n == 2 && balance != 0)
+    matches!(EdgeUses::of(n, balance), EdgeUses::Past | EdgeUses::OneWay)
 }
 
-/// A side used fewer than twice: a chord segment no triangle uses, or
-/// one triangle's alone.
+/// A side used fewer than twice ([`EdgeUses::Short`]): a chord segment no
+/// triangle uses, or one triangle's alone.
 #[cfg(debug_assertions)]
-const fn short_of_two(n: usize, _: i64) -> bool {
-    n < 2
+const fn short_of_two(n: usize, balance: i64) -> bool {
+    matches!(EdgeUses::of(n, balance), EdgeUses::Short)
 }
 
 /// The least side of [`side_uses`]' whose `(uses, balance)` is `bad`.
@@ -897,39 +905,48 @@ fn first_side(
 }
 
 /// **A tie one face holds whose chains are apart**, at a side the census
-/// refuses: a face of two edges, one of whose chains holds an end of
-/// `side`, whose chains lie on each other to the run's ε band
-/// ([`Eps::dominates`] each gap), end for
-/// end, without being one chain bitwise. The tie is read from the chains,
+/// refuses: `side` is a segment of one of two edges between one vertex
+/// pair that one face holds both of, or has an end at a chord point of
+/// one of them (an id of that edge alone), and their chains lie on each other to
+/// the run's ε band ([`Eps::dominates`] each gap), point for point,
+/// without being one chain bitwise. The tie is read from the chains,
 /// since a `Body` carries no contact records; two arcs of one circle
-/// between one vertex pair lie apart and are none. Read only where the
-/// census has already refused, so its cost is no meshing run's.
+/// between one vertex pair lie apart and are none. A refused side that
+/// meets the tie only at its end vertices, which other edges share, is
+/// no tie's. Read only where
+/// the census has already refused, so its cost is no meshing run's.
 fn tie_chains_apart(
     body: &Body<f64>,
     mesh: &Mesh,
-    (a, b): (u32, u32),
+    side: (u32, u32),
     eps: Eps,
 ) -> Option<(FaceKey, [EdgeKey; 2])> {
     let at = |ids: &[u32]| -> Vec<Point3<f64>> {
         ids.iter().map(|&i| mesh.positions[i as usize]).collect()
     };
     let faces = |ek: EdgeKey| topo::readback::edge_sides(body, ek).ok().map(|s| s.faces());
-    for p in mesh
-        .boundaries
-        .iter()
-        .filter(|p| p.points.contains(&a) || p.points.contains(&b))
-    {
-        let pp = at(&p.points);
+    let ends =
+        |b: &BoundaryPolyline| crate::boundary::edge_key(b.points[0], b.points[b.points.len() - 1]);
+    let on = |b: &BoundaryPolyline| {
+        let inner = &b.points[1..b.points.len() - 1];
+        inner.contains(&side.0)
+            || inner.contains(&side.1)
+            || b.points
+                .windows(2)
+                .any(|w| crate::boundary::edge_key(w[0], w[1]) == side)
+    };
+    for p in mesh.boundaries.iter().filter(|p| on(p)) {
         let Some((f0, f1)) = faces(p.edge) else {
             continue;
         };
         for q in mesh
             .boundaries
             .iter()
-            .filter(|q| q.edge != p.edge && q.points.len() == p.points.len())
+            .filter(|q| q.edge != p.edge && q.points.len() == p.points.len() && ends(q) == ends(p))
         {
+            let pp = at(&p.points);
             let mut qp = at(&q.points);
-            if (pp[0] - qp[0]).norm() > (pp[0] - qp[qp.len() - 1]).norm() {
+            if q.points[0] != p.points[0] {
                 qp.reverse();
             }
             let near = pp
@@ -954,8 +971,7 @@ fn tie_chains_apart(
 
 /// **The triangle uses of every side between two shared ids**, across
 /// the patches, every chord segment among them used or not: per side,
-/// `(uses, balance)`, the balance `+1` for each use from its lesser id to
-/// its greater and `−1` for each the other way.
+/// `(uses, balance)`, as [`EdgeUses::of`] reads them.
 ///
 /// `shared_below` is the first id minted after the chord pass. Ids are
 /// minted topology-vertices-then-chords-then-per-face-grid (D9's
@@ -977,12 +993,10 @@ fn side_uses<'a>(
         }
     }
     for &t in patches.into_iter().flatten() {
-        for k in 0..3 {
-            let (a, b) = (t[k], t[(k + 1) % 3]);
-            let side = crate::boundary::edge_key(a, b);
-            // `side.0 < side.1`: both ends are shared when `side.1` is.
-            if side.1 < shared_below {
-                let u = uses.entry(side).or_default();
+        for (a, b) in crate::boundary::directed_sides(t) {
+            // Both ends are shared when the greater is.
+            if a.max(b) < shared_below {
+                let u = uses.entry(crate::boundary::edge_key(a, b)).or_default();
                 u.0 += 1;
                 u.1 += if a < b { 1 } else { -1 };
             }
@@ -1128,7 +1142,7 @@ mod patch_tests {
         ) -> Option<((u32, u32), (usize, i64))> {
             first_side(
                 &side_uses(poly, patches.iter().copied(), mark),
-                |n, balance| past_two_or_one_way(n, balance) || n < 2,
+                |n, balance| !matches!(EdgeUses::of(n, balance), EdgeUses::Paired),
             )
         }
 
@@ -1327,57 +1341,145 @@ mod patch_tests {
             (body, mesh, chains, face, shared_below)
         }
 
-        /// `mesh` with the face's triangles on the first chain's middle point
-        /// given the second chain's instead: a triangle of the face holding
-        /// both edges takes the other edge's id.
-        fn crossed(mut mesh: Mesh, chains: &[Vec<u32>; 2], face: FaceKey) -> Mesh {
+        /// `mesh` with one triangle of the face holding both edges given
+        /// the second chain's middle point for the first's: a triangle that
+        /// takes the other edge's id. `on_segment` picks one with a segment
+        /// of the first chain as a side; otherwise one meeting the chain only
+        /// at that point.
+        fn crossed(
+            mut mesh: Mesh,
+            chains: &[Vec<u32>; 2],
+            face: FaceKey,
+            on_segment: bool,
+        ) -> Mesh {
             let (from, to) = (chains[0][1], chains[1][1]);
+            let segment = |t: &[u32; 3]| {
+                crate::boundary::sides(*t).into_iter().any(|e| {
+                    chains[0]
+                        .windows(2)
+                        .any(|w| crate::boundary::edge_key(w[0], w[1]) == e)
+                })
+            };
             let patch = mesh.patches.iter_mut().find(|p| p.face == face).unwrap();
             let t = patch
                 .triangles
                 .iter_mut()
-                .find(|t| t.contains(&from))
-                .expect("the face uses the chain's middle point");
+                .find(|t| t.contains(&from) && segment(t) == on_segment)
+                .expect("the face has such a triangle on the chain's middle point");
             *t = t.map(|i| if i == from { to } else { i });
             mesh
         }
 
-        /// **A tie one face holds, its chains apart, refuses typed.** Turned
-        /// off the axes, the ring's two chains lie 6e-17 apart and are not
-        /// one chain bitwise; a triangle of its face on the other edge's
-        /// point is refused `TieChainsApart`, not a panic: until a tie's
-        /// edges are chorded alike, the face reads the ring's sides from where
-        /// the chains fall.
-        #[test]
-        fn a_tie_whose_chains_are_apart_refuses_typed() {
+        /// The pose whose keel ring's two chains are apart: 6e-17, not one
+        /// chain bitwise.
+        fn apart() -> topo::test_support::meeting::Pose {
             use topo::test_support::meeting::Pose;
             let flip = Pose::turn("flipped", [1.0, 0.0, 0.0], core::f64::consts::PI, [0.0; 3]);
-            let pose = Pose::turn(
+            Pose::turn(
                 "flipped and turned",
                 [-2.0, 1.0, 1.0],
                 1.1,
                 [-0.4, 0.1, 0.3],
             )
-            .after(&flip);
-            let (body, mesh, chains, face, shared_below) = keel_ring(&pose);
+            .after(&flip)
+        }
+
+        /// **A tie one face holds, its chains apart, refuses typed.** A
+        /// triangle of its face with one chain's segment as a side, given
+        /// the other chain's point, puts that chain's segment past twice:
+        /// refused `TieChainsApart` in every profile, not a panic, since
+        /// until a tie's edges are chorded alike the face reads the ring's
+        /// sides from where the chains fall.
+        #[test]
+        fn a_tie_whose_chains_are_apart_refuses_typed() {
+            let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
             let at = |i: u32| mesh.positions[i as usize];
             assert!(
                 (at(chains[0][1]) - at(chains[1][1])).norm() > 0.0,
                 "the chains' middle points are apart"
             );
-            let tol = Tol::witness();
-            let crossed = crossed(mesh.clone(), &chains, face);
+            let eps = Eps::at(Tol::witness());
+            let crossed = crossed(mesh.clone(), &chains, face, true);
             assert!(
-                joined(&body, mesh, shared_below, Eps::at(tol)).is_ok(),
+                joined(&body, mesh, shared_below, eps).is_ok(),
                 "the ring joins"
             );
             assert!(
                 matches!(
-                    joined(&body, crossed, shared_below, Eps::at(tol)),
+                    joined(&body, crossed, shared_below, eps),
                     Err(TessellateError::TieChainsApart { face: f, .. }) if f == face
                 ),
                 "a crossed tie refuses typed"
             );
+        }
+
+        /// **A crossing that meets the chain only at its point leaves sides
+        /// used once and none past twice**, which the debug arm reads: it
+        /// refuses typed there too. In a release build it is unread.
+        #[cfg(debug_assertions)]
+        #[test]
+        fn a_tie_crossed_off_its_segments_refuses_typed_in_debug() {
+            let (body, mesh, chains, face, shared_below) = keel_ring(&apart());
+            let crossed = crossed(mesh, &chains, face, false);
+            let polylines: Vec<&[u32]> = crossed
+                .boundaries
+                .iter()
+                .map(|b| b.points.as_slice())
+                .collect();
+            let uses = side_uses(
+                &polylines,
+                crossed.patches.iter().map(|p| p.triangles.as_slice()),
+                shared_below,
+            );
+            assert_eq!(
+                first_side(&uses, past_two_or_one_way),
+                None,
+                "no side past twice or one way: only the debug arm reads it"
+            );
+            assert!(
+                matches!(
+                    joined(&body, crossed, shared_below, Eps::at(Tol::witness())),
+                    Err(TessellateError::TieChainsApart { face: f, .. }) if f == face
+                ),
+                "a tie crossed off its segments refuses typed"
+            );
+        }
+
+        /// **A refused side at a tie's vertex but on neither of its chains
+        /// is the mesher's bug**, even where the chains are apart: a
+        /// triangle at the ring's end, none of its sides a segment of the
+        /// ring and none of its corners a chord point of it, taken twice.
+        #[test]
+        #[should_panic(expected = "after the join split every side two patches had inside")]
+        fn a_side_off_a_ties_chains_panics_though_the_chains_are_apart() {
+            let (body, mut mesh, chains, _, shared_below) = keel_ring(&apart());
+            let on_a_chain = |(a, b): (u32, u32)| {
+                chains.iter().any(|c| {
+                    c.windows(2)
+                        .any(|w| crate::boundary::edge_key(w[0], w[1]) == (a, b))
+                })
+            };
+            let end = chains[0][0];
+            let (patch, t) = mesh
+                .patches
+                .iter()
+                .enumerate()
+                .find_map(|(i, p)| {
+                    p.triangles
+                        .iter()
+                        .find(|t| {
+                            t.contains(&end)
+                                && t.iter().filter(|&&v| v < shared_below).count() >= 2
+                                && !t
+                                    .iter()
+                                    .any(|v| chains.iter().any(|c| c[1..c.len() - 1].contains(v)))
+                                && !crate::boundary::sides(**t).into_iter().any(on_a_chain)
+                        })
+                        .map(|&t| (i, t))
+                })
+                .expect("a triangle at the ring's end off its chains");
+            mesh.patches[patch].triangles.push(t);
+            let _ = joined(&body, mesh, shared_below, Eps::at(Tol::witness()));
         }
 
         /// **At rest the same tie's chains are one chain bitwise, and a
@@ -1395,7 +1497,7 @@ mod patch_tests {
             );
             let _ = joined(
                 &body,
-                crossed(mesh, &chains, face),
+                crossed(mesh, &chains, face, true),
                 shared_below,
                 Eps::at(Tol::witness()),
             );

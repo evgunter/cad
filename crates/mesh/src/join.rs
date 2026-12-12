@@ -239,7 +239,7 @@ pub(crate) fn census(
         }
     }
     for (s, (total, faces_on)) in &users {
-        if *total > 2 {
+        if crate::validate::EdgeUses::past(*total) {
             for &fk in faces_on {
                 if inside(fk, s) {
                     split.entry(fk).or_default().push(*s);
