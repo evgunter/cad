@@ -2744,8 +2744,9 @@ where
         // every cell, so they are read once: at the pair's root, the
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
-        // injectivity question then reads a plane face's part of its cell
-        // ([`parted_on_faces`]). Last, the two cells' depths about a
+        // injectivity question then reads a plane face's part of its cell,
+        // and a sphere cell holding its face at most at its poles as its
+        // slivers there ([`parted_on_faces`]). Last, the two cells' depths about a
         // curved carrier's locus ([`parted_about_loci`]), which part a
         // pair whose cells sag past their gap along every direction.
         let root = pair.depth == 0;
