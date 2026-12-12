@@ -17,7 +17,7 @@ Found by the sweep of EMBEDCORNER's unit
 
 That unit reads a **plane's** line corner the same whatever the pair
 shares: at a vertex shared alone (`OnShared::Alone`) and with nothing
-shared (`OnShared::Apart`), `injective::reading_in` returns
+shared (`OnShared::Nothing`), `injective::reading_in` returns
 `Reading::PlaneLine` (`plane_line`), and `present_plane_corner` names the
 zero by the share (`Zero::Point`/`Zero::Through`, or none).
 
@@ -29,7 +29,7 @@ or a spline chart's iso beside an enclosure-read row) is reached only
 for `OnShared::Read`. At `OnShared::Alone` the corner gets only
 `alone_run` (two conics) or the quadrant readings (`vertex_corner`,
 `curves_corner`: a plane or a cylinder, decided angles); at
-`OnShared::Apart` it gets nothing, so `plane_part_corners` is `None` off
+`OnShared::Nothing` it gets nothing, so `plane_part_corners` is `None` off
 a plane in any case. A straight angle of a coordinate line and a curve
 at a vertex shared alone on a cylinder is therefore read by no reading
 at any depth, as forms 2 and 3 of
@@ -37,7 +37,7 @@ at any depth, as forms 2 and 3 of
 were on a plane.
 
 No measured body is known to reach it. Two curves at a corner with
-nothing shared (`OnShared::Apart`, any chart) are likewise read by no
+nothing shared (`OnShared::Nothing`, any chart) are likewise read by no
 corner reading; that one is the distance-path part's arc cut, which the
 unit's row leaves out of scope.
 
@@ -45,6 +45,6 @@ unit's row leaves out of scope.
 
 `present_line_corner`'s zero named by the share, as
 `present_plane_corner`'s is, and `reading_in` reaching `Reading::Line`
-at `Alone` and `Apart` behind the quadrant (`after_quadrant`). The
+at `Alone` and `Nothing` behind the quadrant (`after_quadrant`). The
 line reading's argument (`present_corner`, steps 1 to 3) reads nothing
 of the share.

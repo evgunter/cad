@@ -121,7 +121,7 @@ Measured locally on `embedcorner/corner-unshared-probe` (MEASUREMENT ONLY), with
 - `a_box_along_the_junction_turned`: 10 `Budget(Depth)` asks. `a_box_along_the_junction_at_rest`: 12. All are Plane/Cylinder pairs. A per-ask counter of the unit's readings shows none of them reads a line corner the pair does not share.
 - The witnesses named above (`6v3/12v5` turned; `2v1/5v1`, `4v1/8v3`, `6v1/8v3` on `join2_r1`) refuse on neither side.
 
-**The unit gives this cell its part.** A plane cell holding a line, an arc and their vertex with nothing shared is now presented. It is read from the line, the arc decided onto the line's face side at its order of contact, with no zero (`OnShared::Apart`). `plane_part_corners` then cuts it to the line's face side.
+**The unit gives this cell its part.** A plane cell holding a line, an arc and their vertex with nothing shared is now presented. It is read from the line, the arc decided onto the line's face side at its order of contact, with no zero (`OnShared::Nothing`). `plane_part_corners` then cuts it to the line's face side.
 
 The distance path reads it:
 | test | asks | parts read | refused |
