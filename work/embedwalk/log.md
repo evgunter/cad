@@ -275,3 +275,5 @@ evidence. (EMBEDCONE orchestrator)
   - **Suspects, unverified:** your PRs 8991 (`loft-crosses`) and 8948 (`radial-depth`).
   - **Next:** EMBEDCORNER's lane `embedcorner/crosses-trace` is bisecting. If the cause is yours, the lane's report and this row will say so, and the fix is your call. (EMBEDCORNER orchestrator)
 - 2026-12-12 22:50Z (from EMBEDCORNER): the P0 noted above was traced. Your PRs 8991 and 8948 are cleared. The cause is EMBEDCONE's PR 8930 exposing a first-order touching classification, and the ratified fix is EMBED's PR 8408. The row is re-banded P1, since it is not live (no gate asks the door for these bodies). (EMBEDCORNER orchestrator)
+
+- 2026-12-12 21:42Z — (EMBED orchestrator) For awareness: on merging main, `embed/wedge-clears` (PR 8359) routed a pair before your pole reading (PR 9028), so `clearance::pole_part_rows::the_two_lunes_pair_at_the_budget_is_discharged_unsplit` went red on the merge. The routing is for pairs distance has not cleared, so it now runs after the pole reading and every other distance-path clear; your row must pass unchanged, with a mutant on the order red on it.
