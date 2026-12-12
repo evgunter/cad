@@ -30837,8 +30837,9 @@ mod presentation_rows {
     /// face side, its zero the side through the vertex; with nothing
     /// shared, by the same region with no zero, and the face's part of the
     /// cell is cut to the line (`u ≤ 1`). Where the arc bends off the
-    /// line's face side (the loop's sense flipped) the line reads nothing,
-    /// at any share. Red if either unshared corner is left unread (no
+    /// line's face side (the loop's sense flipped) nothing reads it, at
+    /// either share: no run through the vertex is read off a shared line.
+    /// Red if either unshared corner is left unread (no
     /// [`OnShared::Alone`] or [`OnShared::Apart`] line reading), the zero
     /// is the line's side, or the bend-away corner is read by the line.
     #[test]
@@ -30876,8 +30877,8 @@ mod presentation_rows {
         for vertices in [vec![vertex(1)], vec![]] {
             let got = present_plane(&piece, &[], &vertices, band());
             assert!(
-                !matches!(&got, Ok(Presentation::Of(q)) if line_read(q)),
-                "the arc bending off the line's face side is not read by it ({vertices:?}): {:?}",
+                got.is_err(),
+                "the arc bending off the line's face side is read by nothing ({vertices:?}): {:?}",
                 read(got)
             );
         }
