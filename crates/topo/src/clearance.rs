@@ -4022,8 +4022,8 @@ fn lifted_ends<T: CertifiedBounds>((lo, hi): (T, T)) -> Option<(f64, f64)> {
 /// where that is less than a turn; the turn from its low end where it
 /// reaches one; the canonical turn where an end does not certify. Every
 /// whole-turn chart window comes here, as the turn from the widest gap
-/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn and
-/// an ulp wide: this keeps its start, where the canonical turn would
+/// ([`crate::cover::PeriodicChartWindow`], "a whole turn"), a turn's
+/// enclosure wide: this keeps its start, where the canonical turn would
 /// move it back onto a line at `0`. A sphere's whole turn is the one
 /// exception: [`window_of`] puts it on the canonical turn, the grid
 /// every whole-sphere face is split on.
@@ -4471,20 +4471,17 @@ fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> 
 /// - each image holds one chart coordinate at a bound of the domain at
 ///   both of its ends, so the whole segment lies on that side. The held
 ///   coordinate is exact structure by the variant (its velocity is an
-///   exact zero); the moving one is the lift's joint there, read as a
-///   point ([`crate::pcurves::Lift::joint_point`],
-///   [`crate::pcurves::Lift::exit_point`]): the meet, the neighbouring
-///   line's held value, at a corner, and the interval the image
-///   evaluates to at a cut, since an edge's parameter span need not be
-///   a point;
-/// - each image's end meets the next one's start, as intervals within
-///   a few ulps of their magnitude, so the images chain into one closed
-///   curve on the domain's boundary. At a corner the two read one meet,
-///   so this compares at cuts alone: that an image's own end reaches its
-///   corner is not read here, and a row whose map stops short of its
-///   column still reads as the whole patch. That rests on the joint
-///   concession (`injective`'s module docs): the body's certificates
-///   bind the image's end and the vertex within `4ε`;
+///   exact zero); the moving one is the lift's joint there
+///   ([`crate::pcurves::Lift::joint_point`]): the meet, the neighbouring
+///   line's held value, at a corner, and the leaving image's entry at a
+///   cut;
+/// - the loop closes in the chart, and each image runs from its joint to
+///   the next one's, every joint read once, so the images chain into one
+///   closed curve on the domain's boundary. That an image's own end
+///   reaches its joint is not read here, and a row whose map stops short
+///   of its column still reads as the whole patch. That rests on the
+///   joint concession (`injective`'s module docs): the body's
+///   certificates bind the image's end and the vertex within `4ε`;
 /// - that curve winds once. Its shoelace is the winding times the
 ///   domain's area, so the interval quotient of the two encloses an
 ///   integer, and it holds only where that enclosure isolates `±1`. The
@@ -4505,6 +4502,10 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
     let Ok(rows) = crate::pcurves::Lift::read(body, f.outer) else {
         return false;
     };
+    if !rows.closes_in_chart() {
+        return false;
+    }
+    let n = rows.rows().len();
     let on_side = |(x, y): (Interval, Interval)| {
         let (x, y) = (exact(x), exact(y));
         [
@@ -4520,32 +4521,22 @@ fn iso_bounded_domain<T: Decide + CertifiedBounds>(
         if !matches!(&row.pcurve, Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. }) {
             return false;
         }
-        // The lift's joints, in chain order: a row/column corner is the
-        // meet of the two held values, which are the domain's bounds
-        // exactly where the face is the whole patch.
-        let (a, b) = (point(rows.joint_point(i)), point(rows.exit_point(i)));
+        // The lift's joints, in chain order, each read once: a row/column
+        // corner is the meet of the two held values, which are the
+        // domain's bounds exactly where the face is the whole patch, and a
+        // cut between two images on one line is the leaving image's
+        // entry. A row runs from its joint to the next row's.
+        let (a, b) = (
+            point(rows.joint_point(i)),
+            point(rows.joint_point((i + 1) % n)),
+        );
         let (sa, sb) = (on_side(a), on_side(b));
         if !(0..4).any(|side| sa[side] && sb[side]) {
             return false;
         }
         path.push([a, b]);
     }
-    // Two ends meet where their enclosures overlap within a few ulps: at
-    // a cut between two images on one line each end is its image's chart
-    // point at a parameter (`p0 + pl·t`), whose rounding can leave the
-    // joint an ulp apart.
-    let meet = |p: Interval, q: Interval| {
-        let slack = |x: Interval| injective::few_ulps(x.lo().abs().max(x.hi().abs()));
-        p.is_certified()
-            && q.is_certified()
-            && p.lo() - slack(p) <= q.hi()
-            && q.lo() - slack(q) <= p.hi()
-    };
-    let closes = path
-        .iter()
-        .zip(path.iter().cycle().skip(1))
-        .all(|(this, next)| meet(this[1].0, next[0].0) && meet(this[1].1, next[0].1));
-    if path.is_empty() || !closes {
+    if path.is_empty() {
         return false;
     }
     let at = |x: f64| Interval::from_bounds(x, x);

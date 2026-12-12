@@ -1696,7 +1696,7 @@ impl<T> ChartWindow<T> {
 /// **A periodic channel's whole-turn window**: one turn from the middle
 /// of the widest gap, round the turn, between the stored `lines` on it,
 /// or from `0` where there are none (the [`PeriodicChartWindow`] docs,
-/// "a whole turn"), a turn and an ulp wide
+/// "a whole turn"), a turn's enclosure wide
 /// ([`crate::injective::turn_from`]). Where the hull falls a rounding
 /// short of a turn, the gap the face leaves is between the hull's ends,
 /// which may be no gap between lines; a line can then sit near the
@@ -2523,8 +2523,8 @@ mod chart_window_slack_rows {
             let e = (lo - (s - v)) + (TAU - v);
             hi - s > e + short
         };
-        // Anchors where `lo + TURN_CEILING` rounds down by most of an
-        // ulp: the window is a turn only with the ulp past the sum.
+        // Anchors where `lo + TAU` rounds down by most of an
+        // ulp: the window is a turn only with the sum rounded up.
         for k in 0..4096 {
             let line = TAU * f64::from(k) / 4096.0;
             let (lo, hi) = turn_window(&[line]);

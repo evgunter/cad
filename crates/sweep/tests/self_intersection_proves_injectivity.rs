@@ -9363,7 +9363,7 @@ fn revolved_on(plane: SketchPlane<f64>, verts: Vec<(Point2<f64>, f64)>) -> Body<
 /// Each stored end is at the apex by the band, so the extent reaches
 /// `v = 0`, and each meridian ends at the apex's vertex, so it runs on
 /// to the apex's side. Red, `Uncertified` on the departure arm, where
-/// the extent moves only across `chart_slack`, or the meridian must
+/// the extent is not moved to the apex, or the meridian must
 /// cover its side to within the cover's own `few_ulps`.
 #[test]
 fn cones_far_from_the_origin_hold_across_their_apexes() {
