@@ -25,7 +25,10 @@
 //!   **The parallel argument runs first, whatever the tilt reads**: where
 //!   `offset − rate·(L/2 + ρ + 2e)` decides positive
 //!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`], `ρ` the
-//!   overlap ends' rounding charge ([`OnOneLine`]). A meeting is two points
+//!   overlap ends' rounding charge ([`OnOneLine`]), which by `one_line`'s
+//!   accounting outgrows the pad's spare `rate·(2e − z)` only beyond about
+//!   270 m of coordinates at the admission floor, so no row at a fixture's
+//!   coordinates can catch its removal. A meeting is two points
 //!   within the zero band `z` of each other, so its point on the first
 //!   line lies within `z < 2e` of the overlap (of its middle, where the
 //!   overlap is empty and the projections part by less than `z`), where
@@ -1404,9 +1407,9 @@ enum Route {
 }
 
 /// **The router** of two lines, or of a line and a conic's plane (module
-/// docs, "The router"): `tilt` the sine of the pair's angle, `rate` the
-/// most metres the offset moves per metre along the first line (the
-/// tilt's magnitude, for every caller), `offset`
+/// docs, "The router"): `tilt` the sine of the pair's angle, whose
+/// magnitude is the most metres the offset moves per metre along the
+/// first line for every caller, `offset`
 /// the second's distance (or the plane's height) at the overlap's middle,
 /// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
 /// the farther span's reach from the overlap's middle from below and
@@ -1436,7 +1439,6 @@ enum Route {
 /// offset, and the Meter refusal above.
 fn route<T: Decide>(
     tilt: T,
-    rate: T,
     (offset, offset_is): (T, Offset),
     at: OnOneLine<T>,
     (lever, over): (Lever<T>, Lever<T>),
@@ -1445,7 +1447,7 @@ fn route<T: Decide>(
     let length = at.extent().max(T::zero());
     let e = band.escalate_width().at::<T>();
     let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
-    let parallel = Margin::of(offset - rate * half);
+    let parallel = Margin::of(offset - tilt.abs() * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
     }
@@ -1560,7 +1562,7 @@ fn line_line<T: Decide>(
             bound: None,
         }])
     };
-    match route(s, s, (off, Offset::Distance), at, (arm, over), band)? {
+    match route(s, (off, Offset::Distance), at, (arm, over), band)? {
         Route::Apart => Ok(Pose::Apart),
         Route::Parallel => Ok(Pose::Parallel),
         Route::Crossing => Ok(crossing()),
@@ -1608,14 +1610,7 @@ fn line_conic<T: Decide>(
     let mid = o + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
-    match route(
-        den,
-        den.abs(),
-        (height.abs(), Offset::Height),
-        at,
-        (arm, over),
-        band,
-    )? {
+    match route(den, (height.abs(), Offset::Height), at, (arm, over), band)? {
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {

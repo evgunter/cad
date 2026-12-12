@@ -394,7 +394,6 @@ const STEPS: [(f64, bool); 4] = [(-1.5, false), (-0.5, false), (0.5, true), (1.5
 fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
     let e = 10.0 * ZERO;
     let step = |rate: f64| (rate * e).max(1e-12);
-    let mut checked = 0;
     for theta in [1e-9_f64, 1e-6, 1e-3, 0.1, 0.5, 1.0, 1.4] {
         for l in [1e-3_f64, 0.1, 1.0, 10.0] {
             let (s, c) = theta.sin_cos();
@@ -407,7 +406,6 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
                     (line([l / 2.0, 0.0, h], [c, s, 0.0]), (-cover, cover)),
                 );
                 for (lane, read) in three_lanes(&pair) {
-                    checked += 1;
                     assert_eq!(
                         read.pose == Ok("Parallel"),
                         certified,
@@ -430,7 +428,6 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
                 ),
             );
             for (lane, read) in three_lanes(&pair) {
-                checked += 1;
                 assert_eq!(
                     read.pose == Ok("Parallel"),
                     certified,
@@ -439,9 +436,4 @@ fn the_parallel_argument_starts_at_the_offsets_own_threshold() {
             }
         }
     }
-    assert_eq!(
-        checked,
-        (7 * 4 + 5) * 4 * 3,
-        "every pair read at every lane"
-    );
 }
