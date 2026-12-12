@@ -35181,6 +35181,7 @@ mod presentation_rows {
                 (0.0, 0.5),
                 End::Start,
                 (Axis::V, sigma),
+                None,
                 [iv0(0.0); 2],
                 band(),
             )
