@@ -75,6 +75,6 @@ when this row is fixed.
 
 ## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
 
-The sheet slack is gone (`chart_slack` deleted): `sheets` and
-`face_extent` read the extent exactly, so a spiric row's enclosure past a
-parallel is read as it is, with no slack under it. Not re-measured.
+`face_extent`'s readings of the extent (lines, nappe, canonical sheet)
+and `sheets`' overlap on an axis with no period are exact now; `sheets`
+keeps `chart_slack` on a periodic axis only. Not re-measured.

@@ -42,6 +42,8 @@ witnesses.
 
 ## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
 
-`sheets` grants nothing now (exact overlap of a copy moved by enclosed
-turns); `inward`, `covered` and `meets` keep `few_ulps` at the cell's
-scale. The two still read one rounding differently, the other way round.
+`sheets` moves a copy by enclosed turns and still reads its overlap on a
+periodic axis with `chart_slack`; `inward`, `covered` and `meets` keep
+`few_ulps` at the cell's scale. Both were kept by U13 (deleting them
+refused valid classes, `work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`),
+so the mismatch this row names stands.

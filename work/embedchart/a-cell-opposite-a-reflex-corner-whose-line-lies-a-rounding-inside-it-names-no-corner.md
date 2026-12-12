@@ -54,8 +54,9 @@ for a whole-turn window's start.
 ## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`) left the touch charged
 
 U13 deleted the injective charts' ulp slack where a turn or an extent is
-read (`whole_turn`, `continues`, `sheets`' overlap, `face_extent`'s lines,
-nappe and canonical sheet, the posed extent, `on_sphere`) and kept the
+read (`whole_turn`, `continues`, `face_extent`'s lines, nappe and
+canonical sheet, the posed extent, `on_sphere`) and kept `sheets`'
+periodic overlap's and the
 touch's (`few_ulps` at `corner_cut`'s strictly inside, `on_cell_side`,
 `vacuous`, `present_chart_in`, the zero-width guard), the reach's and the
 cover's (`inward`). With every touch reading exact, `corner_cut` cuts this

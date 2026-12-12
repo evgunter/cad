@@ -59,9 +59,9 @@ at the scale of a parameter turn.
 
 ## 2026-12-11: ONEROUND U13 (`oneround/chart-turns`)
 
-`chart_slack` and the turn's scale are gone: `whole_turn` reads `hi` past
-`lo` moved a turn on, `sheets` reads an overlap with any width of a copy
-moved by enclosed turns, and `face_extent`'s readings are exact.
-`few_ulps` is private and read at the touch, the cover and the reach
-only, each at its own value's scale as before (deleting those made a
-valid class refuse: `work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`'s note).
+`whole_turn` reads `hi` past `lo` moved a turn on, and `face_extent`'s
+readings are exact. `few_ulps` is private and read at the touch, the
+cover and the reach, each at its own value's scale as before, and
+`chart_slack` at `sheets`' periodic overlap alone; deleting those made
+valid classes refuse
+(`work/oneround/the-touch-reach-and-cover-read-a-corners-two-readings-within-few-ulps.md`).
