@@ -54,6 +54,50 @@
 //! assert_eq!(image.bound, 2.0);
 //! ```
 //!
+//! The derive refuses, loudly, every shape it cannot map whole:
+//!
+//! ```compile_fail
+//! // A second type parameter, through which a field reaches the scalar.
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: geom_core::Real, P> {
+//!     at: T,
+//!     other: P,
+//! }
+//! ```
+//!
+//! ```compile_fail
+//! // A lifetime: a stored record borrows nothing.
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<'a, T: geom_core::Real> {
+//!     at: &'a T,
+//! }
+//! ```
+//!
+//! ```compile_fail
+//! // `scalar = …` naming no parameter.
+//! #[derive(geom_core::MapScalar)]
+//! #[map_scalar(scalar = Q)]
+//! struct Held<T: geom_core::Real> {
+//!     at: T,
+//! }
+//! ```
+//!
+//! ```compile_fail,E0277
+//! // A field naming the scalar through a type with no map.
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: geom_core::Real> {
+//!     marker: core::marker::PhantomData<T>,
+//! }
+//! ```
+//!
+//! ```compile_fail,E0277
+//! // A field naming the scalar through its associated type.
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: geom_core::Real> {
+//!     expression: Option<T::Expression>,
+//! }
+//! ```
+//!
 //! A certificate-kind type has no map, so a field holding one does not
 //! cross by type (each certifying crate pins its own).
 //!
@@ -245,7 +289,7 @@ pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic, dead_code)]
 mod tests {
     use super::MapScalar;
     use crate::{Dual64, Point3, Real};
@@ -258,6 +302,116 @@ mod tests {
         span: (T, T),
         name: &'static str,
         net: [Arc<Vec<T>>; 2],
+    }
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    struct Pair<T: Real>(T, T);
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    enum Shaped<T: Real> {
+        Unit,
+        Tuple(T, u32),
+        Named { at: Point3<T>, flag: bool },
+    }
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    struct Rows<T: Real, const N: usize> {
+        rows: [T; N],
+    }
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    struct Bounded<T>
+    where
+        T: Real,
+    {
+        at: T,
+    }
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    #[map_scalar(scalar = S)]
+    struct Named<S: Real> {
+        at: S,
+    }
+
+    #[derive(crate::MapScalar, Clone, Debug)]
+    struct Defaulted<T: Real = f64> {
+        at: T,
+    }
+
+    /// A field named as the derive's own bindings were once named.
+    #[derive(crate::MapScalar, Clone, Debug)]
+    struct Shadowing<T: Real> {
+        by: T,
+        lift: T,
+    }
+
+    /// **The derive's shapes each map**: a tuple struct, a unit variant
+    /// beside a tuple and a named one, a const generic, a where-clause,
+    /// a named scalar, a defaulted scalar, fields named as a map's
+    /// parameter is. Red with any shape's arm dropped from the derive
+    /// (it does not compile) or a field crossed by another's binding.
+    #[test]
+    fn every_shape_the_derive_takes_maps() {
+        let lift = crate::lift::ValueChannel;
+        let d = |v: f64| Dual64::new(v, 9.0);
+        let Pair(a, b) = super::mapped(&Pair(d(1.0), d(2.0)), &lift);
+        assert_eq!((a, b), (1.0, 2.0), "a tuple struct");
+        assert!(
+            matches!(super::mapped(&Shaped::<Dual64>::Unit, &lift), Shaped::Unit),
+            "a unit variant"
+        );
+        assert!(
+            matches!(super::mapped(&Shaped::Tuple(d(3.0), 7), &lift), Shaped::Tuple(x, 7) if x == 3.0),
+            "a tuple variant, its count cloned"
+        );
+        let Shaped::Named { at, flag } = super::mapped(
+            &Shaped::Named {
+                at: Point3::new(d(4.0), d(5.0), d(6.0)),
+                flag: true,
+            },
+            &lift,
+        ) else {
+            panic!("a named variant maps to itself")
+        };
+        assert_eq!((at.x, at.z, flag), (4.0, 6.0, true), "a named variant");
+        assert_eq!(
+            super::mapped(
+                &Rows {
+                    rows: [d(1.5), d(2.5)]
+                },
+                &lift
+            )
+            .rows,
+            [1.5, 2.5],
+            "a const generic"
+        );
+        assert_eq!(
+            super::mapped(&Bounded { at: d(8.0) }, &lift).at,
+            8.0,
+            "a where-clause"
+        );
+        assert_eq!(
+            super::mapped(&Named { at: d(0.5) }, &lift).at,
+            0.5,
+            "a named scalar"
+        );
+        assert_eq!(
+            super::mapped(&Defaulted { at: d(0.25) }, &lift).at,
+            0.25,
+            "a defaulted scalar"
+        );
+        let s = super::mapped(
+            &Shadowing {
+                by: d(1.0),
+                lift: d(2.0),
+            },
+            &lift,
+        );
+        assert_eq!(
+            (s.by, s.lift),
+            (1.0, 2.0),
+            "fields named as the map's parameter"
+        );
     }
 
     /// **A dual record's image is its value channel, bit for bit**: a
