@@ -13,7 +13,7 @@ use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 use super::{Ends, HasPos, NoAng, PartialPath, PathError, WithIncoming};
 use crate::path::program::Step;
 use crate::structure::ReplayStructure;
-use crate::{ConstructedSegment, Link, Segment};
+use crate::{ConstructedSegment, Link};
 
 /// **A planar open chain of line and arc legs**, as a PATHS program
 /// that ends at a leg end lowers it.
@@ -38,8 +38,10 @@ struct Stored<T: Real> {
     segment: ConstructedSegment<T>,
 }
 
-/// **One leg of a [`PlanarChain`]**, read off it.
+/// **One leg of a [`PlanarChain`]**, read off it ([`PlanarChain::legs`],
+/// its one maker, so a line leg holds its stride).
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Leg<T: Real> {
     /// Where the leg starts: the entry, or the end of the leg before.
     pub from: Point2<T>,
@@ -52,14 +54,17 @@ pub struct Leg<T: Real> {
 }
 
 impl<T: Real> Leg<T> {
-    /// The leg's length, measured from its stored form: a line's chord
-    /// between its two stored endpoints, an arc's radius times the
-    /// magnitude of its sweep.
+    /// The leg's length, read from its stored form: a line's recorded
+    /// length ([`crate::Stride`]), an arc's radius times the magnitude
+    /// of its sweep.
     #[must_use]
     pub fn length(&self) -> T {
-        match self.segment.segment() {
-            Segment::Line => (self.to - self.from).norm_squared().sqrt(),
-            Segment::Arc(arc) => arc.radius * arc.sweep.abs(),
+        match self.segment {
+            ConstructedSegment::Line { stride } => stride.map_or_else(
+                || unreachable!("a chain refuses a line leg that holds no stride"),
+                crate::Stride::length,
+            ),
+            ConstructedSegment::Arc { arc, .. } => arc.radius * arc.sweep.abs(),
         }
     }
 }
@@ -141,6 +146,14 @@ impl<T: Real> PlanarChain<T> {
         {
             return Err(PathError::UnderdeterminedLeg {
                 site: "a joint constructed at an end of an open chain",
+            });
+        }
+        if links
+            .iter()
+            .any(|(_, segment)| matches!(segment, ConstructedSegment::Line { stride: None }))
+        {
+            return Err(PathError::UnderdeterminedLeg {
+                site: "a line leg of an open chain that holds no stride",
             });
         }
         let ends = links.iter().skip(1).map(|link| link.0).chain([end]);

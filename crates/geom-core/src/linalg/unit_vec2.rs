@@ -29,7 +29,7 @@
 //!   decides nothing: whether `v` has a length is the question of the
 //!   gate that owns it.
 //! - `-u`, [`UnitVec2::sensed`], [`UnitVec2::quarter_turn`],
-//!   [`UnitVec2::turned_by`] and [`UnitVec2::reflected_across`]: a
+//!   [`UnitVec2::right_normal`], [`UnitVec2::turned_by`] and [`UnitVec2::reflected_across`]: a
 //!   unit's image under a rotation or a reflection, each an isometry
 //!   over the reals.
 //! - One crate-private maker per closed-form identity, each called only
@@ -187,6 +187,15 @@ impl<T: Real> UnitVec2<T> {
     #[must_use]
     pub fn quarter_turn(self) -> Self {
         Self(Vec2::new(-self.0.y, self.0.x))
+    }
+
+    /// **The quarter turn clockwise, the right normal**: `(y, 0 − x)`, a
+    /// swap and a subtraction from zero, exact at every scalar. `0 − x`
+    /// rather than `−x`, so a zero component turns to `+0` as a
+    /// difference of two placed points would.
+    #[must_use]
+    pub fn right_normal(self) -> Self {
+        Self(Vec2::new(self.0.y, T::zero() - self.0.x))
     }
 
     /// **This direction as `sense` signs it**: itself counterclockwise,

@@ -377,7 +377,6 @@ use geom_core::{
     Real, Sign, Tell, Tol, Told, UnitVec2, Vec2, is_finite_length,
 };
 
-use crate::BuiltArc;
 use crate::fillet_recourse::{
     FILLET_FLATTENED_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, JUNCTION_TURN_LEVER, SEAM_TURN_RECOURSE,
@@ -392,6 +391,7 @@ use crate::sugar::{
 use crate::validate::{
     ARC_SCENE_RESOLUTION_RECOURSE, FilletLeg, FilletLegCarrier, NoCornerReason, OverrunLegs,
 };
+use crate::{BuiltArc, Stride};
 
 /// The arc-carrier fillet boundary — the algebra's derived-corner
 /// resolution and the lifted S8 ladder (LIB-G2 §3b). It is a separate
@@ -3179,7 +3179,7 @@ type ConstructedChain<T> = Vec<crate::Link<T, crate::ConstructedSegment<T>>>;
 
 /// **A chain vertex and the segment leaving it**, as its construction
 /// left it ([`Leaving`]); the chain's last vertex holds a line with no
-/// director until its segment is set.
+/// stride until its segment is set.
 #[derive(Clone, Copy, Debug)]
 struct Vertex<T: Real> {
     at: Point2<T>,
@@ -3187,30 +3187,21 @@ struct Vertex<T: Real> {
 }
 
 /// **The segment leaving a chain vertex, as its verb built it**: a line
-/// with the director its verb drew it along, where the verb held one,
-/// or the arc its construction built, which holds its own radials.
+/// with its director and length ([`Stride`]), as the verb stated them
+/// or, once stored, as [`Core::set_leaving`] minted them from its
+/// chord; or the arc its construction built, which holds its own
+/// radials.
 #[derive(Clone, Copy, Debug)]
 enum Leaving<T: Real> {
-    Line { director: Option<UnitVec2<T>> },
+    Line { stride: Option<Stride<T>> },
     Arc(BuiltArc<T>),
 }
 
 impl<T: Real> Leaving<T> {
-    /// The arc a verb built, or a line drawn along no recorded
-    /// direction where its mode stores one.
+    /// The arc a verb built, or a line stating no stride where its mode
+    /// stores one.
     fn of(arc: Option<BuiltArc<T>>) -> Self {
-        arc.map_or(Self::Line { director: None }, Self::Arc)
-    }
-
-    /// The arc a verb built, or a line drawn along `director` where its
-    /// mode stores one.
-    fn directed(arc: Option<BuiltArc<T>>, director: UnitVec2<T>) -> Self {
-        arc.map_or(
-            Self::Line {
-                director: Some(director),
-            },
-            Self::Arc,
-        )
+        arc.map_or(Self::Line { stride: None }, Self::Arc)
     }
 
     /// The arc, where the segment is one.
@@ -3222,14 +3213,16 @@ impl<T: Real> Leaving<T> {
     }
 }
 
-/// **A segment as its verb emits it**: a line verb's line, drawn along
-/// the director the verb held where it held one, or an arc verb's leg
+/// **A segment as its verb emits it**: a line verb's line, with the
+/// stride the verb stated where it stated a side by direction and
+/// length (`None`: its chord's, minted where it is stored), or an arc
+/// verb's leg
 /// ([`Leaving`]: the arc it built, or the line its mode's lowering
 /// stores). The emitting verb's kind is read off it, so a line verb
 /// cannot emit an arc.
 #[derive(Clone, Copy, Debug)]
 enum Emitted<T: Real> {
-    Line { director: Option<UnitVec2<T>> },
+    Line { stride: Option<Stride<T>> },
     ArcLeg(Leaving<T>),
 }
 
@@ -3246,7 +3239,7 @@ impl<T: Real> Emitted<T> {
     /// The segment stored.
     fn leaving(self) -> Leaving<T> {
         match self {
-            Self::Line { director } => Leaving::Line { director },
+            Self::Line { stride } => Leaving::Line { stride },
             Self::ArcLeg(leg) => leg,
         }
     }
@@ -3257,7 +3250,7 @@ impl<T: Real> Vertex<T> {
     fn at(at: Point2<T>) -> Self {
         Self {
             at,
-            leaving: Leaving::Line { director: None },
+            leaving: Leaving::Line { stride: None },
         }
     }
 }
@@ -3343,6 +3336,11 @@ pub struct Core<T: Real> {
     /// not stored yet: its turn is read when that leg is, at the
     /// shorter of the two legs' arms ([`junction_check`]).
     junction: Option<PendingJunction<T>>,
+    /// Whether a fillet resolved at a bound direction left the head on
+    /// the fillet's far tangent point, off the pen a stated side is
+    /// measured from: the next stored segment then records its chord's
+    /// stride rather than the one stated ([`Core::set_leaving`]).
+    pen_off_head: bool,
     /// Every junction the chain read when its departing leg was stored,
     /// as (vertex, arriving tangent, departing tangent): what a corner
     /// turns by ([`JointKind::Corner`]).
@@ -3374,6 +3372,7 @@ impl<T: Real> Core<T> {
             skipped: None,
             bound_run_out: None,
             junction: None,
+            pen_off_head: false,
             junctions: Vec::new(),
             guide: crate::structure::Guide::recording(),
         }
@@ -3578,9 +3577,29 @@ impl<T: Decide> Core<T> {
         role: PieceRole,
     ) -> Result<(), PathError<T>> {
         let (kind, leaving) = (emitted.kind(), emitted.leaving());
+        let off_pen = core::mem::take(&mut self.pen_off_head);
+        let from = self.head()?;
+        let leaving = match leaving {
+            Leaving::Line {
+                stride: Some(stated),
+            } if !off_pen => Leaving::Line {
+                stride: Some(stated),
+            },
+            Leaving::Line { .. } => Leaving::Line {
+                stride: Some(self.chord_stride(to)?),
+            },
+            arc @ Leaving::Arc(_) => arc,
+        };
         if let Some(pending) = self.junction.take() {
-            let from = self.head()?;
-            let leaving_arm = leg_arm(carrier_of(leaving.arc()), (to - from).norm_squared().sqrt());
+            let leaving_arm = match leaving {
+                Leaving::Line { stride } => stride.map_or_else(
+                    || unreachable!("a stored line holds its stride"),
+                    Stride::length,
+                ),
+                Leaving::Arc(built) => {
+                    leg_arm(carrier_of(Some(built)), (to - from).norm_squared().sqrt())
+                }
+            };
             junction_check(&pending.inc, pending.dep, leaving_arm, false, pending.tol)?;
             self.junctions
                 .push((self.verts.len() - 1, pending.inc.ang, pending.dep));
@@ -3600,6 +3619,28 @@ impl<T: Decide> Core<T> {
             }
         }
         self.fill(self.verts.len() - 1, role)
+    }
+
+    /// **The stride of the line from the head to `to`**, minted from
+    /// that chord ([`seg::mint_stride`]): what a line that states no
+    /// side stores.
+    ///
+    /// # Errors
+    ///
+    /// [`PathError::Escalated`] where the chord lies along an axis and
+    /// which way is undecided over the box.
+    fn chord_stride(&self, to: Point2<T>) -> Result<Stride<T>, PathError<T>> {
+        seg::mint_stride(to - self.head()?)
+            .map_err(|unsigned| PathError::escalated(unsigned.source))
+    }
+
+    /// The stride stored for the segment leaving vertex `k`, where it
+    /// is a line.
+    fn stored_stride(&self, k: usize) -> Option<Stride<T>> {
+        match self.verts.get(k)?.leaving {
+            Leaving::Line { stride } => stride,
+            Leaving::Arc(_) => None,
+        }
     }
 
     /// Sets the CLOSING segment, the one leaving the last vertex for
@@ -3667,6 +3708,14 @@ impl<T: Decide> Core<T> {
                 site: "seam fillet on an empty chain",
             })?;
         first.at = to;
+        if let Leaving::Line { .. } = first.leaving {
+            let end = self.verts.get(1).map_or(to, |v| v.at);
+            let stride = seg::mint_stride(end - to)
+                .map_err(|unsigned| PathError::escalated(unsigned.source))?;
+            self.verts[0].leaving = Leaving::Line {
+                stride: Some(stride),
+            };
+        }
         self.tangent.push(0);
         Ok(())
     }
@@ -3838,7 +3887,7 @@ impl<T: Real> Core<T> {
         let n = self.verts.len();
         let Vertex { at: start, leaving } = self.verts[k];
         match leaving {
-            Leaving::Line { director } => (start, crate::ConstructedSegment::Line { director }),
+            Leaving::Line { stride } => (start, crate::ConstructedSegment::Line { stride }),
             Leaving::Arc(built) => {
                 if let Some(tol) = tol {
                     built.register(start, self.verts[(k + 1) % n].at, tol);
@@ -4456,7 +4505,8 @@ fn emit_straight_leg<T: Decide>(
     len: T,
     run: Run<T>,
 ) -> Result<Tip<T>, PathError<T>> {
-    emit_straight_leg_at(core, at + ang.get() * len, ang, run, Some(ang))
+    let stride = Stride::new(ang, len);
+    emit_straight_leg_at(core, stride.end_from(at), ang, run, Some(stride))
 }
 
 /// The same emission where the END is the datum rather than the extent
@@ -4489,11 +4539,20 @@ fn emit_straight_leg_at<T: Decide>(
     end: Point2<T>,
     ang: UnitVec2<T>,
     run: Run<T>,
-    director: Option<UnitVec2<T>>,
+    stride: Option<Stride<T>>,
 ) -> Result<Tip<T>, PathError<T>> {
-    let head = core.head()?;
-    core.push(end, Emitted::Line { director }, PieceRole::Leg)?;
-    let arm = (end - head).norm_squared().sqrt();
+    let k = core
+        .verts
+        .len()
+        .checked_sub(1)
+        .ok_or(PathError::UnderdeterminedLeg {
+            site: "head of an empty chain",
+        })?;
+    core.push(end, Emitted::Line { stride }, PieceRole::Leg)?;
+    let arm = core.stored_stride(k).map_or_else(
+        || unreachable!("a stored line holds its stride"),
+        Stride::length,
+    );
     Ok(directed_tip(end, Incoming::continuing(run, ang, arm)))
 }
 
@@ -5340,7 +5399,7 @@ impl<T: Decide> Core<T> {
     /// A fillet's straight run in to its tangent point `t1`, with the
     /// joint at `t1` constructed — whatever leg the run departs from.
     fn push_straight_run_in(&mut self, t1: Point2<T>) -> Result<(), PathError<T>> {
-        self.push(t1, Emitted::Line { director: None }, PieceRole::RunIn)?;
+        self.push(t1, Emitted::Line { stride: None }, PieceRole::RunIn)?;
         self.construct_last();
         Ok(())
     }
@@ -5728,16 +5787,23 @@ fn rectangle_kernel<T: Decide>(
         Point2::new(x1, y1),
         Point2::new(x0, y1),
     ];
-    let directors = [
-        UnitVec2::exact_x(),
-        UnitVec2::exact_y(),
-        UnitVec2::exact_x_sensed(ArcSweep::Cw),
-        UnitVec2::exact_y_sensed(ArcSweep::Cw),
+    let strides = [
+        Stride::new(UnitVec2::exact_x(), width),
+        Stride::new(UnitVec2::exact_y(), height),
+        Stride::new(UnitVec2::exact_x_sensed(ArcSweep::Cw), width),
+        Stride::new(UnitVec2::exact_y_sensed(ArcSweep::Cw), height),
     ];
     Ok(corners
         .into_iter()
-        .zip(directors)
-        .map(|(p, d)| (p, crate::ConstructedSegment::Line { director: Some(d) }))
+        .zip(strides)
+        .map(|(p, stride)| {
+            (
+                p,
+                crate::ConstructedSegment::Line {
+                    stride: Some(stride),
+                },
+            )
+        })
         .collect())
 }
 
@@ -5942,6 +6008,7 @@ impl<T: Decide, P: PosMarker> PartialPath<T, P, NoAng> {
             if self.core.pending.is_some() {
                 self.core
                     .resolve_fillet(at, dir, ArrivalKind::Continues, false, tol)?;
+                self.core.pen_off_head = true;
             } else if self.core.start_ang.is_none() {
                 self.core.start_ang = Some(dir);
             }
@@ -6158,8 +6225,8 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // point-target row and the closer differ, and it is why the
         // closer's arm is measured head-to-entry rather than read off
         // an emitted tip.
-        let head = self.core.head()?;
-        let arm = (start_pos - head).norm_squared().sqrt();
+        let stride = self.core.chord_stride(start_pos)?;
+        let arm = stride.length();
         // The seam is classified with the DECLARED ray (`ang`), while
         // the segment actually emitted runs head → start_pos. Both ends
         // lie within the band's zero of the run's line (`lands_on_ray`
@@ -6205,8 +6272,12 @@ impl<T: Decide> PartialPath<T, HasPos<WithIncoming>, NoAng> {
         // the joint at this vertex is tangent by construction, exactly
         // as `.tangent()`'s is, and validation verifies it.
         self.core.construct_last();
-        self.core
-            .close_leaving(Emitted::Line { director: None }, PieceRole::Leg)?;
+        self.core.close_leaving(
+            Emitted::Line {
+                stride: Some(stride),
+            },
+            PieceRole::Leg,
+        )?;
         self.core.build(tol)
     }
 }
@@ -6373,16 +6444,15 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
                 self.core.start_ang = Some(gamma);
             }
         }
-        let head = self.core.head()?;
+        let stride = self.core.chord_stride(p)?;
         self.core.push(
             p,
             Emitted::Line {
-                director: Some(gamma),
+                stride: Some(stride),
             },
             PieceRole::Leg,
         )?;
-        let arm = (p - head).norm_squared().sqrt();
-        Ok(in_state(self.core, leg_end_tip(p, gamma, arm)))
+        Ok(in_state(self.core, leg_end_tip(p, gamma, stride.length())))
     }
 
     /// The sharp straight seam. `seam` is what the TARGET said
@@ -6406,18 +6476,17 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             self.core.pend_junction(&inc, gamma, tol)?;
         }
         let start_ang = *self.core.start_ang.get_or_insert(gamma);
-        let head = self.core.head()?;
-        let arm = (start_pos - head).norm_squared().sqrt();
+        let stride = self.core.chord_stride(start_pos)?;
         seam_joint(
             &mut self.core,
             seam,
-            &Incoming::fresh(gamma, arm),
+            &Incoming::fresh(gamma, stride.length()),
             start_ang,
             tol,
         )?;
         self.core.close_leaving(
             Emitted::Line {
-                director: Some(gamma),
+                stride: Some(stride),
             },
             PieceRole::Leg,
         )?;
@@ -6620,11 +6689,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             self.core.start_ang = Some(start_t);
         }
         let carrier = carrier_of(leg);
-        self.core.push(
-            p,
-            Emitted::ArcLeg(Leaving::directed(leg, start_t)),
-            PieceRole::Leg,
-        )?;
+        self.core
+            .push(p, Emitted::ArcLeg(Leaving::of(leg)), PieceRole::Leg)?;
         let arm = leg_arm(carrier, chord);
         Ok(in_state(self.core, leg_end_tip(p, end_t, arm)))
     }
@@ -6662,10 +6728,8 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
             start_ang,
             tol,
         )?;
-        self.core.close_leaving(
-            Emitted::ArcLeg(Leaving::directed(leg, start_t)),
-            PieceRole::Leg,
-        )?;
+        self.core
+            .close_leaving(Emitted::ArcLeg(Leaving::of(leg)), PieceRole::Leg)?;
         self.core.build(tol)
     }
 }
@@ -6690,11 +6754,18 @@ impl<T: Decide> PartialPath<T, NoPos, HasAng> {
             self.core
                 .resolve_fillet(anchor, dir, ArrivalKind::EndsAtAnchor, false, tol)?;
         if fit_out == Sign::Positive {
-            let head = self.core.head()?;
-            let arm = (anchor - head).norm_squared().sqrt();
-            self.core
-                .push(anchor, Emitted::Line { director: None }, PieceRole::Leg)?;
-            Ok(in_state(self.core, leg_end_tip(anchor, dir, arm)))
+            let stride = self.core.chord_stride(anchor)?;
+            self.core.push(
+                anchor,
+                Emitted::Line {
+                    stride: Some(stride),
+                },
+                PieceRole::Leg,
+            )?;
+            Ok(in_state(
+                self.core,
+                leg_end_tip(anchor, dir, stride.length()),
+            ))
         } else {
             // Exact fit: the trim reached the anchor, so the arc IS the
             // whole side. Two consequences, both handled rather than

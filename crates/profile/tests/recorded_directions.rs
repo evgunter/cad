@@ -94,7 +94,7 @@ fn arc_radials<T: Real>(k: profile::SegmentKind<T>) -> (Vec2<T>, Vec2<T>) {
 /// A validated line's director.
 fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
     match k {
-        profile::SegmentKind::Line { director } => director.get(),
+        profile::SegmentKind::Line { stride } => stride.director().get(),
         profile::SegmentKind::Arc { .. } => panic!("a line's direction is its director"),
     }
 }
@@ -102,7 +102,7 @@ fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
 /// A constructed line's recorded director.
 fn director<T: Real>(s: ConstructedSegment<T>) -> Vec2<T> {
     match s {
-        ConstructedSegment::Line { director: Some(d) } => d.get(),
+        ConstructedSegment::Line { stride: Some(s) } => s.director().get(),
         _ => panic!("a line that records its director: {s:?}"),
     }
 }
@@ -630,7 +630,9 @@ type Rec = Option<Vec<u64>>;
 /// One recorded direction's bits, for an exact comparison.
 fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
     match s {
-        ConstructedSegment::Line { director } => director.map(|v| bits(v.get()).to_vec()),
+        ConstructedSegment::Line { stride } => {
+            stride.map(|s| [bits(s.director().get()).as_slice(), &[s.length().to_bits()]].concat())
+        }
         ConstructedSegment::Arc { radials, .. } => {
             radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
         }
@@ -1348,8 +1350,8 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
         for (k, s) in vp.loops()[0].segments().iter().enumerate() {
             let want = |v: Vec2<f64>| v / v.norm();
             match s.kind {
-                profile::SegmentKind::Line { director: d } => {
-                    let d = d.get();
+                profile::SegmentKind::Line { stride } => {
+                    let d = stride.director().get();
                     let stored = s.end - s.start;
                     let drawn = if reversed { s.start - s.end } else { stored };
                     let minted = if reversed { -want(drawn) } else { want(drawn) };
@@ -1954,20 +1956,17 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
             );
             match (c.segments()[(n - k - 1) % n], s.kind) {
                 (
-                    ConstructedSegment::Line { director: Some(d) },
-                    profile::SegmentKind::Line { director },
+                    ConstructedSegment::Line { stride: Some(d) },
+                    profile::SegmentKind::Line { stride },
                 ) => {
                     directors += 1;
                     assert_eq!(
-                        enclosure_bits(director.get()),
-                        enclosure_bits((-d).get()),
+                        enclosure_bits(stride.director().get()),
+                        enclosure_bits((-d.director()).get()),
                         "{what} segment {k}: the director negated"
                     );
                 }
-                (
-                    ConstructedSegment::Line { director: None },
-                    profile::SegmentKind::Line { .. },
-                ) => {}
+                (ConstructedSegment::Line { stride: None }, profile::SegmentKind::Line { .. }) => {}
                 (
                     ConstructedSegment::Arc {
                         arc: recorded,

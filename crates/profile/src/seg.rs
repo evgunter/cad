@@ -32,7 +32,7 @@ use geom_core::{
 };
 
 use crate::validate::{ArcCheck, SegmentKind};
-use crate::{Segment, StoredSegment};
+use crate::{Segment, StoredSegment, Stride};
 
 /// The left normal: `v` rotated +90° counterclockwise, (−y, x).
 pub(crate) fn perp<T: Real>(v: Vec2<T>) -> Vec2<T> {
@@ -727,6 +727,14 @@ fn check_carrier<T: Decide>(
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
 fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
+    Ok(axis_of(w)?.map_or(quotient, |(axis, _)| axis))
+}
+
+/// **The axis `w` lies along, with `w`'s length along it** ([`axis_or`]'s
+/// question): the sensed axis and the other component signed by the
+/// same literal sense, so `axis·length` is `w` as a formula; `None`
+/// where no component is proved zero, or the sign reads Zero.
+fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
         Some((of, of.proves_zero()?))
@@ -740,20 +748,23 @@ fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, 
             Err(source) => Err(AxisUnsigned { zero, source }),
         }
     };
+    let signed = |s: geom_core::ArcSweep, other: T| match s {
+        geom_core::ArcSweep::Ccw => other,
+        geom_core::ArcSweep::Cw => -other,
+    };
     // The proof is given up where the axis is chosen on it: the zero
     // component is the axis's literal.
-    let axis = match (proved(w.x), proved(w.y)) {
+    Ok(match (proved(w.x), proved(w.y)) {
         (Some((of, zero)), None) => {
             drop(zero);
-            sense(of, w.y)?.map(UnitVec2::exact_y_sensed)
+            sense(of, w.y)?.map(|s| (UnitVec2::exact_y_sensed(s), signed(s, w.y)))
         }
         (None, Some((of, zero))) => {
             drop(zero);
-            sense(of, w.x)?.map(UnitVec2::exact_x_sensed)
+            sense(of, w.x)?.map(|s| (UnitVec2::exact_x_sensed(s), signed(s, w.x)))
         }
         (None, None) | (Some(_), Some(_)) => None,
-    };
-    Ok(axis.unwrap_or(quotient))
+    })
 }
 
 /// The sign of the component an axis points along
@@ -810,9 +821,9 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
     };
     Ok(match &s.kind {
         SegKind::Line => SegmentKind::Line {
-            director: match stored.director() {
-                Some(director) => director,
-                None => mint_director(s.chord, UnitVec2::normalized(s.chord))?,
+            stride: match stored.stride() {
+                Some(stride) => stride,
+                None => mint_stride(s.chord)?,
             },
         },
         SegKind::Arc(g) => arc(
@@ -826,8 +837,9 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
 }
 
 /// **The chord's director, minted**: the axis the chord `b − a` lies
-/// along, or `unit`, the chord over its length ([`axis_or`]). The one
-/// mint of a line's direction from its points.
+/// along, or `unit`, the chord over its length ([`axis_or`]): the
+/// director half of [`mint_stride`], for a verb whose chord may name no
+/// direction and that hands its own stand-in for one.
 ///
 /// # Errors
 ///
@@ -837,6 +849,26 @@ pub(crate) fn mint_director<T: Decide>(
     unit: UnitVec2<T>,
 ) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     axis_or(chord, unit)
+}
+
+/// **The chord's stride, minted**: the one mint of a line's director
+/// and length from its points. Along an axis proved as an expression
+/// ([`axis_of`]), the sensed axis and the other component signed by
+/// the same literal sense; otherwise the chord's unit and norm from one
+/// read ([`UnitVec2::chord`]). Either way `a + length·director` is `b`
+/// over the reals, and as a form along an axis.
+///
+/// # Errors
+///
+/// [`AxisUnsigned`], as [`axis_or`] answers it.
+pub(crate) fn mint_stride<T: Decide>(chord: Vec2<T>) -> Result<Stride<T>, AxisUnsigned<T>> {
+    Ok(match axis_of(chord)? {
+        Some((axis, length)) => Stride::new(axis, length),
+        None => {
+            let (unit, length) = UnitVec2::chord(chord);
+            Stride::new(unit, length)
+        }
+    })
 }
 
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or

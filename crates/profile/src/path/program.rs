@@ -3861,7 +3861,7 @@ impl<T: Real> ConstructedLoop<T> {
             .segments()
             .iter()
             .map(|&segment| match segment {
-                crate::Segment::Line => ConstructedSegment::Line { director: None },
+                crate::Segment::Line => ConstructedSegment::Line { stride: None },
                 crate::Segment::Arc(arc) => ConstructedSegment::Arc { arc, radials: None },
             })
             .collect();
