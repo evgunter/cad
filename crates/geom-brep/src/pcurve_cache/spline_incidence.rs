@@ -446,6 +446,8 @@ fn blend<T, C: Carry<T>>(x: Control<C>, y: Control<C>, t: C) -> Control<C> {
 impl<'a, T: Decide<Value = T>> Net<'a, T> {
     fn of(chart: &'a NurbsSurface<T>, band: Band) -> Option<Self> {
         let (lo, hi) = shadow_box(chart.control());
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Net::of: the
+        //   cell walk's translation origin, data (its row closed without it)
         let centre = Vec3::new(
             T::from_computed(geom_core::bracket_mid((lo[0], hi[0]))),
             T::from_computed(geom_core::bracket_mid((lo[1], hi[1]))),
@@ -705,6 +707,8 @@ impl<'a, T: Decide<Value = T>> Net<'a, T> {
         );
         // In step with `topo`'s spline trim floor (`Patch::floor`): the
         // read first, then the cut, then the clamp.
+        // from_computed: owed(projected-hull-bounds-are-operands-of-t-arithmetic) — Net::floor: a
+        //   cut's rounding charged as a T operand
         (gap - read - T::from_computed(cut_rounding(cell))).max(T::zero())
     }
 }
@@ -870,6 +874,8 @@ impl<T: Decide, C: Carry<T>> Cell<T, C> {
             Fraction::ThreeEighths => (0.375, C::exact(T::from_f64(0.375))),
             // The cut point is a place: the step to the scalar is this
             // evaluator's own.
+            // from_computed: place-step — Cell::split_at's cut point, a place stepped inside the
+            //   module's own evaluator
             Fraction::At(r) => (r.value, C::placed(T::from_computed(r.value), r)),
         };
         let mut left = self.net.clone();
