@@ -11669,16 +11669,35 @@ mod pole_part_rows {
     type Rects = Option<Vec<((f64, f64), (f64, f64))>>;
 
     /// The unit sphere's lune between the meridians `u = 0.3` and
-    /// `u = 1.9`, holding both poles, and the sheet's other face, the
-    /// rest of the sphere.
+    /// `u = 1.9`, holding both poles, and the rest of the sphere: the
+    /// lune sheet's second face, its sense turned to the lune's, so it
+    /// lies on the far side of the loop the two faces share.
     fn lune() -> (crate::Body<f64>, crate::FaceKey, crate::FaceKey) {
-        let (body, face) =
-            crate::boxes::sphere_rect_rows::sphere_lune_sheet((0.3, 1.9), Tol::witness());
+        let tol = Tol::witness();
+        let (mut body, face) = crate::boxes::sphere_rect_rows::sphere_lune_sheet((0.3, 1.9), tol);
         let other = body
             .faces()
             .map(|(k, _)| k)
             .find(|&k| k != face)
             .expect("the sheet's second face");
+        body.set_face_sense(other, false).unwrap();
+        crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+        let place = |f, u: f64| station_region(&body, f, (u, -0.9), band());
+        assert_eq!(
+            (
+                place(face, 1.0),
+                place(other, 1.0),
+                place(face, 2.6),
+                place(other, 2.6)
+            ),
+            (
+                Some(FaceContainment::In),
+                Some(FaceContainment::Out),
+                Some(FaceContainment::Out),
+                Some(FaceContainment::In)
+            ),
+            "the lune holds u = 1, the rest of the sphere u = 2.6"
+        );
         (body, face, other)
     }
 
