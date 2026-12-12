@@ -1185,19 +1185,15 @@ struct Cone<T: Real> {
 }
 
 impl<T: geom_core::spline::SpanLocate> Cone<T> {
-    /// The cone on `frame` at half-angle `alpha`: its basis squared
-    /// ([`geom::Frame::square`]) off the cone's own frame.
+    /// The cone on `frame` at half-angle `alpha`, read off the cone's own
+    /// frame.
     fn new(frame: &geom::Frame<T>, alpha: T) -> Self {
-        let (apex, frame) = (frame.origin(), frame.square());
         Self {
-            apex,
-            // The square frame's axis, `a/|a|` (`Frame::square`): a
-            // normalization, so in interval arithmetic it encloses the
-            // unit axis.
-            a: UnitVec3::checked(frame.axis),
+            apex: frame.origin(),
+            a: frame.axis_unit(),
             alpha,
             sc: alpha.sin_cos(),
-            u_ref: frame.u_ref,
+            u_ref: frame.u_ref(),
         }
     }
 

@@ -1229,7 +1229,7 @@ fn generators_through(surface: &Surface<f64>, p: Point3<f64>) -> Vec<Curve3<f64>
     let Some(frame) = surface.frame() else {
         return Vec::new();
     };
-    let axis = frame.square().axis;
+    let axis = frame.axis();
     let off = p - frame.origin();
     let along = off.dot(axis);
     let across = off - axis * along;
@@ -2344,7 +2344,7 @@ fn singular_point(
             let Some(frame) = surface.frame() else {
                 return Ok(None);
             };
-            let axis = frame.square().axis;
+            let axis = frame.axis();
             let side = if (printed - center).dot(axis) >= 0.0 {
                 radius.get()
             } else {

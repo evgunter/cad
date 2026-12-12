@@ -18,7 +18,7 @@
 //! as narrow as one ulp
 //! (`work/sym/pcurve-certificate-checks-widen-past-the-band-over-a-parameter-box.md`).
 //!
-//! **Since check 4 meters the chart's frame** (`EnvelopeTerm::Frame`,
+//! **Since check 4 meters the chart's frame** (the frame term,
 //! PCERT's PR 3812 fix pass), the three `l = 50, b = 1e-4` cells (a wall
 //! radius of `6.25e4` m) refuse at the extrude again at 1e-9, one at
 //! each offset, and five cells refuse there at 1e-12. Their wall

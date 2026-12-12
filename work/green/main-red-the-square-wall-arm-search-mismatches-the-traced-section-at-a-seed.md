@@ -46,3 +46,7 @@ Two more seeds red on main `9007f10902` (2026-12-10, EMBEDCONE PR 8930's off-ε 
 - `CAD_FUZZ_SEED=0xb9a4b26bb70552d4` at ε 1e-6, two mismatches (run 48719327298).
 
 The row also failed on 4 of 6 hosted probes of PR 8930's head and its mutants, each with a different seed. None of them touch `section_cert`.
+
+Another seed red on main (2026-12-12, ONEROUND PR 9031's slow set, run 48920018932): `CAD_FUZZ_SEED=0x293b127ea9deabc7`, one mismatch, a strip crossing at a tube circle's top (R 0.2413, r 0.0944, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8` and on PR 9006's head with that seed.
+
+And `CAD_FUZZ_SEED=0xe4ca0d63dceee613` (2026-12-12, PR 9031's second slow set, run 48922818001): one mismatch, a strip crossing at a tube circle's top (R 27.88, r 6.071, tilt 0), `Tangent("section_torus_square_wall_fold_half")`. Replayed red on `origin/main` `f4e31c25f8`.

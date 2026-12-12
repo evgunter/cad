@@ -260,9 +260,8 @@ fn try_pipe<T: Decide + AtRestPolicy>(
 /// [`geom_core::test_support::at_the_frame_cost_band`]); both build since
 /// PR 7880 (merge `dc6604a106`), whose limb 2 frames the chart's twin by
 /// the operand's origin and axis alone (`geom_brep`'s `limb2_twin`).
-/// Limb 2 reading the orthonormal twin again (`orthonormal_chart`), or
-/// its own twin with the orthonormal twin's seam `a × (u × a)` as its
-/// reference, stalls the `(1, 2, 3)` pose at 2.193e-12 again and reds this
+/// Limb 2 reading the chart's own seam, or the seam `a × (u × a)`, as
+/// its twin's reference, stalls the `(1, 2, 3)` pose at 2.193e-12 again and reds this
 /// table
 /// (`work/onehome/main-red-the-seamless-pipes-build-at-1e-12-since-7880-against-their-frame-cost-pin.md`).
 const FRAME_COST: [([f64; 3], f64, (f64, f64)); 0] = [];

@@ -72,12 +72,14 @@
 //!
 //! # The certificate (the envelope alone certifies)
 //!
-//! With `Ŝ` the chart's orthonormal twin and `ξ̂` the carrier re-derived
-//! in its frame (so `C = Ŝ`'s origin `+ F̂·ξ̂` exactly),
+//! With `S` the chart read as the rotation its frame holds (the
+//! closed-form lemma's frame paragraph,
+//! `EnvelopeStatement::MapResidualClosedForm`) and `ξ̂` the carrier
+//! re-derived in its frame (so `C = S`'s origin `+ F·ξ̂` exactly),
 //!
 //! ```text
-//! |S(P) − C| ≤ |S(P) − Ŝ(P)| + |Ŝ(P) − N(ξ)| + |N(ξ) − N(ξ̂)| + |N(ξ̂) − ξ̂|
-//!                  frame           pole          fidelity        incidence
+//! |S(P) − C| ≤ |S(P) − N(ξ)| + |N(ξ) − N(ξ̂)| + |N(ξ̂) − ξ̂|
+//!                  pole          fidelity        incidence
 //! ```
 //!
 //! plus the deck map's distance from a deck transformation of the chart
@@ -3680,14 +3682,10 @@ pub(super) fn projected_envelope<T: Decide>(
             chart: surface.kind(),
         });
     }
-    let twin = super::orthonormal_chart(surface);
+    let twin = surface.clone();
     let Some((o, e)) = chart_frame(&twin) else {
         unreachable!("an analytic chart has a frame")
     };
-    terms.add(
-        EnvelopeTerm::Frame,
-        super::frame_defect(surface, boxed.v_reach()),
-    );
     let reach = |x: T| {
         require_positive_as(
             "pcurve_projected_reach",

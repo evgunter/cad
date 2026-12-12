@@ -21,7 +21,7 @@
 
 use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
 
-use crate::{Line, SquareFrame};
+use crate::Line;
 
 /// **A placement**: a point and a right-handed orthonormal basis
 /// `(u_ref, v_ref, axis)` ([module docs](self)), held as the
@@ -271,39 +271,6 @@ impl<T: Real> Frame<T> {
     {
         Some(Frame::of_motion(&self.motion.point_value()?))
     }
-
-    /// **How far this frame's stored axes may be from the rotation they
-    /// hold**, at this scalar: `(axis, seam)`, bounds on `‖axis − Rẑ‖` and
-    /// `‖u_ref − Rx̂‖`. `R` is the polar factor of the stored axes, the
-    /// rotation a frame means at every scalar
-    /// ([`RigidMotion::rounding`], whose doc carries the argument: zero
-    /// at an enclosure scalar, measured at a point scalar). A reader that
-    /// levers a frame charges these in place of reading the frame's
-    /// convention off its entries (fork 274 decision 1).
-    #[must_use]
-    pub fn rounding(&self) -> (T, T) {
-        self.motion.rounding()
-    }
-
-    /// **The basis squared** ([`SquareFrame`]): the axis over its length
-    /// and the seam taken as `a × (u_ref × a)` over the unit `a`. The
-    /// stored axes are already unit and square, so this moves them only
-    /// by rounding; it is kept as the arithmetic its readers' pins were
-    /// taken on.
-    #[must_use]
-    pub fn square(&self) -> SquareFrame<T> {
-        let axis = self.axis().normalize();
-        let across = axis.cross(self.u_ref().cross(axis));
-        let ((u_ref, len), (_, u_len)) = (
-            across.direction_and_length(),
-            self.u_ref().direction_and_length(),
-        );
-        SquareFrame {
-            axis,
-            u_ref,
-            width: len / u_len,
-        }
-    }
 }
 
 #[cfg(any(test, feature = "test-support"))]
@@ -414,76 +381,6 @@ mod tests {
             "the frame a motion places derives the motion's own v"
         );
     }
-    /// **A frame's `f64` rounding covers its distance from its polar factor
-    /// at every depth of composition, and is tight** ([`Frame::rounding`]):
-    /// 16 chains of random turns composed to depth 64. Each frame's
-    /// measured `(axis, seam)` is at least its exact distance from the
-    /// polar factor of its stored axes
-    /// ([`geom_core::test_support::polar_distance`], read independently of
-    /// the bound), and the median ratio of the two is at most `1.5`.
-    /// Composition adds rounding at every step, so no constant bounds it;
-    /// the measure follows it. Red, below, where the invariants are read
-    /// in plain `f64` with no charge, as `frame_defect` read them on main;
-    /// red, above, where the distance is read as `|A − 1|` and not halved.
-    #[test]
-    fn a_frames_rounding_covers_its_defect_through_a_chain_of_turns() {
-        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
-        let mut next = || {
-            seed ^= seed << 13;
-            seed ^= seed >> 7;
-            seed ^= seed << 17;
-            #[allow(clippy::cast_precision_loss)]
-            let x = (seed >> 11) as f64 / (1u64 << 53) as f64;
-            x
-        };
-        let band = Band::linear(Tol::witness()).unwrap();
-        let mut worst = (0.0f64, 0.0f64);
-        let mut ratios: Vec<(f64, f64)> = Vec::new();
-        // The oracle's own error: a few ulps of its size.
-        let under = |bound: f64, truth: f64| bound < truth * (1.0 - 8.0 * f64::EPSILON);
-        for chain in 0..16 {
-            let mut frame = tilted();
-            for depth in 0..64 {
-                let axis = Vec3::new(next() - 0.5, next() - 0.5, next() - 0.5);
-                let axis = UnitVec3::new(axis, "test_chain_axis", band).unwrap();
-                let turn = RigidMotion::rotation(axis, 6.0 * next()).unwrap();
-                frame = frame.moved(&turn);
-                let (d_axis, d_seam) = frame.rounding();
-                let (t_axis, t_seam) = geom_core::test_support::polar_distance(&frame.motion());
-                worst = (worst.0.max(t_axis), worst.1.max(t_seam));
-                if t_axis > 0.0 {
-                    ratios.push((d_axis / t_axis, f64::NAN));
-                }
-                if t_seam > 0.0 {
-                    ratios.push((f64::NAN, d_seam / t_seam));
-                }
-                assert!(
-                    !under(d_axis, t_axis) && !under(d_seam, t_seam),
-                    "chain {chain}, depth {depth}: rounding ({d_axis:e}, {d_seam:e}) under the \
-                     polar distance ({t_axis:e}, {t_seam:e})"
-                );
-            }
-        }
-        assert!(
-            worst.0 > 0.0 || worst.1 > 0.0,
-            "the chains carry a defect to cover"
-        );
-        let median = |mut v: Vec<f64>| {
-            v.retain(|x| x.is_finite());
-            v.sort_by(f64::total_cmp);
-            v[v.len() / 2]
-        };
-        let (axis, seam) = (
-            median(ratios.iter().map(|r| r.0).collect()),
-            median(ratios.iter().map(|r| r.1).collect()),
-        );
-        println!("rounding over polar distance: axis median {axis:.3}, seam median {seam:.3}");
-        assert!(
-            axis <= 1.5 && seam <= 1.5,
-            "the measure is tight: median ratios ({axis:.3}, {seam:.3}) past 1.5"
-        );
-    }
-
     /// **Whether an enclosure frame can hold a rotation**: each axis's
     /// squared length can be `1` and each pair's dot product `0` over the
     /// box, every range read exactly off the brackets' ends (each product
@@ -547,8 +444,7 @@ mod tests {
     }
 
     /// **At an enclosure scalar every mint can hold the rotation it
-    /// stands for** ([`Frame::rounding`] is zero there by that argument):
-    /// for each mint path the enclosure passes [`can_hold_a_rotation`],
+    /// stands for**: for each mint path the enclosure passes [`can_hold_a_rotation`],
     /// read exactly with no pad. The paths: the polar read of an `f64`
     /// frame (`map_scalar`), a stated frame squared (`Frame::new`), a turn
     /// by a boxed angle, a composition, an inverse, the turn helpers and a
