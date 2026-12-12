@@ -180,3 +180,58 @@ is 0 (run 48828514529, receipts as on main).
 on the off ball's pole pair (`1v3` / `2v1`, both cells holding the pole,
 `P-corner` / `P-side`) while the off ball alone is `Embedded` in 131
 splits was not traced past its receipt.
+
+## The pole cell read as its pole (2026-12-12, `embedwalk/lune-pole`)
+
+Arm (1) is built. `clearance`'s `cell_hulls` reads a sphere face's cell
+that holds the face at most at its poles as the cover over its slivers
+there (`injective::sphere_pole_slivers`, through `LocalMemo::poles`). It
+reads that where the cell's band strictly between the polar latitudes
+holds no chart point of the face. Either the face's azimuth extent misses
+the cell's `u`, or no row of the face's boundary meets the band's column
+and the band's station is off the face. The proof is in the reader's
+docs. The extent alone does not read the witness: the union's `6v5` has
+the extent `u ∈ [1.574, 2π]`, a hull of its rows that covers the
+refused cell's `u = 2.638`, while the face is absent there. The column
+reading does read it. The pair at the budget is now discharged at
+once, pinned on the lune sheet by
+`clearance::pole_part_rows::the_two_lunes_pair_at_the_budget_is_discharged_unsplit`,
+which splits on main.
+
+**The witnesses still refuse `Budget(Pairs)`, now mostly on the departure
+arm.** Split counts by face pair and arm, logged on main `4e91ffa08a` and
+on the branch (hosted `probe.yml`, `sweep`, slow set, default ε, runs
+48905368123 and 48908902251, MEASUREMENT ONLY). `PP` means both cells
+reach a pole, `-P` / `P-` one, and `--` neither. A count under 54 is one
+the log's top 14 did not show.
+
+| ask | pair, arm | main | branch |
+|---|---|---:|---:|
+| union | `3v5` / `6v5`, distance (`-P`, `P-`, `--`) | 4,577 + 3,864 + 1,639 | under 54, under 54, 1,087 |
+| union | `1v3` / `2v1`, distance (`-P`, `P-`, `--`) | 2,371 + 2,467 + 1,966 | under 54, under 54, 1,168 |
+| union | `3v5` / `6v5`, departure `PP` | 28,465 | 33,963 |
+| union | `1v3` / `2v1`, departure `PP` | 9,899 | 13,084 |
+| unit − off | `1v3` / `2v1`, distance (`-P`, `P-`, `--`) | 8,841 + 6,535 + 5,614 | 54 + 42 + 3,687 |
+| unit − off | `1v3` / `2v1`, departure `PP` | 25,056 | 35,548 |
+| unit − off | `1v3` / `2v1`, departure `--` | 10,289 | 15,149 |
+
+The union now refuses on `1v3` / `2v1` (65,526 splits, 47,698
+discharged, 69.6 s; main: `3v5` / `6v5`, 48,596, 41.3 s). Unit − off
+still refuses on `1v3` / `2v1` (65,530, 41,790, 153.8 s; main 43,196,
+140.7 s). The distance splits at a pole are gone. The budget they used
+now goes to the departure arm, mostly on pairs of pole cells that both
+hold their face at the pole they share, and the rest on cells along the
+shared meridians. Those are arm (2) and the pole cells' corner reading,
+which this row's design question covers, so the row stays open.
+
+The `--` distance splits that remain are cells beside a pole that do
+not reach it. The reader reads only cells that reach a pole. The same
+proof reads a cell short of the pole as holding none of its face where
+its column is clear and its station is off the face. Run 48905375089
+read those cells that way, before that limit was added, and took these
+counts, in the table's order, to under 54, 236 and 236. That reading was not kept, because
+its cost on bodies that embed was not measured.
+
+Not covered: a cone's apex, a spindle sheet's apexes and a spline
+chart's collapsed side, which are the chart's other singular points.
+Their cells are read whole, as before.
