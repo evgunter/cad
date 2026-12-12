@@ -222,11 +222,11 @@ fn read_in(
     let mut at = held.then_some(value);
     let mut read_any = false;
     let mut answer = None;
-    for method in [Method::FirstOrder, Method::Form] {
+    for method in [Method::FirstOrder, Method::NormalForm] {
         let enclosure = match method {
             Method::FirstOrder => first_order(sess, node, domain),
-            Method::Form if climbed && held => form_enclosure(sess, node),
-            Method::Form | Method::Declined => None,
+            Method::NormalForm if climbed && held => form_enclosure(sess, node),
+            Method::NormalForm | Method::Declined => None,
         };
         let Some(e) = enclosure else { continue };
         read_any = true;
@@ -237,7 +237,7 @@ fn read_in(
         at = Some(x);
         if let Ok(decided) = x.sign_within(band) {
             #[cfg(feature = "sym-profile-testing")]
-            if method == Method::Form {
+            if method == Method::NormalForm {
                 tally::door_form();
             }
             answer = Some((method, Ok(decided)));
@@ -318,7 +318,7 @@ fn reach(sess: &Session, root: SymId) -> usize {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Method {
     FirstOrder,
-    Form,
+    NormalForm,
     /// Asked, and no method settled it.
     Declined,
 }
@@ -895,7 +895,7 @@ pub mod tally {
             }
             let slot = match m {
                 Method::FirstOrder => &mut t.first_order,
-                Method::Form => &mut t.form,
+                Method::NormalForm => &mut t.form,
                 Method::Declined => &mut t.declined,
             };
             slot.0 += 1;
