@@ -2877,10 +2877,22 @@ where
             above: false,
         };
         if let Some(Reading::Undecided(source)) = &r.below {
+            if probe_here && crate::gate_measure::on() {
+                let sh = self.shared.get(task.k).cloned();
+                let la = self.locals.get(false, task.i, x, pair.a, band);
+                let lb = self.locals.get(true, task.j, y, pair.b, band);
+                crate::gate_measure::note(&format!(
+                    "LOCAL\t{:?}/{:?}\tshared {sh:?}\tla {la:?}\tlb {lb:?}\tbx {:?}\tby {:?}",
+                    x.face, y.face, x.boundary.edges.iter().map(|e| e.ends).collect::<Vec<_>>(),
+                    y.boundary.edges.iter().map(|e| e.ends).collect::<Vec<_>>()
+                ));
+            }
             if probe_here && let Ok(w) = self.offer(&at, self.below()) {
                 crate::gate_measure::note(&format!(
-                    "ARM\twalk probe (undecided below: {source})\t{:?}/{:?}\tdepth {} fresh {}",
-                    x.face, y.face, pair.depth, pair.fresh
+                    "ARM\twalk probe (undecided below: {source})\t{:?}/{:?}\tdepth {} fresh {}\tshared-empty {} a=({:?},{:?}) b=({:?},{:?}) x=({:?},{:?}) y=({:?},{:?})",
+                    x.face, y.face, pair.depth, pair.fresh,
+                    self.shared.get(task.k).is_none_or(|sh| sh.is_empty()),
+                    pair.a.u, pair.a.v, pair.b.u, pair.b.v, x.u, x.v, y.u, y.v
                 ));
                 walk.receipt.violated += 1;
                 self.violation = Some(w);
@@ -6884,6 +6896,9 @@ pub fn embedded<
         for (stations, distance) in pairs {
             ask.confirms(distance, band)?;
             if !over.joins(stations[0], stations[1], band) {
+                crate::gate_measure::note(&format!(
+                    "WITNESS\t{faces:?}\tstations {stations:?}\td {distance:?}\tla {la:?}\tlb {lb:?}"
+                ));
                 return Ok(Crossing {
                     faces,
                     stations,
