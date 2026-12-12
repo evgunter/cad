@@ -766,3 +766,16 @@ body has the reasons):
   PYDOOR `the-preludes-tube-window-is-not-the-tube-nodes` (P3 M).
   Orchestrator drive-by: rewrapped finding 3's doc comment.
   (DOCTAIL orchestrator)
+- 2026-12-12 — **PR 8971 (`doctail/tour-mirror`) merges**, closing
+  `no-tour-scene-authors-a-mirror-node`: the new `clevis` stop authors
+  half a part and mirrors it. Opus 5.5 implementer (own cloud session);
+  single STYLE review on Opus 5.5, approve-with-fixes, no MAJOR. Fix
+  pass took MINOR-1 (the prose claimed a mirror was the only door; the
+  half is x-symmetric, so a half-turn copy builds the same part — the
+  narration now says so, and a vertex-for-vertex symmetry check makes
+  the slid-copy claim checked), MINOR-2 (the SELFREF row restated as a
+  family: read-off-geometry poses have Python and viewer constructors
+  and no public Rust one), MINOR-3 (the clevis's insert helper joins
+  `an-insert-has-a-typed-door-its-minted-id-refusals-predate`'s site
+  list) and the style items (named dimensions, trimmed prose); NOTE-1/2/3
+  declined. (DOCTAIL orchestrator)
