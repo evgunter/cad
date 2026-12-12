@@ -176,11 +176,7 @@ impl Patch {
 /// loops have no reading in one sheet of its chart, empty loops, dangling
 /// keys, resolution overflow, certificate failure (a split's halves
 /// included), CDT insertion failure.
-pub fn tessellate(
-    body: &AtRestBody<f64>,
-    chordal: f64,
-    tol: Tol,
-) -> Result<Mesh, TessellateError> {
+pub fn tessellate(body: &AtRestBody<f64>, chordal: f64, tol: Tol) -> Result<Mesh, TessellateError> {
     tessellate_impl(body, chordal, tol, None).map(|(mesh, _)| mesh)
 }
 

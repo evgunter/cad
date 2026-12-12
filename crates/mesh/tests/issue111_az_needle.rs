@@ -27,7 +27,7 @@ use profile::RawLoop;
 use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
-use topo::{AtRestBody, Body, BooleanResult};
+use topo::{AtRestBody, BooleanResult};
 
 /// 880383/327680: A with the counter as a true inner loop (genus 1).
 const ORACLE_COUNTER: f64 = 880_383.0 / 327_680.0;
@@ -125,7 +125,9 @@ fn z_prism() -> AtRestBody<f64> {
 
 fn az(loops: Vec<ProfileLoop<f64>>, label: &str) -> topo::AtRestBody<f64> {
     match topo::intersect(&a_prism(loops), &z_prism(), Tol::witness()) {
-        Ok(BooleanResult::Body(bb)) => topo::test_support::finished("the body", bb.body.into_body(), geom_core::Tol::witness()),
+        Ok(BooleanResult::Body(bb)) => {
+            topo::test_support::finished("the body", bb.body.into_body(), geom_core::Tol::witness())
+        }
         other => panic!("{label}: A×Z intersect did not produce a body ({other:?})"),
     }
 }

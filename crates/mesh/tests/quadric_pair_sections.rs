@@ -73,7 +73,7 @@ fn six(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> [Run; 6] {
 }
 
 /// A body's spline edges, each as a reader reads it.
-fn spline_edges(body: &topo::AtRestBody<f64>) -> Vec<(topo::EdgeKey, &geom_brep::EdgeCurve<f64>)> {
+fn spline_edges(body: &Body<f64>) -> Vec<(topo::EdgeKey, &geom_brep::EdgeCurve<f64>)> {
     body.edges()
         .filter_map(|(ek, e)| {
             let c = body.get_curve_geom(e.curve)?.certified()?;
@@ -295,10 +295,13 @@ fn a_loops_edges_read_simple_knots_at_every_scale() {
         // loop moved, the reading its view, and tier 3 takes it.
         let motion = Affine3::translation(Vec3::new(0.3, -0.2, 0.7) * s)
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.6, 0.8), 0.9);
-        let moved =
-            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap();
-        assert_eq!(section_of(&topo::test_support::finished("the body", moved.clone(), geom_core::Tol::witness())), section_of(body), "s = {s}: moved");
-        let (was, now) = (spline_edges(body), spline_edges(&topo::test_support::finished("the body", moved.clone(), geom_core::Tol::witness())));
+        let moved = topo::test_support::finished(
+            "the moved lens",
+            topo::transform_rigid(body, &geom_core::test_support::rigid(&motion, tol())).unwrap(),
+            tol(),
+        );
+        assert_eq!(section_of(&moved), section_of(body), "s = {s}: moved");
+        let (was, now) = (spline_edges(body), spline_edges(&moved));
         let ((_, c0), (_, c1)) = (&was[0], &now[0]);
         let (t0, t1) = c0.params();
         for k in 0..=50 {
@@ -498,7 +501,7 @@ fn cut_in_volumes(
         sweep::test_support::cut_trace::assert_no_cut_trace(
             &format!("{what}, {op}"),
             built,
-            operands,
+            operands.map(|b| &**b),
         );
         let body = &built.body().expect("a body").body;
         let m = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))

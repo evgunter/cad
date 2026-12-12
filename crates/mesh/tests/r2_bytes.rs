@@ -14,7 +14,6 @@ use crate::common;
 use common::*;
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
-use topo::Body;
 
 fn fnv(bytes: &[u8], h: &mut u64) {
     for b in bytes {

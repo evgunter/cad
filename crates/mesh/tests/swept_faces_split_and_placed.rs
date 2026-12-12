@@ -85,7 +85,15 @@ fn every_edge_split_then_placed_meshes_watertight_and_encloses_its_volume() {
                  split, placed body"
             );
             for (i, placed) in placed {
-                match mesh::tessellate(&placed, 0.1, Tol::witness()) {
+                match mesh::tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        placed.clone(),
+                        geom_core::Tol::witness(),
+                    ),
+                    0.1,
+                    Tol::witness(),
+                ) {
                     Ok(mesh) => {
                         checked += 1;
                         here += 1;
@@ -235,7 +243,11 @@ fn die_pip() -> topo::AtRestBody<f64> {
     let slab = topo::test_support::finished("the die slab", slab, Tol::witness());
     let ball = topo::test_support::finished("the die ball", ball, Tol::witness());
     let cut = topo::boolean::subtract(&slab, &ball, Tol::witness()).expect("the die pip cuts");
-    topo::test_support::finished("the body", (*cut.body().expect("a pip is a dent, not a void").body).clone(), geom_core::Tol::witness())
+    topo::test_support::finished(
+        "the body",
+        (*cut.body().expect("a pip is a dent, not a void").body).clone(),
+        geom_core::Tol::witness(),
+    )
 }
 
 /// A fixture's volume and area, measured by props on the body as built
@@ -269,7 +281,7 @@ fn enclosed(body: &topo::AtRestBody<f64>) -> (f64, f64) {
 fn split_each_edge_then_place(
     body: &topo::AtRestBody<f64>,
     fracs: &[f64],
-) -> (Vec<(usize, topo::AtRestBody<f64>)>, Vec<String>) {
+) -> (Vec<(usize, Body<f64>)>, Vec<String>) {
     // Deliberately irrational-ish (see `split_and_placed_frustum_wedge`):
     // an axis-aligned or dyadic placement keeps the sub-edge
     // azimuths bitwise equal and the rows below go green for the
@@ -291,7 +303,7 @@ fn split_each_edge_then_place(
             continue;
         };
         let (t0, t1) = curve.params();
-        let mut b = body.clone();
+        let mut b = body.clone().into_body();
         let mut failed = None;
         for &f in fracs {
             // Not `ok &= …`: the second split of a failed first is
@@ -345,8 +357,22 @@ fn a_split_band_wider_than_a_half_turn_meshes_its_own_volume() {
     let theta = TAU - 1e-3;
     for (name, body) in [
         ("sphere band", sphere_band(theta)),
-        ("lemon band", topo::test_support::finished("the body", revolved(0.5, theta), geom_core::Tol::witness())),
-        ("apple band", topo::test_support::finished("the body", revolved(1.6, theta), geom_core::Tol::witness())),
+        (
+            "lemon band",
+            topo::test_support::finished(
+                "the body",
+                revolved(0.5, theta),
+                geom_core::Tol::witness(),
+            ),
+        ),
+        (
+            "apple band",
+            topo::test_support::finished(
+                "the body",
+                revolved(1.6, theta),
+                geom_core::Tol::witness(),
+            ),
+        ),
     ] {
         let (volume, area) = enclosed(&body);
         // The band's two meridians; the third edge is the axis, the caps'.
@@ -369,7 +395,7 @@ fn a_split_band_wider_than_a_half_turn_meshes_its_own_volume() {
         );
         // One meridian split near each end of the band.
         for (&ek, frac) in meridians.iter().zip([0.1, 0.9]) {
-            let mut split = body.clone();
+            let mut split = body.clone().into_body();
             let (t0, t1) = split
                 .get_edge(ek)
                 .and_then(|e| split.get_curve_geom(e.curve))
@@ -380,10 +406,29 @@ fn a_split_band_wider_than_a_half_turn_meshes_its_own_volume() {
                 .split_edge(ek, t0 + (t1 - t0) * frac, Tol::witness())
                 .unwrap_or_else(|e| panic!("{name} {ek:?}@{frac}: split: {e:?}"));
             let void = split.revert().unwrap();
-            for (what, solid, sign) in [("solid", &split, 1.0), ("void", &topo::test_support::finished("the body", void.clone(), geom_core::Tol::witness()), -1.0)] {
+            for (what, solid, sign) in [
+                ("solid", &split, 1.0),
+                (
+                    "void",
+                    &topo::test_support::finished(
+                        "the body",
+                        void.clone(),
+                        geom_core::Tol::witness(),
+                    ),
+                    -1.0,
+                ),
+            ] {
                 for delta in [0.1, 0.02] {
-                    let mesh = mesh::tessellate(solid, delta, Tol::witness())
-                        .unwrap_or_else(|e| panic!("{name} {what} {ek:?}@{frac} δ {delta}: {e:?}"));
+                    let mesh = mesh::tessellate(
+                        &topo::test_support::finished(
+                            "the body",
+                            solid.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        delta,
+                        Tol::witness(),
+                    )
+                    .unwrap_or_else(|e| panic!("{name} {what} {ek:?}@{frac} δ {delta}: {e:?}"));
                     assert_eq!(
                         mesh::validate::check_volume(&mesh, sign * volume, area, delta),
                         Ok(()),
@@ -409,7 +454,16 @@ fn a_placed_band_wider_than_a_half_turn_meshes_its_own_volume() {
             let (placed, skipped) = split_each_edge_then_place(&body, fracs);
             assert!(skipped.is_empty(), "θ {theta} @{fracs:?}: {skipped:?}");
             for (i, placed) in placed {
-                let mesh = mesh::tessellate(&placed, 0.1, Tol::witness()).unwrap_or_else(|e| {
+                let mesh = mesh::tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        placed.clone(),
+                        geom_core::Tol::witness(),
+                    ),
+                    0.1,
+                    Tol::witness(),
+                )
+                .unwrap_or_else(|e| {
                     panic!("θ {theta} edge {i} @{fracs:?}: the band meshes: {e:?}")
                 });
                 assert_eq!(
@@ -474,11 +528,15 @@ fn split_and_placed_frustum_wedge() -> topo::AtRestBody<f64> {
         Affine3::rotation_about_axis(Point3::origin(), irr, 1.0 / 3.0).linear,
         Vec3::new(0.117, -0.339_1, 5.001_7),
     );
-    topo::test_support::finished("the body", topo::transform_rigid(
-        &body,
-        &geom_core::test_support::rigid(&placement, Tol::witness()),
+    topo::test_support::finished(
+        "the body",
+        topo::transform_rigid(
+            &body,
+            &geom_core::test_support::rigid(&placement, Tol::witness()),
+        )
+        .unwrap(),
+        geom_core::Tol::witness(),
     )
-    .unwrap(), geom_core::Tol::witness())
 }
 
 /// **A split then placed swept face meshes** (issue #653): the frustum

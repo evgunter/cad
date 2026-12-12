@@ -16,7 +16,6 @@ use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::test_support::sketch_from_axes;
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 fn lp(poly: &[(f64, f64)]) -> ProfileLoop<f64> {
     ProfileLoop::polygon(

@@ -14,7 +14,6 @@ use sweep::loft_body;
 // suite's: the falsification rows below need the SAME solid the
 // skin-integrality bracket and the STEP fixture meter.
 use sweep::test_support::{loft_prism, loft_prism_at, lofted_cylinder, swept_elbow};
-use topo::Body;
 
 use geom_core::Tol;
 
@@ -43,12 +42,30 @@ fn rational_pie() -> topo::AtRestBody<f64> {
 /// default build never tessellates".
 fn z1_fixtures() -> [(&'static str, topo::AtRestBody<f64>); 5] {
     [
-        ("loft_prism", topo::test_support::finished("the body", loft_prism(Tol::witness()), geom_core::Tol::witness())),
+        (
+            "loft_prism",
+            topo::test_support::finished(
+                "the body",
+                loft_prism(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+        ),
         (
             "nonuniform_loft",
-            topo::test_support::finished("the body", loft_prism_at(&[0.0, 1.0, 3.0], Tol::witness()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                loft_prism_at(&[0.0, 1.0, 3.0], Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
         ),
-        ("swept_elbow", topo::test_support::finished("the body", swept_elbow(Tol::witness()), geom_core::Tol::witness())),
+        (
+            "swept_elbow",
+            topo::test_support::finished(
+                "the body",
+                swept_elbow(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+        ),
         // Promoted from the Z1R frontier pin at M8-3: the rational
         // wall's arc cap rim now mints a stored pcurve
         // (`Pcurve::IsoArc`), so the rational pie tessellates and the
@@ -58,7 +75,14 @@ fn z1_fixtures() -> [(&'static str, topo::AtRestBody<f64>); 5] {
         // The creased rational wall: every triangle beside the crease
         // line, sampled against its own certificate, which reads the
         // cells of its own side only.
-        ("lofted_cylinder", topo::test_support::finished("the body", lofted_cylinder(1.0, Tol::witness()), geom_core::Tol::witness())),
+        (
+            "lofted_cylinder",
+            topo::test_support::finished(
+                "the body",
+                lofted_cylinder(1.0, Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+        ),
     ]
 }
 
@@ -211,7 +235,12 @@ fn z2_detached_pcurve_refuses_typed() {
         .next()
         .expect("body has pcurve caches");
     body.detach_pcurve(hek);
-    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-2, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .map(|_| ());
     assert!(
         matches!(&got, Err(mesh::TessellateError::DomainUnread { cause, .. })
             if matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
@@ -224,7 +253,12 @@ fn z2_detached_pcurve_refuses_typed() {
 #[test]
 fn z5_positions_hash_stamp() {
     let body = swept_elbow(Tol::witness());
-    let m = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-2, Tol::witness()).expect("tessellates");
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .expect("tessellates");
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for p in &m.positions {
         for b in [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()] {
@@ -249,8 +283,16 @@ fn z5_positions_hash_stamp() {
 #[test]
 fn z3_fine_nurbs_vs_coarse_planar_neighbor_watertight() {
     for delta in [5e-4, 2e-4] {
-        let mesh = mesh::tessellate(&topo::test_support::finished("the body", loft_prism(Tol::witness()), geom_core::Tol::witness()), delta, Tol::witness())
-            .expect("tessellates");
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished(
+                "the body",
+                loft_prism(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
+            delta,
+            Tol::witness(),
+        )
+        .expect("tessellates");
         mesh::validate::check_mesh(&mesh).expect("watertight at fine delta");
     }
 }

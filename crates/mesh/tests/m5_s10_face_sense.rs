@@ -68,7 +68,12 @@ fn tessellation_follows_the_band_sense() {
     let flipped = body
         .flipped_face_sense_for_tests(face, geom_core::Tol::witness())
         .unwrap();
-    let lied = mesh::tessellate(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), delta, Tol::witness()).unwrap();
+    let lied = mesh::tessellate(
+        &topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    )
+    .unwrap();
 
     // The band's meridian branch moved by π: the emitted geometry is
     // NOT the same mesh. (Bitwise: if the band's columns ignored the bit

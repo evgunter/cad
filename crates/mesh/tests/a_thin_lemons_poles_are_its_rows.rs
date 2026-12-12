@@ -31,7 +31,11 @@ fn lemon(bulge: f64, rev: Revolution<f64>, tol: Tol) -> Option<topo::AtRestBody<
         rev,
         tol,
     ) {
-        Ok(body) => Some(topo::test_support::finished("the body", body, geom_core::Tol::witness())),
+        Ok(body) => Some(topo::test_support::finished(
+            "the body",
+            body,
+            geom_core::Tol::witness(),
+        )),
         Err(e) => {
             let read = format!("{e:?}");
             let sliver = read.contains("SliverAxisClearance") && read.contains("ApexEnd");

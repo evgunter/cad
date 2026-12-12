@@ -37,7 +37,6 @@ use crate::common;
 use common::*;
 use geom_core::Tol;
 use std::time::Instant;
-use topo::Body;
 
 /// Reps per row after a warm-up (S65's own option-B pricing used 40).
 const REPS: u32 = 40;

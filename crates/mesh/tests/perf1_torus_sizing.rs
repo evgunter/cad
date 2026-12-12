@@ -41,7 +41,6 @@ use mesh::tessellate;
 use mesh::validate::check_mesh;
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, revolve};
-use topo::Body;
 use topo::chart::Chart;
 
 /// The unit's minor radius; `R/r` and `δ/r` are the sweep's axes.

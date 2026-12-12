@@ -37,7 +37,11 @@ fn fnv(h: &mut u64, bytes: &[u8]) {
 /// the refusal's `Debug`.
 pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325;
-    match mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    ) {
         Ok(m) => {
             for p in &m.positions {
                 for x in [p.x, p.y, p.z] {
@@ -61,7 +65,11 @@ pub(super) fn mesh_digest(body: &Body<f64>, delta: f64) -> u64 {
 /// What `body` meshes to, for a row's message: the refusal, or the
 /// vertex, triangle and face (patch) counts and the enclosed volume.
 fn mesh_shape(body: &Body<f64>, delta: f64) -> String {
-    match mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    ) {
         Ok(m) => {
             let tris: usize = m.patches.iter().map(|q| q.triangles.len()).sum();
             let mut volume = 0.0;
@@ -130,9 +138,13 @@ fn try_ball_less_a_tilted_slab(x0: f64, theta: f64) -> Result<Body<f64>, topo::B
 /// from its partner (`Coincidence(SectorSide, …)` on
 /// `curve_face_departure`), the pose's own band question, and the row
 /// stands that body down saying so. Any other refusal is red.
-fn k_slab(x0: f64, theta: f64) -> Option<Body<f64>> {
+fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
     match try_ball_less_a_tilted_slab(x0, theta) {
-        Ok(body) => Some(body),
+        Ok(body) => Some(topo::test_support::finished(
+            "the cut ball",
+            body,
+            Tol::witness(),
+        )),
         Err(e) => {
             let read = format!("{e:?}");
             // The one measured cell: x0 0.3 turned 0.3 rad, at ε 1e-6. The
@@ -182,7 +194,7 @@ fn pipe_cut_on_a_tilt() -> Body<f64> {
 /// The corpus the K stream is read over: bodies that mesh on the curved
 /// lane, on the chart lane by a stored image of a non-iso form, and the reviewer's
 /// tilted cells, each at `δ = 5e-2`.
-fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
+fn k_corpus() -> Vec<(String, Option<topo::AtRestBody<f64>>)> {
     let mut out = vec![
         ("rounded prism".to_string(), Some(common::rounded_prism())),
         ("washer".to_string(), Some(common::washer())),
@@ -190,7 +202,14 @@ fn k_corpus() -> Vec<(String, Option<Body<f64>>)> {
         ("cone".to_string(), Some(common::cone())),
         ("donut".to_string(), Some(common::donut())),
         ("ball less a slab turned 0.3".to_string(), k_slab(0.3, 0.3)),
-        ("pipe cut on a tilt".to_string(), Some(topo::test_support::finished("the body", pipe_cut_on_a_tilt(), geom_core::Tol::witness()))),
+        (
+            "pipe cut on a tilt".to_string(),
+            Some(topo::test_support::finished(
+                "the body",
+                pipe_cut_on_a_tilt(),
+                geom_core::Tol::witness(),
+            )),
+        ),
     ];
     for (x0, theta) in [(0.3, 2e-9), (0.6, 8e-9)] {
         out.push((
@@ -290,8 +309,12 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
             }),
             "{label}: a sphere face stores a projected image"
         );
-        let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness())
-            .unwrap_or_else(|e| panic!("{label}: meshes, got {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{label}: meshes, got {e:?}"));
         mesh::validate::check_mesh(&mesh).unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(mesh_digest(&body, 5e-2), want, "{label}: the pinned bytes");
     }
@@ -376,12 +399,26 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             continue;
         };
         let run = k_digest(|| {
-            let _ = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness());
+            let _ = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                5e-2,
+                Tol::witness(),
+            );
         });
         let mut memo = mesh::PatchMemo::new();
-        let _ = mesh::tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness(), &mut memo);
+        let _ = mesh::tessellate_with(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness(),
+            &mut memo,
+        );
         let hit = k_digest(|| {
-            let _ = mesh::tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness(), &mut memo);
+            let _ = mesh::tessellate_with(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                5e-2,
+                Tol::witness(),
+                &mut memo,
+            );
         });
         table.push((
             name.clone(),
@@ -443,7 +480,12 @@ fn wider_in_band(s: &Surface<f64>) -> Surface<f64> {
 #[test]
 fn a_swapped_surface_refuses_at_the_lifts_door() {
     let gap = |name: &str, (body, face): (Body<f64>, topo::FaceKey)| {
-        let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness()).map(|_| ());
+        let got = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness(),
+        )
+        .map(|_| ());
         assert!(
             matches!(&got, Err(TessellateError::DomainUnread { face: f, cause })
                 if *f == face && matches!(**cause, topo::pcurves::RingPlacementError::Gap(_))),
@@ -456,7 +498,7 @@ fn a_swapped_surface_refuses_at_the_lifts_door() {
         "no stored image on the wall has a non-iso form"
     );
     gap("the wall in band", wider);
-    let mut washer = common::washer();
+    let mut washer = common::washer().into_body();
     let (wall, _) = washer
         .faces()
         .find(|(fk, f)| {
@@ -487,7 +529,7 @@ fn a_swapped_surface_refuses_at_the_lifts_door() {
     washer
         .split_edge(seam[0], 0.5 * (t0 + t1), Tol::witness())
         .expect("the seam splits");
-    let split = poisoned(washer.into_body(), wider_in_band);
+    let split = poisoned(washer, wider_in_band);
     assert_eq!(split.1, wall, "the same wall is poisoned");
     gap("the split wall in band", split);
     gap(
@@ -565,7 +607,12 @@ fn poisoned_ellipse_wall() -> (Body<f64>, topo::FaceKey) {
 #[test]
 fn an_ellipse_wall_in_band_with_no_image_refuses_as_the_lane_does() {
     let (body, face) = poisoned_ellipse_wall();
-    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        5e-2,
+        Tol::witness(),
+    )
+    .map(|_| ());
     assert!(
         matches!(
             &got,
@@ -605,7 +652,12 @@ fn obliquely_posed_washer() -> Body<f64> {
 fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     let body = obliquely_posed_washer();
     assert!(
-        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 5e-2, Tol::witness()).is_ok(),
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            5e-2,
+            Tol::witness()
+        )
+        .is_ok(),
         "the placed washer meshes"
     );
     assert_eq!(
@@ -652,7 +704,11 @@ fn a_split_side_body_records_the_walks_decisions() {
     for (name, body, delta, apex, stream) in rows {
         let split = split_and_placed(body, &rulings(body), &[0.5]);
         let bracket = Bracket::open();
-        let _ = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, Tol::witness());
+        let _ = mesh::tessellate(
+            &topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        );
         let recorded = bracket.finish();
         let apexes = recorded
             .verdicts
@@ -661,7 +717,11 @@ fn a_split_side_body_records_the_walks_decisions() {
             .count();
         assert_eq!(apexes, apex, "{name}: apex reads: {apexes}");
         let got = k_digest(|| {
-            let _ = mesh::tessellate(&topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, Tol::witness());
+            let _ = mesh::tessellate(
+                &topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()),
+                delta,
+                Tol::witness(),
+            );
         });
         assert_eq!(got, stream, "{name}: the run's K stream: {got:#x}");
     }

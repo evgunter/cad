@@ -18,7 +18,6 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop};
 use sweep::Revolution;
-use topo::Body;
 
 /// Worst sampled deviation over δ (order-`order` barycentric samples
 /// per triangle), or the refusal.
@@ -48,7 +47,7 @@ fn probe(body: &topo::AtRestBody<f64>, delta: f64, order: u32) -> Result<(f64, u
 fn revolve(lp: ProfileLoop<f64>, rev: Revolution<f64>) -> Option<topo::AtRestBody<f64>> {
     sweep::revolve(&validated(vec![lp]), axis_y(), rev, Tol::witness())
         .ok()
-        .map(|r| r.body.into_body())
+        .map(|r| r.body)
 }
 
 /// A unit-sphere zone between latitudes `a < b` (radians).
@@ -396,7 +395,7 @@ fn try_far_cylinder(x0: f64) -> Result<topo::AtRestBody<f64>, sweep::RevolveErro
         dir: geom_core::Vec2::new(0.0, 1.0),
     };
     sweep::revolve(&validated(vec![lp]), axis, Revolution::Full, Tol::witness())
-        .map(|built| built.body.into_body())
+        .map(|built| built.body)
 }
 
 /// [`try_far_cylinder`], which builds.

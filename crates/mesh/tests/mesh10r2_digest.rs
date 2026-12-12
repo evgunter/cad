@@ -13,7 +13,6 @@
 use crate::common;
 use common::*;
 use geom_core::Tol;
-use topo::Body;
 
 fn fnv(words: impl IntoIterator<Item = u64>) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;

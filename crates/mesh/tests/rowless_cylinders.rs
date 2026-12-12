@@ -31,7 +31,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom::SurfaceKind;
-use topo::Body;
 
 use crate::common::rowless::{Count, count, tilted, two_holes, walls};
 use crate::reach_probes::{geometry, geometry_but_the_volume, tol};
@@ -46,7 +45,12 @@ fn counts(what: &str, body: &topo::AtRestBody<f64>, delta: f64) -> Vec<Count> {
 /// [`counts`], reading the volume only where `volume` (a body whose
 /// line edges are split is not finished, and its mass properties are not
 /// read: [`geometry_but_the_volume`]).
-fn counts_reading(what: &str, body: &topo::AtRestBody<f64>, delta: f64, volume: bool) -> Vec<Count> {
+fn counts_reading(
+    what: &str,
+    body: &topo::AtRestBody<f64>,
+    delta: f64,
+    volume: bool,
+) -> Vec<Count> {
     let mesh = mesh::tessellate(body, delta, tol())
         .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: meshes, got {e:?}"));
     mesh::validate::check_mesh(&mesh)
@@ -143,7 +147,11 @@ const BEYOND_THE_BOUNDARY: [(&str, f64, usize, &str); 4] = [
 fn a_cut_wall_is_its_boundary_points_alone() {
     for delta in [1e-1, 1e-2, 1e-3] {
         for (what, body) in walls() {
-            let counts = counts(what, &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta);
+            let counts = counts(
+                what,
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+            );
             holds(what, delta, &counts, |_| true);
             let want = BEYOND_THE_BOUNDARY
                 .iter()
@@ -157,9 +165,20 @@ fn a_cut_wall_is_its_boundary_points_alone() {
         }
         for tilt in [0.05, 0.3, 0.8, 1.25, 1.35] {
             let what = format!("a wall cut on a tilt {tilt}");
-            holds(&what, delta, &counts(&what, &topo::test_support::finished("the body", tilted(tilt), geom_core::Tol::witness()), delta), |p| {
-                p == 0
-            });
+            holds(
+                &what,
+                delta,
+                &counts(
+                    &what,
+                    &topo::test_support::finished(
+                        "the body",
+                        tilted(tilt),
+                        geom_core::Tol::witness(),
+                    ),
+                    delta,
+                ),
+                |p| p == 0,
+            );
         }
     }
 }
@@ -177,7 +196,12 @@ fn a_notched_wall_with_split_rulings_is_its_boundary_points_alone() {
         holds(
             what,
             delta,
-            &counts_reading(what, &topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()), delta, false),
+            &counts_reading(
+                what,
+                &topo::test_support::finished("the body", split.clone(), geom_core::Tol::witness()),
+                delta,
+                false,
+            ),
             |p| p == 0,
         );
     }
@@ -221,7 +245,11 @@ fn two_holes_some_columns_apart_mesh_and_the_wider_gaps_by_the_correction() {
     ] {
         let what = format!("two holes, r {r}, h {h}, gap {gap}");
         let body = two_holes(r, h, gap, delta);
-        let counts = counts(&what, &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta);
+        let counts = counts(
+            &what,
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+        );
         let total: usize = counts.iter().map(|c| c.p).sum();
         holds(&what, delta, &counts, |_| true);
         assert_eq!(

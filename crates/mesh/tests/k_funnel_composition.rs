@@ -22,7 +22,6 @@
 
 use geom_core::Tol;
 use geom_core::k_stats::{Bracket, Recorded};
-use topo::Body;
 
 use crate::common;
 use common::*;

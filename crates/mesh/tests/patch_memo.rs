@@ -98,18 +98,34 @@ fn corpus() -> Vec<(&'static str, Body<f64>)> {
         ("washer", washer().into_body()),
         ("donut", donut().into_body()),
         ("tilted_above", above.into_body()),
-        ("loft_prism", d9_mesh_goldens::nurbs_bodies::loft_prism().into_body()),
+        (
+            "loft_prism",
+            d9_mesh_goldens::nurbs_bodies::loft_prism().into_body(),
+        ),
     ]
 }
 
 fn through(memo: &mut PatchMemo, body: &Body<f64>, delta: f64) -> Tessellation {
-    tessellate_with(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness(), memo).expect("the body meshes through the memo")
+    tessellate_with(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+        memo,
+    )
+    .expect("the body meshes through the memo")
 }
 
 #[test]
 fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
     for (name, body) in corpus() {
-        let plain = digest(&tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).expect("the body meshes"));
+        let plain = digest(
+            &tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness(),
+            )
+            .expect("the body meshes"),
+        );
         let faces = body.faces().count();
         let mut memo = PatchMemo::new();
 
@@ -164,7 +180,18 @@ fn the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit() {
         let finer = through(&mut memo, &body, DELTA / 2.0);
         assert_eq!(
             digest(&finer.mesh),
-            digest(&tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA / 2.0, Tol::witness()).unwrap()),
+            digest(
+                &tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    DELTA / 2.0,
+                    Tol::witness()
+                )
+                .unwrap()
+            ),
             "{name}: the finer picture is the plain door's too"
         );
         assert_eq!(
@@ -265,7 +292,14 @@ fn misses_between(before: &Body<f64>, after: &Body<f64>) -> Vec<usize> {
     // And the answer is the plain door's, whatever was reused.
     assert_eq!(
         digest(&second.mesh),
-        digest(&tessellate(&topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).unwrap()),
+        digest(
+            &tessellate(
+                &topo::test_support::finished("the body", after.clone(), geom_core::Tol::witness()),
+                DELTA,
+                Tol::witness()
+            )
+            .unwrap()
+        ),
         "the memo-assisted mesh of the edited body is the fresh one"
     );
     missed
@@ -457,7 +491,7 @@ fn the_planar_lane_reads_neither_the_stored_plane_nor_the_sense() {
     let fk = face_where(&base, |s| matches!(s, Surface::Plane { .. }));
     // A rotated stored frame: the planar lane derives its own from the
     // boundary (planar.rs, #284), so this is not an input it reads.
-    let mut rotated = base.clone();
+    let mut rotated = base.clone().into_body();
     let Surface::Plane {
         frame: carrier_frame,
     } = *rotated.face_surface(fk).unwrap()
@@ -482,7 +516,7 @@ fn the_planar_lane_reads_neither_the_stored_plane_nor_the_sense() {
         "a rotated stored frame hits"
     );
 
-    let mut flipped = base.clone();
+    let mut flipped = base.clone().into_body();
     let sense = flipped.get_face(fk).unwrap().sense;
     flipped.set_face_sense(fk, !sense).unwrap();
     assert!(
@@ -507,7 +541,7 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     let band = Band::linear(tol).unwrap();
     let nudge = 1e-2 * band.zero();
     let surface = base.face_surface(wall).unwrap().clone();
-    let mut moved = base.clone();
+    let mut moved = base.clone().into_body();
     let mut shifted_any = false;
     let wall_half_edges: Vec<HalfEdgeKey> = base
         .half_edges()
@@ -607,7 +641,7 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
     // The cap's stored plane rotated: the wall reads its own chart and
     // its neighbours' chords, not a neighbour's plane.
     let cap = face_where(&base, |s| matches!(s, Surface::Plane { .. }));
-    let mut rotated = base.clone();
+    let mut rotated = base.clone().into_body();
     let Surface::Plane {
         frame: carrier_frame,
     } = *rotated.face_surface(cap).unwrap()
@@ -654,7 +688,7 @@ fn the_trimmed_nurbs_lane_misses_when_its_surface_changes() {
         weights,
     )
     .expect("a reweighted net");
-    let mut after = base.clone();
+    let mut after = base.clone().into_body();
     // The wall's stored rows, saved before the swap. A reweighted net is
     // another chart, so `set_face_surface` drops them — and they cannot
     // be re-minted, because the wall's boundary carriers are iso-curves
@@ -843,7 +877,12 @@ fn the_trimmed_lane_hits_when_only_the_face_across_an_edge_changes() {
     // The wall's boundary is the same points: its polylines, edge for
     // edge, carry bit-identical positions in both meshes.
     let rims = |body: &Body<f64>| -> Vec<Vec<[u64; 3]>> {
-        let mesh = tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), DELTA, Tol::witness()).unwrap();
+        let mesh = tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            DELTA,
+            Tol::witness(),
+        )
+        .unwrap();
         let mut held: Vec<topo::EdgeKey> = body
             .half_edges()
             .filter(|(h, _)| body.face_of_half_edge(*h) == Some(wall))
@@ -891,7 +930,11 @@ fn the_trimmed_lane_misses_when_only_the_sense_flips() {
     let sense = flipped.face(wall).unwrap().sense();
     flipped.set_face_sense(wall, !sense).unwrap();
 
-    let fresh = tessellate(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), DELTA, Tol::witness());
+    let fresh = tessellate(
+        &topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()),
+        DELTA,
+        Tol::witness(),
+    );
     assert!(
         matches!(
             fresh,
@@ -902,7 +945,12 @@ fn the_trimmed_lane_misses_when_only_the_sense_flips() {
     let mut memo = PatchMemo::new();
     through(&mut memo, &base, DELTA);
     memo.end_picture();
-    let replayed = tessellate_with(&topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()), DELTA, Tol::witness(), &mut memo);
+    let replayed = tessellate_with(
+        &topo::test_support::finished("the body", flipped.clone(), geom_core::Tol::witness()),
+        DELTA,
+        Tol::witness(),
+        &mut memo,
+    );
     assert_eq!(
         format!("{:?}", replayed.as_ref().map(|t| digest(&t.mesh))),
         format!("{:?}", fresh.as_ref().map(digest)),

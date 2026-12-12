@@ -32,7 +32,6 @@ use profile::{Profile, ProfileLoop, SketchPlane, ValidatedProfile};
 use sweep::ExtrudeSide;
 use sweep::test_support::sketch_from_axes;
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 fn lp(poly: &[(f64, f64)]) -> ProfileLoop<f64> {
     ProfileLoop::polygon(
@@ -58,7 +57,12 @@ fn skewed_prism(nu: f64, poly: &[(f64, f64)], h: f64) -> topo::AtRestBody<f64> {
 /// The same, with an optional inner ring — the ringed/concentric
 /// geometry that seats boundary vertices on anchor→through-chord
 /// diagonals by symmetry rather than by accident.
-fn skewed_prism_ringed(nu: f64, outer: &[(f64, f64)], ring: &[(f64, f64)], h: f64) -> topo::AtRestBody<f64> {
+fn skewed_prism_ringed(
+    nu: f64,
+    outer: &[(f64, f64)],
+    ring: &[(f64, f64)],
+    h: f64,
+) -> topo::AtRestBody<f64> {
     let plane = sketch_from_axes(
         Point3::new(0.0, 0.0, 0.0),
         Vec3::new(1.0, 0.0, nu),

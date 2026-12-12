@@ -32,8 +32,12 @@ fn walls<'m>(body: &topo::AtRestBody<f64>, mesh: &'m mesh::Mesh) -> Vec<&'m mesh
 fn a_loft_of_two_circles_tessellates() {
     let body = lofted_cylinder(1.0, Tol::witness());
     for delta in [3e-2, 1e-2, 2e-3, 5e-4] {
-        let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, Tol::witness())
-            .unwrap_or_else(|e| panic!("δ = {delta:e}: the lofted circle tessellates: {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("δ = {delta:e}: the lofted circle tessellates: {e:?}"));
         check_mesh(&mesh).expect("watertight, manifold, outward");
         let v = signed_volume(&mesh);
         let pi = core::f64::consts::PI;
@@ -52,10 +56,18 @@ fn a_loft_of_two_circles_tessellates() {
 #[test]
 fn no_wall_triangle_crosses_the_crease() {
     let body = lofted_cylinder(1.0, Tol::witness());
-    let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-2, Tol::witness()).unwrap();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
     let band = 1e-12;
     let mut on = 0;
-    for patch in walls(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), &mesh) {
+    for patch in walls(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        &mesh,
+    ) {
         for t in &patch.triangles {
             let xs = t.map(|i| mesh.positions[i as usize].x);
             let (lo, hi) = (xs[0].min(xs[1]).min(xs[2]), xs[0].max(xs[1]).max(xs[2]));
@@ -77,8 +89,19 @@ fn no_wall_triangle_crosses_the_crease() {
 #[test]
 fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
     let body = lofted_cylinder(1.0, Tol::witness());
-    let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-2, Tol::witness()).unwrap();
-    let wall_faces: Vec<_> = walls(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), &mesh).iter().map(|p| p.face).collect();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
+    let wall_faces: Vec<_> = walls(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        &mesh,
+    )
+    .iter()
+    .map(|p| p.face)
+    .collect();
     for (y, z) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)] {
         let at: Vec<u32> = (0..mesh.positions.len())
             .filter(|&i| {
@@ -183,7 +206,11 @@ fn a_creased_round_loft_meshes_at_every_review_delta() {
     );
     meshes_at_every_review_delta(
         "cylinder, two arcs",
-        &topo::test_support::finished("the body", lofted_cylinder(1.0, Tol::witness()), geom_core::Tol::witness()),
+        &topo::test_support::finished(
+            "the body",
+            lofted_cylinder(1.0, Tol::witness()),
+            geom_core::Tol::witness(),
+        ),
         pi,
     );
 }

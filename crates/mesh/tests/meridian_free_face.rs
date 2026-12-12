@@ -27,7 +27,7 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use mesh::TessellateError;
 use profile::{ProfileLoop, RawLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::{AtRestBody, Body, FaceKey};
+use topo::{AtRestBody, FaceKey};
 
 fn z_axis() -> Vec3<f64> {
     Vec3::new(0.0, 0.0, 1.0)
@@ -82,7 +82,12 @@ fn first_face_on(body: &topo::AtRestBody<f64>, kind: SurfaceKind) -> FaceKey {
 /// `tessellate` refuses `body` at the lift's door, naming the first face
 /// on a `kind` surface: its loop winds the chart once round the pole or
 /// the axis (`DomainUnread { OuterOpen }`).
-fn assert_refuses_meridian_free(name: &str, body: &topo::AtRestBody<f64>, kind: SurfaceKind, delta: f64) {
+fn assert_refuses_meridian_free(
+    name: &str,
+    body: &topo::AtRestBody<f64>,
+    kind: SurfaceKind,
+    delta: f64,
+) {
     let got = mesh::tessellate(body, delta, Tol::witness()).map(|_| ());
     assert!(
         matches!(&got, Err(TessellateError::DomainUnread { face, cause })
@@ -127,7 +132,10 @@ fn a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude() {
         let above = one_circle_cut(&unit_rim(z), sphere(1.0), Some(plane(z, false)));
         assert_eq!(
             topo::validate_geometric(&above, tol),
-            Err(pole_inside(&topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()), Singularity::North)),
+            Err(pole_inside(
+                &topo::test_support::finished("the body", above.clone(), geom_core::Tol::witness()),
+                Singularity::North
+            )),
             "z = {z}"
         );
         let exact = PI * (1.0 - z).powi(2) * (2.0 + z) / 3.0;
@@ -156,7 +164,10 @@ fn a_rim_only_sphere_cap_refuses_at_either_pole_and_any_latitude() {
         let below = one_circle_cut(&unit_rim(z), plane(z, true), Some(sphere(1.0)));
         assert_eq!(
             topo::validate_geometric(&below, tol),
-            Err(pole_inside(&topo::test_support::finished("the body", below.clone(), geom_core::Tol::witness()), Singularity::South)),
+            Err(pole_inside(
+                &topo::test_support::finished("the body", below.clone(), geom_core::Tol::witness()),
+                Singularity::South
+            )),
             "z = {z}"
         );
         let exact = PI * (1.0 + z).powi(2) * (2.0 - z) / 3.0;
@@ -201,7 +212,12 @@ fn a_sphere_of_two_rim_only_caps_refuses_on_its_first_face() {
     }
     let (r, v) = (0.010_f64, 0.5_f64);
     let body = one_circle_cut(&rim(r * v.sin(), r * v.cos()), sphere(r), None);
-    assert_refuses_meridian_free("R = 10 mm, v = 0.5", &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), SurfaceKind::Sphere, 1e-4);
+    assert_refuses_meridian_free(
+        "R = 10 mm, v = 0.5",
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        SurfaceKind::Sphere,
+        1e-4,
+    );
 }
 
 /// **The class is not the sphere's**: a cone's apex cap and a
@@ -220,14 +236,24 @@ fn a_cone_apex_cap_and_a_one_rim_cylinder_face_refuse_by_kind() {
         ("disc seed, cone made", plane(1.0, true), cone.clone()),
     ] {
         let body = one_circle_cut(&rim(1.0, 1.0), seed, Some(made));
-        assert_refuses_meridian_free(name, &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), SurfaceKind::Cone, 0.05);
+        assert_refuses_meridian_free(
+            name,
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            SurfaceKind::Cone,
+            0.05,
+        );
     }
     let cylinder = Surface::Cylinder {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), z_axis(), x_axis()),
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let body = one_circle_cut(&rim(1.0, 1.0), cylinder, Some(plane(1.0, true)));
-    assert_refuses_meridian_free("one-rim cylinder face", &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), SurfaceKind::Cylinder, 0.05);
+    assert_refuses_meridian_free(
+        "one-rim cylinder face",
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        SurfaceKind::Cylinder,
+        0.05,
+    );
 }
 
 /// The hemisphere as revolve states it: a quarter disc about +Y.
@@ -347,6 +373,11 @@ fn a_rim_only_torus_face_refuses_at_the_lifts_door_on_the_same_fact() {
     };
     for (name, circle) in [("outer equator", rim(0.0, 2.5)), ("top", rim(0.5, 2.0))] {
         let body = one_circle_cut(&circle, torus.clone(), None);
-        assert_refuses_meridian_free(name, &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), SurfaceKind::Torus, 0.05);
+        assert_refuses_meridian_free(
+            name,
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            SurfaceKind::Torus,
+            0.05,
+        );
     }
 }

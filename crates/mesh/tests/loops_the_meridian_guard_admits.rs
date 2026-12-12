@@ -31,7 +31,6 @@ use geom::SurfaceKind;
 use geom::{Curve3, Surface};
 use geom_brep::EdgeCurveSpec;
 use geom_core::{Point3, Tol, Vec3};
-use topo::Body;
 use topo::construction::Construct;
 use topo::construction::MevSite;
 
@@ -174,7 +173,10 @@ fn a_strutted_cap_outside_the_contract_and_the_valid_seamed_cap_answer_as_pinned
     );
     let measured: Vec<(&str, f64, String)> = [
         ("a strut short of the pole", strutted),
-        ("the valid seamed cap", topo::test_support::finished("the body", seamed, geom_core::Tol::witness())),
+        (
+            "the valid seamed cap",
+            topo::test_support::finished("the body", seamed, geom_core::Tol::witness()),
+        ),
     ]
     .into_iter()
     .flat_map(|(name, body)| {

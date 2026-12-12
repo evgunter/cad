@@ -120,7 +120,10 @@ fn split_cylinder_half() -> topo::AtRestBody<f64> {
 
 /// A half-edge of `body` whose parent loop's face satisfies `want`,
 /// and which carries a stored pcurve cache.
-fn cached_half_edge_on(body: &topo::AtRestBody<f64>, want: impl Fn(&Surface<f64>) -> bool) -> HalfEdgeKey {
+fn cached_half_edge_on(
+    body: &topo::AtRestBody<f64>,
+    want: impl Fn(&Surface<f64>) -> bool,
+) -> HalfEdgeKey {
     let keys: Vec<HalfEdgeKey> = body.pcurves().map(|(h, _)| h).collect();
     for hek in keys {
         let he = body.get_half_edge(hek).unwrap();
@@ -170,10 +173,17 @@ fn a_fitted_cache_refuses_typed_at_the_chord_pass_and_in_the_trim_walk() {
     // The edge key is what distinguishes "the chord pass refused this
     // cache" from "the body did not mesh".
     let mut body = loft_prism(Tol::witness());
-    let hek = cached_half_edge_on(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), |s| matches!(s, Surface::Nurbs(_)));
+    let hek = cached_half_edge_on(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        |s| matches!(s, Surface::Nurbs(_)),
+    );
     let fitted_edge = body.get_half_edge(hek).expect("the cached half-edge").edge;
     body.attach_pcurve(hek, cache.clone());
-    match mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 1e-2, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    ) {
         Err(TessellateError::UnsupportedCurve { edge, note }) => {
             assert!(
                 note.contains("FITTED") && note.contains("UV speed bound"),
@@ -192,11 +202,18 @@ fn a_fitted_cache_refuses_typed_at_the_chord_pass_and_in_the_trim_walk() {
     }
 
     // ---- Arm 2: the TRIM WALK, on an analytic trimmed face ---------
-    let mut body = split_cylinder_half();
-    let hek = cached_half_edge_on(&body, |s| matches!(s, Surface::Cylinder { .. }));
+    let mut body = split_cylinder_half().into_body();
+    let hek = cached_half_edge_on(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        |s| matches!(s, Surface::Cylinder { .. }),
+    );
     let fitted_edge = body.get_half_edge(hek).expect("the cached half-edge").edge;
     body.attach_pcurve(hek, cache);
-    match mesh::tessellate(&body, 1e-2, Tol::witness()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    ) {
         Err(TessellateError::UnsupportedCurve { edge, note }) => {
             assert!(
                 note.contains("FITTED") && note.contains("boolean layer"),

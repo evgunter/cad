@@ -13,7 +13,7 @@ use common::witness_bodies::{apex_crossing_bowtie, minted, pole_crossing_half_ca
 use geom_brep::props::PropsError;
 use geom_core::Tol;
 use mesh::TessellateError;
-use topo::{Body, FaceKey};
+use topo::FaceKey;
 
 /// One face of `body` refuses at the lift's door, at every δ — the
 /// refusal is a fact about the body's boundary statement, not about a
@@ -41,7 +41,11 @@ fn refuses_the_branch_premise(name: &str, body: &topo::AtRestBody<f64>, faces: [
 #[test]
 fn the_pole_crossing_half_cap_refuses_at_the_lifts_door() {
     let (body, cap, rest) = pole_crossing_half_cap();
-    refuses_the_branch_premise("half-cap", &topo::test_support::finished("the body", minted(body), geom_core::Tol::witness()), [cap, rest]);
+    refuses_the_branch_premise(
+        "half-cap",
+        &topo::test_support::finished("the body", minted(body), geom_core::Tol::witness()),
+        [cap, rest],
+    );
 }
 
 /// **Witness 2: the cone bow tie**, whose generators run through the
@@ -56,7 +60,11 @@ fn the_apex_crossing_bowtie_refuses_at_the_lifts_door() {
     let body = minted(body);
     let tol = Tol::witness();
     for delta in [0.5, 0.3, 0.2, 0.1, 0.05, 0.02] {
-        match mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol) {
+        match mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            tol,
+        ) {
             Err(TessellateError::DomainUnread { face, cause })
                 if matches!(*cause, topo::pcurves::RingPlacementError::OuterOpen { .. }) =>
             {

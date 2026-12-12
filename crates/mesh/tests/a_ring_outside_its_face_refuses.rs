@@ -21,7 +21,6 @@ use geom::Surface;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec2, Vec3};
 use mesh::TessellateError;
 use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
-use topo::Body;
 
 /// The coarse δs at which the rim of a unit circle takes 8 chords.
 const COARSE: [f64; 3] = [1e9, 1.0, 0.1];
@@ -170,13 +169,21 @@ fn tilted_revolve(corners: &[(f64, f64)]) -> topo::AtRestBody<f64> {
 }
 
 /// `body` less the box `x × y × z`.
-fn less(body: topo::AtRestBody<f64>, x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> topo::AtRestBody<f64> {
+fn less(
+    body: topo::AtRestBody<f64>,
+    x: (f64, f64),
+    y: (f64, f64),
+    z: (f64, f64),
+) -> topo::AtRestBody<f64> {
     let cutter = sweep::test_support::brick::<f64>(x, y, z, Tol::witness());
     let fin = |what, b| topo::test_support::finished(what, b, Tol::witness());
     topo::boolean_op_with(
         topo::BooleanOp::Subtract,
         &fin("the body", body),
-        &fin("the cutter", topo::test_support::finished("the body", cutter, geom_core::Tol::witness())),
+        &fin(
+            "the cutter",
+            topo::test_support::finished("the body", cutter, geom_core::Tol::witness()),
+        ),
         topo::SweepStrategy::Realized,
         Tol::witness(),
     )

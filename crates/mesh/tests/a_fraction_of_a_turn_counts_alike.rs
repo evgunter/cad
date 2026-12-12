@@ -18,7 +18,6 @@ use profile::ProfileLoop;
 use profile::RawLoop as _;
 use profile::test_support::bulge_loop;
 use sweep::{Revolution, revolve};
-use topo::Body;
 
 use crate::common::{axis_y, validated};
 

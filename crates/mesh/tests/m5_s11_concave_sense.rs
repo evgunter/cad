@@ -25,7 +25,6 @@ use common::*;
 use geom_core::{Point2, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 /// The S11 concave-notched prism (area exactly 3, height 1). Exact
 /// boundary area: 3 sides of the box (2 + 1.5 + 1.5), two arc walls of

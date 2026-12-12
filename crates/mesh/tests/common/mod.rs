@@ -384,7 +384,11 @@ pub fn dump(mesh: &Mesh) -> String {
 /// the certified band of `exact` = (volume, area) when given), the
 /// chordal bound by dense sampling, back-reference integrity, boundary
 /// conformity, and D9 byte-identical rebuild.
-pub fn check_mesh_acceptance(body: &AtRestBody<f64>, delta: f64, exact: Option<(f64, f64)>) -> Mesh {
+pub fn check_mesh_acceptance(
+    body: &AtRestBody<f64>,
+    delta: f64,
+    exact: Option<(f64, f64)>,
+) -> Mesh {
     let mesh = tessellate(body, delta, Tol::witness()).unwrap();
 
     // (i) watertight, manifold, consistently wound, and every winding

@@ -14,7 +14,6 @@ use geom::SurfaceKind;
 use geom_core::{Point3, Vec3};
 use mesh::TessellateError;
 use sweep::test_support::{ball_poled_y, brick, finished};
-use topo::Body;
 
 use crate::reach_probes::{Got, geometry, got, kind_of, revolved, rod, six, tol};
 

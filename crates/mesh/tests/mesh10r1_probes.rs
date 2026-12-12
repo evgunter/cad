@@ -71,7 +71,7 @@ fn receipts(body: &Body<f64>) -> Vec<Receipt> {
 /// interval.
 fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
     let tol = Tol::witness();
-    let mut body = donut();
+    let mut body = donut().into_body();
     let ek = body.edges().nth(i).unwrap().0;
     let c = body
         .get_curve_geom(body.get_edge(ek).unwrap().curve)
@@ -82,7 +82,7 @@ fn split_donut(i: usize, fracs: &[f64]) -> Body<f64> {
     for f in fracs {
         body.split_edge(ek, t0 + f * (t1 - t0), tol).unwrap();
     }
-    body.into_body()
+    body
 }
 
 /// **The matrix, re-measured.** Every edge of the tour donut at both
@@ -165,7 +165,16 @@ fn r1_split_seam_donut_mesh_measured() {
         (1, &[0.5][..]),
     ] {
         let m0 = mesh::tessellate(&donut(), 0.1, tol).unwrap();
-        let m = mesh::tessellate(&topo::test_support::finished("the body", split_donut(i, fracs), geom_core::Tol::witness()), 0.1, tol).unwrap();
+        let m = mesh::tessellate(
+            &topo::test_support::finished(
+                "the body",
+                split_donut(i, fracs),
+                geom_core::Tol::witness(),
+            ),
+            0.1,
+            tol,
+        )
+        .unwrap();
         let wt = mesh::validate::check_mesh(&m).map_err(|e| format!("{e:?}"));
         let key = |mm: &mesh::Mesh| {
             let mut v: Vec<[u64; 3]> = mm
@@ -266,9 +275,17 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
             construction_state(&body, &split_points(&base, seam, &[0.5]));
             println!(
                 "tessellate: {:?}",
-                mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol)
-                    .map(|m| m.positions.len())
-                    .map_err(|e| format!("{e:?}"))
+                mesh::tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    0.1,
+                    tol
+                )
+                .map(|m| m.positions.len())
+                .map_err(|e| format!("{e:?}"))
             );
             for r in receipts(&body) {
                 println!(
@@ -279,8 +296,12 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
             let meet = geom_brep::props::PropsError::SpanUncertified {
                 what: "props_meridian_pieces_meet",
             };
-            let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol)
-                .expect("the chart lane reads the stored lift, which the shift leaves");
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                0.1,
+                tol,
+            )
+            .expect("the chart lane reads the stored lift, which the shift leaves");
             mesh::validate::check_mesh(&mesh).expect("a closed manifold");
             let split_face = receipts(&body)
                 .into_iter()
@@ -305,7 +326,7 @@ fn r1_a_reparametrised_split_child_refuses_at_the_fold() {
 #[test]
 fn r1_a_reparametrised_unsplit_edge_control() {
     let tol = Tol::witness();
-    let mut body = donut();
+    let mut body = donut().into_body();
     let ek = body.edges().next().unwrap().0;
     let cert = body
         .get_curve_geom(body.get_edge(ek).unwrap().curve)
@@ -344,7 +365,7 @@ fn r1_a_reparametrised_unsplit_edge_control() {
 #[test]
 fn r1_the_class_sweep_measured_over_the_curved_corpus() {
     let tol = Tol::witness();
-    type Make = fn() -> Body<f64>;
+    type Make = fn() -> topo::AtRestBody<f64>;
     let corpus: Vec<(&str, Make)> = vec![
         ("ball", ball as Make),
         ("cone", cone),
@@ -373,7 +394,7 @@ fn r1_the_class_sweep_measured_over_the_curved_corpus() {
         let n = base.edges().count();
         for i in 0..n {
             for fracs in [&[0.5][..], &[0.3129, 0.15645][..]] {
-                let mut body = make();
+                let mut body = make().into_body();
                 let ek = body.edges().nth(i).unwrap().0;
                 let c = body
                     .get_curve_geom(body.get_edge(ek).unwrap().curve)

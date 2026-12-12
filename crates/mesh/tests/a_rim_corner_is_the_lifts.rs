@@ -15,7 +15,6 @@ use geom::SurfaceKind;
 use geom_core::{Point2, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, brick, finished, revolved_about_y};
-use topo::Body;
 
 fn tol() -> Tol {
     Tol::witness()

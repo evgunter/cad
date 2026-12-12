@@ -29,7 +29,7 @@ use topo::construction::Construct;
 /// The tour donut with its seam meridian (edge 0) split at `fracs`.
 fn split_seam_donut(fracs: &[f64]) -> (Body<f64>, topo::EdgeKey, Vec<topo::EdgeKey>) {
     let tol = Tol::witness();
-    let mut body = donut();
+    let mut body = donut().into_body();
     let (seam, edge) = body.edges().next().unwrap();
     let curve = body
         .get_curve_geom(edge.curve)
@@ -49,7 +49,7 @@ fn split_seam_donut(fracs: &[f64]) -> (Body<f64>, topo::EdgeKey, Vec<topo::EdgeK
             .expect("splitting the seam meridian");
         minted.push(c.new_edge);
     }
-    (body.into_body(), seam, minted)
+    (body, seam, minted)
 }
 
 fn volume(b: &Body<f64>) -> Result<f64, topo::MassPropsError> {
@@ -88,7 +88,12 @@ fn m10r2_split_donut_mesh_differs_only_on_the_seam_column() {
         curve.carrier().eval(t0 + 0.5 * (t1 - t0))
     };
     let m0 = mesh::tessellate(&base, 0.1, tol).unwrap();
-    let m = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).unwrap();
+    let m = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.1,
+        tol,
+    )
+    .unwrap();
     mesh::validate::check_mesh(&m0).unwrap();
     mesh::validate::check_mesh(&m).unwrap();
     let key = |p: &geom_core::Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
@@ -153,13 +158,23 @@ fn m10r2_split_lineage_after_graft() {
     // (a) into an empty body.
     let mut empty = Body::<f64>::new();
     topo::graft_disjoint(&mut empty, &src).expect("graft into an empty body");
-    let mesh_empty = mesh::tessellate(&topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.positions.len());
+    let mesh_empty = mesh::tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.1,
+        tol,
+    )
+    .map(|m| m.positions.len());
     println!("M10R2 graft into EMPTY: mesh = {mesh_empty:?}");
     // (b) into a body already holding the ball (disjoint: the ball sits
     // in the donut's hole).
-    let mut held = ball();
+    let mut held = ball().into_body();
     topo::graft_disjoint(&mut held, &src).expect("graft into the ball's body");
-    let mesh_held = mesh::tessellate(&held, 0.1, tol).map(|m| m.positions.len());
+    let mesh_held = mesh::tessellate(
+        &topo::test_support::finished("the body", held.clone(), geom_core::Tol::witness()),
+        0.1,
+        tol,
+    )
+    .map(|m| m.positions.len());
     println!("M10R2 graft into BALL: mesh = {mesh_held:?}");
     for (fk, f) in held.faces() {
         let Ok((outer, _)) =
@@ -259,7 +274,12 @@ fn m10r2_set_edge_curve_on_a_split_child() {
         if set.is_err() {
             continue;
         }
-        let m = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.positions.len());
+        let m = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            0.1,
+            tol,
+        )
+        .map(|m| m.positions.len());
         println!("M10R2 split={split} phi={phi:e}: tessellate = {m:?}");
         if split {
             let base = donut();

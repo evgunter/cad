@@ -213,22 +213,38 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
         ),
         (
             "keyway_minted",
-            topo::test_support::finished("the body", witness_bodies::minted(witness_bodies::keyway().0), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                witness_bodies::minted(witness_bodies::keyway().0),
+                geom_core::Tol::witness(),
+            ),
             [0.05, 0.15],
         ),
         (
             "oblique_lens_minted",
-            topo::test_support::finished("the body", witness_bodies::minted(witness_bodies::oblique_lens().0), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                witness_bodies::minted(witness_bodies::oblique_lens().0),
+                geom_core::Tol::witness(),
+            ),
             [0.05, 0.15],
         ),
         (
             "pole_crossing_half_cap_minted",
-            topo::test_support::finished("the body", witness_bodies::minted(witness_bodies::pole_crossing_half_cap().0), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                witness_bodies::minted(witness_bodies::pole_crossing_half_cap().0),
+                geom_core::Tol::witness(),
+            ),
             [0.05, 0.15],
         ),
         (
             "apex_crossing_bowtie_minted",
-            topo::test_support::finished("the body", witness_bodies::minted(witness_bodies::apex_crossing_bowtie().0), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                witness_bodies::minted(witness_bodies::apex_crossing_bowtie().0),
+                geom_core::Tol::witness(),
+            ),
             [0.05, 0.15],
         ),
         ("loft_prism", nurbs_bodies::loft_prism(), [6e-3, 2e-2]),
@@ -240,7 +256,11 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
         ),
         (
             "swept_elbow",
-            topo::test_support::finished("the body", sweep::test_support::swept_elbow(Tol::witness()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                sweep::test_support::swept_elbow(Tol::witness()),
+                geom_core::Tol::witness(),
+            ),
             [3e-3, 1e-2],
         ),
         (
@@ -258,11 +278,15 @@ fn corpus() -> Vec<(&'static str, topo::AtRestBody<f64>, [f64; 2])> {
 
 /// One of `common::rowless::walls`, by name.
 fn rowless_wall(what: &str) -> topo::AtRestBody<f64> {
-    topo::test_support::finished("the body", rowless::walls()
-        .into_iter()
-        .find(|(w, _)| *w == what)
-        .unwrap()
-        .1, geom_core::Tol::witness())
+    topo::test_support::finished(
+        "the body",
+        rowless::walls()
+            .into_iter()
+            .find(|(w, _)| *w == what)
+            .unwrap()
+            .1,
+        geom_core::Tol::witness(),
+    )
 }
 
 /// The oblique cut of a cylinder, whose two halves carry an elliptical
@@ -311,7 +335,10 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
     let (SplitPart::Body(above), SplitPart::Body(below)) = (&result.above, &result.below) else {
         panic!("both sides of the oblique cut carry material");
     };
-    (topo::test_support::finished("the body", Body::clone(above), geom_core::Tol::witness()), Body::clone(below))
+    (
+        topo::test_support::finished("the body", Body::clone(above), geom_core::Tol::witness()),
+        topo::test_support::finished("the body", Body::clone(below), geom_core::Tol::witness()),
+    )
 }
 
 /// The NURBS-walled corpus bodies. One name per body, kept because
@@ -320,10 +347,13 @@ fn tilted_halves_of(r: f64) -> (topo::AtRestBody<f64>, topo::AtRestBody<f64>) {
 /// and the derived volumes.
 pub(crate) mod nurbs_bodies {
     use geom_core::Tol;
-    use topo::Body;
 
     pub(crate) fn loft_prism() -> topo::AtRestBody<f64> {
-        topo::test_support::finished("the body", sweep::test_support::loft_prism(Tol::witness()), geom_core::Tol::witness())
+        topo::test_support::finished(
+            "the body",
+            sweep::test_support::loft_prism(Tol::witness()),
+            geom_core::Tol::witness(),
+        )
     }
 
     /// A two-section loft of `sweep::test_support::pinned_square` placed
@@ -479,7 +509,9 @@ fn every_corpus_body_meshes_to_its_committed_digest() {
 /// One derivation for both rows above and below: the committed-table
 /// row and the thread-count row must digest the same bodies at the same
 /// δ in the same order, or the second proves nothing about the first.
-fn corpus_digests(corpus: &[(&'static str, topo::AtRestBody<f64>, [f64; 2])]) -> Vec<(String, u64)> {
+fn corpus_digests(
+    corpus: &[(&'static str, topo::AtRestBody<f64>, [f64; 2])],
+) -> Vec<(String, u64)> {
     corpus
         .iter()
         .flat_map(|(name, body, deltas)| {

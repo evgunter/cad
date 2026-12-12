@@ -73,7 +73,7 @@ pub(super) enum Got {
     Other(String),
 }
 
-pub(super) fn kind_of(body: &topo::AtRestBody<f64>, fk: topo::FaceKey) -> SurfaceKind {
+pub(super) fn kind_of(body: &Body<f64>, fk: topo::FaceKey) -> SurfaceKind {
     body.face_surface(fk).expect("a live face").kind()
 }
 
@@ -128,9 +128,13 @@ pub(super) fn got(body: &topo::AtRestBody<f64>, delta: f64) -> Got {
 /// that encloses what `body` does (`body` split where `solid` is not:
 /// a body with a vertex `split_edge` left is not finished, and its mass
 /// properties are not read).
-pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &topo::AtRestBody<f64>, delta: f64) -> Got {
+pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> Got {
     use mesh::TessellateError as E;
-    match mesh::tessellate(body, delta, tol()) {
+    match mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), tol()),
+        delta,
+        tol(),
+    ) {
         Ok(m) => match mesh::validate::check_mesh(&m) {
             Ok(()) => match geometry_enclosing(body, solid, &m, delta) {
                 Ok(()) => Got::Meshed,
@@ -142,7 +146,10 @@ pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &topo::AtRestBo
             Err(e) => Got::Other(format!("meshed, and check_mesh refuses: {e:?}")),
         },
         Err(E::UnsupportedCurve { edge, note }) if note.contains("C⁰ kink") => {
-            Got::Kink(carrier_of(body, edge))
+            Got::Kink(carrier_of(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                edge,
+            ))
         }
         Err(E::UnsupportedCurve { note, .. })
             if note.contains("crosses a C⁰ crease of the face between two chord points") =>
@@ -187,14 +194,14 @@ pub(super) fn got_enclosing(body: &topo::AtRestBody<f64>, solid: &topo::AtRestBo
 ///     `the_cone_and_torus_certificates_hold_the_true_deviation`).
 ///
 /// Answers the first miss found, spelled out.
-pub(super) fn geometry(body: &topo::AtRestBody<f64>, mesh: &mesh::Mesh, delta: f64) -> Result<(), String> {
+pub(super) fn geometry(body: &Body<f64>, mesh: &mesh::Mesh, delta: f64) -> Result<(), String> {
     geometry_enclosing(body, body, mesh, delta)
 }
 
 /// [`geometry`], with the volume read off `solid` ([`got_enclosing`]).
 pub(super) fn geometry_enclosing(
-    body: &topo::AtRestBody<f64>,
-    solid: &topo::AtRestBody<f64>,
+    body: &Body<f64>,
+    solid: &Body<f64>,
     mesh: &mesh::Mesh,
     delta: f64,
 ) -> Result<(), String> {
@@ -204,7 +211,7 @@ pub(super) fn geometry_enclosing(
 /// [`geometry`] but the volume: for a body whose mass properties are not
 /// read at this ε (outside the session box, or escalating).
 pub(super) fn geometry_but_the_volume(
-    body: &topo::AtRestBody<f64>,
+    body: &Body<f64>,
     mesh: &mesh::Mesh,
     delta: f64,
 ) -> Result<(), String> {
@@ -213,8 +220,8 @@ pub(super) fn geometry_but_the_volume(
 
 /// [`geometry`], reading the volume off `solid` where one is given.
 fn geometry_reading(
-    body: &topo::AtRestBody<f64>,
-    solid: Option<&topo::AtRestBody<f64>>,
+    body: &Body<f64>,
+    solid: Option<&Body<f64>>,
     mesh: &mesh::Mesh,
     delta: f64,
 ) -> Result<(), String> {
@@ -427,11 +434,15 @@ pub(super) fn posed(what: &str, raw: topo::AtRestBody<f64>, pose: Affine3<f64>) 
 
 /// The ball of radius `r` about the origin, poled along `y`.
 pub(super) fn ball(r: f64) -> topo::AtRestBody<f64> {
-    topo::test_support::finished("the body", revolved_about_y(
-        vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
-        Revolution::Full,
-        tol(),
-    ), geom_core::Tol::witness())
+    topo::test_support::finished(
+        "the body",
+        revolved_about_y(
+            vec![(Point2::new(0.0, -r), 1.0), (Point2::new(0.0, r), 0.0)],
+            Revolution::Full,
+            tol(),
+        ),
+        geom_core::Tol::witness(),
+    )
 }
 
 /// The δ of a row whose bodies a spline section's projected image bounds.
@@ -458,7 +469,7 @@ pub(super) fn revolved(pts: &[(f64, f64)]) -> topo::AtRestBody<f64> {
 fn try_revolved(pts: &[(f64, f64)]) -> Result<topo::AtRestBody<f64>, String> {
     let lp = ProfileLoop::polygon(pts.iter().map(|&(x, y)| Point2::new(x, y)));
     revolve(&validated(vec![lp]), axis_y(), Revolution::Full, tol())
-        .map(|r| r.body.into_body())
+        .map(|r| r.body)
         .map_err(|e| format!("{e:?}"))
 }
 
@@ -636,7 +647,11 @@ fn a_cone_face_bounded_by_a_section_ellipse_meshes_on_the_cone_row() {
     );
     let c1_brick = posed(
         "C1's brick",
-        topo::test_support::finished("the body", brick::<f64>((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-3.0, 3.0), (-6.0, 0.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(Point3::new(0.0, 0.5, 0.0) - Point3::origin()) * turn,
     );
     assert_six(
@@ -1134,7 +1149,11 @@ fn a_z_poled_ball_of_radius_root_two() {
     for r in [SQRT_2, 0.1, 1.0, 0.3] {
         assert_at_every(
             &format!("the z-poled ball, r = {r}"),
-            &topo::test_support::finished("the body", ball_poled_z(r, Vec3::zero(), tol()), geom_core::Tol::witness()),
+            &topo::test_support::finished(
+                "the body",
+                ball_poled_z(r, Vec3::zero(), tol()),
+                geom_core::Tol::witness(),
+            ),
             &deltas,
             &Got::Meshed,
         );
@@ -1168,34 +1187,110 @@ fn a_turned_ball_meshes_its_whole_volume_at_every_radius() {
         let delta = r / 50.0;
         let z = ball_poled_z(r, Vec3::zero(), tol());
         let poses: [(&str, topo::AtRestBody<f64>); 8] = [
-            ("poled z", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness())),
+            (
+                "poled z",
+                topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()),
+            ),
             (
                 "poled x",
-                topo::test_support::finished("the body", sweep::test_support::ball_poled(r, Vec3::zero(), Vec3::unit_x(), tol()), geom_core::Tol::witness()),
+                topo::test_support::finished(
+                    "the body",
+                    sweep::test_support::ball_poled(r, Vec3::zero(), Vec3::unit_x(), tol()),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about y",
-                (*posed("y", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()), rot(Vec3::unit_y(), FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "y",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_y(), FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about x",
-                (*posed("x", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()), rot(Vec3::unit_x(), FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "x",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_x(), FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then π/3 about z",
-                (*posed("π/3", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()), rot(Vec3::unit_z(), FRAC_PI_3))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "π/3",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_z(), FRAC_PI_3),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then 3π/2 about z",
-                (*posed("3π/2", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()), rot(Vec3::unit_z(), 1.5 * PI))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "3π/2",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(Vec3::unit_z(), 1.5 * PI),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "then ¼ turn about (1,1,0)/√2",
-                (*posed("diag", topo::test_support::finished("the body", z.clone(), geom_core::Tol::witness()), rot(diagonal, FRAC_PI_2))).clone(),
+                topo::test_support::finished(
+                    "the body",
+                    (*posed(
+                        "diag",
+                        topo::test_support::finished(
+                            "the body",
+                            z.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        rot(diagonal, FRAC_PI_2),
+                    ))
+                    .clone(),
+                    geom_core::Tol::witness(),
+                ),
             ),
             (
                 "off the origin",
-                topo::test_support::finished("the body", ball_poled_z(r, Vec3::new(0.3, -1.7, 2.9), tol()), geom_core::Tol::witness()),
+                topo::test_support::finished(
+                    "the body",
+                    ball_poled_z(r, Vec3::new(0.3, -1.7, 2.9), tol()),
+                    geom_core::Tol::witness(),
+                ),
             ),
         ];
         let ball = 4.0 / 3.0 * PI * r.powi(3);
@@ -1278,7 +1373,11 @@ fn a_notched_or_holed_pipe_wall_meshes() {
     }
     let turned = posed(
         "the turned bar",
-        topo::test_support::finished("the body", brick::<f64>((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-1.1, 1.1), (0.2, 0.7), (-0.15, 0.15), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::new(0.0, 0.45, 0.0), Vec3::new(1.0, 0.0, 0.0), 0.3),
     );
     assert_six(
@@ -1316,7 +1415,11 @@ fn a_notched_sphere_face_meshes_on_the_sphere_row() {
     ] {
         let wedge = posed(
             "the wedge",
-            topo::test_support::finished("the body", brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 3.0), (0.0, 3.0), z, tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), turn),
         );
         let cut = op_of(&ball, &wedge, "A ∖ B");
@@ -1538,7 +1641,11 @@ fn a_cone_sliver_between_two_plane_faces_meshes_manifold() {
         let edge = Point3::new(xf * s, height - 1.5 * s, 0.0);
         let wedge = posed(
             "the box",
-            topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(edge - Point3::origin()) * turn,
         );
         // Off the default ε the boolean may not build a sliver.
@@ -1596,7 +1703,11 @@ fn a_cone_wall_holding_a_ring_meshes_on_the_cone_row() {
     );
     let wedge = posed(
         "the box",
-        topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(edge - Point3::origin()) * turn,
     );
     assert_six(
@@ -1652,7 +1763,18 @@ fn a_line_rim_on_a_loft_wall_cut_at_its_joints_meshes_at_every_delta() {
             .body
             .into_body();
         for (delta, want) in deltas.into_iter().zip(want) {
-            assert_eq!(&got(&topo::test_support::finished("the body", lofted.clone(), geom_core::Tol::witness()), delta), want, "{bulges:?}, δ = {delta:e}");
+            assert_eq!(
+                &got(
+                    &topo::test_support::finished(
+                        "the body",
+                        lofted.clone(),
+                        geom_core::Tol::witness()
+                    ),
+                    delta
+                ),
+                want,
+                "{bulges:?}, δ = {delta:e}"
+            );
         }
     }
 }
@@ -1840,7 +1962,11 @@ fn t1_toward_the_apex(s: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
     );
     let wedge = posed(
         "the box",
-        topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::translation(edge - Point3::origin()) * turn,
     );
     (cone, wedge)
@@ -1853,7 +1979,11 @@ pub(super) fn op_of(a: &AtRestBody<f64>, b: &AtRestBody<f64>, op: &str) -> topo:
         .find(|(name, _)| *name == op)
         .expect("one of the six ops");
     let built = run.unwrap_or_else(|e| panic!("{op}: the op builds, got {e:?}"));
-    topo::test_support::finished("the body", Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body), geom_core::Tol::witness())
+    topo::test_support::finished(
+        "the body",
+        Body::clone(&built.body().unwrap_or_else(|| panic!("{op}: a body")).body),
+        geom_core::Tol::witness(),
+    )
 }
 
 /// Each `(op, δ, want)`: op `op` of `a` and `b` answers `want` at `δ`;
@@ -1954,7 +2084,11 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
             donut(),
             turned(
                 "B2",
-                topo::test_support::finished("the body", brick::<f64>((-0.05, 0.05), (0.25, 0.35), (1.0, 3.0), tol()), geom_core::Tol::witness()),
+                topo::test_support::finished(
+                    "the body",
+                    brick::<f64>((-0.05, 0.05), (0.25, 0.35), (1.0, 3.0), tol()),
+                    geom_core::Tol::witness(),
+                ),
                 Vec3::new(0.0, 1.0, 0.0),
                 0.7,
             ),
@@ -1965,7 +2099,11 @@ fn a_ring_stored_a_period_away_meshes_where_the_door_moves_it() {
             pipe,
             turned(
                 "the bar",
-                topo::test_support::finished("the body", brick::<f64>((0.5, 1.1), (0.15, 0.7), (-0.4, 0.1), tol()), geom_core::Tol::witness()),
+                topo::test_support::finished(
+                    "the body",
+                    brick::<f64>((0.5, 1.1), (0.15, 0.7), (-0.4, 0.1), tol()),
+                    geom_core::Tol::witness(),
+                ),
                 Vec3::new(0.0, 0.0, 1.0),
                 5.0,
             ),
@@ -2072,7 +2210,11 @@ fn ringed_curved_faces_that_still_refuse_answer_by_cause() {
     );
     let stub = posed(
         "the stub",
-        topo::test_support::finished("the body", brick::<f64>((-0.02, 0.02), (-0.1, 0.1), (2.3, 3.0), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-0.02, 0.02), (-0.1, 0.1), (2.3, 3.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.33),
     );
     assert_ops(
@@ -2164,7 +2306,11 @@ fn a_cone_face_met_on_its_axis_meshes_at_every_delta() {
         let edge = Point3::new(0.0, height - 1.5 * s, 0.0);
         let wedge = posed(
             "the box",
-            topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (0.0, 6.0), (-3.0, 3.0), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(edge - Point3::origin()) * turn,
         );
         for op in ["A ∪ B", "B ∪ A", "A ∖ B"] {
@@ -2202,7 +2348,11 @@ fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
         let rod = posed("the rod", rod(r, 0.0, 2.0), Affine3::identity());
         let slab = posed(
             "the slab",
-            topo::test_support::finished("the body", brick::<f64>((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol()), geom_core::Tol::witness()),
+            topo::test_support::finished(
+                "the body",
+                brick::<f64>((0.0, 6.0), (-3.0, 3.0), (-0.4, 0.4), tol()),
+                geom_core::Tol::witness(),
+            ),
             Affine3::translation(Vec3::new(r * (1.0 - s), 0.0, 1.0)) * turn,
         );
         let what = format!("the rod of radius {r} met {s:e} inside its wall");
@@ -2235,12 +2385,20 @@ fn a_rod_sliver_between_two_plane_faces_meshes_manifold() {
 fn a_ball_less_a_half_space_under_its_pole_meshes_manifold() {
     let ball = posed(
         "the ball",
-        topo::test_support::finished("the body", ball_poled_z(1.0, Vec3::zero(), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            ball_poled_z(1.0, Vec3::zero(), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::identity(),
     );
     let half = posed(
         "the half-space",
-        topo::test_support::finished("the body", brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-6.0, 0.0), tol()), geom_core::Tol::witness()),
+        topo::test_support::finished(
+            "the body",
+            brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (-6.0, 0.0), tol()),
+            geom_core::Tol::witness(),
+        ),
         Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 1.0, 0.0), 0.8)
             * Affine3::translation(Vec3::new(0.0, 0.0, 1.0 - 3e-3)),
     );
@@ -2364,8 +2522,12 @@ fn a_pipe_notched_on_its_seam_meshes_at_every_delta() {
             .unwrap_or_else(|e| panic!("{what}: the cut builds: {e:?}"));
         let body = Body::clone(&cut.body().expect("a body").body);
         for delta in [5e-3, 1e-3, 2e-4] {
-            let mesh = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), delta, tol())
-                .unwrap_or_else(|e| panic!("{what} at δ {delta}: meshes: {e:?}"));
+            let mesh = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+                tol(),
+            )
+            .unwrap_or_else(|e| panic!("{what} at δ {delta}: meshes: {e:?}"));
             assert_eq!(
                 mesh::validate::check_mesh(&mesh).map(|_| ()),
                 Ok(()),

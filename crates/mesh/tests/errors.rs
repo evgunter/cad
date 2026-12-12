@@ -70,7 +70,11 @@ fn an_mvfs_seed_face_is_refused() {
     let seed = body
         .mvfs(geom_core::Point3::new(0.0, 0.0, 0.0), true)
         .unwrap();
-    match tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, Tol::witness()) {
+    match tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    ) {
         Err(TessellateError::UnsupportedSurface { face }) => assert_eq!(face, seed.face),
         other => panic!("expected UnsupportedSurface, got {:?}", other.map(|_| ())),
     }
@@ -410,23 +414,31 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
         "the row needs a head face and a ringless and a ringed tail"
     );
 
-    let mut head_only = clean.clone();
+    let mut head_only = clean.clone().into_body();
     poison(&mut head_only, first, sphere());
-    let head =
-        tessellate(&head_only, 0.05, Tol::witness()).expect_err("the poisoned head face refuses");
+    let head = tessellate(
+        &topo::test_support::finished("the body", head_only.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect_err("the poisoned head face refuses");
 
     for (last, surface) in tails {
-        let mut tail_only = clean.clone();
+        let mut tail_only = clean.clone().into_body();
         poison(&mut tail_only, last, surface.clone());
-        let tail = tessellate(&tail_only, 0.05, Tol::witness())
-            .expect_err("the poisoned tail face refuses");
+        let tail = tessellate(
+            &topo::test_support::finished("the body", tail_only.clone(), geom_core::Tol::witness()),
+            0.05,
+            Tol::witness(),
+        )
+        .expect_err("the poisoned tail face refuses");
         assert_ne!(
             format!("{head:?}"),
             format!("{tail:?}"),
             "the two poisons must refuse differently, or this row proves nothing"
         );
 
-        let mut both = clean.clone();
+        let mut both = clean.clone().into_body();
         poison(&mut both, first, sphere());
         poison(&mut both, last, surface);
         for threads in [1usize, 4] {
@@ -434,7 +446,18 @@ fn two_faces_refusing_differently_report_the_first_in_arena_order() {
                 .num_threads(threads)
                 .build()
                 .expect("a rayon pool of the requested width")
-                .install(|| tessellate(&both, 0.05, Tol::witness()).expect_err("both refuse"));
+                .install(|| {
+                    tessellate(
+                        &topo::test_support::finished(
+                            "the body",
+                            both.clone(),
+                            geom_core::Tol::witness(),
+                        ),
+                        0.05,
+                        Tol::witness(),
+                    )
+                    .expect_err("both refuse")
+                });
             assert_eq!(
                 format!("{got:?}"),
                 format!("{head:?}"),

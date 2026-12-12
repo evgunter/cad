@@ -42,7 +42,12 @@ fn the_band_arm_is_a_property_of_the_run_not_of_the_body() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let empty = topo::Body::<f64>::new();
-    let got_empty = mesh::tessellate(&topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()), 0.2, tol).map(|m| m.positions.len());
+    let got_empty = mesh::tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.2,
+        tol,
+    )
+    .map(|m| m.positions.len());
     println!(
         "run eps = {eps:e}, K = {}: empty body = {got_empty:?}",
         tol.k()
@@ -86,7 +91,7 @@ fn every_donut_split_meshes_and_measures_as_the_donut() {
     let mut wrong = Vec::new();
     for i in 0..n_edges {
         for (pi, fracs) in patterns.iter().enumerate() {
-            let mut body = donut();
+            let mut body = donut().into_body();
             let (ek, edge) = body.edges().nth(i).unwrap();
             let curve = body
                 .get_curve_geom(edge.curve)
@@ -101,7 +106,12 @@ fn every_donut_split_meshes_and_measures_as_the_donut() {
             for f in *fracs {
                 body.split_edge(ek, t0 + f * (t1 - t0), tol).unwrap();
             }
-            let got = mesh::tessellate(&body, 0.1, tol).map(|m| m.positions.len());
+            let got = mesh::tessellate(
+                &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                0.1,
+                tol,
+            )
+            .map(|m| m.positions.len());
             let mp = match topo::finish(topo::Built::of(body.clone()), tol) {
                 Ok(finished) => topo::mass_properties(
                     &finished,
@@ -172,12 +182,22 @@ fn the_witness_bodies_are_topologically_valid_and_tier3_refuses_them() {
 #[test]
 fn the_keyway_meshes_on_the_chart_lane_and_its_complement_refuses() {
     let (body, face) = keyway();
-    let got = mesh::tessellate(&topo::test_support::finished("the body", minted(body.clone()), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", minted(body.clone()), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .map(|_| ());
     assert!(
         matches!(got, Err(TessellateError::TrimLoopOrientation { face: other }) if other != face),
         "the keyway face meshes on the chart lane and its complement refuses: {got:?}"
     );
-    let got = mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.05, Tol::witness()).map(|_| ());
+    let got = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .map(|_| ());
     assert!(
         matches!(
             &got,

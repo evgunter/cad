@@ -21,7 +21,6 @@
 use crate::common;
 use common::*;
 use geom_core::Tol;
-use topo::Body;
 use topo::construction::Construct;
 
 /// Interior-grid vertex count per patch, and the shared mark.
@@ -184,7 +183,12 @@ fn r2_scaffold_strut_body_through_tessellate() {
     );
     println!(
         "R2-SCAF closed cube tessellate = {:?}",
-        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.patches.len())
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            0.1,
+            tol
+        )
+        .map(|m| m.patches.len())
     );
 
     // Now the scaffolding strut: tier-1 legal, tier-2 invalid.
@@ -201,7 +205,12 @@ fn r2_scaffold_strut_body_through_tessellate() {
         topo::validate_closed(&body).is_err()
     );
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        mesh::tessellate(&topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()), 0.1, tol).map(|m| m.patches.len())
+        mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            0.1,
+            tol,
+        )
+        .map(|m| m.patches.len())
     }));
     match r {
         Ok(v) => println!("R2-SCAF with strut: tessellate = {v:?}  (NO PANIC)"),

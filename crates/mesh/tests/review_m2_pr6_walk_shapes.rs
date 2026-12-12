@@ -14,7 +14,6 @@ use mesh::validate::signed_volume;
 use profile::RawLoop;
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Revolution, revolve};
-use topo::Body;
 
 const PI: f64 = core::f64::consts::PI;
 

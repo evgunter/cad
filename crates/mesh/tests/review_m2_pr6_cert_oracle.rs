@@ -22,7 +22,6 @@ use mesh::validate::{check_mesh, signed_volume};
 use profile::RawLoop;
 use profile::{ProfileLoop, test_support::bulge_loop};
 use sweep::{Extrusion, Revolution, extrude, revolve};
-use topo::Body;
 
 // ---- independent exact-distance oracles (re-derived) ----------------
 
