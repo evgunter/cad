@@ -33302,10 +33302,11 @@ mod presentation_rows {
     /// it, is presented with the corner its zero. Where the line leaves
     /// the vertex the other way the corner is reflex (`Structural`);
     /// where it runs along the arc's tangent the corner is straight,
-    /// which no quadrant holds (`Local`). With the face outside the
+    /// which no quadrant holds, and is read from the line, the arc bending
+    /// onto its face side ([`present_plane_corner`]). With the face outside the
     /// circle the arc bends back across the quadrant's second side
-    /// within a large enough cell, which is not presented: red if the
-    /// conic's rise along the line is not read.
+    /// within a large enough cell, which no quadrant presents (red if
+    /// the conic's rise along the line is not read) and the line does.
     #[test]
     fn a_planes_corner_at_a_vertex_alone_is_its_quadrant() {
         let convex = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
@@ -33330,10 +33331,10 @@ mod presentation_rows {
             "the reflex corner at (1, 0)"
         );
         let tangent = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
-        assert_eq!(
-            at_vertex_alone(&tangent, (0.98, 1.02), (-0.02, 0.02)).err(),
-            Some(Read::Local),
-            "the straight join at (1, 0)"
+        let straight = at_vertex_alone(&tangent, (0.98, 1.02), (-0.02, 0.02));
+        assert!(
+            matches!(&straight, Ok(Zero::Through(Side::YLo, _, v)) if *v == vertex(1)),
+            "the straight join at (1, 0), read from the line: {straight:?}"
         );
         let mut outside = reflex;
         outside.sense = false;
@@ -33344,10 +33345,28 @@ mod presentation_rows {
             ),
             "outside the circle, about the vertex"
         );
+        let (u, v) = ((0.5, 1.05), (-0.05, 0.6));
+        let s = floor();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            u,
+            v,
+            ..piece_on(&s, &outside, &local, 1)
+        };
+        let quadrant = vertex_corner(&piece, &[0, 1], &[], &[vertex(1)], band())
+            .map(|(w, l, o, h)| read(present_vertex_corner(&piece, w, l, o, h, band())));
         assert_eq!(
-            at_vertex_alone(&outside, (0.5, 1.05), (-0.05, 0.6)).err(),
+            quadrant,
             Some(Read::Local),
-            "outside the circle, the arc bending back within the cell"
+            "outside the circle, the arc bending back within the cell: no quadrant"
+        );
+        let line = at_vertex_alone(&outside, u, v);
+        assert!(
+            matches!(&line, Ok(Zero::Through(Side::YLo, _, w)) if *w == vertex(1)),
+            "the same cell, read from the line, the arc rising off it: {line:?}"
         );
     }
 
