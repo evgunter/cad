@@ -157,7 +157,10 @@
 //!   injectivity question it does not: the distance path reads this
 //!   presentation of the cell too ([`plane_part_corners`]), so the face
 //!   through the gap goes unread there as well, and the pair rests on
-//!   this bound alone (`clearance`'s *Where a verdict is loose*).
+//!   this bound alone (`clearance`'s *Where a verdict is loose*). Nor
+//!   does it on a sphere cell the distance path reads as its sliver at a
+//!   pole ([`sphere_pole_slivers`]): that reading rests on the same rows
+//!   and joints, so there too the pair rests on this bound.
 //!
 //!   **The bound is the body's, not this module's.** A row is stored
 //!   only where its mint certified it, and a body at rest has had every
@@ -3753,6 +3756,209 @@ fn face_side_of(
 /// the cell.
 pub(crate) type PlanePart = Vec<Vec<[Point3<Interval>; 4]>>;
 
+/// **A sphere face's part of a cell that holds the face at most at its
+/// poles: the cell's slivers there.** The chart rectangles, at most one
+/// per pole, whose images hold every point of the face that the cell's
+/// image holds: the cell's `v` from its low end up to `south` and from
+/// `north` up to its high end, each kept where the cell reaches it; a
+/// cell short of both poles is not read. A cell reaching both poles names
+/// two, and `clearance`'s reader reads such a cell whole. Read where the
+/// cell's BAND, its points strictly between `south` and `north`, is shown
+/// to hold no chart point of the face: no chart box of the face's
+/// boundary meets any whole-turn copy of the band, and the band's station
+/// is placed off the face (`outside`, the face's point door).
+///
+/// `None`, the cell read whole, off a sphere, on a face with no
+/// boundary (the whole sphere), where a use of the face's boundary is not
+/// read as boxes ([`pole_boxes`]), where those boxes' latitudes are not
+/// on the canonical sheet ([`on_canonical_sheet`]), and where the band is
+/// not shown empty of the face. The face's extent is not read: its hull
+/// of the outer loop's rows grants the sheet's overlap concession and
+/// rests on the face being that loop's bounded side, and neither is
+/// needed here.
+///
+/// **Why the rectangles hold the face's points in the cell.** Premise P,
+/// the one every chart reader here rests on: the face is the image under
+/// `S` of a chart region whose frontier lies in its loops' rows, the
+/// joints between them ([`Use::image`]'s ends) and the runs along the
+/// polar latitudes, and which lies in the canonical strip `|v| ≤ π/2`
+/// widened to those rows' and joints' latitudes. P does not ask that the
+/// region be its outer loop's bounded side, so a face on the far side of
+/// a loop that does not wind the axis is read alike. Here `S(u, v) = c + R·(radial(u)·cos v + axis·sin v)`
+/// in a rigid frame with `R > 0` (`geom::Surface::Sphere`), `τ`-periodic
+/// in `u`, and every box below is read on the canonical strip's copies.
+///
+/// 1. `south` is at least `−π/2` and at least the latitude of any chart
+///    point `(u', v')` of the boundary's boxes with `v' < −π/2`: that point is `S(u' + π, −π − v')`, whose latitude is
+///    at most `−π − v_lo`, enclosed, `v_lo` the least latitude of them
+///    all. Likewise `north`. The boxes' latitudes lie within
+///    [`chart_slack`] of the poles' ([`on_canonical_sheet`]), so the fold
+///    moves `south` and `north` by no more than that slack.
+/// 2. Let `x` be a point of the face, `x = S(u, v)` with `(u, v)` in the
+///    band. Then `−π/2 < v < π/2`, so `x` is no pole and its latitude is
+///    `v`. `x = S(u', v')` for a point of the region. If `v' > π/2`, then
+///    `v' ≤ v_hi` (P) and `x`'s latitude is `π − v' ≥ north` by 1, against
+///    `v < north`; likewise below `−π/2`. Otherwise `v'` is no pole's
+///    latitude, as `x` is no pole, and `S` is one to one there up to whole
+///    turns of `u`: `(u', v') = (u + kτ, v)`, a point of the band's copy
+///    `k` turns on.
+/// 3. Each copy of the band, `k` turns on, is connected (an empty band
+///    is no case: the cell is then its slivers). A box clear of every copy
+///    lies below or above the cell's `v`, at or below `south`, at or above
+///    `north`, or has each whole-turn copy of its `u` decided apart from
+///    the cell's ([`turn_ladder`], a turn more each side, enclosed with
+///    [`turns`]). A frontier point of the region in a copy would lie in a
+///    row's or joint's box (P), and such a box past a pole by more than
+///    the slack is refused in 1, so it is in no copy; the polar runs lie
+///    at the poles' latitudes, at most `south` or at least `north`. So
+///    each copy meets no frontier point and lies wholly in the region or
+///    wholly off it.
+/// 4. Each copy holds the station moved by `k` turns, and `S` maps it to
+///    the station's own point, which the point door places off the face.
+///    So no copy lies in the region, and by 2 no face point is in the
+///    band.
+///
+/// So `x` is in no band, `v ≤ south` or `v ≥ north`, and `(u, v)` lies
+/// in a rectangle named here.
+///
+/// **What it concedes.** The boxes are read with no slack: a box within
+/// rounding of a copy is not apart, and the cell is then read whole. Two
+/// things are not this reader's to decide. The station's placement is
+/// the point door's, decided at `band` (`cell_region::station_region`):
+/// a face passing within the band of the station but not through it, with
+/// no row in the band, is not a face P admits. And the rows and joints
+/// are P's, the lift's reading of the face's edges, not the edges
+/// themselves: what separates them is the joint concession's (module
+/// docs), the same for every chart reader. Only a sphere is read: a
+/// cone's apex, a spindle sheet's apexes and a spline chart's collapsed
+/// side are singular too, but their charts are not read here, and their
+/// cells are read whole.
+pub(crate) fn sphere_pole_slivers(
+    surface: &Surface<Interval>,
+    b: &Boundary,
+    (u, v): ChartRect,
+    outside: impl FnOnce((f64, f64)) -> bool,
+) -> Option<Vec<ChartRect>> {
+    if !matches!(surface, Surface::Sphere { .. }) || !(u.0 <= u.1 && v.0 <= v.1) {
+        return None;
+    }
+    let (s, n) = (pole_latitude(false), pole_latitude(true));
+    if !(s.is_certified() && n.is_certified()) {
+        return None;
+    }
+    // Cost only: by 1, `south` lies within the canonical sheet's slack of
+    // the south pole's latitude, and the fold's own rounding within as
+    // much again, so a cell short of both poles by more than
+    // `POLE_REACH_SLACKS` slacks names no sliver and is read whole.
+    let reach = POLE_REACH_SLACKS * chart_slack(&[v.0, v.1, s.lo(), n.hi()]);
+    if !(v.0 <= s.hi() + reach || n.lo() - reach <= v.1) {
+        return None;
+    }
+    let boxes = pole_boxes(b)?;
+    let Some((vlo, vhi)) = boxes
+        .iter()
+        .map(|&(_, bv)| bv)
+        .reduce(|(lo, hi), bv| (lo.min(bv.0), hi.max(bv.1)))
+    else {
+        // No boundary: the whole sphere.
+        return None;
+    };
+    if !on_canonical_sheet(surface, (vlo, vhi)) {
+        return None;
+    }
+    let pi = Interval::pi();
+    let (south_twin, north_twin) = (-pi - at(vlo), pi - at(vhi));
+    if !(south_twin.is_certified() && north_twin.is_certified()) {
+        return None;
+    }
+    let south = s.hi().max(south_twin.hi());
+    let north = n.lo().min(north_twin.lo());
+    if south.partial_cmp(&north) != Some(core::cmp::Ordering::Less) {
+        return None;
+    }
+    let slivers = [
+        (v.0 <= south).then(|| (u, (v.0, v.1.min(south)))),
+        (north <= v.1).then(|| (u, (v.0.max(north), v.1))),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if v.1 <= south || north <= v.0 {
+        // The cell has no band: its every point is in a sliver.
+        return Some(slivers);
+    }
+    // The band is the cell's `v` strictly between `south` and `north`; a
+    // cell one latitude tall (`v.0 == v.1`) has that latitude as its band.
+    let station = (
+        geom::mid_param(u.0, u.1),
+        geom::mid_param(v.0.max(south), v.1.min(north)),
+    );
+    let inside = |x: f64, (lo, hi): (f64, f64)| lo <= x && x <= hi;
+    if !(inside(station.0, u) && inside(station.1, v) && south < station.1 && station.1 < north) {
+        return None;
+    }
+    // Whether every whole-turn copy of `(lo, hi)` that can meet the
+    // cell's `u` is apart from it.
+    let apart = |(lo, hi): (f64, f64)| {
+        turn_ladder((lo, hi), u).is_some_and(|ladder| {
+            ladder.into_iter().all(|k| {
+                let (lo, hi) = (at(lo) + turns(k), at(hi) + turns(k));
+                lo.is_certified() && hi.is_certified() && (u.1 < lo.lo() || hi.hi() < u.0)
+            })
+        })
+    };
+    let clear = |&(bu, bv): &ChartRect| {
+        bv.1 < v.0 || v.1 < bv.0 || bv.1 <= south || north <= bv.0 || apart(bu)
+    };
+    (boxes.iter().all(clear) && outside(station)).then_some(slivers)
+}
+
+/// The canonical sheet's slacks within which a sphere cell must reach a
+/// pole's latitude for [`sphere_pole_slivers`] to name it a sliver: one
+/// for how far past the pole the boundary's boxes may lie
+/// ([`on_canonical_sheet`]), whose twin latitude moves `south` or `north`
+/// by as much, and one for that fold's own rounding.
+const POLE_REACH_SLACKS: f64 = 2.0;
+
+/// **Every chart box of a face's boundary that [`sphere_pole_slivers`]
+/// reads, or `None` where a use of it is not read.** For each use, both
+/// joints' boxes ([`Use::image`]'s ends), and its row: a row with a
+/// closed form and no pose frame as its boxes over [`PIECES`] pieces of
+/// its span ([`ChartCurve::raw`], every lap of a closed edge's), else a
+/// latitude line ([`Iso`] held in `v`) as that latitude over every `u`.
+/// A row of neither kind (a meridian line read only as its held `u`,
+/// which states no latitude it stops at) is not read.
+fn pole_boxes(b: &Boundary) -> Option<Vec<ChartRect>> {
+    let boxed = |x: Interval| (x.is_certified() && x.lo() <= x.hi()).then(|| (x.lo(), x.hi()));
+    let free = (f64::NEG_INFINITY, f64::INFINITY);
+    let mut out = Vec::new();
+    for us in b.edges.iter().flat_map(|e| &e.uses) {
+        for p in us.image? {
+            out.push((boxed(p.x)?, boxed(p.y)?));
+        }
+        if let Some(c) = us.curve.as_ref().filter(|c| c.frame.is_none()) {
+            if !matches!(
+                c.span.0.partial_cmp(&c.span.1),
+                Some(core::cmp::Ordering::Less | core::cmp::Ordering::Equal)
+            ) {
+                return None;
+            }
+            for t in pieces_of(c.span, PIECES) {
+                let [bu, bv] = c.raw(t)?;
+                out.push((boxed(bu)?, boxed(bv)?));
+            }
+        } else {
+            match us.iso {
+                Some(Iso {
+                    held: Axis::V, at, ..
+                }) => out.push((free, boxed(at)?)),
+                _ => return None,
+            }
+        }
+    }
+    Some(out)
+}
+
 /// **A presented rectangle `(x, y)` clipped to `cell`, as quadrilaterals
 /// that each hold the face's part of the cell in it** ([`PlanePart`]):
 /// every point of that part lies in the cell too. On the chart it is
@@ -5528,7 +5734,7 @@ fn present_chart_in<'a>(
 // ------------------------------------------------- a sphere, re-posed
 
 /// A rectangle of a chart, `(u, v)`.
-type ChartRect = ((f64, f64), (f64, f64));
+pub(crate) type ChartRect = ((f64, f64), (f64, f64));
 
 /// **The frame a sphere is posed in about a circle** ([`present_posed`]):
 /// about the sphere's centre `c`, the circle's axis and its seam's part

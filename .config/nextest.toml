@@ -1073,6 +1073,15 @@ failure-output = "immediate-final"
 #    0.251 s  sweep::all band_planar_consume::a_bore_inside_the_sliver_of_a_non_right_dihedral_goes_at_the_closed_form
 #    0.251 s  sweep::all reach_continuation::the_stack_is_a_legal_operand
 #    0.251 s  topo::all review_m3_pr55::b_transformed_pocket_exact
+# The verdict door on three pinched circle elbows at the gate's budgets
+# (hosted probe on the PR's head, slow set; each ask about 7 s, so the
+# row takes about 21 s):
+#   sweep::all pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_never_reads_crossing_itself
+# A lens row in the file that PR edits, whose rows the gate holds to
+# 0.25 s: 0.254 s scaled (0.276 s alone, its gate run). The change runs
+# only where a crossing of one spline patch would be confirmed, which
+# this row never reads:
+#   topo clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it
 # Two long tops beside a wall and two coaxial cylinders end to end, ported
 # from ONEROUND's retired unit as pins of main's answers (this box, dev
 # profile, each alone):
@@ -1090,8 +1099,13 @@ failure-output = "immediate-final"
 # argument (PR 8959); its body and fillet are main's, the hosted gate's
 # read 0.255 s alone:
 #    0.255 s  viewer::all blend_authoring::a_blend_inserted_with_no_size_field_takes_a_formula_at_its_size_row
+# The pole slivers' sampled fuzz (PR 9028): each read cell of seven
+# sphere fixtures sampled through the point door, 1.63 s alone on the
+# hosted gate (run 48941603025):
+#    1.628 s  topo clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers
 default-filter = """
 not (
+  (binary_id(topo) & test(=clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers)) |
   (binary_id(topo::all) & (test(=a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike) | test(=a_class_across_members_is_read_in_no_order::a_member_whose_top_is_worn_outside_the_class_builds_in_every_order) | test(=a_class_across_members_is_read_in_no_order::a_rest_and_a_continuation_in_one_class_fold_alike))) |
   (binary_id(topo) & (test(=one_record::rows::refusal_side::a_planar_face_with_an_arc_edge_is_read_on_its_whole_arc) | test(=one_record::rows::refusal_side::an_edge_the_certificates_reader_cannot_decide_refuses_as_a_limit))) |
   (binary_id(topo) & test(=boolean::carrier_pair::verdict::rows::every_one_the_door_reads_holds_every_sampled_face_point_in_band)) |
@@ -1148,7 +1162,7 @@ not (
   (binary_id(sweep::all) & test(=review_approx_through_a_motion::an_approximated_cap_read_through_its_motion_sweeps_as_the_moved_cap)) |
   (binary_id(topo) & test(=solid_contain::volume_read_key_rows::a_second_band_racing_the_first_is_read_afresh)) |
   (binary_id(topo) & test(=injective::presentation_rows::corners_of_two_conics_are_read_as_their_loops_at_random)) |
-  (binary_id(topo) & test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius)) |
+  (binary_id(topo) & (test(=clearance::lens_pencil_rows::the_curvature_is_read_from_below_at_any_angle_and_radius) | test(=clearance::lens_pencil_rows::a_lens_with_a_carrier_moved_is_read_within_the_band_and_refuses_past_it))) |
   (binary_id(topo) & test(=boolean::join::holding_rows::the_reverted_dome_holds_its_chords_with_the_normal_flipped)) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::the_revolved_notch_is_embedded_across_its_convex_corners_arc_in_every_pose))) |
   (binary_id(topo) & (test(=revolved_notch_bodies::at_f64::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose) | test(=revolved_notch_bodies::at_interval::rows::a_notch_whose_rim_stands_inside_the_band_over_its_plate_is_refused_in_every_pose))) |
@@ -1294,7 +1308,7 @@ not (
   (binary_id(editor-core::all) & test(=onehome_switch_parity_interval::a_slab_placed_then_unioned_certifies_in_one_leaf)) |
   (binary_id(sweep::all) & (test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_at_the_certified_scalar) | test(=a_ring_on_a_cone_face::the_rings_volume_brackets_its_closed_form_through_point_maps) | test(=a_ring_on_a_cone_face::the_overlap_is_its_grid_integral))) |
   (binary_id(mesh::all) & test(=probe_review::z1_fixtures_still_tessellate_with_the_falsifier_gated_out)) |
-  (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling) | test(=pinned_corners_at_the_loft_door::a_tight_bend_tube_sweeps_from_any_start) | test(=bool6_per_slab_stacking::a_planar_arc_spine_lofts_past_pi) | test(=bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses) | test(=pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds) | test(=pinned_corners_at_the_loft_door::a_d_turned_about_its_carriers_tangent_off_the_arc_builds) | test(=bool6_per_slab_stacking::a_spine_curled_past_pi_still_faces_out_everywhere) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_meters_at_the_span_meter) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_faces_out_along_the_turn) | test(=bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body) | test(=bool6r1_probes::the_fold_mints_two_loft_stacking_verdicts_per_slab) | test(=pinned_corners_at_the_loft_door::a_tilted_d_whose_arc_rows_step_back_builds) | test(=turning_orientation::a_torsion_bearing_path_sweep_faces_out_along_the_twist) | test(=bool6_per_slab_stacking::the_remaining_wall_is_per_slab_turn_pi) | test(=turning_orientation::the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll) | test(=pinned_corners_at_the_loft_door::an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start) | test(=loft_v_is_the_section_set::a_loft_with_holes_is_the_same_under_every_spelling_and_its_holes_do_not_move_v))) |
+  (binary_id(sweep::all) & (test(=pinned_corners_at_the_loft_door::a_circle_elbows_pinched_wall_never_reads_crossing_itself) | test(=pinned_corners_at_the_loft_door::an_elbow_builds_from_every_spelling) | test(=pinned_corners_at_the_loft_door::a_tight_bend_tube_sweeps_from_any_start) | test(=bool6_per_slab_stacking::a_planar_arc_spine_lofts_past_pi) | test(=bool6r1_probes::the_straddle_set_builds_and_the_sampling_wall_refuses) | test(=pinned_corners_at_the_loft_door::a_tilted_circle_elbow_just_clear_of_its_tangent_builds) | test(=pinned_corners_at_the_loft_door::a_d_turned_about_its_carriers_tangent_off_the_arc_builds) | test(=bool6_per_slab_stacking::a_spine_curled_past_pi_still_faces_out_everywhere) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_meters_at_the_span_meter) | test(=m7_skin_integral::a_rational_section_on_a_curved_path_faces_out_along_the_turn) | test(=bool6_r2_probes::r2_a_spine_past_a_full_turn_builds_a_self_overlapping_body) | test(=bool6r1_probes::the_fold_mints_two_loft_stacking_verdicts_per_slab) | test(=pinned_corners_at_the_loft_door::a_tilted_d_whose_arc_rows_step_back_builds) | test(=turning_orientation::a_torsion_bearing_path_sweep_faces_out_along_the_twist) | test(=bool6_per_slab_stacking::the_remaining_wall_is_per_slab_turn_pi) | test(=turning_orientation::the_inflecting_duct_is_one_solid_whatever_the_start_frames_roll) | test(=pinned_corners_at_the_loft_door::an_elbow_whose_planes_meet_outside_the_circle_builds_from_any_start) | test(=loft_v_is_the_section_set::a_loft_with_holes_is_the_same_under_every_spelling_and_its_holes_do_not_move_v))) |
   (binary_id(sweep::all) & test(=face_face_touch::a_record_whose_faces_the_op_divides_lands_on_the_pair_holding_its_line)) |
   (binary_id(sweep::all) & (test(=an_edge_on_a_ruling_lying_in_its_own_face::a_keel_on_a_cylinders_ruling_through_its_face_refuses_at_tier_3_prime) | test(=an_edge_on_a_ruling_lying_in_its_own_face::a_ridge_on_a_cylinders_ruling_resting_on_its_floor_passes_tier_3_prime))) |
   (binary_id(sweep::all) & test(=a_split_edge_joins_back_on_its_carrier::each_analytic_kind_joins_back_exactly_across_a_grid_of_splits)) |

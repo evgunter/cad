@@ -603,6 +603,74 @@ fn a_tilted_circle_elbow_just_clear_of_its_tangent_builds() {
     }
 }
 
+/// **A circle elbow's pinched wall is never read crossing itself.** The
+/// elbow above at `d = 300 ε`: near (1, 0, 0) each wall's rulings are
+/// about `d · angle` long, so two stations of one ruling a few
+/// hundredths of it apart sit under the band. The face joins them along
+/// that ruling, so they are one point of the boundary there, and the
+/// verdict door must not read them as a crossing. In the plane the two
+/// stations share their `u`; tilted 1 rad out of it they differ in `u`
+/// too, and the chart rectangle between them reaches past the band
+/// though the path between them does not. Asked at the gate's budgets,
+/// the door refuses `Budget(Pairs)`: the walk spends the pair budget
+/// splitting at the pinch, where it can neither separate the wall from
+/// itself nor exhibit a crossing (the row's still-open half,
+/// `work/embedwalk/a-loft-wall-pinched-to-a-few-hundred-eps-reads-crosses-against-itself-within-the-band.md`).
+/// `Embedded`, the body's true answer, passes too, so the row does not
+/// go red when that half lands. Red on `Crosses`, a wrong answer on
+/// this valid body, and on any other refusal, which would be a new
+/// reason the door cannot read the elbow.
+#[test]
+fn a_circle_elbows_pinched_wall_never_reads_crossing_itself() {
+    use topo::clearance::{
+        Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).expect("the witness tolerance has a band");
+    for (tilt, angle) in [(0.0f64, 0.1), (0.0, 1.2), (1.0, 0.1)] {
+        let d = 300.0 * tol.eps();
+        let axis = [0.0, tilt.cos(), tilt.sin()];
+        let ps = places(
+            &[Affine3::identity(), turn([1.0 + d, 0.0, 0.0], axis, angle)],
+            tol,
+        );
+        let out = loft_body::<f64>(&vec![circle(1.0, 45f64.to_radians()); 2], &ps, 1, tol)
+            .unwrap_or_else(|e| panic!("tilt {tilt}, turn {angle}: the elbow builds: {e:?}"));
+        let of = out.body.geometric();
+        let faces = of.body().faces().map(|(k, _)| k).collect();
+        let report = embedded(
+            &of,
+            faces,
+            band,
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "[pinched elbow] tilt {tilt}, turn {angle}: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        assert!(
+            !matches!(report.verdict, Embedding::Crosses(_)),
+            "tilt {tilt}, turn {angle}: the valid elbow is read crossing itself: {:?}",
+            report.verdict
+        );
+        assert!(
+            matches!(
+                report.verdict,
+                Embedding::Embedded
+                    | Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
+                        ..
+                    })
+            ),
+            "tilt {tilt}, turn {angle}: the elbow is embedded or spends the pair budget: {:?}",
+            report.verdict
+        );
+    }
+}
+
 /// **An elbow's verdict does not depend on its spelling.** The unit
 /// circle turned about an axis outside it, in its plane or tilted
 /// 0.3 rad out of it, authored from every 45° and in both senses:

@@ -2,10 +2,13 @@
 id: no-tour-scene-authors-a-mirror-node
 kind: issue
 title: No tour scene authors a Node::Mirror: the recipe's reflection is used by no demo
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-12
+pr: 8971
+branch: doctail/tour-mirror
 ---
 
 
@@ -37,3 +40,17 @@ The gap is the recipe: none of the document scenes
 Either way the scene's narration names `Node::Mirror`, and any
 awkwardness met while writing it is gap-commented at the site and
 filed here.
+
+## Closed (2026-12-12, PR 8971)
+
+Option 2: a new montage stop, `clevis` (`demos/tour/src/clevis.rs`),
+authors half a clevis (half the foot, one ear, its outward hub) and
+mirrors it with `Node::mirror` across the foot's start cap read as a
+plane, then bores the pin through both ears. No existing document scene
+had a plane of symmetry whose half-and-mirror spelling read simpler.
+The stop checks the part's volume against its closed form and its
+symmetry about the mid-plane vertex for vertex (which a slid copy
+fails). The half is itself symmetric in x, so a half-turn copy would
+build the same part; the narration says so rather than claiming the
+mirror is the only door. Filed:
+`work/selfref/a-face-read-as-a-plane-has-no-constructor.md`.
