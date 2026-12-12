@@ -58,3 +58,15 @@ closure is not measured. (gather-carries lane)
   `a_gather_carries_its_finished_members_verdicts::a_gather_through_an_inversion_derives_and_refuses_its_image`.
   This row's root (`map_scalar` not closed to a mirror) is unchanged.
   (gather-carries lane)
+- 2026-12-12: the carry's guard (`finish::reads_proper`) reads
+  handedness alone, so a frame `map_scalar` scales uniformly
+  (`lift.map_scalar(|x| x * s)`, `(u × v) · w = s³`) passes it. PR 7723's
+  delta read probed it: `boxfinish/review-gather-carries-r1`,
+  `crates/topo/tests/review_gather_carries_r3.rs`,
+  `r3_non_rigid_maps_the_guard_reads_as_proper`. The guard was also
+  corrected to read whether the enclosure of `(u × v) · w` reaches above
+  ½ (its high end): its low end ended the carry over a proper box of
+  turns wider than about ±0.45 rad. The root is unchanged: `map_scalar`
+  is not closed to non-rigid maps, and closing it (a lift that keeps each
+  value) is what would make both guards unnecessary.
+  (gather-carries lane)
