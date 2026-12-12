@@ -159,6 +159,8 @@ pub fn offered_tolerance(text: &str) -> Option<f64> {
 /// motion) is built at `T` through that claim's own door ([`rigid`]).
 #[must_use]
 pub fn fixture<T: Real>(x: f64) -> T {
+    // from_f64: door — the test door's one step: a test's number, in a module only test builds
+    //   compile
     T::from_f64(x)
 }
 

@@ -99,7 +99,8 @@
 //! **The second looseness runs the other way.** Under the injectivity
 //! question, a pair the cells' own supports leave open is read once
 //! more with each plane face's cell narrowed to the face's part of it
-//! ([`parted_on_faces`]): a cell holding a corner of its face holds the
+//! ([`parted_on_faces`], and in depth about a curved carrier's locus,
+//! `parted_about_loci`): a cell holding a corner of its face holds the
 //! carrier past the corner too, which may reach a face the face itself
 //! stands clear of. That part is the injectivity arms' presentation of
 //! the cell, cut to the face's side of a curve read alone across it
@@ -114,8 +115,8 @@
 //! toward `Embedded` by that much: two faces whose dropped points come
 //! within a few ε of each other may read parted. The pair is parted only
 //! where the hulls' gap is decided `Positive` at the band
-//! ([`CLEARANCE_SUPPORT_GAP`]), so the faces' true separation is that
-//! gap less those few ε. Nothing in this reading checks the
+//! ([`CLEARANCE_SUPPORT_GAP`], [`CLEARANCE_RADIAL_GAP`]), so the faces'
+//! true separation is that gap less those few ε. Nothing in this reading checks the
 //! concessions: they are the presentation's, granted there, and a
 //! touching pair's certificate leans on them the same way.
 //!
@@ -123,15 +124,17 @@
 //!
 //! Every decision goes through the one `k_stats` funnel at a named
 //! predicate with a [`Margin`] door. The distance test decides at
-//! three: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
+//! five: [`CLEARANCE_MARGIN`] (`d − c`, metres minus metres) and
 //! [`SELF_INTERSECTION_GAP`] (`d`, the separation a cell pair that does
 //! not touch in M must classify strictly positive) on the cells' boxes,
-//! and, where the box margin is indeterminate, [`CLEARANCE_SUPPORT_GAP`]
-//! on the gap between the cells' supports along one direction, and at a
-//! face pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two
-//! faces' depths about an axis, a centre or a core circle
-//! (`parted_in_depth`): two lower bounds of the separation, which only
-//! discharge. Under the injectivity question a TOUCHING pair is
+//! and, where the box margin is indeterminate, three on lower bounds of
+//! the separation, which only discharge: [`CLEARANCE_SUPPORT_GAP`] on
+//! the gap between the cells' supports along one direction, at a face
+//! pair's root [`CLEARANCE_DEPTH_GAP`] on the gap between the two faces'
+//! depths about an axis, a centre or a core circle (`parted_in_depth`),
+//! and [`CLEARANCE_RADIAL_GAP`] on the gap between two cells' depths
+//! about a curved carrier's axis, centre or core circle
+//! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
 //! that module's own sites. The
 //! cell and station verdicts the sweep asks for decide on
@@ -149,9 +152,10 @@
 //! whose bound compares decide which charts are ADMITTED to the sweep,
 //! never what a pair means: a chart admitted wrongly costs depth or
 //! budget, which the sweep refuses typed. The third is
-//! [`support_separation`]'s choice of direction, which picks which true
-//! lower bound is decided and decides nothing itself. Stated because a
-//! reviewer should meet them here rather than find them.
+//! [`support_separation`]'s choice of direction and
+//! [`searched_separation`]'s search for a better one, which pick which
+//! true lower bound is decided and decide nothing themselves. Stated
+//! because a reviewer should meet them here rather than find them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
@@ -221,13 +225,29 @@ pub const CLEARANCE_SUPPORT_GAP: &str = "clearance_support_gap";
 /// support margins are two populations.
 pub const CLEARANCE_DEPTH_GAP: &str = "clearance_depth_gap";
 
-/// How deep ONE cell pair may be subdivided before the engine refuses
-/// the rest of its subtree rather than refining it further.
+/// The funnel site name of the radial comparison — a lower bound on the
+/// separation between two domain cells, read off their depths about a
+/// cylinder's axis, a sphere's centre or a torus's core circle that one
+/// of the two carriers lies at a level about (`apart_about_loci`), minus
+/// the requested clearance (`0` for the strict question), in metres
+/// against the linear band. Read as [`CLEARANCE_SUPPORT_GAP`] is: only a
+/// [`Sign::Positive`], which discharges the pair under either bound.
+pub const CLEARANCE_RADIAL_GAP: &str = "clearance_radial_gap";
+
+/// **The walk's depth floor**: a cell at `2^-40` of its window's area is
+/// not split again ([`Budgets::max_cell_depth`], `at_floor`), and the
+/// pair that would have split it refuses the rest of its subtree.
 ///
 /// A recorded run dial (E6's "run config like K"), not a constant of
-/// nature. 40 halvings take a domain axis to `2^-40` of its window —
-/// twelve decimal digits, past the point where a carrier's own
-/// evaluation carries information at `f64`.
+/// nature. It is read per cell, not per pair: each cell may be halved
+/// forty times, on either axis, whatever its partner has taken. Halved
+/// evenly, a cell at `2^-40` of its window's area is `2^-20` of it on
+/// each axis, about six decimal digits of each parameter; halved on one
+/// axis alone, `2^-40` of that axis, twelve digits, near where a
+/// carrier's own evaluation stops carrying information at `f64`. Forty
+/// is the old per-pair count kept as the new per-cell one; what it buys
+/// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
+/// not derived.
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -293,6 +313,7 @@ impl ClearanceBound {
     /// `separation ≥ c` at an exact `c`.
     #[must_use]
     pub fn at_least(c: f64) -> Self {
+        // from_f64: concrete — the exact c the bound states
         Self::AtLeast(Interval::from_f64(c))
     }
 
@@ -893,8 +914,8 @@ impl EngineRefusal {
                         pair(f)?;
                         write!(
                             f,
-                            " was split {max_cell_depth} times, the depth budget, and is still \
-                             undecided"
+                            " is still undecided with a cell at 2^-{max_cell_depth} of its \
+                             window's area, the depth budget"
                         )
                     }
                     CellBudget::Pairs { max_cell_pairs } => {
@@ -1141,8 +1162,8 @@ impl core::error::Error for MinSeparationRefusal {}
 /// Which bound stopped the subdivision.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CellBudget {
-    /// One cell pair had already been split
-    /// [`Budgets::max_cell_depth`] times.
+    /// One cell pair's split would have halved a cell at the depth floor
+    /// ([`Budgets::max_cell_depth`]).
     Depth {
         /// The bound.
         max_cell_depth: u32,
@@ -1364,7 +1385,22 @@ impl DischargeWidths {
 /// dials either.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Budgets {
-    /// Per-pair subdivision depth ([`DEFAULT_MAX_CELL_DEPTH`]).
+    /// The depth floor, per cell ([`DEFAULT_MAX_CELL_DEPTH`]): a cell at
+    /// `2^-max_cell_depth` of its window's area (`at_floor`) is not
+    /// split. `0` refuses every split, so a pair is decided at its root
+    /// or refused; `d` lets each cell of a pair be halved `d` times, so a
+    /// chain of midpoint splits from a root is at most `2d` long (a cell
+    /// paired with itself halves its one cell, so its splits count
+    /// against both sides at once). A touching split may cut a cell at a
+    /// reflex chart corner's line rather than its midpoint
+    /// (`cut_at`); each such cut is made once per corner along a chain
+    /// (the corner is on a side after it), so a chain is at most `2d`
+    /// long plus one per reflex corner of the two faces.
+    ///
+    /// The pair's own split count (`CellPair::depth`) is a second
+    /// currency read against this dial and [`CUSP_DEPTH`]: where the
+    /// walk probes (the distance question's `probe_here`) and where a cusp
+    /// refuses. Each says so where it reads it.
     pub max_cell_depth: u32,
     /// Whole-query cell-pair budget, ENFORCED AT ADMISSION: a split that
     /// would commit the query past this number is refused instead of
@@ -1515,10 +1551,15 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 ([a], [b]) => Some((*a, *b)),
                 _ => None,
             });
+        let whole = |w: &Window<'_, T>| w.region == Region::Whole && w.placed.is_none();
         Enclosure {
             a: self.x.surface.clone(),
             b: self.y.surface.clone(),
             coincident,
+            one_patch: self.x.face == self.y.face
+                && core::ptr::eq(self.x.body, self.y.body)
+                && whole(self.x)
+                && whole(self.y),
             box_dependent: self.box_dependent,
         }
     }
@@ -1542,6 +1583,10 @@ pub struct Enclosure<'s> {
     /// M — the shared vertex, or one vertex of one face — read on each
     /// side.
     coincident: Option<((f64, f64), (f64, f64))>,
+    /// Whether the two sides are one face read against itself over its
+    /// whole patch ([`Region::Whole`]), so that every chart rectangle
+    /// between two of its stations lies in the face ([`Self::joins`]).
+    one_patch: bool,
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
 }
 
@@ -1564,6 +1609,56 @@ impl Enclosure<'_> {
         }
         let at = |x: f64| Interval::from_bounds(x, x);
         (self.a.eval(at(a.0), at(a.1)) - self.b.eval(at(b.0), at(b.1))).norm()
+    }
+
+    /// **Whether the face joins station `a` to station `b` within the
+    /// band**, so that the two are one point of the boundary there and
+    /// no crossing. Only for one face read against its own whole patch,
+    /// where every chart rectangle between two of its points lies in the
+    /// face. The chart path is the polyline through `k + 1` stops from
+    /// `a` to `b`, each leg in the rectangle its two stops span, and the
+    /// patch over that rectangle in the hull of its restricted control
+    /// points ([`NurbsSurface::rect_net`]). Where every such point is
+    /// decided within the band of the path's middle point, a coincidence
+    /// at [`SELF_INTERSECTION_GAP`], the ball about that point holds the
+    /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
+    /// stand off a path oblique to the chart's axes by its sides, and
+    /// narrower legs shrink them. Any other reading, an undecided one
+    /// included, joins nothing.
+    ///
+    /// At most 85 rectangles are read, each afresh
+    /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
+    /// pair's own, so keeping it in the walk's memo would only grow it.
+    fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
+        let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
+            return false;
+        };
+        let patch = patch.without_rect_memo();
+        let stop = |i: u32, k: u32| {
+            if i == k {
+                return b;
+            }
+            let t = f64::from(i) / f64::from(k);
+            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        };
+        let span = |s: f64, t: f64| (s.min(t), s.max(t));
+        let at = |x: f64| Interval::from_bounds(x, x);
+        let (mu, mv) = stop(1, 2);
+        let centre = self.a.eval(at(mu), at(mv));
+        let near = |p: Point3<Interval>| {
+            matches!(
+                decide(SELF_INTERSECTION_GAP, Margin::of((p - centre).norm()), band),
+                Ok(Sign::Zero)
+            )
+        };
+        [1, 4, 16, 64].into_iter().any(|k| {
+            (0..k).all(|i| {
+                let (p, q) = (stop(i, k), stop(i + 1, k));
+                patch
+                    .rect_net(span(p.0, q.0), span(p.1, q.1))
+                    .is_some_and(|net| net.into_iter().all(near))
+            })
+        })
     }
 
     /// **The verifier's word that the box decides an upper bound's pair
@@ -1728,7 +1823,9 @@ impl Sweep {
     /// question at its first refusal too.** `verify` is asked,
     /// in that shallowest-first order, about every cell pair the funnel
     /// classifies violating, and about an indeterminate pair that does
-    /// not touch, at the root and at the depth floor; its first `Ok` is
+    /// not touch at three places: a subtree's root, a pair with a cell at
+    /// the depth floor, and a pair split `max_cell_depth` times in all
+    /// (the walk's `probe_here`); its first `Ok` is
     /// the verdict. An `Err` on a pair classified violating is
     /// [`EngineRefusal::WitnessUnverified`] carrying its prose. A
     /// touching pair is never offered: its two cells share a point of M,
@@ -2042,35 +2139,36 @@ struct Walk {
 impl Walk {
     /// **Split one cell pair into the `N` children `cut` yields, or
     /// refuse it** naming the bound that stopped it: the depth floor,
-    /// then the pair budget — enforced AT ADMISSION, exactly as the
-    /// driver's leaf budget is, so a split is refused unless the leaf
-    /// count it commits to still fits — then the `f64` grid, where `cut`
-    /// cannot bisect. A refusal is counted here; what it reports is the
-    /// question's. `N` is `cut`'s array length, so the count admission
-    /// prices is the count the split commits.
+    /// where `cut`'s cell is at it ([`at_floor`], at this walk's
+    /// [`Budgets::max_cell_depth`]), then the pair budget —
+    /// enforced AT ADMISSION, exactly as the driver's leaf budget is,
+    /// so a split is refused unless the leaf count it commits to still
+    /// fits — then the `f64` grid, where `cut` cannot bisect. A refusal
+    /// is counted here; what it reports is the question's. `N` is
+    /// `cut`'s array length, so the count admission prices is the count
+    /// the split commits.
     fn split<const N: usize>(
         &mut self,
         task: Task,
-        cut: impl FnOnce() -> Option<[CellPair; N]>,
+        cut: impl FnOnce(u32) -> Result<[CellPair; N], Uncut>,
     ) -> Result<(), CellBudget> {
         let r = &self.receipt;
         // What is already final, what this level has left to fold, and
         // what is queued for the next level.
         let committed = r.discharged + r.violated + r.refused + self.left + self.next.len();
-        let bound = if task.pair.depth >= self.budgets.max_cell_depth {
-            CellBudget::Depth {
+        let bound = match cut(self.budgets.max_cell_depth) {
+            Err(Uncut::Floor) => CellBudget::Depth {
                 max_cell_depth: self.budgets.max_cell_depth,
-            }
-        } else if committed + N > self.budgets.max_cell_pairs {
-            CellBudget::Pairs {
+            },
+            _ if committed + N > self.budgets.max_cell_pairs => CellBudget::Pairs {
                 max_cell_pairs: self.budgets.max_cell_pairs,
+            },
+            Ok(children) => {
+                self.next.extend(children.map(|pair| Task { pair, ..task }));
+                self.receipt.splits += N - 1;
+                return Ok(());
             }
-        } else if let Some(children) = cut() {
-            self.next.extend(children.map(|pair| Task { pair, ..task }));
-            self.receipt.splits += N - 1;
-            return Ok(());
-        } else {
-            CellBudget::Resolution
+            Err(Uncut::Grid) => CellBudget::Resolution,
         };
         self.receipt.refused += 1;
         Err(bound)
@@ -2451,6 +2549,10 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
+        // A pair at the depth floor is refused if it is not decided, so
+        // only there is a better direction searched ([`apart_by_support`]).
+        // The floor is the walk's, the one its split refuses at.
+        let floor = pair.depth >= walk.budgets.max_cell_depth;
         // **Off the face, before anything is enclosed.** A cell
         // decided outside its face is a leaf, and the discharge
         // is VACUOUS: no separation is measured, nothing is
@@ -2503,7 +2605,7 @@ where
                 if meet || sh.is_empty() {
                     false
                 } else {
-                    let s = separated_by_support(pair, x, y, c, band);
+                    let s = separated_by_support(pair, x, y, c, band, floor);
                     along = Some(s);
                     s
                 }
@@ -2541,6 +2643,9 @@ where
                 } else {
                     unreachable!("a touching pair meets or is near")
                 };
+                // `CUSP_DEPTH` is read against the pair's split count, not
+                // a cell's area: the dial counts the pair's halvings
+                // whichever cell took them.
                 let outcome = match outcome {
                     Outcome::Cusp { shared } if pair.depth >= CUSP_DEPTH => {
                         Outcome::Refuse(EngineRefusal::Uncertified {
@@ -2592,10 +2697,12 @@ where
                             ..pair
                         };
                         let split = if itself {
-                            walk.split(task, || split_self(pair, x).map(|c| c.map(fresh)))
+                            walk.split(task, |floor| {
+                                split_self(pair, x, floor).map(|c| c.map(fresh))
+                            })
                         } else {
-                            walk.split(task, || {
-                                split_by(pair, x, y, Axes::Metric, refine)
+                            walk.split(task, |floor| {
+                                split_by(pair, x, y, Axes::Metric, refine, floor)
                                     .map(|(p, q)| [fresh(p), fresh(q)])
                             })
                         };
@@ -2638,22 +2745,30 @@ where
         // two windows whole, which is the one pair of a candidate no
         // split has made (`depth` counts the splits above a pair). The
         // injectivity question then reads a plane face's part of its cell
-        // ([`parted_on_faces`]).
+        // ([`parted_on_faces`]). Last, the two cells' depths about a
+        // curved carrier's locus ([`parted_about_loci`]), which part a
+        // pair whose cells sag past their gap along every direction.
         let root = pair.depth == 0;
         let support = |c: Interval| {
             (root && parted_in_depth(x, y, c, band, Interval::from_certified))
-                || separated_by_support(pair, x, y, c, band)
+                || separated_by_support(pair, x, y, c, band, floor)
         };
         if let (Some(Reading::Undecided(source)), Some(lo)) = (&r.below, bound.lower())
             && !source.margin.is_invalid()
             && (along.unwrap_or_else(|| support(lo))
-                || (self.injective && parted_on_faces(&mut self.locals, &task, (x, y), lo, band)))
+                || (self.injective
+                    && parted_on_faces(&mut self.locals, &task, (x, y), lo, band, floor))
+                || parted_about_loci(&mut self.locals, &task, (x, y), lo, band, self.injective))
         {
             r.below = Some(Reading::Clear);
         }
         if let (Some(Reading::Undecided(source)), Some(hi)) = (&r.above, bound.upper())
             && !source.margin.is_invalid()
-            && support(hi)
+            // `self.injective` is always false here: the injectivity
+            // question is the strict bound, which asks no upper one
+            // (`ClearanceBound::upper`), so no part is read above.
+            && (support(hi)
+                || parted_about_loci(&mut self.locals, &task, (x, y), hi, band, self.injective))
         {
             r.above = Some(Reading::Clear);
         }
@@ -2689,16 +2804,25 @@ where
         // witness, though, does not need the enclosure to be narrow: it
         // needs ONE pair of points, and so does an upper bound's proof.
         // So an indeterminate cell pair is offered to the verifier
-        // before it is split, at the two places a probe is worth its
-        // cost — the root of the subtree the distance test decides (a
+        // before it is split, at the places a probe is worth its cost:
+        // the root of the subtree the distance test decides (a
         // candidate's root, or the first pair below a touching one),
         // where a contact, an overlap or a near pair shows up
-        // immediately, and the depth floor, where the alternative is a
-        // refusal.
+        // immediately; the depth floor — a pair either of whose cells is
+        // at it ([`at_floor`], the predicate the split reads) — where the
+        // alternative is a refusal; and the pair split `max_cell_depth`
+        // times in all, as deep as one cell may go, so a near pair the
+        // walk reaches there is shown then rather than after both cells
+        // have gone as deep again, past the pair budget. That last place
+        // reads the dial in the pair's split count, a second currency
+        // beside the cells' area ([`Budgets::max_cell_depth`]).
         //
-        // It only ever ADDS answers, each confirmed by the verifier: a
-        // probe that finds nothing changes no answer, so no `Holds` and
-        // no `Exceeded` can rest on it. A violation and a `Within` DO
+        // A probe that finds nothing below changes no answer, so no
+        // `Holds` and no `Exceeded` can rest on it. Above, a probe the
+        // verifier declines as `BoxDependent` is not nothing: the upper
+        // side stops splitting there and the refusal is kept (below), so
+        // a probe place can end an upper bound's walk that would have
+        // split on. A violation and a `Within` DO
         // rest on it, and they mean different things over a parameter
         // box: a violation is existential (one point of the box breaks
         // the lower bound, and the verifier's point is one), while
@@ -2709,7 +2833,11 @@ where
         // decides in part only is refused `BoxDependent` here rather than
         // split, because a split narrows the cells and never the box.
         // That is what keeps it an exhibit rather than a sample.
-        let probe_here = pair.fresh || pair.depth >= walk.budgets.max_cell_depth;
+        let floor = walk.budgets.max_cell_depth;
+        let probe_here = pair.fresh
+            || pair.depth == floor
+            || at_floor(pair.a.u, pair.a.v, x.u, x.v, floor)
+            || at_floor(pair.b.u, pair.b.v, y.u, y.v, floor);
         let mut split = Open {
             below: false,
             above: false,
@@ -2781,8 +2909,8 @@ where
             open: split,
             ..task
         };
-        if let Err(stop) = walk.split(task, || {
-            split_by(pair, x, y, axes, None).map(|(lo, hi)| [lo, hi])
+        if let Err(stop) = walk.split(task, |floor| {
+            split_by(pair, x, y, axes, None, floor).map(|(lo, hi)| [lo, hi])
         }) {
             let refusal = EngineRefusal::Budget {
                 stop,
@@ -2845,10 +2973,9 @@ fn coincidence<T: Real>(
     cb: Cell,
     sb: &[(f64, f64)],
 ) -> Option<((f64, f64), (f64, f64))> {
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
     let jet = |s: &Surface<Interval>, (u, v): (f64, f64)| {
         let j = s.point_jet(u, v);
-        (j.point.map(mid), j.du.map(mid), j.dv.map(mid))
+        (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
     };
     let point = |s: &Surface<Interval>, uv| jet(s, uv).0;
     // The closest pair so far: its distance and its two stations.
@@ -2953,14 +3080,12 @@ fn meeting_stations<T: Real>(
                 let end = e.ends.iter().position(|&k| k == v)?;
                 let image = e.uses.first()?.image?;
                 let p = image.get(end)?;
-                let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-                Some(vec![(mid(p.x), mid(p.y))])
+                Some(vec![(mid_of(p.x), mid_of(p.y))])
             })
             .or_else(|| {
                 let p = *w.boundary.vertices.get(&v)?;
                 let uv = w.surface.chart_point(p, band).ok()?.uv;
-                let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
-                Some(vec![(mid(uv.x), mid(uv.y))])
+                Some(vec![(mid_of(uv.x), mid_of(uv.y))])
             })
             .unwrap_or_default()
     };
@@ -3627,7 +3752,9 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
         // pair budget, or on the `f64` grid — is REFUSED: it was
         // examined, and its own `separation_lo` floors the bracket.
         if walk
-            .split(task, || split(pair, x, y).map(|(lo, hi)| [lo, hi]))
+            .split(task, |floor| {
+                split(pair, x, y, floor).map(|(lo, hi)| [lo, hi])
+            })
             .is_err()
         {
             self.floor = self.floor.min(sep.lo());
@@ -3661,6 +3788,15 @@ impl<T: geom_brep::ScalarLanes + CertifiedBounds> Question<T> for Bracket {
 /// carrier's, so no admitted face is known to reach the first arm.
 fn poisoned(sep: Interval) -> bool {
     !(sep.is_certified() && sep.lo().is_finite() && sep.hi().is_finite())
+}
+
+/// **An enclosure's midpoint**, read off its two ends: the walk's one
+/// spelling of a selection. Every reader of it chooses (a seed's
+/// stations, a chart line's heading, a direction to read a support or
+/// an offset along) and certifies nothing by it: what is decided is
+/// read along the choice, true along any.
+fn mid_of(i: Interval) -> f64 {
+    geom::mid_param(i.lo(), i.hi())
 }
 
 // ------------------------------------------------- carrier windows
@@ -5172,12 +5308,15 @@ impl Cell {
     /// The relative width of each axis against the root window — the
     /// driver's split currency, so the two subdivisions choose axes by
     /// the same rule.
+    ///
+    /// An axis the window spans no width of reads `0` here, so it is
+    /// never the axis halved; [`at_floor`] reads the same axis as whole
+    /// (`1`), since no cut narrows it. Both read [`share`].
     fn relative<T: Real>(&self, root: &Window<'_, T>) -> (f64, f64) {
-        let rel = |(lo, hi): (f64, f64), (rlo, rhi): (f64, f64)| {
-            let span = rhi - rlo;
-            if span > 0.0 { (hi - lo) / span } else { 0.0 }
-        };
-        (rel(self.u, root.u), rel(self.v, root.v))
+        (
+            share(self.u, root.u).unwrap_or(0.0),
+            share(self.v, root.v).unwrap_or(0.0),
+        )
     }
 }
 
@@ -5239,7 +5378,9 @@ fn separation(a: &Point3<Interval>, b: &Point3<Interval>) -> Interval {
 
 /// **Whether two cells are apart by more than `c` along a direction**:
 /// [`support_separation`] minus `c`, decided [`Sign::Positive`] at
-/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17). Only that sign is read:
+/// [`CLEARANCE_SUPPORT_GAP`] (audit row F17), and where that does not
+/// decide and `search` is set, [`searched_separation`]'s gap minus `c`,
+/// decided alike ([`apart_by_support`]). Only that sign is read:
 /// the support gap bounds the separation from below and from nowhere
 /// above, so no other sign says anything about the pair.
 fn separated_by_support<T: Real>(
@@ -5248,24 +5389,39 @@ fn separated_by_support<T: Real>(
     y: &Window<'_, T>,
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
     let (ha, hb) = (Hull::of(&x.surface, pair.a), Hull::of(&y.surface, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+    apart_by_support(
+        (&x.surface, pair.a, &ha),
+        (&y.surface, pair.b, &hb),
+        c,
+        band,
+        search,
+    )
 }
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
-/// read of each cell.
-fn apart_by_support<T: Real>(
-    (x, a, ha): (&Window<'_, T>, Cell, &Hull),
-    (y, b, hb): (&Window<'_, T>, Cell, &Hull),
+/// read of each cell. With `search`, which the walk sets at the depth
+/// floor, where a pair not decided is refused, a gap the five do not
+/// decide is searched for along a better direction
+/// ([`searched_separation`]); above the floor the pair is split instead,
+/// which is the cheaper of the two there.
+fn apart_by_support(
+    (x, a, ha): (&Surface<Interval>, Cell, &Hull),
+    (y, b, hb): (&Surface<Interval>, Cell, &Hull),
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
-    support_separation((x, a, ha), (y, b, hb)).is_some_and(|d| {
+    let apart = |d: Interval| {
         matches!(
             decide(CLEARANCE_SUPPORT_GAP, Margin::of(d - c), band),
             Ok(Sign::Positive)
         )
+    };
+    support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
+        apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
 }
 
@@ -5291,25 +5447,71 @@ fn parted_on_faces<T: Real>(
     (x, y): (&Window<'_, T>, &Window<'_, T>),
     c: Interval,
     band: Band,
+    search: bool,
 ) -> bool {
+    match cell_hulls(locals, task, (x, y), band, true) {
+        Hulls::Vacant => true,
+        Hulls::Read { parts: false, .. } => false,
+        Hulls::Read { a, b, parts: true } => {
+            let pair = task.pair;
+            apart_by_support(
+                (&x.surface, pair.a, &a),
+                (&y.surface, pair.b, &b),
+                c,
+                band,
+                search,
+            )
+        }
+    }
+}
+
+/// **What the walk reads of a pair's two cells past the box margin**
+/// ([`cell_hulls`]).
+enum Hulls {
+    /// A side's face has no point in its cell, so the pair holds no
+    /// point of either face against the other and is parted at any bound.
+    Vacant,
+    /// Each side's hull, and whether either is a plane face's part.
+    Read { a: Hull, b: Hull, parts: bool },
+}
+
+/// **The two cells' hulls**: each plane face's cell read as the face's
+/// part of it ([`injective::plane_part_corners`]) where `parts` asks,
+/// every other side whole ([`Hull::of`]). A part is read in its body's
+/// frame, the frame its boundary is lifted in, so only the injectivity
+/// question asks for it, whose two sides are one body. The one home of
+/// that rule for [`parted_on_faces`] and [`parted_about_loci`], so the
+/// two read a vacant part alike.
+fn cell_hulls<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    band: Band,
+    parts: bool,
+) -> Hulls {
     let pair = task.pair;
-    let pa = locals.part(false, task.i, x, pair.a, band);
+    let pa = parts
+        .then(|| locals.part(false, task.i, x, pair.a, band))
+        .flatten();
     if pa.as_ref().is_some_and(|p| p.is_empty()) {
-        return true;
+        return Hulls::Vacant;
     }
-    let pb = locals.part(true, task.j, y, pair.b, band);
+    let pb = parts
+        .then(|| locals.part(true, task.j, y, pair.b, band))
+        .flatten();
     if pb.as_ref().is_some_and(|p| p.is_empty()) {
-        return true;
+        return Hulls::Vacant;
     }
-    if pa.is_none() && pb.is_none() {
-        return false;
-    }
+    let read = pa.is_some() || pb.is_some();
     let hull = |p: Option<Rc<injective::PlanePart>>, w: &Window<'_, T>, cell: Cell| {
         p.and_then(Hull::part)
             .unwrap_or_else(|| Hull::of(&w.surface, cell))
     };
-    let (ha, hb) = (hull(pa, x, pair.a), hull(pb, y, pair.b));
-    apart_by_support((x, pair.a, &ha), (y, pair.b, &hb), c, band)
+    Hulls::Read {
+        a: hull(pa, x, pair.a),
+        b: hull(pb, y, pair.b),
+        parts: read,
+    }
 }
 
 /// **A plane face's part's support along a direction**, `at` its
@@ -5399,6 +5601,105 @@ fn depth_read<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<depth_gap::Read<T>> {
     depth_gap::face_read_within(w.body, w.face, band, w.allowance)
+}
+
+/// **Whether two cells are apart by more than `c` in depth about a
+/// curved carrier's locus**: [`apart_about_loci`] over the two cells'
+/// hulls ([`cell_hulls`]), each plane face's cell read as the face's
+/// part of it where `parts` asks (the injectivity question, as
+/// [`parted_on_faces`] reads it), and parted where a side's face has no
+/// point in its cell. `false` at once where neither carrier lies at a
+/// level about a locus ([`Surface::lies_at_a_level`]), so a pair of
+/// planes, cones or splines reads nothing here.
+fn parted_about_loci<T: Real>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    c: Interval,
+    band: Band,
+    parts: bool,
+) -> bool {
+    if !x.surface.lies_at_a_level() && !y.surface.lies_at_a_level() {
+        return false;
+    }
+    match cell_hulls(locals, task, (x, y), band, parts) {
+        Hulls::Vacant => true,
+        Hulls::Read { a, b, .. } => apart_about_loci((&x.surface, &a), (&y.surface, &b), c, band),
+    }
+}
+
+/// **What a cell's hull holds, as the locus reading takes it**: the
+/// points whose convex hull holds it, or a chart's cover.
+enum Held<'h> {
+    /// A net's points, a part's corners (each point of a part lies in the
+    /// hull of some piece's quadrilateral's corners, so in the hull of
+    /// all of them) or a box's one enclosed point.
+    Points(Vec<Point3<Interval>>),
+    /// An analytic carrier's cover over the cell.
+    Cover(&'h Cover<Interval>),
+}
+
+impl Held<'_> {
+    fn of(hull: &Hull) -> Held<'_> {
+        match *hull {
+            Hull::Net(ref points) => Held::Points(points.clone()),
+            Hull::Part(ref pieces) => {
+                Held::Points(pieces.iter().flatten().flatten().copied().collect())
+            }
+            Hull::Box(enc) => Held::Points(vec![enc]),
+            Hull::Chart(ref cover) => Held::Cover(cover),
+        }
+    }
+}
+
+/// **A cell's hull as a cover, read about a locus**: a point set's
+/// convex hull ([`Cover::net`]) or a chart's cover ([`Held`]), met with
+/// the cell's carrier at its level where it has one
+/// ([`Surface::level_over`]): each point of a face in the cell is a
+/// point of its carrier, a capped cell's cap among them. `None` where
+/// the points are none or a point holds a coordinate that is not a
+/// finite number.
+fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interval>> {
+    let base = match Held::of(hull) {
+        Held::Points(points) => Cover::net(points)?,
+        Held::Cover(cover) => cover.clone(),
+    };
+    Some(match surface.level_over(&base) {
+        Some(level) => base.meet(level),
+        None => base,
+    })
+}
+
+/// **A lower bound on the distance between two cells, read in depth
+/// about a locus**: for a site either cell's cover is measured about
+/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
+/// torus's core circle), one cell's least depth less the other's
+/// greatest, `Positive` at [`CLEARANCE_RADIAL_GAP`] less `c`. Distance
+/// from a line, a point or a circle is 1-Lipschitz, so every point of
+/// one cell and every point of the other stand at least that far apart.
+/// A cell on its carrier lies at the carrier's level about its locus
+/// (its radius, or its minor radius about the core), wherever round it
+/// runs, so the reading carries none of the sag a support along a
+/// direction does. Each range is an enclosure at `Interval`
+/// ([`Cover::range_about`]), and the gap is its interval difference: a range
+/// that does not certify decides nothing. Only that sign is read: the
+/// gap bounds the separation from below and from nowhere above.
+fn apart_about_loci(
+    (sa, ha): (&Surface<Interval>, &Hull),
+    (sb, hb): (&Surface<Interval>, &Hull),
+    c: Interval,
+    band: Band,
+) -> bool {
+    let (Some(ca), Some(cb)) = (locus_cover(sa, ha), locus_cover(sb, hb)) else {
+        return false;
+    };
+    ca.about().into_iter().chain(cb.about()).any(|site| {
+        let (near_a, far_a) = ca.range_about(&site);
+        let (near_b, far_b) = cb.range_about(&site);
+        [near_b - far_a, near_a - far_b]
+            .into_iter()
+            .any(|gap| definitely_positive(CLEARANCE_RADIAL_GAP, gap - c, band))
+    })
 }
 
 /// **What a cell's support along a direction is read off**: the
@@ -5500,47 +5801,137 @@ impl Hull {
 /// axis does not part them, nor a normal, along which the cells sag by
 /// how far round they run. The raw compares
 /// here are that choice and each direction's choice of orientation;
-/// neither decides anything. `None` where no direction is finite. Each
-/// support is read off the cell's hull as the caller hands it.
+/// neither decides anything. It answers the direction with its gap
+/// ([`support_gap`]), from which [`searched_separation`] searches where
+/// the gap does not decide, and `None` where no direction is finite.
+/// Each support is read off the cell's hull as the caller hands it.
 fn support_separation(
-    (x, a, ha): (&Window<'_, impl Real>, Cell, &Hull),
-    (y, b, hb): (&Window<'_, impl Real>, Cell, &Hull),
-) -> Option<Interval> {
-    let mid = |i: Interval| geom::mid_param(i.lo(), i.hi());
+    (x, a, ha): (&Surface<Interval>, Cell, &Hull),
+    (y, b, hb): (&Surface<Interval>, Cell, &Hull),
+) -> Option<(Vec3<f64>, Interval)> {
     let normal = |s: &Surface<Interval>, c: Cell| {
         let (u, v) = centre(c.u, c.v);
         let n = s.point_normal(u, v);
-        Vec3::new(mid(n.x), mid(n.y), mid(n.z))
+        Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z))
     };
     let centres = Vec3::new(
-        mid(b.enc.x) - mid(a.enc.x),
-        mid(b.enc.y) - mid(a.enc.y),
-        mid(b.enc.z) - mid(a.enc.z),
+        mid_of(b.enc.x) - mid_of(a.enc.x),
+        mid_of(b.enc.y) - mid_of(a.enc.y),
+        mid_of(b.enc.z) - mid_of(a.enc.z),
     );
     let axis = |s: &Surface<Interval>| {
         s.axis_line().map(|l| {
             let d = l.dir.get();
-            Vec3::new(mid(d.x), mid(d.y), mid(d.z))
+            Vec3::new(mid_of(d.x), mid_of(d.y), mid_of(d.z))
         })
     };
-    [normal(&x.surface, a), normal(&y.surface, b), centres]
+    [normal(x, a), normal(y, b), centres]
         .into_iter()
-        .chain(axis(&x.surface))
-        .chain(axis(&y.surface))
-        .filter(|n| n.checked_nonzero_length().is_ok())
-        .filter_map(|n| {
-            let n = n.map(Interval::from_f64);
-            let (sa, sb) = (ha.support(n), hb.support(n));
-            if poisoned(sa) || poisoned(sb) {
-                return None;
+        .chain(axis(x))
+        .chain(axis(y))
+        .filter_map(|n| support_gap(ha, hb, n).map(|gap| (n, gap)))
+        .reduce(further)
+}
+
+/// The gap between two hulls' supports along `n` over `|n|`, the better
+/// of `n`'s two orientations: a lower bound on the two cells'
+/// separation ([`support_separation`]). `None` where `n` is zero or not
+/// finite, or either support is poisoned.
+fn support_gap(ha: &Hull, hb: &Hull, n: Vec3<f64>) -> Option<Interval> {
+    n.checked_nonzero_length().ok()?;
+    // from_f64: concrete — the support direction's f64 components, exactly
+    let n = n.map(Interval::from_f64);
+    let (sa, sb) = (ha.support(n), hb.support(n));
+    if poisoned(sa) || poisoned(sb) {
+        return None;
+    }
+    let gap = |lo: Interval, hi: Interval| {
+        // from_f64: concrete — a support's outer ends, exact f64 endpoints
+        (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
+    };
+    let (ab, ba) = (gap(sb, sa), gap(sa, sb));
+    Some(if ab.lo() >= ba.lo() { ab } else { ba })
+}
+
+/// Of two directions with their gaps, the one whose gap reads further
+/// at its low end, ties to the first: a choice, not a decision.
+fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, Interval) {
+    if q.1.lo() > p.1.lo() { q } else { p }
+}
+
+/// **How many rounds [`searched_separation`] takes at most.** A round
+/// reads four directions a step off its best along two tangent axes,
+/// and where none reads further, the four diagonals; a round that finds
+/// none halves the step, so twelve take [`SEARCH_STEP`] down to `2⁻¹¹`
+/// of it, about `1.2e-4` rad. The misses measured at the depth floor lie
+/// `6e-3` to `0.17` rad off the best of the five. Cost: at most 96
+/// directions (192 support reads) per ask the five leave undecided, and
+/// a pair at the floor asks up to three times in [`Bound::pair`] (the
+/// lower bound read whole and on its plane parts, and the upper bound),
+/// so at most 288 directions per pair.
+const SEARCH_ROUNDS: usize = 12;
+
+/// **[`searched_separation`]'s first step**, in radians: past the
+/// widest miss measured, `0.17` rad.
+const SEARCH_STEP: f64 = 0.25;
+
+/// **A better direction than the five, searched from the hulls'
+/// supports**: a bounded pattern search on the unit sphere from the best
+/// of [`support_separation`]'s five, `from`, toward a larger
+/// [`support_gap`]. Each round reads the directions a step off the best
+/// so far along two tangent axes, then, where none of those reads
+/// further, along their diagonals, and moves to the best that does, or
+/// else halves the step ([`SEARCH_STEP`]). It stops after
+/// [`SEARCH_ROUNDS`], or once `apart`, the caller's decision, reads the
+/// best gap decided.
+///
+/// It is a heuristic: a hull's support here is not always a convex
+/// support function (a plane face's part, [`Hull::Part`], and the better
+/// of a direction's two orientations are not), so a better direction may
+/// lie where the search does not look, and a pair it misses is refused
+/// as it was before. Every gap read is [`support_gap`]'s, a lower bound
+/// on the separation; the search, in plain `f64` with raw compares, only
+/// chooses which of those bounds is returned, and decides nothing.
+fn searched_separation(
+    ha: &Hull,
+    hb: &Hull,
+    from: (Vec3<f64>, Interval),
+    apart: impl Fn(Interval) -> bool,
+) -> Interval {
+    let (mut n, mut best) = (from.0.normalize(), from.1);
+    // The coordinate axis least along `n`, crossed with it: a tangent.
+    let least = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+        .into_iter()
+        .min_by(|a, b| a.dot(n).abs().total_cmp(&b.dot(n).abs()))
+        .unwrap_or_else(|| unreachable!("three axes"));
+    let mut t1 = n.cross(least).normalize();
+    let mut step = SEARCH_STEP;
+    for _ in 0..SEARCH_ROUNDS {
+        let t2 = n.cross(t1);
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        let axes = [t1, -t1, t2, -t2];
+        let diagonals = [(t1 + t2) * r, (t1 - t2) * r, (t2 - t1) * r, -(t1 + t2) * r];
+        let probe = |ts: [Vec3<f64>; 4]| {
+            ts.into_iter()
+                .filter_map(|t| {
+                    let m = (n + t * step).normalize();
+                    support_gap(ha, hb, m).map(|gap| (m, gap))
+                })
+                .reduce(further)
+                .filter(|&(_, gap)| gap.lo() > best.lo())
+        };
+        match probe(axes).or_else(|| probe(diagonals)) {
+            Some((m, gap)) => {
+                (n, best) = (m, gap);
+                if apart(best) {
+                    break;
+                }
+                t1 = (t1 - n * t1.dot(n)).normalize();
             }
-            let gap = |lo: Interval, hi: Interval| {
-                (Interval::from_f64(lo.lo()) - Interval::from_f64(hi.hi())) / n.norm()
-            };
-            let (ab, ba) = (gap(sb, sa), gap(sa, sb));
-            Some(if ab.lo() >= ba.lo() { ab } else { ba })
-        })
-        .reduce(|p, q| if q.lo() > p.lo() { q } else { p })
+            None => step *= 0.5,
+        }
+    }
+    best
 }
 
 /// **The distance lane's split rule**, one of three, each fixed and
@@ -5556,14 +5947,17 @@ fn support_separation(
 /// radians on a quadric), and it is the driver's own split currency
 /// applied one level down.
 ///
-/// `None` when the chosen axis cannot be bisected — its midpoint lands
-/// on an endpoint, so the `f64` grid itself is the bound.
+/// [`Uncut::Floor`] when the cell it would halve is at the depth floor
+/// `floor` ([`at_floor`]), and [`Uncut::Grid`] when the chosen axis
+/// cannot be bisected — its midpoint lands on an endpoint, so the `f64`
+/// grid itself is the bound.
 fn split<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
-) -> Option<(CellPair, CellPair)> {
-    split_by(pair, x, y, Axes::Relative, None)
+    floor: u32,
+) -> Result<(CellPair, CellPair), Uncut> {
+    split_by(pair, x, y, Axes::Relative, None, floor)
 }
 
 /// How a split chooses the axis it halves.
@@ -5624,7 +6018,7 @@ const TURN_FLOOR: f64 = 0.9 * core::f64::consts::FRAC_PI_2;
 /// at its midpoints; `None` where it does not normalise (a collapsed
 /// side).
 fn direction(d: Vec3<Interval>) -> Option<[f64; 3]> {
-    let [x, y, z] = [d.x, d.y, d.z].map(|c| geom::mid_param(c.lo(), c.hi()));
+    let [x, y, z] = [d.x, d.y, d.z].map(mid_of);
     let n = (x.powi(2) + y.powi(2) + z.powi(2)).sqrt();
     let unit = [x / n, y / n, z / n];
     unit.iter().all(|c| c.is_finite()).then_some(unit)
@@ -5654,8 +6048,8 @@ fn turned_axis(tu: f64, tv: f64) -> Option<bool> {
     (u != v).then_some(v)
 }
 
-/// The axis `cell` of `root` is halved on: `true` for `v`.
-fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
+/// The axis `cell` of `root` is halved on.
+fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> Axis {
     let (ru, rv) = match axes {
         Axes::Relative => cell.relative(root),
         Axes::Metric => {
@@ -5674,7 +6068,7 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
             let tu = turn_of([0, 1, 2].map(|i| direction(jets[i][1].du)));
             let tv = turn_of([0, 1, 2].map(|k| direction(jets[1][k].dv)));
             if let Some(axis_v) = turned_axis(tu, tv) {
-                return axis_v;
+                return if axis_v { Axis::V } else { Axis::U };
             }
             if 8.0 * u_least < u_most || 8.0 * v_least < v_most {
                 cell.relative(root)
@@ -5687,7 +6081,11 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
             }
         }
     };
-    rv.total_cmp(&ru) == core::cmp::Ordering::Greater
+    if rv.total_cmp(&ru) == core::cmp::Ordering::Greater {
+        Axis::V
+    } else {
+        Axis::U
+    }
 }
 
 /// How far a touching pair's split follows the side a smaller cell would
@@ -5696,9 +6094,15 @@ fn split_axis<T: Real>(cell: Cell, root: &Window<'_, T>, axes: Axes) -> bool {
 /// so a failure no smaller cell of its own side clears never starves
 /// the other side of its halvings.
 ///
-/// Why 2: it is the smallest value that holds the holed plate's `f64`
-/// legs at `1e-6` (1.5 reaches the depth floor there), and following the
-/// side without bound starves the other cell of halvings it needs: the
+/// Why 2: it was chosen as the smallest value that held the holed
+/// plate's `f64` legs at `1e-6`, 1.5 then reaching the depth floor
+/// there. That no longer holds: at `1e-6` the holed plate, the notched
+/// rod and the cone cut out all pass at 1.5 under the per-pair floor
+/// (hosted probe 48660951003) and at 1, 1.5 and 2 under the per-cell one
+/// (48671303146, 48668984609, 48669027520), so the lower guard below no
+/// longer bounds it
+/// (`work/embedwalk/lean-is-re-derived-under-the-per-cell-depth-floor.md`).
+/// Following the side without bound starves the other cell of halvings it needs: the
 /// notched rod, the cone cut out through its base at its line corner,
 /// and the holed plate turned then run out of depth. The rows guarding
 /// each side: `self_intersection_proves_injectivity`'s
@@ -5736,15 +6140,17 @@ fn cut_at<T: Real>(cell: Cell, root: &Window<'_, T>, axis: Axis) -> f64 {
 /// [`LEAN`] and while its cell bisects, on the axis its reading names
 /// where it names one; else the cell with the larger enclosure, on the
 /// axis `axes` chooses. A named axis that does not bisect its cell goes
-/// to that fallback: the leaned cell is not tried on its own default
-/// axis first.
+/// to that fallback, the larger cell, which may be the leaned cell
+/// itself, then on its own default axis. A cell at the depth floor
+/// `floor` is refused, not moved to the other cell ([`halves`]).
 fn split_by<T: Real>(
     pair: CellPair,
     x: &Window<'_, T>,
     y: &Window<'_, T>,
     axes: Axes,
     refine: Option<Refine>,
-) -> Option<(CellPair, CellPair)> {
+    floor: u32,
+) -> Result<(CellPair, CellPair), Uncut> {
     let da = diameter(&cell_box(&pair.a.enc));
     let db = diameter(&cell_box(&pair.b.enc));
     // `total_cmp` so the choice stays total on a poison diameter;
@@ -5758,28 +6164,17 @@ fn split_by<T: Real>(
         failed * LEAN >= other
     });
     // A named axis decides nothing but cost.
-    let halve = |split_b: bool, named: Option<Axis>| {
+    let halve = |split_b: bool, named: Option<Axis>| -> Result<(CellPair, CellPair), Uncut> {
         let (cell, root) = if split_b { (pair.b, y) } else { (pair.a, x) };
-        let axis = named.unwrap_or_else(|| {
-            if split_axis(cell, root, axes) {
-                Axis::V
-            } else {
-                Axis::U
-            }
-        });
-        let (lo, hi) = cell.along(axis);
-        let mid = match axes {
+        let axis = named.unwrap_or_else(|| split_axis(cell, root, axes));
+        let at = match axes {
             Axes::Metric => cut_at(cell, root, axis),
-            Axes::Relative => geom::mid_param(lo, hi),
+            Axes::Relative => {
+                let (lo, hi) = cell.along(axis);
+                geom::mid_param(lo, hi)
+            }
         };
-        if !(lo < mid && mid < hi) {
-            return None;
-        }
-        let on = |u, v| Cell::on(root, u, v);
-        let (first, second) = match axis {
-            Axis::V => (on(cell.u, (lo, mid)), on(cell.u, (mid, hi))),
-            Axis::U => (on((lo, mid), cell.v), on((mid, hi), cell.v)),
-        };
+        let [first, second] = halves(cell, root, axis, at, floor)?;
         let depth = pair.depth + 1;
         let of = |c: Cell| CellPair {
             a: if split_b { pair.a } else { c },
@@ -5787,32 +6182,30 @@ fn split_by<T: Real>(
             depth,
             fresh: false,
         };
-        Some((of(first), of(second)))
+        Ok((of(first), of(second)))
     };
     match leaned {
-        Some(r) => halve(r.side == Which::Second, r.axis).or_else(|| halve(larger_b, None)),
+        Some(r) => match halve(r.side == Which::Second, r.axis) {
+            Err(Uncut::Grid) => halve(larger_b, None),
+            made => made,
+        },
         None => halve(larger_b, None),
     }
 }
 
 /// **A cell paired with itself, split**: the cell halved on the axis the
 /// touching rule takes ([`Axes::Metric`]), and the three pairs of its
-/// halves — each against itself and the two against each other. `None`
-/// where the axis cannot be bisected.
-fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3]> {
+/// halves — each against itself and the two against each other. Refused
+/// as [`halves`] refuses.
+fn split_self<T: Real>(
+    pair: CellPair,
+    w: &Window<'_, T>,
+    floor: u32,
+) -> Result<[CellPair; 3], Uncut> {
     let cell = pair.a;
-    let axis_v = split_axis(cell, w, Axes::Metric);
-    let (lo, hi) = if axis_v { cell.v } else { cell.u };
-    let mid = geom::mid_param(lo, hi);
-    if !(lo < mid && mid < hi) {
-        return None;
-    }
-    let on = |u, v| Cell::on(w, u, v);
-    let (p, q) = if axis_v {
-        (on(cell.u, (lo, mid)), on(cell.u, (mid, hi)))
-    } else {
-        (on((lo, mid), cell.v), on((mid, hi), cell.v))
-    };
+    let axis = split_axis(cell, w, Axes::Metric);
+    let (lo, hi) = cell.along(axis);
+    let [p, q] = halves(cell, w, axis, geom::mid_param(lo, hi), floor)?;
     let depth = pair.depth + 1;
     let of = |a, b| CellPair {
         a,
@@ -5820,7 +6213,87 @@ fn split_self<T: Real>(pair: CellPair, w: &Window<'_, T>) -> Option<[CellPair; 3
         depth,
         fresh: false,
     };
-    Some([of(p, p), of(p, q), of(q, q)])
+    Ok([of(p, p), of(p, q), of(q, q)])
+}
+
+/// Why a split made no children.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Uncut {
+    /// The cell is at the depth floor ([`at_floor`]).
+    Floor,
+    /// The cut does not land strictly inside the cell: the `f64` grid
+    /// is the bound.
+    Grid,
+}
+
+/// **`cell` of `root` cut on `axis` at `at`**: its two parts, or why
+/// there are none ([`cut`]). Every split of the walk cuts its cell here.
+fn halves<T: Real>(
+    cell: Cell,
+    root: &Window<'_, T>,
+    axis: Axis,
+    at: f64,
+    floor: u32,
+) -> Result<[Cell; 2], Uncut> {
+    cut((cell.u, cell.v), (root.u, root.v), axis, at, floor)
+        .map(|parts| parts.map(|(u, v)| Cell::on(root, u, v)))
+}
+
+/// A cell's `u` and `v` ranges, or a window's.
+type Rect = ((f64, f64), (f64, f64));
+
+/// **The cell `u × v` of a window `root`, cut on `axis` at `at`**: its
+/// two parts, or why there are none. The floor is read first, on the
+/// CELL ([`at_floor`]): a cell at the depth floor is [`Uncut::Floor`]
+/// wherever the cut would land, and a cell above it is cut, even where
+/// the cut is a reflex corner's line ([`cut_at`]) that leaves one part a
+/// sliver past the floor. Then the grid: `at` not strictly inside the
+/// cell is [`Uncut::Grid`]. A part is read by its own area from then
+/// on, so a sliver is at the floor sooner than its sibling.
+fn cut((u, v): Rect, root: Rect, axis: Axis, at: f64, floor: u32) -> Result<[Rect; 2], Uncut> {
+    if at_floor(u, v, root.0, root.1, floor) {
+        return Err(Uncut::Floor);
+    }
+    let (lo, hi) = match axis {
+        Axis::U => u,
+        Axis::V => v,
+    };
+    if !(lo < at && at < hi) {
+        return Err(Uncut::Grid);
+    }
+    Ok(match axis {
+        Axis::V => [(u, (lo, at)), (u, (at, hi))],
+        Axis::U => [((lo, at), v), ((at, hi), v)],
+    })
+}
+
+/// The share of a window's span `(rlo, rhi)` that `(lo, hi)` takes on
+/// one axis; `None` where the window spans no width there. Read by
+/// [`Cell::relative`] (as `0`, never the axis halved) and [`at_floor`]
+/// (as `1`, an axis no cut narrows).
+fn share((lo, hi): (f64, f64), (rlo, rhi): (f64, f64)) -> Option<f64> {
+    (rhi > rlo).then(|| (hi - lo) / (rhi - rlo))
+}
+
+/// **Whether the cell `u × v` of a window `ru × rv` is at the depth
+/// floor `floor`** ([`Budgets::max_cell_depth`]): whether a halving
+/// would take it below `2^-floor` of the window's area, read to the
+/// nearest halving — its area share under `2^-floor·√2`.
+///
+/// Area, so the floor is one cell's and counts its halvings on both
+/// axes together; the cell's own, so one cell's halvings do not spend
+/// its partner's. To the nearest halving, so a cell halved `k` times on
+/// a dyadic window is at the floor exactly when `k >= floor`, and the
+/// rounding of a cell's bounds on a window that is not dyadic moves no
+/// cell across it. An axis the window spans no width of counts whole
+/// ([`share`]). The one predicate both the split ([`cut`]) and the
+/// walk's probe read.
+fn at_floor(u: (f64, f64), v: (f64, f64), ru: (f64, f64), rv: (f64, f64), floor: u32) -> bool {
+    let area = share(u, ru).unwrap_or(1.0) * share(v, rv).unwrap_or(1.0);
+    // `2^-floor`, exact; past the exponent range it is 0, which no area
+    // is under.
+    let floor = 0.5f64.powi(i32::try_from(floor).unwrap_or(i32::MAX));
+    area < floor * core::f64::consts::SQRT_2
 }
 
 // ------------------------------------------------------ the lane door
@@ -6235,7 +6708,9 @@ pub struct EmbeddingReport {
 /// places on the two faces, the pair whose separation, read on the
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided at the strict site, where a separation in the band
-/// is a coincidence.
+/// is a coincidence. A pair of one face that the face itself joins
+/// within the band (`Enclosure::joins`) is one point of the boundary
+/// there, so it is passed over for the next.
 ///
 /// **`band` beside a verdict decided at a tolerance.** Nothing ties the
 /// two: `of`'s facts carry no tolerance. Its runs are lengths, but an
@@ -6276,21 +6751,29 @@ pub fn embedded<
     let report = lane.sweep(&sweep, &windows, &windows, true, |candidate| {
         let (faces, ask, over) = (candidate.faces(), candidate.ask(), candidate.enclosure());
         let (la, lb) = lane.on_face_stations(candidate);
-        let mut best: Option<([(f64, f64); 2], Interval)> = None;
-        for &a in &la {
-            for &b in &lb {
-                let d = over.separation(a, b);
-                if best.is_none_or(|(_, w)| d.hi() < w.hi()) {
-                    best = Some(([a, b], d));
-                }
+        let mut pairs: Vec<([(f64, f64); 2], Interval)> = la
+            .iter()
+            .flat_map(|&a| lb.iter().map(move |&b| [a, b]))
+            .map(|[a, b]| ([a, b], over.separation(a, b)))
+            .collect();
+        pairs.sort_by(|p, q| p.1.hi().total_cmp(&q.1.hi()));
+        if pairs.is_empty() {
+            return Err("no station of either cell is on its face".into());
+        }
+        for (stations, distance) in pairs {
+            ask.confirms(distance, band)?;
+            if !over.joins(stations[0], stations[1], band) {
+                return Ok(Crossing {
+                    faces,
+                    stations,
+                    distance: distance.hi(),
+                });
             }
         }
-        let (stations, distance) = best.ok_or("no station of either cell is on its face")?;
-        ask.confirms(distance, band).map(|()| Crossing {
-            faces,
-            stations,
-            distance: distance.hi(),
-        })
+        Err(
+            "every pair of stations whose separation answers, the face joins within the band"
+                .into(),
+        )
     });
     let verdict = match report.verdict {
         BoundVerdict::Holds => Embedding::Embedded,
@@ -8320,7 +8803,10 @@ mod support_rows {
     use geom_core::spline::{KnotVector, Knots};
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
-    use super::{Cell, CellPair, Hull, Which, poisoned, separated_by_support, window_of};
+    use super::{
+        Cell, CellPair, Hull, Which, poisoned, searched_separation, separated_by_support,
+        support_separation, window_of,
+    };
     use crate::test_support_fixtures::trv;
     use geom_core::{Band, Tol};
 
@@ -8581,9 +9067,61 @@ mod support_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let in_band = 0.5 * (band.zero() + band.escalate());
         for (c, separated) in [(1.0 - in_band, false), (0.5, true)] {
-            let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band);
+            let read = separated_by_support(pair, &wa, &wb, Interval::from_f64(c), band, false);
             assert_eq!(read, separated, "separated against {c}");
         }
+    }
+
+    /// **A pair the five directions leave undecided is parted along a
+    /// searched one, by a gap under the pair's distance.** A cell of a
+    /// cylinder about `z`, `3e-3` rad round and straddling `z = 0`, beside
+    /// a cell of the plane `z = 0` whose near side stands off the arc's
+    /// end: `review_curved`'s pair at the depth floor, reduced. The
+    /// cylinder's normal at its cell's centre is `6.5e-3` rad off the
+    /// direction that parts them, which over the cells' extent costs more
+    /// than the gap, so the best of the five reads no gap. The lengths are
+    /// scaled so that the pair's distance, the closed form
+    /// `r (1 − cos 0.005) − 3e-7` at `r = 0.05`, is `1.9` escalations;
+    /// the angles, and so the search, are the same at every scale. The
+    /// search stops at a gap decided positive, at least one escalation,
+    /// and a certified gap is at most the distance, so a gap read one
+    /// escalation too far reads past it. Red if the search is not taken,
+    /// or reads a gap the pair does not have.
+    #[test]
+    fn a_pair_the_five_directions_miss_is_parted_along_a_searched_one() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let gap = 0.05 * (1.0 - 0.005f64.cos()) - 3e-7;
+        let closed = 1.9 * band.escalate();
+        let k = closed / gap;
+        let r = 0.05 * k;
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let plane = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        }
+        .map_scalar(geom_core::lift::Embed);
+        let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5 * k, 6e-5 * k));
+        let b = Cell::bare(&plane, (1.5e-4 * k, 3e-4 * k), (-3e-7 * k, 6e-5 * k));
+        let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
+        let five = support_separation((&cylinder, a, &ha), (&plane, b, &hb))
+            .expect("a finite direction among the five");
+        assert!(
+            five.1.lo() < 0.0,
+            "the best of the five reads no gap: {five:?}"
+        );
+        let decided = |d: Interval| d.lo() >= band.escalate();
+        let searched = searched_separation(&ha, &hb, five, decided);
+        assert!(
+            decided(searched),
+            "the searched gap {searched:?} is decided positive at the band"
+        );
+        assert!(
+            searched.lo() <= closed,
+            "the searched gap {searched:?} is under the pair's distance {closed:e}"
+        );
     }
 }
 
@@ -8674,7 +9212,7 @@ mod depth_rows {
             };
             (
                 [0.0, 5e-4, 1e-3 - in_band, padded_gap].map(|c| apart(&wa, &wb, c)),
-                separated_by_support(pair, &wa, &wb, at(0.0), band),
+                separated_by_support(pair, &wa, &wb, at(0.0), band, false),
                 injective(&body, [fa, fb]),
                 parted_in_depth(&wa, &wb, at(0.0), band, crate::test_support_fixtures::trv),
             )
@@ -10596,6 +11134,761 @@ mod turn_rows {
             turned_axis(eighth, 0.0),
             None,
             "neither turns: metres choose"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod radial_rows {
+    use std::rc::Rc;
+
+    use geom::{Frame, Surface};
+    use geom_core::{Band, Interval, Point3, Real, Tol, Vec3};
+
+    use super::{Cell, Hull, apart_about_loci, apart_by_support};
+
+    /// One cell of a carrier, or a hull read against one, at the lane
+    /// scalar the walk reads.
+    struct Read {
+        surface: Surface<Interval>,
+        cell: Cell,
+        hull: Hull,
+    }
+
+    fn lift(surface: Surface<f64>) -> Surface<Interval> {
+        surface.map_scalar(geom_core::lift::Embed)
+    }
+
+    fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
+        let surface = lift(surface);
+        let cell = Cell::bare(&surface, u, v);
+        let hull = Hull::of(&surface, cell);
+        Read {
+            surface,
+            cell,
+            hull,
+        }
+    }
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn at(p: Point3<f64>) -> Point3<Interval> {
+        p.map(Interval::from_f64)
+    }
+
+    /// **A rigid pose a row's fixture is built in**: a turn, as the
+    /// images of the three axes, then a move to `origin`.
+    #[derive(Clone, Copy)]
+    struct Pose {
+        name: &'static str,
+        origin: Point3<f64>,
+        turn: [Vec3<f64>; 3],
+    }
+
+    impl Pose {
+        fn home() -> Self {
+            Self {
+                name: "at home",
+                origin: Point3::new(0.0, 0.0, 0.0),
+                turn: [x(), Vec3::new(0.0, 1.0, 0.0), z()],
+            }
+        }
+
+        /// Turned `0.9` rad about `(1, 2, 3)` and moved to `(3, −2, 5)`:
+        /// no axis of the fixture's along a coordinate axis.
+        fn turned() -> Self {
+            let k = Vec3::new(1.0, 2.0, 3.0).normalize();
+            let (sin, cos) = 0.9_f64.sin_cos();
+            let turn = |v: Vec3<f64>| v * cos + k.cross(v) * sin + k * (k.dot(v) * (1.0 - cos));
+            Self {
+                name: "turned and moved",
+                origin: Point3::new(3.0, -2.0, 5.0),
+                turn: [turn(x()), turn(Vec3::new(0.0, 1.0, 0.0)), turn(z())],
+            }
+        }
+
+        /// Moved to `(3, −2, 5)`, not turned: a box stays a box.
+        fn moved() -> Self {
+            Self {
+                name: "moved",
+                origin: Point3::new(3.0, -2.0, 5.0),
+                ..Self::home()
+            }
+        }
+
+        fn all() -> [Self; 2] {
+            [Self::home(), Self::turned()]
+        }
+
+        fn vec(&self, v: Vec3<f64>) -> Vec3<f64> {
+            self.turn[0] * v.x + self.turn[1] * v.y + self.turn[2] * v.z
+        }
+
+        fn point(&self, p: Point3<f64>) -> Point3<f64> {
+            self.origin + self.vec(Vec3::new(p.x, p.y, p.z))
+        }
+
+        fn frame(&self, origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Frame<f64> {
+            Frame::new(self.point(origin), self.vec(axis), self.vec(u_ref))
+        }
+    }
+
+    /// Whether the walk's support arm parts the two cells at a bound of
+    /// zero, the depth floor's search included: production's reading
+    /// ([`apart_by_support`]), so the rows' premise that no support
+    /// parts them is read against the arm itself.
+    fn supports_part(a: &Read, b: &Read) -> bool {
+        apart_by_support(
+            (&a.surface, a.cell, &a.hull),
+            (&b.surface, b.cell, &b.hull),
+            Interval::from_f64(0.0),
+            band(),
+            true,
+        )
+    }
+
+    fn apart(a: &Read, b: &Read, c: f64) -> bool {
+        apart_about_loci(
+            (&a.surface, &a.hull),
+            (&b.surface, &b.hull),
+            Interval::from_f64(c),
+            band(),
+        )
+    }
+
+    /// The pair `make(gap)` builds, a curved carrier's cell and a hull
+    /// `gap` deeper about its locus, read at two gaps: two escalation
+    /// widths, which the depths part, though never by the closed-form
+    /// gap itself; and half of one, truly inside the band, which the
+    /// depths must not part.
+    fn depth_rows(what: &str, make: impl Fn(f64) -> (Read, Read)) {
+        let wide = 2.0 * band().escalate();
+        let (a, b) = make(wide);
+        assert!(
+            apart(&a, &b, 0.0),
+            "{what}: the depths about the locus part the pair {wide:e} apart"
+        );
+        assert!(
+            !apart(&a, &b, wide),
+            "{what}: the depths bound the separation by no more than the closed-form gap {wide:e}"
+        );
+        let within = 0.5 * band().escalate();
+        let (a, b) = make(within);
+        assert!(
+            !apart(&a, &b, 0.0),
+            "{what}: a pair {within:e} apart, inside the band, is not parted"
+        );
+    }
+
+    /// [`depth_rows`] over two carriers' cells, each pose, where the
+    /// cells are coarse enough that the walk's support arm does not part
+    /// them at the wider gap.
+    fn rows(what: &str, make: impl Fn(Pose, f64) -> (Read, Read)) {
+        for pose in Pose::all() {
+            let what = format!("{what}, {}", pose.name);
+            let (a, b) = make(pose, 2.0 * band().escalate());
+            assert!(
+                !supports_part(&a, &b),
+                "{what}: the coarse cells sag past the gap, so no support parts them"
+            );
+            depth_rows(&what, |gap| make(pose, gap));
+        }
+    }
+
+    fn z() -> Vec3<f64> {
+        Vec3::new(0.0, 0.0, 1.0)
+    }
+
+    fn x() -> Vec3<f64> {
+        Vec3::new(1.0, 0.0, 0.0)
+    }
+
+    /// The unit cylinder's cell about the `z` axis of `pose`, a tenth of
+    /// a radian round about azimuth `phi`, `0.5` long.
+    fn wall(pose: Pose, phi: f64) -> Read {
+        read(
+            Surface::Cylinder {
+                frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            },
+            (phi - 0.05, phi + 0.05),
+            (0.0, 0.5),
+        )
+    }
+
+    /// A hull read against a curved cell, on a plane that lies at no
+    /// level, so its own cover is read as it is.
+    fn against(pose: Pose, hull: Hull) -> Read {
+        let surface = lift(Surface::Plane {
+            frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+        });
+        let cell = Cell::bare(&surface, (0.0, 1.0), (0.0, 1.0));
+        Read {
+            surface,
+            cell,
+            hull,
+        }
+    }
+
+    /// The quadrilateral of the plane through the axis at azimuth `phi`
+    /// running in from `depth` off it, `0.05` across and `0.5` long, as
+    /// its four corners in `pose`.
+    fn quad(pose: Pose, phi: f64, depth: f64) -> [Point3<Interval>; 4] {
+        let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let p = |r: f64, h: f64| at(pose.point(Point3::new(0.0, 0.0, 0.0) + n * r + z() * h));
+        [
+            p(depth, 0.0),
+            p(depth - 0.05, 0.0),
+            p(depth - 0.05, 0.5),
+            p(depth, 0.5),
+        ]
+    }
+
+    /// **A cylinder cell against a plane cell `gap` inside its wall.**
+    /// The unit cylinder's cell a tenth of a radian round, and a strip
+    /// of the plane through its axis at azimuth `0.7` running in from
+    /// `1 − gap`: its corners' greatest distance from the axis is
+    /// `1 − gap`, and the cell lies at `1`. At home and turned and moved
+    /// off the origin. Red if the radial reading is off, or reads a gap
+    /// past the true one.
+    #[test]
+    fn a_plane_strip_inside_a_cylinder_wall_is_parted_about_the_axis() {
+        let phi = 0.7_f64;
+        let n = Vec3::new(phi.cos(), phi.sin(), 0.0);
+        let tangent = Vec3::new(-phi.sin(), phi.cos(), 0.0);
+        rows("cylinder", |pose, gap| {
+            let strip = read(
+                Surface::Plane {
+                    frame: pose.frame(Point3::new(0.0, 0.0, 0.0) + n * (1.0 - gap), tangent, -n),
+                },
+                (0.0, 0.05),
+                (0.0, 0.5),
+            );
+            (wall(pose, phi), strip)
+        });
+    }
+
+    /// **A sphere cell against a cavity's cell `gap` inside it**: the
+    /// sphere of radius `1.3` about the origin, and the cavity of radius
+    /// `0.4` about `(0.9 − gap, 0, 0)`, each read over the cell a tenth
+    /// of a radian square about `+x`, at home and turned and moved. The
+    /// cavity's greatest distance from the outer centre is `1.3 − gap`.
+    #[test]
+    fn a_cavity_cell_inside_a_sphere_cell_is_parted_about_the_centre() {
+        rows("sphere", |pose, gap| {
+            let sphere = |centre: Point3<f64>, r: f64| {
+                read(
+                    Surface::Sphere {
+                        frame: pose.frame(centre, z(), x()),
+                        radius: geom::Radius::fixture(r, Tol::witness()),
+                    },
+                    (-0.05, 0.05),
+                    (-0.05, 0.05),
+                )
+            };
+            (
+                sphere(Point3::new(0.0, 0.0, 0.0), 1.3),
+                sphere(Point3::new(0.9 - gap, 0.0, 0.0), 0.4),
+            )
+        });
+    }
+
+    /// **Two coaxial tori's cells, their minor radii `gap` apart**: the
+    /// torus of radii `2` and `0.5`, and the one of minor radius
+    /// `0.5 − gap` about the same core, each over a tenth of a radian
+    /// square of their charts, at home and turned and moved. Each lies
+    /// at its minor radius from the core.
+    #[test]
+    fn coaxial_tori_cells_are_parted_about_their_core() {
+        rows("torus", |pose, gap| {
+            let torus = |minor: f64| {
+                read(
+                    Surface::Torus {
+                        frame: pose.frame(Point3::new(0.0, 0.0, 0.0), z(), x()),
+                        ring: geom::RingTorus::fixture(2.0, minor, Tol::witness()),
+                    },
+                    (0.0, 0.1),
+                    (-0.05, 0.05),
+                )
+            };
+            (torus(0.5), torus(0.5 - gap))
+        });
+    }
+
+    /// **A net's points `gap` inside a cylinder wall are read by their
+    /// hull** ([`Hull::Net`]): the quadrilateral through the axis at
+    /// azimuth `0.7` running in from `1 − gap`, its corners as a net, at
+    /// home and turned and moved.
+    #[test]
+    fn a_net_inside_a_cylinder_wall_is_parted_about_the_axis() {
+        for pose in Pose::all() {
+            depth_rows(&format!("net, {}", pose.name), |gap| {
+                let net = Hull::net(quad(pose, 0.7, 1.0 - gap).to_vec()).unwrap();
+                (wall(pose, 0.7), against(pose, net))
+            });
+        }
+    }
+
+    /// **A plane face's part of a cell is read whole** ([`Hull::Part`]):
+    /// two pieces, the first deep inside the wall (`0.8` off the axis at
+    /// most) and the second running in from `1 − gap` at another
+    /// azimuth, so the pair is only `gap` apart through the second, at
+    /// home and turned and moved. Red if a part is read by its first
+    /// piece alone: the pair inside the band then reads `0.2` apart.
+    #[test]
+    fn a_plane_parts_pieces_are_each_read_about_the_axis() {
+        for pose in Pose::all() {
+            depth_rows(&format!("part, {}", pose.name), |gap| {
+                let pieces = vec![vec![quad(pose, 0.5, 0.8)], vec![quad(pose, 0.7, 1.0 - gap)]];
+                let part = Hull::part(Rc::new(pieces)).unwrap();
+                (wall(pose, 0.7), against(pose, part))
+            });
+        }
+    }
+
+    /// **A box is read over its whole extent** ([`Hull::Box`]): the box
+    /// `x ∈ [0.5, 1 − gap]` on the `y = 0` plane, `z ∈ [0, 0.5]`, against
+    /// the unit wall's cell about azimuth `0`, at home and moved off the
+    /// origin (a box is not turned). Its farthest points from the axis
+    /// stand `1 − gap` off it. Red if the box is read at its midpoint,
+    /// which stands `0.75 − gap / 2` off: the pair inside the band then
+    /// reads a quarter apart.
+    #[test]
+    fn a_box_inside_a_cylinder_wall_is_read_over_its_extent() {
+        for pose in [Pose::home(), Pose::moved()] {
+            depth_rows(&format!("box, {}", pose.name), |gap| {
+                let (lo, hi) = (
+                    pose.point(Point3::new(0.5, 0.0, 0.0)),
+                    pose.point(Point3::new(1.0 - gap, 0.0, 0.5)),
+                );
+                let enc = Point3::new(
+                    Interval::from_bounds(lo.x, hi.x),
+                    Interval::from_bounds(lo.y, hi.y),
+                    Interval::from_bounds(lo.z, hi.z),
+                );
+                (wall(pose, 0.0), against(pose, Hull::Box(enc)))
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod floor_rows {
+    use geom_core::{Band, Tol};
+
+    use super::{
+        Budgets, Cell, ClearanceBound, Rect, Side, Sweep, Uncut, Which, at_floor, cut, share,
+    };
+    use crate::injective::Axis;
+    use crate::test_support_fixtures::{CylFrame, cyl_wall_sheet};
+
+    /// How many midpoint cuts `root` takes from whole before its cell is
+    /// at the floor `floor`, alternating the axes from `first` (or on
+    /// `first` alone), following the first part each time.
+    fn cuts_to_the_floor(root: Rect, floor: u32, first: Axis, alternate: bool) -> u32 {
+        let mut cell = root;
+        let mut axis = first;
+        for taken in 0..=floor + 2 {
+            let (lo, hi) = match axis {
+                Axis::U => cell.0,
+                Axis::V => cell.1,
+            };
+            match cut(cell, root, axis, geom::mid_param(lo, hi), floor) {
+                Ok([part, _]) => cell = part,
+                Err(Uncut::Floor) => return taken,
+                Err(Uncut::Grid) => panic!("{root:?}: the grid at {taken} cuts"),
+            }
+            if alternate {
+                axis = match axis {
+                    Axis::U => Axis::V,
+                    Axis::V => Axis::U,
+                };
+            }
+        }
+        panic!("{root:?} at dial {floor}: past the floor")
+    }
+
+    /// **A window's cell takes exactly the dial's halvings, and the
+    /// next is refused**, at dials 0, 1, 6 and 40: on a dyadic window,
+    /// on windows whose spans and offsets are not dyadic, and on a very
+    /// thin one, halved on one axis or alternating. Red where the floor
+    /// is a halving loose or tight, or read without its half-halving of
+    /// slack (a non-dyadic window's cut rounds a cell below its share).
+    #[test]
+    fn a_window_takes_exactly_its_dials_halvings() {
+        let roots: [Rect; 6] = [
+            ((0.0, 1.0), (0.0, 1.0)),
+            ((-2.0, 6.0), (0.25, 0.5)),
+            ((0.1, 0.4), (1.0 / 3.0, 2.0)),
+            ((0.2, 1.4), (-0.7, 0.3)),
+            ((core::f64::consts::PI, 7.3), (0.01, 0.0137)),
+            ((0.0, 1e-9), (-1e6, 3e6)),
+        ];
+        for root in roots {
+            for floor in [0, 1, 6, 40] {
+                for (first, alternate) in [
+                    (Axis::U, true),
+                    (Axis::V, true),
+                    (Axis::U, false),
+                    (Axis::V, false),
+                ] {
+                    assert_eq!(
+                        cuts_to_the_floor(root, floor, first, alternate),
+                        floor,
+                        "{root:?} at dial {floor}, from {first:?}, alternating {alternate}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// **An axis the window spans no width of counts whole**: a
+    /// window one parameter wide on `u` takes the dial's halvings on
+    /// `v`, and the walk's axis rule never picks the empty axis. Red
+    /// where the empty axis reads as no area (every cell at the floor).
+    #[test]
+    fn an_axis_the_window_does_not_span_counts_whole() {
+        let root: Rect = ((0.5, 0.5), (0.0, 1.0));
+        assert_eq!(share(root.0, root.0), None);
+        for floor in [1, 6, 40] {
+            assert_eq!(cuts_to_the_floor(root, floor, Axis::V, false), floor);
+        }
+        assert!(!at_floor(root.0, (0.0, 0.5), root.0, root.1, 6));
+    }
+
+    /// **A corner cut is read on the cell, not on its sliver**: a
+    /// never-halved window cut `1e-13` from its side is cut, at dial
+    /// 40, though the sliver it leaves is past the floor; the sliver is
+    /// then at the floor and its sibling is not. Red where the floor
+    /// reads the parts the cut would make (the cut is then refused at
+    /// the depth floor on a cell nowhere near it).
+    #[test]
+    fn a_corner_cut_is_read_on_the_cell_not_its_sliver() {
+        let root: Rect = ((0.0, 1.0), (0.0, 1.0));
+        let [sliver, rest] = cut(root, root, Axis::U, 1e-13, 40).expect("the whole window is cut");
+        assert!(at_floor(sliver.0, sliver.1, root.0, root.1, 40));
+        assert!(!at_floor(rest.0, rest.1, root.0, root.1, 40));
+    }
+
+    /// **The floor is read before the grid**: a cell at the floor whose
+    /// cut also misses its inside is refused at the floor, as the walk
+    /// reported it before the floor was per cell. Red where the grid is
+    /// read first.
+    #[test]
+    fn the_floor_is_read_before_the_grid() {
+        let root: Rect = ((0.0, 1.0), (0.0, 1.0));
+        let cell: Rect = ((0.0, 0.5), (0.0, 1.0));
+        assert_eq!(cut(cell, root, Axis::U, 0.75, 1), Err(Uncut::Floor));
+        assert_eq!(cut(cell, root, Axis::U, 0.75, 2), Err(Uncut::Grid));
+    }
+
+    /// The halvings a cell's area share stands for, to the nearest.
+    fn halvings(c: &Cell, root: ((f64, f64), (f64, f64))) -> u32 {
+        let mut area = share(c.u, root.0).unwrap_or(1.0) * share(c.v, root.1).unwrap_or(1.0);
+        let mut k = 0;
+        while area < core::f64::consts::FRAC_1_SQRT_2 {
+            area *= 2.0;
+            k += 1;
+        }
+        k
+    }
+
+    /// **The walk probes a pair with a cell at the floor**: two
+    /// cylinder wall sheets that cross, asked at dial 3 with a verifier
+    /// that confirms nothing, are offered a pair one of whose cells is
+    /// at the floor though the pair has been split other than three
+    /// times, before the floor refuses it. Red where the probe's floor
+    /// rule is dropped: the pair is then offered only at its root and at
+    /// three splits.
+    #[test]
+    fn the_walk_probes_a_pair_with_a_cell_at_the_floor() {
+        let mut body = crate::Body::<f64>::new();
+        let mut wall =
+            |frame| cyl_wall_sheet(&mut body, frame, (0.2, 1.4), (0.0, 1.0), Tol::witness());
+        let fa = wall(CylFrame::canonical(1.0));
+        let fb = wall(CylFrame {
+            origin: geom_core::Point3::new(0.0718, -0.0696, 0.0),
+            ..CylFrame::canonical(1.0)
+        });
+        let side = Side {
+            body: &body,
+            faces: vec![fa, fb],
+        };
+        let windows = side.windows(Which::First).expect("each wall has a window");
+        let floor = 3;
+        let sweep = Sweep {
+            bound: ClearanceBound::StrictlyPositive,
+            band: Band::linear(Tol::witness()).unwrap(),
+            budgets: Budgets {
+                max_cell_depth: floor,
+                max_cell_pairs: 1 << 16,
+            },
+        };
+        let mut offered = Vec::new();
+        let report = sweep.run(&windows, &windows, true, |c| {
+            let (ra, rb) = ((c.x.u, c.x.v), (c.y.u, c.y.v));
+            offered.push((
+                at_floor(c.ca.u, c.ca.v, ra.0, ra.1, floor)
+                    || at_floor(c.cb.u, c.cb.v, rb.0, rb.1, floor),
+                halvings(&c.ca, ra) + halvings(&c.cb, rb),
+            ));
+            Err::<(), _>("no witness".to_owned())
+        });
+        assert!(
+            offered.iter().any(|&(at, k)| at && k != floor),
+            "offered {offered:?}; {:?}",
+            report.verdict
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod self_join_rows {
+    use std::sync::Arc;
+
+    use geom::{NurbsSurface, Surface};
+    use geom_core::k_stats::decide;
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Bounds, Interval, Margin, Point3, Real, Sign, Tol};
+
+    use super::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Enclosure, SELF_INTERSECTION_GAP};
+    use crate::test_support_fixtures::{cube_topped_by, folded_top, thin_fold};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
+        Surface::Nurbs(Arc::new(net.map_scalar(Interval::from_f64)))
+    }
+
+    /// A wall ruled in `v` over the unit segment in `x`, its ruling at
+    /// `u = ½` `ruling` long and every other one longer: the loft elbow's
+    /// pinch.
+    fn pinched(ruling: f64) -> Surface<Interval> {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = [(0.0, 1.0), (0.5, 2.0 * ruling - 1.0), (1.0, 1.0)]
+            .iter()
+            .flat_map(|&(x, y)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, 0.0)])
+            .collect();
+        lifted(&NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap())
+    }
+
+    /// The bilinear sheet `S(u, v) = (u − v, height · v, 0)` over the
+    /// unit square: its rulings in `v` run oblique to its `u` isos, so two
+    /// stations one ruling's step apart along `(1, 1)` sit `height` times
+    /// that step apart while their chart rectangle's corners stand the
+    /// whole step off.
+    fn sheared(height: f64) -> Surface<Interval> {
+        let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(-1.0, height, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+            Point3::new(0.0, height, 0.0),
+        ];
+        lifted(&NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap())
+    }
+
+    fn on<'s>(
+        s: &Surface<Interval>,
+        one_patch: bool,
+        cell: &'s core::cell::Cell<Option<(f64, f64)>>,
+    ) -> Enclosure<'s> {
+        Enclosure {
+            a: s.clone(),
+            b: s.clone(),
+            coincident: None,
+            one_patch,
+            box_dependent: cell,
+        }
+    }
+
+    fn coincide(d: Interval) -> bool {
+        matches!(
+            decide(SELF_INTERSECTION_GAP, Margin::of(d), band()),
+            Ok(Sign::Zero)
+        )
+    }
+
+    /// The parameter `t` in `(0.05, 0.45)` at which [`folded_top`]'s iso
+    /// `v = ½` passes through itself, meeting its point at `1 − t`: the
+    /// iso's `z` is symmetric about `u = ½`, so the two meet where
+    /// their `x` do.
+    fn fold_station(s: &Surface<Interval>) -> f64 {
+        let x = |u: f64| {
+            let p = s.eval(Interval::from_f64(u), Interval::from_f64(0.5));
+            0.5 * (p.x.lo() + p.x.hi())
+        };
+        let gap = |t: f64| x(t) - x(1.0 - t);
+        let (mut lo, mut hi) = (0.05, 0.45);
+        assert!(gap(lo) < 0.0 && gap(hi) > 0.0, "the iso loops");
+        for _ in 0..200 {
+            let mid = 0.5 * (lo + hi);
+            if gap(mid) < 0.0 { lo = mid } else { hi = mid }
+        }
+        lo
+    }
+
+    /// **Two stations of one short ruling are joined.** On [`pinched`]
+    /// with its shortest ruling `8 ·` the band's zero, the stations
+    /// `(½, 1/32)` and `(½, 1/16)` sit a quarter of the zero apart, a
+    /// coincidence at [`SELF_INTERSECTION_GAP`], and the face's ruling
+    /// joins them within the band. Red if the guard reads nothing, so
+    /// that a self-crossing is confirmed between two points of one short
+    /// ruling.
+    #[test]
+    fn a_short_ruling_joins_its_stations() {
+        let cell = core::cell::Cell::new(None);
+        let wall = pinched(8.0 * band().zero());
+        let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
+        let over = on(&wall, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the ruling's stations coincide at the band: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            over.joins(a, b, band()),
+            "the ruling joins its two stations within the band"
+        );
+    }
+
+    /// **Two windows that are not one face's whole patch join nothing**:
+    /// [`a_short_ruling_joins_its_stations`]'s stations, on an enclosure
+    /// not marked one patch. Red if the guard reads a pair whose chart
+    /// rectangle need not lie in the face.
+    #[test]
+    fn windows_that_are_not_one_whole_patch_join_nothing() {
+        let cell = core::cell::Cell::new(None);
+        let wall = pinched(8.0 * band().zero());
+        let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
+        assert!(
+            !on(&wall, false, &cell).joins(a, b, band()),
+            "two windows that are not one whole patch join nothing"
+        );
+    }
+
+    /// **The path between two stations is read leg by leg.** On
+    /// [`sheared`], two stations a step of `1.5 ·` the zero apart along
+    /// `(1, 1)` coincide, though their chart rectangle's corner stands
+    /// the step off, past the band: the face joins them along the
+    /// oblique path. Red if the guard reads only the rectangle the two
+    /// stations span.
+    #[test]
+    fn an_oblique_path_is_joined_leg_by_leg() {
+        let cell = core::cell::Cell::new(None);
+        let sheet = sheared(0.1);
+        let step = 1.5 * band().zero();
+        let (a, b) = ((0.5, 0.5), (0.5 + step, 0.5 + step));
+        let over = on(&sheet, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the oblique stations coincide: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            !coincide(over.separation(a, (b.0, a.1))),
+            "the oblique stations' chart rectangle reaches past the band: {:?}",
+            over.separation(a, (b.0, a.1))
+        );
+        assert!(
+            over.joins(a, b, band()),
+            "the face joins two stations along an oblique path"
+        );
+    }
+
+    /// **Two stations of a fold are not joined.** On [`folded_top`] the
+    /// stations `(t, ½)` and `(1 − t, ½)` where the iso passes through
+    /// itself coincide, but the face between them reaches the loop. Red
+    /// if every coincidence of one face is withdrawn, the face between
+    /// the two stations unread.
+    #[test]
+    fn a_folds_stations_are_not_joined() {
+        let cell = core::cell::Cell::new(None);
+        let fold = lifted(&folded_top());
+        let t = fold_station(&fold);
+        let (a, b) = ((t, 0.5), (1.0 - t, 0.5));
+        let over = on(&fold, true, &cell);
+        assert!(
+            coincide(over.separation(a, b)),
+            "the fold's stations {a:?} {b:?} coincide: {:?}",
+            over.separation(a, b)
+        );
+        assert!(
+            !over.joins(a, b, band()),
+            "the face does not join the fold's two stations"
+        );
+    }
+
+    /// **A fold is joined by the band's own scale**: on [`thin_fold`]
+    /// with its loop standing `k ·` the band's zero above the crossing,
+    /// the two stations `(½ ∓ s₀, ½)` where the iso passes through itself
+    /// coincide at every `k`, and the face joins them at `k = ¼`, its
+    /// whole loop within the zero of the path's middle point, but not at
+    /// `k = 4`. Red if an undecided sign joins, or if each leg is read
+    /// against a point of its own rather than the path's middle one:
+    /// either joins the loop of `4 ·` the zero.
+    #[test]
+    fn a_thin_fold_is_joined_under_the_band_and_not_past_it() {
+        let cell = core::cell::Cell::new(None);
+        for (k, joined) in [(0.25, true), (4.0, false)] {
+            let height = k * band().zero();
+            let eta = 4.0 * height / (1.35 - 6.0 * height);
+            let s0 = (1.5 * eta / (4.0 + 6.0 * eta)).sqrt();
+            let fold = lifted(&thin_fold(eta));
+            let (a, b) = ((0.5 - s0, 0.5), (0.5 + s0, 0.5));
+            let over = on(&fold, true, &cell);
+            assert!(
+                coincide(over.separation(a, b)),
+                "k {k}: the thin fold's stations {a:?} {b:?} coincide: {:?}",
+                over.separation(a, b)
+            );
+            assert_eq!(
+                over.joins(a, b, band()),
+                joined,
+                "k {k}: the loop {height:e} high joins its stations {a:?} {b:?}"
+            );
+        }
+    }
+
+    /// **A face folded through itself crosses itself at the verdict
+    /// door**: the cube topped by [`folded_top`], its top asked against
+    /// itself, reads `Crosses` on the top alone, at two stations far apart
+    /// along `u`. Red if the door withdraws a true self-crossing of one
+    /// face.
+    #[test]
+    fn a_face_folded_through_itself_crosses_itself() {
+        let (body, top) = cube_topped_by(folded_top());
+        let report = super::embedded(
+            &crate::Geometric::fixture(&body),
+            vec![top],
+            band(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        println!(
+            "[self-join] the folded top: {:?} {:?}",
+            report.verdict, report.receipt
+        );
+        let Embedding::Crosses(c) = report.verdict else {
+            panic!(
+                "the folded top crosses itself: {:?} {:?}",
+                report.verdict, report.receipt
+            )
+        };
+        assert_eq!(c.faces, (top, top), "the crossing is the top's own: {c:?}");
+        assert!(
+            (c.stations[0].0 - c.stations[1].0).abs() > 0.2,
+            "the stations are far apart along the face: {c:?}"
         );
     }
 }

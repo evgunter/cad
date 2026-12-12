@@ -2,7 +2,7 @@
 id: adding-a-path-step-breaks-the-profile
 kind: issue
 title: inserting a path step with + fails the whole profile and the refusal points at a Python method
-status: open
+status: review
 opened: 2026-12-10
 priority: P1
 cost: M

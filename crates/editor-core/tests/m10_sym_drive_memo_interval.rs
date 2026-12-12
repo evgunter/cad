@@ -320,19 +320,27 @@ fn assert_same(label: &str, a: &ParamBoxVerdict, b: &ParamBoxVerdict) {
 
 /// The leaf budget the FREEZING schedule row drives at. The plate
 /// replay is seven times the slab's, and this row pays for three
-/// drives, so it is read at the smallest budget that still bisects —
-/// the root leaf alone freezes the document's whole frozen set (1,044
-/// distinct nodes), so `frozen` is non-zero from the first box and the
-/// row cannot quietly degrade into the slab's all-zero case.
+/// drives, so it is read at the smallest budget that still bisects;
+/// the row asserts `frozen` non-zero, so it cannot quietly degrade into
+/// the slab's all-zero case.
 const FREEZING_LEAVES: usize = 8;
+
+/// The term budget the FREEZING row drives at. With the normal form in
+/// lowest terms (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`)
+/// the plate freezes nothing at the drive's default budget (its frozen
+/// set was 1,044 nodes), so the row reads it at 16 terms, where its
+/// forms outgrow the budget again (6 frozen over the eight leaves,
+/// measured at the test profile) and the column it is about stays
+/// non-zero.
+const FREEZING_TERMS: usize = 16;
 
 /// **A FREEZING document, across schedules and the dial** — the gap
 /// both reviewers found in the unit's own coverage.
 ///
 /// The M10-3 receipt-identity row drives the SLAB, which freezes
 /// nothing at all, so there the one receipt column this unit moved is
-/// pinned across schedules only at zero. This row drives the plate, whose
-/// `frozen` is 1,044, and asks that the sequential drive, the parallel
+/// pinned across schedules only at zero. This row drives the plate at
+/// [`FREEZING_TERMS`], whose `frozen` is non-zero there, and asks that the sequential drive, the parallel
 /// drive and the memo-off drive be byte-identical with that column
 /// non-zero.
 #[test]
@@ -348,6 +356,10 @@ fn a_freezing_drive_is_identical_across_schedules_and_the_dial() {
                 max_leaves: FREEZING_LEAVES,
                 parallel,
                 memo,
+                symbolic: editor_core::drive::SymbolicDials {
+                    max_terms: FREEZING_TERMS,
+                    ..editor_core::drive::SymbolicDials::default()
+                },
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),

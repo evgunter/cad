@@ -842,8 +842,8 @@ impl ViewerBehavior<'_> {
     /// the control that says it is or is not (D10 `[operations]`): a body
     /// the product slot reads can be taken out of it
     /// ([`SessionOp::SetProduct`]),
-    /// and any other drawn body added to it through the one door
-    /// ([`SessionOp::AddToProduct`]). The body is the one the selection
+    /// and any other drawn body the run gave a value added to it through
+    /// the one door ([`SessionOp::AddToProduct`]). The body is the one the selection
     /// draws ([`Selection::seat_node`]): under a viewport pick the copy
     /// the ray met, not the feature that minted the face. Read off the
     /// committed document, the one the ops read.
@@ -856,6 +856,7 @@ impl ViewerBehavior<'_> {
         let doc = self.session.committed_doc();
         let read = crate::world::body_read(doc, node, body)
             .and_then(|read| crate::world::read_var(doc, &read));
+        let standing = self.session.run_standing();
         if let Some(var) = read.filter(|var| crate::world::product_reads(doc).contains(var)) {
             crate::widgets::message(ui, "in the product");
             if ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked() {
@@ -863,8 +864,8 @@ impl ViewerBehavior<'_> {
                     bodies: crate::world::product_without(doc, var),
                 });
             }
-        } else if read.is_some()
-            && crate::world::is_drawn(doc, &self.session.run_standing(), node)
+        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
+            && crate::world::is_drawn(doc, &standing, node)
             && ui.button(ADD_TO_THE_PRODUCT).clicked()
         {
             self.ops.push(SessionOp::AddToProduct { node, body });
@@ -992,7 +993,7 @@ impl ViewerBehavior<'_> {
         // number typed over a driven slot's reading is no echo of
         // anything, so it replaces the expression even when the number
         // happens to match.
-        value_field_ops(
+        let field = value_field_ops(
             ui,
             FieldShowing {
                 room,
@@ -1006,6 +1007,14 @@ impl ViewerBehavior<'_> {
             self.ops,
             self.notices,
         );
+        // A creation's default, focused once for the person to type
+        // over ([`crate::drafts::Drafts::slot_focus`]).
+        if self.drafts.slot_focus == Some((node, row.slot)) {
+            self.drafts.slot_focus = None;
+            if let Some(field) = field {
+                field.request_focus();
+            }
+        }
     }
 
     /// **The doors under a row of a profile editor's held fields**

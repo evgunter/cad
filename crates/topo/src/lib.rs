@@ -372,6 +372,39 @@ pub mod test_support {
 
     use crate::body::Body;
 
+    /// **The class reading of two faces of two bodies**
+    /// (`[topo.one-record.token]`, [`crate::one_record::mint_across`]):
+    /// `candidate`'s record listed first, each face moving with its
+    /// closure under same-record adjacency. `Ok` where a record holds the
+    /// class; the first listed's refusal where none does. A row's window
+    /// onto the reading where no operation reaches it (two tori the
+    /// glue's pair reading never proposes).
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ClassUnheld`] against `candidate`'s record, where no
+    /// record holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn class_reading<T: geom_brep::ScalarLanes>(
+        candidate: (&Body<T>, crate::FaceKey),
+        moving: (&Body<T>, crate::FaceKey),
+        band: geom_core::Band,
+    ) -> Result<(), crate::ClassUnheld> {
+        let wearer = |(body, f): (&Body<T>, crate::FaceKey)| {
+            let face = body.proven_face(f).record();
+            crate::one_record::Wearer {
+                record: face.surface,
+                face: f,
+                facing: face.sense,
+                moves: crate::one_record::moved_closure(body, &[f]),
+            }
+        };
+        let class = [(0, wearer(candidate)), (1, wearer(moving))];
+        crate::one_record::mint_across(&[candidate.0, moving.0], &class, band)
+            .map(drop)
+            .map_err(|unheld| unheld.refusal)
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub use crate::validate::unconfirmed;
 

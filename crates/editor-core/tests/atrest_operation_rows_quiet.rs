@@ -618,17 +618,18 @@ fn a_splits_on_row_is_quiet_under_its_tool_gap() {
 
 /// **A blend's turn is quieted by no `Gap = 0`, and never refuses.** A
 /// turned box's copy with both rims filleted turns at its eight corners,
-/// one `CommonFoot` row each over the two rim edges meeting there,
-/// unproven. What the row decided is that the two bands' feet on the
-/// third edge are one point, which a `Gap = 0` does not say
-/// (`[assertions.quiet]`: an assertion that says the same). The two
-/// edges share the corner, so a `Gap = 0` over them holds at every value
-/// of the box, and it quiets nothing. Its recourse is the construction
-/// alone (`[intent.checked]`: two feet only the blend computes).
+/// one `CommonFoot` row each over the two rim edges meeting there.
+/// What the row decided is that the two bands' feet on the third edge
+/// are one point, which a `Gap = 0` does not say (`[assertions.quiet]`:
+/// an assertion that says the same). The two edges share the corner, so
+/// a `Gap = 0` over them holds at every value of the box. With the
+/// normal form in lowest terms the door PROVES every turn
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`), so no
+/// finding stands over any of them for the assertion to quiet or not,
+/// with the `Gap = 0` stated or without it.
 ///
-/// *Breaks if* the row half quiets a row by an assertion that does not
-/// say what it decided, a turn refuses, or its recourse asks for an
-/// assertion.
+/// *Breaks if* a turn refuses, or a finding stands over a turn the door
+/// proves.
 #[test]
 fn a_blends_turn_is_quieted_by_no_gap_and_never_refuses() {
     let doc = ProfileDoc::empty_derived("atrest-op-turn", Tol::witness());
@@ -695,9 +696,16 @@ fn a_blends_turn_is_quieted_by_no_gap_and_never_refuses() {
     let (doc, assertion) = gap_zero(&doc, &outer, &inner);
     let report = checks(&doc, Some(assertion));
     for row in &turns {
-        let found = finding_of(&report, fillet, row);
-        assert_eq!(found.quiet, None, "a Gap = 0 says no common foot: {report}");
-        loud_with_a_construction_recourse(&report, &found);
+        let found: Vec<&CheckFinding> = report
+            .findings
+            .iter()
+            .filter(|f| {
+                f.check == CheckId::UnprovenCoincidence
+                    && f.subject == FindingSubject::Node(fillet)
+                    && matches!(&f.evidence, CheckEvidence::UnprovenCoincidence { row: r, .. } if **r == *row)
+            })
+            .collect();
+        assert!(found.is_empty(), "the door proves every turn: {report}");
     }
 }
 

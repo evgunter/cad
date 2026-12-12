@@ -701,9 +701,6 @@ const DEFAULT_TUBE_WALL: f64 = 0.001;
 /// tube's own `x`.
 const DEFAULT_ELBOW_WINDOW: [f64; 2] = [0.0, core::f64::consts::FRAC_PI_2];
 
-/// The depth an extrude is inserted at, metres.
-const DEFAULT_EXTRUDE_DISTANCE: f64 = 0.01;
-
 /// The profile-on-a-face form's commit.
 pub(crate) const NEW_PROFILE_ON_FACE: &str = "New profile on a face";
 
@@ -903,29 +900,47 @@ impl NoAxis {
     }
 }
 
-/// **The profile's x extent**, `(lo, hi)` in metres in its own
+/// **The profile's extent**, `[min, max]` in metres in its own
 /// coordinates, from its value: each loop's vertices and each arc's
 /// whole circle, so the bound is never narrower than the profile.
-fn profile_x_extent(value: &pncad::document::NodeValue<f64>) -> Result<(f64, f64), NoAxis> {
+fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Result<[[f64; 2]; 2], NoAxis> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return Err(NoAxis::NoValue);
     };
-    profile
-        .validated
-        .loops()
-        .iter()
-        .flat_map(|lp| {
-            let vertices = lp.vertices().iter().map(|p| (p.x, p.x));
-            let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-                pncad::profile::SegmentKind::Line { .. } => None,
-                pncad::profile::SegmentKind::Arc { arc, .. } => {
-                    Some((arc.centre.x - arc.radius, arc.centre.x + arc.radius))
-                }
-            });
-            vertices.chain(arcs).collect::<Vec<_>>()
-        })
-        .reduce(|(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
-        .ok_or(NoAxis::NoLoops)
+    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
+        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
+        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
+            pncad::profile::SegmentKind::Line { .. } => None,
+            pncad::profile::SegmentKind::Arc { arc, .. } => {
+                let (c, r) = (arc.centre, arc.radius);
+                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
+            }
+        });
+        vertices.chain(arcs).collect::<Vec<_>>()
+    }))
+    .ok_or(NoAxis::NoLoops)
+}
+
+/// **The depth an extrude is inserted at**: a quarter
+/// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
+/// (`extent`), at one figure in `unit`, so a plate comes
+/// out as a plate whatever its size and its depth row reads like a
+/// number a person typed. Where the extent is not to hand (the profile
+/// still evaluating, or drawing nothing), [`sketch::NOTHING_DRAWN`].
+///
+/// # Errors
+///
+/// A depth whose figure is not finite in `unit`.
+fn extrude_distance(
+    extent: Option<[[f64; 2]; 2]>,
+    unit: pncad::quantity::LengthUnit,
+) -> Result<Formula, DimensionError> {
+    let depth = extent
+        .and_then(crate::sketch::longer_side)
+        .map_or(crate::sketch::NOTHING_DRAWN, |side| {
+            crate::sketch::SCALED_SHARE * side
+        });
+    crate::props::one_figure_length(depth, unit, crate::props::Rounding::Nearest)
 }
 
 /// **The x of a revolve's default axis**, written in the working unit,
@@ -1945,21 +1960,21 @@ impl ViewerBehavior<'_> {
         .to_string();
         let notation = *self.notation;
         let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let axis_x = if self.session.busy() {
+        let extent = if self.session.busy() {
             Err(NoAxis::Evaluating)
         } else {
             self.session
                 .evaluation()
                 .and_then(|evaluation| evaluation.value(profile))
                 .ok_or(NoAxis::NoValue)
-                .and_then(profile_x_extent)
-                .and_then(|(lo, hi)| revolve_axis_x(in_unit(lo), in_unit(hi)))
+                .and_then(profile_extent)
         };
+        let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
         ui.horizontal(|ui| {
             if ui.button(format!("{EXTRUDE} {named}")).clicked() {
-                match notation.length_literal(DEFAULT_EXTRUDE_DISTANCE) {
+                match extrude_distance(extent.ok(), notation.length) {
                     Ok(distance) => {
                         pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                     }
@@ -2258,7 +2273,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// The projection tool's panel — [`crate::combine::PartTool`],
-    /// which authors a `Node::Part`: one pick of a pattern, the index
+    /// which authors a placement of `xs[k]`: one pick of a pattern, the index
     /// field, and the one committed edit.
     ///
     /// Called the PROJECTION tool on screen because "part" is already
@@ -2304,7 +2319,10 @@ impl ViewerBehavior<'_> {
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;
-        let work = crate::blend::default_size(self.notation.length)
+        let shortest = target.and_then(|target| {
+            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
+        });
+        let work = crate::blend::default_size(self.notation.length, shortest)
             .map_err(CommitFault::from)
             .and_then(|size| match kind {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
@@ -3143,7 +3161,7 @@ mod revolve_default_axis {
     use pncad::document::{Doc, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
-    use super::{NoAxis, profile_x_extent, revolve_axis_x};
+    use super::{NoAxis, profile_extent, revolve_axis_x};
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
@@ -3157,7 +3175,8 @@ mod revolve_default_axis {
             .expect("the profile is inserted");
         session.pump();
         let evaluation = session.evaluation().expect("the inline seam landed");
-        profile_x_extent(evaluation.value(made).expect("the profile evaluates"))
+        profile_extent(evaluation.value(made).expect("the profile evaluates"))
+            .map(|[lo, hi]| (lo[0], hi[0]))
     }
 
     /// **A circle split only at its top and bottom has vertices that
@@ -3177,6 +3196,32 @@ mod revolve_default_axis {
     #[test]
     fn a_profile_with_no_loops_has_no_extent_to_place_an_axis_by() {
         assert_eq!(extent(Vec::new()), Err(NoAxis::NoLoops));
+    }
+
+    /// **An extrude's default depth is a quarter of its profile's longer
+    /// side, at one figure, and a centimetre with nothing drawn** — so a
+    /// 40 × 20 mm plate comes out 10 mm deep.
+    #[test]
+    fn the_extrude_depth_is_a_quarter_of_the_profiles_longer_side() {
+        use pncad::quantity::MM;
+        let depth = |extent| {
+            super::extrude_distance(extent, MM)
+                .expect("a finite depth")
+                .literal_value()
+                .expect("a literal")
+        };
+        for (extent, want) in [
+            (Some([[0.0, 0.0], [0.04, 0.02]]), 0.01),
+            (Some([[-0.1, -0.4], [0.1, 0.4]]), 0.2),
+            (Some([[0.0, 0.0], [0.0, 0.0]]), crate::sketch::NOTHING_DRAWN),
+            (None, crate::sketch::NOTHING_DRAWN),
+        ] {
+            let got = depth(extent);
+            assert!(
+                (got - want).abs() < 1e-15,
+                "{extent:?} reads {got}, not {want}"
+            );
+        }
     }
 
     /// **The axis is rounded outward to a round number**, and stays at

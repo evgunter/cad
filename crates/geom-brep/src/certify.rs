@@ -4171,6 +4171,9 @@ pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, sa
     match schedule_fraction(i, samples).get() {
         0.0 => held.0,
         1.0 => held.1,
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+        //   held_station: an interior station of a fixed sample schedule, a point the schedule
+        //   chose (the ends are the carrier's held ends)
         _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
     }
 }
@@ -6177,6 +6180,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 // (`description::row_of`, the admission guard), so over a
                 // piece it lies in the hull of its two ends' images.
                 let read = |lo: f64, hi: f64| {
+                    // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — run_checks:
+                    //   a row piece's ends, a place its image is bracketed at
                     let (lo_t, hi_t) = (T::from_computed(lo), T::from_computed(hi));
                     let bracket = |x: T| (x.lo(), x.hi());
                     let ends = |image: &Pcurve<T>, k: usize| {
@@ -7100,16 +7105,19 @@ mod tests {
                     PlaneNurbsRefusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     AnalyticRung3Refusal::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                     SsiError::TubeStraddles {
                         verdict: zero,
                         boxes: 8,
+                        stop: None,
                     }
                     .to_string(),
                 ],
@@ -8740,6 +8748,7 @@ mod tests {
                     lane(P::TubeStraddles {
                         verdict: zero,
                         boxes: 4,
+                        stop: None,
                     }),
                     end(escalated(CertCheck::TransversalityTube)),
                     cross,
@@ -8869,7 +8878,13 @@ mod tests {
         let cross = "Recourse: move the geometry so the surfaces cross at a clearer angle";
         let curve = "Recourse: move the geometry so the faces curve apart more clearly where \
                      they touch";
-        let tube = |verdict| CertifyError::PlaneNurbs(P::TubeStraddles { verdict, boxes: 4 });
+        let tube = |verdict| {
+            CertifyError::PlaneNurbs(P::TubeStraddles {
+                verdict,
+                boxes: 4,
+                stop: None,
+            })
+        };
         let separated = |verdict| CertifyError::TubeNotSeparated { verdict };
         let forward = |verdict| CertifyError::IntervalNotForward { verdict };
         let zero = |m| {
@@ -8962,15 +8977,18 @@ mod tests {
             let lane = P::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let edge = CertifyError::PlaneNurbs(lane);
             let analytic = crate::edge_nurbs::AnalyticRung3Refusal::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let ssi = crate::ssi::SsiError::TubeStraddles {
                 verdict: straddle,
                 boxes: 4,
+                stop: None,
             };
             let mut endings = vec![
                 Some(lane.ending(at)),

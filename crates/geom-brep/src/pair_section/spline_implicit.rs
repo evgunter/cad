@@ -1412,6 +1412,7 @@ mod tests {
             )
             .unwrap(),
             boxes: 4,
+            stop: None,
         };
         assert_eq!(crossing_refused(sliver), pinched);
         for predicate in [TUBE_STRADDLE, TUBE_STRADDLE_END] {
