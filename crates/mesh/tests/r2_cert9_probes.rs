@@ -275,7 +275,7 @@ fn p5_sweep_placeholder() {}
 /// certification, by the box, and no mesh is made (D4 ¶4): the digit is not reproducible through a door, which is
 /// what this row now records.
 #[test]
-fn p6_reproduce_the_huge_offset_red_digit() {
+fn p6_the_huge_offset_cube_is_refused_by_the_session_box() {
     let lp = ProfileLoop::polygon(
         [(0.0, 0.0), (1.0e-3, 0.0), (1.0e-3, 1.0e-3), (0.0, 1.0e-3)]
             .into_iter()

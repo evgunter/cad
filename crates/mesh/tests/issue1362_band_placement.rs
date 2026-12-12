@@ -80,9 +80,10 @@ fn volume_or_typed(r: f64, d: f64, label: &str) -> Option<f64> {
 }
 
 /// **Issue 1362, end to end.** A 1 µm ball at a 999 m placement, just
-/// inside the 1 km session box — a
-/// fixture the doors admit at the default band — must measure the same
-/// volume it measures at the origin, and must measure the sphere.
+/// inside the 1 km session box, must measure the same volume it
+/// measures at the origin, and must measure the sphere. It is read where
+/// the band resolves it with room (`r > 1e3·ε`, ε 1e-12); at ε 1e-9 and
+/// 1e-6 a refusal of either placement stands the row down.
 ///
 /// Budgets, both argued rather than fitted. `4πr³/3` is the exact
 /// volume; the mesh is INSCRIBED at `δ = r/20`, so it under-measures by
@@ -100,8 +101,10 @@ fn a_micron_ball_just_inside_the_box_meshes_the_same_body_it_does_at_the_origin(
     let r = 1.0e-6;
     let exact = 4.0 * core::f64::consts::PI * r * r * r / 3.0;
     // A ball a band cannot resolve is the doors' to refuse (its radius
-    // under the band's escalation); one it resolves is read, at the origin
-    // and at 999 m alike, so the row cannot stand down vacuously there.
+    // under the band's escalation); one it resolves with room is read, at
+    // the origin and at 999 m alike, so the row cannot stand down
+    // vacuously there (at ε 1e-12; at 1e-9, `r` is `1e3·ε` exactly and
+    // not forced).
     let resolved = r > 1e3 * Tol::witness().eps();
     let Some(v0) = volume_or_typed(r, 0.0, "origin") else {
         assert!(!resolved, "a {r:e} m ball at the origin is read at this ε");

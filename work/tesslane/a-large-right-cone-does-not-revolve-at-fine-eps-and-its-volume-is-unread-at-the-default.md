@@ -23,3 +23,13 @@ Bodies built with `crates/mesh/tests/split_rulings.rs`' `turned` (a profile revo
 `split_rulings::a_split_beside_a_large_cones_rim_end_meshes` and `a_one_chord_face_through_the_apex_with_both_sides_split_meshes` read `check_mesh`, `check_winding` and the count relation and not the volume where the 1000 cone meshes (`holds_the_relation`, which counts those cells), and use cones of height 1 at ε 10⁻¹².
 
 Owed: the cause of each (which decision escalates or refuses, at what margin), and whether a part of size 1000 failing to revolve or to be measured is a band scaling with the part's size.
+
+**The default-ε witness now stops at the session box (ONEROUND, PR 7272,
+2026-12-11).** With certification asking the session box of every
+edge, the full revolve of the 1000 cone (rim vertex at (1000, 0, 0))
+refuses at its seam's placeholder circle, 2 m past the box, so `mesh`'s
+`split_rulings::a_split_beside_a_large_cones_rim_end_meshes` is pinned at
+that refusal at the default ε and reads nothing of the cone there; its
+1e-6 and 1e-12 arms (height 1) run as before. The placeholder is retired
+by `work/oneround/an-edge-with-no-locus-of-its-own-has-no-carrier.md`,
+which changes that row back.

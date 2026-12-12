@@ -2,19 +2,17 @@
 //! body's volume at the relative precision the coordinates allow, no
 //! matter where the body sits — the divergence sum of a closed mesh is
 //! translation-invariant over ℝ, so placement must not buy
-//! cancellation. Two rows: the issue's own huge-offset probe read
-//! through the PUBLIC oracle, and a translation-invariance row pinning
-//! origin-vs-offset agreement.
+//! cancellation. Two rows: the issue's own huge-offset cube, now past the
+//! session box and pinned to the box's refusal, and a
+//! translation-invariance row pinning origin-vs-offset agreement inside
+//! the box.
 //!
 //! Tolerance posture, split precisely: the ASSERTIONS consult no
 //! kernel tolerance — pure f64 comparisons against ulp-argued budgets.
 //! The FIXTURES ride `Tol::witness()` through
 //! validate/extrude/tessellate, and CI varies that band via
-//! `CAD_TOLERANCE_EPS` — at ε = 1e-12 the invariance row's in-box
-//! offset placement may refuse TYPED at extrude (`ResidualExceeded`:
-//! placement coordinate ulps, ~1.1e-13 at 900 m, sit at band scale),
-//! which is the loud path — a door refusal, never a silently different
-//! volume — and its comparison is skipped and printed. Every placement
+//! `CAD_TOLERANCE_EPS`; the 900 m prism is meshed and compared at every
+//! ε, and a refusal there is red. Every placement
 //! past the session box (1e3, 1e6 and 1e8 m on every axis) is pinned to
 //! the box's refusal at its first edge, at every ε.
 
@@ -109,9 +107,9 @@ fn mesh_or_typed(
 /// of magnitude. At 1e8 m the cube is past the session box, so the
 /// extrude refuses it by the box at every ε and no mesh is made: the row
 /// pins that refusal, and the oracle's own recentring is pinned in the box
-/// by `translation_invariance_1e3_1e6`.
+/// by `translation_invariance_inside_the_box`.
 #[test]
-fn huge_offset_volume_through_public_oracle() {
+fn the_huge_offset_cube_is_refused_by_the_session_box() {
     let poly = [(0.0, 0.0), (1.0e-3, 0.0), (1.0e-3, 1.0e-3), (0.0, 1.0e-3)];
     refused_by_the_session_box(plane_at(1.0e8), &poly, 1.0e-3, "huge-offset");
 }
@@ -126,12 +124,11 @@ fn huge_offset_volume_through_public_oracle() {
 /// beyond that budget is not available from the inputs; within it, the
 /// recentred fold's own rounding is subordinate. At 1e3 and 1e6 m the
 /// prism reaches past the session box, and the extrude refuses it there,
-/// by the box. A placement whose
-/// build refuses typed at the current band skips its comparison
-/// loudly (module docs: the ε premise); the assertions themselves
-/// consult no tolerance.
+/// by the box. The 900 m prism is meshed and compared at every ε (a
+/// refusal there is red); the assertions themselves consult no
+/// tolerance.
 #[test]
-fn translation_invariance_1e3_1e6() {
+fn translation_invariance_inside_the_box() {
     let poly = [(0.0, 0.0), (2.7, 0.0), (2.7, 1.3), (0.0, 1.3)];
     // A metre prism every band resolves: at the origin and 900 m out it
     // is meshed, never stood down.

@@ -1185,9 +1185,10 @@ fn a_one_chord_face_to_the_apex_split_beside_both_rim_ends_meshes() {
 /// whose class is still open on a cone face the walk does not take).
 ///
 /// **By ε**, each ε on the cone and gap that reached the refusal there:
-/// the default, height 1000 and a gap of `10⁻⁸` along the ruling, at δ
-/// 100, 10 and 1; `10⁻¹²`, height 1 and a gap of `10⁻¹⁰` of the ruling, at
-/// δ 0.1, 0.01 and 0.001; `10⁻⁶`, height 1 and a gap of `10⁻⁵`, the same δ.
+/// `10⁻¹²`, height 1 and a gap of `10⁻¹⁰` of the ruling, at δ 0.1, 0.01
+/// and 0.001; `10⁻⁶`, height 1 and a gap of `10⁻⁵`, the same δ. At the
+/// default ε the row's cone (height 1000, a gap of `10⁻⁸` along the
+/// ruling, δ 100, 10 and 1) is what the next paragraph pins.
 ///
 /// **At the default ε the cone does not build today**, though it lies
 /// wholly inside the session box: the full revolve joins its seam with a
@@ -1238,8 +1239,7 @@ fn a_split_beside_a_large_cones_rim_end_meshes() {
     assert_eq!(
         unread_volumes(),
         0,
-        "the cells whose volume is not read: none (the 1000 cone's three, at \
-         the default ε, return with it)"
+        "the cells whose volume is not read: none"
     );
 }
 

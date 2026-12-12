@@ -1,9 +1,8 @@
 //! R1 review probes for PR 1361 (issue 303, signed_volume recentring).
 //! Authored by R1; adopted onto the branch by the fix pass as the
 //! permanent record of the review's measurements. Each probe prints
-//! its measured digits. Fix-pass edit (disclosed in PR 1361): the e2e
-//! probe tolerates typed upstream refusals, which its offset fixtures
-//! hit at the ε = 1e-12 CI band.
+//! its measured digits. The e2e probe reads its L prism at the origin and
+//! 900 m out at every ε, and pins the session box's refusal past the box.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -149,10 +148,9 @@ fn r1_bbox_extremes() {
 }
 
 /// E2E: my own body (non-convex L prism), public tessellation door,
-/// volume read near and far. (The brief's required exercise.) A
-/// placement whose BUILD refuses typed at the current ε band is
-/// printed and skipped — at ε = 1e-12 the offset fixture refuses at
-/// extrude, which is the door's loud path, not this probe's subject.
+/// volume read near and far. (The brief's required exercise.) Both the
+/// origin and the 900 m placement are read at every ε, a refusal there
+/// red; at 1e5 and 2e7 m the box's refusal is pinned.
 #[test]
 fn r1_e2e_l_prism_near_far() {
     let poly = [
@@ -164,9 +162,9 @@ fn r1_e2e_l_prism_near_far() {
         (0.0, 2.0),
     ];
     let read = |plane, label: &str| -> Option<f64> {
-        // Not [`prism_on`]: this row's subject is the TYPED refusal, and a
-        // fixture that panics on one cannot report it. The construction is
-        // that door's, spelled out because the `Result` is the measurement.
+        // Not [`prism_on`]: a refusal is printed with the stage it came
+        // from before the caller's `expect` reds on it. The construction
+        // is that door's, spelled out because the `Result` is read.
         let lp = ProfileLoop::polygon(poly.iter().map(|&(x, y)| Point2::new(x, y)));
         let vp = match Profile::new(plane, vec![lp]).validate(Tol::witness()) {
             Ok(v) => v,

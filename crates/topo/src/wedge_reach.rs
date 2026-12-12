@@ -1096,10 +1096,11 @@ mod wedge_reach_rows {
     /// every edge's bound from above read through the
     /// public doors at ε 1e-6, 1e-9 and 1e-12. The hold is decided on
     /// the nearest distance charged its rounding ([`crate::cover::holds_points`]),
-    /// which grows with the offset: uncharged, the plane's cover reads
-    /// as missing a vertex by rounding at 1e6 and ε 1e-12, and the reader
-    /// panicked. No vertex reads definitely off its cover, and every edge
-    /// has a bound from above.
+    /// which grows with the offset. No vertex reads definitely off its
+    /// cover, and every edge has a bound from above. The uncharged miss
+    /// (the plane's cover read as missing a vertex by rounding, and the
+    /// reader's panic) was witnessed at an offset of 1e6 and ε 1e-12, past
+    /// the box; this row no longer reaches it, and the filed row holds it.
     #[test]
     fn a_far_bricks_plane_covers_hold_their_vertices() {
         let tol = Tol::witness();

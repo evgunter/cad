@@ -15477,9 +15477,11 @@ mod tests {
     /// its frame at `f64` where main stored the stated `axis` and `u_ref`
     /// raw, which moves the end the frame computes by a rounding. Mutant
     /// F1F (squaring at `f64` stores the stated vectors raw) reads main's
-    /// answer and turns this pin red at both ε; mutants A and F1X do not.
-    /// At ε 1e-9 the read is as stated above. The 1e-6 and 1e-9 arms are
-    /// not reached while the arc stands past the box at those rows.
+    /// answer and turns this pin red at ε 1e-12, the only row that reaches
+    /// it now (it read both ε before the box's ask); mutants A and F1X do
+    /// not. The paragraph above and the 1e-6 and 1e-9 arms describe the
+    /// readings at those rows before the ask; they are not reached while
+    /// the arc stands past the box there.
     #[test]
     fn a_far_arc_at_k_near_one_reads_its_end_where_certification_pinned_it() {
         use crate::test_support_fixtures::arc_cap;

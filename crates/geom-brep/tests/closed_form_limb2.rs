@@ -340,7 +340,7 @@ fn moved(p: Point3<f64>, d: Vec3<f64>) -> Point3<f64> {
 /// reaches half a metre past the box, and certification refuses it
 /// there, by the box, before limb 2 reads anything.
 #[test]
-fn a_part_moved_a_kilometre_reads_as_at_the_origin() {
+fn a_part_moved_to_the_boxs_edge_reads_as_at_the_origin() {
     for d in [
         Vec3::new(0.0, 0.0, 0.0),
         Vec3::new(999.0, -999.0, 999.0),

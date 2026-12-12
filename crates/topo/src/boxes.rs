@@ -4851,11 +4851,15 @@ pub(crate) mod sphere_rect_rows {
     /// of the axis's normal plane cancelled to exactly zero below
     /// `t ≈ 1e-8`, so the box dropped `r·t·cos v₀`: at `ε = 1e-9` it
     /// sat ~1e-5 m inside the face, hundreds of times the pad its readers
-    /// take. The sphere reaches 920 m, inside the session box. The box, padded as its readers pad it, must reach the rim
-    /// at every tilt and every ε.
+    /// take. The sphere reaches 920 m, inside the session box. The box,
+    /// padded as its readers pad it, must reach the rim at every tilt at ε
+    /// 1e-9 and 1e-6; at 1e-12 the row is pinned to the pcurve mint's
+    /// envelope escalation, which still stops it on the 800 m zone (read
+    /// so on PR 7272's head).
     #[test]
     fn a_zone_axis_near_a_box_row_keeps_its_radial_share() {
-        // Pinned at ε = 1e-12 to the pcurve mint's envelope escalation on the 1 km zone
+        // Pinned at ε = 1e-12 to the pcurve mint's envelope escalation on the
+        // zone (1 km when pinned; 800 m since PR 7272 placed it in the box)
         // (`work/pcert/a-km-sphere-zones-pcurve-envelope-escalates-its-radius-term-at-1e-12.md`).
         test_utils::pinned_red::row(
             geom_core::Tol::witness().eps(),

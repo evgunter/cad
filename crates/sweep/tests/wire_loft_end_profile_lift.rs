@@ -143,8 +143,11 @@ mod interval {
     /// band's from the tolerance. A pinned pair would gate three different
     /// questions on the gate's three ε rows, so the ladder is searched
     /// instead, and a run where NOTHING separates fails loudly rather than
-    /// passing vacuously: that would mean the behaviour this row exists
-    /// for is unreachable at that ε, which is a finding, not a green.
+    /// passing vacuously (that would mean the behaviour this row exists
+    /// for is unreachable at that ε, which is a finding, not a green),
+    /// except at ε 1e-6 and 1e-9, where every separating rung found stands
+    /// past the session box and the rows stand down
+    /// (`test_utils::vacuity::stood_down`) without their subject.
     /// A separating rung: `(h, b)` and the sections and planes it lofts.
     type Separating = (f64, f64, Vec<Section>, Vec<SketchPlane<f64>>);
 
