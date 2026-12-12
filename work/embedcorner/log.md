@@ -2165,6 +2165,7 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Not yet confirmed:** whether this is live, and which merge caused it (the suspects are EMBEDWALK's PRs 8991 and 8948).
   - **Dispatched:** a trace lane, `embedcorner/crosses-trace` (session_013QoYWUzT4Fn6LaqVdFYsgQ), brief `briefs/crosses-trace.md` (`33456f5df9`). It reproduces, checks liveness, bisects, and stops before fixing unless the fix is local to EMBEDCORNER. The P0 band rests on liveness; the trace may lower it.
 
+- 2026-12-12 21:42Z — (EMBED orchestrator) For awareness: PR 8651's two pinched-vertex crossing controls (`two_pinched_faces_folded_on_their_shared_line_are_parted`, `faces_crossing_a_pinched_faces_sector_are_not_parted`) build a rim along `heading(±90°)`, whose cosine rounds to 6e-17, so the rim stands 2.4e-16 m off the wall rather than crossing it. Main refuses them only through the run lever, which EMBED's part one (PR 8537) removes, and the cell then certifies the body as stored. On `embed/no-run-gate` each becomes an exact crossing (rim along (0, ±1, 0)), refused on main and part one alike, and the rounded fixture stays as a row whose whole body the part ask refuses. No code changes; `sign_on` reads the stored body correctly.
 - 2026-12-12 21:57Z — **The line–arc junction design fork: reconciled in round 1.** The record is `analysis/design-fork/a-line-arc-junction-on-a-plane` (`rounds.md`).
   - **Agreed and dispatched**, both stacked on EMBED's `embed/corner-order-up` (`42d8d1c18d`). They are built on it, not beside it, with PRs against it, retargeted to main once it lands.
     - Unit `a-plane-horn-at-one-tied-end-is-read-from-its-line`: lane `embedcorner/horn-one-end` (session_013QoYWUqH9fXYY5XttcaLVw).
@@ -2177,3 +2178,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Ev's question, after the trace:** an edge leaving a vertex, shared alone, tangent into another face's corner. Should tier 3 keep it as a fact? All three designers lean yes. They split on whether the fact carries an arm (A) or only the side (C).
     - It goes to an `[ev]` PR once `embedcorner/crosses-trace` traces the 20 Plane/Cylinder `Crosses` at d ≈ 2.28e-10. The trace decides which question it is.
     - The designers' sessions are kept for that.
+
+- 2026-12-12 22:50Z — **The crosses trace reported** (lane archived).
+  - **Not live:** no gate asks the verdict door for these bodies, so the row is re-banded P0 → P1.
+  - **Cause:** EMBEDCONE's PR 8930 (the cell floor) lets touching pairs split past depth 40, onto the distance path. EMBEDWALK's 8991 and 8948 are cleared.
+  - **Mechanism:** `Local` decides a cell clear of the shared vertex at first order, though the faces are still within the band there.
+  - **Fix home:** the ratified, unbuilt "rest of an edge … to where it first leaves the band" (DESIGN's three distances), which is EMBED's PR 8408. The row is parked on that unit.
+  - Notes are left on EMBED's log (witnesses for 8408), EMBEDCONE's and EMBEDWALK's.
+- **Design fork, final round (round 2):** the trace has gone to designers A, B and C. Each is asked what is left for Ev once 8408 is built, and whether the tie should carry an arm. The `[ev]` PR follows their answers.
