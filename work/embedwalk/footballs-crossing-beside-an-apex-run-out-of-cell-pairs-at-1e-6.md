@@ -2,10 +2,13 @@
 id: footballs-crossing-beside-an-apex-run-out-of-cell-pairs-at-1e-6
 kind: issue
 title: footballs_crossing_beside_an_apex_never_read_embedded refuses Budget (1024 cell pairs) on R = -0.9 against -0.5 at ε 1e-6 since PR 7769 wrote it
-status: open
+status: closed
 opened: 2026-12-02
 priority: P1
 cost: E
+branch: embedwalk/footballs-apex
+pr: 8695
+closed: 2026-12-07
 ---
 
 Moved here from GREEN's main-red row
@@ -41,3 +44,20 @@ refusal.
 Make the crossing read at 1e-6 within the pair budget (or size the
 budget for it), or say that the refusal is right and re-pin the row
 per ε. Then lift the pin.
+
+## Closed
+
+2026-12-07 by PR 8695. Measured on probe runs 47777599218 and 47780009619
+(1e-6, f64, the walk traced). Every split goes into `1v3 × 2v1`, closing
+on the two apexes. The root probe's `coincidence` does reach the
+crossing, but the point door escalates its station on the copy's sheet
+(`bool_contact_vertex`, margin `5.69e-6` in `(1e-6, 1e-5)`). Every point
+of the circle is `5.69e-6` from the copy's apex, inside K·ε at 1e-6, so
+no witness can be placed. The refusal is right. The row now asks
+`Crosses` only of a case whose circle stands farther than
+`band().escalate()` from both apexes, and holds the others to never
+`Embedded`; the pin is lifted. A case `short = 1e-4` (its circle
+`5.69e-5` from the copy's apex, clear of K·ε at every ε row) keeps the
+window guard's resolution near the apex at 1e-6. The cause was not the probe-site row.
+What the walk spends meanwhile is filed as
+`a-crossing-within-the-escalation-of-a-vertex-is-refused-on-the-pair-budget`.

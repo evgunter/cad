@@ -18,7 +18,6 @@ use editor_core::{
 };
 use geom_core::{Dual, Dual64, Slots, TangentSlot, Tol};
 
-type Dual2 = Dual<f64, Slots<f64, 2>>;
 type Dual4 = Dual<f64, Slots<f64, 4>>;
 
 /// The document's continuous free parameters, in declaration order: the
@@ -128,20 +127,18 @@ where
 
 /// **Slot `i` of a K-slot build is the one-slot build seeded on
 /// parameter `i`, bit for bit, over the corpus** (value and tangent,
-/// every node): at K = 2 on every document with two parameters or more,
-/// and at K = 4 on every document with any, its unseeded slots against
-/// the unseeded one-slot run. Red under a formula that scales one slot
-/// by another's coefficient, a kink that chooses per slot, and a seed
-/// that lands in the wrong slot.
+/// every node): at K = 4 on every document with a parameter, its
+/// unseeded slots against the unseeded one-slot run. Red under a formula
+/// that scales one slot by another's coefficient, a kink that chooses
+/// per slot, and a seed that lands in the wrong slot.
 #[test]
 fn slot_i_of_a_k_slot_build_is_the_one_slot_build_seeded_on_parameter_i() {
-    let two = with_params(2);
-    assert!(!two.is_empty(), "no corpus document has two parameters");
-    let mut compared = 0;
-    for (doc, ps) in &two {
-        compared += slots_match_one_slot_runs::<Dual2>(doc, ps, 2);
-    }
     let any = with_params(1);
+    assert!(
+        any.iter().any(|(_, ps)| ps.len() >= 2),
+        "no corpus document has two parameters, so no two slots differ"
+    );
+    let mut compared = 0;
     for (doc, ps) in &any {
         compared += slots_match_one_slot_runs::<Dual4>(doc, ps, 4);
     }
@@ -162,11 +159,11 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
     for (doc, ps) in &two {
         let rec = record(&doc.doc);
         let (p, q) = (ps[0], ps[1]);
-        let swapped: Evaluation<Dual2> = run(&doc.doc, &rec, Seeding::of([q, p]).unwrap(), None);
-        let fresh: Evaluation<Dual2> = run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), None);
-        let over: Evaluation<Dual2> =
+        let swapped: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::of([q, p]).unwrap(), None);
+        let fresh: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), None);
+        let over: Evaluation<Dual4> =
             run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), Some(&swapped));
-        for slot in 0..2 {
+        for slot in 0..4 {
             assert_eq!(
                 slot_words(&fresh, slot),
                 slot_words(&over, slot),
@@ -177,9 +174,9 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
         // Slot 0 alike, slot 1 not: a node downstream of `q` alone
         // agrees with the prior in its value and slot 0, so only slot
         // 1's bits keep the prior's tangent out of this run.
-        let first: Evaluation<Dual2> = run(&doc.doc, &rec, Seeding::one(p), None);
-        let first_over: Evaluation<Dual2> = run(&doc.doc, &rec, Seeding::one(p), Some(&fresh));
-        for slot in 0..2 {
+        let first: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::one(p), None);
+        let first_over: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::one(p), Some(&fresh));
+        for slot in 0..4 {
             assert_eq!(
                 slot_words(&first, slot),
                 slot_words(&first_over, slot),
@@ -187,7 +184,7 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
                 doc.name
             );
         }
-        let again: Evaluation<Dual2> =
+        let again: Evaluation<Dual4> =
             run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), Some(&fresh));
         assert_eq!(
             again.reused,
@@ -228,8 +225,8 @@ fn timing() {
                 .collect(),
         )
     };
-    println!("doc n f64_ms dual1_ms k2_ms k4_ms k8_ms");
-    let mut sums = [0.0; 5];
+    println!("doc n f64_ms dual1_ms k4_ms k8_ms");
+    let mut sums = [0.0; 4];
     for (doc, ps) in with_params(1) {
         let rec = record(&doc.doc);
         let d = &doc.doc;
@@ -237,7 +234,6 @@ fn timing() {
         let row = [
             time(&|| drop(record(d))),
             time(&|| drop(run::<Dual64>(d, &rec, seed(1), None))),
-            time(&|| drop(run::<Dual2>(d, &rec, seed(2), None))),
             time(&|| drop(run::<Dual4>(d, &rec, seed(4), None))),
             time(&|| drop(run::<Dual<f64, Slots<f64, 8>>>(d, &rec, seed(8), None))),
         ];
@@ -245,28 +241,27 @@ fn timing() {
             *s += r;
         }
         println!(
-            "{} {} {:.3} {:.3} {:.3} {:.3} {:.3}",
+            "{} {} {:.3} {:.3} {:.3} {:.3}",
             doc.name,
             ps.len(),
             row[0],
             row[1],
             row[2],
-            row[3],
-            row[4]
+            row[3]
         );
     }
     println!(
-        "SUM - {:.3} {:.3} {:.3} {:.3} {:.3}",
-        sums[0], sums[1], sums[2], sums[3], sums[4]
+        "SUM - {:.3} {:.3} {:.3} {:.3}",
+        sums[0], sums[1], sums[2], sums[3]
     );
-    println!("doc n nodes reused_1slot_q_over_p reused_2slot_qr_over_pq");
+    println!("doc n nodes reused_1slot_q_over_p reused_4slot_qp_over_pq");
     for (doc, ps) in with_params(2) {
         let rec = record(&doc.doc);
         let d = &doc.doc;
         let p1: Evaluation<Dual64> = run(d, &rec, Seeding::one(ps[0]), None);
         let q1: Evaluation<Dual64> = run(d, &rec, Seeding::one(ps[1]), Some(&p1));
-        let pq: Evaluation<Dual2> = run(d, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
-        let qp: Evaluation<Dual2> = run(d, &rec, Seeding::of([ps[1], ps[0]]).unwrap(), Some(&pq));
+        let pq: Evaluation<Dual4> = run(d, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
+        let qp: Evaluation<Dual4> = run(d, &rec, Seeding::of([ps[1], ps[0]]).unwrap(), Some(&pq));
         println!(
             "{} {} {} {} {}",
             doc.name,

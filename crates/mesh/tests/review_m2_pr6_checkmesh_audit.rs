@@ -230,8 +230,9 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
     // the validator is a genuine backstop for the structural argument.
     //
     // The "exactly one per side" premise is CONDITIONAL — it needs the
-    // interior grid to separate the walk's two pole entries, which
-    // `curved::pole_columns` is what supplies (issue #678). This row is
+    // lattice to separate a pole's two chart places, which the chart
+    // lane's pole guard (`trimmed::repeat_columns`) supplies (issue
+    // #678). This row is
     // unaffected: it hand-builds the fallout mesh rather than meshing a
     // body, so its own case stays exactly as true as it was. What #678
     // changes is that the validator is NOT the only backstop any more —
@@ -251,7 +252,7 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
 
 #[test]
 fn survives_washer_at_very_coarse_delta() {
-    // π/4 chord cap ⇒ 8-gon rims; slit annuli at their coarsest.
+    // The angular cap ⇒ 8-gon rims; slit annuli at their coarsest.
     let body = washer();
     let pi = core::f64::consts::PI;
     for delta in [0.9, 0.45] {

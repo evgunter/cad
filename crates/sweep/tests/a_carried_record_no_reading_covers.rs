@@ -128,12 +128,8 @@ fn carried(
 ) -> Result<BooleanResult<f64>, topo::BooleanError> {
     topo::boolean_op_with(
         op,
-        &u.body,
+        &holding(u, one),
         tool,
-        &topo::BooleanInputs {
-            records_a: one.carried(),
-            ..topo::BooleanInputs::default()
-        },
         topo::SweepStrategy::Realized,
         tol(),
     )

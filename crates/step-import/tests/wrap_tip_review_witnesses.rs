@@ -136,11 +136,9 @@ fn a_sphere_face_whose_hole_grazes_its_pole_imports_at_its_closed_form() {
     );
 }
 
-/// **That body meshes.** Pinned red where it imports: the curved lane
-/// folds a triangle on the sphere face
-/// (`work/tesslane/a-sphere-face-whose-hole-grazes-its-pole-folds-at-the-mesher.md`).
-/// At an ε whose band holds the graze there is no body to mesh: the
-/// import's typed refusal is the outcome ([`refuses_at_the_band`]).
+/// **That body meshes**, closed and wound, on the chart lane, where it
+/// imports. At an ε whose band holds the graze there is no body to mesh:
+/// the import's typed refusal is the outcome ([`refuses_at_the_band`]).
 #[test]
 fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
     let tol = Tol::witness();
@@ -148,18 +146,9 @@ fn a_sphere_face_whose_hole_grazes_its_pole_meshes() {
         refuses_at_the_band(tol);
         return;
     }
-    test_utils::pinned_red::row(
-        tol.eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the pole-grazing hole's mesh",
-        &["FoldedTriangle"],
-        || {
-            let (body, _) = imported("hole_grazing_the_pole.step", tol);
-            assert_eq!(
-                mesh::tessellate(&body, 1e-3, tol).map(|_| ()),
-                Ok(()),
-                "the pole-grazing hole meshes"
-            );
-        },
-    );
+    let (body, _) = imported("hole_grazing_the_pole.step", tol);
+    let mesh = mesh::tessellate(&body, 1e-3, tol)
+        .unwrap_or_else(|e| panic!("the pole-grazing hole meshes: {e:?}"));
+    mesh::validate::check_mesh(&mesh)
+        .unwrap_or_else(|e| panic!("the pole-grazing hole's mesh is closed and wound: {e:?}"));
 }

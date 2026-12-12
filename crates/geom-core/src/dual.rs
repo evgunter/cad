@@ -166,7 +166,7 @@
 //! fn real<T: geom_core::Real>() {}
 //! real::<Dual<f64>>();
 //! real::<Dual<Interval>>();
-//! real::<Dual<f64, Slots<f64, 2>>>();
+//! real::<Dual<f64, Slots<f64, 4>>>();
 //! real::<Dual<Interval, Slots<Interval, 8>>>();
 //! ```
 //!
@@ -182,7 +182,7 @@
 //!
 //! ```compile_fail,E0277
 //! fn real<T: geom_core::Real>() {}
-//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 3>>>();
+//! real::<geom_core::Dual<f64, geom_core::Slots<f64, 2>>>();
 //! ```
 //!
 //! ```compile_fail,E0277
@@ -368,8 +368,6 @@ pub struct SlotCount<const K: usize>;
 /// `D = T`, not a `Slots`).
 pub trait Compiled: sealed::SealedCount {}
 
-impl sealed::SealedCount for SlotCount<2> {}
-impl Compiled for SlotCount<2> {}
 impl sealed::SealedCount for SlotCount<4> {}
 impl Compiled for SlotCount<4> {}
 impl sealed::SealedCount for SlotCount<8> {}
@@ -810,6 +808,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// A constant embed: `(T::from_f64(x), 0)`. Exact because `T`'s
     /// embedding is; the derivative of a constant is exactly zero.
     fn from_f64(x: f64) -> Self {
+        // from_f64: scalar — the Real impl's own embed, forwarding to its value scalar's
         Self::still(T::from_f64(x))
     }
 
@@ -819,6 +818,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// computed value reads zero there. The value channel is `T`'s, so a
     /// `Dual<Sym<_>>` would still carry its unknown.
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Dual's impl forwards to its base scalar's
         Self::still(T::from_computed(x))
     }
 
@@ -1017,7 +1017,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
             } else {
                 self.value.powi(n - 1)
             };
-            T::count(n) * power
+            T::integer(n) * power
         };
         Self {
             value,
@@ -2990,7 +2990,6 @@ mod tests {
             ];
             let bits = f64::to_bits;
             for (at, v) in points {
-                agree::<f64, 2, _>(v, f64_tangents(), bits, at);
                 agree::<f64, 4, _>(v, f64_tangents(), bits, at);
                 agree::<f64, 8, _>(v, f64_tangents(), bits, at);
             }
@@ -3044,7 +3043,6 @@ mod tests {
                 )
             };
             for (at, v) in points {
-                agree::<Interval, 2, _>(v, ts(&pool), bits, at);
                 agree::<Interval, 4, _>(v, ts(&pool), bits, at);
                 agree::<Interval, 8, _>(v, ts(&pool), bits, at);
             }

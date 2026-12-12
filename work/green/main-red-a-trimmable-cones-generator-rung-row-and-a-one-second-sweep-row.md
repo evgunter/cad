@@ -2,7 +2,8 @@
 id: main-red-a-trimmable-cones-generator-rung-row-and-a-one-second-sweep-row
 kind: issue
 title: Main red: topo's trimmable-cone generator-rung row fails at 07c226b2, and sweep's no-record-between-bodies row costs 1.12 s over the fast-set bar
-status: open
+status: closed
+closed: 2026-12-10
 opened: 2026-12-01
 ---
 
@@ -38,3 +39,7 @@ two more hosted kernel jobs: PR 7952 (job 142333200734), 1.045, 1.050,
 142410693341, head `aed8961896`), 1.150, 1.155, 1.153 s alone and 1.881 s
 in the parallel pass. The row arrived with PR 7124's merge `f767b3f1e9`
 and was over the bar on each of these runs.
+
+## Closed
+
+Nightly 47756289266 (2026-12-07): item 1, `topo solid_contain::partial_rows::a_trimmable_cones_generator_rung_is_levered_over_its_balls_run`, PASS at the default ε (job 146462502664), 1e-12 (job 146462502770) and 1e-6 (job 146462502802). PR 7968 fixed it. Item 2, `sweep::all bodies_that_touch_nowhere_hold_no_record::no_record_between_bodies_that_touch_nowhere_is_held`, is in the slow set (`.config/nextest.toml:761, 948`, commit `c79fd72cd0`, PR 7929), so the fast-set bar no longer applies to it. It PASS at all three ε rows (jobs 146462502664, 146462502753, 146462502802).

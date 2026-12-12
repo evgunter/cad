@@ -34,10 +34,13 @@
 //! `PlacementAxis` and `MetaUnversioned` each hold another error type,
 //! `inner_variant` names its arm, and the fields inside it belong to
 //! that type's own door.
+//! One field inside one is published here: a program that is no path's
+//! names its fault on `path_fault`, beside `inner_variant`'s
+//! `not_a_path`, because `PathFault` has no door of its own.
 
 use pncad::document::{
-    ConstraintId, ContentPin, EditError, FreeValue, HeldNodes, MateFault, RecipeNodeId, VarName,
-    VarRef,
+    ConstraintId, ContentPin, EditError, FreeValue, HeldNodes, MateFault, ProgramRefusal,
+    RecipeNodeId, VarName, VarRef,
 };
 use pncad::prelude::StableName;
 use pncad::select::EntityKind;
@@ -136,6 +139,10 @@ pub struct EditPayload<'a> {
     /// `MateFault` type it already knows. Beside it, the nodes it
     /// names as the door's document held them, which its words speak.
     pub fault: Option<(&'a MateFault, &'a HeldNodes)>,
+    /// Why a program is no path's ([`crate::tags::path_fault_tag`]):
+    /// the payload of the `not_a_path` program refusal, whose own word
+    /// rides `inner_variant` beside the other program refusals' words.
+    pub path_fault: Option<&'static str>,
 }
 
 impl EditPayload<'_> {
@@ -145,7 +152,7 @@ impl EditPayload<'_> {
     /// The destructuring is exhaustive with no `..`, so a field added
     /// to the record and not answered here fails to compile — the
     /// same alarm the match over `EditError` is, one level in.
-    pub fn presence(&self) -> [(&'static str, bool); 25] {
+    pub fn presence(&self) -> [(&'static str, bool); 26] {
         let Self {
             node,
             input,
@@ -172,6 +179,7 @@ impl EditPayload<'_> {
             value_path,
             pin,
             fault,
+            path_fault,
         } = self;
         [
             ("node", node.is_some()),
@@ -199,6 +207,7 @@ impl EditPayload<'_> {
             ("value_path", value_path.is_some()),
             ("pin", pin.is_some()),
             ("fault", fault.is_some()),
+            ("path_fault", path_fault.is_some()),
         ]
     }
 
@@ -238,6 +247,7 @@ impl EditPayload<'_> {
         value_path: None,
         pin: None,
         fault: None,
+        path_fault: None,
     };
 }
 
@@ -281,14 +291,38 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::SpaceMismatch { node, a: _, b: _ }
         | EditError::TwoBinders { node, a: _, b: _ }
         | EditError::UpdateOnNonInstance { node }
-        | EditError::LabelUnchanged { node } => EditPayload {
+        | EditError::LabelUnchanged { node }
+        | EditError::SeatUnread { node } => EditPayload {
+            node: Some(node.id()),
+            ..none
+        },
+        // The fault rides `inner_variant`.
+        EditError::BoundShape { node, fault: _ } => EditPayload {
             node: Some(node.id()),
             ..none
         },
         // The nested refusals: `inner_variant` names the arm and the
         // fields inside it stay on that type's own door.
-        EditError::ProfileProgramRefused { node, refusal: _ }
-        | EditError::StepIdsRefused { node, fault: _ }
+        EditError::ProfileProgramRefused { node, refusal } => EditPayload {
+            node: Some(node.id()),
+            path_fault: match refusal.as_ref() {
+                ProgramRefusal::NotAPath(fault) => Some(crate::tags::path_fault_tag(fault)),
+                ProgramRefusal::Resolve { .. }
+                | ProgramRefusal::Transition { .. }
+                | ProgramRefusal::Order { .. }
+                | ProgramRefusal::Geometry { .. }
+                | ProgramRefusal::Validate(_)
+                | ProgramRefusal::Unminted
+                | ProgramRefusal::StepIds(_)
+                | ProgramRefusal::Trace(_)
+                | ProgramRefusal::Unlisted { .. }
+                | ProgramRefusal::NestedBlock { .. }
+                | ProgramRefusal::NotAnIndex { .. }
+                | ProgramRefusal::StrayIndexRead { .. } => None,
+            },
+            ..none
+        },
+        EditError::StepIdsRefused { node, fault: _ }
         | EditError::SectionIdsRefused { node, fault: _ } => EditPayload {
             node: Some(node.id()),
             ..none

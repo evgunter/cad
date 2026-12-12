@@ -42,29 +42,18 @@ fn recorded(body: &Body<f64>) -> topo::RecordedAtRest {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        0,
     )
 }
 
-fn is_face_pair(r: &topo::Coincidence) -> bool {
-    r.cells.iter().all(|c| {
-        matches!(
-            c,
-            topo::RowCell::Result {
-                cell: topo::Cell::Face(_)
-            }
-        )
-    })
+fn is_face_pair(r: &topo::OwnRow) -> bool {
+    r.cells.iter().all(|c| matches!(c, topo::Cell::Face(_)))
 }
 
-fn kinds(r: &topo::Coincidence) -> [&'static str; 2] {
+fn kinds(r: &topo::OwnRow) -> [&'static str; 2] {
     r.cells.map(|c| match c {
-        topo::RowCell::Result { cell } => match cell {
-            topo::Cell::Face(_) => "face",
-            topo::Cell::Edge(_) => "edge",
-            topo::Cell::Vertex(_) => "vertex",
-        },
-        _ => "other",
+        topo::Cell::Face(_) => "face",
+        topo::Cell::Edge(_) => "edge",
+        topo::Cell::Vertex(_) => "vertex",
     })
 }
 

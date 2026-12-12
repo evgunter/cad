@@ -511,6 +511,49 @@ impl<T: Real> Arc2<T> {
     }
 }
 
+impl<T: crate::SpanLocate> Arc2<T> {
+    /// **The angle the arc sweeps, |Δθ|**: the sweep turned by `turn`,
+    /// the decided sense of its sign — a clockwise arc's is its
+    /// reversal's sweep. `turn` must be that sense, a precondition
+    /// [`Arc2::debug_assert_turn`] checks in a debug build. Then this is
+    /// `|sweep|` to the bit at `f64`, its enclosure at `Interval`, and at
+    /// `Dual` `|sweep|` with the derivative the sweep's turned by the same
+    /// literal ±1. It is spelled through the turn, not `abs`, so that at
+    /// `Sym` it is `±sweep`, the node an evaluation turns through, which
+    /// the symbolic tier's trig folds (rule D); `abs(sweep)` would be an
+    /// opaque atom, and no sign is read off the number.
+    #[must_use]
+    pub fn angle_swept(self, turn: ArcSweep) -> T {
+        self.debug_assert_turn(turn);
+        match turn {
+            ArcSweep::Cw => self.reversed().sweep,
+            ArcSweep::Ccw => self.sweep,
+        }
+    }
+
+    /// **A debug build's check that `turn` is this sweep's sense**: it
+    /// fails only where the sweep's bracket lies strictly on the side
+    /// opposite to `turn`, so a zero, poisoned or straddling sweep
+    /// passes; nothing in a release build. No decided input can trip it:
+    /// a turn decided off the band as the sign of a margin that is the
+    /// sweep's own sign over the whole box (`tan(Δθ/4)` over a positive
+    /// chord for |Δθ| < 2π, Δθ over a positive radius) leaves the
+    /// sweep's bracket on the turn's side or across zero, so only a pair
+    /// whose turn came from elsewhere fails it, a kernel defect.
+    pub fn debug_assert_turn(self, turn: ArcSweep) {
+        debug_assert!(
+            self.sweep
+                .structure_bracket()
+                .is_none_or(|(lo, hi)| match turn {
+                    ArcSweep::Ccw => hi >= 0.0,
+                    ArcSweep::Cw => lo <= 0.0,
+                }),
+            "an arc's turn {turn:?} is against its sweep's bracket {:?}",
+            self.sweep.structure_bracket()
+        );
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::expect_used)]
 mod tests {
@@ -523,6 +566,41 @@ mod tests {
             radius: 1.5,
             sweep: 0.75,
         }
+    }
+
+    /// **The angle swept reads the turn, and a debug build checks it**:
+    /// a turn agreeing with the sweep's sign gives |Δθ| either way; a
+    /// zero sweep and an `Interval` sweep straddling zero pass the check
+    /// at either turn (neither is strictly on one side).
+    #[test]
+    fn the_angle_swept_reads_the_turn_and_passes_every_unsided_sweep() {
+        let ccw = quarter();
+        assert_eq!(ccw.angle_swept(ArcSweep::Ccw), 0.75, "counterclockwise");
+        assert_eq!(ccw.reversed().angle_swept(ArcSweep::Cw), 0.75, "clockwise");
+        let flat = Arc2 {
+            sweep: 0.0,
+            ..quarter()
+        };
+        for turn in [ArcSweep::Ccw, ArcSweep::Cw] {
+            flat.debug_assert_turn(turn);
+            Arc2 {
+                centre: Point2::new(Interval::from_f64(0.0), Interval::from_f64(0.0)),
+                radius: Interval::from_f64(1.0),
+                sweep: Interval::from_bounds(-0.25, 0.5),
+            }
+            .debug_assert_turn(turn);
+        }
+    }
+
+    /// **A turn against its sweep's sign fails the debug check**: the
+    /// pair a public field write can make (a positive sweep held as
+    /// clockwise), read by the one reader of an angle swept. Debug
+    /// builds only: the check is a `debug_assert!`.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "is against its sweep's bracket")]
+    fn a_turn_against_its_sweep_fails_the_debug_check() {
+        let _ = quarter().angle_swept(ArcSweep::Cw);
     }
 
     /// **The chord lowering's radials at the format's edges**: a chord

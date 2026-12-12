@@ -23,3 +23,14 @@ A dropped margin may be poisoned, and a ladder must never read past a possible f
 ## What closing it takes
 
 Route each undecided tangency to `SectionError::Escalated(cause)` where it carries its cause: `BandVerdict::Undecided`, and a `Pinch::named` read from an `Err`. Then `Pinched` is decided `Zero` only, and it stands `InBand`. The spline rows that pin `Pinched { predicate }` move to `Escalated` where their tangency was undecided. Measure which ladders reach it first. The ladder today reaches `SectionError` only through the plane-cone apex section, which never raises `Pinched`.
+
+## Limb 3's undecided enclosures (PR 8922)
+
+`read_crossing` (`pair_section/spline_implicit.rs`) maps a limb 3
+`TubeStraddles` (a decided sliver) and the undecided-enclosure class
+(`SsiError::tube_enclosure_undecided`: `CertificateEscalated` on
+`TUBE_STRADDLE` or `TUBE_STRADDLE_END`) to `Pinched { CRITICAL_TUBE }`.
+On main that class reached it as a decided-`Zero` `TubeStraddles`, so
+the pinch it reads is unchanged; it is now one more undecided tangency
+this row routes to `Escalated`. An in-band clearance's escalation
+(`ssi_tube_transversality`) already keeps `SectionError::Escalated`.

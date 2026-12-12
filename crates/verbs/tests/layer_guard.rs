@@ -30,11 +30,12 @@
 /// Every file of this crate's own source, name and text. The guards
 /// below read this one list; `the_guard_scans_every_source_file` pins
 /// it against the directory, so a new module cannot arrive unguarded.
-const SOURCES: [(&str, &str); 4] = [
+const SOURCES: [(&str, &str); 5] = [
     ("lib.rs", include_str!("../src/lib.rs")),
     ("verb.rs", include_str!("../src/verb.rs")),
     ("run.rs", include_str!("../src/run.rs")),
     ("flow.rs", include_str!("../src/flow.rs")),
+    ("mono_anchors.rs", include_str!("../src/mono_anchors.rs")),
 ];
 
 /// The manifest, read as text for the dependency-name scan below.

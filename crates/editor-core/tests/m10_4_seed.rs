@@ -307,7 +307,7 @@ fn a_seed_at_f64_refuses_every_node_typed() {
 /// A seeding with more parameters than the scalar has slots refuses
 /// every node typed, naming the first parameter past the count: at one
 /// slot the second parameter has no slot, and a run that dropped it
-/// would answer a derivative it was not asked for. At two slots the same
+/// would answer a derivative it was not asked for. At four slots the same
 /// seeding binds. A parameter given twice is no seeding.
 #[test]
 fn a_seed_past_the_scalars_slots_refuses_every_node_typed() {
@@ -329,7 +329,7 @@ fn a_seed_past_the_scalars_slots_refuses_every_node_typed() {
         );
     });
     let env =
-        seed_env::<geom_core::Dual<f64, geom_core::Slots<f64, 2>>, _>(&doc, doc.var_env(), &both);
+        seed_env::<geom_core::Dual<f64, geom_core::Slots<f64, 4>>, _>(&doc, doc.var_env(), &both);
     assert!(env.is_ok(), "two slots carry both: {:?}", env.err());
     assert_eq!(
         editor_core::Seeding::of([var(&doc, "depth"), var(&doc, "depth")]),

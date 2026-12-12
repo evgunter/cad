@@ -119,3 +119,7 @@ on a spout wall escalates `Escalated { check: PlaneNurbsHullValue }`,
 missing by 1.01e-12 m (`demos/tour/src/teapot.rs`, `wall3_pinned`). It
 is therefore a blocker of the P0 umbrella `splice/curved-demo-joins-build`
 and carries its band.
+
+## Lily wall 8 at ε 1e-12 stops here too (SPLICE, 2026-12-06)
+
+Measured on `splice/torus-composite-about-the-core` (the torus composite posed about the tube's core). The tour's lily wall 8 (`demos/tour/src/lily.rs` `wall_probes`, the long leaf unioned into the stem) used to stop at 1e-12 in the torus × spline section's march, on the fitted carrier's limb 2 against the thin stem torus (R 5, r 0.06). It now marches and the join mints the section edge. That edge's at-rest certificate escalates on the leaf wall's image of the arc: `Join(BooleanJoin(Euler(DescriptionUncertified { edge: Minted, error: Escalated { check: PlaneNurbsHullValue, sample: u32::MAX, cause: Indeterminate { margin 4.9599574704491596e-12, band (1e-12, 1e-11), predicate "ssi_hull_value_chart" } } })))`. This is the same shape as teapot wall 3, a torus arc on a spline wall rather than a sphere's. The probe pins it here (`walls::CURVED_JOIN_STOPS`).

@@ -27,7 +27,7 @@
 
 use geom_core::Real;
 
-/// A node's input-content hash (spec D2/D4). Equal keys certify equal
+/// A node's input-content hash (spec D4/D4). Equal keys certify equal
 /// inputs (up to 128-bit hash collision); the evaluator reuses the
 /// prior value without re-running the op.
 ///
@@ -177,9 +177,9 @@ impl Default for KeyHasher {
 /// ```
 /// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
 /// use geom_core::{Dual, Slots, Tol};
-/// type D2 = Dual<f64, Slots<f64, 2>>;
-/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<D2>) {
-///     let _ = editor_core::evaluate_recorded::<D2>(
+/// type D4 = Dual<f64, Slots<f64, 4>>;
+/// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<D4>) {
+///     let _ = editor_core::evaluate_recorded::<D4>(
 ///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
 ///     );
 /// }
@@ -188,9 +188,9 @@ impl Default for KeyHasher {
 /// ```compile_fail,E0308
 /// use editor_core::{CancelToken, EvalOptions, Evaluation, ProfileDoc};
 /// use geom_core::{Dual, Dual64, Slots, Tol};
-/// type D2 = Dual<f64, Slots<f64, 2>>;
+/// type D4 = Dual<f64, Slots<f64, 4>>;
 /// fn reuse(doc: &ProfileDoc, record: &Evaluation<f64>, prior: &Evaluation<Dual64>) {
-///     let _ = editor_core::evaluate_recorded::<D2>(
+///     let _ = editor_core::evaluate_recorded::<D4>(
 ///         doc, Some(prior), record, &CancelToken::new(), &EvalOptions::default(), Tol::witness(),
 ///     );
 /// }

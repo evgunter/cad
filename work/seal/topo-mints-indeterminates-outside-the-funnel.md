@@ -559,6 +559,10 @@ Continuation and Seam), and `mates-declare-no-contact` covers the census
   `chart-region-mints-indeterminates-after-a-definite-sign`.
 - **TOPO.** `plane_eq.rs:303` `unreadable_norm` (a norm decided
   Negative from input) is on `boolean-unreadable-norm-ends-as-a-kernel-defect`.
+  (2026-12-06: that premise is retired. The Negative norm is a negative
+  lever arm, the kernel's defect, and since `7d7d933ec3` the funnel's
+  `gate_rejection` mints it. The row closed with PR 8526, which routes
+  the operand NaN, read on the Parallel rung, to `PoisonedCarrierDatum`.)
 - **RESTFRONT.** `validate.rs:5747` `material_arm_error` `Split` is on
   `ring-contact-and-sliver-split-endings-want-their-decisions`.
 

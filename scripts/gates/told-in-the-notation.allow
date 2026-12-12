@@ -13,6 +13,7 @@ crates/profile/src/path.rs :: tell :: lever_name
 crates/profile/src/path.rs :: tell :: recourse
 crates/profile/src/path.rs :: tell :: what
 crates/profile/src/path.rs :: tell :: predicate
+crates/profile/src/path.rs :: tell :: refused
 crates/profile/src/path.rs :: tell :: site
 crates/profile/src/path.rs :: tell :: n
 crates/profile/src/path.rs :: tell :: given

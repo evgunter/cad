@@ -86,14 +86,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, lo: f64, h: f64) -> Body<f64> {
 fn op(o: BooleanOp, a: &Body<f64>, b: &Body<f64>) -> Result<Body<f64>, String> {
     let a = topo::test_support::finished("a", a.clone(), tol());
     let b = topo::test_support::finished("b", b.clone(), tol());
-    match boolean_op_with(
-        o,
-        &a,
-        &b,
-        &topo::BooleanInputs::default(),
-        SweepStrategy::Realized,
-        tol(),
-    ) {
+    match boolean_op_with(o, &a, &b, SweepStrategy::Realized, tol()) {
         Ok(out) => out
             .body()
             .map(|r| r.body.clone().into_body())
@@ -217,14 +210,7 @@ fn sweep_rows(radii: &[f64], tilts: &[f64]) -> (Vec<String>, Vec<String>) {
                         let what = format!("{}, sweep {sweep:+.0}, t {t:+}, {name}", shape.name);
                         let a = topo::test_support::finished("a", a.clone(), tol());
                         let b = topo::test_support::finished("b", b.clone(), tol());
-                        let got = boolean_op_with(
-                            o,
-                            &a,
-                            &b,
-                            &topo::BooleanInputs::default(),
-                            SweepStrategy::Realized,
-                            tol(),
-                        );
+                        let got = boolean_op_with(o, &a, &b, SweepStrategy::Realized, tol());
                         let line = match got {
                             Err(e) => {
                                 let s = format!("{e:?}");
@@ -333,14 +319,7 @@ fn a_brick_corner_on_a_rim_vertex_prints_its_volumes() {
                 ] {
                     let fa = topo::test_support::finished("a", a.clone(), tol());
                     let fb = topo::test_support::finished("b", b.clone(), tol());
-                    let got = boolean_op_with(
-                        o,
-                        &fa,
-                        &fb,
-                        &topo::BooleanInputs::default(),
-                        SweepStrategy::Realized,
-                        tol(),
-                    );
+                    let got = boolean_op_with(o, &fa, &fb, SweepStrategy::Realized, tol());
                     let (status, vol, pad) = match got {
                         Err(e) => {
                             let s = format!("{e:?}");
