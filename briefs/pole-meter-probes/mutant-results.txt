@@ -1,0 +1,358 @@
+== M1_zero_plus_one
+  eps 1e-9: Summary [  57.152s] 2859 tests run: 2858 passed, 1 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+  eps 1e-12: Summary [   8.934s] 453 tests run: 452 passed, 1 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+  eps 1e-6: Summary [   8.212s] 453 tests run: 452 passed, 1 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+== M2_height
+  eps 1e-9: Summary [  96.614s] 2859 tests run: 2854 passed, 5 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep props::curved::pole_climb_rows::an_arc_holding_the_pole_answers_past_an_arc_in_band
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+  eps 1e-12: Summary [   7.526s] 453 tests run: 448 passed, 5 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep props::curved::pole_climb_rows::an_arc_holding_the_pole_answers_past_an_arc_in_band
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+  eps 1e-6: Summary [  10.123s] 453 tests run: 448 passed, 5 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep props::curved::pole_climb_rows::an_arc_holding_the_pole_answers_past_an_arc_in_band
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+== M3_band_escalates
+  eps 1e-9: Summary [  88.675s] 2859 tests run: 2857 passed, 2 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+  eps 1e-12: Summary [   7.868s] 453 tests run: 451 passed, 2 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+  eps 1e-6: Summary [   8.576s] 453 tests run: 451 passed, 2 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+== M4_old_span_sign
+  eps 1e-9: Summary [  84.616s] 2859 tests run: 2859 passed, 518 skipped
+  eps 1e-12: Summary [   8.241s] 453 tests run: 451 passed, 2 failed, 2924 skipped
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+  eps 1e-6: Summary [   7.981s] 453 tests run: 453 passed, 2924 skipped
+== M5_angles_swapped
+  eps 1e-9: Summary [  63.320s] 2859 tests run: 2849 passed, 10 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+  eps 1e-12: Summary [   6.247s] 453 tests run: 443 passed, 10 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+  eps 1e-6: Summary [   5.709s] 453 tests run: 443 passed, 10 failed, 2924 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+== M6a_branch_quarter2
+  eps 1e-9: Summary [  74.783s] 2859 tests run: 2856 passed, 3 failed, 518 skipped
+     FAIL geom-brep::all cert1_r1_probes::probe_full_polar_cap_disposition
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+  eps 1e-12: Summary [   7.423s] 453 tests run: 451 passed, 2 failed, 2924 skipped
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+  eps 1e-6: Summary [   7.422s] 453 tests run: 451 passed, 2 failed, 2924 skipped
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+== M6b_branch_quarter0
+  eps 1e-9: Summary [  63.316s] 2859 tests run: 2859 passed, 518 skipped
+  eps 1e-12: Summary [  11.507s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [  11.794s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M6c_branch_quarter3
+  eps 1e-9: Summary [ 103.776s] 2861 tests run: 2848 passed, 13 failed, 518 skipped
+     FAIL geom-brep::all bool5r1_probes::probe_tilted_off_origin_wedge_measures_by_the_closed_form
+     FAIL geom-brep::all bool5r2_wedge_probes::an_off_origin_tilted_ball_of_another_radius_reads_the_same_width
+     FAIL geom-brep::all cert1_r1_probes::probe_full_polar_cap_disposition
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_that_does_not_close_bounds_nothing
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.257s] 454 tests run: 444 passed, 10 failed, 2925 skipped
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_that_does_not_close_bounds_nothing
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   7.773s] 454 tests run: 444 passed, 10 failed, 2925 skipped
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_only_cap_encodes_no_side_and_measures_under_its_bit
+     FAIL geom-brep::all props_sphere_pole_side::a_rim_that_does_not_close_bounds_nothing
+     FAIL geom-brep::all props_sphere_pole_side::the_rim_only_cap_records_two_opposite_pole_readings
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M7a_foot_unnormalized
+  eps 1e-9: Summary [  78.224s] 2861 tests run: 2860 passed, 1 failed, 518 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.650s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   7.717s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M7b_foot_wrong_plane
+  eps 1e-9: Summary [  82.582s] 2861 tests run: 2860 passed, 1 failed, 518 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.574s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   8.100s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M8a_leads_accepts_zero
+  eps 1e-9: Summary [  80.500s] 2861 tests run: 2860 passed, 1 failed, 518 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.546s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   7.923s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M8b_no_lead_check
+  eps 1e-9: Summary [  78.696s] 2861 tests run: 2861 passed, 518 skipped
+  eps 1e-12: Summary [   7.464s] 454 tests run: 454 passed, 2925 skipped
+  eps 1e-6: Summary [   7.642s] 454 tests run: 454 passed, 2925 skipped
+== M8c_leads_flipped
+  eps 1e-9: Summary [  79.169s] 2861 tests run: 2833 passed, 28 failed, 518 skipped
+     FAIL geom-brep::all cert1_r1_probes::probe_half_cap_split_anchor_sweep
+     FAIL geom-brep::all cert1_r1_probes::probe_half_cap_split_exactly_at_the_pole
+     FAIL geom-brep::all cert1_r1_probes::probe_interval_half_cap_certifies
+     FAIL geom-brep::all cert1_r1_probes::probe_lever_is_latitude_uniform
+     FAIL geom-brep::all cert1_r1_probes::probe_near_polar_separation_ladder
+     FAIL geom-brep::all cert1_sphere_polar::a_near_polar_step_within_the_band_is_still_one_level
+     FAIL geom-brep::all cert1_sphere_polar::a_pole_crossing_meridian_arc_measures_the_half_cap_exactly
+     FAIL geom-brep::all cert1_sphere_polar::a_split_vertex_a_hair_off_the_pole_still_certifies
+     FAIL geom-brep::all cert1_sphere_polar::two_distinct_near_polar_rims_are_not_one_level
+     FAIL geom-brep::all iso_rectangle_door::the_door_refuses_a_face_whose_rims_encode_different_sides
+     FAIL geom-brep::all iso_rectangle_door::the_one_rim_divergence_survives_the_residue
+     FAIL geom-brep::all mesh11_arc_branch::a_pole_crossing_meridian_arc_is_not_one_chart_branch
+     FAIL geom-brep::all mesh11r2_probes::r2_the_floor_is_the_escalation_threshold_from_both_sides
+     FAIL geom-brep::all mesh11r2_probes::r2_the_l_shaped_complement_at_the_predicate
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_side::a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::arcs_that_total_a_turn_without_tiling_do_not_close
+     FAIL geom-brep::all props_sphere_pole_side::the_gate_sees_the_l_shaped_complement
+     FAIL geom-brep::all props_sphere_pole_side::the_l_shaped_complement_holds_the_south_pole
+     FAIL geom-brep::all props_sphere_pole_side::the_recorded_verdicts_are_a_face_fact_under_re_anchoring
+     FAIL geom-brep::all props_sphere_pole_side::the_seamed_cap_measures_the_spherical_cap
+     FAIL geom-brep::all review_m2_pr7_props::sphere_band_matches_oracle_equator_crossing_and_polar
+     FAIL geom-brep::all s58_iso_rectangle::sphere_plus_domain_and_the_rectangle_both_measure
+     FAIL geom-brep::all stored_span_winding_bound::a_full_period_rim_is_admitted_at_every_consumer_of_every_kind
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.917s] 454 tests run: 432 passed, 22 failed, 2925 skipped
+     FAIL geom-brep::all cert1_r1_probes::probe_half_cap_split_exactly_at_the_pole
+     FAIL geom-brep::all cert1_sphere_polar::a_near_polar_step_within_the_band_is_still_one_level
+     FAIL geom-brep::all cert1_sphere_polar::a_pole_crossing_meridian_arc_measures_the_half_cap_exactly
+     FAIL geom-brep::all cert1_sphere_polar::a_split_vertex_a_hair_off_the_pole_still_certifies
+     FAIL geom-brep::all cert1_sphere_polar::two_distinct_near_polar_rims_are_not_one_level
+     FAIL geom-brep::all mesh11_arc_branch::a_pole_crossing_meridian_arc_is_not_one_chart_branch
+     FAIL geom-brep::all mesh11r2_probes::r2_the_floor_is_the_escalation_threshold_from_both_sides
+     FAIL geom-brep::all mesh11r2_probes::r2_the_l_shaped_complement_at_the_predicate
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_side::a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::arcs_that_total_a_turn_without_tiling_do_not_close
+     FAIL geom-brep::all props_sphere_pole_side::the_gate_sees_the_l_shaped_complement
+     FAIL geom-brep::all props_sphere_pole_side::the_l_shaped_complement_holds_the_south_pole
+     FAIL geom-brep::all props_sphere_pole_side::the_recorded_verdicts_are_a_face_fact_under_re_anchoring
+     FAIL geom-brep::all props_sphere_pole_side::the_seamed_cap_measures_the_spherical_cap
+     FAIL geom-brep::all review_m2_pr7_props::sphere_band_matches_oracle_equator_crossing_and_polar
+     FAIL geom-brep::all s58_iso_rectangle::sphere_plus_domain_and_the_rectangle_both_measure
+     FAIL geom-brep::all stored_span_winding_bound::a_full_period_rim_is_admitted_at_every_consumer_of_every_kind
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   7.906s] 454 tests run: 432 passed, 22 failed, 2925 skipped
+     FAIL geom-brep::all cert1_r1_probes::probe_half_cap_split_exactly_at_the_pole
+     FAIL geom-brep::all cert1_sphere_polar::a_near_polar_step_within_the_band_is_still_one_level
+     FAIL geom-brep::all cert1_sphere_polar::a_pole_crossing_meridian_arc_measures_the_half_cap_exactly
+     FAIL geom-brep::all cert1_sphere_polar::a_split_vertex_a_hair_off_the_pole_still_certifies
+     FAIL geom-brep::all cert1_sphere_polar::two_distinct_near_polar_rims_are_not_one_level
+     FAIL geom-brep::all mesh11_arc_branch::a_pole_crossing_meridian_arc_is_not_one_chart_branch
+     FAIL geom-brep::all mesh11r2_probes::r2_the_floor_is_the_escalation_threshold_from_both_sides
+     FAIL geom-brep::all mesh11r2_probes::r2_the_l_shaped_complement_at_the_predicate
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_a_narrow_notch_of_a_large_circle_reads_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_side::a_face_whose_rims_run_the_same_way_has_a_pole_on_each_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::arcs_that_total_a_turn_without_tiling_do_not_close
+     FAIL geom-brep::all props_sphere_pole_side::the_gate_sees_the_l_shaped_complement
+     FAIL geom-brep::all props_sphere_pole_side::the_l_shaped_complement_holds_the_south_pole
+     FAIL geom-brep::all props_sphere_pole_side::the_recorded_verdicts_are_a_face_fact_under_re_anchoring
+     FAIL geom-brep::all props_sphere_pole_side::the_seamed_cap_measures_the_spherical_cap
+     FAIL geom-brep::all review_m2_pr7_props::sphere_band_matches_oracle_equator_crossing_and_polar
+     FAIL geom-brep::all s58_iso_rectangle::sphere_plus_domain_and_the_rectangle_both_measure
+     FAIL geom-brep::all stored_span_winding_bound::a_full_period_rim_is_admitted_at_every_consumer_of_every_kind
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M9_plane_side_opposite
+  eps 1e-9: Summary [  69.747s] 2861 tests run: 2846 passed, 15 failed, 518 skipped
+     FAIL geom-brep curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+     FAIL geom-brep props::curved::pole_plane_rows::a_height_within_its_rounding_reads_no_side
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   7.006s] 454 tests run: 440 passed, 14 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_plane_rows::a_height_within_its_rounding_reads_no_side
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   5.840s] 454 tests run: 440 passed, 14 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_plane_rows::a_height_within_its_rounding_reads_no_side
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M10_circulation_flipped
+  eps 1e-9: Summary [  50.751s] 2861 tests run: 2838 passed, 23 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-12: Summary [   5.377s] 454 tests run: 431 passed, 23 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+  eps 1e-6: Summary [   5.697s] 454 tests run: 431 passed, 23 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+     FAIL geom-brep::all chart_singularity_locate::a_hole_takes_the_pole_out_only_where_it_rings_it
+     FAIL geom-brep::all chart_singularity_locate::a_rim_only_cap_holds_the_pole_on_its_side
+     FAIL geom-brep::all chart_singularity_locate::a_tilted_cap_holds_a_pole_by_its_region_not_its_meridians
+     FAIL geom-brep::all chart_singularity_locate::spurs_through_both_poles_leave_their_sides_to_the_rim
+     FAIL geom-brep::all chart_singularity_locate::the_cap_reads_alike_at_interval
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_sliver_near_a_pole_reads_the_poles_outside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::a_spur_short_of_the_pole_leaves_it_inside
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::sampled_rim_a_centimetre_from_the_pole_still_places_it
+     FAIL geom-brep::all chart_singularity_sweep::closed_form_and_walk::tilted_caps_match_the_plane_test
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::a_meridian_spur_short_of_the_pole
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::caps_near_a_pole_read_by_their_region
+     FAIL geom-brep::all chart_singularity_sweep::sampled_and_fuzzed::thin_lens_far_from_poles
+     FAIL geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+     FAIL geom-brep::all props_sphere_circle_loop::a_pole_free_tilted_cap_holds_its_sense_against_its_boundary
+     FAIL geom-brep::all props_sphere_circle_loop::a_thin_cap_in_a_general_pose_keeps_the_fans_absolute_floor
+     FAIL geom-brep::all props_sphere_circle_loop::the_octant_meets_girard_and_its_vector_area
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_in_band_of_a_notched_keyhole_reads_its_side_off_the_arc
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_inside_a_notched_keyhole_refuses_the_bit_that_holds_it
+     FAIL geom-brep::all props_sphere_pole_arc::a_pole_outside_a_reversed_notched_small_circle_reads_its_side
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_in_the_band_of_a_great_carriers_arc_leaves_its_antipode_to_read
+     FAIL geom-brep::all props_sphere_pole_side::a_pole_near_but_off_the_loop_encodes_the_side
+     FAIL geom-brep::all zz_review_battery::zz_a_pole_inside_a_small_arcs_circle_and_in_its_band_reads_its_side
+== M11_inband_reads_side
+  eps 1e-9: Summary [  50.243s] 2861 tests run: 2860 passed, 1 failed, 518 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+  eps 1e-12: Summary [   4.709s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
+  eps 1e-6: Summary [   5.103s] 454 tests run: 453 passed, 1 failed, 2925 skipped
+     FAIL geom-brep props::curved::pole_climb_rows::a_pole_against_an_arc_reads_its_circulation_off_the_circle
