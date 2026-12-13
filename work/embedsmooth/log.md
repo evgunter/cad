@@ -266,3 +266,7 @@ Bisected to PR 8821 (lift-corners, EMBEDSMOOTH's own): the hulled corner end mad
 ## 2026-12-13 — iso-arc dispatched
 
 `embedsmooth/iso-arc` from ab6d5fca9f: trace whether `affine_line` admitting a curveless iso arc can certify wrongly through `iso_params`, then exclude it or invert the arc's map.
+
+## 2026-12-13 — spline-seam: PR 9131 to dual review
+
+The dome's tangent quarters needed no second-order reading: tier 3 classes no edge beside a spline face and a spline has no carrier, so 8900's arm never ran. The lane built `spline_plane` (the plane of a spline edge whose control points are exactly coplanar, decided by an exact determinant) and read a pole corner whose regular side lies on the plane's edges as zero. All six pairs hold; five mutants each red. Filed P3s: a meridian coplanar only to rounding; a face short of its collapsed side; and `design: true` `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (no witness; held until one appears). Two Opus reviewers on 9131 (A the plane's soundness, B reach and record).
