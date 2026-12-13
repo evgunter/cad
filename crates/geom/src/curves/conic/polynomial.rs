@@ -748,11 +748,13 @@ impl<T: Real> ConicPoly<T> {
         // amplitude `amp`; about an anchor it is bounded term by term. The
         // bounds of its coefficients the first degree does not carry
         // (`c₂₀ − c₀₂` and `c₁₁`) are charged with it.
-        let errors = (c(2, 0).error + c(0, 2).error) * half * (ks.powi(2) + ss.powi(2))
-            + c(1, 1).error * ks * ss;
+        // `|κ² − σ²|` reaches the larger square's sup, not their mean
+        // (`(ks² + ss²)/2` holds only of `|κσ|`).
+        let wider = ks.powi(2).max(ss.powi(2));
+        let errors = (c(2, 0).error + c(0, 2).error) * half * wider + c(1, 1).error * ks * ss;
         let rest = match self.held {
             Held::Centre => amp,
-            Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
+            Held::Arc { .. } => a.abs() * wider + b.abs() * ks * ss,
         } + errors;
         (first, amp, rest)
     }

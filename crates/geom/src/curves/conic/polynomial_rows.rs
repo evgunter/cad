@@ -262,3 +262,32 @@ fn the_whole_turn_range_charges_its_rounding_once() {
         }
     }
 }
+
+/// **A degree-two polynomial's remainder past its first degree stays
+/// within the bound `split_second` states**, about an anchor too: on the
+/// arc-held ellipse (phase `(1, 0)`, so `|κ| ≤ 2` and `|σ| ≤ 1`), the
+/// squared distance less its first degree at every sampled angle, the
+/// half turn from the anchor among them, where `κ² − σ² = 4`. Red where
+/// `|κ² − σ²|` is bounded by `(ks² + ss²)/2` (`1.25` there).
+#[test]
+fn a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor() {
+    let [.., (carrier, _)] = carriers();
+    let k = carrier.conic().unwrap();
+    let (o, _) = beside(&k);
+    let f = k.position().squared_distance(o, None);
+    let (first, _, rest) = f.split_second();
+    let mut worst = 0.0_f64;
+    for i in 0..=64 {
+        let t = -core::f64::consts::PI + f64::from(i) * core::f64::consts::TAU / 64.0;
+        let (v, w) = (f.value_at(t), first.value_at(t));
+        worst = worst.max((v.value - w.value).abs() - v.error - w.error);
+    }
+    assert!(
+        worst <= rest,
+        "the remainder reaches {worst:e} past the stated {rest:e}"
+    );
+    assert!(
+        worst > 0.5 * rest,
+        "the row reaches the bound's scale: {worst:e} of {rest:e}"
+    );
+}
