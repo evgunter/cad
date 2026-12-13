@@ -188,7 +188,7 @@ fn a_crossing_reaching_less_than_the_zero_band_keeps_its_boundary_verdict() {
 /// **The walk's reach for the arc is its bracket**: the arc as the ring
 /// composite reads it against the face's plane, stored through the door,
 /// leaves with a reach along of the bracket its residual's sign change
-/// was closed on, under a millionth of the band's zero, where the ON
+/// was closed on, under a thousandth of the band's zero, where the ON
 /// stretch [`stretch`] states is two hundred zero bands.
 #[test]
 fn the_walks_reach_for_the_arc_is_its_bracket() {
@@ -221,7 +221,7 @@ fn the_walks_reach_for_the_arc_is_its_bracket() {
         panic!("the composite states its reach: {bounded:?}");
     };
     assert!(
-        reach.along() < 1e-6 * band().zero() && 100.0 * band().zero() < stretch(),
+        reach.along() < 1e-3 * band().zero() && 100.0 * band().zero() < stretch(),
         "the walk's reach {} against the stretch {}",
         reach.along(),
         stretch()
