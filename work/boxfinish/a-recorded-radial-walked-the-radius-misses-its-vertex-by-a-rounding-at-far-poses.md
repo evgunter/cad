@@ -4,6 +4,8 @@ kind: issue
 title: At a far pose a recorded radial walked the stored radius misses its vertex by a rounding of the pose, and validation escalates on segment_direction where the door refused before
 status: open
 opened: 2026-11-28
+priority: P2
+cost: M
 ---
 
 

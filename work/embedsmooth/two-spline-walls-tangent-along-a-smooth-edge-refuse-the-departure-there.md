@@ -2,7 +2,7 @@
 id: two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there
 kind: issue
 title: Two spline walls meeting tangent along a smooth edge (a split revolution's meridian or knot line) refuse Uncertified on the departure arm at that edge
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P2
 cost: M

@@ -245,3 +245,15 @@ The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) −
 PR 8900 (tangent seam) took the review fixes: five `cornered` pins with seven mutants each red, `end_parted` reading only `End`/`Seam` edges (`tangent_along`), the bracket "before" column at three main commits. The orchestrator merged main into it (the tangent-seam and holed-plate rows close with it; EMBEDWALK's fillet-junction row's fired blocker pruned) and re-pinned the endpoint census at injective 366: PR 8898's `corner_cut` `within` reads the lines `chart_corners` admits only where they certify, disposition (1). Merged as ff5ac60ca9.
 
 Dispatched in parallel from ff5ac60ca9: `embedsmooth/tie-bar` (bisect and fix the main red) and `embedsmooth/wedge-end` (re-measure post-8900, trace `end_parted` at the wedge-0 end vertex). Both briefs now ask the lane to check open PRs of other programs before building (9049's lesson).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/wedge-end`) **Closed `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth`: PR 8900 moved it.** Re-measured on main `ff5ac60ca9` with EMBEDWALK's gate-log instrument, applied locally and not committed.
+  - `a_box_along_an_inflection_ruling` no longer refuses `SecondOrder` on any ask. The row's two pairs, asked over their two faces alone, read `Embedded`.
+  - Under the cylinder's carrier, `end_parted` reads the plane's corner piece at `25v1` by `cornered`, an arm 8900 added. It is decided by about the fifth split.
+  - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
+  - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
+  - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+
+## 2026-12-13 — wedge-end closes (9109); two P2s dispatched
+
+The wedge-0 end-vertex row closed with no code change: on main ff5ac60ca9 PR 8900's corner arm decides the plane's corner piece under the cylinder's carrier by about the fifth split, and the row's 8 asks now end on EMBEDCORNER's Crosses row (evidence added there). Merged 9109.
+
+Dispatched from 0a692459ed: `embedsmooth/spline-seam` (the dome's tangent spline quarters: re-measure post-8900, trace, stop on a spline-separator fork) and `embedsmooth/native-iso` (the native plane × spline-wall level-row sections stated as `Iso`, per Ev's 2026-10-16 selector ruling; the import and native paths disagree since 8898).
