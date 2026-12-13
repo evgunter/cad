@@ -17399,7 +17399,7 @@ mod properties_pane_tests {
     /// top cap; a click at the middle of each side holds that side's
     /// step, on the face's own plane.
     #[test]
-    fn review_a_click_on_a_side_of_a_profile_on_a_face_holds_its_step() {
+    fn a_click_on_a_side_of_a_profile_on_a_face_holds_its_step() {
         let mut driven = Driven::with(Vec::new());
         driven.settle();
         let top = crate::session::FaceSelection {
@@ -17469,7 +17469,7 @@ mod properties_pane_tests {
     /// row of the step that drew it, and each step's number is painted
     /// near its own point.
     #[test]
-    fn review_a_click_on_each_leg_holds_its_owner_and_numbers_stand_at_their_points() {
+    fn a_click_on_each_leg_holds_its_owner_and_numbers_stand_at_their_points() {
         use core::f64::consts::{FRAC_PI_2, PI};
         use pncad::geom_core::{Point2, Tol};
         use pncad::profile::{SketchPlane, Step, Target};

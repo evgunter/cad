@@ -2194,7 +2194,7 @@ mod tests {
     /// at`, which the lattice refuses; the menu answers the move.
     /// Red at head: the mixed list fails open.
     #[test]
-    fn review_a_mixed_list_still_greys_a_move_the_lattice_refuses() {
+    fn a_mixed_list_still_greys_a_move_the_lattice_refuses() {
         let mut rows = vec![
             super::StepRow::Step(fresh_row(0)),
             super::StepRow::Step(fresh_row(1)),
@@ -2227,7 +2227,7 @@ mod tests {
     /// greyed for that same step 0, so the menu alone cannot walk it to
     /// the front. Red at head.
     #[test]
-    fn review_a_move_on_an_already_refused_list_is_not_greyed_for_the_old_refusal() {
+    fn a_move_on_an_already_refused_list_is_not_greyed_for_the_old_refusal() {
         let mut steps: Vec<Step<f64>> = vec![
             fresh_row(1),
             fresh_row(2),

@@ -4059,7 +4059,7 @@ mod tests {
     /// binds; each step at most once; and no point carries more than
     /// three numbers. Prints the labels for the report.
     #[test]
-    fn review_step_points_of_every_kind() {
+    fn step_points_of_every_kind() {
         use core::f64::consts::{FRAC_PI_2, PI};
         let tol = Tol::witness();
         let p = |x: f64, y: f64| Point2::new(x * 0.01, y * 0.01);
