@@ -15,13 +15,13 @@ use super::on_surface::{Charted, CoSurface, MeetRefusal, Met, OnEdge, OnSurface,
 use crate::curve_face::{Door, Each, Place};
 use crate::keys::SurfaceKey;
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
 }
 
-const ROW: &str = "test_section_side";
+pub(super) const ROW: &str = "test_section_side";
 
-fn key() -> SurfaceKey {
+pub(super) fn key() -> SurfaceKey {
     let mut keys = slotmap::SlotMap::<SurfaceKey, ()>::with_key();
     keys.insert(())
 }
@@ -54,7 +54,7 @@ fn edge(at: f64, x0: f64) -> NurbsCurve3<f64> {
 
 /// [`OnSurface::meet`] of the edge with the generator at azimuth `0`,
 /// whose half-plane is `x > 0`, the model's data lifted by `lift`.
-fn met<T: crate::ScalarLanes>(
+pub(super) fn met<T: crate::ScalarLanes>(
     net: &NurbsCurve3<f64>,
     at: f64,
     lift: impl Fn(f64) -> T + Copy,
@@ -72,11 +72,11 @@ fn met<T: crate::ScalarLanes>(
     )
 }
 
-fn point(x: f64) -> Interval {
+pub(super) fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
-fn dual(x: f64) -> Dual64 {
+pub(super) fn dual(x: f64) -> Dual64 {
     Dual64::new(x, 0.0)
 }
 
