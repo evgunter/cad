@@ -17543,8 +17543,13 @@ mod properties_pane_tests {
             ]);
             driven.quiet();
             assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            let drawn = crate::sketch::preview(SketchPlane::xy(), &[steps.clone()], tol, 1.0e-5)
-                .expect("draws");
+            let drawn = crate::sketch::preview(
+                SketchPlane::xy(),
+                std::slice::from_ref(&steps),
+                tol,
+                1.0e-5,
+            )
+            .expect("draws");
             let lp = &drawn.loops[0];
             let owners = crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0]
                 .clone()
