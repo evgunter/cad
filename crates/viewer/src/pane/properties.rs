@@ -958,7 +958,7 @@ impl ViewerBehavior<'_> {
             }
             Ok(key) => {
                 let current = self
-                    .display
+                    .unseen_display
                     .moved
                     .get(&key)
                     .map_or([0.0; 3], |frame| frame.translation);

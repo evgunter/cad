@@ -1394,11 +1394,12 @@ pub struct DisplayView {
     pub previewed_placement: Option<PreviewedPlacement>,
     /// **The view the picture is seen through**, which sizes what is
     /// drawn at a size on screen rather than in the document (a datum:
-    /// [`crate::sketch::ShownDatum::sized`]): set by the viewport each
-    /// frame once its camera settles ([`DisplayView::seen_through`]).
-    /// `None` from [`DisplayState::view`], which knows no camera, and
-    /// for a reader with none: what is sized on screen is then drawn at
-    /// a stated size in metres ([`crate::sketch::DATUM_HALF_UNSEEN`]).
+    /// [`crate::sketch::ShownDatum::sized`]). The viewport sets it once
+    /// a frame, through [`DisplayView::seen_through`], on a snapshot it
+    /// binds once its camera settles. `None` from [`DisplayState::view`],
+    /// which knows no camera, and for a reader with none: what is sized
+    /// on screen is then drawn at a stated size in metres
+    /// ([`crate::sketch::DATUM_HALF_UNSEEN`]).
     pub screen: Option<crate::screen::View>,
 }
 

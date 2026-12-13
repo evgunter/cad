@@ -2278,3 +2278,102 @@ fn a_revolves_axis_is_carried_and_hidden_with_its_profile() {
         "the profile hidden, its axis is drawn nowhere"
     );
 }
+
+/// **A revolve's axis is drawn where a copy stands its profile**: a
+/// profile drawn on a block's top cap stands in the block's space, and
+/// with the block and the revolve each placed into the world a shift
+/// along `x` away, that space is shown only through the copies, so each
+/// axis is drawn there: the axis as drawn before the copies, carried by
+/// the shift.
+#[test]
+fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("axis-on-a-copy", tol);
+    let (doc, section) = common::inserted(&doc, common::rectangle([0.0, 0.0], 0.04, 0.04), tol);
+    let (doc, block) = common::inserted(
+        &doc,
+        Node::Extrude {
+            profile: section.into(),
+            distance: len(0.01),
+        },
+        tol,
+    );
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let top = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::End)],
+        },
+        node: block,
+        body: 0,
+    };
+    let profile = session_insert(
+        &mut session,
+        SessionOp::DrawOnFace {
+            face: top,
+            traced: Vec::new(),
+            chains: vec![common::rectangle_chain([0.004, 0.004], 0.006, 0.004)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    assert_eq!(
+        session.committed_doc().node_space(profile),
+        session.committed_doc().node_space(block),
+        "premise: the profile stands in the block's space"
+    );
+    let axes = |session: &DocSession| {
+        let (doc, ev) = session.landed_pair().expect("landed");
+        viewer::sketch::revolve_axes(doc, ev, revolve, &session.display_view(), 1e-4, tol)
+    };
+    let [own] = &axes(&session)[..] else {
+        panic!("one axis, where the block's space is shown")
+    };
+    let shift = 0.5;
+    let (doc, _) = common::placed_at(session.committed_doc(), block, [shift, 0.0, 0.0], tol);
+    // `common::placed_at`, the revolve's body port read by name: a
+    // revolve answers its axis too.
+    let (doc, copy) = common::inserted(
+        &doc,
+        common::world_place(pncad::document::Operand::output(revolve, 0)),
+        tol,
+    );
+    let doc = common::pin(
+        &doc,
+        copy,
+        &pncad::document::Frame {
+            translation: [shift, 0.0, 0.0],
+            ..pncad::document::Frame::IDENTITY
+        },
+        &pncad::document::EvalOptions::default(),
+        tol,
+    );
+    let mut placed = common::inline_without_door(doc, tol);
+    placed.pump();
+    let carried = axes(&placed);
+    assert!(!carried.is_empty(), "an axis is drawn on the copies");
+    for axis in &carried {
+        for (now, was) in axis.ends.iter().zip(&own.ends) {
+            let want = pncad::geom_core::Point3::new(was.x + shift, was.y, was.z);
+            assert!(
+                (*now - want).norm() < 1e-12,
+                "an end is carried by its copy: {now:?}, not {want:?}"
+            );
+        }
+        assert!(
+            (axis.normal - own.normal).norm() < 1e-12,
+            "a shift leaves the axis's normal: {:?}",
+            axis.normal
+        );
+    }
+}
