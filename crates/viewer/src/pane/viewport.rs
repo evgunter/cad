@@ -113,7 +113,7 @@ pub(crate) struct CommittedLanes {
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
-    /// Their failing places ([`marks::EdgeOverlay::stand_in_site`]).
+    /// Their failing places, in the site's lane ([`marks::EdgeOverlay::site`]).
     pub(crate) lit: marks::LegLane,
     /// Their failing places that are a point (a loop refused before
     /// any leg), each on the plane it is drawn on: marked once the
@@ -860,7 +860,7 @@ mod composed {
         /// the place on them each failure names ([`CommittedLanes`]).
         pub(crate) fn with_stand_ins(mut self, loops: Vec<[f32; 3]>, lit: Vec<[f32; 3]>) -> Self {
             self.edges.stand_ins = loops;
-            self.edges.stand_in_site = lit;
+            self.edges.site.extend(lit);
             self
         }
 
@@ -4643,7 +4643,7 @@ mod tests {
                 create: None,
                 edit: Some(preview.clone()),
             };
-            let edited = drafts.edited_in_place(previews.edit.as_ref());
+            let edited = drafts.edited_in_place(previews.edit.as_ref(), &doc, Some(&doc));
             let mut committed = CommittedLanes::default();
             let display = DisplayView::none()
                 .previewing(edited.map(|node| crate::display::PreviewedProfile::of(node, None)));

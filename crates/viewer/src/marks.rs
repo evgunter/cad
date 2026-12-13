@@ -44,7 +44,7 @@
 //! **They read the index through its public doors only** —
 //! `ids`, `name_of`, `ids_of_node`, `ids_of_target`, `edges_of_target`,
 //! `edge_names_in`, `edge_polyline_for`, `vertex_legs_for`, `parts`,
-//! `stands_in_for` and `run_standing` — so no layout inside `PickIndex` is
+//! `stands_in_for`, `stand_in_site` and `run_standing` — so no layout inside `PickIndex` is
 //! reachable from here and none of these answers can be tightened by
 //! reaching past one. That property is what made the module separable,
 //! and keeping it is what keeps the two files independent.
@@ -128,9 +128,15 @@ pub struct SiteMark {
     /// and its place in that node's site, and why.
     pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
     /// **Where each failed node's callout stands**: the drawn centre of
-    /// the first face its site lights ([`PickIndex::patch_centre`]). A
-    /// failed node with none docks its callout at the viewport's edge.
+    /// the first face its site lights ([`PickIndex::patch_centre`]), or
+    /// for a profile standing in as its loops the failing place on them
+    /// ([`PickIndex::stand_in_site`]). A failed node with neither docks
+    /// its callout at the viewport's edge.
     pub anchors: std::collections::BTreeMap<RecipeNodeId, [f64; 3]>,
+    /// The failed profiles drawn as the loops they wrote with a place
+    /// lit on them ([`PickIndex::stand_in_site`]): what a hover on
+    /// their outline says ([`site_said`]).
+    pub stand_ins: BTreeSet<RecipeNodeId>,
 }
 
 /// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
@@ -293,6 +299,14 @@ pub fn site(
                 mark.unlit.insert((failed, at_entry), why);
             }
         }
+        // A profile standing in as its loops has its failing place on
+        // them, which no site entry names.
+        if !mark.anchors.contains_key(&failed)
+            && let Some(at) = index.stand_in_site(failed, display)
+        {
+            mark.anchors.insert(failed, [at.x, at.y, at.z]);
+            mark.stand_ins.insert(failed);
+        }
     }
     mark
 }
@@ -316,14 +330,24 @@ pub fn say_unlit(rows: &mut [crate::tree::TreeRow], mark: &SiteMark) {
 /// **What hovering a lit site entity says**: that a failure stands
 /// there, naming each failed node whose site it is as `doc` says it —
 /// where, never what. The failure's words are its node's status
-/// (`crate::pane::status`), the one place they are said. `None` for no
-/// hover, and for a hover on anything [`SiteMark::lit`] does not hold.
+/// (`crate::pane::status`), the one place they are said. A hover on a
+/// failed profile's own outline ([`SiteMark::stand_ins`]) says the same
+/// of it. `None` for no hover, and for a hover on anything else.
 pub fn site_said(
     mark: &SiteMark,
     doc: &Doc<ProfileProgram>,
     hover: Option<&Hovered>,
 ) -> Option<String> {
     let hover = hover?;
+    // A failed profile's outline is its own stand-in, lit where it failed.
+    if let Hovered::Profile(profile) = hover
+        && mark.stand_ins.contains(profile)
+    {
+        return Some(format!(
+            "where {} failed: drawn as the loops it wrote",
+            crate::tree::spelled(&doc.spoken(*profile))
+        ));
+    }
     let key = (hover.node(), hover.body()?, hover.name()?.clone());
     let said: Vec<String> = mark
         .lit
@@ -683,9 +707,10 @@ pub struct EdgeOverlay {
     /// Whether the hovered edge belongs to a free-moved instance. See
     /// [`EdgeOverlay::selected_probed`].
     pub hovered_probed: bool,
-    /// **A failure's site's edges and vertices** ([`site`]), two
-    /// positions per segment: the site's own lane, under every mark of
-    /// a pick.
+    /// **A failure's site's edges and vertices** ([`site`]), and the
+    /// failing place on each failed profile's loops
+    /// (`crate::sketch::StandIn::lit`), two positions per segment: the
+    /// site's own lane, over every mark of a pick.
     pub site: Vec<[f32; 3]>,
     /// **The edges a tool HOLDS** ([`Held::edges`]), two positions per
     /// segment: the held mark. Not narrowed against the selected or
@@ -738,9 +763,6 @@ pub struct EdgeOverlay {
     /// (`crate::sketch::StandIn`), in the stand-in mark: in the
     /// document, and standing in for what it failed to make.
     pub stand_ins: Vec<[f32; 3]>,
-    /// **The failing place on those loops** (`crate::sketch::StandIn::lit`),
-    /// in the site's mark, over every other lane.
-    pub stand_in_site: Vec<[f32; 3]>,
 }
 
 vocabulary! {
@@ -763,16 +785,16 @@ vocabulary! {
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
     ///   is composing now, possibly on top of one.
-    /// - A failure's site is over the preview and under the marks of a
-    ///   pick: it stands for as long as the failure does, and a pick on
-    ///   a site edge must still read as picked.
-    /// - The marks are next, in [`Held`]'s precedence: a mark is the
-    ///   answer to "which one is that", and it is worthless where
+    /// - The marks of a pick are next, in [`Held`]'s precedence: a mark
+    ///   is the answer to "which one is that", and it is worthless where
     ///   something else covers it.
-    /// - A failed profile's failing place is last: a pick of the
-    ///   profile marks its whole outline, so a site under the marks
-    ///   would be hidden exactly while the profile is selected to be
-    ///   fixed, and the rest of the outline still reads as picked.
+    /// - A failure's site is last, over the marks, whether it lies on a
+    ///   body or on a failed profile's loops: it stands for as long as
+    ///   the failure does, and the failed node is what gets selected to
+    ///   fix it — a selected profile's whole outline is marked, so a
+    ///   site under the marks would be hidden exactly while it is being
+    ///   fixed. A site is a few edges, so the rest of a picked edge or
+    ///   outline still reads as picked.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum EdgeLane {
         /// [`EdgeOverlay::profiles`].
@@ -783,16 +805,14 @@ vocabulary! {
         Construction,
         /// [`EdgeOverlay::preview`].
         Preview,
-        /// [`EdgeOverlay::site`].
-        Site,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::hovered`].
         Hovered,
         /// [`EdgeOverlay::selected`].
         Selected,
-        /// [`EdgeOverlay::stand_in_site`].
-        StandInSite,
+        /// [`EdgeOverlay::site`].
+        Site,
     }
 
     /// **Every lane, lowest priority first** — the order the edge pass
@@ -827,7 +847,6 @@ impl EdgeOverlay {
             EdgeLane::Held => &self.held,
             EdgeLane::Hovered => &self.hovered,
             EdgeLane::Selected => &self.selected,
-            EdgeLane::StandInSite => &self.stand_in_site,
         }
     }
 
@@ -846,8 +865,7 @@ impl EdgeOverlay {
             | EdgeLane::StandIn
             | EdgeLane::Construction
             | EdgeLane::Preview
-            | EdgeLane::Site
-            | EdgeLane::StandInSite => false,
+            | EdgeLane::Site => false,
         }
     }
 }
@@ -959,7 +977,6 @@ pub fn edge_overlay(
         construction: Vec::new(),
         profiles: Vec::new(),
         stand_ins: Vec::new(),
-        stand_in_site: Vec::new(),
     }
 }
 

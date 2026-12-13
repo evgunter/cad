@@ -622,3 +622,105 @@ fn a_named_entry_on_a_hidden_body_is_said_hidden() {
         "every entry says why it lights nothing: {site:?}"
     );
 }
+
+/// **A failed profile's callout stands on the place its refusal names,
+/// and follows it under the display.** A plate with a circle across its
+/// right side fails as a crossing, which names the outline's right side
+/// first: the callout's anchor (`SiteMark::anchors`) is that side's
+/// middle, `(0.04, 0, 0)`; a hover on the outline says where it failed;
+/// and a failed profile drawn on a cube's face keeps its anchor on its
+/// drawing when the cube's space is free-moved
+/// (`PickIndex::stand_in_site`, under the display map).
+///
+/// *Breaks if* the stand-in gives the callout no place (it docks), the
+/// place is not the named segment's, or a moved drawing leaves its
+/// callout behind.
+#[test]
+fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("site-profile", tol), tol);
+    let profile = common::session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::circle_at([0.04, 0.0], 0.0125),
+            ],
+        },
+    );
+    session.pump();
+    assert!(
+        matches!(
+            session
+                .evaluation()
+                .and_then(|run| run.node_error(profile))
+                .map(|e| &e.kind),
+            Some(NodeErrorKind::Profile(_))
+        ),
+        "the premise: the circle crosses the outline"
+    );
+    let index = common::plate_index(&session);
+    let mark = site(&session, &index);
+    let near =
+        |at: [f64; 3], want: [f64; 3]| at.iter().zip(want).all(|(a, w)| (a - w).abs() < 1e-9);
+    let anchor = *mark.anchors.get(&profile).expect("the callout has a place");
+    assert!(
+        near(anchor, [0.04, 0.0, 0.0]),
+        "the right side's middle: {anchor:?}"
+    );
+    let (doc, _) = session.landed_pair().expect("landed");
+    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Profile(profile)))
+        .expect("a hover on the outline says where it failed");
+    assert!(said.contains("failed"), "{said}");
+
+    // Under a display map: a failed profile drawn on a cube's top face,
+    // the cube's space free-moved up.
+    let mut session = common::inline_without_door(Doc::empty_derived("site-moved", tol), tol);
+    let cube = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
+    session.pump();
+    let face = FaceSelection {
+        name: pncad::prelude::StableName {
+            kind: pncad::prelude::EntityKind::Face,
+            node: cube,
+            path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+        },
+        node: cube,
+        body: 0,
+    };
+    let made = session.perform(SessionOp::DrawOnFace {
+        face,
+        traced: Vec::new(),
+        chains: vec![
+            common::rectangle_chain([0.0, 0.0], 0.005, 0.005),
+            common::rectangle_chain([0.0025, 0.0025], 0.005, 0.005),
+        ],
+    });
+    assert!(made.refusal.is_none(), "{:?}", made.refusal);
+    let drawn = made.made.expect("a profile");
+    session.pump();
+    let index = common::plate_index(&session);
+    let before = index
+        .stand_in_site(drawn, &session.display_view())
+        .expect("the failed profile stands in on the face");
+    let lift = 0.05;
+    for op in [
+        SessionOp::BeginFreeMove { node: cube },
+        SessionOp::PreviewFreeMove {
+            node: cube,
+            frame: Frame::translation([0.0, 0.0, lift]),
+        },
+    ] {
+        let outcome = session.perform(op.clone());
+        assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
+    }
+    let moved = index
+        .stand_in_site(drawn, &session.display_view())
+        .expect("still drawn");
+    assert!(
+        near(
+            [moved.x, moved.y, moved.z],
+            [before.x, before.y, before.z + lift]
+        ),
+        "the callout's place moves with the drawing: {before:?} -> {moved:?}"
+    );
+}
