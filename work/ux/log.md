@@ -1422,3 +1422,41 @@ Class findings:
 - **A decision that reads content which arrives** (`at_the_right_edge`
   flipping the doors on the state's width) **moves what the person is
   using.** Lay out from the pane's width alone.
+
+## 2026-12-13: 9033 delta review 4 (Fable 5.2) adjudicated; round 5
+
+Delta review 4 ran at 4472f5be2f and found no MAJOR. Held:
+- the lane's status test, mutation-checked;
+- every pass sequence;
+- the departed-block rule;
+- the zero rule at every spelling;
+- Count(0);
+- both suites (2019 with app, apart from three GPU-adapter tests;
+  1423 without).
+
+Three should-fixes, all measured with the real hold:
+1. The status keys are positional. A site entry or carried level
+   arriving ahead takes the pointer's key. Placement's keys are
+   positional too.
+2. The "offers" exception is not harmless. The failure's offers and the
+   standing's share one wrapped line, so Accept slides sideways under
+   the pointer, and the hold corrects height only.
+3. A give-back the pane cannot make displaces the row, and `last_moves`
+   records a move that did not happen.
+
+The review's tests are on `ux/editing-reviewer-tests-4` (b33114e62,
+four red).
+
+Round 5 was sent:
+- key by identity;
+- the two offer sources in separate blocks;
+- reserve what the offset cannot give back;
+- a `debug_assert` for the reserve-first invariant;
+- doc and test tidy-ups.
+
+**Tier:** the orchestrator's read, then merge. This is the fifth
+round, the findings are scoped, and the reviewer's tests pin each one.
+
+Class finding: **a hold that corrects height cannot hold a sideways
+move.** Anything that can arrive goes on its own line, never inline
+ahead of a pointable.
