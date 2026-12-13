@@ -3268,3 +3268,42 @@ again as
 (P1). The crossing row reads `dispatched`. The storing door, the piece
 sort, the two doors and the bare fields are told to merge main; the
 storing door opens its PR.
+
+## 2026-12-13 03:11 UTC: seven unbanded rows banded; one P1 re-banded
+
+Every lane is busy, so the open rows were read for anything
+dispatchable. Seven carried no band (a row without one counts toward
+the sitting as medium) and one P1 carried no cost. Bands are absolute
+(`work/README.md`, Priority):
+- `a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box`:
+  P2, H. A document that certifies no box: interval propagation.
+- `a-lifted-copy-reads-exact-structure-on-the-value-channel-in-three-lanes`:
+  P2, M. A re-ask that can only lose; no fixture reaches it today. Its
+  sites are the two-doors unit's generic inclusion sites, so it waits
+  for that unit to land before anyone reads it again.
+- `a-recorded-radial-walked-the-radius-misses-its-vertex-by-a-rounding-at-far-poses`:
+  P2, M. Both trees refuse; the stage moved.
+- `a-free-standing-validated-segments-unit-direction-need-not-point-at-its-vertex`:
+  P3, M. A record another crate can write inconsistently: latent.
+- `a-leaf-refused-whole-speaks-through-its-first-node`: P3, E. A
+  refusal that names the wrong node for a box the caller mis-paired.
+- `a-plane-unit-has-no-in-plane-lift-to-a-space-unit`: P3, E. The
+  repair is written in the row; two of its sites are doors the
+  two-doors unit retires.
+- `the-fillet-reads-two-signs-off-numbers-into-what-it-stores`: P1,
+  M, parked on the fillet-radials unit: that branch already removes
+  one of its two sites, and the other (`tangent_point`'s
+  `copysign(rho)`, where a ρ in band stores a point on either side of
+  the leg's centre) goes to that lane's fix pass.
+- `a-plain-build-carries-certificates-that-claim-less-than-the-record-as-it-stands-earns`:
+  **P1 → P3**, M. The map lane filed it P1; what it describes is an
+  enclosure under-padded at rounding scale (1e-17 against a band eight
+  orders wider), which is the band's own example of P3, latent
+  unsoundness. Its question (does `quad_lane`'s pad absorb a carried
+  envelope) is settled by reading, after the two-doors unit has named
+  the same-scalar carry it is about.
+
+That leaves one dispatchable P1,
+`a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`,
+which waits on the lane-partings lane's word on whether it is that
+lane's ground. The track reads 27 of 30.
