@@ -2559,3 +2559,67 @@ session gathers, 9 unit documents).
   gather-records with its change on and off. Neither unit touches it.
   GREEN holds it:
   `main-red-m10-5-a-band-costs-the-larger-of-its-bounds-holds-at-the-root-6de718b29`.
+
+## 2026-12-13 01:24 UTC: the map's fix pass in (PR 8523); gather-records to review
+
+**Body scalar map (PR 8523): the fix pass reported (01:21Z), head
+`e8b43955a5b`; the author pushes nothing more.** Every item of the
+adjudicated list taken. The delta read went to both reviewers at
+01:23Z as one identical message.
+
+- The copy carries the fit's round count; the comparison reads an
+  approximating surface's certificate whole and gains a `Debug`
+  comparison that does not walk the map under test.
+- **"The copy is the plain build" is shown at `Dual64` only.** At
+  `Dual<Interval>` the filleted rod differs, and the lane's probe
+  confirms the cause: `Real::square_frame` answers `None` at every
+  dual where `Interval` overrides it. Answered through the base on
+  the value channel the difference goes. Filed on SCALAR, P1:
+  `a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it`
+  (arrives with the PR). Not fixed here, as ruled.
+- The derive's two holes are compile errors: a field naming no scalar
+  must implement `HoldsNoScalar` (no proof type does), and a second
+  type parameter or a lifetime is refused.
+- **Four mutants are red on no row**, the corpus row included: the
+  stated pair image withheld, one edge's reach for all, the carrier
+  taken from `reading`, `null_faces` dropped. The last now has a fast
+  row. The other three are argued (no spline-side `OnPair` edge, no
+  periodic carrier at rest; a reach only flips a refusal the base gate
+  decides again). The reviewers are asked to judge each argument.
+- Four `CopyOutError` arms are argued unreachable through doors and
+  have no row.
+- Filed: `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`
+  (BOXFINISH, P1, design); ORIGIN's
+  `the-edge-curve-view-gate-cannot-see-a-whole-arena-read-of-the-curves`.
+- Hosted run 49047956951: the lane reads the gate as red only on
+  main's reds (four topo slow rows it probed red on main, and the
+  endpoint census at `topo/src/injective.rs`, 366 against 364). The
+  reviewers read it at step level.
+
+**Decision (mine): the stacked lanes merge the map's head now.** The
+storing door and piece-sort were to merge it once it was final. Its
+author is done and only a delta read stands between it and the merge,
+so both were told at 01:24Z to merge `e8b43955a5b`. The alternative,
+waiting for the delta reads, costs about an hour on two lanes to save
+a possible second small merge.
+
+**Decision (mine): the `Dual<Interval>` frame row stays SCALAR's to
+schedule.** SCALAR has no orchestrator. The row gates nothing this
+sitting has in flight: the copy still finishes there, and what
+differs is reported typed. It becomes this track's when the switch
+(`delete-the-box-scalar-sweep-leaf-switch`, parked) is dispatched, and
+is named on that row's dispatch. Note left on SCALAR's log.
+
+**Gather-records: review dispatched (01:18Z).** Tier: single FULL
+review on Fable 5.2, as logged at the unit's dispatch (a record a
+decision reads; believing it takes running it). Frozen head
+`e25d0bc781`, base `ed71e81707`, brief `review-gather-records.md` on
+`boxfinish/briefs` at `b1a729bba10`; about three hours.
+
+- **Decision (mine): review now, not after the addendum.** The lane's
+  addendum is about two hours out and changes a row, a fixture and
+  some sentences, not who holds the record. The reviewer was told
+  what is pending; a delta read covers it.
+- From my read of the diff, sent to the lane: a plain `assert!` in
+  `Census::door_closed` (non-test code); and what a census holds at a
+  node served from the store.
