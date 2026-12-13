@@ -1168,19 +1168,74 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
         )))
     } else {
         let u_major = tilted_section_major(n, sin_vec);
-        let e = Curve3::ellipse(
-            center,
+        let (anchor, phase) = tilted_section_anchor(&pc, reach, u_major);
+        let e = Curve3::ellipse_anchored_at(
+            anchor,
             n,
-            // `pc_axis_plane_parallel` decided `c` off zero and `|c| ≤ 1`,
-            // so `r/|c| ≥ r`: a size wherever it is bounded.
-            section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
-            // The minor semi-axis is the cylinder's radius witness.
-            r,
             u_major,
+            (
+                // `pc_axis_plane_parallel` decided `c` off zero and
+                // `|c| ≤ 1`, so `r/|c| ≥ r`: a size wherever it is bounded.
+                section_size(r_len / c.abs(), "tilted ellipse's major semi-axis")?,
+                // The minor semi-axis is the cylinder's radius witness.
+                r,
+            ),
+            phase,
         )?;
         PlaneCylinderSection::TiltedEllipse(e)
     };
     Ok((section, parallel, None))
+}
+
+/// **Where a cylinder's tilted section is held on its arc**: its point
+/// on the ruling level with the reach's pivot on the axis
+/// ([`Reach::foot_on`]), and that point's eccentric anomaly from the
+/// major direction `u_major` as its `(cos θ₀, sin θ₀)`.
+///
+/// The section is `C + û·(r/|c|)·cos θ + v̂·r·sin θ` about the far centre
+/// `C` where the plane meets the axis, `v̂` the minor direction across
+/// the axis and `û = v̂ × n`; its point at `θ` stands on the ruling
+/// through the axis's offset `r·(cos θ·ŵ + sin θ·v̂)`, `ŵ = sign(c)·v̂ × a`
+/// the unit across both, and `(r/|c|)·cos θ·(û·a)` along the axis from
+/// `C`. So the anomaly whose point stands level with the pivot `f` has
+/// `cos θ₀ = (f − q)·n·|c| / (c·r·(û·a))` (the pivot's height over the
+/// plane read at its own scale, never `C`), held to `[−1, 1]` where the
+/// pivot lies past the section's own axial reach, and the anchor is the
+/// plane's point on that ruling, `f + r·ρ + a·s`,
+/// `ρ = cos θ₀·ŵ + sin θ₀·v̂`, `s` its axial step from the pivot. Of the
+/// two points level with the pivot the one at `sin θ₀ ≥ 0` is taken:
+/// the other stands within `2r` of it.
+///
+/// The anchor is on the wall to the rounding of `f + r·ρ` and on the
+/// plane to that of its height over it, each at the pivot's own scale,
+/// and the pair is its anomaly on the frame minted from `u_major`: its
+/// lateral offset is `r·sin θ₀` along `v̂` by construction. A rounding
+/// in `s`, which a shallow plane levers by `1/|c|`, moves the anchor along
+/// the ruling it stands on; the section it states is then the plane
+/// through it, off the cut by the anchor's height, at the pivot's scale.
+fn tilted_section_anchor<T: Decide>(
+    pc: &PlaneCylinder<T>,
+    reach: &Reach<T>,
+    u_major: Vec3<T>,
+) -> (Point3<T>, (T, T)) {
+    let &PlaneCylinder { q, n, o, a, r } = pc;
+    let (a, r) = (a.get(), r.get());
+    let c = a.dot(n);
+    let f = reach.foot_on(geom::Line {
+        origin: o,
+        dir: pc.a,
+    });
+    let v = n.cross(u_major);
+    let w = v.cross(a) * c.unit_sign();
+    let rise = geom::plane_offset(q, n, f);
+    let one = T::one();
+    let c0 = (rise * c.abs() / (c * r * u_major.dot(a)))
+        .max(T::zero() - one)
+        .min(one);
+    let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
+    let rho = w * c0 + v * s0;
+    let s = (T::zero() - rise - r * rho.dot(n)) / c;
+    (f + rho * r + a * s, (c0, s0))
 }
 
 /// The major direction of the ellipse a plane of unit normal `n` cuts

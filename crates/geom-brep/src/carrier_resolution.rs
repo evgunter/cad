@@ -396,24 +396,21 @@ mod tests {
         best
     }
 
-    /// **A far-centred cone section stands on both its surfaces at its
-    /// arc's own scale; a far-centred cylinder section at its
-    /// semi-axis's.** Random planes a part in `1e3` to `1e7` short of a
-    /// cone's parabola, and `1e-3` to `1e-6` off a cylinder's axis and
-    /// off it: each ellipse whose centre lies past the box with a part
-    /// inside it, read at 17 points over ±80 m of arc about the point
-    /// nearest the origin, against the exact residual of each surface.
+    /// **A far-centred cone or cylinder section stands on both its
+    /// surfaces at its arc's own scale.** Random planes a part in `1e3`
+    /// to `1e7` short of a cone's parabola, and `1e-3` to `1e-6` off a
+    /// cylinder's axis and off it: each ellipse whose centre lies past
+    /// the box with a part inside it, read at 17 points over ±80 m of arc
+    /// about the point nearest the origin, against the exact residual of
+    /// each surface.
     ///
-    /// The cone's is held on its arc at its near vertex
-    /// ([`geom::Ellipse::anchored`]), and every point stands within
-    /// `4u` of its own distance from the origin (and a metre), whatever
-    /// the semi-axis, up to `1e6` here. The cylinder's is held at its
-    /// centre, `r/θ` away along the axis, and stands within `4u` of its
-    /// semi-axis: its in-box arc lies about half a radian from any
-    /// vertex, so no vertex anchors it
-    /// (`work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`).
-    /// Red if the cone's vertex is read as its centre less its
-    /// semi-axis.
+    /// Each is held on its arc, and every point stands within `4u` of its
+    /// own distance from the origin (and a metre), whatever the
+    /// semi-axis, up to `1e6` here: the cone's at its near vertex
+    /// ([`geom::Ellipse::anchored`]), the cylinder's where its arc stands
+    /// level with the reach's pivot on the axis, about half a radian from
+    /// any vertex ([`geom::Ellipse::anchored_at`]). Red if either is read
+    /// from its centre, or the cylinder's from a vertex.
     #[test]
     fn a_far_centred_section_stands_at_the_scale_its_form_is_stored_at() {
         let mut rng = 0x9E37_79B9_7F4A_7C15_u64;
@@ -467,7 +464,7 @@ mod tests {
                 let cut = plane(origin + side * (1.7 * (next() - 0.5)), n);
                 let got = plane_cylinder_section(&cut, &cyl, &reach(Point3::origin()), band());
                 if let Ok(PlaneCylinderSection::TiltedEllipse(c)) = got {
-                    assert!(c.data().named(geom::CurveDatum::Anchor).is_none(), "{c:?}");
+                    assert!(c.data().named(geom::CurveDatum::Anchor).is_some(), "{c:?}");
                     check("cylinder", &c, [&cut, &cyl]);
                 }
             }

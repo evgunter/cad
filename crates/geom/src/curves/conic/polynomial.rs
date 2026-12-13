@@ -83,7 +83,51 @@ impl<T: Real> Position<T> {
         }
     }
 
-    /// **The height along `n`**, `(a·(u·n), b·(v·n))`, read off `n`'s
+    /// The form every polynomial along this conic is written in: about a
+    /// centre `(cos θ, sin θ)`; about an anchor `(cos t − 1, sin t)`, `t`
+    /// the parameter from it, its two vectors the anchor's conjugate pair
+    /// ([`Self::turned`]).
+    fn form(&self) -> Held<T> {
+        match self.held {
+            Held::Centre => Held::Centre,
+            Held::Arc { .. } => Held::Arc {
+                phase: (T::one(), T::zero()),
+            },
+        }
+    }
+
+    /// **A pair `(x, y)` along the principal directions turned to the
+    /// polynomial's form** ([`Self::form`]): itself about a centre; about
+    /// an anchor at the anomaly `θ₀`, `(x·cos θ₀ + y·sin θ₀,
+    /// y·cos θ₀ − x·sin θ₀)`, along the anchor's conjugate pair
+    /// `U·cos θ₀ + V·sin θ₀` and `V·cos θ₀ − U·sin θ₀`, in which
+    /// `U·(cos(θ₀ + t) − cos θ₀) + V·(sin(θ₀ + t) − sin θ₀)` is
+    /// `·(cos t − 1) + ·sin t`. At `θ₀ = 0` it is the pair to the bit.
+    fn turned<X>(&self, (x, y): (X, X)) -> (X, X)
+    where
+        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+    {
+        match self.held {
+            Held::Centre => (x, y),
+            Held::Arc { phase: (c0, s0) } => (x * c0 + y * s0, y * c0 - x * s0),
+        }
+    }
+
+    /// The magnitudes `(m_x, m_y)` along the principal directions, turned
+    /// as [`Self::turned`] turns their pair: each the sum of what it is
+    /// formed from.
+    fn turned_magnitudes(&self, (mx, my): (T, T)) -> (T, T) {
+        match self.held {
+            Held::Centre => (mx, my),
+            Held::Arc { phase: (c0, s0) } => (
+                mx * c0.abs() + my * s0.abs(),
+                my * c0.abs() + mx * s0.abs(),
+            ),
+        }
+    }
+
+    /// **The height along `n`**, `(a·(u·n), b·(v·n))` turned to the
+    /// polynomial's form ([`Self::turned`]), read off `n`'s
     /// part across the conic's plane with no cancellation as the conic
     /// turns parallel to `n`'s plane (`(â × n) × â`, `n` moved by `∓|n|·â`
     /// first, so its cross with `â` cancels nothing). `n` need not be unit.
@@ -99,7 +143,7 @@ impl<T: Real> Position<T> {
             key.select_le_zero(away.y, facing.y),
             key.select_le_zero(away.z, facing.z),
         );
-        (a * self.u.dot(d), b * self.v.dot(d))
+        self.turned((a * self.u.dot(d), b * self.v.dot(d)))
     }
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, of
@@ -109,17 +153,17 @@ impl<T: Real> Position<T> {
     #[must_use]
     pub fn height(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         let (p, q) = self.along(n);
-        let (a, b) = self.semi;
+        let (a, b) = self.turned_magnitudes((self.semi.0.abs(), self.semi.1.abs()));
         let reach = n.norm();
-        let mut c = ConicPoly::zero(self.held);
+        let mut c = ConicPoly::zero(self.form());
         c.set(
             0,
             0,
             crate::frame::plane_offset(o, n, self.at),
             (self.at - o).norm() * reach,
         );
-        c.set(1, 0, p, a.abs() * reach);
-        c.set(0, 1, q, b.abs() * reach);
+        c.set(1, 0, p, a * reach);
+        c.set(0, 1, q, b * reach);
         c.degree = 1;
         c
     }
@@ -143,11 +187,12 @@ impl<T: Real> Position<T> {
         let (a, b) = self.semi;
         let d = self.at - o;
         let e = perp(d);
-        let (up, vp) = (perp(self.u) * a, perp(self.v) * b);
+        let (up, vp) = self.turned((perp(self.u) * a, perp(self.v) * b));
         // The magnitudes each product is formed at: a projection rounds
         // at its operand's scale, not its result's.
-        let (dm, am, bm) = (d.norm(), a.abs(), b.abs());
-        let mut c = ConicPoly::zero(self.held);
+        let (am, bm) = self.turned_magnitudes((a.abs(), b.abs()));
+        let dm = d.norm();
+        let mut c = ConicPoly::zero(self.form());
         c.set(0, 0, e.norm_squared(), dm.powi(2));
         c.set(1, 0, two * e.dot(up), two * dm * am);
         c.set(0, 1, two * e.dot(vp), two * dm * bm);

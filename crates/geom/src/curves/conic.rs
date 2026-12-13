@@ -6,8 +6,10 @@
 //! held by each:
 //!
 //! - **The placement**, [`Frame`]: `axis` the unit plane normal and
-//!   `u_ref` the unit seam, `θ = 0` on it, read at the conic's centre
-//!   ([`Conic::frame`]). A reading of the placement alone (a point's
+//!   `u_ref` a unit principal direction, read at the conic's centre
+//!   ([`Conic::frame`]). On a circle and on an ellipse held at its centre
+//!   `u_ref` is the seam, `θ = 0` on it; on an ellipse held on its arc the
+//!   parameter's zero is the anchor ("Where a conic is held"). A reading of the placement alone (a point's
 //!   in-plane components, the frame reversed or moved) is [`Frame`]'s.
 //! - **The readings either kind answers**, the [`Conic`] trait: the point
 //!   and the derivatives at `θ`, the angle of a point and its parameter on
@@ -36,39 +38,43 @@
 //!   a point is `center + u_ref·(a·cos θ) + v_ref·(b·sin θ)`. Every bit
 //!   a file or a caller stated is kept, and a point at a quarter turn is
 //!   the centre moved by one semi-axis exactly.
-//! - **Held on its arc** ([`Ellipse::anchored`]): the placement stands
-//!   at the **anchor**, a point of the ellipse, with the pair
-//!   `(cos θ₀, sin θ₀)` of the anchor's eccentric anomaly from `u_ref`
-//!   beside it. A point is summed from the anchor,
-//!   `anchor + u_ref·a·(cos θ − cos θ₀) + v_ref·b·(sin θ − sin θ₀)`, the
-//!   first offset read as `−(2·sin²(θ/2) − (1 − cos θ₀))`. The centre is
+//! - **Held on its arc** ([`Ellipse::anchored_at`]): the placement
+//!   stands at the **anchor**, a point of the ellipse, with its `u_ref` a
+//!   principal direction and the pair `(cos θ₀, sin θ₀)` of the anchor's
+//!   eccentric anomaly from it beside it. The parameter `t` is zero at
+//!   the anchor, the eccentric anomaly `θ₀ + t`, and a point is summed
+//!   from the anchor,
+//!   `anchor + u_ref·a·(cos(θ₀ + t) − cos θ₀) + v_ref·b·(sin(θ₀ + t) − sin θ₀)`,
+//!   each offset read as a sum of terms in `sin t` and `2·sin²(t/2)`
+//!   ([`offsets`]), with no cancellation at any phase. The centre is
 //!   `anchor − u_ref·(a·cos θ₀) − v_ref·(b·sin θ₀)` ([`Conic::center`],
 //!   [`Conic::frame`]), derived on each read and so rounded at the
 //!   semi-axes' scale; a reader that wants a centre as a datum reads
-//!   that, and nothing stores it.
+//!   that, and nothing stores it. The frame at the centre is a principal
+//!   frame and not the parameter's: its `u_ref` lies at the parameter
+//!   `−θ₀`.
 //!
-//! An ellipse is minted on its arc with the anchor at the seam's own
-//! vertex, `θ₀ = 0`, the pair `(1, 0)`: a point is then
-//! `anchor − u_ref·a·2·sin²(θ/2) + v_ref·b·sin θ`, with no cancellation
-//! at any `θ`, and a point near the anchor holds to the rounding of its
-//! own coordinates however long the semi-axes. A section whose centre
-//! lies a megametre off the arc it serves is stored at the arc.
+//! An ellipse is minted on its arc at a point of the arc it serves:
+//! `plane_cone_section` at its vertex nearer the apex, `θ₀ = 0`;
+//! `plane_cylinder_section` where its arc meets the consumed region,
+//! wherever on the turn that lies. A point near the anchor holds to the
+//! rounding of its own coordinates however long the semi-axes, and the
+//! parameter there to the arc's scale, because it is zero at the anchor:
+//! a section whose centre lies a megametre off the arc it serves is
+//! stored, and parameterized, at the arc.
 //!
-//! **A re-seam moves parameter zero and never the anchor.** Turning the
-//! seam a quarter or a half turn ([`Ellipse::seamed_near`]) permutes
-//! `u_ref`, the semi-axes and the pair exactly, and the anchor is the
-//! stored one bit for bit; so the anchor is the point at `θ = 0` only
-//! until the seam is turned. The parameter stays the eccentric anomaly
-//! from `u_ref`, which is what every reader pairs with the principal
-//! directions. With the anchor a quarter or a half turn from the seam
-//! the parameter itself carries that turn, and a point near the anchor
-//! holds to the semi-axis's rounding, not its own. The derived centre is
-//! read from the same anchor at every seam, but not to the same bits: at
-//! `f64` a quarter turn takes the turned seam renormalized
+//! **A re-seam never moves the anchor or the parameter's zero.** An
+//! ellipse held on its arc is returned by a re-seam
+//! ([`Ellipse::seamed_near`]) as it is, and turning its principal frame
+//! ([`Ellipse::quarter_turned_where`], [`Ellipse::restatements`])
+//! permutes `u_ref`, the semi-axes and the pair exactly and keeps its
+//! point at each parameter. The derived centre is read from the same
+//! anchor at every turn, but not to the same bits: at `f64` a quarter
+//! turn takes the turned direction renormalized
 //! ([`Frame::quarter_turned_renormalized`]), a rounding apart from the
 //! frame's own `v`, and the centre read through the turned frame moves
-//! by a few roundings of the semi-axis, more as the seam handed in
-//! nears the axis; across a half turn, which is exact, it does not move.
+//! by a few roundings of the semi-axis; across a half turn, which is
+//! exact, it does not move.
 //!
 //! The placement is private to this module, and nothing outside it asks
 //! which point a conic holds. Where a conic is, against a foreign point
@@ -137,10 +143,11 @@
 //!   tilt reading), never by comparing the semi-axes.
 //! - **The seam.** A caller seams an ellipse at the principal vertex
 //!   nearest the part of it in use ([`Ellipse::seamed_near`]), so the
-//!   parameter there is near zero. On an ellipse held at its centre, or
-//!   on its arc at that vertex, the parameter then resolves to the scale
-//!   of that part; held on its arc elsewhere, a point there holds to the
-//!   semi-axis's rounding ("Where a conic is held").
+//!   parameter there is near zero. On an ellipse held at its centre the
+//!   parameter then resolves to the scale of that part. On one held on
+//!   its arc the parameter's zero is the anchor, which its construction
+//!   put on the arc it serves, and a re-seam leaves it there ("Where a
+//!   conic is held").
 //! - **One branch rule.** A point's parameter is its direction
 //!   ([`Conic::azimuth`]) read within half a turn of a reference
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
@@ -222,11 +229,12 @@ pub struct MajorFrame<T: Real> {
     pub major: T,
     /// The semi-axis along `axis × major_dir`.
     pub minor: T,
-    /// The principal direction read as the major one: `u_ref`, or
-    /// `axis × u_ref`.
+    /// The principal direction read as the major one.
     pub major_dir: Vec3<T>,
-    /// The carrier parameter at `center + major_dir·major`: `0`, or
-    /// `π/2` where `major_dir` is `axis × u_ref`.
+    /// The carrier parameter at `center + major_dir·major`: on an
+    /// ellipse held at its centre `0`, or `π/2` where `major_dir` is a
+    /// quarter turn from its seam; on one held on its arc, that vertex's
+    /// angle from the anchor.
     pub phase: T,
 }
 
@@ -594,17 +602,26 @@ fn exact_point<T: Real>(p: Point3<T>) -> [Rounded<T>; 3] {
 type RunningFrame<T> = ([Rounded<T>; 3], [Rounded<T>; 3], [Rounded<T>; 3]);
 
 /// **The two offsets an arc-held ellipse's point is summed from**, the
-/// anchor at the anomaly whose `(cos, sin)` is `phase`:
-/// `(cos θ − cos θ₀, sin θ − sin θ₀)`, the first read as
-/// `−(2·sin²(θ/2) − (1 − cos θ₀))`. At the seam's own vertex,
-/// `phase = (1, 0)`, they are `(−2·sin²(θ/2), sin θ)` to the bit, with no
-/// cancellation at any `θ`. Each is a function of one sine of `θ` alone,
-/// so an enclosure of `θ` gives the enclosure of each with no dependency
-/// between two factors.
-fn offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
-    let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
-    let (s, _) = theta.sin_cos();
-    (-(T::from_f64(2.0) * sh.powi(2) - (T::one() - c0)), s - s0)
+/// anchor at the anomaly `θ₀` whose `(cos, sin)` is `phase` and `t` the
+/// parameter from it: `(cos(θ₀ + t) − cos θ₀, sin(θ₀ + t) − sin θ₀)`,
+/// read as `(−(cos θ₀·2·sin²(t/2) + sin θ₀·sin t),
+/// cos θ₀·sin t − sin θ₀·2·sin²(t/2))`. Each term is of the size of
+/// `t` or its square, so nothing cancels beside the anchor at any phase;
+/// at `phase = (1, 0)` they are `(−2·sin²(t/2), sin t)` to the bit.
+fn offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
+    let (sh, _) = (t * T::from_f64(0.5)).sin_cos();
+    let (s, _) = t.sin_cos();
+    let d = T::from_f64(2.0) * sh.powi(2);
+    (-(c0 * d + s0 * s), c0 * s - s0 * d)
+}
+
+/// **`(sin, cos)` of an arc-held ellipse's eccentric anomaly at the
+/// parameter `t`**, `θ₀ + t` with `(cos θ₀, sin θ₀)` the unit pair
+/// `phase`, by the angle sum: `t`'s own `(sin, cos)` to the bit at
+/// `phase = (1, 0)`.
+fn anomaly<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
+    let (s, c) = t.sin_cos();
+    (s0 * c + c0 * s, c0 * c - s0 * s)
 }
 
 /// A sine or a cosine as computed, charged an ulp.
@@ -622,16 +639,17 @@ fn running_sin_cos<T: Real>(theta: T) -> (Rounded<T>, Rounded<T>) {
 }
 
 /// [`offsets`] in running arithmetic: each sine charged an ulp, the
-/// square its rounding, the halving, the doubling and the negation
-/// exact.
-fn running_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
-    let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
-    let (s, _) = theta.sin_cos();
-    let doubled = transcendental(sh).square().doubled();
-    // The stored phase enters exact; its two differences are charged
-    // their rounding, which is none at the seam's own vertex.
-    let first = doubled - (Rounded::exact(T::one()) - Rounded::exact(c0));
-    (-first, transcendental(s) - Rounded::exact(s0))
+/// square, the two products with the stored phase and their sums their
+/// rounding, the halving, the doubling and the negation exact.
+fn running_offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
+    let (sh, _) = (t * T::from_f64(0.5)).sin_cos();
+    let (s, _) = t.sin_cos();
+    let d = transcendental(sh).square().doubled();
+    let s = transcendental(s);
+    // The stored phase enters exact: at `(1, 0)` its products round
+    // nothing.
+    let (c0, s0) = (Rounded::exact(c0), Rounded::exact(s0));
+    (-(c0 * d + s0 * s), c0 * s - s0 * d)
 }
 
 /// **The `(lo, hi)` of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)` over
@@ -1086,7 +1104,7 @@ impl<T: Real> Ellipse<T> {
     pub(crate) fn gauge_at(&self, theta: T) -> EllipseGauge<T> {
         EllipseGauge::through(
             self.point_at(theta),
-            theta,
+            self.basis(theta).0,
             self.at.u_ref() * self.semi_u.get(),
             self.at.v_ref() * self.semi_v.get(),
         )
@@ -1133,11 +1151,21 @@ impl<T: Real> Ellipse<T> {
     /// [`Curve3::ellipse_anchored`] mints the frame it hands here.
     #[must_use]
     pub fn anchored_on(at: Frame<T>, semi_u: Size<T>, semi_v: Size<T>) -> Self {
+        Self::anchored_at(at, (semi_u, semi_v), (T::one(), T::zero()))
+    }
+
+    /// **The ellipse held on its arc at a general point** ([module
+    /// docs](self), "Where a conic is held"): the frame's origin the
+    /// anchor, its axis the plane's normal and its `u_ref` a principal
+    /// direction, `semi_u` along it and `semi_v` across, and `phase` the
+    /// `(cos θ₀, sin θ₀)` of the anchor's eccentric anomaly from `u_ref`, a
+    /// unit pair. The parameter is zero at the anchor. Unchecked;
+    /// [`Curve3::ellipse_anchored_at`] mints the frame it hands here.
+    #[must_use]
+    pub fn anchored_at(at: Frame<T>, (semi_u, semi_v): (Size<T>, Size<T>), phase: (T, T)) -> Self {
         Self {
             at,
-            held: Held::Arc {
-                phase: (T::one(), T::zero()),
-            },
+            held: Held::Arc { phase },
             semi_u,
             semi_v,
         }
@@ -1183,15 +1211,16 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **The four statements of this ellipse's point set that its stored
-    /// numbers reach exactly**: itself; its seam a half turn on (`u_ref`
-    /// and an anchor's phase negated, `θ ↦ θ + π`); run back
-    /// ([`Self::reversed`], `θ ↦ −θ`); and both (`θ ↦ π − θ`). Each
+    /// numbers reach exactly**: itself; its principal frame a half turn on
+    /// (`u_ref` and an anchor's phase negated: `θ ↦ θ + π` held at its
+    /// centre, and the same parameter held on its arc, whose zero is the
+    /// anchor's); run back ([`Self::reversed`], `θ ↦ −θ`); and both
+    /// (`θ ↦ π − θ` at a centre, `θ ↦ −θ` on the arc). Each
     /// negates stored numbers and rounds nothing, and the position
     /// ([`Conic::point_at`]) of each is the others' at the parameter
     /// named, as an identity in the stored numbers: `v_ref` is
     /// `axis × u_ref`, which negates with either factor, and an anchor's
-    /// offsets `(cos θ − cos θ₀, sin θ − sin θ₀)` negate with the phase
-    /// component and the parameter's map together.
+    /// offsets ([`offsets`]) negate with the phase components.
     ///
     /// A quarter turn is not among them. It would state `u_ref` as the
     /// old `v_ref` and need `axis × (axis × u_ref)` to be `−u_ref`,
@@ -1284,15 +1313,6 @@ impl<T: Real> Ellipse<T> {
             Held::Centre => at.with_origin(center),
             Held::Arc { .. } => at.translated(center - Conic::center(self)),
         })
-    }
-
-    /// `at_centre`, a frame at this ellipse's centre, stood where this
-    /// ellipse's placement stands: itself, or moved to the anchor.
-    fn stood(&self, at_centre: Frame<T>) -> Frame<T> {
-        match self.held {
-            Held::Centre => at_centre,
-            Held::Arc { .. } => at_centre.with_origin(self.at.origin()),
-        }
     }
 
     /// The principal frame at the centre ([`Conic::frame`]).
@@ -1406,12 +1426,17 @@ impl<T: Real> Ellipse<T> {
             major: e.semi_u.get(),
             minor: e.semi_v.get(),
             major_dir: e.at.u_ref(),
-            phase: turn.select_le_zero(T::zero(), T::pi() * T::from_f64(0.5)),
+            phase: match e.held {
+                Held::Centre => turn.select_le_zero(T::zero(), T::pi() * T::from_f64(0.5)),
+                // The vertex at anomaly zero lies `−θ₀` from the anchor.
+                Held::Arc { phase: (c0, s0) } => (T::zero() - s0).atan2(c0),
+            },
         }
     }
 
-    /// **The same ellipse seamed a quarter turn on where `turn > 0`**, as
-    /// stored where `turn ≤ 0`, read without a branch. `θ = s + π/2` reads
+    /// **The same ellipse with its principal frame a quarter turn on where
+    /// `turn > 0`**, as stored where `turn ≤ 0`, read without a branch.
+    /// Held at its centre the seam turns with it: `θ = s + π/2` reads
     /// `center + v·(semi_v·cos s) − u_ref·(semi_u·sin s)` with
     /// `v = axis × u_ref`: the seam turns to `v`, renormalized so the turn
     /// adds no length to the frame, and the semi-axes swap. The turned
@@ -1427,8 +1452,10 @@ impl<T: Real> Ellipse<T> {
     /// no width, where re-squaring there would widen every entry by the
     /// squaring's own.
     ///
-    /// An ellipse held on its arc keeps its anchor: the seam turns under
-    /// it, and its phase turns back by the same quarter.
+    /// An ellipse held on its arc keeps its anchor and its parameter: the
+    /// principal direction turns under the anchor and the phase turns back
+    /// by the same quarter, so its point at each parameter is the one it
+    /// was, to the turned direction's rounding.
     ///
     /// # Panics
     ///
@@ -1439,7 +1466,7 @@ impl<T: Real> Ellipse<T> {
     pub fn quarter_turned_where(&self, turn: T) -> Self {
         // The turn is read on the frame at the centre, which an ellipse
         // held there stores, so its bits are the stored frame's.
-        let f = Conic::frame(self);
+        let f = self.at;
         let turned = if T::WITNESS == geom_core::Witness::Inexact {
             f.quarter_turned_renormalized()
         } else {
@@ -1451,9 +1478,15 @@ impl<T: Real> Ellipse<T> {
             Err(e) => panic!("Ellipse::quarter_turned_where: the turn {turn:?} picks no size: {e}"),
         };
         Self {
-            at: self.stood(Frame::select_le_zero(turn, f, turned)),
-            // `θ = s + π/2`: the anchor's anomaly from the turned seam
-            // is `θ₀ − π/2`, an exact permutation of the stored pair.
+            // Held on its arc, the axes alone are selected: the anchor is
+            // put back as stored.
+            at: match self.held {
+                Held::Centre => Frame::select_le_zero(turn, f, turned),
+                Held::Arc { .. } => Frame::select_le_zero(turn, f, turned).with_origin(f.origin()),
+            },
+            // The anchor's anomaly from the turned principal direction is
+            // `θ₀ − π/2`, an exact permutation of the stored pair, and its
+            // point at each parameter is the one it was.
             held: self
                 .held
                 .with_phase(|(c0, s0)| (turn.select_le_zero(c0, s0), turn.select_le_zero(s0, -c0))),
@@ -1476,18 +1509,28 @@ impl<T: Real> Ellipse<T> {
     /// dominates, a tie keeping the seam's own axis; on that axis, the
     /// vertex the component's sign points to, a zero pointing forward.
     /// Near the new seam the parameter is near zero. An ellipse held on
-    /// its arc keeps its anchor through the turn ([module docs](self),
-    /// "Where a conic is held").
+    /// its arc has its parameter's zero at its anchor, which no re-seam
+    /// moves, and is returned as it is ([module docs](self), "Where a
+    /// conic is held").
     #[must_use]
     pub fn seamed_toward(&self, cos: T, sin: T) -> Self {
+        if let Held::Arc { .. } = self.held {
+            return *self;
+        }
         let turn = sin.abs() - cos.abs();
         // The direction's cosine in the turned frame, `θ − π/2`, is `sin`.
         let back = T::zero() - turn.select_le_zero(cos, sin);
         self.quarter_turned_where(turn).half_turned_where(back)
     }
 
+    /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and
+    /// `v_ref`: the anomaly is the parameter itself on an ellipse held at
+    /// its centre, and `θ₀ + theta` on one held on its arc ([`anomaly`]).
     fn basis(&self, theta: T) -> ((T, T), Vec3<T>) {
-        azimuth::basis(&self.at, theta)
+        match self.held {
+            Held::Centre => azimuth::basis(&self.at, theta),
+            Held::Arc { phase } => (anomaly(theta, phase), self.at.v_ref()),
+        }
     }
 }
 
@@ -1618,24 +1661,30 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     /// `(x/a, y/b)`'s direction, read as `(y·a, x·b)`: the same
     /// direction scaled by `a·b`, with no division. An ellipse held on
     /// its arc reads `p` from its anchor, `x = a·cos θ₀ + (p − A)·u_ref`
-    /// and `y = b·sin θ₀ + (p − A)·v_ref`, so near an anchor at the
-    /// seam's own vertex the angle resolves at the arc's scale however
-    /// far the derived centre lies.
+    /// and `y = b·sin θ₀ + (p − A)·v_ref`, and turns the direction back
+    /// by the anchor's anomaly, so the angle is the parameter from the
+    /// anchor. The turned `y` is formed from the offsets alone,
+    /// `cos θ₀·a·((p − A)·v_ref) − sin θ₀·b·((p − A)·u_ref)` (the anchor's
+    /// own terms cancel in ℝ and are not formed), so near the anchor the
+    /// angle resolves at the arc's scale however far the derived centre
+    /// lies, at any phase.
     fn azimuth(&self, p: Point3<T>) -> Azimuth<T> {
+        let (a, b) = (self.semi_u.get(), self.semi_v.get());
         match self.held {
-            Held::Centre => self.at.azimuth(p),
+            Held::Centre => self.at.azimuth(p).scaled(a, b),
             Held::Arc { phase: (c0, s0) } => {
                 let w = p - self.at.origin();
+                let (wu, wv) = (w.dot(self.at.u_ref()), w.dot(self.at.v_ref()));
                 // `y − (0 − b·sin θ₀)`: the anchor's own coordinates
                 // added back, `y` itself (its zero's sign too) at the
                 // seam's own vertex.
+                let (x, y) = (a * c0 + wu, wv - (T::zero() - b * s0));
                 Azimuth::of(
-                    w.dot(self.at.v_ref()) - (T::zero() - self.semi_v.get() * s0),
-                    self.semi_u.get() * c0 + w.dot(self.at.u_ref()),
+                    c0 * (wv * a) - s0 * (wu * b),
+                    c0 * (x * b) + s0 * (y * a),
                 )
             }
         }
-        .scaled(self.semi_u.get(), self.semi_v.get())
     }
 
     fn speed_lo(&self) -> T {
@@ -1648,10 +1697,21 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     }
 
     fn speed_at(&self, theta: T) -> T {
-        let (sin, cos) = theta.sin_cos();
+        let ((sin, cos), _) = self.basis(theta);
         ((self.semi_u.get() * sin).powi(2) + (self.semi_v.get() * cos).powi(2))
             .sqrt()
             .max(self.speed_lo())
+            .min(self.speed_hi())
+    }
+
+    fn speed_over(&self, (t0, t1): (T, T)) -> T {
+        let (a, b) = self.semi_axes();
+        let h = (t1 - t0).abs() * T::from_f64(0.5);
+        let ((sin, cos), _) = self.basis(crate::mid_param(t0, t1));
+        let s = (sin.abs() + h).min(T::one());
+        let c = (cos.abs() + h).min(T::one());
+        ((a * s).powi(2) + (b * c).powi(2))
+            .sqrt()
             .min(self.speed_hi())
     }
 
@@ -1791,9 +1851,10 @@ mod tests {
     /// seam's own vertex the first offset is `−2·sin²(θ/2)` and its bound
     /// is three terms: the half-angle sine's ulp carried through the
     /// square (`8u·sh²`), the square's own rounding (`2u·sh²` once
-    /// doubled), and the charge of the difference with `1 − cos θ₀`
-    /// (`u·2sh²`; the difference is exact there, and the charge is kept).
-    /// The second offset's is the sine's ulp and its difference's charge.
+    /// doubled), and the charges of its product with `cos θ₀` and the sum
+    /// with `sin θ₀·sin θ` (at least `u·2sh²`; both are exact there, and
+    /// the charges are kept). The second offset's is the sine's ulp and
+    /// its product's charge.
     /// `mul_add` reads the square's rounding exactly, and the charge held
     /// for it covers that reading. Red where the square's rounding is
     /// uncharged, where either sine's ulp is, and where a difference's
@@ -1812,7 +1873,7 @@ mod tests {
             assert!(
                 first.error >= (sines_share + squares + differences) * (1.0 - 8.0 * u),
                 "θ {theta}: the first offset's bound {:e} holds the sine's share \
-                 {sines_share:e}, the square's {squares:e} and the difference's {differences:e}",
+                 {sines_share:e}, the square's {squares:e} and the phase's {differences:e}",
                 first.error
             );
             let rounding = sh.mul_add(sh, -(sh * sh)).abs();
@@ -1823,7 +1884,7 @@ mod tests {
             assert!(
                 second.error >= (2.0 * u * s.abs() + u * s.abs()) * (1.0 - 8.0 * u),
                 "θ {theta}: the second offset's bound {:e} holds the sine's ulp and its \
-                 difference's charge",
+                 product's charge",
                 second.error
             );
             inexact += usize::from(rounding > 0.0);
@@ -2003,21 +2064,43 @@ mod tests {
                     );
                 }
                 for theta in [-2.9, -0.7, 0.0, 0.3, 1.1, 2.4, 5.0] {
+                    // At the anchor both offsets are zero, and the signs of
+                    // the zeros summed onto a stored `−0.0` are the
+                    // statement's: there the points are equal as numbers.
+                    let same = |p: Point3<f64>, q: Point3<f64>| match x.held {
+                        super::Held::Arc { .. } if theta == 0.0 => p.equals_exactly(q),
+                        _ => p.same_bits(q),
+                    };
                     assert!(
-                        Conic::point_at(&x, theta).same_bits(Conic::point_at(&back, -theta)),
+                        same(Conic::point_at(&x, theta), Conic::point_at(&back, -theta)),
                         "run back at {theta}: {x:?}"
                     );
                     assert!(
-                        Conic::point_at(&both, theta).same_bits(Conic::point_at(&half, -theta)),
+                        same(Conic::point_at(&both, theta), Conic::point_at(&half, -theta)),
                         "both against the half turn at {theta}: {x:?}"
                     );
+                    // Held at its centre the half turn is `θ ↦ θ + π`, and
+                    // its derivatives are the ellipse's negated; held on its
+                    // arc the parameter's zero stays at the anchor, so the
+                    // half turn is the ellipse's own parameter, point and
+                    // derivatives alike.
+                    let sign = match x.held {
+                        super::Held::Centre => -1.0,
+                        super::Held::Arc { .. } => 1.0,
+                    };
                     assert!(
                         Conic::derivative_at(&half, theta)
-                            .same_bits(-Conic::derivative_at(&x, theta))
+                            .same_bits(Conic::derivative_at(&x, theta) * sign)
                             && Conic::second_derivative_at(&half, theta)
-                                .same_bits(-Conic::second_derivative_at(&x, theta)),
+                                .same_bits(Conic::second_derivative_at(&x, theta) * sign),
                         "the half turn's derivatives at {theta}: {x:?}"
                     );
+                    if sign > 0.0 {
+                        assert!(
+                            same(Conic::point_at(&half, theta), Conic::point_at(&x, theta)),
+                            "the half turn's point at {theta}: {x:?}"
+                        );
+                    }
                 }
             }
             // Held at a centre at the origin, the half turn's point is the
@@ -2060,12 +2143,17 @@ mod tests {
         use crate::Frame;
         use geom_core::interval::Interval;
         fn seamed<T: Real>(x: &Ellipse<T>, cos: T, sin: T) -> Ellipse<T> {
+            // Held on its arc, the parameter's zero is the anchor's, and
+            // no re-seam moves it.
+            if let super::Held::Arc { .. } = x.held {
+                return *x;
+            }
             let turn = sin.abs() - cos.abs();
             let back = T::zero() - turn.select_le_zero(cos, sin);
             let e = x.quarter_turned_where(turn);
             let f = Conic::frame(&e);
             Ellipse {
-                at: e.stood(Frame::select_le_zero(back, f, f.half_turned())),
+                at: Frame::select_le_zero(back, f, f.half_turned()),
                 held: e.held.with_phase(|(c0, s0)| {
                     (back.select_le_zero(c0, -c0), back.select_le_zero(s0, -s0))
                 }),
@@ -2503,14 +2591,14 @@ mod tests {
 
     /// **Running an ellipse back is [`Ellipse::reversed`], and a frame's
     /// reversal handed to [`Ellipse::mapped`] is another map.** On an
-    /// arc-held ellipse seamed a quarter turn on, `reversed` at `−t` is
+    /// arc-held ellipse with its anchor a quarter turn from its principal
+    /// seam, `reversed` at `−t` is
     /// the ellipse at `t` bit for bit. `mapped(Frame::reversed)` is the
     /// ellipse turned half a turn about the line through its anchor
     /// along its seam: the anchor is kept, each point is that half
     /// turn's image, and it is not the same locus (its point at `−t`
-    /// stands up to twice the semi-axis across the seam from the
-    /// ellipse's at `t`). Held at its centre the two agree, the line
-    /// passing through the centre.
+    /// stands at the semi-axes' scale from the ellipse's at `t`). Held at
+    /// its centre the two agree, the line passing through the centre.
     #[test]
     fn running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal() {
         use super::{Conic, Ellipse, Frame};
@@ -2527,7 +2615,7 @@ mod tests {
                 geom_core::Size::fixture(a),
                 geom_core::Size::fixture(b),
             )
-            .seamed_near(1.4);
+            .quarter_turned_where(1.0);
             let (anchor, phase) = anchor_of(&r).unwrap();
             assert_eq!(phase, (0.0, -1.0));
             let (back, by_frame) = (r.reversed(), r.mapped(Frame::reversed));
@@ -2553,12 +2641,11 @@ mod tests {
                 );
                 apart = apart.max((by_frame.point_at(-t) - p).norm());
             }
-            // The anchor sits a quarter turn from the seam, so the two
-            // centres are twice the semi-axis across the seam apart.
+            // Another locus: its point at `−t` stands at the semi-axes'
+            // scale off the ellipse's at `t`.
             assert!(
-                (apart - 2.0 * r.semi_v()).abs() <= slack,
-                "({a}, {b}): the frame's reversal stands {apart:e} off, not twice {}",
-                r.semi_v()
+                apart >= a.min(b),
+                "({a}, {b}): the frame's reversal stands only {apart:e} off"
             );
             let centred = Ellipse::new(
                 r.frame(),
@@ -2574,157 +2661,137 @@ mod tests {
         }
     }
 
-    /// **A re-seam moves parameter zero and never the anchor.** An
-    /// anchored ellipse seamed near each of its four principal vertices:
+    /// **A re-seam keeps parameter zero at the anchor.** Anchored
+    /// ellipses at a principal vertex and at general phases:
     ///
-    /// - the anchor is the stored one, bit for bit, and the phase is the
-    ///   exact quarter turn `(cos, sin)(−k·π/2)` (red where the re-seam
-    ///   re-anchors at the turned seam's vertex);
-    /// - it is the same ellipse: its point at `t − k·π/2` is the
-    ///   original's at `t`, and its centre the original's, to the rounding
-    ///   of their own size (red where the phase is dropped, which reads
-    ///   the anchor as the new seam's vertex);
-    /// - parameter zero is at the new seam's principal vertex,
-    ///   `centre + u_ref·semi_u` of the turned frame, so the parameter is
-    ///   still the eccentric anomaly from `u_ref` that every reader pairs
-    ///   with the principal directions (red where parameter zero is left
-    ///   at the anchor);
-    /// - run back, its point at `−t` is its own at `t`, bit for bit (red
-    ///   where the reversal keeps the phase's sine);
-    /// - at `Interval`, its centre is as wide as the original's to within
-    ///   a hundredth and a few roundings of the scale: the centre is read
-    ///   from the stored anchor, and a re-seam re-sums nothing (red where the anchor is re-summed, which carries the
-    ///   semi-axis into the centre three times).
+    /// - seamed near any parameter, the stored numbers are the ellipse's
+    ///   bit for bit, and so is every point (red where a re-seam turns
+    ///   the parameter under the anchor);
+    /// - the point at zero is the anchor;
+    /// - with its principal frame a quarter turn on
+    ///   ([`Ellipse::quarter_turned_where`]), the anchor is the stored one
+    ///   bit for bit, the phase the exact permutation `(sin θ₀, −cos θ₀)`,
+    ///   and its point at each parameter the ellipse's, and its centre,
+    ///   to the turned direction's rounding (red where the turn moves the
+    ///   parameter);
+    /// - run back, its point at `−t` is its own at `t`, bit for bit;
+    /// - at `Interval`, the turned centre is as wide as the original's to
+    ///   within a hundredth and a few roundings of the scale: the centre
+    ///   is read from the stored anchor, and a turn re-sums nothing.
     #[test]
-    fn a_re_seam_moves_parameter_zero_and_never_the_anchor() {
+    fn a_re_seam_keeps_parameter_zero_at_the_anchor() {
         use super::{Conic, Ellipse};
-        use core::f64::consts::FRAC_PI_2;
         use geom_core::{Bounds, Interval};
         let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
         let o = Point3::origin();
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
         let toward = Vec3::new(1.0, -2.0, 2.0);
+        let frame = crate::Frame::new(at, n, toward);
         for (a, b) in [(0.7, 0.3), (30.0, 41.0), (1500.0, 15.0), (1e6, 1e4)] {
-            let e = Ellipse::anchored(
-                at,
-                n,
-                toward,
-                geom_core::Size::fixture(a),
-                geom_core::Size::fixture(b),
-            );
-            let scale = (e.center() - o).norm() + 2.0 * a.max(b);
-            let slack = 16.0 * f64::EPSILON * scale;
-            for (seam, k) in [(0.3, 0), (1.4, 1), (2.9, 2), (-1.5, 3), (3.3, 2), (4.6, 3)] {
-                let r = e.seamed_near(seam);
-                let (anchor, phase) = anchor_of(&r).unwrap();
-                assert_eq!(bits(anchor - o), bits(at - o));
-                let want = [(1.0, 0.0), (0.0, -1.0), (-1.0, 0.0), (0.0, 1.0)][k];
-                assert_eq!(phase, want, "({a}, {b}) seamed near {seam}");
-                // Across a half turn, which negates stored numbers and
-                // rounds nothing, the derived centre does not move; across
-                // a quarter it moves by the turned seam's rounding.
-                if k % 2 == 0 {
-                    assert_eq!(bits(r.center() - o), bits(e.center() - o), "the centre");
-                } else {
-                    assert!((r.center() - e.center()).norm() <= slack, "the centre");
+            for phase in [(1.0, 0.0), (0.6, 0.8), (-0.28, 0.96), (0.0, -1.0)] {
+                let e = Ellipse::anchored_at(
+                    frame,
+                    (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+                    phase,
+                );
+                let scale = (e.center() - o).norm() + 2.0 * a.max(b);
+                let slack = 16.0 * f64::EPSILON * scale;
+                let params = [-3.0, -1.2, -2e-3, 0.0, 1e-7, 0.4, 1.55, 2.9];
+                assert!(
+                    e.point_at(0.0).equals_exactly(at),
+                    "({a}, {b}) at {phase:?}: zero is the anchor"
+                );
+                for seam in [0.3, 1.4, 2.9, -1.5, 3.3, 4.6] {
+                    let r = e.seamed_near(seam);
+                    assert_eq!(
+                        format!("{r:?}"),
+                        format!("{e:?}"),
+                        "({a}, {b}) at {phase:?} seamed near {seam}"
+                    );
                 }
-                let turn = FRAC_PI_2 * f64::from(u32::try_from(k).unwrap());
-                for t in [-3.0, -1.2, -2e-3, 0.0, 1e-7, 0.4, 1.55, 2.9] {
-                    let gap = (r.point_at(t - turn) - e.point_at(t)).norm();
+                let r = e.quarter_turned_where(1.0);
+                let (anchor, turned) = anchor_of(&r).unwrap();
+                assert_eq!(bits(anchor - o), bits(at - o));
+                assert_eq!(turned, (phase.1, -phase.0), "({a}, {b}) at {phase:?}");
+                assert!((r.center() - e.center()).norm() <= slack, "the centre");
+                for t in params {
+                    let gap = (r.point_at(t) - e.point_at(t)).norm();
                     assert!(
                         gap <= slack,
-                        "({a}, {b}) seamed near {seam}: {gap:e} off the original at {t}"
+                        "({a}, {b}) at {phase:?}, turned: {gap:e} off the original at {t}"
                     );
                     let back = Curve3::Ellipse(r).reversed().unwrap();
                     assert_eq!(
                         bits(back.eval(-t) - o),
                         bits(r.point_at(t) - o),
-                        "({a}, {b}) seamed near {seam}, reversed at {t}"
+                        "({a}, {b}) at {phase:?}, reversed at {t}"
                     );
                 }
-                let f = r.frame();
-                let vertex = f.origin() + f.u_ref() * r.semi_u();
-                assert!(
-                    (r.point_at(0.0) - vertex).norm() <= slack,
-                    "({a}, {b}) seamed near {seam}: parameter zero is the seam's vertex"
-                );
-            }
-            let lift = Interval::from_f64;
-            let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
-            let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
-            let width = |p: Point3<Interval>| {
-                [p.x, p.y, p.z]
-                    .into_iter()
-                    .map(|c| c.hi() - c.lo())
-                    .fold(0.0, f64::max)
-            };
-            for seam in [0.3, 1.4, 2.9, -1.5] {
-                let ri = ei.seamed_near(lift(seam));
-                assert!(
-                    width(ri.center()) <= 1.01 * width(ei.center()) + 8.0 * f64::EPSILON * scale,
-                    "({a}, {b}) seamed near {seam} at Interval: the centre {:e} wide against {:e}",
-                    width(ri.center()),
-                    width(ei.center())
-                );
+                let lift = Interval::from_f64;
+                let wide =
+                    |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
+                let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
+                let width = |p: Point3<Interval>| {
+                    [p.x, p.y, p.z]
+                        .into_iter()
+                        .map(|c| c.hi() - c.lo())
+                        .fold(0.0, f64::max)
+                };
+                for turn in [-1.0, 1.0] {
+                    let ri = ei.quarter_turned_where(lift(turn));
+                    assert!(
+                        width(ri.center())
+                            <= 1.01 * width(ei.center()) + 8.0 * f64::EPSILON * scale,
+                        "({a}, {b}) at {phase:?} turned {turn} at Interval: the centre {:e} \
+                         wide against {:e}",
+                        width(ri.center()),
+                        width(ei.center())
+                    );
+                }
             }
         }
     }
 
-    /// **A re-seamed ellipse holds a point near its anchor to the
-    /// semi-axis's rounding, not the arc's.** As minted, parameter zero
-    /// is at the anchor and a point a step `d` along the arc is the
-    /// anchor plus `P′·d` to a few roundings of its own coordinates.
-    /// Seamed a quarter turn on, the anchor has not moved but its
-    /// parameter is `−π/2`, which the parameter itself now carries: the
-    /// same step lands a rounding of the SEMI-AXIS off (measured 1.5 to
-    /// 3.6 `u·a` over anchors a quarter and a half turn from the seam).
-    ///
-    /// The second half is a pin on a known shortfall, held from both
-    /// sides: red if it gets worse than `8 u·a`, and red if it becomes
-    /// arc-scale, which is what
-    /// `work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`
-    /// closes (parameter zero kept at the anchor through a re-seam); the
-    /// unit that does it turns this half over.
+    /// **A point beside the anchor holds to its own rounding at every
+    /// phase, and through a re-seam.** A point a step `d` along the arc
+    /// from the anchor is the anchor plus `P′(0)·d` to a few roundings of
+    /// its own coordinates, held at a principal vertex or at a general
+    /// anomaly, seamed near any parameter or with its principal frame a
+    /// quarter turn on: the parameter's zero is the anchor's in each. Red
+    /// where the parameter carries the anchor's anomaly (measured 1.5 to
+    /// 3.6 `u·a` where it did).
     #[test]
-    fn a_re_seamed_ellipse_resolves_near_its_anchor_at_the_semi_axis() {
+    fn a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase() {
         use super::{Conic, Ellipse};
         let u = geom_core::UNIT_ROUNDOFF;
         let (at, n) = (Point3::new(3.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0));
         let toward = Vec3::new(1.0, -2.0, 2.0);
+        let frame = crate::Frame::new(at, n, toward);
         let own = (at - Point3::origin()).norm();
         for a in [1e4, 1e5, 1e6] {
-            let e = Ellipse::anchored(
-                at,
-                n,
-                toward,
-                geom_core::Size::fixture(a),
-                geom_core::Size::fixture(0.37 * a),
-            );
-            let worst = |k: &Ellipse<f64>, at_param: f64| {
-                let speed = k.derivative_at(at_param);
+            let semi = (geom_core::Size::fixture(a), geom_core::Size::fixture(0.37 * a));
+            let worst = |k: &Ellipse<f64>| {
+                let speed = k.derivative_at(0.0);
                 [-3e-10, -1e-10, 7e-11, 2e-10, 3.3e-10]
                     .into_iter()
-                    .map(|d: f64| (k.point_at(at_param + d) - (at + speed * d)).norm())
+                    .map(|d: f64| (k.point_at(d) - (at + speed * d)).norm())
                     .fold(0.0, f64::max)
             };
-            // The step's own curvature term, `a·d²/2`, is under 1e-13.
-            let minted = worst(&e, 0.0);
-            assert!(
-                minted <= 16.0 * u * own + 1e-13,
-                "a {a:e}, as minted: {minted:e} off, past its own rounding"
-            );
-            let turned = e.seamed_near(1.4);
-            assert_eq!(anchor_of(&turned).map(|(_, p)| p), Some((0.0, -1.0)));
-            let off = worst(&turned, -core::f64::consts::FRAC_PI_2);
-            assert!(
-                off <= 8.0 * u * a,
-                "a {a:e}, seamed a quarter turn on: {off:e} off, past 8 u·a"
-            );
-            assert!(
-                off >= 0.05 * u * a,
-                "a {a:e}, seamed a quarter turn on: {off:e} off is arc-scale now: turn this \
-                 half of the row over and close the general anchor's row"
-            );
+            for phase in [(1.0, 0.0), (0.0, -1.0), (0.6, 0.8), (-0.28, 0.96), (-0.8, -0.6)] {
+                let e = Ellipse::anchored_at(frame, semi, phase);
+                for (what, k) in [
+                    ("as minted", e),
+                    ("seamed near 1.4", e.seamed_near(1.4)),
+                    ("turned a quarter", e.quarter_turned_where(1.0)),
+                ] {
+                    // The step's own curvature term, `a·d²/2`, is under 1e-13.
+                    let off = worst(&k);
+                    assert!(
+                        off <= 16.0 * u * own + 1e-13,
+                        "a {a:e} at {phase:?}, {what}: {off:e} off, past its own rounding"
+                    );
+                }
+            }
         }
     }
 
