@@ -2313,3 +2313,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - P3 `a-vacuous-presentation-can-be-returned-before-the-faces-convexity-is-decided` (here);
     - P3 `work/embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk` (EMBEDWALK's slate). The rk move on the tilted-plane asks is the distance walk at two faces Kε apart sharing nothing, not the arm's cost. Noted in EMBEDWALK's log.
   - The lane is done.
+
+- 2026-12-13 02:15Z — **PR 8844 conflicts with main**, after BOXFINISH's gather-carries landed, in the `⊔` gate in `validate.rs`.
+  - Main's `⊔` gate now takes a carried tier-3 verdict (`Self::carried`) without re-deriving it. 8844 has tier 3 return its `Coincidences` beside the facts.
+  - The conflict is semantic, so the orchestrator aborted its own merge attempt. The lane is to merge main in and decide what the carried path does with the coincidences, keeping the `#[must_use]` discipline. It then re-runs its sets plus main's gather-carries rows, and reports.
+  - The second-reviewer row is then re-committed last and the PR merged.
