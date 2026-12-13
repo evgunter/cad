@@ -30,6 +30,13 @@
 6. **No golden, demo frame or K baseline moves.** Read the hosted run's step conclusions, not job names: the slow set, the demos tour walk, the closure tests. Run what the hosted run skipped and the change reaches.
 7. **The filed rows are true and correctly homed.** The PR files `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md` and `work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`, and adds notes to two rows, one of them SHELL's. Reproduce the `Interval` `Poisoned` measurement (a point reach reads, a reach one hair wide refuses). Say whether each filed row states a defect in the code as it is, with citations.
 
+8. **What the PR did beyond the row is right.**
+   - `bound_side.rs` `ChartLever` (behind `sectors.rs` `charge_lever`) now reads the arm through the same `ScalarLanes::chart_arm` door, and the public `ChartArmRefusal::NoLane` is deleted. Check that the charge answers at a dual as its base build does.
+   - The row `sectors.rs` `a_spline_face_with_no_arm_read_refuses_the_charge_by_name` was deleted. Say whether anything now pins the charge's spline-arm path.
+   - `link.rs` `the_link_decides_only_through_its_doors` pins `cone_classes`' bound-side site by its text, and the PR moved the pin with the spelling. Confirm the fence it states is unchanged: a guard edited by the change it guards needs its mutant shown red.
+   - `.config/nextest.toml`'s `ci` filter lost an entry.
+   - The sweep's blind spot: lane holders threaded through parameters (`Option<impl NurbsLaneOf<T>>`). Find one the second pass missed.
+
 ## Context the PR does not carry
 
 - Other programs' open PRs touch `vtxfac`, `join`, `insert`, `recl`, `slit` and `mod.rs`. Textual conflicts with them are not findings; a shared hunk whose meaning changes is.
