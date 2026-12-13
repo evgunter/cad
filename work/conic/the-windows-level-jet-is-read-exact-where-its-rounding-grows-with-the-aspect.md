@@ -2,11 +2,13 @@
 id: the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect
 kind: issue
 title: The window's and the coplanar subdivision's level jet is read exact where its rounding as a length grows with the aspect, which the admission rule does not cover
-status: dispatched
+status: closed
+closed: 2026-12-13
 opened: 2026-11-21
 priority: P2
 cost: M
 branch: conic/level-jet
+pr: 9141
 ---
 
 
