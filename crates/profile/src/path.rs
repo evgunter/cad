@@ -7032,6 +7032,103 @@ impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for ArrivesTangent {
 mod tests {
     use super::*;
 
+    /// A symbolic session, and a length parameter `name` about `c` over
+    /// a box validation decides.
+    fn sym_param(name: &str, c: f64) -> geom_core::Sym<geom_core::Interval> {
+        let h = Tol::witness().eps() / 64.0;
+        geom_core::Sym::param(
+            geom_core::ParamSymbol::new(test_utils::symbol_id(name)),
+            geom_core::Interval::from_bounds(c - h, c + h),
+        )
+    }
+
+    fn in_sym_session<R>(f: impl FnOnce() -> R) -> R {
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        geom_core::sym::with_session_rules(budget, geom_core::SymRules::shipped(), f).0
+    }
+
+    /// **The seam junction reads the first leg's arm off its stride**
+    /// (`Core::first_leg_arm`): a first leg stated along `x̂` with the
+    /// length `ℓ` has the arm `ℓ`, the node it was handed, where the
+    /// chord between its two vertices re-rooted is `√((x0 + ℓ − x0)²)`, a
+    /// different node. Red with the arm read off the two vertices again.
+    #[test]
+    fn the_seam_reads_the_first_legs_arm_off_its_stride() {
+        type S = geom_core::Sym<geom_core::Interval>;
+        in_sym_session(|| {
+            let tol = Tol::witness();
+            let lit = |x: f64| <S as Real>::from_f64(x);
+            let len = sym_param("len", 2.0);
+            let path = Open
+                .at(Point2::new(sym_param("x0", 0.5), lit(0.0)))
+                .toward(lit(1.0), lit(0.0), tol)
+                .unwrap()
+                .line(len, tol)
+                .unwrap();
+            let arm = path.core.first_leg_arm().expect("a first leg");
+            let [a, b, ..] = path.core.verts.as_slice() else {
+                panic!("two vertices")
+            };
+            let rooted = (b.at - a.at).norm_squared().sqrt();
+            assert_ne!(
+                rooted.node(),
+                len.node(),
+                "the re-rooted chord is another node (the row's premise)"
+            );
+            assert_eq!(
+                arm.node(),
+                len.node(),
+                "the seam's first-leg arm is the stated length's node"
+            );
+        });
+    }
+
+    /// **A tangent arc whose target lies on its departure ray is a line,
+    /// and its arm is that line's stride** (`Core::tangent_leg`): from
+    /// `(x0, 0)` along `x̂` to `(x1, 0)` the leg mints the axis and the
+    /// signed length `x1 − x0`, and the tip's arm is that node, where the
+    /// chord re-rooted, `√((x1 − x0)² + 0²)`, is another. Red with the
+    /// arm read off the chord again (`leg_arm(g.carrier, g.chord)`).
+    #[test]
+    fn a_tangent_arc_on_its_ray_reads_its_arm_off_its_stride() {
+        type S = geom_core::Sym<geom_core::Interval>;
+        in_sym_session(|| {
+            let tol = Tol::witness();
+            let lit = |x: f64| <S as Real>::from_f64(x);
+            let (x0, x1) = (sym_param("x0", 0.5), sym_param("x1", 2.5));
+            let path = Open
+                .at(Point2::new(x0, lit(0.0)))
+                .toward(lit(1.0), lit(0.0), tol)
+                .unwrap()
+                .tangent_arc_to(Point2::new(x1, lit(0.0)), tol)
+                .unwrap();
+            let stride = path.core.stored_stride(0).expect("the leg is a line");
+            let arm = path
+                .tip
+                .pos
+                .as_ref()
+                .and_then(|p| p.incoming)
+                .expect("a leg's tip carries its incoming")
+                .arm;
+            let rooted = (path.core.verts[1].at - path.core.verts[0].at)
+                .norm_squared()
+                .sqrt();
+            assert_ne!(
+                rooted.node(),
+                stride.length().node(),
+                "the re-rooted chord is another node (the row's premise)"
+            );
+            assert_eq!(
+                arm.node(),
+                stride.length().node(),
+                "the tip's arm is the line's stride length"
+            );
+        });
+    }
+
     /// **A stored joint's escalation is raised at the stored-form site.**
     /// The joint read takes the stored form's levers, so an in-band joint
     /// there must not surface as the door's own escalation.
