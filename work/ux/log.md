@@ -843,3 +843,33 @@ other spelling of the same thing through.** `said` respelled mentions,
 while the kernel had two more plain-word spellings of a node and a
 space. A G4 sweep has to start from every place the kernel spells an
 identifier, not from the viewer's call sites.
+
+## 2026-12-13: 9161 delta review and its second fix round
+
+The delta review ran at 9ae2f4f2cc. It ran the app tests and 11 drive
+scripts, which the first review could not, and found:
+- **MAJOR, the lane's own:** a click on a lone circle, a rectangle or
+  a `far end` row opens nothing. Focus goes to a selectable label,
+  because `first_field_after` guesses the first field by what senses
+  drag.
+- **should-fix:**
+  - an empty 12 px strip under every committed row, so the list jumps
+    on every edit;
+  - the move check fails open on mixed lists and fails closed on
+    lists that are already refused.
+- Seven nits.
+- **Inherited:** ux/editing's hold shape (389 → 422 px), which is
+  fixed in 9033's round 3.
+
+Its tests are on `ux/profile-rows-reviewer-tests-2` (94105e1a4f, four
+red at head). The second round went to the lane.
+
+The lane's `raw_door_census` red is inherited from main and already
+GREEN's row. The reviewer traced a likely cause: a rustfmt-wrapped
+attribute stops `attributes_above` before the module's cfg. That
+went onto `work/green/log.md` as a note.
+
+Class finding: **guessing a widget's id from what it senses lands
+on the wrong widget as soon as a row holds a selectable label.** The
+code that draws a row knows its first field's id, so it should return
+it.
