@@ -36066,11 +36066,12 @@ mod presentation_rows {
     /// tangent). In each of the four cases (sense, shared edge) the shared
     /// edge is read alone only where the other bends onto its face side,
     /// and the radius-½ circle's are pinned. Red if the bend's side is
-    /// flipped. With the radius-2 circle shared and the sense flipped the
-    /// cell is one run though the order-two reading lets [`leaves_curve`]
-    /// through: the small circle's piece bends onto the face side, but the
-    /// run the cell is presented by is read first ([`graph_read`]), the
-    /// unit arc continuing the radius-2 circle's graph across the columns.
+    /// flipped. With the unit arc shared inside the radius-2 circle and the
+    /// sense flipped, the cell is one run though [`leaves_curve`] lets the
+    /// piece at the vertex through at order two: the next piece out is not
+    /// signed at first order, its rate read against the graph's slope over
+    /// the whole columns, which holds zero, and no halving tightens that,
+    /// so the walk answers unread and [`graph_read`] reads the run.
     #[test]
     fn circles_tangent_at_a_straight_angle_are_read_alone_only_onto_the_face_side() {
         use core::f64::consts::{FRAC_PI_2, PI};
