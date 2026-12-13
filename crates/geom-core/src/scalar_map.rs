@@ -72,12 +72,30 @@
 //! ```
 //!
 //! ```compile_fail
-//! // A lifetime: a stored record borrows nothing. The borrowed field
-//! // would otherwise cross, so the refusal is all that is wrong.
+//! // A lifetime: a stored record borrows nothing. The borrowed field is
+//! // one that holds no scalar by its own impl here, so the refusal is
+//! // all that is wrong.
+//! #[derive(Clone)]
+//! struct Flag<'a>(&'a bool);
+//! impl geom_core::scalar_map::HoldsNoScalar for Flag<'_> {}
 //! #[derive(geom_core::MapScalar)]
 //! struct Held<'a, T: geom_core::Real> {
 //!     at: T,
-//!     flag: &'a bool,
+//!     flag: Flag<'a>,
+//! }
+//! ```
+//!
+//! and with the field at `'static` and no lifetime parameter, the same
+//! record derives:
+//!
+//! ```
+//! #[derive(Clone)]
+//! struct Flag<'a>(&'a bool);
+//! impl geom_core::scalar_map::HoldsNoScalar for Flag<'_> {}
+//! #[derive(geom_core::MapScalar)]
+//! struct Held<T: geom_core::Real> {
+//!     at: T,
+//!     flag: Flag<'static>,
 //! }
 //! ```
 //!
@@ -234,7 +252,6 @@ holds_no_scalar!(
 impl<X: HoldsNoScalar> HoldsNoScalar for Option<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Vec<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Box<X> {}
-impl<X: HoldsNoScalar> HoldsNoScalar for &X {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Arc<X> {}
 impl<X: HoldsNoScalar, const N: usize> HoldsNoScalar for [X; N] {}
 impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
