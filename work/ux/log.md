@@ -873,3 +873,19 @@ Class finding: **guessing a widget's id from what it senses lands
 on the wrong widget as soon as a row holds a selectable label.** The
 code that draws a row knows its first field's id, so it should return
 it.
+
+## 2026-12-13: 9155 round 2, orchestrator's read
+
+Round 2 is at 6f0b585d72: the reviewer's flip-and-offset test, docs
+and README bounded, `world::read_body` as the one home for a written
+selection's body, and one home for saying a selection's entities. The
+clearance seat now names every entity, not the first.
+`WrittenReads::of` is split into `whole` and `seats`, nested built
+poses read in parentheses, and the loss-check gap is filed
+(`a-seat-kept-as-written-is-never-checked-for-loss`, P3).
+
+Tier: **orchestrator's read**, no third review. The round is docs, one
+test, and a refactor that can be read and believed, with one wording
+change at the clearance seat. One rename was asked for: the new
+`tree::selection_said` shares a name with `DocSession::selection_said`,
+which means something else.
