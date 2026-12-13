@@ -2,11 +2,12 @@
 id: two-conics-are-compared-through-three-doors
 kind: issue
 title: Two conics are compared through three doors of the conic: the same content, the same locus in either sense, and one's level along the other's position
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [7523, 7510]
+branch: conic/three-doors
 ---
 
 Owed by Ev's answer on PR 7523 (2026-11-23) and filed when CONIC opened. The three designers agree (their second round, and each final text in PR 7523's body) that code comparing two conics asks one of three questions, each a door of the conic and none a read of two centres:
