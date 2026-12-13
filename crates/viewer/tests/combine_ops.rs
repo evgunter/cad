@@ -5168,8 +5168,9 @@ fn pattern_and_box_inside_member_one(tol: Tol) -> (DocSession, RecipeNodeId, Rec
 }
 
 /// **A pattern's member clicked in the viewport is read by its index**
-/// at every boolean seat: a union's member and a subtraction's kept
-/// body read `pattern[k]` for the member the ray met, the panel line
+/// where the member row or the seat asks for one: a union's member reads
+/// the family whole until the row chooses `pattern[k]`, a subtraction's
+/// kept body reads `pattern[k]` for the member the ray met, the panel line
 /// spells that index, and the committed result's volume is that
 /// member's arithmetic — `B` stands inside member 1 alone, so the union
 /// of member 0 and `B` is the two volumes apart, and member 1 with `B`
@@ -5185,11 +5186,18 @@ fn a_boolean_reads_the_pattern_member_picked_in_the_viewport() {
         picked_from_above(&session, 0.0, 0.0),
         Selection::Node(inner),
     ];
-    let tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    let mut tool = boolean_fed(&doc, BooleanOp::Union, picks);
+    assert_eq!(
+        tool.spec().expect("both held"),
+        BooleanSpec::Union(vec![pattern.into(), inner.into()]),
+        "a member seat reads the family the ray met whole"
+    );
+    // The member row narrows it to the member the ray met.
+    tool.choose_member(0, vec![0]);
     assert_eq!(
         tool.spec().expect("both held"),
         BooleanSpec::Union(vec![member(pattern, 0), inner.into()]),
-        "the member the ray met, by its index"
+        "the member chosen, by its index"
     );
     let line = tool.line(Speaker::of(&doc));
     assert!(line.contains("[0]"), "the panel spells the index: {line}");
