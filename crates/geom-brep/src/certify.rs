@@ -3828,7 +3828,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3885,7 +3885,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3941,7 +3941,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start,
             param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: None,
         }
     }
