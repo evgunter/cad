@@ -1,8 +1,8 @@
-//! **Two conics compared through the conic** ([`Conic::same_content_by`],
-//! [`Conic::restates`], [`Conic::same_locus`], [`Conic::same_plane`]):
+//! **Two conics compared through the conic** ([`super::Conic::same_content_by`],
+//! [`super::Conic::restates`], [`super::Conic::same_locus`], [`super::Conic::same_plane`]):
 //! the same stored content, the same locus in either sense, and one
 //! plane, each exactly; and beside them the one banded number,
-//! [`Conic::pairing_gap`], a bound on how far a point of either lies from
+//! [`super::Conic::pairing_gap`], a bound on how far a point of either lies from
 //! the other, stated for a band to decide. Each is read from the
 //! statements the two conics store ([`Statement`]), and none hands a
 //! reader a centre or a frame.
@@ -122,7 +122,7 @@ impl<T: Real> Statement<T> {
     }
 
     /// Whether `other` is one of this statement's exact restatements
-    /// ([`Conic::restates`]).
+    /// ([`super::Conic::restates`]).
     pub(super) fn restated_as(&self, other: &Self) -> bool
     where
         T: SpanLocate,
@@ -137,7 +137,7 @@ impl<T: Real> Statement<T> {
     /// [`Self::constant_offset`] in the scalar and by [`Self::exact`] in
     /// exact arithmetic: each product rounds nothing for an anchor at a
     /// quarter-turn vertex (module docs).
-    fn weights(&self) -> Option<(T, T)> {
+    pub(super) fn weights(&self) -> Option<(T, T)> {
         let (c0, s0) = self.phase?;
         Some((self.semi.0.get() * c0, self.semi.1.get() * s0))
     }
@@ -167,6 +167,16 @@ impl<T: Real> Statement<T> {
         let origin = [x(o.x)?, x(o.y)?, x(o.z)?];
         let (u, n) = (vec(self.at.u_ref())?, vec(self.at.axis())?);
         let (a, b) = (factor(self.semi.0.get())?, factor(self.semi.1.get())?);
+        // The weights are exact only at a quarter-turn vertex (module
+        // docs): a phase anywhere else refuses here, never reads inexact.
+        let vertex = |(c0, s0): (T, T)| {
+            let (c0, s0) = (x(c0)?, x(s0)?);
+            let unit = |v: f64| v == 0.0 || v.abs() == 1.0;
+            (unit(c0) && unit(s0) && (c0 == 0.0) != (s0 == 0.0)).then_some(())
+        };
+        if let Some(phase) = self.phase {
+            vertex(phase)?;
+        }
         let (wu, wv) = match self.weights() {
             None => (0.0, 0.0),
             Some((wu, wv)) => (factor(wu)?, factor(wv)?),
@@ -198,10 +208,15 @@ impl<T: Real> Statement<T> {
     }
 
     /// **Whether `other` lies in this statement's plane, exactly**
-    /// ([`Conic::same_plane`]): the two stored axes one or opposed, and
+    /// ([`super::Conic::same_plane`]): the two stored axes one or opposed, and
     /// `other`'s stored point at height zero over this one's plane,
     /// `(s₂ − s₁)·n̂₁ = 0` in ℝ ([`Expansion::difference_dot`]). `None`
-    /// where a number either reads is no plain finite `f64` constant.
+    /// where a number either reads is no plain finite `f64` constant, and
+    /// where a product of the height, a stored coordinate times an axis
+    /// component, both nonzero, lies outside `[2⁻⁹⁶⁰, 2⁹⁶⁰]` in magnitude:
+    /// inside it every product and its residual are exact (no residual
+    /// falls below the least normal), and the sums of exact parts are
+    /// exact at any magnitude.
     pub(super) fn same_plane(&self, other: &Self) -> Option<bool>
     where
         T: SpanLocate,
@@ -211,13 +226,20 @@ impl<T: Real> Statement<T> {
         let point = |p: Point3<T>| Some([x(p.x)?, x(p.y)?, x(p.z)?]);
         let (n, m) = (vec(self.at.axis())?, vec(other.at.axis())?);
         let (p, q) = (point(self.at.origin())?, point(other.at.origin())?);
+        let in_range = |c: f64, k: f64| {
+            let product = (c * k).abs();
+            c == 0.0 || k == 0.0 || (product >= 2f64.powi(-960) && product <= 2f64.powi(960))
+        };
+        if !(0..3).all(|i| in_range(p[i], n[i]) && in_range(q[i], n[i])) {
+            return None;
+        }
         let parallel = n == m || n.map(|c| -c) == m;
         let height = Expansion::difference_dot(q, p, n);
         Some(parallel && height.is_finite() && height.compressed().components().is_empty())
     }
 
     /// **Whether this statement and `other` state one locus, in either
-    /// sense, exactly** ([`Conic::same_locus`]). A restatement is read
+    /// sense, exactly** ([`super::Conic::same_locus`]). A restatement is read
     /// first and needs no arithmetic, so it reads one at any magnitude,
     /// past the range [`Self::exact`] decides over.
     pub(super) fn same_locus(&self, other: &Self) -> Option<bool>
@@ -233,7 +255,9 @@ impl<T: Real> Statement<T> {
 
 impl<T: Real> Statement<T> {
     /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
-    /// evaluator crosses it ([`Conic::semi_axis_vectors`] reads them).
+    /// evaluator crosses it ([`super::Conic::semi_axis_vectors`] reads
+    /// them: one expression, the same bits as `û·a` and `v̂·b` read off the
+    /// conic).
     pub(super) fn axes(&self) -> (Vec3<T>, Vec3<T>) {
         (
             self.at.u_ref() * self.semi.0.get(),
@@ -250,7 +274,7 @@ impl<T: Real> Statement<T> {
         Some(Vec3::zero() - (u * wu + v * wv))
     }
 
-    /// **`|c₁ − c₂| + ‖L₁ − L₂·Q‖`** ([`Conic::pairing_gap`]), uncharged:
+    /// **`|c₁ − c₂| + ‖L₁ − L₂·Q‖`** ([`super::Conic::pairing_gap`]), uncharged:
     /// the constants' difference formed from the two stored points'
     /// difference and each offset to its constant, so two stored points
     /// read as stored and no constant is rounded alone.
@@ -492,10 +516,9 @@ mod tests {
     /// off the plane** (reviewer row, PR 9157 at `37f48b3fe`): the
     /// height `(s₂ − s₁)·n̂₁` is `5e-324·0.3` in ℝ, no zero, and its
     /// product underflows to zero with a zero residual
-    /// ([`geom_core::exact::two_product`]'s precondition), so the door
-    /// reads one plane. RED AT THAT HEAD: `same_plane` has no range
-    /// check, where [`Statement::exact`] has one. For the fix pass to
-    /// decide (a `None` there would do).
+    /// ([`geom_core::exact::two_product`]'s precondition): the door
+    /// reads `None`, the product past its range. Red where `same_plane`
+    /// reads the height with no range check.
     #[test]
     fn a_height_that_underflows_is_not_read_as_zero() {
         let f = |x: f64| {

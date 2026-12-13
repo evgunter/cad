@@ -1758,15 +1758,14 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     }
 
     fn frame(&self) -> Frame<T> {
-        match self.held {
-            Held::Centre => self.at,
-            // The centre lies `u·(a·cos θ₀) + v·(b·sin θ₀)` back from the
-            // anchor: `u·a` at the seam's own vertex, to the bit.
-            Held::Arc { phase: (c0, s0) } => self.at.with_origin(
-                self.at.origin()
-                    - self.at.u_ref() * (self.semi_u.get() * c0)
-                    - self.at.v_ref() * (self.semi_v.get() * s0),
-            ),
+        // Held on its arc, the centre lies `u·wᵤ + v·wᵥ` back from the
+        // anchor ([`Statement::weights`]): `u·a` at the seam's own vertex,
+        // to the bit. Held at the centre, there are no weights.
+        match Conic::statement(self).weights() {
+            None => self.at,
+            Some((wu, wv)) => self
+                .at
+                .with_origin(self.at.origin() - self.at.u_ref() * wu - self.at.v_ref() * wv),
         }
     }
 

@@ -18006,8 +18006,24 @@ enum Pencil {
 
 /// **A conic shared edge's own plane**: the point its conic stores and
 /// its stored axis ([`geom::Conic::plane`]), beside [`planes_through`]'s.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     Some(r.arc.as_ref()?.0.conic()?.plane())
+}
+
+/// **Whether two lifted conic carriers lie in one plane, as one value**:
+/// the second in the first's plane exactly ([`geom::Conic::same_plane`]:
+/// the stored axes one or opposed, the second's stored point at height
+/// zero), every number of each certified. Their stored points need not
+/// be one: two coplanar conics about different points share one plane.
+/// A bracket is no value: a lift wider than a point reads no plane.
+fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
+    certified(a)
+        && certified(b)
+        && matches!((a.conic(), b.conic()), (Some(x), Some(y)) if x.same_plane(y) == Some(true))
 }
 
 /// **Every number a lifted carrier stores certifies**: the walk of its
@@ -18521,10 +18537,11 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// with the cells it vanishes on ([`On`]):
 ///
 /// - where every shared edge is a planar conic, each one's own plane in
-///   turn: `n` its stored axis, `q` its stored centre. It lists that
-///   conic, every other whose stored plane is the same value
-///   ([`one_plane`]), and their ends; a plane already listed
-///   is not built twice;
+///   turn: `n` its stored axis, `q` its stored point
+///   ([`geom::Conic::plane`]: its centre, or an arc-held ellipse's
+///   anchor). It lists that conic, every other that lies in that plane
+///   exactly, every number of both certified ([`geom::Conic::same_plane`]),
+///   and their ends; a plane already listed is not built twice;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -18574,7 +18591,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position; the planes' points are the conics' stored points and the sphere's centre the circle's (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -18628,14 +18645,7 @@ fn planes_through(
     if !rims.is_empty()
         && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
     {
-        // One plane as one value: the conics' stored planes one exactly
-        // ([`geom::Conic::same_plane`]), every number of each certified.
-        let one = |i: usize, j: usize| {
-            let (ci, cj) = (frames[i].2, frames[j].2);
-            certified(ci)
-                && certified(cj)
-                && matches!((ci.conic(), cj.conic()), (Some(a), Some(b)) if a.same_plane(b) == Some(true))
-        };
+        let one = |i: usize, j: usize| one_plane(frames[i].2, frames[j].2);
         let mut held: Vec<(Psi, On)> = frames
             .iter()
             .enumerate()
@@ -39984,50 +39994,58 @@ mod presentation_rows {
         );
     }
 
-    /// **Two conics hold one plane only as one value**
-    /// ([`geom::Conic::same_plane`], read by [`planes_through`]): a
-    /// sphere's two seam meridians, centred alike with their axes turned
-    /// over, hold one plane, and so does a circle moved within that plane;
-    /// the pair with one axis a half turn's rounding off does not, nor a
-    /// circle moved an ulp off the plane, nor a pair stored in the same
-    /// brackets. Red if the planes are compared within the band, or a
+    /// **Two conics hold one plane only as one value** ([`one_plane`],
+    /// read by [`planes_through`]'s dedup): a sphere's two seam
+    /// meridians, centred alike with their axes turned over, hold one
+    /// plane, and so does a circle about another point of that plane, an
+    /// ellipse among them; a circle leaned `1e-8` off the axis about the
+    /// same point does not (its lift is a bracket here; the axis
+    /// comparison itself is held at `f64` by `geom`'s
+    /// `two_planes_about_one_point_are_two`), nor a circle moved an ulp
+    /// off the plane, nor a pair stored in the same brackets. Red if the
+    /// stored points are required one (the review's mutant Mw), or if a
     /// bracket is read as one value.
     #[test]
     fn two_conics_hold_one_plane_only_as_one_value() {
-        let circle = |o: Point3<Interval>, n: Vec3<Interval>| {
-            let u = Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0));
-            Curve3::circle(o, n, geom_core::Size::fixture(iv0(1.0)), u)
+        let frame = |o: Point3<Interval>, n: Vec3<Interval>| {
+            geom::Frame::new(o, n, Vec3::new(iv0(0.0), iv0(1.0), iv0(0.0)))
         };
-        let one = |a: &Curve3<Interval>, b: &Curve3<Interval>| {
-            a.conic().and_then(|k| k.same_plane(b.conic()?))
+        let circle = |o, n| {
+            Curve3::Circle(geom::Circle::new(
+                frame(o, n),
+                geom_core::Size::fixture(iv0(1.0)),
+            ))
         };
         let o = Point3::new(iv0(0.0), iv0(0.0), iv0(1.4));
         let down = Vec3::new(iv0(0.0), iv0(0.0), iv0(-1.0));
         let up = Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0));
         let c = circle(o, down);
-        assert_eq!(one(&c, &circle(o, up)), Some(true), "turned over");
-        assert_eq!(one(&c, &c), Some(true), "alike");
+        assert!(one_plane(&c, &circle(o, up)), "turned over");
+        assert!(one_plane(&c, &c), "alike");
         let within = Point3::new(iv0(3.0), iv0(-2.0), iv0(1.4));
-        assert_eq!(
-            one(&c, &circle(within, up)),
-            Some(true),
-            "moved within the plane"
+        assert!(
+            one_plane(&c, &circle(within, up)),
+            "a circle about another point of the plane"
         );
-        let off = Vec3::new(iv0(-1.224_646_799_147_353_2e-16), iv0(0.0), iv0(1.0));
-        assert_ne!(
-            one(&c, &circle(o, off)),
-            Some(true),
-            "an axis a rounding off"
+        let ellipse = Curve3::Ellipse(geom::Ellipse::new(
+            frame(within, up),
+            geom_core::Size::fixture(iv0(2.0)),
+            geom_core::Size::fixture(iv0(0.5)),
+        ));
+        assert!(
+            one_plane(&c, &ellipse),
+            "an ellipse about another point of the plane"
+        );
+        let leaned = circle(o, Vec3::new(iv0(1e-8), iv0(0.0), iv0(1.0)));
+        assert!(
+            !one_plane(&c, &leaned),
+            "an axis leaned about the same point"
         );
         let moved = Point3::new(iv0(0.0), iv0(0.0), iv0(1.4_f64.next_up()));
-        assert_eq!(
-            one(&c, &circle(moved, up)),
-            Some(false),
-            "an ulp off the plane"
-        );
+        assert!(!one_plane(&c, &circle(moved, up)), "an ulp off the plane");
         let w = Interval::from_bounds(-1e-9, 1e-9);
         let wide = circle(o, Vec3::new(w, iv0(0.0), iv0(-1.0)));
-        assert_eq!(one(&wide, &wide), None, "one bracket twice");
+        assert!(!one_plane(&wide, &wide), "one bracket twice");
     }
 
     /// **Two line edges are parallel where a point-scalar body states
