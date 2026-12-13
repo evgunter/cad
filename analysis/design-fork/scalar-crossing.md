@@ -26,3 +26,14 @@
 ## Round 2
 
 - Dispatched 2026-12-13T01:42Z to both, the same message but for which file is "yours": `probe/briefs/fork-crossing/round-2.md` @ `f9275fd253f` on `boxfinish/briefs`, with both first reports beside it (labels only). Asked: what moved; the sentence per (record, pair) each shape admits; who holds and who reads the offset certificate under each state; the edge-certificate fact settled against the tree; an agreed state or a split Ev can rule on.
+- Replies: **A** 2026-12-13T01:43:59Z, **B** 01:44:55Z (`round-2/A.md`, `round-2/B.md`). Both moved, and the positions crossed:
+  - **A moved to B on the offset certificate**: not inside `Surface` (sure). It adds a third state it leans to: nothing stored (the certifying door returns the certificate as its finding and a finish derives it again), with the slot as where it goes the day a finish reads it.
+  - **B moved to A on the doors**: two operations with one door each, the map fixed by the door's type. Its own shape could not exclude a (record, lift) pair by the bound, since the trait takes any lift.
+  - **Not moved**: A on a constant embedding into a dual (no door; DL5.2), B admits it through the inclusion's target list. A has the proof types derive the projection; B keeps their private view. B's table still sets the slot against "on the surface, typed `T::Carries`", which A no longer holds.
+  - **The fact, settled by both against PR 8523's head**: an edge's `certificate` is `T::Carries` (`Uncertified` at a dual); its `turn` and `locus`, a row's `certificate` and `support`, and the offset certificate are bare. Each first report was partly wrong.
+  - Readers of a stored `OffsetCertificate` through a surface, by both readings: `topo::transform::map_approx` (a same-scalar carry) and `topo::copy_out` (reads `rounds` only, off the dual source); nothing reads a bound.
+  - Neither recommendation waits on a build.
+
+## Round 3
+
+- Dispatched 2026-12-13T01:58Z to both, the same message but for which file is "yours": `probe/briefs/fork-crossing/round-3.md` @ `fcd364be6e5` on `boxfinish/briefs`, with both second reports beside it. Asked: agreement or not on four points (slot against nowhere; a constant embedding into a dual; the proof types under the projection; the other bare fields), the holders of a bare `&Surface` that rely on "approximating implies certified", and which decisions are left for Ev.
