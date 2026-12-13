@@ -2212,3 +2212,63 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - notes on tesslie's mesh P1, the closed-rider P3, the rim-record P2, and GREEN's square-wall row;
     - closed the unit, the rim row, and heldrecords' curved-slit row.
   - **Scratch refs the lane names for deletion:** `embedcorner/coincident-tie-to-gate-{probe,base}-{topo,sweep}`, `-closure-{head,base}`, `-h2-{topo,sweep,closure}` and `-mut-{M3,M10}`.
+
+- 2026-12-12 23:45Z — **Horn at one end (PR 9069, against `embed/corner-order-up`): frozen `2bf79fe077`.** Single FULL review dispatched on Fable (session_013QoYWWgvAX7B4emCc6gxAj, brief `briefs/review-horn-one-end.md`, `51f0b935ba`).
+  - **On the inflection ruling:**
+    - the 16 witnesses leave their Plane/Plane shared-line `Departure` and refuse next on Cylinder/Plane pairs, which is the corner-unshared unit's ground;
+    - 24 further asks of that family keep `Departure` and move to a Cylinder/Plane edge. The review is asked whether these share the witnesses' mechanism;
+    - the 20 `Crosses` do not move.
+  - `at_rest` and `turned` are unchanged ask for ask.
+  - **The `parting_dir` premise checked:** on a plane face the whole parting lies in the plane, so it is the horn's part.
+  - **The base's reds** (four 1e-6 presentation rows, and the census at 373/147) are filed on EMBED's slate and noted on EMBED's log.
+
+- 2026-12-13 00:10Z — **PR 8844: both reviews in**, each APPROVE-WITH-FIXES with no MAJOR. The adjudicated union is `briefs/fix-coincident-tie-to-gate.md` (`7d89e9a8e8`), and the fix pass is with the lane.
+  - **Taken, notably:**
+    - `Settled::SubBand` takes decided-sense, in-band-angle pairs of any arm length. It is renamed, and the P2 row is re-scoped.
+    - The M10 pin is built from a sliver-corner prism, and the P3 row closes.
+    - Two movers are added to the table: that prism, and the tier-3-only doors now passing an unrecorded curved coincidence.
+    - The handed-on list is returned beside `Tier3Facts`, not inside it.
+    - The p10 and `bool5r2` pins are tightened.
+    - `line_overlap`'s symmetry is checked.
+  - **Filed by the fix pass:** the test-gap class (about 307 sites re-finish a side bare) goes on heldrecords. It is a CLASS: a re-finished side drops its records silently.
+  - **Argued down:** the census on the merge with main is main's red (PR 8898), and PR 9056 re-pins it.
+
+- 2026-12-13 00:20Z — **Corner unshared (PR 9076, against `embed/corner-order-up`): frozen `0897c2c449`.** Single FULL review dispatched on Fable (session_013QoYWXCfL6RB2nx8L7SPXW, brief `briefs/review-corner-unshared.md`, `51fa02f9bd`).
+  - **No verdict moves:** none of 1,371 asks across four witnesses changes, in two head runs.
+  - **The new readings are reached:** about 6,500 Ok line reads per inflection ask, and 452 on `join2_r1`.
+  - Forms 2/3 are presented but still not parted (`Departure@vertex`). The 20 Plane/Cylinder `Crosses` are unchanged; they are PR 8408's.
+  - **Rows:**
+    - row 1 (the distance path) is closed on the stacked branch: its witnesses refuse on neither side;
+    - filed: EMBEDCHART's curved-chart sibling;
+    - pruned: a fired trigger on EMBEDWALK's inflection-Budget row.
+  - **Mutants without a red row:** M6 (the plane lens at every share) and M7 (`Point(XLo)`). The review is asked to build them.
+  - **Coupling with PR 9069 (horn):** both edit `present_plane_corner`. 9076 gates the lens branch to `OnShared::Read`, and 9069 adds the tie-driven horn there. The review is asked for the seam and a safe merge order. The second of the two to merge into EMBED's branch merges the first and reconciles.
+
+- 2026-12-13 00:30Z — **PR 9069 (horn): review in, APPROVE-WITH-FIXES.** 0 MAJOR, 3 MINOR, 6 NOTE, 9 style; all seven claims HOLD.
+  - The reviewer matched the gate logs ask for ask (16 + 24 moved, all still `Departure`). Twelve probes, among them a reversed normal, a mirrored body and both ends in reach, read or refuse rightly.
+  - **The fix pass is with the lane:** `briefs/fix-horn-one-end.md` (`dbaf6cf2a0`).
+    - Taken: the M9 and M10 rows, one tie lookup, three docs and the far-end argument, fixture sharing, naming, and the honest negative.
+    - Noted: a same-ray corner with no tie is read by neither arm; that is sound, a refusal that loses no certificate.
+  - Reviewer session archived (Fable 5.2: 43,164 output tokens, 37 min).
+  - **Merge plan for 9069 and 9076** (corrected on EMBED's log): both stay stacked and retarget to main once EMBED's `corner-order-up` lands. The second to merge reconciles `present_plane_corner`.
+
+- 2026-12-13 00:40Z — **Friction: PR 9056's re-pin head `2d27a15e6d` has been in CI for over 60 minutes** (started 23:36Z). The bar for a topo diff is 25 minutes. Re-pinning one pose in sweep's `self_intersection_proves_injectivity.rs` puts the whole file's slow set on the PR gate, because "a slow-set test runs on any PR that edits its file". A one-line expectation change in a slow-heavy file therefore buys the file's full slow run. Not filed yet: the cost is to be measured from the run's step timings when it lands, then filed on CIW's slate if it holds.
+
+- 2026-12-13 00:45Z — **Strip middle (PR 9056): frozen `2d27a15e6d`, `gate ok` green.** The bracket is re-pinned as Embedded in every pose, and the PR body explains the census (8898's +2 and this PR's +2). Single FULL review dispatched on Fable: session_013QoYWUsA1NkSZCAaJKFGwL, brief `briefs/review-strip-middle.md` (`6f33760428`).
+  - **The friction holds.** The slow-set job took 59 min 41 s; every other job was done in 22 min. Filed on CIW's slate as `ciw/a-one-line-pin-change-in-a-slow-heavy-test-file-runs-the-whole-files-slow-set-for-an-hour` (P2, M).
+
+- 2026-12-13 01:10Z — **PR 9076 (corner unshared): review in, APPROVE-WITH-FIXES.** 0 MAJOR, 5 MINOR, 5 NOTE.
+  - **What the reviewer confirmed:**
+    - `join2_r1`, re-run on base and head, is identical ask for ask;
+    - "presented, not parted" is what the fork expected;
+    - the seam with 9069 merges clean in either order. A tied horn at a vertex shared alone takes 9069's side and 9076's `Through` zero, each once. The second to merge owes a row for the pair.
+  - **The fix pass is with the lane:** `briefs/fix-corner-unshared.md` (`cafd40e09a`).
+    - pin M6, M7 and M11;
+    - build the unit's step 1 as written (the edge the other bends onto), which the lane had narrowed to the straight wall unscheduled, or stop if it needs a new decision;
+    - break down the refused line reads (1,280 refused against 82 read with nothing shared on the inflection ruling);
+    - fix the stale docs;
+    - fail loud on `Both`/`Run`;
+    - fold the four `c.on`-chosen sites and the duplicated predicates.
+  - **CLASS (the reviewer's style finding):** the corner reading is chosen by what the pair shares in four places after the PR. That is the shape this unit's sweep set out to close.
+  - Reviewer session archived (Fable 5.2: 86,171 output tokens, 48 min).
+- **PR 9069 (horn): fix pass accepted** at `24d826e313`. Its `gate ok` is red only on the base's four 1e-6 rows, which is accepted for a stacked PR. It waits for EMBED's unit to land, then retargets to main.
