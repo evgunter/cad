@@ -613,3 +613,49 @@ fn a_line_through_a_sphere_has_two_roots_on_it_and_a_clear_one_misses() {
         ));
     }
 }
+
+/// **A round ellipse grazing a sphere is answered, its roots the
+/// truth's.** A centre-held ellipse of equal semi-axes `8.58` m whose
+/// arc dips `6.8e-8` m into a unit sphere (a review's witness, at
+/// ε 1e-9): its second harmonic is zero to rounding, so the door reads
+/// the first-harmonic lane, whose meter reads the first degree's
+/// extremes with their own propagated bounds and the remainder. Red
+/// where the extremes are charged a flat chain beside the coefficients'
+/// bounds that already hold it (the meter then refuses): two roots, each
+/// within the zero band of the exact oracle's.
+#[test]
+fn a_round_ellipse_grazing_a_sphere_is_answered_at_the_truths_roots() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let (rho, depth) = (8.579_311_315_937_524, -6.848_492_762_902_455e-8);
+    let (g, b) = (5.903_539_080_508_739_5_f64, 4.437_973_931_556_781_f64);
+    let (on, normal) = (Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
+    let ((gs, gc), (bs, bc)) = (Real::sin_cos(g), Real::sin_cos(b));
+    let tangent = Vec3::new(0.0, gc, gs);
+    let toward = (normal * bc + normal.cross(tangent) * bs).normalize();
+    let (at, axis) = (on + normal * depth, toward.cross(tangent).normalize());
+    let size = geom_core::Size::fixture(rho);
+    let c = geom::Curve3::Ellipse(geom::Ellipse::new(
+        geom::Frame::new(at - toward * rho, axis, toward),
+        size,
+        size,
+    ));
+    let s = sphere([0.0; 3], 1.0);
+    let truth = crate::curve_face::conic_oracle::exact::truth(&c, &s);
+    let got = conic_quadric_roots(&c, -1.0, 1.0, &s, band);
+    let Ok(Ok(CircleRoots::Certified(found))) = got else {
+        panic!("the graze is answered: {got:?}");
+    };
+    assert_eq!(found.count(), 2, "two roots: {:?}", found.roots());
+    for &t in found.roots() {
+        let near = truth
+            .roots
+            .iter()
+            .map(|&r| geom::separation(r, t) * rho)
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            near <= band.zero(),
+            "root {t} stands {near:e} m from the truth's {:?}",
+            truth.roots
+        );
+    }
+}
