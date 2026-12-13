@@ -680,3 +680,24 @@ fn a_moved_bracket_is_read_afresh() {
     assert!(first.is_err(), "x − 1/2 over [0, 1] straddles: {first:?}");
     assert_eq!(second, Ok(Sign::Positive), "x − 1/2 over [5, 6]");
 }
+
+/// **A margin the point reading refutes is never read on its normal
+/// form** (recorded as the head stands): `x·y − x·y + x − 1/2` over `x`
+/// in `[1, 2]`, `y` in `[3, 5]` is `x − 1/2`, in `[1/2, 3/2]` at every
+/// member. The first-order enclosure keeps both products' remainders
+/// and reads `[-1/2, 5/2]`; the point reading shows the margin is no
+/// identity, so the ask does not climb, the door is told so, and the
+/// normal form (`x − 1/2`) is not asked. The margin stays undecided.
+/// Red where the door reads the normal form on such an ask.
+#[test]
+fn a_refuted_margin_is_not_read_on_its_normal_form() {
+    let band = Band::linear(Tol::witness()).expect("a linear band");
+    let (first, decided) = session(|| {
+        let (x, y) = (bound("x", 1.0, 2.0), bound("y", 3.0, 5.0));
+        let m = x * y - x * y + x - S::from_f64(0.5);
+        (first_order_of(m, Domain::Held), m.sign_within(band).map(|d| d.sign))
+    });
+    let first = first.expect("read");
+    assert!(first.lo() < 0.0, "the first-order enclosure alone straddles: {first:?}");
+    assert!(decided.is_err(), "{decided:?}");
+}
