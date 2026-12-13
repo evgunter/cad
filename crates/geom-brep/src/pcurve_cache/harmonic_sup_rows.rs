@@ -225,7 +225,9 @@ fn plane_a_skew_unequal_pair_reads_its_singular_value() {
     let position = conic.position();
     let (cos, sin) = (
         position.height(origin, u_ref).scaled(1.0 / 0.5),
-        position.height(origin, normal.cross(u_ref)).scaled(1.0 / 0.5),
+        position
+            .height(origin, normal.cross(u_ref))
+            .scaled(1.0 / 0.5),
     );
     let stored = Pcurve::Harmonic {
         u: Channel::Along(fu.sum(&cos.scaled(k)).sum(&sin.scaled(0.8 * k))),

@@ -128,7 +128,10 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
 
 /// The near-parabolic section's arc against its cone moved `k ε` off
 /// along its axis (`k ε / sin α`): the lane reads its incidence.
-fn against_moved_cone(delta: f64, k: f64) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
+fn against_moved_cone(
+    delta: f64,
+    k: f64,
+) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
     let (_, section, q) = near_parabola(delta);
     let Curve3::Ellipse(e) = section else {
         panic!("an ellipse")
@@ -210,7 +213,9 @@ fn perturbed_circle(kind: &str, delta: f64, m: f64) -> (Curve3<f64>, Surface<f64
     let moved = match kind {
         "constant" => fu.shifted(delta),
         // sin(t − m) = cos m·sin t − sin m·cos t
-        "sine" => fu.sum(&sin.scaled(delta * cm)).sum(&cos.scaled(-delta * sm)),
+        "sine" => fu
+            .sum(&sin.scaled(delta * cm))
+            .sum(&cos.scaled(-delta * sm)),
         // cos(t − m) − 1 = cos m·cos t + sin m·sin t − 1
         "bend" => fu
             .sum(&cos.scaled(delta * cm))

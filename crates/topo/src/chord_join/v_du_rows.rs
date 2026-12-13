@@ -79,7 +79,9 @@ fn the_axial_travel_bound_reads_the_pair_at_its_sup() {
     let ceiling = 0.1 * 2f64.sqrt() * TAU;
     let f = Interval::from_f64;
     let face = FaceKey::default();
-    let (_, at_f64) = chart_v_du(face, &wall(), &image, (0.0, TAU), 0.0).unwrap().unwrap();
+    let (_, at_f64) = chart_v_du(face, &wall(), &image, (0.0, TAU), 0.0)
+        .unwrap()
+        .unwrap();
     let (_, at_interval) = chart_v_du(
         face,
         &wall::<Interval>(),

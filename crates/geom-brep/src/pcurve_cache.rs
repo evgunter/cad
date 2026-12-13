@@ -7392,7 +7392,12 @@ pub fn check_channels<T: Real>(
         });
     }
     let conic = carrier.map(|c| c.conic().is_some());
-    match (plane, conic, au.is_some() && av.is_some(), au.is_some() || av.is_some()) {
+    match (
+        plane,
+        conic,
+        au.is_some() && av.is_some(),
+        au.is_some() || av.is_some(),
+    ) {
         (true, Some(true), false, _) => Err(PcurveCertifyError::ImageMismatch {
             image: PcurveKind::Harmonic,
             why: "a conic's plane image is its two heights along the chart's axes, held as the \
