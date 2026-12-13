@@ -16,8 +16,8 @@ use std::sync::{Arc, Weak};
 
 use pncad::document::{
     Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
-    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, StepArg, StepId, VarId,
-    VarName, slot_admits,
+    ProfileProgram, RecipeNodeId, RecordedProgramError, SlotId, Speaker, SpokenNode, StepArg,
+    StepId, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -129,6 +129,11 @@ pub(crate) struct Drafts {
     /// Held as every face pick is ([`HeldPick`]), its nodes spoken again
     /// from each later document ([`Self::respeak`]).
     pub(crate) on_face: Option<HeldPick>,
+    /// **The datum the profile is drawn on**, in place of a face: a
+    /// datum selected or picked while the form is open
+    /// ([`Self::latch_on_datum`]), the node as the document last spoke
+    /// it. At most one of it and [`Self::on_face`] is held.
+    pub(crate) on_datum: Option<SpokenNode>,
     /// The face the profile traces, latched the same way: the form's
     /// optional pick, without which the profile traces nothing.
     pub(crate) trace_face: Option<HeldPick>,
@@ -1426,6 +1431,7 @@ impl Default for Drafts {
             new_doc_name: None,
             on_face_open: false,
             on_face: None,
+            on_datum: None,
             trace_face: None,
             on_face_curved: None,
             on_face_before: None,
@@ -1484,7 +1490,10 @@ impl Drafts {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        if matches!(op, SessionOp::DrawOnFace { .. }) {
+        if matches!(
+            op,
+            SessionOp::DrawOnFace { .. } | SessionOp::DrawOnDatum { .. }
+        ) {
             self.close_on_face();
         }
         // A reshaped program renumbers its slots, so text held for a
@@ -1966,6 +1975,7 @@ impl Drafts {
             mate_offset_edits: _,
             placement_value_door: _,
             on_face: _,
+            on_datum: _,
             trace_face: _,
             on_face_curved: _,
             on_face_before: _,
@@ -2015,6 +2025,9 @@ impl Drafts {
     pub(crate) fn respeak(&mut self, doc: &Doc<ProfileProgram>) {
         for held in self.latches().into_iter().flatten() {
             *held = held.respoken(doc);
+        }
+        if let Some(datum) = &mut self.on_datum {
+            *datum = datum.respoken(doc);
         }
     }
 
@@ -2128,8 +2141,13 @@ impl Drafts {
         if !self.on_face_open {
             return;
         }
-        let SessionOp::Select(crate::session::Selection::Face(face)) = op else {
-            return;
+        let face = match op {
+            SessionOp::Select(crate::session::Selection::Face(face)) => face,
+            SessionOp::Select(crate::session::Selection::Node(node)) => {
+                self.latch_on_datum(*node, doc);
+                return;
+            }
+            _ => return,
         };
         let before = self.on_face.clone();
         if self.latch_on_face(face, doc, evaluation) {
@@ -2174,12 +2192,29 @@ impl Drafts {
         });
         if flat {
             latch(&mut self.on_face, doc, face);
+            self.on_datum = None;
             self.on_face_curved = None;
             self.on_face_before = None;
         } else {
             self.on_face_curved = Some(face.clone());
         }
         flat
+    }
+
+    /// **`node` latched as the datum drawn on**, where it is one, in
+    /// place of a face; the form draws on a datum tracing nothing, so a
+    /// face to trace goes. Whether it latched.
+    pub(crate) fn latch_on_datum(&mut self, node: RecipeNodeId, doc: &Doc<ProfileProgram>) -> bool {
+        if !doc.node(node).is_some_and(Node::is_datum) {
+            return false;
+        }
+        self.on_datum = Some(doc.spoken(node));
+        self.on_face = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
+        self.trace_face = None;
+        self.trace_shown = None;
+        true
     }
 
     /// **The profile-on-a-face form closes**, by its commit or its
@@ -2198,8 +2233,9 @@ impl Drafts {
         self.on_face_open
     }
 
-    /// **The profile-on-a-face form's op**: a profile drawn on the
-    /// latched face's chart. Where a face to trace is latched too, it
+    /// **The profile-on-a-face form's op**: an empty profile drawn on the
+    /// latched datum ([`SessionOp::DrawOnDatum`]), or a profile drawn on
+    /// the latched face's chart. Where a face to trace is latched too, it
     /// traces that face, its one chain the traced template
     /// ([`traced_template`]) with the trace's steps between its halves;
     /// otherwise it is an empty profile the editor fills.
@@ -2207,9 +2243,12 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// is latched to draw on, and the template's chain refused at the
+    /// or datum is latched to draw on, and the template's chain refused at the
     /// lift.
     pub(crate) fn on_face_op(&self, notation: Notation) -> Result<SessionOp, CommitFault> {
+        if let Some(datum) = &self.on_datum {
+            return Ok(SessionOp::DrawOnDatum { datum: datum.id() });
+        }
         let on = self.on_face.as_ref().ok_or(SeatError::NoFace {
             role: FaceRole::DrawnOn,
         })?;

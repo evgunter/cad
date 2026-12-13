@@ -691,6 +691,16 @@ pub enum SessionOp {
         /// drawn, or the world.
         space: VarId,
     },
+    /// **An empty profile drawn on a datum's frame** (D10
+    /// `[placement.datums]`): the profile-on-a-face form with a datum
+    /// latched in place of a face, one `InsertNode` of a profile whose
+    /// frame is the datum's, in the datum's space, which the profile
+    /// editor fills. A node that is no datum is the insert door's to
+    /// refuse, by kind.
+    DrawOnDatum {
+        /// The datum.
+        datum: RecipeNodeId,
+    },
     /// **A profile drawn on a face, tracing faces of its body** (D10
     /// `[placement]`; REFERENCES DM1; "Constructing a coincidence"):
     /// `chains` drawn on `face`'s chart at its nearest orientation, no
@@ -1560,6 +1570,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -1709,6 +1720,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -1956,6 +1968,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2106,6 +2119,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
@@ -2152,6 +2166,7 @@ impl SessionOp {
             Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }
             | Self::AddTube { .. }
@@ -2294,6 +2309,7 @@ impl SessionOp {
             | Self::AddProfile { .. }
             | Self::AddDatum { .. }
             | Self::DrawOnFace { .. }
+            | Self::DrawOnDatum { .. }
             | Self::EditProfile { .. }
             | Self::AddExtrude { .. }
             | Self::AddRevolve { .. }

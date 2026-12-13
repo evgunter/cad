@@ -1432,7 +1432,7 @@ impl RepickTool {
                 Some(HeldFrame::Face(face)) => {
                     match landed.and_then(|(landed_doc, eval)| lost_face(landed_doc, eval, &face)) {
                         Some(resolution) => vec![RepickEvent::FaceLost {
-                            role: FaceRole::Frame,
+                            role: FaceRole::DrawnOn,
                             face,
                             resolution,
                         }],
@@ -1563,7 +1563,7 @@ impl RepickTool {
                 Some(HeldFrame::Defined(var)) => Repicked::Frame(var.id()),
                 None => {
                     return Err(SeatError::NoFace {
-                        role: FaceRole::Frame,
+                        role: FaceRole::DrawnOn,
                     });
                 }
             },
@@ -1674,10 +1674,10 @@ impl Say for RepickEvent {
                 f.write_str(" is no face or datum, so the profile is not drawn on it")
             }
             Self::FrameGone(Mentioned::Node(node)) => {
-                crate::seats::pick_gone(f, FaceRole::Frame.name(), by.mention(node))
+                crate::seats::pick_gone(f, FaceRole::DrawnOn.name(), by.mention(node))
             }
             Self::FrameGone(Mentioned::Var(var)) => {
-                crate::seats::pick_gone(f, FaceRole::Frame.name(), by.var(var))
+                crate::seats::pick_gone(f, FaceRole::DrawnOn.name(), by.var(var))
             }
             Self::Blend(event) => event.say(f, by),
             Self::Shell(event) => event.say(f, by),

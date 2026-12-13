@@ -344,6 +344,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }

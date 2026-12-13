@@ -2809,6 +2809,7 @@ impl DocSession {
             op @ (SessionOp::AddProfile { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
+            | SessionOp::DrawOnDatum { .. }
             | SessionOp::AddExtrude { .. }
             | SessionOp::AddRevolve { .. }
             | SessionOp::AddTube { .. }
@@ -2920,6 +2921,7 @@ impl DocSession {
                 traced,
                 chains,
             } => self.draw_on_face(&face, &traced, chains),
+            SessionOp::DrawOnDatum { datum } => self.draw_on_datum(datum),
             SessionOp::AddExtrude { profile, distance } => self.add_extrude(profile, distance),
             SessionOp::AddRevolve {
                 profile,
@@ -4160,6 +4162,23 @@ impl DocSession {
                 loops,
                 ids: Vec::new(),
                 on: None,
+            }))
+        }))
+    }
+
+    /// **An empty profile drawn on `datum`'s frame**
+    /// ([`SessionOp::DrawOnDatum`]).
+    /// The frame is the datum's one output, read whole, so a node that
+    /// is no datum is the insert door's to refuse, by kind.
+    fn draw_on_datum(&self, datum: RecipeNodeId) -> Result<Creating, Refusal> {
+        Ok(creating(move |run| {
+            run.insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame: Operand::Node(datum),
+                    faces: Vec::new(),
+                }),
             }))
         }))
     }

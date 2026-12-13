@@ -715,7 +715,7 @@ pub(crate) const NEW_PROFILE_ON_FACE_DOOR: &str = "New profile on a face…";
 pub(crate) const ON_THE_FACE: &str = "on";
 
 /// What the `on` latch is, on its hover.
-const ON_THE_FACE_HOVER: &str = "the planar face the new profile is drawn on";
+const ON_THE_FACE_HOVER: &str = "the planar face, or the datum, the new profile is drawn on";
 
 /// The form's optional latch for a face the profile traces.
 pub(crate) const TRACE_FACE: &str = "trace (optional)";
@@ -736,6 +736,10 @@ pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
 /// What a latch button says on its hover while no face is selected.
 const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
 
+/// What the `on` latch's button says on its hover while nothing it takes
+/// is selected.
+const PICK_A_FACE_OR_DATUM_FIRST: &str = "click a face or a datum in the viewport first";
+
 /// What the button that lets the form's face to trace go says.
 pub(crate) const TRACE_NOTHING: &str = "trace nothing";
 
@@ -747,6 +751,10 @@ const MAX_TRACE_CROSSING: u32 = 4;
 /// What a traced path's latch button says: it takes the viewport's face
 /// pick.
 pub(crate) const USE_THE_PICKED_FACE: &str = "use the picked face";
+
+/// What the `on` latch's button says while a datum is selected: it takes
+/// the datum, in place of a face.
+pub(crate) const USE_THE_PICKED_DATUM: &str = "use the picked datum";
 
 /// **What the selection is, where it is a pick and not a face** — the
 /// profile-on-a-face form's word for a pick it cannot draw on: a click
@@ -1925,24 +1933,27 @@ impl ViewerBehavior<'_> {
         self.on_face_commit_ui(ui);
     }
 
-    /// **Open the profile-on-a-face form** from the create bar. A face
-    /// selected as the form opens is the face it draws on, and the form
-    /// says so; a face selected later is latched where the selection
-    /// lands (`Drafts::selection_landed`).
+    /// **Open the profile-on-a-face form** from the create bar. A face,
+    /// or a datum, selected as the form opens is what it draws on, and
+    /// the form says so; one selected later is latched where the
+    /// selection lands (`Drafts::selection_landed`).
     fn open_on_face(&mut self) {
         if self.drafts.on_face_open {
             return;
         }
         self.drafts.on_face_open = true;
-        if let Selection::Face(face) = self.session.selection()
-            && self.drafts.latch_on_face(
+        let latched = match self.session.selection() {
+            Selection::Face(face) => self.drafts.latch_on_face(
                 face,
                 self.session.doc(),
                 self.session
                     .evaluation_arc()
                     .map(|evaluation| &**evaluation),
-            )
-        {
+            ),
+            Selection::Node(node) => self.drafts.latch_on_datum(*node, self.session.doc()),
+            _ => false,
+        };
+        if latched {
             self.notices.push(frame::Message::new(
                 frame::Subject::Document,
                 SELECTED_FACE_LATCHED.to_owned(),
@@ -1994,17 +2005,38 @@ impl ViewerBehavior<'_> {
             _ => None,
         };
         let doc = self.session.doc();
+        let datum = match self.session.selection() {
+            Selection::Node(node) if doc.node(*node).is_some_and(Node::is_datum) => Some(*node),
+            _ => None,
+        };
         let speaker = frame::landed_speaker(self.session.landed_pair());
-        for (label, plane) in [(ON_THE_FACE, true), (TRACE_FACE, false)] {
+        // A datum drawn on traces nothing: its row alone.
+        let rows: &[(&str, bool)] = if self.drafts.on_datum.is_some() {
+            &[(ON_THE_FACE, true)]
+        } else {
+            &[(ON_THE_FACE, true), (TRACE_FACE, false)]
+        };
+        for &(label, plane) in rows {
             ui.horizontal_wrapped(|ui| {
                 ui.label(label).on_hover_text(if plane {
                     ON_THE_FACE_HOVER
                 } else {
                     TRACE_FACE_HOVER
                 });
-                if ui
+                if plane
+                    && let Some(datum) = datum
+                    && picked.is_none()
+                {
+                    if ui.button(USE_THE_PICKED_DATUM).clicked() {
+                        self.drafts.latch_on_datum(datum, doc);
+                    }
+                } else if ui
                     .add_enabled(picked.is_some(), egui::Button::new(USE_THE_PICKED_FACE))
-                    .on_disabled_hover_text(PICK_A_FACE_FIRST)
+                    .on_disabled_hover_text(if plane {
+                        PICK_A_FACE_OR_DATUM_FIRST
+                    } else {
+                        PICK_A_FACE_FIRST
+                    })
                     .clicked()
                     && let Some(face) = &picked
                 {
@@ -2027,7 +2059,13 @@ impl ViewerBehavior<'_> {
                 };
                 // After the button, so a long name wraps rather than
                 // pushing the button out of the pane.
-                ui.label(crate::drafts::latch_said(held.as_ref(), speaker));
+                let said = match &self.drafts.on_datum {
+                    Some(datum) if plane => {
+                        crate::tree::said(&pncad::document::sentence!(speaker.mention(datum)))
+                    }
+                    _ => crate::drafts::latch_said(held.as_ref(), speaker),
+                };
+                ui.label(said);
             });
         }
         if picked.is_some() && picked == self.drafts.on_face_curved {

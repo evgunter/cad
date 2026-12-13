@@ -17673,7 +17673,7 @@ mod properties_pane_tests {
             withheld_says(
                 &mut driven,
                 crate::pane::create::NEW_PROFILE_ON_FACE,
-                "no face to draw on picked yet: click one in the viewport",
+                "no face or datum to draw on picked yet: click one in the viewport",
                 "profile on a face",
             );
         }
@@ -18494,6 +18494,45 @@ mod properties_pane_tests {
             driven.click(crate::pane::properties::DRAW_FREE);
             driven.settle();
             assert_eq!(drawn_on(&driven, profile), None, "free again");
+        }
+
+        /// **A profile started on a datum**: the datum selected as the
+        /// profile-on-a-face form opens is latched, and the commit draws an
+        /// empty profile on its frame.
+        #[test]
+        fn new_profile_on_a_selected_datum() {
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(datum));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            assert_eq!(
+                driven
+                    .app
+                    .drafts
+                    .on_datum
+                    .as_ref()
+                    .map(pncad::document::SpokenNode::id),
+                Some(datum),
+                "the selected datum is latched"
+            );
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            let profile = last(&driven, |node| matches!(node, Node::Profile(_)));
+            let frame = driven.app.session.doc().output(datum, 0);
+            assert_eq!(
+                drawn_on(&driven, profile).map(|on| on.frame),
+                frame,
+                "the new profile is drawn on the datum's frame"
+            );
+            assert!(
+                !driven.app.drafts.on_face_open,
+                "the form closes on its commit"
+            );
         }
 
         #[test]

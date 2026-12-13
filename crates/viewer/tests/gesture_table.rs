@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 80;
+const OP_COUNT: usize = 81;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -425,6 +425,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             traced: Vec::new(),
             chains: Vec::new(),
         },
+        SessionOp::DrawOnDatum { datum: node },
         SessionOp::SetProduct {
             bodies: vec![node.into()],
         },
@@ -636,6 +637,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         SessionOp::SetProduct { .. } => (56, false),
         // An insert door, fenced with every other one.
         SessionOp::DrawOnFace { .. } => (57, false),
+        SessionOp::DrawOnDatum { .. } => (80, false),
         // The fork re-identifies every state of the history the drag
         // previews against.
         SessionOp::SaveAsNewDocument(_) => (58, false),
@@ -1173,6 +1175,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AddMate { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::DrawOnFace { .. }
+        | SessionOp::DrawOnDatum { .. }
         | SessionOp::AddProfile { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::EditProfile { .. }
