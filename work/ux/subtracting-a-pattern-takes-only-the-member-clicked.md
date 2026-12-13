@@ -2,11 +2,12 @@
 id: subtracting-a-pattern-takes-only-the-member-clicked
 kind: issue
 title: the Boolean tool, given a pin of an unfused pattern as the tool, subtracts that one member and says nothing of the other three
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [a-row-of-holes-lights-the-checks, the-pattern-tool-asks-nothing]
+branch: ux/pattern-member-pick
 ---
 
 

@@ -1158,3 +1158,20 @@ fill this box. It covers the new creation path, whether the load
 door's refusal breaks any shipped document, `frame_reads_its_reader`
 in both directions, and the gate admissions. Its tests go to
 `ux/draw-on-datum-reviewer-tests-2`.
+
+## 2026-12-13: pattern member pick dispatched
+
+`subtracting-a-pattern-takes-only-the-member-clicked` (P1) is
+dispatched to `ux/pattern-member-pick`, in its own cloud session
+(session_013mPGJ1q5HZ3pXfEVtouECN), off main. It builds item 4 of PR
+9153, which that PR gives Ev as a fix for information: in a list seat,
+a viewport pick on a drawn pattern member reads the family whole, as a
+graph pick already does, until the panel's member row chooses one.
+Ev's answers on 9153 do not touch this item, so it does not wait.
+
+**Tier:** a FULL review on Opus 5.5. It is a correctness change in the
+Boolean tool's operand reading, but it can be checked by driving it.
+
+`a-profile-edit-that-fails-lands-anyway` is marked dispatched to
+`ux/failed-profile-loops`, which is building it as PR 9163. The board
+still showed it as open.
