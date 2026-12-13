@@ -7827,9 +7827,7 @@ mod properties_pane_tests {
             driven.settle();
             let painted = driven.quiet();
             assert!(
-                painted
-                    .iter()
-                    .any(|(run, _)| run.contains("does not close")),
+                painted.iter().any(|(run, _)| run.contains("is not closed")),
                 "the editor says why it holds the unclosed outline: {painted:?}"
             );
             assert!(pending(&driven));

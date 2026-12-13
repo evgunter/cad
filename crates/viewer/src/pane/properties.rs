@@ -56,12 +56,11 @@ impl ViewerBehavior<'_> {
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         ui.heading("Properties");
         ui.separator();
-        // The tool forms grow and shrink under the hand working them,
-        // which is in them: one block, held for a pointer below it.
-        super::hold::block(ui, "forms", |ui| {
-            self.create_ui(ui);
-            self.repick_tool_ui(ui);
-        });
+        // The tool forms grow and shrink under the hand working them, or
+        // with a pick in the viewport: not held, so a form is not
+        // scrolled out of view under its reader.
+        self.create_ui(ui);
+        self.repick_tool_ui(ui);
         // What is said about the selection, between the tool forms and
         // its rows: one block, whose arrivals and departures move no row
         // under the pointer (`pane::hold`).

@@ -5758,7 +5758,7 @@ mod sentence_tests {
     /// words on both sides.
     fn said(by: Speaker<'_>, doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Sentence {
         pncad::document::sentence!(
-            "loop 0 is not closed: its last row reads ",
+            "the chain does not close yet — its last step reads ",
             by.mention(&doc.spoken(node)),
             " which is not the start of the loop it began",
         )
