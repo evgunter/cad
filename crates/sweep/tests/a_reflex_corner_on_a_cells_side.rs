@@ -401,18 +401,6 @@ fn at_interval(
     move |op, _| reflex.contains(&op).then_some(kinds)
 }
 
-/// **The bar mirrored across a generic plane** refuses its union and
-/// its difference on a plane and a torus, at `f64`
-/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`;
-/// its union refused on two tori while the walk's depth floor was one
-/// count per pair).
-fn mirrored_bar(op: &str, pose: &str) -> Option<Kinds> {
-    match (op, pose) {
-        ("T ∪ P" | "T − P", "mirrored across a generic plane") => Some(PLANE_TORUS),
-        _ => None,
-    }
-}
-
 /// **The coaxial seam is embedded**, `A ∪ B` and `B − A`, in the five
 /// poses at `f64`. Red if a cell whose side holds `B`'s reflex corner is
 /// refused.
@@ -441,8 +429,10 @@ fn the_coaxial_seam_refuses_at_interval() {
 }
 
 /// **The bar on the donut's meridian plane at `f64`**: every op is
-/// embedded in the five poses, but the mirrored `T ∪ P` and `T − P`
-/// ([`mirrored_bar`]). The torus's meridians at `u = 0` and `π` span its
+/// embedded in the five poses. Mirrored, `T ∪ P` and `T − P` hold a
+/// reflex corner on a cell's side, which the walk cuts across that side
+/// at the corner's other line, so each half holds it at a corner
+/// (`work/embedchart/the-bar-on-the-donuts-meridian-plane-mirrored-refuses-at-f64.md`). The torus's meridians at `u = 0` and `π` span its
 /// whole turn, so its window is the turn from the middle of the widest
 /// gap between them, and the meridian through the reflex corners is a
 /// line strictly inside it, where the walk cuts a cell holding a corner.
@@ -451,14 +441,14 @@ fn the_coaxial_seam_refuses_at_interval() {
 /// it), or a cell holding a corner is halved.
 #[test]
 fn the_bar_on_the_meridian_plane_at_f64() {
-    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), mirrored_bar);
+    embedded_in_every_pose("the bar", "f64", bar_ops::<f64>(), |_, _| None);
 }
 
 /// [`the_bar_on_the_meridian_plane_at_f64`], at `Interval`: `T ∪ P` and
 /// `T − P` refuse in every pose, on a plane and a torus
 /// ([`at_interval`]). `T ∪ P` refused on its two tori across their
-/// shared parallel, but mirrored, while the walk's depth floor was one
-/// count per pair.
+/// shared parallel while the walk's depth floor was one count per
+/// pair.
 #[test]
 fn the_bar_on_the_meridian_plane_at_interval() {
     embedded_in_every_pose(
@@ -521,7 +511,7 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
     }
 }
 
-/// **The notched half donut is embedded at `f64`**, in four of the five
+/// **The notched half donut is embedded at `f64`**, in all five
 /// poses. The walk reaches a torus cell in the quadrant opposite the
 /// L's reflex corner, the face holding all of it and its edges at the
 /// corner running along no side of it; presented with that corner as
@@ -531,8 +521,10 @@ fn the_coaxial_seam_off_the_grid_is_cut_at_its_reflex_vertex() {
 /// is then refused on the torus and the bar's side.
 ///
 /// Mirrored, the grid's side lies `3.3e-16` past the corner's line
-/// `v = 0`, so the line is a rounding inside the cell and is not its
-/// side (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
+/// `v = 0`, so the line is a rounding inside the cell; the walk cuts the
+/// cell across that side at the corner's other line (`corner_cut`, a
+/// corner on a cell's side), so each half holds the corner at a corner
+/// (`work/embedchart/a-cell-opposite-a-reflex-corner-whose-line-lies-a-rounding-inside-it-names-no-corner.md`).
 /// At `Interval` every pose refuses on a plane and the torus: the
 /// meridian's end at the corner, a rounding wide, reads as reaching the
 /// cell, which is the clip-end row's shape
@@ -543,7 +535,7 @@ fn the_notched_half_donut_is_embedded_at_f64() {
         "the notched half donut",
         "f64",
         notched_ops::<f64>(),
-        |_, pose| (pose == "mirrored across a generic plane").then_some(PLANE_TORUS),
+        |_, _| None,
     );
     embedded_in_every_pose(
         "the notched half donut",

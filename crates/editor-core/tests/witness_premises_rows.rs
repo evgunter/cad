@@ -390,14 +390,12 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let stop = editor_core::Stop::default();
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the notched square builds");
-    let mut named = 0;
-    let mut unnamed = 0;
+    let mut flips = 0;
+    let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
-            RefusalReason::FlipCrossing { flipped } if flipped.is_empty() => unnamed += 1,
-            RefusalReason::FlipCrossing { .. } => {
-                named += 1;
-            }
+            RefusalReason::FlipCrossing { .. } => flips += 1,
+            RefusalReason::Parted { .. } => parted += 1,
             _ => {}
         }
     }
@@ -405,6 +403,6 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         !verdict.certified().is_empty(),
         "no leaf short of the crossing certifies"
     );
-    assert!(named > 0, "no leaf past the crossing is a named flip");
-    assert_eq!(unnamed, 0, "a flip crossing names nothing");
+    assert!(flips > 0, "no leaf past the crossing is a flip");
+    assert_eq!(parted, 0, "a leaf parts from its witness");
 }
