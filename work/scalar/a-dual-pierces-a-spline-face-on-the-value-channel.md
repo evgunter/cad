@@ -98,3 +98,14 @@ reader that wants a `T` from either gets none.
 - 2026-12-04: the interim's early refusal precedes `build_sectors`, the
   cone-apex `CurvedBooleanUnsupported` and the lever at a dual, each of
   which main reached first.
+
+## Measured at 3220734c9, 2026-12-13
+
+The premise held: at a dual the pierce of a spline face refused
+`PierceLeverUnread { cause: NoLane }` before `build_sectors`
+(`vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
+pinned it on the bump and the crease). A second producer of the same
+refusal at a dual stood outside the row's list: `bound_side.rs`
+`ChartLever`, the charge lever a bound's side of another sector's spline
+face is read at (`sectors.rs` `charge_lever`), read its arm through
+`T::nurbs_lane()` too.
