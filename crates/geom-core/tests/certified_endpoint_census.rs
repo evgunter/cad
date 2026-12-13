@@ -883,6 +883,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),
     (
+        "crates/topo/src/order_two.rs",
+        2,
+        2,
+        "`depth_within` reads the first derivative's two ends for its larger magnitude \
+         only after asking `first.is_certified()`",
+    ),
+    (
         "crates/topo/src/props.rs",
         12,
         3,
