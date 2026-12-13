@@ -4100,3 +4100,39 @@ read's one style finding was the fix minting a hand-copied constructor
 49159857379 was green on the head before it.
 
 Closed: `a-named-span-of-width-at-the-pair-binds-with-no-session-installed`.
+
+## 2026-12-13 21:23 UTC: parted-at's review adjudicated
+
+PR 9198's single FULL review (Opus 5.5) came back NOT-MERGEABLE-AS-IS on
+one MAJOR, DEMONSTRATED: pncad-py's binding census fails on the head.
+The two new pncad re-exports (`PartedAt`, `Parting`) are neither bound
+nor listed. Hosted CI did not see it, because the python job was not
+seeded. The core holds:
+- `at` is the comparison's own value. On the tilted cut the drive and
+  the resolver now read the same step (4 and 4, where they read 1715
+  and 4).
+- The loud stop is unreachable from every public entry checked
+  (cancelled, served, range.rs and resumed paths included).
+- The deviation in `compare` is right in substance. It fired on no real
+  drive.
+
+The reviewer's row (461e417a69) reds under a mutant every PR row
+survived; taken.
+
+Class lines:
+- **A python suite that reads Rust sources as text is not seeded by an
+  edit to those sources.** The census reads pncad's facade files, and
+  ci-filter.py seeds the python job only from pncad-py. The fix pass
+  files it on the filter's owner, with the stale ci-filter comment
+  claiming the python suite runs on every code-tier run.
+- **Overloading a variant to make a case total makes its docs false.**
+  The interleaving case gets its own `Parting` variant.
+
+Taken:
+- the `Ended` sentence;
+- a row rendering the mark arm;
+- the near-tautological resolver assert;
+- turned-ness decided once, trying `compare` as `Equal | Turned |
+  Parted`;
+- the parked row's stale text;
+- filing pncad-py's missing `node`/`at`.
