@@ -756,7 +756,7 @@ struct ReadRun<T: geom_core::Real> {
         crate::star::TipSide,
     )>,
     germs: (Germ<T>, Germ<T>),
-    order: [(Leaned<T::Value>, geom_core::Lever<T::Value>); 2],
+    order: [OrderedGerm<T>; 2],
     bends: [Option<GermBend<T::Value>>; 2],
 }
 
@@ -1706,7 +1706,7 @@ struct PlannedRun<T: geom_core::Real> {
     germs: (Germ<T>, Germ<T>),
     /// Its start and end germs' directions with their leans, each with
     /// its arm, for [`germ_order`].
-    order: [(Leaned<T::Value>, geom_core::Lever<T::Value>); 2],
+    order: [OrderedGerm<T>; 2],
     /// Its start and end germs' bends, where [`germ_order`] reads one.
     bends: [Option<GermBend<T::Value>>; 2],
 }
@@ -4304,6 +4304,13 @@ pub(super) fn apex_germ_on_a_line(
         _ => Ok(()),
     }
 }
+
+/// A germ's direction with its lean, and its arm, as [`germ_order`]
+/// orders it: on the value channel.
+type OrderedGerm<T> = (
+    Leaned<<T as geom_core::Real>::Value>,
+    geom_core::Lever<<T as geom_core::Real>::Value>,
+);
 
 /// A pierce germ as a run reads it: `(A face, B face)` and
 /// `(A locus, B locus)`, then its direction and its branch.
