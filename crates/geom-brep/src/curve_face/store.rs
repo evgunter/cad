@@ -331,9 +331,9 @@ admits!(geom_core::Probe);
 
 impl<T> sealed::Sealed for Sym<T> {}
 
-impl<B> sealed::Sealed for Dual<B> {}
+impl<B, D> sealed::Sealed for Dual<B, D> {}
 
-impl<B: StoresCrossing> StoresCrossing for Dual<B>
+impl<B: StoresCrossing, D: geom_core::Tangent<B>> StoresCrossing for Dual<B, D>
 where
     Self: Decide<Value = B>,
 {
@@ -351,8 +351,8 @@ where
             B::store(&found.on_value_channel(), &on_carrier, &on_surface, band)?;
         match found.door() {
             Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
-                // `F` at the value held fixed: its tangent is `∂F/∂p`.
-                let held = crate::implicit_residual(surface, carrier.eval(Self::constant(value)));
+                // `F` at the value held fixed: its tangent is `∂F/∂p`, per slot.
+                let held = crate::implicit_residual(surface, carrier.eval(Self::still(value)));
                 let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
                     .dot(on_carrier.deriv(value));
                 // A slope that is zero, or whose enclosure straddles zero,
@@ -365,9 +365,10 @@ where
                     geom_core::Margin::sign_of(slope),
                     Band::enclosure_sign(),
                 ) {
-                    Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
-                        Ok((Self::new(value, -(held.deriv / slope)), candidates))
-                    }
+                    Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => Ok((
+                        Self::new(value, held.deriv.map(|d| -(d / slope))),
+                        candidates,
+                    )),
                     Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
                     Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
                 }

@@ -175,8 +175,12 @@ fn at_rest(body: &Body<f64>, what: &str) {
 
 /// Meshes `body` at `delta`, checks the mesh and returns its volume.
 fn meshed_volume(body: &Body<f64>, delta: f64, what: &str) -> f64 {
-    let mesh = mesh::tessellate(body, delta, tol())
-        .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        delta,
+        tol(),
+    )
+    .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the loft tessellates: {e:?}"));
     mesh::validate::check_mesh(&mesh)
         .unwrap_or_else(|e| panic!("{what}, δ = {delta:e}: the mesh is closed: {e:?}"));
     mesh::validate::signed_volume(&mesh)

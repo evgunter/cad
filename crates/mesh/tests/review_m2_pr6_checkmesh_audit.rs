@@ -91,7 +91,12 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
 fn survives_the_empty_body_meshes_to_nothing_and_the_validator_says_so() {
     let empty = topo::Body::<f64>::new();
     assert_eq!(empty.faces().count(), 0);
-    let mesh = tessellate(&empty, 0.1, Tol::witness()).expect("the empty body does not refuse");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    )
+    .expect("the empty body does not refuse");
     assert!(mesh.patches.is_empty() && mesh.positions.is_empty());
     assert_eq!(check_mesh(&mesh), Err(MeshError::NoTriangles));
 }

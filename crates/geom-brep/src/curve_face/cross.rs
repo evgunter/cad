@@ -173,12 +173,12 @@ pub(crate) enum Held<T> {
 
 /// **A dual's proof on its value channel**, for the storing door's dual
 /// side alone ([`Proposal::on_value_channel`]).
-impl<B: Real> Held<geom_core::Dual<B>>
+impl<B: Real, D> Held<geom_core::Dual<B, D>>
 where
-    geom_core::Dual<B>: Real<Value = B>,
+    geom_core::Dual<B, D>: Real<Value = B>,
 {
     fn on_value_channel(&self) -> Held<B> {
-        let v = |x: geom_core::Dual<B>| x.without_tangent();
+        let v = |x: geom_core::Dual<B, D>| x.without_tangent();
         match self {
             Self::Stretch((lo, hi), along) => {
                 Held::Stretch((v(*lo), v(*hi)), along.on_value_channel())
@@ -213,9 +213,9 @@ impl<T: Real> Held<T> {
 }
 
 /// A dual's reach on its value channel ([`Proposal::on_value_channel`]).
-impl<B: Real> Along<geom_core::Dual<B>>
+impl<B: Real, D> Along<geom_core::Dual<B, D>>
 where
-    geom_core::Dual<B>: Real<Value = B>,
+    geom_core::Dual<B, D>: Real<Value = B>,
 {
     fn on_value_channel(&self) -> Along<B> {
         let Self { arc, lever, over } = self;
@@ -454,9 +454,9 @@ fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
 ///     p.on_value_channel()
 /// }
 /// ```
-impl<B: Real> Proposal<geom_core::Dual<B>>
+impl<B: Real, D> Proposal<geom_core::Dual<B, D>>
 where
-    geom_core::Dual<B>: Real<Value = B>,
+    geom_core::Dual<B, D>: Real<Value = B>,
 {
     pub(crate) fn on_value_channel(&self) -> Proposal<B> {
         let Self {

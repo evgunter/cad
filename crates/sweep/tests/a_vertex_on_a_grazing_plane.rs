@@ -157,7 +157,7 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
         1e-9 => (
             &[1e-9],
             &[
-                "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296817",
+                "φ 0.9 ψ 30° on the plane: the quadrature's pads 6.2296809",
                 "+ 5.0149312",
                 "pass 4.000000000000001e-6",
             ],
@@ -165,8 +165,8 @@ fn the_split_reads_a_grazing_vertex_against_its_section() {
         1e-12 => (
             &[1e-12],
             &[
-                "φ 0.9 ψ atan 0.1 on the plane: the quadrature's pads 6.0887178",
-                "+ 4.8795113",
+                "φ 0.9 ψ atan 0.1 on the plane: the quadrature's pads 6.0881627",
+                "+ 4.8794877",
                 "pass 4e-9",
             ],
         ),
