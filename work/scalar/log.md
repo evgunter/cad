@@ -1020,7 +1020,7 @@ Usage, per `get_session` at each phase's end:
 - (Slip: the first dispatch, `session_013mPGJ45Wk1vwJ5eW8iUxeL`, named a padded commit id, not the real one, and failed at init with `ref_not_found`; archived and re-dispatched within a minute on the full id read from the API.)
 - PR 9142: the row, the closure and the log ride `d8e5b16ba7` as the LAST commit; it merges when that head's CI shows only main's known reds.
 
-### 2026-12-13 22:55Z — 9203 (one foot on a carrier): both reviews in, adjudicated, fix pass sent
+### 2026-12-13 22:51Z — 9203 (one foot on a carrier): both reviews in, adjudicated, fix pass sent
 
 - Both reviews: NOT-MERGEABLE-AS-IS, the same two MAJORs found independently, each with an exact oracle.
   - The `f64` bracket and the held end rest on the rounded sign of a product, posed against nothing (shallow feet up to about 2e4 band zeros off; most "proved" brackets hold no exact sign change). It is 9147's F1 defect repeated, and the lane's own held finding. `Interval` is sound.
