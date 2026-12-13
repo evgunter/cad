@@ -82,19 +82,29 @@ pub(crate) fn status_ui(
     notation: Notation,
 ) -> StatusClicks {
     let mut clicks = StatusClicks::default();
+    // Each piece of the section is a block of its own (`pane::hold`),
+    // keyed by its place in the section: what a piece changes moves no
+    // link or button in a piece under it.
+    let mut pieces = Pieces::default();
     let standing = row.standing.and_then(crate::parts::Standing::badge);
     let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
     if headline || standing.is_some() {
-        ui.horizontal_wrapped(|ui| {
-            ui.weak(STATUS_LEAD);
-            verdict(ui, row, theme, notation);
-            if let Some(badge) = standing {
-                ui.label(toned(badge, theme, frame::Tone::Advisory));
-            }
+        pieces.add(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(STATUS_LEAD);
+                verdict(ui, row, theme, notation);
+                if let Some(badge) = standing {
+                    ui.label(toned(badge, theme, frame::Tone::Advisory));
+                }
+            });
         });
     }
-    let mut follow = |followed: Option<Selection>| {
-        clicks.followed = clicks.followed.take().or(followed);
+    let mut followed = None;
+    let mut said = |ui: &mut egui::Ui, pieces: &mut Pieces, level: usize, line: &Sentence| {
+        pieces.add(ui, |ui| {
+            let link = said_at(ui, level, line, on_screen, theme);
+            followed = followed.take().or(link);
+        });
     };
     if let RowStatus::Failed {
         message,
@@ -102,38 +112,44 @@ pub(crate) fn status_ui(
         site,
     } = &row.status
     {
-        follow(said_at(ui, 0, message, on_screen, theme));
+        said(ui, &mut pieces, 0, message);
         // The refusals the words point at, each one step further in:
         // the traceback reads down the way the failure reaches in, each
         // level headed by the document its node is in.
         for (level, carried) in carried.iter().enumerate() {
             let nesting = 1 + level;
-            ui.horizontal(|ui| {
-                ui.add_space(nested_indent(ui, nesting));
-                ui.weak(&carried.document);
+            pieces.add(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(nested_indent(ui, nesting));
+                    ui.weak(&carried.document);
+                });
             });
-            follow(said_at(ui, nesting, &carried.line, on_screen, theme));
+            said(ui, &mut pieces, nesting, &carried.line);
         }
         // Every entry of its site: the ones the viewport lights on a
         // stand-in and the ones it cannot, said.
-        for said in site {
-            follow(said_at(ui, 1, &said.line, on_screen, theme));
-            if let Some(unlit) = said.unlit {
-                ui.horizontal(|ui| {
-                    ui.add_space(nested_indent(ui, 2));
-                    ui.weak(unlit);
+        for entry in site {
+            said(ui, &mut pieces, 1, &entry.line);
+            if let Some(unlit) = entry.unlit {
+                pieces.add(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_space(nested_indent(ui, 2));
+                        ui.weak(unlit);
+                    });
                 });
             }
         }
     }
-    follow(pointers(ui, row).map(Selection::Node));
+    let pointed = pieces.add(ui, |ui| pointers(ui, row).map(Selection::Node));
     match &row.readout {
         Some(Readout::Asserted(asserted)) => match &asserted.verdict {
             AssertionVerdict::Unevaluated {
                 reason: reason @ UnevaluatedReason::Indeterminate { .. },
             } => {
                 let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
-                crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
+                pieces.add(ui, |ui| {
+                    crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
+                });
             }
             AssertionVerdict::Holds { .. }
             | AssertionVerdict::Violated { .. }
@@ -142,15 +158,34 @@ pub(crate) fn status_ui(
         // A clearance's third state is a sentence with its recourse.
         Some(Readout::Clearance(cleared)) => {
             if let Some(sentence) = cleared.sentence() {
-                follow(said_at(ui, 0, &sentence, on_screen, theme));
+                said(ui, &mut pieces, 0, &sentence);
             }
         }
         Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
     }
     if !row.offers.is_empty() {
-        clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme);
+        clicks.offered = pieces.add(ui, |ui| {
+            crate::widgets::offer_controls(ui, &row.offers, theme)
+        });
     }
+    clicks.followed = followed.or(pointed);
     clicks
+}
+
+/// **The pieces of a status section**, each drawn as a block of its own
+/// (`pane::hold`), keyed by its place in the section.
+#[derive(Default)]
+struct Pieces {
+    /// How many pieces are drawn so far.
+    at: usize,
+}
+
+impl Pieces {
+    /// Draw the next piece.
+    fn add<R>(&mut self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        self.at += 1;
+        super::hold::block(ui, ("status", self.at), add)
+    }
 }
 
 /// **The status line's verdict**: the badge of a node that is not
@@ -408,6 +443,74 @@ mod tests {
             offers: Vec::new(),
             standing: None,
         }
+    }
+
+    /// **A failure's words changing above a line of its status move no
+    /// line under the pointer** (`pane::hold`): each piece of the
+    /// section is a block of its own, so the failure's sentence growing
+    /// from one line to three, with the pointer resting on the carried
+    /// refusal under it, leaves that line where it was on every frame.
+    #[test]
+    fn a_failures_words_changing_move_no_line_under_the_pointer() {
+        let carried = "node 000000000007 failed: the carried refusal";
+        let row = |message: &str| TreeRow {
+            status: RowStatus::Failed {
+                message: message.into(),
+                carried: vec![CarriedLine {
+                    document: "bracket.pncad".to_owned(),
+                    line: carried.into(),
+                }],
+                site: Vec::new(),
+            },
+            ..placer_refused_row(None)
+        };
+        let long = [FAILURE; 4].join(" and ");
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
+        let frame = |message: &str, pointer: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 600.0),
+                )),
+                events: vec![egui::Event::PointerMoved(pointer)],
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        crate::pane::hold::reserved(ui);
+                        drawn(ui, &row(message));
+                        ui.add_space(800.0);
+                        crate::pane::hold::settle(ui, &Selection::None);
+                    });
+            });
+            let mut output = output;
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text().contains("carried refusal") => {
+                        Some(text.pos.y)
+                    }
+                    _ => None,
+                })
+                .expect("the carried line is painted")
+        };
+        let away = egui::pos2(390.0, 590.0);
+        frame(FAILURE, away);
+        let top = frame(FAILURE, away);
+        let on = egui::pos2(60.0, top + 4.0);
+        frame(FAILURE, on);
+        let before = frame(FAILURE, on);
+        let tops: Vec<f32> = (0..6).map(|_| frame(&long, on)).collect();
+        assert!(
+            tops.iter().all(|now| (now - before).abs() < 1.0),
+            "the carried line under the pointer stays put: {before} then {tops:?}"
+        );
     }
 
     /// **A failure's status says each refusal it carries on a line of

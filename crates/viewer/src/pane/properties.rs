@@ -70,20 +70,20 @@ impl ViewerBehavior<'_> {
         super::hold::block(ui, "standing", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
-        super::hold::block(ui, "status", |ui| {
-            if let Standing::Node {
-                node,
-                present: true,
-            } = &standing
-            {
-                self.node_status_ui(ui, *node);
-            }
-        });
+        // (Its status draws each of its pieces as a block of its own,
+        // `pane::status::status_ui`.)
+        if let Standing::Node {
+            node,
+            present: true,
+        } = &standing
+        {
+            self.node_status_ui(ui, *node);
+        }
         if let Some(node) = self.session.selection().node() {
             self.display_ui(ui, node);
         }
         super::hold::block(ui, "product", |ui| self.product_ui(ui));
-        super::hold::block(ui, "placement", |ui| self.placement_ui(ui));
+        self.placement_ui(ui);
         // The forms whose op takes the selection, under its header and
         // above its rows, where a reader who picked it looks first:
         // nothing at all unless the selection is a profile.
@@ -841,11 +841,17 @@ impl ViewerBehavior<'_> {
         let Some(node) = self.session.selection().seat_node() else {
             return;
         };
-        for offer in self.session.placement_offers(node) {
-            crate::widgets::message(ui, offer.said);
-            if ui.button(offer.label).clicked() {
-                self.ops.push(offer.op);
-            }
+        // Each offer's sentence and its button are blocks of their own
+        // (`pane::hold`): a sentence that changes moves no button.
+        for (at, offer) in self.session.placement_offers(node).into_iter().enumerate() {
+            super::hold::block(ui, ("placement", at, "said"), |ui| {
+                crate::widgets::message(ui, offer.said);
+            });
+            super::hold::block(ui, ("placement", at, "act"), |ui| {
+                if ui.button(offer.label).clicked() {
+                    self.ops.push(offer.op);
+                }
+            });
         }
     }
 

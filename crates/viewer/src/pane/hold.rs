@@ -39,7 +39,9 @@
 //! drawn per item, what it belongs to — a slot's (`("refused", node,
 //! slot)`), or a position where the item has no identity of its own (a
 //! profile row's fields and sentence, keyed by the editor's loop and
-//! row index, and a loop's `Close loop` by its index). A positional key
+//! row index, a loop's `Close loop` by its index, a status's pieces by
+//! their place in it, and a placement offer's sentence and button by
+//! the offer's). A positional key
 //! names whatever stands at that position: after a row is inserted or
 //! removed it names the next row, which the person's own click moved.
 //! Never the `Ui`'s id, which shifts when something arrives above it.

@@ -1350,9 +1350,10 @@ has no verdict, an instance's standing, and the acts the failure
 offers. A status arriving or leaving there moves no row under the
 pointer, on any frame, and nor does anything else the pane keys as a
 block arriving, leaving or changing height above the pointer: each
-part of what is said about the selection (its header, its status, the
-display toggle, the free-move probe or why there is none, the product
-and placement lines, the sweep forms), a profile row's fields, the
+part of what is said about the selection (its header, each piece of
+its status, the display toggle, the free-move probe or why there is
+none, the product line, each placement offer's sentence and its button
+apart, the sweep forms), a profile row's fields, the
 refused sentence under a profile row or a slot row (the doors under it
 in no block), a `Close loop` offer, and the profile editor's verdict
 (`pane::hold`). Nothing a person can point at sits under a changing
