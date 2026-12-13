@@ -2642,7 +2642,7 @@ pub(crate) mod standing_tests {
         ),
         ("PendingSurface", "a face pending its description"),
         (
-            "BaseUncopied",
+            "VolumeUncomputable/BaseUncopied/RowOnPendingFace",
             "a dual's copy refused on a face pending its description",
         ),
         ("PlaceholderChart", "a face pending its description"),

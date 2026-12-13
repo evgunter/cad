@@ -522,13 +522,24 @@ impl PointInSolidError {
     /// not [`Self::inconclusive`] answers the same at any point (a face
     /// kind with no arm, a corrupt or inside-out body, a solid that is
     /// not there), so a ladder over points reading it again gains
-    /// nothing: it aborts ([`geom_brep::ladder::Aborts`]).
+    /// nothing: it aborts ([`geom_brep::ladder::Aborts`]). A refused copy
+    /// at a dual ([`Self::BaseUncopied`]) stands as the copy's own refusal
+    /// stands, read by the validator's one reading of it
+    /// (`validate::classify_mass_props`).
     ///
     /// # Errors
     ///
     /// [`geom_brep::ladder::Aborts`], for a refusal of the whole query.
     pub fn refusal(&self) -> Result<geom_brep::ladder::Refusal, geom_brep::ladder::Aborts> {
         use geom_brep::ladder::{Aborts, Refusal};
+        if let Self::BaseUncopied { source, .. } = self {
+            return crate::validate::classify_mass_props(
+                &crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone(),
+                },
+            )
+            .standing;
+        }
         if self.in_band() {
             match self {
                 Self::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
@@ -548,7 +559,10 @@ impl PointInSolidError {
     /// The walk reaches it only through such a ray, and refuses on it
     /// only where no ray settled; an empty selection's `ZeroVolumeBody`
     /// answers the same at every point, which a ladder trying the next
-    /// witness only reads again.
+    /// witness only reads again. A refused copy at a dual
+    /// ([`Self::BaseUncopied`]) is not sideless: it is about the whole
+    /// body, the same at every point and every ray, so a ray walk takes it
+    /// as fatal ([`as_ray_fault`]).
     pub(crate) fn sideless(&self) -> bool {
         matches!(self, Self::VolumeUncertified | Self::ZeroVolumeBody)
     }
@@ -5068,33 +5082,32 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **A refused copy at a dual, as the probe's refusal**, `first` the
-/// selection's first face: the state the base's door stopped on where
-/// `f64`'s walk of the same body stops on that state too (a face pending
-/// its surface, whether an edge on it or a row past its edge trips first;
-/// an edge with no carrier, as `MassPropsError::NullScaffoldEdge` reads),
-/// and otherwise the copy's refusal itself.
+/// selection's first face. Where the copy stopped on a state a walk of
+/// the body stops on too ([`crate::copy_out::CopyOutError::stopped_on`]),
+/// the refusal is that state's, naming the face it is on: a face pending
+/// its surface is `PendingFace`, a row whose edge has no carrier is
+/// `CorruptFace` on the row's face, as `MassPropsError::NullScaffoldEdge`
+/// reads. Otherwise it is the copy's refusal itself. The copy is of the
+/// whole body, so a dual refuses a solid for a face of any solid of its
+/// body, where `f64`'s walk refuses only for a face of the selection.
 fn uncopied_refusal<T: Decide>(
     body: &Body<T>,
     first: FaceKey,
     source: Box<crate::copy_out::CopyOutError>,
 ) -> PointInSolidError {
-    use crate::copy_out::CopyOutError as C;
-    match &*source {
-        C::RowOnPendingFace { face, .. } => PointInSolidError::PendingFace { face: *face },
-        C::Edge {
-            error: geom_brep::CertifyError::PendingSurface { key },
-            ..
-        } => PointInSolidError::PendingFace {
+    use crate::copy_out::CopyStop;
+    match source.stopped_on() {
+        CopyStop::PendingFace(Ok(face)) => PointInSolidError::PendingFace { face },
+        CopyStop::PendingFace(Err(surface)) => PointInSolidError::PendingFace {
             face: body
                 .faces()
-                .find(|(_, f)| f.surface == *key)
+                .find(|(_, f)| f.surface == surface)
                 .map_or(first, |(k, _)| k),
         },
-        C::RowCarrier {
-            error: crate::pcurves::PcurveMintError::NoCarrier { .. },
-            ..
-        } => PointInSolidError::CorruptFace { face: first },
-        _ => PointInSolidError::BaseUncopied {
+        CopyStop::NullScaffold(half_edge) => PointInSolidError::CorruptFace {
+            face: body.face_of_half_edge(half_edge).unwrap_or(first),
+        },
+        CopyStop::Other => PointInSolidError::BaseUncopied {
             face: first,
             source,
         },

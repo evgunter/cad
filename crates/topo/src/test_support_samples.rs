@@ -1098,6 +1098,42 @@ fn props_errors() -> Vec<PropsError> {
     ]
 }
 
+/// Every arm of [`crate::copy_out::CopyOutError`], each nested refusal
+/// once per sample of its own roster.
+pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
+    use crate::copy_out::CopyOutError as C;
+    let he = HalfEdgeKey::default();
+    let surface = crate::geometry::SurfaceKey::default();
+    let mut v = Vec::new();
+    v.extend(certify_errors().into_iter().map(|error| C::Edge {
+        edge: EdgeKey::default(),
+        error,
+    }));
+    v.extend(pcurve_certify_errors().into_iter().map(|error| C::Row {
+        half_edge: he,
+        error,
+    }));
+    v.extend(
+        offset_fit_errors()
+            .into_iter()
+            .map(|error| C::Approx { surface, error }),
+    );
+    v.push(C::ApproxUnfitted { surface });
+    v.extend(band_errors().into_iter().map(C::Band));
+    v.push(C::OrphanCurve {
+        curve: crate::geometry::CurveKey::default(),
+    });
+    v.extend(pcurve_mint_errors().into_iter().map(|error| C::RowCarrier {
+        half_edge: he,
+        error,
+    }));
+    v.push(C::RowOnPendingFace {
+        half_edge: he,
+        face: FaceKey::default(),
+    });
+    v
+}
+
 fn mass_props_errors() -> Vec<MassPropsError> {
     let face = FaceKey::default();
     let mut v: Vec<MassPropsError> = band_errors()
@@ -1917,6 +1953,9 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for source in mass_props_errors() {
         let l = match &source {
             MassPropsError::Face { source, .. } => label("VolumeUncomputable/Face", source),
+            MassPropsError::BaseUncopied { source } => {
+                label("VolumeUncomputable/BaseUncopied", &**source)
+            }
             other => label("VolumeUncomputable", other),
         };
         s.push((l, ValidationError::VolumeUncomputable { solid, source }));

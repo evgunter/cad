@@ -4326,31 +4326,41 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
         // edge its base finds ill-conditioned at this ε is the base's
         // escalation here, not a defect.
         M::BaseUncopied { source } => {
-            use crate::copy_out::CopyOutError as C;
-            let (why, recourse, standing) = match &**source {
-                C::Edge { error, .. } => classify_certify(error),
-                C::Row { half_edge, error } => {
-                    classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
-                        half_edge: *half_edge,
-                        error: error.clone(),
-                    })
-                }
-                C::RowCarrier { error, .. } => classify_pcurve(error),
-                C::Approx { error, .. } => classify_offset_fit(error),
-                C::ApproxUnfitted { .. } => (
-                    "the base scalar fits no offset of an approximating surface",
-                    NOT_YET_ENDING.into(),
-                    Ok(Refusal::Limit),
-                ),
-                C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
-                C::OrphanCurve { .. } => {
-                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
-                }
-                C::RowOnPendingFace { .. } => (
+            use crate::copy_out::{CopyOutError as C, CopyStop};
+            let (why, recourse, standing) = match (source.stopped_on(), &**source) {
+                (CopyStop::PendingFace(_), _) => (
                     geom_brep::PENDING_SURFACE,
                     crate::pcurves::PLACEHOLDER_RECOURSE.into(),
                     Err(Aborts),
                 ),
+                (CopyStop::NullScaffold(_), _) => {
+                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                }
+                (CopyStop::Other, source) => match source {
+                    C::Edge { error, .. } => classify_certify(error),
+                    C::Row { half_edge, error } => {
+                        classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
+                            half_edge: *half_edge,
+                            error: error.clone(),
+                        })
+                    }
+                    C::RowCarrier { error, .. } => classify_pcurve(error),
+                    C::Approx { error, .. } => classify_offset_fit(error),
+                    C::ApproxUnfitted { .. } => (
+                        "the base scalar fits no offset of an approximating surface",
+                        NOT_YET_ENDING.into(),
+                        Ok(Refusal::Limit),
+                    ),
+                    C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                    C::OrphanCurve { .. } => {
+                        ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                    }
+                    C::RowOnPendingFace { .. } => (
+                        geom_brep::PENDING_SURFACE,
+                        crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                        Err(Aborts),
+                    ),
+                },
             };
             reading(why, recourse, standing)
         }

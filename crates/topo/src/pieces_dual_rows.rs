@@ -493,8 +493,10 @@ fn a_needle_beside_a_nan_cube() -> Body<Dual64> {
 /// will not copy (an edge on a NaN plane), refuses `BaseUncopied` with
 /// the copy's reason, never `VolumeUncertified` (whose words say the
 /// solid is fine). A pending face, the copy's other common stop, reads as
-/// `PendingFace`, as `f64`'s walk reads it. Red with the refused copy
-/// flattened into `VolumeUncertified`.
+/// `PendingFace`, naming the pending face, though it is a face of the
+/// other solid: the copy is of the whole body, so a dual refuses the
+/// needle for it where `f64`'s walk, which reads only the needle's faces,
+/// answers. Red with the refused copy flattened into `VolumeUncertified`.
 #[test]
 fn point_containment_at_a_dual_refuses_a_refused_copy_as_such() {
     use crate::solid_contain::PointInSolidError;
@@ -517,4 +519,90 @@ fn point_containment_at_a_dual_refuses_a_refused_copy_as_such() {
         matches!(read, Err(PointInSolidError::PendingFace { .. })),
         "{read:?}"
     );
+}
+
+/// **A refused copy has one standing at point containment and at the
+/// validator**: for every arm of the copy's refusal, each nested refusal
+/// of its own roster, `PointInSolidError::BaseUncopied`'s `refusal()`
+/// and the validator's reading of it (`classify_point_in_solid`, through
+/// `classify_mass_props`) agree. Red with either standing read apart from
+/// the copy's own (an `ApproxUnfitted` the ladder aborts on, which the
+/// validator reads as a limit).
+#[test]
+fn a_refused_copy_stands_alike_at_both_readers() {
+    use crate::solid_contain::PointInSolidError;
+    let samples = crate::test_support_samples::copy_out_errors();
+    let mut arms: Vec<String> = samples
+        .iter()
+        .map(|e| {
+            format!("{e:?}")
+                .chars()
+                .take_while(|c| c.is_alphanumeric())
+                .collect()
+        })
+        .collect();
+    arms.sort();
+    arms.dedup();
+    assert_eq!(arms.len(), 8, "every arm of the copy's refusal: {arms:?}");
+    for source in samples {
+        let e = PointInSolidError::BaseUncopied {
+            face: crate::FaceKey::default(),
+            source: Box::new(source.clone()),
+        };
+        let (_, _, theirs) = crate::validate::classify_point_in_solid(&e);
+        assert_eq!(e.refusal(), theirs, "{source:?}");
+    }
+}
+
+/// **`reads_roles_at_base` answers as `roles_at_base` does, at every
+/// scalar**: the reader checks a set's bodies before it asks the base,
+/// on the first's word that the base will be asked. Red with either
+/// answered by hand apart from the other.
+#[test]
+fn a_scalar_reads_at_its_base_exactly_where_its_base_answers() {
+    fn agree<T: Decide + AtRestPolicy>(what: &str) {
+        let body = brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
+        let faces: Vec<crate::FaceKey> = body.faces().map(|(k, _)| k).collect();
+        let answers = T::roles_at_base(
+            crate::lane_seal::Token(()),
+            &body,
+            &[&faces],
+            band(),
+            tol(),
+            crate::validate::PLUS_V_SIGN,
+        )
+        .is_some();
+        assert_eq!(
+            T::reads_roles_at_base(crate::lane_seal::Token(())),
+            answers,
+            "{what}"
+        );
+    }
+    agree::<f64>("f64");
+    #[cfg(feature = "probe")]
+    agree::<geom_core::Probe>("the probe");
+    agree::<geom_core::Interval>("Interval");
+    agree::<geom_core::Sym<f64>>("Sym<f64>");
+    agree::<Dual64>("Dual64");
+    agree::<geom_core::DualInterval>("Dual<Interval>");
+}
+
+/// **A refused copy refuses the whole query at point containment**: it
+/// is about the body, the same at every point and every ray, so it is
+/// none of sideless, in band or confined, and a ray walk takes it as
+/// fatal (`as_ray_fault`) rather than setting the ray aside. Red with
+/// `BaseUncopied` ranked sideless.
+#[test]
+fn a_refused_copy_is_fatal_to_a_ray_walk() {
+    use crate::solid_contain::PointInSolidError;
+    for source in crate::test_support_samples::copy_out_errors() {
+        let e = PointInSolidError::BaseUncopied {
+            face: crate::FaceKey::default(),
+            source: Box::new(source),
+        };
+        assert!(
+            !e.sideless() && !e.in_band() && !e.confined() && !e.inconclusive(),
+            "{e:?}"
+        );
+    }
 }

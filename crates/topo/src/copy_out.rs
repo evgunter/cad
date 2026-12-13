@@ -123,6 +123,40 @@ pub enum CopyOutError {
     },
 }
 
+/// **The state a refused copy stopped on**, where it is one a walk of
+/// the source body would stop on too ([`CopyOutError::stopped_on`]):
+/// the one place that decides which refusals of the copy are a face
+/// pending its surface and which an edge with no carrier, read alike by
+/// the validator's reading of a refused copy and by point containment's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum CopyStop {
+    /// A face pending its surface: the face where the copy names it, else
+    /// the pending surface's key.
+    PendingFace(Result<crate::entity::FaceKey, SurfaceKey>),
+    /// A row on a half-edge whose edge holds no carrier (null scaffolding).
+    NullScaffold(HalfEdgeKey),
+    /// Any other refusal: the copy's own.
+    Other,
+}
+
+impl CopyOutError {
+    /// The state this refusal stopped on ([`CopyStop`]).
+    pub(crate) fn stopped_on(&self) -> CopyStop {
+        match self {
+            Self::RowOnPendingFace { face, .. } => CopyStop::PendingFace(Ok(*face)),
+            Self::Edge {
+                error: geom_brep::CertifyError::PendingSurface { key },
+                ..
+            } => CopyStop::PendingFace(Err(*key)),
+            Self::RowCarrier {
+                half_edge,
+                error: crate::pcurves::PcurveMintError::NoCarrier { .. },
+            } => CopyStop::NullScaffold(*half_edge),
+            _ => CopyStop::Other,
+        }
+    }
+}
+
 /// **`body` at its base scalar** (the module docs).
 ///
 /// # Errors
