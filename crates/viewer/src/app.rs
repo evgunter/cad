@@ -140,6 +140,9 @@ const UNTITLED: &str = "untitled";
 /// apart from every other commit on screen.
 const NEW_DOCUMENT_COMMIT: &str = "Create document";
 
+/// The New… form's name field.
+const NEW_DOCUMENT_FIELD: &str = "new-document-name";
+
 /// The controls guide's toolbar button and its window's title.
 const CONTROLS: &str = "Controls";
 
@@ -2111,10 +2114,13 @@ impl ViewerApp {
                 .map(crate::drafts::Dropped::notice),
         );
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
+        let retyped = frame::retype_draft(&performed, refusal.as_ref());
+        // A parse refusal held in its field is said under the field
+        // (`pane::properties::refused_words`), and not again here.
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref(),
+            refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // The refuse-then-offer pair for a parse refusal: hold the
@@ -2127,7 +2133,7 @@ impl ViewerApp {
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.
-        match frame::retype_draft(&performed, refusal.as_ref()) {
+        match retyped {
             Some((node, slot, text)) => {
                 self.drafts.expr_target = Some((node, slot));
                 self.drafts.expr_text = text;
@@ -2715,7 +2721,7 @@ impl ViewerApp {
             egui::TextEdit::singleline(name)
                 .hint_text("document name")
                 .desired_width(width),
-            egui::Id::new("new-document-name"),
+            egui::Id::new(NEW_DOCUMENT_FIELD),
         );
         let named = Refusal::new_document_name(name).map(str::to_owned);
         let blocked = named.as_ref().err().map(crate::shown);
@@ -2752,6 +2758,7 @@ impl ViewerApp {
             Control::New => {
                 if crate::widgets::door(ui, control.label()).clicked() {
                     self.drafts.new_doc_name = Some(String::new());
+                    crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_DOCUMENT_FIELD));
                 }
             }
             Control::Open => {
@@ -3222,7 +3229,7 @@ impl eframe::App for ViewerApp {
                     theme: self.theme,
                     notation: &mut notation,
                     drafts: &mut self.drafts,
-                    display,
+                    unseen_display: &display,
                     site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
@@ -3319,7 +3326,21 @@ impl eframe::App for ViewerApp {
         );
         // A pick that asked the placement editor for Place commits it
         // in the batch of the click that asked.
+        let named = |tools: &crate::tools::Tools| {
+            tools
+                .placement()
+                .and_then(|tool| tool.asking())
+                .is_some_and(|ask| matches!(ask, crate::placement::PlaceAsk::Name { .. }))
+        };
+        let was_named = named(&self.tools);
         ops.extend(self.tools.take_place(self.session.committed_doc()));
+        // The pick that asks for a name is the click that opens its field.
+        if !was_named && named(&self.tools) {
+            crate::widgets::open_door(
+                ui.ctx(),
+                egui::Id::new(crate::pane::create::PLACE_SHARE_FIELD),
+            );
+        }
         let landed = self.session.landed_pair();
         self.notices.extend(
             declined
@@ -3404,10 +3425,15 @@ pub(crate) struct ViewerBehavior<'a> {
     /// and the preferences after the layout.
     pub(crate) notation: &'a mut crate::props::Notation,
     pub(crate) drafts: &'a mut Drafts,
-    /// The display snapshot this frame draws and picks under, seen
-    /// through the camera the viewport settles on
-    /// ([`DisplayView::screen`]).
-    pub(crate) display: DisplayView,
+    /// **The display snapshot this frame draws and picks under, before
+    /// any camera sees it**: its [`DisplayView::screen`] is `None`. The
+    /// viewport reads it as it stands only for what is drawn at its own
+    /// size ahead of the camera's fold (the committed outlines and the
+    /// datums' unit drawings), and every reader after the fold reads the
+    /// snapshot the viewport sees through the settled camera
+    /// ([`DisplayView::seen_through`]), a binding that exists only once
+    /// the camera does.
+    pub(crate) unseen_display: &'a DisplayView,
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
@@ -3581,9 +3607,16 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // only downward clipped the right-hand end of its widest rows
         // with nothing to reach them by. That is the same failure
         // first light found downward (#1097), in the other direction.
+        // The Properties pane's own scrolls land on the pass that asks
+        // for them: the hold (`pane::hold`) draws a pass again with its
+        // scroll taken, and an animated scroll would land frames later.
+        if *pane == Pane::Properties {
+            self.inspector_header_ui(ui);
+        }
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt(tile_id)
+            .animated(!matches!(pane, Pane::Properties))
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
                 Pane::Viewport | Pane::Graph | Pane::Variables => {}
@@ -4062,8 +4095,7 @@ mod tests {
 
     /// A status line longer than a narrow window's toolbar row, in the
     /// shape the chrome actually shows: a refusal's own words.
-    const STATUS: &str =
-        "the chain does not close yet — its last step has to target the start of the loop it began";
+    const STATUS: &str = "loop 0 is not closed: its last row has to end at \"Start (close)\", the start of the loop it began";
 
     /// Lines are placed at whole pixels, so two readings of one edge
     /// can differ by less than one.
@@ -6632,9 +6664,11 @@ mod properties_pane_tests {
         pane.hovered(before);
         pane.app.perform_batch(vec![fail()]);
         let painted = pane.settled(quiescent, Some(before));
+        // The status arrived above the held rows, so the hold scrolled
+        // it up out of view; the toolbar's badge says the failure.
         assert!(
-            painted.iter().any(|(run, _)| run == "FAILED"),
-            "the premise: the extrude's status says it failed: {painted:?}"
+            painted.iter().any(|(run, _)| run.starts_with("failed: ")),
+            "the premise: the extrude failed: {painted:?}"
         );
         let painted = pane.hovered(before);
         let after = doors(&painted);
@@ -6654,6 +6688,158 @@ mod properties_pane_tests {
         assert!(
             moved.y > before.y + 10.0,
             "the premise: with the pointer away, the status pushes it down: {before:?} then {moved:?}"
+        );
+    }
+
+    /// Where the depth row's doors (its `…`, the first painted) are.
+    fn depth_doors(painted: &[(String, egui::Rect)]) -> egui::Pos2 {
+        painted
+            .iter()
+            .find(|(run, _)| run == crate::widgets::DOORS)
+            .map(|(_, rect)| rect.center())
+            .expect("the depth row's doors are painted")
+    }
+
+    fn rev_depth(value: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(value),
+        }
+    }
+
+    /// REVIEW claim 1: a status LEAVING above the rows, pane at its top.
+    #[test]
+    fn rev_a_status_leaving_above_the_rows_moves_no_row_under_the_pointer() {
+        let mut pane = Driven::with(vec![
+            rev_depth(0.0),
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        let painted = pane.quiet();
+        assert!(
+            painted.iter().any(|(run, _)| run == "FAILED"),
+            "premise: failing"
+        );
+        let before = depth_doors(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.005)]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        assert!(
+            !painted.iter().any(|(run, _)| run == "FAILED"),
+            "premise: recovered"
+        );
+        let after = depth_doors(&painted);
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
+        );
+    }
+
+    /// REVIEW claim 1: the held scroll after the pointer leaves and the status goes.
+    #[test]
+    fn rev_a_held_scroll_is_given_back_when_the_status_goes() {
+        let off = egui::pos2(400.0, 600.0);
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = depth_doors(&painted);
+        let heading: Vec<egui::Pos2> = painted
+            .iter()
+            .filter(|(run, _)| run == "select a feature" || run == "Properties")
+            .map(|(_, rect)| rect.center())
+            .collect();
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.0)]);
+        pane.settled(quiescent, Some(before));
+        pane.hovered(before);
+        pane.hovered(off);
+        pane.app.perform_batch(vec![rev_depth(0.005)]);
+        pane.settled(quiescent, Some(off));
+        let painted = pane.hovered(off);
+        let after = depth_doors(&painted);
+        let heading_after: Vec<egui::Pos2> = painted
+            .iter()
+            .filter(|(run, _)| run == "select a feature" || run == "Properties")
+            .map(|(_, rect)| rect.center())
+            .collect();
+        eprintln!("heading {heading:?} -> {heading_after:?}; range? {before:?} -> {after:?}");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "same document, same selection, same pane: {before:?} then {after:?}"
+        );
+    }
+
+    /// REVIEW claim 1: every frame after an arrival, not just the settled one.
+    #[test]
+    fn rev_no_frame_shows_the_row_moved() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = depth_doors(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.0)]);
+        let mut ys = Vec::new();
+        for _ in 0..40 {
+            let painted = pane.frame(vec![egui::Event::PointerMoved(before)]);
+            ys.push(
+                painted
+                    .iter()
+                    .filter(|(run, _)| run == crate::widgets::DOORS || run == "FAILED")
+                    .map(|(run, rect)| (run.clone(), rect.center().y))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        eprintln!("before {before:?}\n{ys:?}");
+        assert!(
+            ys.iter()
+                .flatten()
+                .filter(|(run, _)| run == crate::widgets::DOORS)
+                .all(|(_, y)| (y - before.y).abs() < 1.0),
+            "{ys:?}"
+        );
+    }
+
+    /// REVIEW claim 6: an open naming field takes the keyboard again
+    /// when its row is drawn again after a pick elsewhere and back.
+    #[test]
+    fn rev_the_naming_field_does_not_take_the_keyboard_back_later() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        pane.quiet();
+        pane.door(0, "name…");
+        pane.frame(vec![egui::Event::Text("a".to_owned())]);
+        assert_eq!(
+            pane.app.drafts.name_draft.as_ref().map(|d| d.text.clone()),
+            Some("a".to_owned()),
+            "premise: the field opened with the keyboard"
+        );
+        pane.app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(startup_node(0)))]);
+        pane.quiet();
+        pane.app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        pane.quiet();
+        pane.frame(vec![egui::Event::Text("f".to_owned())]);
+        assert_eq!(
+            pane.app.drafts.name_draft.as_ref().map(|d| d.text.clone()),
+            Some("a".to_owned()),
+            "a key typed after a pick does not land in the field opened before it"
+        );
+    }
+
+    /// REVIEW claim 8: the refusal's sentence for every dimension.
+    #[test]
+    fn rev_refused_words_read_for_every_dimension() {
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate");
+        let refused = crate::session::parse_text(&doc, "5 inches").expect_err("refused");
+        let said: Vec<String> = pncad::document::Dimension::ALL
+            .into_iter()
+            .map(|dimension| crate::pane::properties::refused_words(&refused, dimension))
+            .collect();
+        eprintln!("{said:#?}");
+        assert!(
+            said.iter()
+                .all(|s| !s.contains("a angle") && !s.contains("in .")),
+            "{said:#?}"
         );
     }
 
@@ -7144,13 +7330,18 @@ mod properties_pane_tests {
     fn a_literal_slots_unit_picker_opens_and_says_nothing() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         pane.open_doors(0);
-        assert!(
-            !pane
-                .gained_hovering(crate::widgets::UNIT_DOOR)
-                .iter()
-                .any(|run| run.contains(' ')),
-            "the unit door says nothing, it opens"
-        );
+        // Resting on the unit door opens its units and says nothing
+        // else: no sentence, no refusal.
+        let mut gained = pane.gained_hovering(crate::widgets::UNIT_DOOR);
+        gained.retain(|run| run != "⏵");
+        let mut units: Vec<String> =
+            crate::widgets::unit_choices(pncad::document::Dimension::Length)
+                .into_iter()
+                .map(|unit| unit.symbol().to_owned())
+                .collect();
+        gained.sort();
+        units.sort();
+        assert_eq!(gained, units, "the unit door says nothing, it opens");
         pane.click(crate::widgets::UNIT_DOOR);
         pane.click("mm");
         assert_eq!(
@@ -7754,6 +7945,37 @@ mod properties_pane_tests {
                 .and_then(|row| row.value.ok()?.one().map(|value| value.as_f64()))
         }
 
+        /// **A profile whose loop does not close offers no sweep, and
+        /// says why in its editor's words**: the plate with its outline
+        /// left open greys Extrude with the editor's own sentence, not
+        /// "no loop yet".
+        #[test]
+        fn an_unclosed_loop_greys_the_sweep_with_the_editors_reason() {
+            let (mut driven, _, _) = pending_unclosed();
+            let at = super::sweep_button(&mut driven, crate::pane::create::EXTRUDE);
+            // The editor says the same sentence on its own line, so the
+            // hover is the one more painting of it.
+            let open = |painted: &[(String, egui::Rect)]| {
+                painted
+                    .iter()
+                    .filter(|(run, _)| run.contains("is not closed"))
+                    .count()
+            };
+            let quiet = driven.quiet();
+            let hovered = driven.hovered(at);
+            assert_eq!(
+                open(&hovered),
+                open(&quiet) + 1,
+                "Extrude says the loop is not closed: {hovered:?}"
+            );
+            assert!(
+                !hovered
+                    .iter()
+                    .any(|(run, _)| run == crate::pane::create::SWEEP_NO_LOOP),
+                "{hovered:?}"
+            );
+        }
+
         /// The plate with its outline's last row removed: the chain no
         /// longer closes, a step order no value makes valid, so the
         /// editor holds it and says why. Answers the app, the profile
@@ -7787,9 +8009,7 @@ mod properties_pane_tests {
             driven.settle();
             let painted = driven.quiet();
             assert!(
-                painted
-                    .iter()
-                    .any(|(run, _)| run.contains("does not close")),
+                painted.iter().any(|(run, _)| run.contains("is not closed")),
                 "the editor says why it holds the unclosed outline: {painted:?}"
             );
             assert!(pending(&driven));
@@ -8928,8 +9148,13 @@ mod properties_pane_tests {
     #[test]
     fn a_right_click_on_a_value_opens_its_doors() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
-        let doors = pane.each(crate::widgets::DOORS)[0];
-        let field = doors - egui::vec2(40.0, 0.0);
+        let label = pane.row(extrude(), SlotId::Distance).label;
+        let painted = pane.quiet();
+        let field = painted
+            .windows(2)
+            .find(|pair| pair[0].0 == label)
+            .map(|pair| pair[1].1.center())
+            .unwrap_or_else(|| panic!("the depth's field follows {label:?}: {painted:?}"));
         let press = |pressed| egui::Event::PointerButton {
             pos: field,
             button: egui::PointerButton::Secondary,
@@ -9998,7 +10223,7 @@ mod properties_pane_tests {
     /// (`world::has_a_body_to_add`). Red if the pane offers the door on
     /// a failed node.
     #[test]
-    fn a_failed_nodes_properties_offer_no_product_door() {
+    fn a_failed_nodes_product_door_is_greyed_with_why() {
         use crate::pane::properties::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -10035,9 +10260,22 @@ mod properties_pane_tests {
             painted.iter().any(|(run, _)| run.contains("failed")),
             "the premise: the failure is on screen: {painted:?}"
         );
+        // Offered greyed, saying why, and a click adds nothing.
+        let at = Driven::only(&painted, ADD_TO_THE_PRODUCT);
+        let hovered = Driven::gained(&painted, driven.hovered(at));
         assert!(
-            !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
-            "a failed node offers no product door: {painted:?}"
+            hovered
+                .iter()
+                .any(|run| run == crate::pane::properties::PRODUCT_WAITS_FOR_A_VALUE),
+            "a failed node's product door says why it waits: {hovered:?}"
+        );
+        let product = crate::world::product_reads(driven.app.session.committed_doc());
+        driven.click_at(at);
+        driven.settle();
+        assert_eq!(
+            crate::world::product_reads(driven.app.session.committed_doc()),
+            product,
+            "the greyed door adds nothing"
         );
     }
 
@@ -11180,6 +11418,32 @@ mod properties_pane_tests {
             driven.held(),
             [NONE, NONE, NONE],
             "closed, it holds nothing"
+        );
+    }
+
+    /// **A form nobody can see holds nothing**: the View tab drawn over
+    /// the open profile-on-a-face form hides it without closing it, and
+    /// the viewport then marks no face as held.
+    #[test]
+    fn the_view_tab_over_the_open_traced_form_lets_its_held_face_go() {
+        use crate::pickindex::IdMap;
+        const NONE: u32 = IdMap::NOTHING;
+        let (mut driven, top) = Driven::holding_the_top_cap();
+        let top_id = driven.patch_of(&top);
+        assert_eq!(driven.held(), [top_id, NONE, NONE], "held while shown");
+        driven.click("View");
+        driven.quiet();
+        assert!(driven.app.drafts.on_face_open, "hidden, not closed");
+        assert!(
+            driven
+                .each(crate::pane::create::NEW_PROFILE_ON_FACE)
+                .is_empty(),
+            "the form is not drawn"
+        );
+        assert_eq!(
+            driven.held(),
+            [NONE, NONE, NONE],
+            "a form nobody can see holds nothing"
         );
     }
 
@@ -13785,7 +14049,9 @@ mod properties_pane_tests {
 
         /// **The wall picked to draw on is no plane**: it has no chart,
         /// which the trace's read refuses, so the form does not latch it,
-        /// by pick or by button, and says it is curved.
+        /// by pick or by button, and says it is curved. Latched then as
+        /// the face to trace, the wall is traced from no plane, so no
+        /// trace is read.
         #[test]
         fn a_wall_picked_to_draw_on_is_refused_as_no_plane() {
             let (session, _, cylinder) = cylinder(0.0);
@@ -13809,19 +14075,35 @@ mod properties_pane_tests {
             pane.settle();
             pane.click(crate::pane::create::ADD_FEATURE);
             pane.app
-                .perform_batch(vec![SessionOp::Select(Selection::Face(wall))]);
+                .perform_batch(vec![SessionOp::Select(Selection::Face(wall.clone()))]);
             let at = pane.each(USE_THE_PICKED_FACE);
             assert_eq!(at.len(), 2, "one button per latch");
             pane.click_at(at[0]);
             let said = pane.quiet();
             assert!(
-                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
-                "the wall is not latched, and no trace is read"
+                pane.app.drafts.on_face.is_none(),
+                "the wall is not latched to draw on"
             );
             assert!(
                 said.iter()
                     .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED),
                 "{said:?}"
+            );
+            let at = pane.each(USE_THE_PICKED_FACE);
+            pane.click_at(at[1]);
+            pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .trace_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&wall),
+                "the wall is latched to trace"
+            );
+            assert!(
+                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
+                "with no face drawn on, no trace is read"
             );
         }
 
@@ -15172,6 +15454,57 @@ mod properties_pane_tests {
             ];
             driven.quiet();
             handed
+        }
+
+        fn rev_escape(driven: &mut Driven) {
+            driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }]);
+            driven.quiet();
+        }
+
+        /// REVIEW claim 8: a profile field's refused unit is said once.
+        #[test]
+        fn rev_a_profile_fields_unknown_unit_is_said_once() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            let painted = driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
+            let said: Vec<String> = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                // The field shows the text it holds; what is SAID of it
+                // is any other run naming it.
+                .filter(|run| {
+                    run.contains("inches") && run != "5 inches" && !run.starts_with("x =")
+                })
+                .collect();
+            eprintln!("{said:#?}");
+            assert_eq!(said.len(), 1, "said once under the field: {said:#?}");
+        }
+
+        /// REVIEW claim 8: Escape reverts a profile field's refused text.
+        #[test]
+        fn rev_escape_reverts_a_profile_fields_refused_text() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
+            rev_escape(&mut driven);
+            assert_eq!(
+                driven.app.drafts.expr_target, None,
+                "Escape put back the value"
+            );
         }
 
         /// **A formula typed over a held edit lands with it as one

@@ -314,7 +314,7 @@ impl SceneError {
                 write!(
                     f,
                     "{}",
-                    Said(error.as_ref(), Speaker::held(held)).sentence()
+                    crate::tree::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
             Self::NotTessellated(error) => {

@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are eighteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,9 +30,10 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`doors_context`], which hangs a menu on a field's
-//! `Response`; and [`doors_width`], which measures the `…` a row leaves
-//! room for.
+//! memory; [`open_door`], which leaves word in it for a door field;
+//! [`doors_context`], which hangs a menu on a field's `Response`;
+//! [`doors_width`], which measures the `…` a row leaves room for; and
+//! `doors_hover`, which says what a `…` offers.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -281,17 +282,14 @@ pub(crate) fn sentence_drawn(
                 (words.clone(), None)
             }
             Run::Mention(mention) => {
-                let text = match mention.mentioned() {
-                    Mentioned::Node(node) => {
-                        hovers.push(Some(crate::tree::node_hover(node)));
-                        crate::tree::spelled(node)
-                    }
-                    Mentioned::Var(var) => {
-                        hovers.push(None);
-                        crate::tree::spelled_var(var)
-                    }
-                };
-                (text, crate::relations::link(on_screen, mention))
+                hovers.push(match mention.mentioned() {
+                    Mentioned::Node(node) => Some(crate::tree::node_hover(node)),
+                    Mentioned::Var(_) => None,
+                });
+                (
+                    crate::tree::mention_text(mention),
+                    crate::relations::link(on_screen, mention),
+                )
             }
         })
         .collect();
@@ -1753,22 +1751,35 @@ pub(crate) trait ArgDoors {
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
-/// **A door's text field, which takes the keyboard on the frame it
-/// opens**: the click that opened it is the one that asked to type.
-/// `id` names the field across frames, so a field drawn last frame is
-/// not focused again and the keyboard stays where the person put it.
+/// **A door's text field, which takes the keyboard when the click that
+/// opened it asked** ([`open_door`]): that click is the one that asked
+/// to type. A field drawn again — after a pick elsewhere, or opened by
+/// anything but a click — leaves the keyboard where the person put it.
+/// `id` names the field across frames.
 pub(crate) fn door_field(
     ui: &mut egui::Ui,
     edit: egui::TextEdit<'_>,
     id: egui::Id,
 ) -> egui::Response {
-    let opening = ui.ctx().read_response(id).is_none();
+    let asked = ui
+        .ctx()
+        .data_mut(|data| data.remove_temp::<()>(id.with(DOOR_OPENED)))
+        .is_some();
     let field = ui.add(edit.id(id));
-    if opening {
+    if asked {
         field.request_focus();
     }
     field
 }
+
+/// **The click that opens the door field `id`**: its next drawing
+/// takes the keyboard ([`door_field`]).
+pub(crate) fn open_door(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|data| data.insert_temp(id.with(DOOR_OPENED), ()));
+}
+
+/// Where a click left word that a door field is to take the keyboard.
+const DOOR_OPENED: &str = "door_opened";
 
 /// **Plain numbers in one notation**: the profile editor's arguments
 /// where a field is no committed slot yet. Each field is written as
@@ -2271,10 +2282,6 @@ pub(crate) fn pick_unit(
 /// one the chrome's fonts draw (they hold no `⋯`).
 pub(crate) const DOORS: &str = "…";
 
-/// What the doors button says on hover.
-const DOORS_HOVER: &str =
-    "name its variable, prove its range, pick its unit (or right-click the field)";
-
 /// What a slot's naming door says.
 pub(crate) const NAME_DOOR: &str = "name…";
 
@@ -2287,7 +2294,7 @@ pub(crate) const RANGE_RESTART: &str = "restart range";
 /// What the unit door's submenu says.
 pub(crate) const UNIT_DOOR: &str = "unit";
 
-/// **The doors of one value row** — what its `⋯` menu offers
+/// **The doors of one value row** — what its `…` menu offers
 /// ([`doors_menu`]): the unit its literal components are written in,
 /// and each component's naming and range doors.
 #[derive(Clone, Debug, Default)]
@@ -2337,7 +2344,7 @@ pub(crate) enum DoorPicked {
     Unit(UnitDef),
 }
 
-/// **A value's doors, behind `⋯`**: the button beside its field opens
+/// **A value's doors, behind `…`**: the button beside its field opens
 /// the menu, and so does a right-click on the `field` itself; both draw
 /// the same [`ValueDoors`], and a click in either answers what it
 /// picked and closes it. `salt` tells two rows' menus apart.
@@ -2353,7 +2360,7 @@ pub(crate) fn doors_menu(
     let mut picked = None;
     let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
     let button = button.inner;
-    let _ = button.response.on_hover_text(DOORS_HOVER);
+    let _ = button.response.on_hover_text(doors_hover(doors));
     if let Some(inner) = button.inner.flatten() {
         picked = Some(inner);
     }
@@ -2364,14 +2371,14 @@ pub(crate) fn doors_menu(
 }
 
 /// **A value's doors, opened by a right-click on its `field` alone** —
-/// the half of [`doors_menu`] a field with no `⋯` of its own has.
+/// the half of [`doors_menu`] a field with no `…` of its own has.
 pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
     let mut picked = None;
     let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
     picked
 }
 
-/// **The width a [`doors_menu`]'s `⋯` takes on its row**, the spacing
+/// **The width a [`doors_menu`]'s `…` takes on its row**, the spacing
 /// before it included.
 pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
@@ -2382,6 +2389,22 @@ pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
             .x
     });
     ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
+}
+
+/// **What the `…` says on hover**: the doors it offers, and that a
+/// right-click on the field opens them too.
+fn doors_hover(doors: &ValueDoors) -> String {
+    let mut offered: Vec<&str> = Vec::new();
+    if doors.unit.is_some() {
+        offered.push(UNIT_DOOR);
+    }
+    if doors.slots.iter().any(|(_, slot)| slot.name) {
+        offered.push(NAME_DOOR);
+    }
+    if !doors.slots.is_empty() {
+        offered.push(RANGE_DOOR);
+    }
+    format!("{} (or right-click the field)", offered.join(", "))
 }
 
 /// **What a [`doors_menu`] lists**: the unit door, then each
@@ -2462,20 +2485,16 @@ pub(crate) fn gated_button(
 /// offer it where it refuses, and the sentences themselves are testable
 /// without a window. Drawn disabled where the op would refuse
 /// ([`gated_button`]).
-///
-/// `beside` is a button drawn beside the node's own name, which then
-/// says `Delete` and its cost without naming the node again.
 pub(crate) fn delete_button(
     ui: &mut egui::Ui,
     session: &DocSession,
     node: RecipeNodeId,
-    beside: bool,
+    drawn: DeleteDrawn,
 ) -> bool {
     let affordance = session.delete_affordance(node);
-    let label = if beside {
-        affordance.beside
-    } else {
-        affordance.label
+    let label = match drawn {
+        DeleteDrawn::BesideTheName => affordance.beside,
+        DeleteDrawn::Alone => affordance.label,
     };
     let refusal = session
         .delete_refusal(node)
@@ -2486,6 +2505,16 @@ pub(crate) fn delete_button(
         refusal.as_deref(),
         affordance.hover.as_deref(),
     )
+}
+
+/// **Where a [`delete_button`] is drawn**, which decides whether it
+/// names its node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeleteDrawn {
+    /// Beside the node's own name: `Delete` and its cost.
+    BesideTheName,
+    /// Where nothing beside it names the node: `Delete <name>`.
+    Alone,
 }
 
 /// What an enabled re-point button says on hover.
@@ -2574,6 +2603,8 @@ mod roster_tests {
             "let_go_of_the_focused_edit",
             "doors_context",
             "doors_width",
+            "doors_hover",
+            "open_door",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -2717,8 +2748,7 @@ pub(crate) mod message_tests {
     /// A refusal-length sentence: longer than [`REGION`] at the
     /// default text style, so a row that does not wrap it has to put
     /// it somewhere.
-    const SENTENCE: &str =
-        "the chain does not close yet — its last step has to target the start of the loop it began";
+    const SENTENCE: &str = "loop 0 is not closed: its last row has to end at \"Start (close)\", the start of the loop it began";
 
     /// What stands where a badge, a jump button or a control would —
     /// so the message starts part-way along its row, which is the

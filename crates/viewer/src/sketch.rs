@@ -1244,11 +1244,16 @@ impl ProfilePreview {
     pub fn hold(&self) -> Option<PreviewHold<'_>> {
         if let Some(refused) = self.loops.iter().find_map(|drawn| drawn.end.refusal()) {
             Some(PreviewHold::Refusal(refused))
-        } else if let Some(open) = self.loops.iter().find(|drawn| drawn.end.is_unfinished()) {
+        } else if let Some((at, open)) = self
+            .loops
+            .iter()
+            .enumerate()
+            .find(|(_, drawn)| drawn.end.is_unfinished())
+        {
             Some(
                 open.end
                     .unfinished_refusal()
-                    .map_or(PreviewHold::OpenChain, PreviewHold::Unfinished),
+                    .map_or(PreviewHold::OpenChain(at), PreviewHold::Unfinished),
             )
         } else {
             self.invalid.as_ref().map(PreviewHold::Invalid)
@@ -1265,8 +1270,8 @@ pub enum PreviewHold<'a> {
     /// is written; what it is not yet is a loop, and the commit door
     /// refuses a program that does not close. Its sentence says which
     /// of the two this is, rather than leaving a disabled button with
-    /// a lattice refusal beside it.
-    OpenChain,
+    /// a lattice refusal beside it. The loop's index.
+    OpenChain(usize),
     /// What is drawn of a loop is the prefix before a written step's
     /// refusal ([`LoopEnd::Refused`]), and the sentence is that
     /// refusal's own.
@@ -1296,7 +1301,7 @@ impl PreviewHold<'_> {
     #[must_use]
     pub fn tone(&self) -> Tone {
         match self {
-            Self::OpenChain | Self::Unfinished(_) => Tone::Advisory,
+            Self::OpenChain(_) | Self::Unfinished(_) => Tone::Advisory,
             Self::Refusal(refused) => refused.tone(),
             Self::Invalid(_) => Tone::Actionable,
         }
@@ -1312,12 +1317,33 @@ impl core::fmt::Display for PreviewHold<'_> {
 impl Tell for PreviewHold<'_> {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OpenChain => {
-                f.write_str("the chain does not close yet — its last step has to target the start")
-            }
+            Self::OpenChain(loop_) => not_closed(f, *loop_, None),
             Self::Refusal(refused) | Self::Unfinished(refused) => refused.tell(notation, f),
             Self::Invalid(invalid) => write!(f, "does not validate: {invalid}"),
         }
+    }
+}
+
+/// **What a loop that does not close says**, in the editor's words: the
+/// row, and the end its target picker names ([`START_LABEL`]). The one
+/// sentence for it, whether the preview drew the chain or could not.
+/// `state` is the tip the program ended at, where it is known: a loop
+/// that has no rows yet is told to get them.
+fn not_closed(
+    f: &mut core::fmt::Formatter<'_>,
+    loop_: usize,
+    state: Option<TipState>,
+) -> core::fmt::Result {
+    if state == Some(TipState::Entry) {
+        write!(
+            f,
+            "loop {loop_} is not closed: it has no rows yet, and its last row has to end at {START_LABEL:?}"
+        )
+    } else {
+        write!(
+            f,
+            "loop {loop_} is not closed: its last row has to end at {START_LABEL:?}"
+        )
     }
 }
 
@@ -1424,18 +1450,7 @@ impl Tell for PreviewError {
                     "loop {loop_} step {step}: {}",
                     not_well_typed(verb_phrase(*verb), *state)
                 ),
-                // Said in the editor's words: the row, and the end its
-                // target picker names.
-                None if matches!(state, TipState::Entry) => write!(
-                    f,
-                    "loop {loop_} is not closed: add a row after its start whose end is {:?}",
-                    START_LABEL
-                ),
-                None => write!(
-                    f,
-                    "loop {loop_} is not closed: its last row has to end at {:?}",
-                    START_LABEL
-                ),
+                None => not_closed(f, *loop_, Some(*state)),
             },
             Self::Unflattenable { loop_, vertex } => write!(
                 f,
@@ -3122,7 +3137,7 @@ impl Standing {
             Err(error) if error.is_unfinished() => Self::Clean,
             Err(_) => Self::Refused,
             Ok(drawn) => match drawn.hold() {
-                None | Some(PreviewHold::OpenChain | PreviewHold::Unfinished(_)) => Self::Clean,
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => Self::Clean,
                 Some(PreviewHold::Invalid(_)) => Self::Invalid,
                 Some(PreviewHold::Refusal(_)) => Self::Refused,
             },
@@ -3794,7 +3809,11 @@ mod tests {
         let up = Step::Toward { dx: 0.0, dy: 1.0 };
         let east = Step::Toward { dx: 1.0, dy: 0.0 };
         let side = |x: f64, y: f64, theta: f64| {
-            [Step::At(Point2::new(x, y)), Step::Angle(theta), Step::Fillet { radius: 0.004 }]
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.004 },
+            ]
         };
         let mut rounded: Vec<Step<f64>> = [
             side(0.01, 0.0, 0.0),
@@ -3806,32 +3825,174 @@ mod tests {
         rounded.push(Step::CloseTo);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
             ("rounded square, seam close", rounded),
-            ("far end", vec![Step::At(p(0.0, 0.0)), east, fillet(0.5), up, Step::FarEndTo(p(2.0, 2.0)), lt(0.0, 2.0), Step::LineTo(Target::Start)]),
-            ("far end, exact fit", vec![Step::At(p(0.0, 0.0)), east, fillet(2.0), up, Step::FarEndTo(p(2.0, 2.0)), lt(0.0, 2.0), Step::LineTo(Target::Start)]),
-            ("rides on", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 10.0)), Step::Angle(FRAC_PI_2), Step::Line(0.03), lt(0.0, 13.0), Step::LineTo(Target::Start)]),
-            ("line_to arrival", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 5.0)), lt(10.0, 10.0), lt(0.0, 10.0), Step::LineTo(Target::Start)]),
-            ("two fillets", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 5.0)), Step::Angle(FRAC_PI_2), fillet(1.0), Step::At(p(0.0, 10.0)), Step::Angle(PI), Step::Line(0.01), Step::LineTo(Target::Start)]),
-            ("fused arrival, exact fit", vec![Step::At(p(0.0, 2.0)), lt(0.0, 0.0), Step::Toward { dx: 2.0, dy: 0.0 }, Step::FilletArc { radius: 0.01, spec: ArcData::Center { c: p(0.0, 0.0), winding: pncad::profile::ArcSweep::Ccw, target: Target::Start } }]),
-            ("arc leg, fillet", vec![Step::At(p(0.0, 0.0)), Step::ArcTo(ArcData::Bulge { target: Target::Point(p(10.0, 0.0)), b: 0.2 }), fillet(1.0), up, Step::FarEndTo(p(12.0, 10.0)), lt(0.0, 10.0), Step::LineTo(Target::Start)]),
-            ("seam", vec![Step::At(p(4.0, 0.0)), lt(10.0, 0.0), lt(10.0, 10.0), lt(5.0, 5.0), fillet(1.0), Step::CloseTo]),
-            ("continue", vec![Step::At(p(0.0, 0.0)), lt(10.0, 0.0), Step::ContinueTo(Target::Point(p(20.0, 0.0))), lt(20.0, 10.0), Step::LineTo(Target::Start)]),
-            ("fused entry", test_support::fused_entry_then(Step::LineTo(Target::Start))),
-            ("circle split", vec![Step::CircleSplit { centre: p(0.0, 0.0), radius: 0.01, n: 5, phase: 0.3 }]),
-            ("rectangle", vec![Step::Rectangle { centre: p(0.0, 0.0), width: 0.02, height: 0.01 }]),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(0.5),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "far end, exact fit",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(2.0),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "rides on",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 10.0)),
+                    Step::Angle(FRAC_PI_2),
+                    Step::Line(0.03),
+                    lt(0.0, 13.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "line_to arrival",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    lt(10.0, 10.0),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "two fillets",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    Step::Angle(FRAC_PI_2),
+                    fillet(1.0),
+                    Step::At(p(0.0, 10.0)),
+                    Step::Angle(PI),
+                    Step::Line(0.01),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused arrival, exact fit",
+                vec![
+                    Step::At(p(0.0, 2.0)),
+                    lt(0.0, 0.0),
+                    Step::Toward { dx: 2.0, dy: 0.0 },
+                    Step::FilletArc {
+                        radius: 0.01,
+                        spec: ArcData::Center {
+                            c: p(0.0, 0.0),
+                            winding: pncad::profile::ArcSweep::Ccw,
+                            target: Target::Start,
+                        },
+                    },
+                ],
+            ),
+            (
+                "arc leg, fillet",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::ArcTo(ArcData::Bulge {
+                        target: Target::Point(p(10.0, 0.0)),
+                        b: 0.2,
+                    }),
+                    fillet(1.0),
+                    up,
+                    Step::FarEndTo(p(12.0, 10.0)),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "seam",
+                vec![
+                    Step::At(p(4.0, 0.0)),
+                    lt(10.0, 0.0),
+                    lt(10.0, 10.0),
+                    lt(5.0, 5.0),
+                    fillet(1.0),
+                    Step::CloseTo,
+                ],
+            ),
+            (
+                "continue",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    lt(10.0, 0.0),
+                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    lt(20.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused entry",
+                test_support::fused_entry_then(Step::LineTo(Target::Start)),
+            ),
+            (
+                "circle split",
+                vec![Step::CircleSplit {
+                    centre: p(0.0, 0.0),
+                    radius: 0.01,
+                    n: 5,
+                    phase: 0.3,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.0, 0.0),
+                    width: 0.02,
+                    height: 0.01,
+                }],
+            ),
         ];
         let mut bad = Vec::new();
         for (name, steps) in cases {
             let drawn = previewed(vec![steps.clone()]);
-            let legs = super::leg_steps(&[steps.clone()], tol);
+            let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
             match (&drawn, &legs[0]) {
                 (Ok(d), Some(owners)) => {
                     let lp = &d.loops[0];
-                    let legs_drawn = if lp.end.closes() { lp.vertices.len() } else { lp.vertices.len() - 1 };
-                    let verbs: Vec<String> = owners.iter().map(|&s| format!("{s}:{:?}", steps[s].verb())).collect();
-                    let first = steps.first().and_then(|s| match s { Step::At(at) => Some([at.x, at.y]), _ => None });
-                    println!("{name}: end {:?}, {legs_drawn} legs, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}", lp.end.closes(), lp.points[0]);
+                    let legs_drawn = if lp.end.closes() {
+                        lp.vertices.len()
+                    } else {
+                        lp.vertices.len() - 1
+                    };
+                    let verbs: Vec<String> = owners
+                        .iter()
+                        .map(|&s| format!("{s}:{:?}", steps[s].verb()))
+                        .collect();
+                    let first = steps.first().and_then(|s| match s {
+                        Step::At(at) => Some([at.x, at.y]),
+                        _ => None,
+                    });
+                    println!(
+                        "{name}: end {:?}, {legs_drawn} legs, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}",
+                        lp.end.closes(),
+                        lp.points[0]
+                    );
                     if owners.len() != legs_drawn {
-                        bad.push(format!("{name}: {} owners for {legs_drawn} legs", owners.len()));
+                        bad.push(format!(
+                            "{name}: {} owners for {legs_drawn} legs",
+                            owners.len()
+                        ));
                     }
                 }
                 (Ok(_), None) => bad.push(format!("{name}: drawn but unmapped")),
@@ -4228,11 +4389,11 @@ mod tests {
     fn a_drawn_previews_hold_is_read_off_one_partition() {
         let open_and_invalid = planted(false, Some(ProfileError::PlaneNotFinite));
         let hold = open_and_invalid.hold();
-        assert!(matches!(hold, Some(PreviewHold::OpenChain)), "{hold:?}");
+        assert!(matches!(hold, Some(PreviewHold::OpenChain(_))), "{hold:?}");
         assert_eq!(hold.map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let open = planted(false, None);
-        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain)));
+        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain(_))));
         assert_eq!(open.hold().map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let invalid = planted(true, Some(ProfileError::PlaneNotFinite));
@@ -4630,7 +4791,7 @@ mod tests {
         };
         assert_eq!(
             said(vec![two_legs(0.0, 0.1), unclosable.clone()]),
-            Some(PreviewHold::OpenChain.to_string())
+            Some(PreviewHold::OpenChain(0).to_string())
         );
         let named = PreviewError::Transition {
             loop_: 0,

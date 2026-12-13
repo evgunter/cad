@@ -11,29 +11,48 @@ cost: M
 
 ## Finding
 
-Found by `ux/inspector` (rows `node-names-carry-their-digest`) while
-moving the viewer to GUI-DESIGN G4 (a node is named by its label, or its
-kind, never its tag; the hover gives the tag). Drawn sentences now follow
-it (`widgets::sentence_drawn` spells a mention by `tree::spelled` and
-hovers `tree::node_hover`), and the plain-text lines the sweep reached go
-through `tree::said`. What is left still reaches the screen through the
-kernel's `Display` (`Speaker::TAG`):
+Found by `ux/inspector` (rows `node-names-carry-their-digest`) moving the
+viewer to GUI-DESIGN G4 (a node is named by its label, or its kind, never
+its tag; its hover gives the tag), and narrowed by that PR's fix pass.
 
-- `crate::shown` (`crates/viewer/src/lib.rs`, `shown`): a refusal as a
-  `String`, drawn on disabled-control hovers (the range door, the unit
-  door, the Delete refusal, `widgets::gated_button` callers). Every
-  `display_said(self, Speaker::TAG, f)` impl it ends in (`seats.rs`,
-  `idpass.rs`, `pickindex.rs`, `shelltool.rs`, `placement.rs`,
-  `session/refuse.rs` `Refusal`'s `Display`) spells a node with its tag.
-- `display.rs` (`AdmissionFault`'s `Display`, the space arms near
-  `Said(&space, Speaker::TAG)`): "free-move moves Space 7a2600f6373e".
-- `placement.rs` (`PlacementEditor::line`, near `Said(pick, by).sentence()`):
-  a part's node the assembly does not hold reads "the end cap of node
-  3e905d8015dc"; the speaker has nothing to name it by.
+**What the fix pass closed.** The viewer writes a sentence as plain text
+through one door, `tree::said` (and `tree::display_said`, which every
+viewer `Display` over a `Say` value now is).
+`tree::plain_text_tests::no_production_code_spells_a_sentence_by_the_kernels_door`
+refuses the kernel's spellings in production source:
+- `document::display_said(`;
+- `.sentence().to_string()` and `sentence!(…).to_string()`;
+- a `sentence!(…)` or `.sentence()` handed to `format!`, `format_args!`,
+  `write!` or `writeln!` outside a `said(&…)`.
 
-And one consequence of the ruling for lines that are plain text: a seated
-tool's held-picks line (`seats::seat_line`), the mirror's plane line and
-the placement editor's row say two unlabelled nodes of one kind alike
-("member 1: Extrude; member 2: Extrude", two copies "on Place"), with no
-hover to tell them apart. Drawing those lines as sentences (mentions, so
-the hover gives each node's tag) is the fix the ruling points at.
+The sites the reviews counted are all through it now:
+- the 20 `display_said(.., Speaker::TAG, ..)` impls;
+- `display.rs`'s space arms;
+- `placement.rs` `said_target`;
+- `create.rs` (strike / into / a datum in / edges picked);
+- `frame.rs:1576`;
+- `pane/view.rs` `space_label`;
+- `world.rs:1608`;
+- `combine.rs` (×6);
+- `seats.rs:685`;
+- `drafts.rs:2570`;
+- `recourse.rs` (×2);
+- `scene.rs`;
+- `shelltool.rs`;
+- `idpass.rs`;
+- `relations.rs`;
+- `session/refuse.rs` (`Refusal`'s `Display`, `render`, `undeclared_wording`).
+
+**What is left:**
+- **The scan's blind spot.** A sentence bound to a name and formatted by
+  that name (`let s = Said(..).sentence(); format!("{s}")`) is not seen,
+  and neither is a `Say` value whose own `Display` is the kernel's
+  outside this crate. A typed plain-text value (a newtype the formatting
+  macros cannot take a `Sentence` into) would close it.
+- **Plain lines cannot hover.** A seated tool's held-picks line
+  (`seats::seat_line`), the mirror's plane line and the placement
+  editor's row say two unlabelled nodes of one kind alike ("member 1:
+  Extrude; member 2: Extrude", two copies "on Place"). A node the
+  speaker cannot name reads `node`. Drawing those lines as sentences
+  (mentions, so each name's hover gives its tag) is the fix the ruling
+  points at.

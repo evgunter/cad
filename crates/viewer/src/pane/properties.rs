@@ -35,6 +35,15 @@ pub(crate) const NEW_VARIABLE: &str = "New variable…";
 /// What the product door's button says ([`SessionOp::AddToProduct`]).
 pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
 
+/// Why `Add to the product` is greyed on a node its run gave no value.
+pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
+    "it did not evaluate, so it has no body to add: its status says why";
+
+/// Why `Add to the product` is greyed on a body the picture does not
+/// draw (an operation reads it, and is drawn in its place).
+pub(crate) const PRODUCT_WAITS_FOR_A_PICTURE: &str =
+    "an operation reads it, so the product has its body through that operation";
+
 /// What the button taking a copy out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
 
@@ -49,7 +58,8 @@ const LABEL_FIELD_WIDTH: f32 = 160.0;
 
 /// What the inspector says of a selected variable, whose row is where
 /// it is edited.
-pub(crate) const VARIABLE_EDITED_BELOW: &str = "edited on its row in the Variables pane";
+pub(crate) const VARIABLE_EDITED_BELOW: &str =
+    "its value is edited on its row in the Variables pane";
 
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
@@ -71,22 +81,25 @@ impl ViewerBehavior<'_> {
     /// own pane ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         self.open_tool_ui(ui);
-        // Where what is said about the selection begins: the tool
-        // form above it moves under the hand that works it.
-        let said_from = ui.cursor().top();
+        // What is said about the selection, between the tool form and
+        // its rows: one block, whose arrivals and departures move no row
+        // under the pointer (`pane::hold`). Its name and Delete are
+        // pinned above the pane's scroll ([`Self::inspector_header_ui`]).
+        super::hold::reserved(ui);
         let standing = self.session.standing();
-        self.standing_ui(ui, &standing);
-        // Under the node's name, above everything that edits it: what
-        // its run said, the one place a failure is put into words.
-        if let Standing::Node {
-            node,
-            present: true,
-        } = &standing
-        {
-            self.node_status_ui(ui, *node);
-        }
-        self.acts_ui(ui);
-        let held = self.hold_rows_under_the_pointer(ui, said_from);
+        super::hold::block(ui, "said", |ui| {
+            // Under the node's name, above everything that edits it:
+            // what its run said, the one place a failure is put into
+            // words.
+            if let Standing::Node {
+                node,
+                present: true,
+            } = &standing
+            {
+                self.node_status_ui(ui, *node);
+            }
+            self.acts_ui(ui);
+        });
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -117,15 +130,15 @@ impl ViewerBehavior<'_> {
                     if placed_apart {
                         self.placement_editing_ui(ui);
                     }
+                    self.relations_ui(ui, feature);
                 }
             }
             // A variable is edited on its own row in the Variables
             // pane: the inspector names it, and the header above says,
             // for an undeclared variable, that nothing is selected
             // ([`standing_verdict`]).
-            Selection::Variable(var) => {
-                if let Some(name) = self.session.doc().var_name(var) {
-                    ui.heading(name.as_str());
+            Selection::Variable(_) => {
+                if standing.live() {
                     ui.weak(VARIABLE_EDITED_BELOW);
                 }
             }
@@ -133,13 +146,18 @@ impl ViewerBehavior<'_> {
         if let Some(node) = self.session.selection().node() {
             self.display_fold_ui(ui, node);
         }
-        // A held scroll needs content to scroll over: while one is
-        // held, the pane reaches at least a window's height past it, so
-        // a pane shorter than its window can still hold its rows.
-        let short = ui.clip_rect().height() + held + HELD_SLACK - ui.min_rect().height();
-        if held > 0.0 && short > 0.0 {
-            ui.add_space(short);
-        }
+        let selection = self.session.selection().clone();
+        super::hold::settle(ui, &selection);
+    }
+
+    /// **The inspector's header, pinned above its scroll**: the
+    /// selection's name (renamed in place), its Delete and its verdict.
+    /// Pinned, so what arrives under it — a status, a refusal — and the
+    /// hold that keeps the rows under the pointer still never scroll the
+    /// name out of view.
+    pub(crate) fn inspector_header_ui(&mut self, ui: &mut egui::Ui) {
+        let standing = self.session.standing();
+        self.standing_ui(ui, &standing);
     }
 
     /// **The Variables pane**: the document's variables, each its own
@@ -165,20 +183,34 @@ impl ViewerBehavior<'_> {
         self.placement_ui(ui);
     }
 
-    /// **What edits `node`**, as one value ([`EditSurface`]).
-    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
+    /// **What edits `node`**, as one value ([`EditSurface`]): the
+    /// profile editor where it holds the profile — a profile it cannot
+    /// hold is edited by its slot rows, under why — else its slot rows,
+    /// a placement's, or nothing.
+    fn edit_surface(&mut self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
+        let groups = props::slot_groups(self.session.doc(), node);
         if admits(doc, node, NodeKindWanted::Profile) {
-            return EditSurface::Profile;
+            return match self.drafts.profile_edit(doc, node) {
+                Ok(_) => EditSurface::Profile,
+                Err(refusal) => EditSurface::Slots {
+                    groups,
+                    unheld: Some(format!(
+                        "the profile editor cannot hold this profile: {refusal}"
+                    )),
+                },
+            };
         }
-        let groups = self.session.slot_groups();
         let placement = doc
             .node(node)
             .is_some_and(|held| !crate::tree::constraint_rows(node, held).is_empty());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
-            (false, false) => EditSurface::Slots(groups),
+            (false, false) => EditSurface::Slots {
+                groups,
+                unheld: None,
+            },
             (false, true) => EditSurface::Nothing,
         }
     }
@@ -188,14 +220,15 @@ impl ViewerBehavior<'_> {
     /// saying it carries no parameters.
     fn edit_surface_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, surface: EditSurface) {
         match surface {
-            EditSurface::Slots(groups) => self.slot_rows_ui(ui, node, &groups),
-            // Only a profile the editor cannot hold shows its refusal
-            // and its slot rows instead.
-            EditSurface::Profile => {
-                if !self.edit_profile_ui(ui, node) {
-                    let groups = self.session.slot_groups();
-                    self.slot_rows_ui(ui, node, &groups);
+            EditSurface::Slots { groups, unheld } => {
+                if let Some(unheld) = unheld {
+                    crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                self.slot_rows_ui(ui, node, &groups);
+            }
+            EditSurface::Profile => {
+                let held = self.edit_profile_ui(ui, node);
+                debug_assert!(held, "the surface was read off the editor's own hold");
             }
             EditSurface::Placement(groups) => {
                 self.slot_rows_ui(ui, node, &groups);
@@ -231,11 +264,15 @@ impl ViewerBehavior<'_> {
             if rows.is_empty() {
                 continue;
             }
-            let named: Vec<String> = rows
-                .iter()
-                .flat_map(|row| row.entries.iter())
-                .map(|entry| crate::tree::said(entry.said()))
-                .collect();
+            // Each node once, however many of its seats reach this one.
+            let mut seen: Vec<(Option<Selection>, String)> = Vec::new();
+            for entry in rows.iter().flat_map(|row| row.entries.iter()) {
+                let one = (entry.selects(), crate::tree::said(entry.said()));
+                if !seen.contains(&one) {
+                    seen.push(one);
+                }
+            }
+            let named: Vec<String> = seen.into_iter().map(|(_, said)| said).collect();
             let heading = format!("{} ({})", direction.fold(), named.join(", "));
             egui::CollapsingHeader::new(heading)
                 .id_salt(("relations", direction.fold()))
@@ -266,49 +303,6 @@ impl ViewerBehavior<'_> {
             .id_salt("display")
             .default_open(false)
             .show(ui, |ui| self.display_ui(ui, node));
-    }
-
-    /// **What the pane draws above the selection's rows does not move
-    /// them under the pointer.** A status, a verdict or a note arriving
-    /// or leaving between the tool forms (from `said_from`) and the
-    /// rows — a run that failed or recovered, a probe that lost its
-    /// picture — changes the height above the rows, and while the
-    /// pointer is on the rows the pane scrolls by that change, so the
-    /// row the pointer is on stays where it is. A pointer above the
-    /// rows is on what changed, and the pane does not move under it; a
-    /// tool form grows and shrinks under the hand working it, and is
-    /// not counted; a new selection is a new layout, and is not held to
-    /// the last one's. Returns how far the held scrolls have moved the
-    /// pane and not yet taken back, which the pane's foot leaves room to
-    /// scroll over.
-    fn hold_rows_under_the_pointer(&self, ui: &mut egui::Ui, said_from: f32) -> f32 {
-        let id = ui.id().with(ROWS_TOP);
-        let top = ui.cursor().top();
-        let height = top - said_from;
-        let node = self.session.selection().node();
-        let was = ui.data(|data| data.get_temp::<(Option<RecipeNodeId>, f32, f32, f32)>(id));
-        let held = match was {
-            Some((was_node, was_height, was_top, held)) if was_node == node => {
-                let moved = height - was_height;
-                let on_the_rows = ui.ctx().pointer_hover_pos().is_some_and(|pointer| {
-                    ui.clip_rect().contains(pointer) && pointer.y >= was_top.min(top)
-                });
-                if moved.abs() > 0.5 && on_the_rows {
-                    ui.scroll_with_delta_animation(
-                        egui::vec2(0.0, -moved),
-                        egui::style::ScrollAnimation::none(),
-                    );
-                    // The scroll takes effect on the next frame: draw it.
-                    ui.ctx().request_repaint();
-                    (held + moved).max(0.0)
-                } else {
-                    held
-                }
-            }
-            _ => 0.0,
-        };
-        ui.data_mut(|data| data.insert_temp(id, (node, height, top, held)));
-        held
     }
 
     /// **The variables list: every variable a door can name is its
@@ -458,7 +452,9 @@ impl ViewerBehavior<'_> {
                 self.variable_unit_ui(ui, var, dimension, written);
             }
             if pickers.range {
-                self.variable_doors_ui(ui, var, field.as_ref());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.variable_doors_ui(ui, var, field.as_ref());
+                });
             }
             field
         });
@@ -469,10 +465,9 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
-        self.rename_ui(ui, var);
     }
 
-    /// **The selected variable's rename field**, under its row: its
+    /// **The selected variable's rename field**, the inspector's header: its
     /// name, editable, committed as one [`SessionOp::RenameVar`] on
     /// [`RENAME_COMMIT`] or Enter ([`RenameDraft`]). A text that is no
     /// name disables the commit and says why on hover, in the name
@@ -607,8 +602,13 @@ impl ViewerBehavior<'_> {
     /// reaches the declare's own refusal of a taken name
     /// (`EditError::VarNameTaken`).
     pub(crate) fn add_variable_ui(&mut self, ui: &mut egui::Ui) {
+        let was_open = self.drafts.new_variable_open;
         if !form_door(ui, NEW_VARIABLE, &mut self.drafts.new_variable_open) {
             return;
+        }
+        // Opened by its button's click, not by an offer.
+        if !was_open {
+            crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_VARIABLE_FIELD));
         }
         // The offer from an unknown-variable parse refusal, shown
         // while the name field still says the offered name.
@@ -631,7 +631,7 @@ impl ViewerBehavior<'_> {
                 egui::TextEdit::singleline(&mut self.drafts.new_variable_name)
                     .hint_text("name")
                     .desired_width(90.0),
-                egui::Id::new("new-variable-name"),
+                egui::Id::new(NEW_VARIABLE_FIELD),
             );
             // One button per dimension the KERNEL has, in its order
             // and under its own word for it (`Dimension::ALL`, and the
@@ -736,14 +736,26 @@ impl ViewerBehavior<'_> {
         let landed = self.session.landed_pair();
         let said = self.session.selection_said();
         match standing {
-            Standing::Empty | Standing::Variable { .. } => {}
+            Standing::Empty | Standing::Variable { present: false, .. } => {}
+            // A variable's name is renamed here, as a node's is: its row
+            // in the Variables pane, under the pointer that selected it,
+            // does not change.
+            Standing::Variable { var, present: true } => {
+                self.rename_ui(ui, var.id());
+                return;
+            }
             Standing::Node { node, present } => {
                 ui.horizontal(|ui| {
                     if *present {
                         // The node's name IS its label field: renamed
                         // in place, its hover saying which node it is.
                         self.label_ui(ui, *node);
-                        if delete_button(ui, self.session, *node, true) {
+                        if delete_button(
+                            ui,
+                            self.session,
+                            *node,
+                            crate::widgets::DeleteDrawn::BesideTheName,
+                        ) {
                             self.ops.push(SessionOp::DeleteNode { node: *node });
                         }
                     } else {
@@ -818,7 +830,7 @@ impl ViewerBehavior<'_> {
         let response = ui
             .add(
                 egui::TextEdit::singleline(&mut text)
-                    .hint_text(crate::tree::spelled(&spoken))
+                    .hint_text(egui::RichText::new(crate::tree::spelled(&spoken)).heading())
                     .font(egui::TextStyle::Heading)
                     .desired_width(LABEL_FIELD_WIDTH),
             )
@@ -856,7 +868,14 @@ impl ViewerBehavior<'_> {
         let (label, feature) = entity_header(picked, by);
         let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
         self.ops.extend(label.map(SessionOp::Follow));
-        if standing.live() && delete_button(ui, self.session, feature, false) {
+        if standing.live()
+            && delete_button(
+                ui,
+                self.session,
+                feature,
+                crate::widgets::DeleteDrawn::Alone,
+            )
+        {
             self.ops.push(SessionOp::DeleteNode { node: feature });
         }
     }
@@ -939,7 +958,7 @@ impl ViewerBehavior<'_> {
             }
             Ok(key) => {
                 let current = self
-                    .display
+                    .unseen_display
                     .moved
                     .get(&key)
                     .map_or([0.0; 3], |frame| frame.translation);
@@ -1017,30 +1036,36 @@ impl ViewerBehavior<'_> {
                     bodies: crate::world::product_without(doc, var),
                 });
             }
-        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
-            && crate::world::is_drawn(doc, &standing, node)
-            && ui.button(ADD_TO_THE_PRODUCT).clicked()
-        {
-            self.ops.push(SessionOp::AddToProduct { node, body });
+        } else if read.is_some() {
+            // A node that makes a body is offered the door; it is live
+            // only while the add would put a body in the product.
+            let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                Some(PRODUCT_WAITS_FOR_A_VALUE)
+            } else if !crate::world::is_drawn(doc, &standing, node) {
+                Some(PRODUCT_WAITS_FOR_A_PICTURE)
+            } else {
+                None
+            };
+            if crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
+            {
+                self.ops.push(SessionOp::AddToProduct { node, body });
+            }
         }
     }
 
-    /// One PANEL ROW: a scalar slot on its own, or a 3-vector's three
-    /// components on one line.
+    /// **One row per value**: a scalar slot on its own, or a 3-vector's
+    /// three components on one line, its doors behind one `…` at the
+    /// row's right edge ([`Self::value_doors_ui`]).
     ///
     /// The grouping is [`crate::props::SlotGroup`]'s and the vocabulary's (see
     /// its docs); this function only lays it out. What the two arms
     /// share — the value field (numbers AND expressions, one widget),
-    /// the gesture mapping, `range?` — is called once per COMPONENT, so
+    /// the gesture mapping, the doors — is called once per COMPONENT, so
     /// a component of a vector is edited by exactly the operations a
-    /// stand-alone slot is.
-    ///
-    /// **One line per door, whatever the group's arity.** Folding
-    /// three slots onto one line buys nothing if their doors then take
-    /// three lines each, so `range?` is a single line of small
-    /// buttons tagged by axis rather than a stacked block per
-    /// component, and the doors to the variables the components read
-    /// are one line ([`edit_doors`]).
+    /// stand-alone slot is; a right-click on a component opens its own
+    /// doors. What a used door shows — a naming field, a range
+    /// reading — and the doors to the variables the components read
+    /// ([`edit_doors`]) are drawn under the row.
     pub(crate) fn slot_group_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1059,13 +1084,17 @@ impl ViewerBehavior<'_> {
                     }
                     let room = left_after(ui, &after) - crate::widgets::doors_width(ui);
                     let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
-                    self.slot_doors_ui(ui, node, row, field.as_ref(), true);
-                    if row.structural {
-                        ui.weak("structural");
-                    }
-                    // On the row it is about, so an offer arriving
-                    // moves no row under the pointer.
-                    self.offer_doors(ui, node, &[(row, "")]);
+                    // At the row's right edge, so every row's doors stand
+                    // in one column and none moves as its field's text
+                    // does; an offer, on the row it is about so its
+                    // arrival moves no row, stands beside them.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
+                        if row.structural {
+                            ui.weak("structural");
+                        }
+                    });
                 });
                 self.edit_doors_ui(ui, [row]);
                 self.slot_notes_ui(ui, node, row);
@@ -1092,11 +1121,13 @@ impl ViewerBehavior<'_> {
                     // point that are written at all are written in one
                     // unit, and its unit door reports a disagreement or
                     // a computed component rather than hiding it.
-                    self.value_doors_ui(ui, node, &tagged, None, true);
                     for (row, field) in fields {
                         self.slot_context_doors(node, row, &field);
                     }
-                    self.offer_doors(ui, node, &tagged);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.value_doors_ui(ui, node, &tagged, None, true);
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+                    });
                 });
                 self.edit_doors_ui(ui, rows.iter());
                 // The notes stay PER COMPONENT: a reading and a range
@@ -1109,7 +1140,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A component's right-click doors**: the doors menu of its one
-    /// slot, opened from its field alone (the vector's `⋯` is the whole
+    /// slot, opened from its field alone (the vector's `…` is the whole
     /// value's). Its doors are only read while it is opening or open.
     fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
         if !field.secondary_clicked() && !field.context_menu_opened() {
@@ -1118,7 +1149,7 @@ impl ViewerBehavior<'_> {
         let rows = [(row, "")];
         let (doors, writable) = self.value_doors(node, &rows, true);
         let picked = crate::widgets::doors_context(field, &doors);
-        self.door_picked(node, &rows, &writable, picked);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// **The one value field: a number AND an expression.**
@@ -1141,9 +1172,9 @@ impl ViewerBehavior<'_> {
     /// The number is shown in the unit the slot is WRITTEN in, scrubbed
     /// at a tick in that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
-    /// semantics), with NO unit suffix on the text: the picker beside
-    /// the field names the unit, and saying it twice adjacently says
-    /// it once.
+    /// semantics), the unit said after the number
+    /// ([`FieldShowing::unit`]): the field is where the unit is read,
+    /// and its doors' unit door is where it is changed.
     /// `room` is the room the row gives the field ([`FieldRoom`]).
     pub(crate) fn slot_value_ui(
         &mut self,
@@ -1206,7 +1237,8 @@ impl ViewerBehavior<'_> {
     /// menu ([`Self::held_slot_door_menu_ui`]) to the variables the
     /// row's fields read ([`edit_doors`]), then each slot's notes
     /// ([`Self::slot_notes_ui`]): its refused text, its reading, its
-    /// range reading and its naming field. Each row is the committed
+    /// range reading and its naming field; its refused text the held
+    /// row says, under its fields. Each row is the committed
     /// slot's, as the document holds it: the slot every door here acts
     /// on.
     ///
@@ -1224,11 +1256,13 @@ impl ViewerBehavior<'_> {
         untouched: bool,
     ) {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
+        // The refused text is said by the held row, once, under its
+        // fields (`pane::profile`): here, the readings and the naming
+        // field.
         for (row, _) in rows {
+            self.slot_readings_ui(ui, node, row);
             if untouched {
-                self.slot_notes_ui(ui, node, row);
-            } else {
-                self.slot_readings_ui(ui, node, row);
+                self.name_field_ui(ui, node, row.slot);
             }
         }
     }
@@ -1261,7 +1295,7 @@ impl ViewerBehavior<'_> {
                 .collect();
             let (doors, writable) = self.value_doors(node, &tagged, untouched);
             let picked = crate::widgets::doors_list(ui, &doors);
-            self.door_picked(node, &tagged, &writable, picked);
+            self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
         }
         if untouched {
             let tagged: Vec<(&SlotRow, &str)> = rows
@@ -1289,7 +1323,7 @@ impl ViewerBehavior<'_> {
         let rows = [(row, name)];
         let (doors, writable) = self.value_doors(node, &rows, untouched);
         let picked = crate::widgets::doors_context(field, &doors);
-        self.door_picked(node, &rows, &writable, picked);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// The written-unit picker for a document variable's row.
@@ -1382,17 +1416,22 @@ impl ViewerBehavior<'_> {
     /// holds was refused ([`refused_words`]), its readings
     /// ([`Self::slot_readings_ui`]), then its naming field.
     pub(crate) fn slot_notes_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
-        if self.drafts.expr_target == Some((node, row.slot))
-            && let Err(refused) =
+        let refused = (self.drafts.expr_target == Some((node, row.slot)))
+            .then(|| {
                 crate::session::parse_text(self.session.committed_doc(), &self.drafts.expr_text)
-        {
-            crate::widgets::message_toned(
-                ui,
-                refused_words(&refused, row.dimension),
-                &self.theme,
-                Tone::Actionable,
-            );
-        }
+                    .err()
+            })
+            .flatten();
+        super::hold::block(ui, ("refused", node, row.slot), |ui| {
+            if let Some(refused) = refused {
+                crate::widgets::message_toned(
+                    ui,
+                    refused_words(&refused, row.dimension),
+                    &self.theme,
+                    Tone::Actionable,
+                );
+            }
+        });
         self.slot_readings_ui(ui, node, row);
         self.name_field_ui(ui, node, row.slot);
     }
@@ -1469,13 +1508,7 @@ impl ViewerBehavior<'_> {
                             name: None,
                         });
                     } else {
-                        self.drafts.name_draft = Some(NameDraft {
-                            node,
-                            slot,
-                            var: offer.var,
-                            share: true,
-                            text: String::new(),
-                        });
+                        self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
                 if ui
@@ -1487,6 +1520,27 @@ impl ViewerBehavior<'_> {
                 }
             });
         }
+    }
+
+    /// **Open the naming field** for `var`, the variable `slot` reads
+    /// (`share`: on offer there, to be shared once named), empty, and
+    /// taking the keyboard as it is drawn.
+    fn open_name_field(
+        &mut self,
+        ctx: &egui::Context,
+        node: RecipeNodeId,
+        slot: SlotId,
+        var: VarId,
+        share: bool,
+    ) {
+        self.drafts.name_draft = Some(NameDraft {
+            node,
+            slot,
+            var,
+            share,
+            text: String::new(),
+        });
+        crate::widgets::open_door(ctx, name_field_id(node, slot, var));
     }
 
     /// The unnamed variable `row`'s slot reads, which its naming
@@ -1541,7 +1595,7 @@ impl ViewerBehavior<'_> {
             let field = crate::widgets::door_field(
                 ui,
                 egui::TextEdit::singleline(&mut draft.text).desired_width(120.0),
-                egui::Id::new(("name-field", node, slot, var)),
+                name_field_id(node, slot, var),
             );
             let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let name = VarName::new(draft.text.trim());
@@ -1595,7 +1649,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **One slot's doors menu** ([`crate::widgets::doors_menu`]): its
-    /// `⋯`, which a right-click on its `field` also opens, offering its
+    /// `…`, which a right-click on its `field` also opens, offering its
     /// unit, its range run and, where its variable has no name and
     /// `naming` holds, naming it. What a door opens is drawn under the
     /// row by [`Self::slot_notes_ui`].
@@ -1627,7 +1681,7 @@ impl ViewerBehavior<'_> {
         let (doors, writable) = self.value_doors(node, rows, naming);
         let salt = ("doors", node.0, format!("{:?}", first.slot));
         let picked = crate::widgets::doors_menu(ui, salt, field, &doors);
-        self.door_picked(node, rows, &writable, picked);
+        self.door_picked(ui.ctx(), node, rows, &writable, picked);
     }
 
     /// **What a value's doors offer** ([`Self::value_doors_ui`]), and
@@ -1700,6 +1754,7 @@ impl ViewerBehavior<'_> {
     /// unit is written into every `writable` component.
     fn door_picked(
         &mut self,
+        ctx: &egui::Context,
         node: RecipeNodeId,
         rows: &[(&SlotRow, &str)],
         writable: &[SlotId],
@@ -1710,13 +1765,7 @@ impl ViewerBehavior<'_> {
                 if let Some((row, _)) = rows.get(i)
                     && let Some(var) = self.unnamed(node, row)
                 {
-                    self.drafts.name_draft = Some(NameDraft {
-                        node,
-                        slot: row.slot,
-                        var,
-                        share: false,
-                        text: String::new(),
-                    });
+                    self.open_name_field(ctx, node, row.slot, var, false);
                 }
             }
             Some(DoorPicked::Range(i)) => {
@@ -1738,7 +1787,7 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **A free variable's doors menu**: its `⋯`, which a right-click
+    /// **A free variable's doors menu**: its `…`, which a right-click
     /// on its field also opens, offering its range run. Its unit and
     /// dimension are pickers on its row.
     fn variable_doors_ui(&mut self, ui: &mut egui::Ui, var: VarId, field: Option<&egui::Response>) {
@@ -1850,8 +1899,15 @@ impl Direction {
 /// profile's editor.
 #[derive(Clone, Debug)]
 pub(crate) enum EditSurface {
-    /// Its slot rows, one per value.
-    Slots(Vec<SlotGroup>),
+    /// Its slot rows, one per value; for a profile the editor cannot
+    /// hold, under why it cannot.
+    Slots {
+        /// The rows.
+        groups: Vec<SlotGroup>,
+        /// Why the profile editor does not hold it, where it is a
+        /// profile.
+        unheld: Option<String>,
+    },
     /// The profile editor, whose fields are its slots'.
     Profile,
     /// A placement: its slot rows, then its mates and the door to its
@@ -2499,25 +2555,26 @@ pub(crate) fn refused_words(
     let pncad::document::ParseError::UnknownUnit { symbol, .. } = &*refused.0 else {
         return format!("{refused} — Escape puts back the value held");
     };
-    let units: Vec<&str> = dimension
+    let symbols: Vec<&str> = dimension
         .quantity()
         .map(|quantity| quantity.units().map(|unit| unit.symbol()).collect())
         .unwrap_or_default();
-    match units.as_slice() {
-        [] => format!(
-            "{symbol:?} is not a unit: a {dimension} is a bare number. Escape puts back the \
-             value held"
-        ),
-        [one] => format!(
-            "{symbol:?} is not a unit: a {dimension} is written in {one}. Escape puts back the \
-             value held"
-        ),
-        [head @ .., last] => format!(
-            "{symbol:?} is not a unit: a {dimension} is written in {} or {last}. Escape puts \
-             back the value held",
-            head.join(", ")
-        ),
-    }
+    // A count has no unit table, and a scalar's holds the bare number
+    // (the empty symbol) beside its named units.
+    let bare = symbols.is_empty() || symbols.contains(&"");
+    let named: Vec<&str> = symbols.into_iter().filter(|s| !s.is_empty()).collect();
+    let listed = match named.as_slice() {
+        [] => None,
+        [one] => Some((*one).to_owned()),
+        [head @ .., last] => Some(format!("{} or {last}", head.join(", "))),
+    };
+    let written = match (bare, listed) {
+        (_, None) => "is a bare number".to_owned(),
+        (true, Some(listed)) => format!("is a bare number or written in {listed}"),
+        (false, Some(listed)) => format!("is written in {listed}"),
+    };
+    let a = dimension.article();
+    format!("{symbol:?} is not a unit: {a} {dimension} {written}. Escape puts back the value held")
 }
 
 /// Where the variables list remembers the selection it last drew, so a
@@ -2525,12 +2582,13 @@ pub(crate) fn refused_words(
 /// ([`ViewerBehavior::variables_ui`]).
 const VARIABLES_SAW: &str = "variables_saw";
 
-/// Where the pane remembers how far below its top the selection's rows
-/// began ([`ViewerBehavior::hold_rows_under_the_pointer`]).
-const ROWS_TOP: &str = "rows_top";
+/// The naming field of `var`, read by `slot` on `node`.
+fn name_field_id(node: RecipeNodeId, slot: SlotId, var: VarId) -> egui::Id {
+    egui::Id::new(("name-field", node, slot, var))
+}
 
-/// Points of room past a held scroll, for the pane's own margins.
-const HELD_SLACK: f32 = 8.0;
+/// The add-variable form's name field.
+const NEW_VARIABLE_FIELD: &str = "new-variable-name";
 
 /// What stands between two [`edit_doors`] on their line.
 const EDIT_DOOR_SEPARATOR: &str = "·";
@@ -2633,13 +2691,13 @@ fn body_toggle(ui: &mut egui::Ui, on: &mut bool) -> bool {
     ui.checkbox(on, "shown in viewport").changed()
 }
 
-/// What an offered variable's button says on hover.
 /// What stands ahead of a row's offer menus (`ViewerBehavior::offer_doors`).
 pub(crate) const OFFERED: &str = "same value as";
 
 /// The offer menu's entry that declines it.
 pub(crate) const KEEP_SEPARATE: &str = "keep separate";
 
+/// What an offered variable's button says on hover.
 const OFFER_HOVER: &str = "read this variable here instead of the value typed: the two slots then \
                            move together";
 

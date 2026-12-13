@@ -932,10 +932,10 @@ impl core::fmt::Display for PlaneEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PlaneLost { plane, .. } => {
-                pncad::document::display_said(self, Speaker::held(plane.said()), f)
+                crate::tree::display_said(self, Speaker::held(plane.said()), f)
             }
             Self::DefinedLost { .. } | Self::NotAPlane { .. } => {
-                pncad::document::display_said(self, Speaker::TAG, f)
+                crate::tree::display_said(self, Speaker::TAG, f)
             }
         }
     }
@@ -1294,7 +1294,11 @@ impl RepickTool {
                 .map(|held| crate::tree::said(&Said(held, by).sentence()))
                 .or_else(|| body.said(by, 0)),
             Repicking::Edges(tool) => tool.target().map(|target| {
-                format!("{} edges on {}", tool.count(), Said(&target, by).sentence())
+                format!(
+                    "{} edges on {}",
+                    tool.count(),
+                    crate::tree::said(&Said(&target, by).sentence())
+                )
             }),
             Repicking::Faces(tool) => tool.target().map(|_| tool.line(by)),
         };
@@ -1409,7 +1413,7 @@ impl Say for RepickEvent {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for RepickEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1911,11 +1915,11 @@ impl core::fmt::Display for AssertionEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::FaceLost { face, .. } => {
-                pncad::document::display_said(self, Speaker::held(face.said()), f)
+                crate::tree::display_said(self, Speaker::held(face.said()), f)
             }
             Self::SeveralCopies { node, .. } => {
                 let held = HeldNodes::of_nodes(None, [node.clone()]);
-                pncad::document::display_said(self, Speaker::held(&held), f)
+                crate::tree::display_said(self, Speaker::held(&held), f)
             }
         }
     }
@@ -2368,7 +2372,7 @@ impl StepClearFault {
             Self::NoValue { standing, held } => write!(
                 f,
                 "there is no body to copy: {}",
-                Said(standing, Speaker::held(held)).sentence()
+                crate::tree::said(&Said(standing, Speaker::held(held)).sentence())
             ),
             Self::NotOneBody { input } => write!(
                 f,

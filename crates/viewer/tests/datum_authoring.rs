@@ -459,18 +459,45 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
 }
 
 /// **An empty profile drawn on a datum's frame evaluates**, as the same
-/// profile with a loop does, at a datum at the space's origin: with no
-/// loop it reaches nowhere, so there is no extent to refuse a lever over.
+/// profile with a loop does, on a datum mated flush with a block's top
+/// and stood off it, its frame off the space's origin. The datum's own
+/// turn is decided over what its reader carries from the datum's origin
+/// (`mate::value::Pending::carries`), so the profile's reach reaches the
+/// verdict: a profile with no loop reaches nowhere, a reach of zero
+/// (`eval::anchor::loops_reach`), and is not refused for want of extent.
 #[test]
 fn an_empty_profile_on_a_datums_frame_evaluates() {
     let tol = Tol::witness();
-    let doc = pncad::document::Doc::empty_derived("empty-on-a-datum", tol);
-    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
-    let (doc, datum) = crate::common::inserted(
-        &doc,
-        Node::datum(Operand::Var(pncad::document::VarId::WORLD), bundle),
-        tol,
-    );
+    let (doc, block, _) = viewer::test_support::boss_on_block("empty-on-a-datum", tol);
+    let space = doc.node_space(block).expect("the block is in its space");
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum { space })
+        .made
+        .expect("the op makes the datum");
+    let mut tool =
+        PlacementEditor::edit(session.doc(), datum).expect("the editor opens on a datum");
+    tool.add_mate(VarKind::Plane);
+    let top = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::End)],
+        },
+        node: block,
+        body: 0,
+    };
+    assert!(tool.pick(session.doc(), top).is_none(), "the pick is taken");
+    tool.set_offset(0, Some(viewer::test_support::len(0.005)));
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool
+        .proposal(doc, ev, tol)
+        .expect("the datum's bundle proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let doc = session.committed_doc().clone();
     let own = doc.output(datum, 0).expect("a datum defines its frame");
     for loops in [
         Vec::new(),
@@ -496,10 +523,20 @@ fn an_empty_profile_on_a_datums_frame_evaluates() {
             &editor_core::EvalOptions::default(),
             tol,
         );
+        let Some(value) = ev.value(profile) else {
+            panic!(
+                "empty {empty}: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            )
+        };
+        let pncad::document::ValuePayload::Profile(drawn) = &value.payload else {
+            panic!("a profile's value is a profile: {:?}", value.payload)
+        };
+        let origin = drawn.drawn_frame().expect("drawn on a frame").origin();
+        let top = viewer::test_support::BOSS_BLOCK[2] + 0.005;
         assert!(
-            ev.value(profile).is_some(),
-            "empty {empty}: {:?}",
-            ev.node_error(profile).map(|e| e.kind.to_string())
+            (origin.z - top).abs() < 1e-12,
+            "empty {empty}: the frame stands on the datum, off the space's origin: {origin:?}"
         );
     }
 }

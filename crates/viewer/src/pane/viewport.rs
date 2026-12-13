@@ -159,6 +159,13 @@ pub(crate) struct FramedCamera {
     pub(crate) preview: Vec<[f32; 3]>,
     /// The doors' constructions ([`push_constructions`]).
     pub(crate) construction: Vec<[f32; 3]>,
+    /// **The view the frame is seen through**: the events' camera, the
+    /// one [`land`] settles on, over the viewport; `None` where it has
+    /// no view of the window. Everything sized on screen this frame is
+    /// sized against it: the step marks and the datums here, and every
+    /// reader of the display the viewport sees through it
+    /// ([`DisplayView::seen_through`]).
+    pub(crate) view: Option<screen::View>,
 }
 
 /// **The one order a frame's camera and its overlays are made in**:
@@ -210,6 +217,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         profiles: profiles.into_segments(),
         preview: [preview.into_segments(), steps.into_segments()].concat(),
         construction: construction.into_segments(),
+        view,
     }
 }
 
@@ -356,7 +364,7 @@ pub(crate) fn push_committed(
 }
 
 /// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),
-/// appended to a lane; none without a view.
+/// appended to a lane; at [`sketch::DATUM_HALF_UNSEEN`] without a view.
 fn push_datums(
     lane: &mut marks::LegLane,
     datums: &[sketch::ShownDatum],
@@ -1373,10 +1381,12 @@ impl ViewerBehavior<'_> {
         if frame::folded_is_a_camera_event(&framed.events) {
             land(self.camera, self.notices, self.status, &framed.events);
         }
-        // The picture is seen through the camera it settled on: what is
-        // sized on screen below (a datum's mark, its pick) is sized
-        // against it.
-        self.display.screen = view_of(self.camera, viewport).ok();
+        // The picture is seen through the camera it settled on, the view
+        // the step marks and the datums were just sized against: every
+        // reader below reads this binding, so what it sizes on screen (a
+        // datum's lit square, the revolve axis, the bearings) is sized
+        // against that one view.
+        let display = self.unseen_display.clone().seen_through(framed.view);
 
         // **One movement verdict for both picking paths.** The id
         // query's bookkeeping answers "has anything changed under this
@@ -1438,7 +1448,7 @@ impl ViewerBehavior<'_> {
                 if skips_the_ray(action, step) {
                     continue;
                 }
-                let op = index.op_under(eval, self.camera, viewport, action, &self.display, kinds);
+                let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
                 // A click on a profile is also a click on one of its
                 // steps: kept, to be read against the editor's drawing
                 // once it draws ([`Self::step_overlay`]).
@@ -1494,7 +1504,7 @@ impl ViewerBehavior<'_> {
         // retains it.
         let composed = frame_marks(
             on_screen,
-            &self.display,
+            &display,
             self.session,
             self.tools,
             self.drafts,
@@ -1503,7 +1513,7 @@ impl ViewerBehavior<'_> {
         )
         .with_site(
             on_screen
-                .map(|index| self.site.segments(index, &self.display))
+                .map(|index| self.site.segments(index, &display))
                 .unwrap_or_default(),
         );
         let landed = self.session.landed_pair().map(|(doc, _)| doc);
@@ -1530,7 +1540,7 @@ impl ViewerBehavior<'_> {
             .filter(|_| !self.session.names_ahead_of_the_picture())
             .map(|refused| frame::Spelled::in_landed(refused, landed));
         let mut construction = framed.construction;
-        construction.extend(self.revolve_axes_lane());
+        construction.extend(self.revolve_axes_lane(&display));
         let marks = composed.with_lanes(framed.profiles, framed.preview, construction);
 
         // **Held, not said.** A view matrix that cannot be formed is
@@ -1586,7 +1596,7 @@ impl ViewerBehavior<'_> {
                 camera: self.camera,
                 viewport,
                 cursor: cursor_px?,
-                display: &self.display,
+                display: &display,
             };
             Some(cursor_news(
                 on_screen?,
@@ -1665,7 +1675,7 @@ impl ViewerBehavior<'_> {
         paint_bearings(
             ui,
             rect,
-            (self.camera, self.display.screen),
+            (self.camera, display.screen),
             pixels_per_point,
             *self.notation,
         );
@@ -1829,10 +1839,10 @@ impl ViewerBehavior<'_> {
 
     /// **The selected revolve's axis, or the axes of the revolves that
     /// read the selected profile** ([`sketch::revolve_axes`]), drawn in
-    /// the construction lane as the picture is seen
+    /// the construction lane as `display` is seen
     /// ([`DisplayView::screen`]): a display aid sized on screen, so
     /// outside every fit.
-    fn revolve_axes_lane(&self) -> Vec<[f32; 3]> {
+    fn revolve_axes_lane(&self, display: &DisplayView) -> Vec<[f32; 3]> {
         let crate::session::Selection::Node(selected) = self.session.selection() else {
             return Vec::new();
         };
@@ -1844,14 +1854,11 @@ impl ViewerBehavior<'_> {
             doc,
             evaluation,
             *selected,
-            &self.display,
+            display,
             self.delta.get(),
             self.session.tol(),
         );
-        for polyline in axes
-            .iter()
-            .flat_map(|axis| axis.polylines(self.display.screen))
-        {
+        for polyline in axes.iter().flat_map(|axis| axis.polylines(display.screen)) {
             push_points(&mut lane, &polyline);
         }
         lane.into_segments()
@@ -1882,7 +1889,7 @@ impl ViewerBehavior<'_> {
                 doc,
                 evaluation,
                 self.delta.get(),
-                &self.display,
+                self.unseen_display,
             );
         }
         (profiles, datums)
@@ -2842,9 +2849,9 @@ mod tests {
             .iter()
             .map(|face| {
                 let by = pncad::document::Speaker::of(landed).within(eval);
-                pncad::document::Said(&crate::tree::PickedName::face(face), by)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(&crate::tree::PickedName::face(face), by).sentence(),
+                )
             })
             .collect();
         (unassigned, from_ray, spoken, news)

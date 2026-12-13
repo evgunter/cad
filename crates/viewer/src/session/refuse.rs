@@ -1083,7 +1083,7 @@ impl Refusal {
     /// attempt, and the pane is describing a selection, not answering
     /// one.
     pub fn undeclared_wording(var: &SpokenVar) -> String {
-        Self::undeclared_said(var, Speaker::TAG).to_string()
+        crate::tree::said(&Self::undeclared_said(var, Speaker::TAG))
     }
 
     /// [`Refusal::undeclared_wording`] as a sentence, the variable a
@@ -1122,7 +1122,7 @@ impl Refusal {
     /// (`recourse::Ended`); its `Display` is the payload alone.
     #[must_use]
     pub fn render(&self, at: impl Into<pncad::geom_brep::recourse::ReadAt>) -> String {
-        self.said(Speaker::TAG, Some(at.into())).to_string()
+        crate::tree::said(&self.said(Speaker::TAG, Some(at.into())))
     }
 
     /// Writes each arm through its payload's OWN words wherever the
@@ -1465,7 +1465,7 @@ impl Refusal {
 /// Its payload alone, its mentions said in no document.
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{}", self.said(Speaker::TAG, None))
+        f.write_str(&crate::tree::said(&self.said(Speaker::TAG, None)))
     }
 }
 
