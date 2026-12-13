@@ -2109,7 +2109,7 @@ impl Slot {
 
 /// Where a keys-only door's moving boundary lands ([`Body::vouch_move`]):
 /// the key it leaves, the surface its face wears after the move, and
-/// whether that slot is pending ([`SurfaceSlot::Pending`]), which no
+/// whether that slot is pending ([`SurfaceSlot::pending`]), which no
 /// description names and no certificate vouches on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Landing {

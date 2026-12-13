@@ -1140,7 +1140,7 @@ pub enum ValidationError {
         to: GeomRef,
     },
     /// Tier 3: a face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) at rest; a describing door
+    /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
     UncertifiableSurface {
         /// The face whose surface is pending.

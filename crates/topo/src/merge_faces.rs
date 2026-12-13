@@ -325,7 +325,7 @@ pub enum MergeKind {
     /// Any described surface that is not a plane — the analytic
     /// kinds, a described NURBS, a fitted stand-in.
     Curved,
-    /// A pending slot ([`crate::SurfaceSlot::Pending`]): no surface yet.
+    /// A pending slot ([`crate::SurfaceSlot::pending`]): no surface yet.
     Placeholder,
 }
 

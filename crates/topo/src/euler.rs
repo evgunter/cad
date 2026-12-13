@@ -150,7 +150,7 @@
 //! - `mvfs`/`mev` insert the given [`Point3`] as a new point (only
 //!   vertex-creating operators carry coordinates — Mäntylä ch. 11).
 //!   `mvfs`'s seed face gets a pending surface slot
-//!   ([`crate::SurfaceSlot::Pending`]) — "no description yet" (a sweep's
+//!   ([`crate::SurfaceSlot::pending`]) — "no description yet" (a sweep's
 //!   seed face becomes a cap whose plane exists only later; attach it via
 //!   [`Body::set_face_surface`](crate::construction::Construct::set_face_surface)). Legal mid-construction; the tier-3
 //!   validator rejects it at rest.
