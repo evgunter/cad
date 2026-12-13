@@ -44,7 +44,7 @@ crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
 crates/geom-brep/src/half_angle.rs	prod	1	re-pose
 crates/geom-brep/src/half_angle.rs	test	8	oracle
-crates/geom-brep/src/implicit.rs	prod	56	re-pose,far-centre
+crates/geom-brep/src/implicit.rs	prod	54	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
@@ -122,7 +122,7 @@ crates/geom/src/cover/tests/gauge_rows.rs	test	7	oracle
 crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
-crates/geom/src/curves/conic.rs	prod	12	far-centre
+crates/geom/src/curves/conic.rs	prod	13	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
 crates/geom/src/curves/conic/polynomial.rs	prod	3	re-pose,far-centre

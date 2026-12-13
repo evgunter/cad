@@ -1488,7 +1488,7 @@ impl<T: Real> Ellipse<T> {
             phase: match e.held {
                 Held::Centre => turn.select_le_zero(T::zero(), T::pi() * T::from_f64(0.5)),
                 // The vertex at anomaly zero lies `−θ₀` from the anchor.
-                Held::Arc { phase: (c0, s0) } => (T::zero() - s0).atan2(c0),
+                Held::Arc { phase: (c0, s0) } => azimuth::of_unit_pair(c0, T::zero() - s0),
             },
         }
     }

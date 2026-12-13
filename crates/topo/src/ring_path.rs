@@ -2162,7 +2162,7 @@ impl<T: Decide> ConicArc<T> {
         // parameter itself save on an ellipse held on its arc off its
         // vertex, where it is the anchor's anomaly on.
         let (s0, c0) = k.principal_anomaly(T::zero());
-        let turn = s0.atan2(c0);
+        let turn = geom::Azimuth::of(s0, c0).near(T::zero());
         let Some(arc) = circle.distance_within(x, (self.span.0 + turn, self.span.1 + turn)) else {
             unreachable!("a circle's arc distance is closed-form")
         };
