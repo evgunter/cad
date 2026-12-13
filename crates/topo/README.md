@@ -1226,11 +1226,7 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   reading's Zero, the largest its class gates decided on the family or
   the most a carrier misses the other carrier by, as one coincidence
   row naming the two (`DecisionSite::CarrierJoin`, one carrier
-  continuing) for the `unproven-coincidence` lint ([coincidence]). The
-  incidence test's margin is not that Zero: what a certificate
-  measured is read only by certification (`geom-core` DL5.3), so an
-  iso join whose class gates decided no Zero (two arcs of one
-  cylinder cross-section) records nothing. A
+  continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
   join of two edges whose descriptions name one surface pair that
   determines their locus is that pair's locus read twice, so neither
