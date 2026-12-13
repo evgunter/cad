@@ -982,6 +982,8 @@ mod tangent_cover_on_cylinder_pairs;
 mod run_walls_built;
 #[path = "section_ellipse_seam_poses.rs"]
 mod section_ellipse_seam_poses;
+#[path = "review_9159_r1_end_pose.rs"]
+mod review_9159_r1_end_pose;
 #[path = "section_end_poses.rs"]
 mod section_end_poses;
 #[path = "split_across_a_revolve_seam.rs"]

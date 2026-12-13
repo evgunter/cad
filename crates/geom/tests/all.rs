@@ -70,6 +70,10 @@ mod exact_q;
 // ---- curves ----
 #[path = "curves/accel_upper_bound.rs"]
 mod curves_accel_upper_bound;
+#[path = "curves/review_9159_r1_oracle.rs"]
+mod curves_review_9159_r1_oracle;
+#[path = "curves/review_9159_r1_dump.rs"]
+mod curves_review_9159_r1_dump;
 #[path = "curves/anchored_resolution.rs"]
 mod curves_anchored_resolution;
 #[path = "curves/arc_window_adversarial.rs"]
