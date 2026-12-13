@@ -2126,12 +2126,12 @@ pub fn equal_variables(
 /// constant (a lone `0`, `turn/4`) lowers to no free variable, so it is
 /// neither offered nor draws an offer.
 ///
-/// **Zero is offered nothing**: every origin, centre and offset that
-/// was never moved holds it, so a typed zero equals them by
-/// coincidence and names none of them.
+/// A default `0` is the constant, so it is never the one offered
+/// (GUI-DESIGN G4); a typed `0 mm` is a value like any other, and is
+/// offered an existing free `0 mm`.
 ///
-/// Empty where the document holds no `own`, `own` is a constant, its
-/// value is zero, or nothing else equals its value.
+/// Empty where the document holds no `own`, `own` is a constant, or
+/// nothing else equals its value.
 pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     let Some(kind) = doc.var(own).map(|held| held.kind()) else {
         return Vec::new();
@@ -2141,7 +2141,7 @@ pub fn offered_for(doc: &Doc<ProfileProgram>, own: VarId) -> Vec<Offered> {
     }
     let env = doc.var_env::<f64>();
     let value_of = |var: VarId| value_in(doc, &env, var);
-    let Some(value) = value_of(own).filter(|value| !is_zero(*value)) else {
+    let Some(value) = value_of(own) else {
         return Vec::new();
     };
     doc.var_ids()
@@ -2173,14 +2173,6 @@ fn value_in(doc: &Doc<ProfileProgram>, env: &VarEnv<f64>, var: VarId) -> Option<
         eval_count(&expr, env).ok().map(SlotValue::Count)
     } else {
         eval(&expr, env).ok().map(SlotValue::Continuous)
-    }
-}
-
-/// Whether `value` is zero, of either sign.
-fn is_zero(value: SlotValue) -> bool {
-    match value {
-        SlotValue::Continuous(value) => value == 0.0,
-        SlotValue::Count(count) => count == 0,
     }
 }
 

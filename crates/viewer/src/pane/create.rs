@@ -38,6 +38,9 @@ use crate::widgets::{CANCEL, commit_row, count_field, door, form_door};
 /// off a picture that can change under it.
 pub(crate) const MIN_PART_INSTANCE: i64 = 0;
 
+/// The name field a Place that shares its source asks with.
+pub(crate) const PLACE_SHARE_FIELD: &str = "place-share-name";
+
 /// **What a projection does to the picture**, said on the panel
 /// before the click: the projected member is read alone, a body of its
 /// own drawn where it stands in the pattern, and the pattern draws the
@@ -1513,7 +1516,7 @@ impl ViewerBehavior<'_> {
                     let field = crate::widgets::door_field(
                         ui,
                         egui::TextEdit::singleline(text).desired_width(120.0),
-                        egui::Id::new("place-share-name"),
+                        egui::Id::new(PLACE_SHARE_FIELD),
                     );
                     let entered =
                         field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
