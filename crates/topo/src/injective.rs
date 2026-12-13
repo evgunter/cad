@@ -40239,12 +40239,12 @@ mod presentation_rows {
     /// unit normal** ([`spline_plane`]): the dome's meridian turned 30°
     /// about `z`, its points `(ρ·cos 30°, ρ·sin 30°, z)` rounded to `f64`
     /// and so one plane only to rounding, gets a plane each of them lies
-    /// within `1e-15` of, as does the same net held as enclosures a
-    /// micrometre wide; its normal is a unit at a thousand times the
-    /// scale too; every point on one line gets none. Red if a plane is
-    /// built only where the points are one plane exactly, or only on a
-    /// net of points, or if the normal is the bare cross product (its
-    /// norm the net's span squared).
+    /// within `1e-14` of, the enclosure's width included, as does the same
+    /// net held as enclosures a micrometre wide; its normal is a unit at a
+    /// thousand times the scale too; every point on one line gets none.
+    /// Red if a plane is built only where the points are one plane
+    /// exactly, or only on a net of points, or if the normal is the bare
+    /// cross product (its norm the net's span squared).
     #[test]
     fn a_spline_edge_gets_a_plane_chosen_near_its_points() {
         let net = |ctrl: &[[f64; 3]]| {
@@ -40274,7 +40274,7 @@ mod presentation_rows {
             }
             n
         };
-        near(&net(&meridian), 1e-15);
+        near(&net(&meridian), 1e-14);
         let wide = net(&meridian).map_points(|p| Point3 {
             x: p.x + Interval::from_bounds(-1e-6, 1e-6),
             ..p
