@@ -22,14 +22,20 @@
 //! decides, so the profile's simplicity gates escalate there).
 //!
 //! Each wall is turned onto its side's recorded director
-//! (`profile::Stride`), so the walls read what validation minted. Both
-//! rows go red when the proven axis takes `+1` whatever the sign the
-//! other component read (`profile`'s `seg::axis_of`), through their
-//! first assertion: the box lane stores the side `(w, 1) → (0, 1)`
-//! running the wrong way and the drive certifies no leaf (16 refused).
-//! The quotient row was written against an axis minted for an escalated
-//! component, under which the whole leaf certifies with the hop's wall
-//! normal stored exactly while a corner member's leans by `2e-10`.
+//! (`profile::Stride`), so the walls read what validation minted.
+//! Mutants, each run on the line pair's head:
+//! - an axis minted for a near-axis quotient read by value (`profile`'s
+//!   `seg::axis_of`, `|x| < 1e-6·|y|`): the quotient row's leaf
+//!   certifies, and a deferring member's stored normal reads `0` in `y`
+//!   outside the members it should hold (the containment assertion);
+//! - the proven axis taking `+1` whatever the sign the other component
+//!   read, and an axis minted for a component whose sign reading
+//!   escalates: both rows certify no leaf (their first assertion).
+//!
+//! The identity row's members store the exact axis, so no stored
+//! enclosure narrower than theirs exists for a mutant to write; its
+//! containment assertion is read and holds, and what it guards is
+//! caught first by the leaf the drive certifies.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
