@@ -112,15 +112,14 @@
 //! escalates.
 
 use geom_core::bisect::{Step, bisect};
+use geom_core::spline::SpanLocate as _;
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
 };
 
 use super::Curve3;
-
-/// The Gauss–Newton steps a foot is polished by.
-const POLISH_STEPS: usize = 6;
+use super::one_foot::StoresFoot;
 
 /// A point's foot on a carrier, made only by [`Curve3::foot`] and
 /// [`Curve3::foot_within`], holding the point and the carrier it was
@@ -131,6 +130,19 @@ pub struct Foot<'c, T: Real> {
     q: Point3<T>,
     t: T,
     gap: T,
+    held: Held,
+}
+
+/// What holds a foot's parameter.
+#[derive(Clone, Copy, Debug)]
+enum Held {
+    /// The model: a closed form, or an end of the interval held at `T`.
+    Model,
+    /// The one admission ([`one_foot`]): every candidate its check admits
+    /// lies within this many metres along the carrier.
+    Admitted(f64),
+    /// Nothing: the caller's seed, read at `T`, which no search admitted.
+    Seed,
 }
 
 impl<'c, T: Decide> Foot<'c, T> {
@@ -193,14 +205,24 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// [`CarrierRefusal`]: an escalation where neither decides, the lower
     /// bound in the band's zero and the gap past it straddling the band,
     /// or a spline's walk that cannot run.
-    pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal> {
-        let gap = decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
-        if let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = gap
+    pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal>
+    where
+        T: StoresFoot,
+    {
+        let gap = self.gap_reading(band);
+        if let (
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }),
+            Some(reach),
+        ) = (gap, self.held.reach())
         {
-            return Ok(OnCarrier::On { t: self.t, margin });
+            return Ok(OnCarrier::On {
+                t: self.t,
+                margin,
+                reach,
+            });
         }
         let clear = match self.carrier.clearance(self.q) {
             Some(lower) => decide_reported("curve_carrier_clear", Margin::of(lower), band),
@@ -234,29 +256,59 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 }
 
+impl Held {
+    /// How far along another candidate's point could lie, `None` where
+    /// nothing admitted the parameter.
+    const fn reach(self) -> Option<f64> {
+        match self {
+            Self::Model => Some(0.0),
+            Self::Admitted(reach) => Some(reach),
+            Self::Seed => None,
+        }
+    }
+}
+
 impl<T: Decide> Foot<'_, T> {
+    /// The gap read for every candidate the foot's check admits: the
+    /// gap at the foot lengthened by its reach (`curve_carrier_gap`).
+    fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
+        let reach = self.held.reach().unwrap_or(0.0);
+        decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
+    }
+
     /// **The polish restarted from a piece the Off's walk keeps** (module
     /// docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
     /// middle, held to the carrier's domain, `On` where its gap decides
     /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
-    fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>> {
+    fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>>
+    where
+        T: StoresFoot,
+    {
         let c = self.carrier;
         // Held to the domain as the whole carrier's foot is: a periodic
         // cubic's runs on past its turn.
         let hold = c.as_periodic().is_none().then(|| c.domain());
-        let foot = c.polish(self.q, c.foot_at(self.q, mid), hold);
-        let (gap, record) = geom_core::k_stats::detached(|| {
-            decide_reported("curve_carrier_gap", Margin::of(foot.gap), band)
-        });
-        if let Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) = gap
+        let (foot, record) =
+            geom_core::k_stats::detached(|| c.settle(self.q, c.foot_at(self.q, mid), hold, band));
+        let (gap, gap_record) = geom_core::k_stats::detached(|| foot.gap_reading(band));
+        if let (
+            Ok(Decided {
+                sign: Sign::Zero,
+                margin,
+            }),
+            Some(reach),
+        ) = (gap, foot.held.reach())
         {
             geom_core::k_stats::splice(record);
-            return Some(OnCarrier::On { t: foot.t, margin });
+            geom_core::k_stats::splice(gap_record);
+            return Some(OnCarrier::On {
+                t: foot.t,
+                margin,
+                reach,
+            });
         }
+        geom_core::k_stats::splice_superseded(gap_record);
         geom_core::k_stats::splice_superseded(record);
         None
     }
@@ -286,6 +338,12 @@ pub enum OnCarrier<T> {
         t: T,
         /// The gap reading's margin.
         margin: MarginDiag,
+        /// How far along the carrier, in metres, another candidate the
+        /// foot's check admits could lie from `t`'s point: zero where
+        /// the foot is a closed form or a held end, the enclosure's
+        /// length where it was searched ([`super::one_foot`]). A reader
+        /// that decides where `t` stands along decides for every one.
+        reach: f64,
     },
     /// Definitely past the band from the whole carrier.
     Off,
@@ -512,8 +570,11 @@ impl<T: Decide> Curve3<T> {
     /// **`q`'s foot on the whole carrier** (module docs): [`Self::foot_within`]
     /// over the whole carrier, held to nothing but a spline's domain.
     /// `near` is a seed: the parameter a consumer already holds for `q`.
-    pub fn foot(&self, q: Point3<T>, near: T) -> Foot<'_, T> {
-        self.foot_held(q, None, near)
+    pub fn foot(&self, q: Point3<T>, near: T, band: Band) -> Foot<'_, T>
+    where
+        T: StoresFoot,
+    {
+        self.foot_held(q, None, near, band)
     }
 
     /// **`q`'s foot over the interval `(t0, t1)` of the carrier** (module
@@ -532,8 +593,11 @@ impl<T: Decide> Curve3<T> {
     /// No sample is read: a poor foot costs an escalation, never a
     /// verdict, since `On` rests on its gap and `Off` on a lower bound on
     /// the distance from the whole carrier.
-    pub fn foot_within(&self, q: Point3<T>, (t0, t1): (T, T), near: T) -> Foot<'_, T> {
-        self.foot_held(q, Some((t0.min(t1), t0.max(t1))), near)
+    pub fn foot_within(&self, q: Point3<T>, (t0, t1): (T, T), near: T, band: Band) -> Foot<'_, T>
+    where
+        T: StoresFoot,
+    {
+        self.foot_held(q, Some((t0.min(t1), t0.max(t1))), near, band)
     }
 
     /// [`Self::foot`] and [`Self::foot_within`]'s one search, `hold` the
@@ -545,7 +609,10 @@ impl<T: Decide> Curve3<T> {
     /// the place reads, by the copy a turn away. Over an interval the seed
     /// is read on the branch about its middle ([`Self::branch_near`]) and
     /// clamped into it.
-    fn foot_held(&self, q: Point3<T>, hold: Option<(T, T)>, near: T) -> Foot<'_, T> {
+    fn foot_held(&self, q: Point3<T>, hold: Option<(T, T)>, near: T, band: Band) -> Foot<'_, T>
+    where
+        T: StoresFoot,
+    {
         let into = |t: T, (lo, hi): (T, T)| {
             self.branch_near(t, crate::mid_param(lo, hi))
                 .max(lo)
@@ -558,9 +625,9 @@ impl<T: Decide> Curve3<T> {
                     .then(|| net.knot_values().domain())
             });
             let Some(hold) = hold else {
-                return self.polish(q, self.foot_at(q, near), None);
+                return self.settle(q, self.foot_at(q, near), None, band);
             };
-            return self.held(q, into(near, hold), hold);
+            return self.held(q, into(near, hold), hold, band);
         }
         let Some(seed) = self.param_near(q, near) else {
             unreachable!("only a spline reads no parameter near a point")
@@ -569,9 +636,9 @@ impl<T: Decide> Curve3<T> {
             return self.foot_at(q, seed);
         }
         let Some(hold) = hold else {
-            return self.polish(q, self.foot_at(q, seed), None);
+            return self.settle(q, self.foot_at(q, seed), None, band);
         };
-        self.held(q, into(seed, hold), hold)
+        self.held(q, into(seed, hold), hold, band)
     }
 
     /// **The foot held to `(lo, hi)`**, no farther from `q` than the
@@ -582,58 +649,102 @@ impl<T: Decide> Curve3<T> {
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
     /// end that wins is polished, held, so a nearer stationary point by it
     /// is found.
-    fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T)) -> Foot<'c, T> {
-        let mut best = self.polish(q, self.foot_at(q, seed), Some((lo, hi)));
+    fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
+    where
+        T: StoresFoot,
+    {
+        let mut best = self.settle(q, self.foot_at(q, seed), Some((lo, hi)), band);
         for end in [lo, hi] {
             let at = self.foot_at(q, end);
             if smaller(at.gap, best.gap) {
-                best = self.polish(q, at, Some((lo, hi)));
+                best = self.settle(q, at, Some((lo, hi)), band);
             }
         }
         best
     }
 
-    /// The foot at `t` as read, unpolished.
+    /// The foot at `t` as read, unsearched: a closed form's foot is the
+    /// model's, any other a seed.
     fn foot_at(&self, q: Point3<T>, t: T) -> Foot<'_, T> {
         Foot {
             carrier: self,
             q,
             t,
             gap: (q - self.eval(t)).norm(),
+            held: if self.foot_is_nearest() {
+                Held::Model
+            } else {
+                Held::Seed
+            },
         }
     }
 
-    /// Gauss–Newton from `from`, each step kept only where it decides the
-    /// gap smaller, held to `domain` where there is one. Each iterate is a
-    /// point where the scalar can hold a wider value (module docs).
-    fn polish<'c>(
+    /// **The one foot from `from`** ([`super::one_foot`]): searched at
+    /// `f64` on the value channel from `from`'s parameter, held to
+    /// `hold` where there is one, and admitted at `T`. A held end the
+    /// search stops at is that end, the model's; a search that proves no
+    /// enclosure, or whose candidate the door refuses, leaves `from`, a
+    /// seed no reading certifies.
+    fn settle<'c>(
         &'c self,
         q: Point3<T>,
         from: Foot<'c, T>,
-        domain: Option<(T, T)>,
-    ) -> Foot<'c, T> {
-        let mut best = from;
-        for _ in 0..POLISH_STEPS {
-            let (p, d) = self.ders1(best.t);
-            let mut t = best.t - (p - q).dot(d) / d.dot(d);
-            if let Some((lo, hi)) = domain {
-                t = t.max(lo).min(hi);
+        hold: Option<(T, T)>,
+        band: Band,
+    ) -> Foot<'c, T>
+    where
+        T: StoresFoot,
+    {
+        use super::one_foot::{FootSearch, HeldEnd, search};
+        let view = self.value_view();
+        let value = |x: T| x.without_tangent();
+        let qv = Point3::new(value(q.x), value(q.y), value(q.z));
+        let place = |x: T| {
+            value(x)
+                .structure_bracket()
+                .map_or(f64::NAN, geom_core::bracket_mid)
+        };
+        let speed_hi = crate::carrier_speed::speed_range(&*view)
+            .1
+            .get()
+            .structure_bracket()
+            .map_or(f64::NAN, |(_, hi)| hi);
+        let found = search(
+            |s| view.ders1_at(s),
+            qv,
+            place(from.t),
+            hold.map(|(lo, hi)| (place(lo), place(hi))),
+            speed_hi,
+        );
+        let found = match (found, hold) {
+            (FootSearch::Root(found), _) => found,
+            (FootSearch::End(end), Some((lo, hi))) => {
+                let at = match end {
+                    HeldEnd::Lo => lo,
+                    HeldEnd::Hi => hi,
+                };
+                return Foot {
+                    held: Held::Model,
+                    ..self.foot_at(q, at)
+                };
             }
-            if t.point_value().is_none()
-                && let Some((lo, hi)) = t.structure_bracket()
-            {
-                // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — Curve3::polish's
-                //   re-centred iterate at an enclosure scalar; OnCarrier::On admits the foot by its
-                //   gap in the band at Decide, a dual reaching it
-                t = T::from_computed(crate::mid_param(lo, hi));
-            }
-            let next = self.foot_at(q, t);
-            if !smaller(next.gap, best.gap) {
-                break;
-            }
-            best = next;
+            (FootSearch::End(_) | FootSearch::Unproved { .. }, _) => return from,
+        };
+        let jet = |t: T| {
+            let (c, d1) = self.ders1(t);
+            (c, d1, self.deriv2(t))
+        };
+        let base = |t: T::Value| {
+            let (c, d1) = view.ders1(t);
+            (c, d1, view.deriv2(t))
+        };
+        match T::store_foot(&found, q, &jet, &base, band) {
+            Ok((t, reach)) => Foot {
+                held: Held::Admitted(reach.along()),
+                ..self.foot_at(q, t)
+            },
+            Err(_) => from,
         }
-        best
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -647,8 +758,11 @@ impl<T: Decide> Curve3<T> {
         q: Point3<T>,
         near: T,
         band: Band,
-    ) -> Result<OnCarrier<T>, CarrierRefusal> {
-        self.foot(q, near).on_carrier(band)
+    ) -> Result<OnCarrier<T>, CarrierRefusal>
+    where
+        T: StoresFoot,
+    {
+        self.foot(q, near, band).on_carrier(band)
     }
 
     /// **A lower bound on `q`'s distance from the whole carrier**, in

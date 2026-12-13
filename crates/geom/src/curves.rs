@@ -58,6 +58,7 @@ pub mod conic;
 pub mod fit;
 pub mod nurbs;
 mod on_carrier;
+pub mod one_foot;
 pub mod periodic_nurbs;
 pub mod projection;
 pub mod second_derivative;

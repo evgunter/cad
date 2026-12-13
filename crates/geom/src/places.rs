@@ -174,6 +174,12 @@ macro_rules! curve_places {
             pub fn deriv_at(&self, t: f64) -> $Vector<T> {
                 self.deriv(at_place(t))
             }
+
+            /// The point and the first derivative at the place `t`.
+            #[must_use]
+            pub fn ders1_at(&self, t: f64) -> ($Point<T>, $Vector<T>) {
+                self.ders1(at_place(t))
+            }
         }
 
         impl<T: Real<Value = T>> $Window<'_, T> {
@@ -194,6 +200,12 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
     #[must_use]
     pub fn eval_at(&self, t: f64) -> Point3<T> {
         self.eval(at_place(t))
+    }
+
+    /// The point and the first derivative at the place `t`.
+    #[must_use]
+    pub fn ders1_at(&self, t: f64) -> (Point3<T>, Vec3<T>) {
+        self.ders1(at_place(t))
     }
 }
 
