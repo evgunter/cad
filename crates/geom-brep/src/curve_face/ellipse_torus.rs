@@ -2,7 +2,8 @@
 //! ELLIPSE carrier with a torus. Like the conic × quadric door
 //! ([`super::conic_quadric`]) it
 //! owns no root machinery: it reads the
-//! residual's harmonics from their one home and hands them to the shared
+//! residual's polynomial along the conic from its one home and hands it
+//! to the shared
 //! certified subdivision ([`super::circle_roots`]), whose answer it gives.
 //!
 //! # Against a torus, the residual is of degree four
@@ -10,15 +11,17 @@
 //! The torus's implicit `F = (S + R² − r²)² − 4R²(S − h²)` has
 //! `S = |C − c|²` of degree two along an ellipse (on a circle its second
 //! harmonic vanishes) and `h = (C − c)·â` of degree one, so `F` is a
-//! trigonometric polynomial of degree FOUR — an octic in the tangent
+//! polynomial of degree FOUR along the conic, formed by the polynomial's
+//! products about the point the conic stores — an octic in the tangent
 //! half-angle, up to eight crossings per turn
-//! ([`crate::ConicTorusHarmonics`]). No half-angle ladder runs: its
+//! ([`crate::ConicTorusForm`]). No half-angle ladder runs: its
 //! octic has no certified solver, and the quartic ladder's only part in
 //! the degree-2 doors is its escalations. The shared certified
 //! subdivision answers alone ([`crate::half_angle::certified_subdivision`],
 //! at degree four), under the `ellipse_torus_sub_*` rows, with the
-//! circle × torus door's metering: `F`'s rounding charged against its
-//! term bound, read in residual metres through the floor
+//! circle × torus door's metering: each value of `F` read with the bound
+//! that holds at its point ([`geom::ConicPoly::jet_at`]), read in
+//! residual metres through the floor
 //! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
 //! `Certified` or `Miss`, or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
 //! escalation.
@@ -44,11 +47,10 @@ use geom_core::{Band, Decide};
 #[cfg(test)]
 use super::circle_roots::{CircleRoots, DoorRefusal};
 use crate::half_angle::{
-    RootSlack, SubdivisionFrame, SubdivisionRows, Terms, TrigPoly, certified_subdivision_past,
+    RootSlack, SubdivisionFrame, SubdivisionRows, Terms, certified_subdivision_past,
 };
 #[cfg(test)]
 use crate::roots::Unsettled;
-use geom_core::rounding_charge;
 /// The torus arm's subdivision rows (module docs).
 const TORUS_ROWS: SubdivisionRows = crate::rows::ELLIPSE_TORUS;
 
@@ -91,7 +93,7 @@ const TORUS_ROOT_SLACK: &str = "ellipse_torus_root_slack";
 /// ring's `floor` on `|F|` per metre, its root-slack meter under
 /// [`TORUS_ROOT_SLACK`].
 /// The meter's ceiling on `|F| / |res|` is the smaller of the carrier's
-/// and the surface's ([`crate::ConicTorusHarmonics`]): a root it
+/// and the surface's ([`crate::ConicTorusForm`]): a root it
 /// meters reads ON the surface.
 pub(super) fn torus_walk<T: Decide>(
     conic: &dyn geom::Conic<T>,
@@ -124,27 +126,13 @@ fn torus_walk_metered<T: Decide>(
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
     let (center, axis, major_radius, minor_radius) = torus;
-    let h = crate::conic_torus_harmonics(
-        conic,
-        geom::Line {
-            origin: center,
-            dir: axis,
-        },
-        major_radius,
-        minor_radius,
-    );
-    let placed = |theta: T| {
-        crate::conic_torus_residual(
-            conic,
-            geom::Line {
-                origin: center,
-                dir: axis,
-            },
-            major_radius,
-            minor_radius,
-            theta,
-        )
+    let line = geom::Line {
+        origin: center,
+        dir: axis,
     };
+    let h = crate::conic_torus_form(conic, line, major_radius, minor_radius);
+    let placed =
+        |theta: T| crate::conic_torus_residual(conic, line, major_radius, minor_radius, theta);
     let meter = slack.map(|row| RootSlack {
         row,
         residual: &placed,
@@ -153,17 +141,13 @@ fn torus_walk_metered<T: Decide>(
     super::cross::Walked::of_walk(
         (t0, t1),
         certified_subdivision_past(
-            Terms::Harmonics(&TrigPoly {
-                cos: h.cos,
-                sin: h.sin,
-                degree: 4,
-            }),
+            Terms::Poly(&h.f),
             &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
             &SubdivisionFrame {
                 t0,
                 t1,
                 speed_hi: conic.speed_hi(),
-                noise: rounding_charge(h.terms),
+                noise: h.f.noise(),
                 f_per_metre: floor,
                 f_per_metre_hi: h.f_per_metre_surface,
                 residual_reach: Some(minor_radius / T::from_f64(2.0)),
@@ -234,7 +218,7 @@ mod tests {
     /// - the answer is never a `Miss`, and a certified one has the true
     ///   count, every root on the torus and at its true crossing;
     /// - it MUST be certified where the band resolves the pose: where the
-    ///   door's own noise in metres of residual (its harmonics' rounding
+    ///   door's own noise in metres of residual (its form's rounding
     ///   charge over the floor on `|F|/|res|`), carried along the arc at
     ///   the least true crossing slope, is two orders inside the zero
     ///   band. Past that (the off-axis pose at ε 1e-12, whose noise places
@@ -290,7 +274,7 @@ mod tests {
                 let minor_radius = ring.minor_radius();
                 let (center, axis) = (frame.origin(), frame.axis());
                 let conic = e.conic().unwrap();
-                let h = crate::conic_torus_harmonics(
+                let h = crate::conic_torus_form(
                     &conic,
                     geom::Line {
                         origin: center,
@@ -299,7 +283,7 @@ mod tests {
                     major_radius,
                     minor_radius,
                 );
-                let noise = rounding_charge(h.terms)
+                let noise = h.f.noise()
                     / crate::ring_floor(
                         geom::RingTorus::new(major_radius, minor_radius, band).unwrap(),
                     );

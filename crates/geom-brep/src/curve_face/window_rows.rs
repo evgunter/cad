@@ -426,11 +426,11 @@ fn turn_frame() -> crate::half_angle::SubdivisionFrame<f64> {
 }
 
 /// `F = cos θ − 1/2`, roots at `±π/3`.
-fn half_cosine() -> crate::half_angle::TrigPoly<f64> {
+fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     let mut cos = [0.0; crate::half_angle::MAX_DEGREE + 1];
     cos[0] = -0.5;
     cos[1] = 1.0;
-    crate::half_angle::TrigPoly {
+    crate::half_angle::fixture::TrigPoly {
         cos,
         sin: [0.0; crate::half_angle::MAX_DEGREE + 1],
         degree: 1,
@@ -450,6 +450,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     let eps = 1e-9;
     let b = band(eps);
     let f = half_cosine();
+    let jet = |t| f.taylor_at(t, 0.0);
     let residual = |t: f64| {
         if (t - FRAC_PI_3).abs() < 0.01 {
             3.0 * eps
@@ -458,7 +459,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
         }
     };
     let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
+        crate::half_angle::Terms::Local(f.local(&jet, 0.0)),
         &residual,
         &turn_frame(),
         &WALK_ROWS,
@@ -477,7 +478,7 @@ fn a_walk_with_a_window_skips_its_parity_check() {
     );
     // The legacy entry stops at the refusal, as before.
     let legacy = crate::half_angle::certified_subdivision(
-        crate::half_angle::Terms::Harmonics(&f),
+        crate::half_angle::Terms::Local(f.local(&jet, 0.0)),
         &residual,
         &turn_frame(),
         &WALK_ROWS,
@@ -498,6 +499,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
     let eps = 1e-9;
     let b = band(eps);
     let f = half_cosine();
+    let jet = |t| f.taylor_at(t, 0.0);
     let residual = |t: f64| t.cos() - 0.5;
     let rounded = |t: f64| Rounded {
         value: t.cos() - 0.5,
@@ -509,7 +511,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         f_per_metre_hi: 1.0,
     };
     let got = crate::half_angle::certified_subdivision_past(
-        crate::half_angle::Terms::Harmonics(&f),
+        crate::half_angle::Terms::Local(f.local(&jet, 0.0)),
         &residual,
         &turn_frame(),
         &WALK_ROWS,
