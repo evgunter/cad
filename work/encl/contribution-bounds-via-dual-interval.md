@@ -42,3 +42,12 @@ The rows that carry the decision are on BOXFINISH
 lists them). Disposition is this program's.
 
 Signed: (BOXFINISH orchestrator)
+
+- 2026-12-06 — `boxfinish/plain-box-lane`: `Dual<Interval>` over a box of
+  width no longer builds (its build of record would be a plain-`Interval`
+  evaluation over the box, which PR 7852 retired), and
+  `m10_4_seed::seed_and_box_compose_exactly_at_dual_interval` is re-cut
+  to a box of no width. What this row's bounds would be read at is
+  `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`'s
+  open design question.
+
