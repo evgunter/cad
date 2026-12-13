@@ -7011,6 +7011,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// A non-empty vector of every failure found: tiers 1–2 verbatim if
@@ -7153,6 +7160,13 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// [`validate_geometric`]'s is — same rejections, same typed verdicts,
 /// same order.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// As [`validate_geometric`].
@@ -7180,7 +7194,10 @@ pub fn validate_geometric_certificate<
         structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7),
         || validate_geometric_certified(body, tol),
     )
-    .map(|(certificate, _)| certificate)
+    .map(|(certificate, _, handed)| {
+        handed.left_to_the_gate();
+        certificate
+    })
 }
 
 /// **The composed door's two halves, joined**: the structural half's
@@ -7188,11 +7205,18 @@ pub fn validate_geometric_certificate<
 /// made only behind a structural half that is clean or refused by checks
 /// 11 and 12 alone (whose findings then follow the certified half's).
 fn kept_via<C, T: geom_core::Real>(
-    structural: Result<(Option<C>, crate::Tier3Facts<T>), Vec<ValidationError>>,
+    structural: Result<
+        (
+            Option<C>,
+            crate::Tier3Facts<T>,
+            crate::rest_facts::Coincidences,
+        ),
+        Vec<ValidationError>,
+    >,
     certified: impl FnOnce() -> Result<C, Vec<ValidationError>>,
-) -> Result<(C, crate::Tier3Facts<T>), Vec<ValidationError>> {
+) -> Result<(C, crate::Tier3Facts<T>, crate::rest_facts::Coincidences), Vec<ValidationError>> {
     match structural {
-        Ok((_, facts)) => certified().map(|kept| (kept, facts)),
+        Ok((_, facts, handed)) => certified().map(|kept| (kept, facts, handed)),
         Err(joinable) if joinable.iter().all(ValidationError::is_maximal_form) => {
             let mut errors = certified().err().unwrap_or_default();
             errors.extend(joinable);
@@ -7212,6 +7236,13 @@ fn kept_via<C, T: geom_core::Real>(
 /// Check 7 is not made: the facts are the local checks', and a cavity is
 /// a void, whose volume no door of a solid's sign reads.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// The battery's findings, as [`validate_geometric_structural`] reports
@@ -7220,8 +7251,10 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7)
-        .map(|(_, facts)| crate::Geometric::new(body, std::sync::Arc::new(facts)))
+    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7).map(|(_, facts, handed)| {
+        handed.left_to_the_gate();
+        crate::Geometric::new(body, std::sync::Arc::new(facts))
+    })
 }
 
 /// **Tier 3's facts on construction state the merge alone separates
@@ -7233,7 +7266,9 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
 /// each. Check 12 runs last and reads no entity's fact, so the facts the
 /// battery kept are whole. For a row that asks the embedding question
 /// of a body split by hand (a seam cut across one surface), which no
-/// door builds and tier 3 refuses at rest.
+/// door builds and tier 3 refuses at rest. It runs tier 3 alone and
+/// refuses no coincidence, which is the at-rest gate's
+/// ([`validate_geometric`]).
 #[cfg(any(test, feature = "test-support"))]
 pub trait ConstructionFacts: geom_core::Real {
     /// The facts, as above.
@@ -7263,10 +7298,12 @@ macro_rules! construction_facts {
                 crate::session_box::in_session_box(body, band)?;
                 let mut marks = slotmap::SecondaryMap::new();
                 let mut facts = crate::Tier3Facts::default();
+                let mut handed = crate::rest_facts::Coincidences::default();
                 let (errors, _) = tier3_local_checks_marked(
                     body,
                     &mut marks,
                     &mut facts,
+                    &mut handed,
                     tol,
                     PlusVCheck::NotMade,
                     <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
@@ -7281,6 +7318,7 @@ macro_rules! construction_facts {
                 let mut want = crate::test_support::glued_edges(body, tol);
                 at.sort();
                 want.sort();
+                handed.left_to_the_gate();
                 if at.len() == errors.len() && at == want {
                     Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
                 } else {
@@ -7367,8 +7405,10 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::NoLane)
-        .map(|(certificate, _)| certificate_of_a_clean_verdict(certificate))
+    structural_via(body, tol, StructuralPhase::NoLane).map(|(certificate, _, handed)| {
+        handed.left_to_the_gate();
+        certificate_of_a_clean_verdict(certificate)
+    })
 }
 
 /// **Which of the two callers is running the structural battery**: it
@@ -7399,6 +7439,7 @@ enum StructuralPhase {
 type Structural<'b, T> = (
     Option<crate::props::SignCertificate<'b, T>>,
     crate::Tier3Facts<T>,
+    crate::rest_facts::Coincidences,
 );
 
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
@@ -7416,16 +7457,18 @@ fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::A
     crate::session_box::in_session_box(body, band)?;
     let mut marks = slotmap::SecondaryMap::new();
     let mut facts = crate::Tier3Facts::default();
+    let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, certificate) = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut facts,
+        &mut handed,
         tol,
         plus_v,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
     if errors.is_empty() {
-        Ok((certificate, facts))
+        Ok((certificate, facts, handed))
     } else {
         Err(errors)
     }
@@ -7823,14 +7866,18 @@ pub(crate) fn tier3_local_checks<
     Option<crate::props::SignCertificate<'b, T>>,
 ) {
     let mut marks = slotmap::SecondaryMap::new();
-    tier3_local_checks_marked(
+    let mut handed = crate::rest_facts::Coincidences::default();
+    let read = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut crate::Tier3Facts::default(),
+        &mut handed,
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
-    )
+    );
+    handed.left_to_the_gate();
+    read
 }
 
 /// **Check 7's volume walk's whole verdict**, which is what a
@@ -8123,14 +8170,18 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
     // hand it on (`crate::validate_geometric_certificate` and
     // `crate::validate_pseudomanifold_certificate` are the returning
     // doors).
+    let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, _) = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut crate::Tier3Facts::default(),
+        &mut handed,
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
+    // Tier 3′'s census, which these marks feed, reads every overlap.
+    handed.left_to_the_gate();
     if errors.is_empty() {
         Ok(marks)
     } else {
@@ -8422,6 +8473,7 @@ pub(crate) fn tier3_local_checks_marked<
     body: &'b Body<T>,
     marks: &mut slotmap::SecondaryMap<EdgeKey, ContactMark>,
     facts: &mut crate::Tier3Facts<T>,
+    handed: &mut crate::rest_facts::Coincidences,
     tol: Tol,
     plus_v: PlusVCheck<T>,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
@@ -8577,10 +8629,10 @@ pub(crate) fn tier3_local_checks_marked<
         // the op metered it (`Body::stated_pair_image`, an
         // `OnPair` rim's wall image), so rest and op read one image. The
         // body is this door's input, so a span refusal is reported.
-        let stated = match curve.description() {
-            geom_brep::EdgeDescription::OnPair { pair } => body.stated_pair_image(edge_key, *pair),
-            _ => None,
-        };
+        let stated = curve
+            .description()
+            .resting_pair()
+            .and_then(|pair| body.stated_pair_image(edge_key, pair));
         let Ok(sides) = crate::readback::edge_sides(body, edge_key) else {
             continue;
         };
@@ -9608,7 +9660,7 @@ pub(crate) fn tier3_local_checks_marked<
     // refused. Before the corner arm, which reads the order of two tied
     // sides at one vertex from the ties kept here (`ray_pair`).
     // ------------------------------------------------------------------
-    crate::tied_vertex::tied_vertex_errors(body, band, facts, &mut errors);
+    crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -11721,10 +11773,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// ([`AtRestBody::bar`]; `[topology.tiers]`: a result "names the bar it
 /// paid (tier 3, or 3′) rather than letting one verdict mean both").
 ///
-/// No gate yet searches a body for a meeting its records do not state
+/// A deciding door's gate raises one kind of meeting its records do not
+/// state: the coincidences tier 3 finds, two edges leaving a vertex
+/// along one carrier, which it refuses unrecorded. It searches for no
+/// other
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and, at a `⊔`,
-/// between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds and those
+/// coincidences and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed
@@ -11884,22 +11939,29 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     ) -> Result<Self, Vec<ValidationError>> {
         crate::finish::count_finish();
         let crate::finish::Built { body, records } = built;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
+        let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
             )
-            .map(|(certificate, facts)| (certificate.into_parts(), facts))
+            .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
-        // citation, and the bar says so.
-        let read = crate::census::confirm_only(
+        // citation, and the bar says so. Each coincidence tier 3 handed
+        // on is backed by a record, whose confirmation reads its sides,
+        // or refuses.
+        let mut read = crate::census::confirm_only(
             &body,
             &records,
             linear_band(tol)?,
             Some(CertifiedLanes::<T>::held().region),
         );
+        read.refused.extend(crate::census::unbacked(
+            &body,
+            &handed.into_pairs(),
+            &records.edge_edge().collect::<Vec<_>>(),
+        ));
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
@@ -11978,13 +12040,21 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             Some(verdict) => verdict,
             None => {
                 crate::finish::count_finish();
-                geom_core::k_stats::checking(|| {
+                let (sign, facts, handed) = geom_core::k_stats::checking(|| {
                     kept_via(
                         structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                         || validate_geometric_certified(&body, tol),
                     )
-                    .map(|(certificate, facts)| (certificate.into_parts(), facts))
-                })?
+                    .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
+                })?;
+                // The census below finds every overlap, each coincidence
+                // tier 3 handed on among them, and reports an unrecorded
+                // one as a finding at `Bar::Tier3` without refusing it, as
+                // it reports every meeting it finds here. A carried
+                // verdict hands on none: each arrival's own gate took its
+                // coincidences, and a disjoint graft ties no new vertex.
+                handed.left_to_the_gate();
+                (sign, facts)
             }
         };
         let region = CertifiedLanes::<T>::held().region;
@@ -12276,6 +12346,48 @@ pub const INSIDE_OUT_REFUSAL: &str = concat!(
      material and bound negative volume, and it is refused. Recourse: ",
     crate::solid_contain::inside_out_recourse!()
 );
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+    /// **Where this finished body and `other` differ**: the body's every
+    /// stored record ([`crate::copy_out::stored_differences`]), and the
+    /// finish's own products, each by its `Debug` (an `f64` prints its
+    /// bits), the facts `Debug` on this type leaves out included.
+    #[must_use]
+    pub fn finished_differences<U: crate::props::AtRestPolicy>(
+        &self,
+        other: &AtRestBody<U>,
+    ) -> Vec<String> {
+        let Self {
+            body,
+            records,
+            bar,
+            sign,
+            facts,
+            held,
+        } = self;
+        let mut out = crate::copy_out::stored_differences(body, &other.body);
+        let mut differ = |name: &str, a: String, b: String| {
+            if a != b {
+                out.push(format!("finish: {name}"));
+            }
+        };
+        differ(
+            "records",
+            format!("{records:?}"),
+            format!("{:?}", other.records),
+        );
+        differ("bar", format!("{bar:?}"), format!("{:?}", other.bar));
+        differ(
+            "sign",
+            format!("{:?}", sign.of(body)),
+            format!("{:?}", other.sign.of(&other.body)),
+        );
+        differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
+        differ("held", format!("{held:?}"), format!("{:?}", other.held));
+        out
+    }
+}
 
 impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
     /// The body, its certificate as [`crate::SignCertificate`]'s render
@@ -20305,6 +20417,7 @@ mod offset_fit_door_rows {
             &body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             PlusVCheck::NotMade,
             door,

@@ -2,12 +2,14 @@
 id: a-duals-tangent-holds-a-compiled-count-of-slots
 kind: unit
 title: A dual's tangent holds a compiled count of slots: the tangent is a type parameter, today's one slot is one case, and an evaluation states which parameter each slot carries
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
 branch: boxfinish/dual-slots
+closed: 2026-12-13
+pr: 8532
 ---
 
 
@@ -30,4 +32,17 @@ The dual's tangent is a type parameter with today's one slot as one case, compil
 
 Build time at each compiled count against a plain build and against one slot (K = 1, 2, 4 at least): it prices the counts to compile, and is one of the three parts of the undertaking's figure.
 
+Measured over the Band-4 corpus documents with parameters (sum of medians): one slot about 0.47 of an `f64` build; two slots 1.16×, four about 1.3×, eight about 1.7× a one-slot build; on the tour plate (3 parameters) four about 1.2–1.3×, eight about 1.6×. Compiled: 4 and 8. Re-measured by `editor-core`'s ignored `dual_slots::timing`.
+
 **Tier**: letter H; dual review. Every derivative formula is re-spelled over the tangent, and the memo's soundness at several slots is a wrong-answer risk no single read believes.
+
+## Closed
+
+Landed as PR 8532 (2026-12-13). `Dual<T, D = T>` with a sealed `Tangent<T>`; one slot is `D = T` and `Slots<T, K>` is compiled for 4 and 8; every formula in `dual.rs` is the one-slot expression run per slot, and a kink chooses once, on the value. At one slot the Band-4 corpus is byte-identical to the merge base in value and tangent (35 documents, 1,039 runs); at K slots, slot `i` is the one-slot build seeded on parameter `i` through every operation in `dual.rs` and through the storing door (PR 9106), which this unit carries to a dual of any tangent.
+
+What it does not make true, each its own row:
+
+- Two sites decide by reading a dual's tangent, so the slot-`i` claim does not hold through them: `SolveScalar::zero_everywhere` (`work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`, P1) and `SpanLocate::plain_constant` (`work/nurbs/a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent.md`, P1). Both predate slots and are pinned as present behaviour.
+- A request of more than K parameters refuses (`SeedError::SlotUnrepresentable`); splitting it is the request unit's (`a-sensitivity-request-is-one-gated-build-and-the-record-goes`), which also holds the three points the reviews sent there.
+
+The second-reviewer row is `docs/second-reviewer-log/rows/PR-8532.md`.

@@ -239,3 +239,26 @@ The iso-mint lane applied all seven dual-review fixes (head 744fe2eb0b): `bisect
 ## 2026-12-12 — reflex carrier: PR 9049 to dual review
 
 The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) − r; `second` → `None`) and found no live torus reflex refusal waiting on a carrier; the one row it moves (bar less the fat ring, embedded in all ten poses) is a convex corner. Spindles have no buildable witness (every apple/lemon box refused at the operand gate); spline stopped at the separator fork. The row stays open. PR 9049 to two Opus reviewers (A soundness, B claims and record). The lane's main probe saw 31 slow rows red on main and the nightly red since 12-11; those belong to the green program's main-red rows, not filed again here. The lane filed `the-tie-bar-turned-refuses-departure-on-main` (P1) on its branch.
+- 2026-12-13 — (EMBEDSMOOTH lane tie-bar, PR 9115) `the_tie_bar_turned_is_embedded` bisected (local, first-parent) to PR 8821 (`6de2859552`, lift-corners). The joint's one enclosure made `run_params` read a run's share of a torus coordinate line from image ends a few ulps wide at the vertex, so the share's parameters began past the vertex and `under_graph` failed. The old corner reading rested on the joint concession and is not restored: on a line whose moving coordinate is affine in its parameter, `run_params` now takes the share off the span (`segment_params`), exact at the vertex. Pinned by a new unit row and the affine-check row, both mutation-checked; census `injective.rs` 366/141 after merging main (main 368/143; this PR removes two reads). Not merged.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/wedge-end`) **Closed `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth`: PR 8900 moved it.** Re-measured on main `ff5ac60ca9` with EMBEDWALK's gate-log instrument, applied locally and not committed.
+  - `a_box_along_an_inflection_ruling` no longer refuses `SecondOrder` on any ask. The row's two pairs, asked over their two faces alone, read `Embedded`.
+  - Under the cylinder's carrier, `end_parted` reads the plane's corner piece at `25v1` by `cornered`, an arm 8900 added. It is decided by about the fifth split.
+  - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
+  - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
+  - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **Closed `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`: a planar spline edge's plane parts the dome's quarters.**
+  - **Re-measured on main `0a692459ed`.** PR 8900 did not move the row. Tier 3 classes a spline-beside edge `None`, and a spline face has no `implicit_of`, so the tangent-seam arm never runs.
+  - **Where it stopped.** Traced: every refusal is the depth floor beside the pole. A quarter's cell along the meridian meets the other quarter's cell, which does not reach the meridian, about 1e-8 m away. No plane is built through a spline edge, and the edge's graph has no value to sign that cell.
+  - **The fix is first order.** All four shared edges are meridians: the fixture's knot lines are too, at 90° and 270°.
+    - `injective::spline_plane` builds the plane of a spline edge whose control points are points decided coplanar by an exact expansion.
+    - A corner's regular side beside a collapsed one is marked `on_edges` and read on its edges under a plane listing them.
+    - All six pairs hold in 23–28 splits. The pin turns to `Holds`. Both halves and the plane's three exactness checks are mutation-checked.
+  - **Filed:** `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` (P3), `a-spline-face-short-of-its-collapsed-side-is-not-run-on` (P3; moved out of the closed row), and `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (P3, design: the fork, no witness).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **PR 9131's dual review answered** (both LAND-WITH-FIXES, no false `Embedded`).
+  - `spline_plane` now guards the exact products' range (reviewer A's `1e-170` probe).
+  - It returns a unit normal.
+  - A corner's side past its edge is not marked on it.
+  - The corner's ε concession is argued at its site.
+  - Each fix is pinned by a row that is red under its mutant.
+  - The rounding row is P2. The non-planar fork row drops `design: true`, since its next step is a witness.
+- 2026-12-13: (EMBEDSMOOTH lane `embedsmooth/iso-arc`) Closed `an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter`. No production rim reached the fail-open branch. `iso_params` is read only on a whole side, which is analytic, and an iso row certifies only on a spline chart. `affine_line` now refuses a use with no row: only a harmonic row with no cosine or sine term on its moving channel is admitted. That closes the latent wrong fit, which would have fallen short of the true parameters (the unsound direction). Pinned by `an_arc_rims_side_reads_no_parameters` on a real `IsoArc`, mutation-checked. Two fixtures now carry the harmonic rows a body stores.

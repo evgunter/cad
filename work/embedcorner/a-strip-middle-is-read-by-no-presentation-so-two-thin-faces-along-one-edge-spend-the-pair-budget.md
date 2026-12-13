@@ -2,10 +2,11 @@
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
 title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
-status: open
+status: parked
 opened: 2026-12-10
 priority: P1
 cost: M
+blocked_on: [a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk]
 pr: 9056
 branch: embedcorner/strip-middle
 ---
@@ -158,3 +159,33 @@ the conic tip's remainders are on their rows, and the tilted-plane
 `embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`
 (traced 2026-12-13: the walk reaches two faces sharing nothing a band
 apart once the slab's side strips are read).
+
+## The remainder is a design question (2026-12-13, orchestrator)
+
+The tight rim's strip is within the band by construction, so no cap is decided past the band. Whether the embedding question can and should certify such a face, and if not, what answers the body, is a question with several viable answers. It is weighed by designers first (`docs/DESIGN-FORK-PROTOCOL.md`), with brief `briefs/design-strip-in-the-band.md` on `embedcorner/briefs` (`f9d01e6a21`). A lane builds once the question is decided.
+
+## Decided (2026-12-13, designers A and B converged after one round; no `[ev]` PR)
+
+The record is on `analysis/design-fork/a-strip-in-the-band`.
+
+**The premise was wrong.** The tight rim's witness is no thin-face limit. It is a slab whose thickness is exactly K·ε, the same float as the band's threshold. The `f64` door reads it as definite (`≥`), but every certified enclosure of it straddles K·ε, and splitting along the strip never narrows a width that is constant along it.
+
+Designer A probed `rect(2, g·Kε)` extruded by `(ε, 0, h·Kε)`, at default budgets:
+- `h = 1.01` with `g = 10`: `Embedded` in 6 ms;
+- `h = 1.0` at any `g`: `Budget(Pairs)`.
+
+So the strip arm already reads any width the band can decide.
+
+**What is decided** (ratified text, applied):
+1. **The strip middle's rise is read as a sign.** No width is decided in any presentation. This is EMBED's filed row `a-strips-middle-decides-its-caps-height-times-the-bases-length-at-the-band` (with PR 9120, ruled by PR 8533).
+2. **The least distance of a pair of faces that share nothing is one bracket per pair, refined against the band.** In band, or holding the band's edge and no longer narrowing, it refuses typed as the band's finding, carrying the bracket. It lives in the distance walk (`clearance.rs`), not in `Interval::sign_within`.
+   - `[topology.tiers]`: "These are facts of the two faces … Each is refined until it resolves against the band ([tolerance.measure])" (`[ev]` PR 8452).
+   - `[tolerance.measure]`: "until refinement stops paying (a floor no round removes)" (`[ev]` PR 5574).
+   - `[tolerance.recourse]` (i): exactly-on and in-band tell one story.
+
+   This is EMBEDWALK's slab row, which this row is parked on.
+3. **Witnesses built exactly on K·ε move off the edge or assert the typed refusal.** This is test-only, after (2).
+
+**Filed beside it:**
+- `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (P2): designer A's measured finding, still `Budget(Pairs)` when both extents are near K·ε.
+- `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another` (P3, design): the one text question, which is optional and Ev's.

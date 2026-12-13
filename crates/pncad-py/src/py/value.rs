@@ -705,24 +705,24 @@ impl MassMeasurement {
 /// mis-pairing the F1 contract exists to refuse (the validator never
 /// blesses discovered contacts).
 ///
-/// Construction state holds none, which is the honest default, not a
-/// hole. With no records the kernel's own contract is that 3′ ≡ tier 3
+/// A product's aggregate declares none, which is the honest default, not
+/// a hole. With no records the kernel's own contract is that 3′ ≡ tier 3
 /// plus the census actually run, which is the STRICTEST rung of the
-/// ladder — so a door that mints a body without records can only make
-/// this gate refuse (`UnrecordedContact`), never falsely pass.
+/// ladder — so a door that hands out a body without records can only
+/// make this gate refuse (`UnrecordedContact`), never falsely pass.
 #[pyclass(frozen, module = "pncad", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct Body {
     pub(crate) inner: HostBody,
 }
 
-/// **The body a host handle reads**: construction state a door minted,
-/// or an evaluated value's body shared as the evaluation holds it (no
-/// copy). Read as a body either way.
+/// **The body a host handle reads**: a product's aggregate, or an
+/// evaluated value's body shared as the evaluation holds it (no copy).
+/// Both are finished ([`HostBody::finished`]); read as a body either way.
 #[derive(Clone)]
 pub(crate) enum HostBody {
-    /// Construction state.
-    Plain(Arc<topo::Body<f64>>),
+    /// A product's aggregate, declaring none of its records.
+    Plain(Arc<topo::AtRestBody<f64>>),
     /// An evaluated value's body, shared.
     Held(pncad::document::Held<f64>),
 }
@@ -739,9 +739,17 @@ impl core::ops::Deref for HostBody {
 }
 
 impl HostBody {
-    /// **The contact records the body holds**: a finished body's own
-    /// ([`pncad::document::Held::records`]), none for construction
-    /// state.
+    /// **The finished body**, as the mesher takes it.
+    pub(crate) fn finished(&self) -> &topo::AtRestBody<f64> {
+        match self {
+            Self::Plain(body) => body,
+            Self::Held(body) => body.at_f64(),
+        }
+    }
+
+    /// **The contact records the body holds**: an evaluated value's own
+    /// ([`pncad::document::Held::records`]), none for a product's
+    /// aggregate.
     fn records(&self) -> topo::ContactRecords {
         match self {
             Self::Plain(_) => topo::ContactRecords::default(),
@@ -750,8 +758,8 @@ impl HostBody {
     }
 }
 
-impl From<Arc<topo::Body<f64>>> for HostBody {
-    fn from(body: Arc<topo::Body<f64>>) -> Self {
+impl From<Arc<topo::AtRestBody<f64>>> for HostBody {
+    fn from(body: Arc<topo::AtRestBody<f64>>) -> Self {
         Self::Plain(body)
     }
 }
@@ -763,8 +771,8 @@ impl Body {
         HostBody::Held(body)
     }
 
-    /// A body as a host handle: construction state a door minted, or a
-    /// finished body, which holds its own contact records.
+    /// A body as a host handle: a product's aggregate, or an evaluated
+    /// value's body, which holds its own contact records.
     pub(crate) fn plain(inner: impl Into<HostBody>) -> Self {
         Self {
             inner: inner.into(),
@@ -814,11 +822,13 @@ impl Body {
     /// decides what the model IS; this decides how coarsely a view of
     /// it may approximate it. Two budgets see the same body.
     fn tessellate(&self, py: Python<'_>, chordal: &Length) -> PyResult<super::mesh::Mesh> {
-        super::mesh::tessellate(py, &self.inner, chordal)
+        super::mesh::tessellate(py, self.inner.finished(), chordal)
     }
 
     /// Geometric validation only — tier 3, the verdict and nothing
-    /// else.
+    /// else. Two edges leaving a vertex along one line or one curve are
+    /// a coincidence, which the at-rest gate refuses where no record
+    /// backs it; this door runs tier 3 alone and refuses none.
     ///
     /// Its +V check runs a certified quadrature and this door drops
     /// it. A caller that wants the volume as well should take
@@ -3074,7 +3084,7 @@ pub(crate) fn evaluate(
             .map(super::store::Workspace::resolver)
             .or(defaults.resolver),
         param_box: defaults.param_box,
-        seed: defaults.seed,
+        seeding: defaults.seeding,
         symbols: defaults.symbols,
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
