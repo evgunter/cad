@@ -12603,3 +12603,68 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+
+/// REVIEW PROBE (corner-order-up review): bodies whose caps hold
+/// straight-angle corners, bending onto the face (a slot) and away from it
+/// (an L plate's rounded reflex corner; a plate with a rounded-rectangle
+/// hole), at both scalars, as built and in [`poses`]; and the L plate with
+/// every edge filleted at `f64`. Prints each verdict; asserts each is
+/// `Embedded` (every body is valid).
+#[test]
+fn review_probe_straight_angle_bodies_read_embedded() {
+    use crate::band_closed_mixed_chain_shapes::{Outline, every_edge, prism, rect, rounded as round_poly, slot};
+    use sweep::test_support::{at_rest, extruded};
+    fn reversed(o: &Outline) -> Vec<((f64, f64), f64)> {
+        let n = o.chain.len();
+        (0..n)
+            .map(|i| {
+                let j = (n - i) % n;
+                let prev = (j + n - 1) % n;
+                (o.chain[j].0, -o.chain[prev].1)
+            })
+            .collect()
+    }
+    fn holed<T: Scalar>() -> Body<T> {
+        let outer = rect(1.0, 0.6, [0.0; 4]);
+        let inner = reversed(&rect(0.4, 0.2, [0.15; 4]));
+        let lp = |c: &[((f64, f64), f64)]| {
+            profile::test_support::bulge_loop(
+                c.iter()
+                    .map(|&(q, b)| (geom_core::Point2::new(T::from_f64(q.0), T::from_f64(q.1)), T::from_f64(b)))
+                    .collect(),
+            )
+        };
+        extruded(SketchPlane::xy(), vec![lp(&outer.chain), lp(&inner)], T::from_f64(0.5), tol())
+    }
+    fn l_plate() -> Outline {
+        round_poly(
+            &[(-1.0, -0.6), (1.0, -0.6), (1.0, 0.0), (0.0, 0.0), (0.0, 0.6), (-1.0, 0.6)],
+            &[0.2; 6],
+            &[0.0; 6],
+        )
+    }
+    fn ask<T: Scalar + geom_core::Certifies>(what: &str, body: topo::AtRestBody<T>, out: &mut Vec<String>) {
+        out.push(format!("{what}, as built: {}", door_class::<T>(&body)));
+        for (pose, m) in poses() {
+            out.push(format!("{what}, {pose}: {}", door_class::<T>(&moved(&body, &m))));
+        }
+    }
+    fn all<T: Scalar + geom_core::Certifies>(out: &mut Vec<String>) {
+        let s = core::any::type_name::<T>();
+        ask::<T>(&format!("slot [{s}]"), at_rest(&prism::<T>(&slot(0.6, 0.3), 0.0, 0.5), tol()), out);
+        ask::<T>(&format!("L plate [{s}]"), at_rest(&prism::<T>(&l_plate(), 0.0, 0.5), tol()), out);
+        ask::<T>(&format!("holed plate [{s}]"), at_rest(&holed::<T>(), tol()), out);
+    }
+    let mut out = Vec::new();
+    all::<f64>(&mut out);
+    all::<geom_core::Interval>(&mut out);
+    let l = prism::<f64>(&l_plate(), 0.0, 0.5);
+    if let Some(b) = rounded("the L plate filleted", &l, &every_edge(&l), 0.05) {
+        ask::<f64>("L plate filleted [f64]", b, &mut out);
+    }
+    for line in &out {
+        println!("REVIEW {line}");
+    }
+    let wrong: Vec<_> = out.iter().filter(|l| !l.ends_with("Embedded")).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

@@ -35591,6 +35591,69 @@ mod presentation_rows {
         );
     }
 
+    /// REVIEW PROBE (corner-order-up review): the depth is levered into
+    /// metres by the chart's speed. On a cylinder of radius 1000, off the
+    /// ruling `u = 0` (held `U`, face side `+u`), the curve
+    /// `u = A(1 − cos t) + b·sin t + C·t`, `v = t`, `b` an enclosure making
+    /// the rate at the vertex `[−d, d]`: a chart depth of half the band's
+    /// zero is 500 zeros in metres and must not be conceded; a chart depth
+    /// of half the zero over the radius is half the zero in metres and is.
+    #[test]
+    fn review_probe_the_depth_is_levered_by_the_charts_speed() {
+        let radius = 1000.0;
+        let surf = Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(radius), geom_core::Tol::witness()),
+        };
+        let reach = Presented {
+            surface: &surf,
+            map: Map::Chart,
+            x: (-0.5, 0.5),
+            y: (-0.5, 0.5),
+            zero: Zero::None,
+            corner: true,
+            cache: Cache::default(),
+        };
+        let (a, c) = (0.1, 1.0);
+        let z = band().zero();
+        let at_chart_depth = |depth: f64| {
+            let d = (2.0 * a * depth).sqrt();
+            let b = Interval::from_bounds(-c - d, -c + d);
+            let h = Harmonic {
+                p0: [iv0(a), iv0(0.0)],
+                pa: [iv0(-a), iv0(0.0)],
+                pb: [b, iv0(0.0)],
+                pl: [iv0(c), iv0(1.0)],
+            };
+            leaves_line(
+                vertex(1),
+                &reach,
+                false,
+                &ChartCurve::harmonic_for_tests(h),
+                (0.0, 0.4),
+                End::Start,
+                (Axis::U, 1.0),
+                Some(-1.0),
+                [iv0(0.0); 2],
+                band(),
+            )
+        };
+        assert_eq!(
+            at_chart_depth(0.5 * z / radius),
+            Ok(()),
+            "half the zero in metres: conceded"
+        );
+        assert_eq!(
+            at_chart_depth(0.5 * z),
+            Err(Unpresented::Local(None)),
+            "500 zeros in metres: not conceded"
+        );
+    }
+
     /// **A corner's other edge is read as leaving the line only from the
     /// vertex, within the band in metres** ([`leaves_line`],
     /// [`on_vertex`]): on a unit-speed plane, a curve leaving into the

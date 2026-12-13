@@ -110,7 +110,7 @@ fn outline_from(chain: Vec<(P, f64)>) -> Outline {
 
 /// A CCW polygon with per-corner radius (0 = sharp), and an optional
 /// per-corner sweep deficit (a non-tangent arc between the same feet).
-fn rounded(poly: &[P], radii: &[f64], deficit: &[f64]) -> Outline {
+pub(crate) fn rounded(poly: &[P], radii: &[f64], deficit: &[f64]) -> Outline {
     let n = poly.len();
     let mut chain = Vec::new();
     for i in 0..n {
@@ -134,7 +134,7 @@ fn rounded(poly: &[P], radii: &[f64], deficit: &[f64]) -> Outline {
 }
 
 /// The obround: centres `(±a, 0)`, radius `rr`.
-fn slot(a: f64, rr: f64) -> Outline {
+pub(crate) fn slot(a: f64, rr: f64) -> Outline {
     outline_from(vec![
         ((-a, -rr), 0.0),
         ((a, -rr), 1.0),
