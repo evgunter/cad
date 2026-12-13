@@ -5,8 +5,6 @@
 # only falls.
 crates/step-export/src/writer.rs 1
 crates/topo/src/boolean/join.rs 3
-crates/topo/src/injective.rs 1
 crates/topo/src/offset_axial.rs 1
 crates/topo/src/readback.rs 2
-crates/topo/src/ring_path.rs 1
 crates/topo/src/splitting/section.rs 1

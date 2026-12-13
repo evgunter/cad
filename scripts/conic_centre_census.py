@@ -37,10 +37,12 @@ THE CENTRE'S DOORS: `geom::Centre`'s two doors (`axis_line`,
 are a closed list: a reporter into a centre-form format, or a mint of a
 new entity's datum. Their production uses are held apart from the reads
 above, per file (`scripts/gates/conic-centre-datum.counts`), at pins
-that only fall: a new caller is red until the list is argued open.
+that only fall (`scripts/gates/conic-centre-reads.sh` holds each
+against the merge base's): a new caller is red here, and its pin raised
+to pass is red there.
 
 `--check` compares the three censuses with their pins and exits 1 where they
-differ; `--write` rewrites both pins from the census (every package
+differ; `--write` rewrites all three pins from the census (every package
 must have been checked); `--selftest` runs the comparison on planted
 diagnostics.
 """
