@@ -21,7 +21,7 @@ use step_import::{ImportOptions, StepImport, import_step};
 use topo::clearance::{
     BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
-use topo::{Body, EdgeKey, FaceKey, FinishedBody as _, Isometry, LoopBoundary};
+use topo::{Body, EdgeKey, FaceKey, Isometry, LoopBoundary};
 
 fn fixture(path: &str) -> String {
     let p = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -104,7 +104,7 @@ fn a_moved_spline_dome_parts_at_its_pole() {
 /// Every pair of the dome's four quarters, finished and then moved by
 /// `motion`, holds within a hundred splits: the two that share the pole
 /// alone and the four that share a meridian.
-fn quarters_part(path: &str, motion: Option<Isometry>) {
+fn quarters_part(path: &str, motion: Option<Isometry<f64>>) {
     let tol = Tol::witness();
     let imported = import_step(&fixture(path), &ImportOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{path} imports: {e_at}", e_at = e.render()));
