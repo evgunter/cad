@@ -14829,10 +14829,16 @@ mod properties_pane_tests {
         fn hold_step_two(driven: &mut Driven) -> crate::marks::EditedStep {
             let painted = driven.quiet();
             // Row 2's first field: the run after the first `x =` head
-            // that follows the row number `2`.
+            // that follows the row number `2` — the one beside a verb,
+            // not the viewport's number at the step's vertex.
             let row = painted
-                .iter()
-                .position(|(run, _)| run == "2")
+                .windows(2)
+                .position(|pair| {
+                    pair[0].0 == "2"
+                        && pncad::profile::Verb::ALL
+                            .iter()
+                            .any(|&verb| pair[1].0 == crate::sketch::verb_phrase(verb))
+                })
                 .expect("the outline's row 2 is painted");
             let label = row
                 + painted[row..]

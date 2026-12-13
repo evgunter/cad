@@ -1802,10 +1802,8 @@ impl ViewerBehavior<'_> {
                 );
             }
             for (leg, &step) in owners.iter().enumerate() {
-                let points: Vec<[f64; 2]> = leg_points(leg)
-                    .into_iter()
-                    .filter_map(&on_screen)
-                    .collect();
+                let points: Vec<[f64; 2]> =
+                    leg_points(leg).into_iter().filter_map(&on_screen).collect();
                 if lit == Some((index, step)) {
                     let line: Vec<egui::Pos2> = points.iter().map(|&px| pane(px)).collect();
                     painter.add(egui::Shape::line(

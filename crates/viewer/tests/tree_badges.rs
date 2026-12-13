@@ -1687,8 +1687,9 @@ fn every_select_in_the_viewer_is_a_pick_and_every_link_follows() {
         ),
         (
             "pane/viewport.rs",
-            1,
-            "reads the viewport's own deselect, to say a miss",
+            2,
+            "reads the viewport's own deselect, to say a miss; and reads a \
+             pick of a profile, to open the step clicked",
         ),
         ("pickindex.rs", 1, "the viewport pick itself"),
         ("session.rs", 1, "`perform`'s arm, shared with `Follow`"),
