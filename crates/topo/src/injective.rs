@@ -35661,6 +35661,592 @@ mod presentation_rows {
         );
     }
 
+    /// **A cylinder of radius `radius`**, its axis `z` and seam `+x`.
+    fn cylinder_of(radius: f64) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(radius), geom_core::Tol::witness()),
+        }
+    }
+
+    /// [`off_the_line`]'s dip of `m` band zeros: the curve
+    /// `v = A(1 − cos t) + b·sin t + C·t`, `b` the enclosure that puts
+    /// its rate at the vertex at `[−d, d]` and its depth `d²/(2A)` at `m`
+    /// of the band's zeros, read from its start or, mirrored on `u`, from
+    /// its finish.
+    fn dip_off_the_line(m: f64, end: End) -> Result<(), Unpresented> {
+        let (a, c) = (0.1, 1.0);
+        let d = (2.0 * a * m * band().zero()).sqrt();
+        match end {
+            End::Start => off_the_line(
+                bending(1.0, a, Interval::from_bounds(-c - d, -c + d), c),
+                (0.0, 4.0),
+                End::Start,
+                -1.0,
+                0.5,
+            ),
+            End::Finish => off_the_line(
+                bending(-1.0, a, Interval::from_bounds(c - d, c + d), -c),
+                (-4.0, 0.0),
+                End::Finish,
+                -1.0,
+                0.5,
+            ),
+        }
+    }
+
+    /// **The depth is held against the band's zero itself, from either
+    /// end** ([`bends_onto_face`], [`order_two::depth_within`]): the dip
+    /// of [`dip_off_the_line`] is conceded below the zero and not above it,
+    /// at 0.99 and 1.01 of it and across a decade either side, from the
+    /// curve's start and from its finish (the least bend is read over the
+    /// piece either way, `A·cos t` falling off the vertex by under 0.2%
+    /// over the walk's first piece). Red if the depth is held against a
+    /// multiple of the zero, or the bend is read at the far end of the
+    /// piece from one end only.
+    #[test]
+    fn the_depth_is_conceded_below_the_bands_zero_and_not_above_it_from_either_end() {
+        for end in [End::Start, End::Finish] {
+            for m in [0.1, 0.5, 0.9, 0.99, 1.01, 1.05, 1.15, 2.0, 9.0, 11.0, 100.0] {
+                assert_eq!(
+                    dip_off_the_line(m, end).is_ok(),
+                    m < 1.0,
+                    "from its {end:?}, at {m} of the band's zero"
+                );
+            }
+        }
+    }
+
+    /// **The depth is a concession beside the vertex's own, not summed
+    /// with it** ([`bends_onto_face`], [`on_vertex`]): the dip of
+    /// [`dip_off_the_line`] at `0.7` of the band's zero, its start moved
+    /// `0.5` of the zero along the line off the vertex, is read: each
+    /// concession is held within the band where it is named. At `1.1` of
+    /// the zero it is not read, the start moved or not. Red if the depth
+    /// is held against what the vertex's gap leaves of the band.
+    #[test]
+    fn the_depth_is_not_summed_with_the_vertexs_gap() {
+        let (a, c) = (0.1, 1.0);
+        let z = band().zero();
+        let dip = |m: f64, gap: f64| {
+            let d = (2.0 * a * m * z).sqrt();
+            off_the_line(
+                Harmonic {
+                    p0: [iv0(gap * z), iv0(a)],
+                    ..bending(1.0, a, Interval::from_bounds(-c - d, -c + d), c)
+                },
+                (0.0, 4.0),
+                End::Start,
+                -1.0,
+                0.5,
+            )
+        };
+        assert_eq!(dip(0.7, 0.0), Ok(()), "from the vertex");
+        assert_eq!(dip(0.7, 0.5), Ok(()), "half a zero off the vertex");
+        assert_eq!(
+            dip(1.1, 0.0),
+            Err(Unpresented::Local(None)),
+            "past the zero"
+        );
+        assert_eq!(
+            dip(1.1, 0.5),
+            Err(Unpresented::Local(None)),
+            "past it, off the vertex"
+        );
+    }
+
+    /// [`leaves_line`] off the ruling `u = 0` (held `U`, face side `+u`)
+    /// of a [`cylinder_of`] radius `radius`, of the curve
+    /// `u = A(1 − cos t) + b·sin t + C·t`, `v = t` leaving the vertex at
+    /// the origin along the ruling's continuation, `b` the enclosure that
+    /// puts its rate at the vertex at `[−d, d]` and its chart depth
+    /// `d²/(2A)` at `m` of the band's zeros, in radians.
+    fn off_the_ruling(radius: f64, m: f64) -> Result<(), Unpresented> {
+        let s = cylinder_of(radius);
+        let reach = Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: (-0.01, 0.01),
+            y: (-0.5, 0.5),
+            zero: Zero::None,
+            corner: true,
+            cache: Cache::default(),
+        };
+        let (a, c) = (0.1, 1.0);
+        let d = (2.0 * a * m * band().zero()).sqrt();
+        let h = Harmonic {
+            p0: [iv0(a), iv0(0.0)],
+            pa: [iv0(-a), iv0(0.0)],
+            pb: [Interval::from_bounds(-c - d, -c + d), iv0(0.0)],
+            pl: [iv0(c), iv0(1.0)],
+        };
+        leaves_line(
+            vertex(1),
+            &reach,
+            false,
+            &ChartCurve::harmonic_for_tests(h),
+            (0.0, 4.0),
+            End::Start,
+            (Axis::U, 1.0),
+            Some(-1.0),
+            [iv0(0.0); 2],
+            band(),
+        )
+    }
+
+    /// **The depth off a line is in metres, levered by the held axis's
+    /// speed** ([`leaves_line`]): off a cylinder's ruling the held axis is
+    /// `u`, of speed the radius, so a chart depth of `m` zeros is `m·R` of
+    /// them in metres. On a radius-10 or radius-1000 cylinder (faster than
+    /// a metre a radian) a chart depth the band concedes on a unit one is
+    /// not conceded; on a radius-0.1 one (slower) a chart depth five times
+    /// the zero is. Red if the speed is dropped (`metres_per_unit` one),
+    /// either way.
+    #[test]
+    fn the_depth_off_a_line_is_carried_into_metres_by_the_held_axiss_speed() {
+        for (radius, m, conceded) in [
+            (10.0, 0.05, true),
+            (10.0, 0.5, false),
+            (10.0, 0.9, false),
+            (1000.0, 0.5 / 1000.0, true),
+            (1000.0, 0.5, false),
+            (0.1, 5.0, true),
+            (0.1, 20.0, false),
+            (1.0, 0.5, true),
+            (1.0, 2.0, false),
+        ] {
+            assert_eq!(
+                off_the_ruling(radius, m).is_ok(),
+                conceded,
+                "radius {radius}, a chart depth of {m} of the band's zero"
+            );
+        }
+    }
+
+    /// **A rim leaving a shared curve at a straight angle**, on a
+    /// [`cylinder_of`] radius `radius`: the curve `u = t`,
+    /// `v = A(1 − cos t) + b·sin t` (edge 10, shared) reaches the vertex
+    /// `(0, 0)` from `t = −1.5`, `b` the enclosure `[−d, d]`, so the
+    /// graph's slope at the vertex is `[−d, d]` and holds zero; the rim
+    /// `v = 0` (edge 11) leaves the vertex toward `+u` under the curve's
+    /// continuation, the face below both. `d` puts the chart depth
+    /// `d²/(2A)` at `m` of the band's zeros. Whether the cell about the
+    /// vertex is read by the curve alone ([`leaving`] at order two) or, the
+    /// rim not read as leaving, as one run with it.
+    fn rim_off_the_curve(radius: f64, m: f64) -> &'static str {
+        let s = cylinder_of(radius);
+        let a = 0.1;
+        let d = (2.0 * a * m * band().zero()).sqrt();
+        let mut curve = harmonic_rim(
+            10,
+            [2, 1],
+            Harmonic {
+                p0: [iv0(0.0), iv0(a)],
+                pa: [iv0(0.0), iv0(-a)],
+                pb: [iv0(0.0), Interval::from_bounds(-d, d)],
+                pl: [iv0(1.0), iv0(0.0)],
+            },
+            (-1.5, 0.0),
+        );
+        curve.uses[0].plus = false;
+        let rim_line = Rim {
+            stated: None,
+            key: edge(11),
+            arc: Some((
+                Curve3::line(
+                    Point3::new(iv0(10.0), iv0(10.0), iv0(10.0)),
+                    geom_core::UnitVec3::exact_x(),
+                ),
+                (iv0(0.0), iv0(1.0)),
+            )),
+            ends: [vertex(3), vertex(1)],
+            uses: vec![Use {
+                plus: true,
+                image: Some([p2((1.0, 0.0)), p2((0.0, 0.0))]),
+                iso: Some(Iso {
+                    held: Axis::V,
+                    at: iv0(0.0),
+                    full: false,
+                }),
+                curve: None,
+            }],
+        };
+        let b = Boundary {
+            closes: false,
+            unmet: None,
+            loops: [None; 2],
+            corners: Vec::new(),
+            sense: true,
+            edges: vec![curve, rim_line],
+            vertices: BTreeMap::from([
+                (vertex(1), s.point_eval(0.0, 0.0)),
+                (vertex(2), s.point_eval(-1.5, a * (1.0 - 1.5f64.cos()))),
+                (vertex(3), s.point_eval(1.0, 0.0)),
+            ]),
+            extent: Some([(-1.6, 1.1), (-0.5, 0.5)]),
+            outer: None,
+            facts: None,
+        }
+        .with_runs();
+        let local = Local {
+            edges: vec![0, 1],
+            vertices: vec![vertex(1)],
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (-0.05, 0.05),
+            v: (-0.05, 0.05),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        match present_chart(&piece, &[0], &[vertex(1)], band()) {
+            Ok(Presentation::Of(q)) => match &q.zero {
+                Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone",
+                Zero::Curve(_, c) if c.run.is_some() => "run",
+                _ => "other",
+            },
+            _ => "unread",
+        }
+    }
+
+    /// **The depth off a curve is in metres, levered by the larger of the
+    /// chart's speeds** ([`leaving`]): on a radius-10 cylinder `u` runs
+    /// ten metres a radian, so a chart depth of half the band's zero is
+    /// five zeros in metres and the rim is not read as leaving (the curve
+    /// and rim are one run), while a twentieth of it is half a zero and
+    /// is read (the curve alone); on a unit cylinder half the zero is
+    /// read. Red if the speed is dropped. The larger of two speeds is at
+    /// least the axial `v`'s one on a cylinder, and a harmonic chart curve
+    /// — the only curve with a second rate ([`Jet`]) — is read on a plane
+    /// or a cylinder alone ([`Form::of`]), so no chart slower than a metre
+    /// a unit reaches this reading.
+    #[test]
+    fn the_depth_off_a_curve_is_carried_into_metres_by_the_charts_speed() {
+        for (radius, m, want) in [
+            (10.0, 0.05, "alone"),
+            (10.0, 0.5, "run"),
+            (10.0, 2.0, "run"),
+            (1.0, 0.5, "alone"),
+            (1.0, 2.0, "run"),
+        ] {
+            assert_eq!(
+                rim_off_the_curve(radius, m),
+                want,
+                "radius {radius}, a chart depth of {m} of the band's zero"
+            );
+        }
+    }
+
+    /// **A bend positive at both ends of the piece and negative between is
+    /// not read** ([`bends_onto_face`]): the curve
+    /// `v = α(1 − cos t) + β(sin t − t)` over 64 turns, its rate at the
+    /// vertex exactly zero and its bend `α·cos t − β·sin t` the same at
+    /// both ends of the walk's first piece (a whole turn wide), negative
+    /// between; the curve crosses the line inside that piece. Red if the
+    /// bend is read at the piece's ends.
+    #[test]
+    fn a_bend_positive_at_both_ends_of_the_piece_and_negative_between_is_not_read() {
+        let (al, be) = (0.1, 0.05);
+        let h = Harmonic {
+            p0: [iv0(0.0), iv0(al)],
+            pa: [iv0(0.0), iv0(-al)],
+            pb: [iv0(0.0), iv0(be)],
+            pl: [iv0(1.0), iv0(-be)],
+        };
+        assert_eq!(
+            off_the_line(
+                h,
+                (0.0, 64.0 * core::f64::consts::TAU),
+                End::Start,
+                -1.0,
+                10.0
+            ),
+            Err(Unpresented::Local(None)),
+            "it crosses the line"
+        );
+    }
+
+    /// An arc of the circle about `(cx, 0)` of radius `r` on [`floor`],
+    /// over the angles `span` from `+x`, its normal `up·z`.
+    fn circle_arc_about(
+        n: u64,
+        ends: [u64; 2],
+        (cx, r): (f64, f64),
+        span: (f64, f64),
+        up: f64,
+    ) -> Rim {
+        floor_arc(n, ends, (cx, 0.0), r, span, (up, 1.0, 0.0))
+    }
+
+    /// An arc of the circle about `c` of radius `r` on [`floor`], over
+    /// the angles `span`, its normal `up·z` and its reference `(rx, ry)`.
+    fn floor_arc(
+        n: u64,
+        ends: [u64; 2],
+        c: (f64, f64),
+        r: f64,
+        span: (f64, f64),
+        (up, rx, ry): (f64, f64, f64),
+    ) -> Rim {
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(c.0), iv0(c.1), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(up)),
+                    geom_core::Size::fixture(iv0(r)),
+                    Vec3::new(iv0(rx), iv0(ry), iv0(0.0)),
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        }
+    }
+
+    /// How each of the four (sense, shared) cases of a [`quarter`] with
+    /// `other` is presented about `(1, 0)`: the shared edge alone, one
+    /// run, or why not.
+    fn tangent_cases(other: &Rim) -> Vec<(bool, usize, String)> {
+        let mut out = Vec::new();
+        for (sense, shared) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+            let mut b = quarter(other.clone(), Vec::new());
+            b.sense = sense;
+            let s = floor();
+            let local = both_arcs();
+            let piece = Piece {
+                u: (0.98, 1.02),
+                v: (-0.02, 0.02),
+                ..piece_on(&s, &b, &local, 1)
+            };
+            let vertices = if shared == 0 { vec![] } else { vec![vertex(1)] };
+            let what = match &present_plane(&piece, &[shared], &vertices, band()) {
+                Ok(Presentation::Of(q)) => match &q.zero {
+                    Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone".into(),
+                    Zero::Curve(_, c) if c.run.is_some() => "run".into(),
+                    Zero::Curve(..) => "curve".into(),
+                    Zero::Side(..) => "side".into(),
+                    _ => "of".into(),
+                },
+                Ok(_) => "other".into(),
+                Err(e) => format!("{e:?}"),
+            };
+            out.push((sense, shared, what));
+        }
+        out
+    }
+
+    /// The four cases of [`tangent_cases`], each with its reading.
+    fn cases(read: [&str; 4]) -> Vec<(bool, usize, String)> {
+        [(true, 0), (true, 1), (false, 0), (false, 1)]
+            .into_iter()
+            .zip(read)
+            .map(|((s, e), w)| (s, e, w.to_string()))
+            .collect()
+    }
+
+    /// **Circles tangent to the unit arc at `(1, 0)` along its
+    /// continuation are read alone only by the edge whose face side the
+    /// other bends onto** ([`leaves_curve`]): a circle of radius ½ inside
+    /// it, one of nearly its curvature inside it, the unit circle inside
+    /// one of radius 2, and an S (a circle on the far side of the
+    /// tangent). In each of the four cases (sense, shared edge) the shared
+    /// edge is read alone only where the other bends onto its face side,
+    /// and the radius-½ circle's are pinned. Red if the bend's side is
+    /// flipped. With the radius-2 circle shared and the sense flipped the
+    /// cell is one run though the order-two reading lets [`leaves_curve`]
+    /// through: the small circle's piece bends onto the face side, but the
+    /// run the cell is presented by is read first ([`graph_read`]), the
+    /// unit arc continuing the radius-2 circle's graph across the columns.
+    #[test]
+    fn circles_tangent_at_a_straight_angle_are_read_alone_only_onto_the_face_side() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let inside = circle_arc_about(20, [3, 1], (0.5, 0.5), (-FRAC_PI_2, 0.0), 1.0);
+        let near = circle_arc_about(20, [3, 1], (0.001, 0.999), (-FRAC_PI_2, 0.0), 1.0);
+        let big = circle_arc_about(20, [3, 1], (-1.0, 2.0), (-PI / 6.0, 0.0), 1.0);
+        let ess = circle_arc_about(20, [3, 1], (1.5, 0.5), (FRAC_PI_2, PI), -1.0);
+        for (name, rim, may) in [
+            ("inside", &inside, ["alone", "run", "run", "alone"]),
+            ("near", &near, ["alone", "run", "run", "alone"]),
+            ("big", &big, ["run", "alone", "alone", "run"]),
+            ("ess", &ess, ["run", "alone", "alone", "run"]),
+        ] {
+            for ((s, e, got), (_, _, may)) in tangent_cases(rim).into_iter().zip(cases(may)) {
+                assert!(
+                    got != "alone" || may == "alone",
+                    "{name}: sense {s}, edge {e} shared, read alone where the other bends away"
+                );
+            }
+        }
+        assert_eq!(
+            tangent_cases(&inside),
+            cases(["alone", "run", "run", "alone"]),
+            "the radius-½ circle"
+        );
+    }
+
+    /// **A horn of two circles is read alone in no case**: the radius-½
+    /// circle leaves `(1, 0)` upward, along the unit arc's own ray, not
+    /// its continuation ([`straight_angle`]). Red if the column advance is
+    /// dropped from [`leaves_curve`]'s straight angle.
+    #[test]
+    fn a_horn_of_two_circles_is_read_alone_in_no_case() {
+        let horn = circle_arc_about(
+            20,
+            [1, 3],
+            (0.5, 0.5),
+            (0.0, core::f64::consts::FRAC_PI_2),
+            1.0,
+        );
+        let got = tangent_cases(&horn);
+        assert!(got.iter().all(|(_, _, w)| w != "alone"), "{got:?}");
+    }
+
+    /// **A horn of the arc and a straight edge is read alone in no case**
+    /// ([`leaving`]): the line `x = 1` from `(1, 1)` down to `(1, 0)`
+    /// leaves the vertex upward, along the arc's own ray. With the arc
+    /// shared and the sense flipped, the line's rate holds zero and its
+    /// bend over the graph is onto the face side, so only the column
+    /// advance (the line's step along `u` against the arc's way onward)
+    /// keeps [`leaving`] from reading it: without it, the cell is read by
+    /// the arc alone, and [`graph_read`]'s fold-back arm, which asks of a
+    /// straight edge that its step never goes onward ([`stays_behind`]),
+    /// would have presented the line — a zero step on `u`, an iso line —
+    /// as staying behind the column. Red if the advance is dropped from
+    /// [`leaving`]'s straight angle.
+    #[test]
+    fn a_horn_of_the_arc_and_a_line_is_read_alone_in_no_case() {
+        let horn = segment(20, [3, 1], (1.0, 1.0), (1.0, 0.0));
+        let got = tangent_cases(&horn);
+        assert!(got.iter().all(|(_, _, w)| w != "alone"), "{got:?}");
+    }
+
+    /// The ends of `r`'s arc.
+    fn ends_of(r: &Rim) -> Point3<Interval> {
+        let (c, (_, t1)) = r.arc.as_ref().expect("an arc");
+        c.eval(*t1)
+    }
+
+    /// A [`quarter`] whose line `Q = (0.98, 0)` to `(1, 0)` (edge 1,
+    /// shared, face side `+y`) carries `leaving` as its arc from `(1, 0)`
+    /// where given and `others` besides, presented in the cell
+    /// `(0.965, 1.01) × (−0.02, 0.02)` with `holds` in reach.
+    fn short_line(leaving: Option<Rim>, others: Vec<Rim>, holds: Vec<VertexKey>) -> String {
+        let q = (0.98, 0.0);
+        let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+        if let Some(leaving) = leaving {
+            let far = ends_of(&leaving);
+            if let Some(arc) = b.edges.first_mut() {
+                arc.arc = leaving.arc.clone();
+            }
+            b.vertices.insert(vertex(2), far);
+        }
+        b.vertices
+            .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+        let s = floor();
+        let local = Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: holds,
+        };
+        let piece = Piece {
+            face: FaceKey::default(),
+            surface: &s,
+            whole: false,
+            boundary: &b,
+            u: (0.965, 1.01),
+            v: (-0.02, 0.02),
+            local: &local,
+            ball: Ball::holding(origin(), origin()),
+        };
+        format!(
+            "{:?}",
+            read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+        )
+    }
+
+    /// **The far corner of a short line reads a straight angle and no
+    /// horn** ([`present_line_corner`]'s `line_away`): the line
+    /// `Q = (0.98, 0)` to `(1, 0)`, shared, face side `+y`, its other edge
+    /// at `Q` an arc tangent to it. Arriving at `Q` heading `+x` from the
+    /// left above the line, it bends onto the face's side and is read;
+    /// below, it bends away and is not; arriving heading `−x`, along the
+    /// line's own ray (a horn), it is not.
+    #[test]
+    fn the_far_corner_of_a_line_reads_a_straight_angle_and_no_horn() {
+        use core::f64::consts::FRAC_PI_2;
+        let ends = || vec![vertex(1), vertex(3)];
+        let onto = floor_arc(21, [5, 3], (0.98, 0.5), 0.5, (-0.3, 0.0), (1.0, 0.0, -1.0));
+        let away = floor_arc(21, [5, 3], (0.98, -0.5), 0.5, (-0.3, 0.0), (-1.0, 0.0, 1.0));
+        let horn = floor_arc(
+            21,
+            [5, 3],
+            (0.98, 0.005),
+            0.005,
+            (-FRAC_PI_2, 0.0),
+            (-1.0, 0.0, -1.0),
+        );
+        let got_onto = short_line(None, vec![onto], ends());
+        let got_away = short_line(None, vec![away], ends());
+        let mut held = ends();
+        held.push(vertex(5));
+        let got_horn = short_line(
+            None,
+            vec![horn, segment(22, [6, 5], (0.9, 0.5), (0.985, 0.005))],
+            held,
+        );
+        assert!(
+            got_onto.starts_with("Of"),
+            "a straight angle at Q: {got_onto}"
+        );
+        assert!(!got_away.starts_with("Of"), "bending away at Q: {got_away}");
+        assert!(!got_horn.starts_with("Of"), "a horn at Q: {got_horn}");
+    }
+
+    /// **A short line between two tangent arcs is read from both ends and
+    /// no horn** ([`present_line_corner`]'s `line_away` at the far
+    /// corner): the line `Q = (0.98, 0)` to `(1, 0)`, shared, face side
+    /// `+y`, an arc running into `Q` and an arc running on from `(1, 0)`,
+    /// both tangent to the line and bending onto the face's side (a
+    /// slot's side). Each end is a straight angle, read at order two with
+    /// the line's own way from that end: `+x` from `Q`, `−x` from `(1, 0)`.
+    /// With the arc at `(1, 0)` turned back along the line (a horn there)
+    /// it is not read. Red if the far corner's way is the near corner's
+    /// (`line_away` not negated): the slot is then read `Local`.
+    #[test]
+    fn a_line_between_two_tangent_arcs_is_read_from_both_ends_and_no_horn() {
+        let into_q = || floor_arc(21, [5, 3], (0.98, 0.5), 0.5, (-0.3, 0.0), (1.0, 0.0, -1.0));
+        let on = floor_arc(10, [1, 2], (1.0, 0.5), 0.5, (0.0, 0.3), (1.0, 0.0, -1.0));
+        let back = floor_arc(
+            10,
+            [1, 2],
+            (1.0, 0.005),
+            0.005,
+            (0.0, core::f64::consts::FRAC_PI_2),
+            (-1.0, 0.0, -1.0),
+        );
+        let slot = short_line(Some(on), vec![into_q()], vec![vertex(1), vertex(3)]);
+        let horn = short_line(
+            Some(back),
+            vec![into_q(), segment(22, [2, 6], (0.995, 0.005), (0.9, 0.5))],
+            vec![vertex(1), vertex(3), vertex(2)],
+        );
+        assert!(slot.starts_with("Of"), "two straight angles: {slot}");
+        assert!(!horn.starts_with("Of"), "a horn at one end: {horn}");
+    }
+
     /// **A corner's other edge is read as leaving the line only from the
     /// vertex, within the band in metres** ([`leaves_line`],
     /// [`on_vertex`]): on a unit-speed plane, a curve leaving into the
