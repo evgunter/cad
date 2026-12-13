@@ -6080,7 +6080,13 @@ mod kind_arm_tests {
             let faces: Vec<FaceKey> = body.faces().map(|(k, _)| k).collect();
             let face = faces[0];
             let key = body.get_face(face).unwrap().surface;
-            *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(surface).unwrap();
+            // An approximating face goes on with the certificate its fit derived.
+            *body.surfaces.get_mut(key).unwrap() = match surface {
+                Surface::Approx(_) => crate::test_support::stamped_approx_slot::<f64>(
+                    &crate::fixtures::bowed_offset_fitted(),
+                ),
+                plain => crate::SurfaceSlot::plain(plain).unwrap(),
+            };
             let sel = SolidFaces::select(&body, faces).unwrap();
             let read = face_geo_arms(&body, face, &sel.charts, Band::linear(tol).unwrap());
             let refused = matches!(read, Err(PointInSolidError::KindUnsupported { .. }));

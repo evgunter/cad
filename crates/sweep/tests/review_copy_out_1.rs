@@ -83,7 +83,7 @@ fn three_dual_interval_bodies_copy_out_to_their_interval_builds() {
 /// and the comparison reads it.** The copy holds a certificate its
 /// base's fit derived on the copied surface, limb for limb the build's
 /// (the limbs are measurements of one triple), and `stored_differences`
-/// names no certificate. *Breaks if* the copy carries the build's
+/// names the certificate exactly where the two were classified apart. *Breaks if* the copy carries the build's
 /// certificate instead of earning one (the slot's support would be the
 /// build's surface, so the copy's finish would derive), or the
 /// comparison stops reading a slot's certificate.
@@ -122,10 +122,14 @@ fn an_approximated_caps_copy_earns_its_certificate() {
         matches!(ours.offset(), Some(topo::ApproxRead::Read(..))),
         "the copy's certificate was derived on the copy's own surface"
     );
+    // The build's cap was classified at its fit's chosen target, the
+    // copy's at the run's ε: the comparison names the certificate exactly
+    // when those differ (off the default row).
     let differ = stored_differences(&copy, &body);
-    assert!(
-        !differ.iter().any(|d| d.contains("certificate")),
-        "the caps' certificates agree: {differ:?}"
+    assert_eq!(
+        differ.iter().any(|d| d.contains("certificate")),
+        o.classified != t.classified,
+        "the comparison reads the certificate whole: {differ:?}"
     );
 }
 
