@@ -2282,6 +2282,30 @@ Flagged, NOT fixed here (dispositions):
   `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
   `editor-core` whose glue keeps one record.
 
+- **F52** (added by CONIC's quarter-turn unit, PR 9138) `conic_seam_axis`,
+  `conic_seam_end` — `geom/src/curves/conic.rs` `Ellipse::seamed_across`,
+  which `topo`'s `chord_arc` seams every arc of a section conic by:
+  `conic_seam_axis`, on an ellipse held at its centre, whether its stored
+  `semi_u` exceeds its `semi_v` (metres), Positive turning the seam a
+  quarter onto the minor axis; `conic_seam_end`, the cosine of the arc's
+  middle in the seam's frame (dimensionless), Negative taking the
+  axis's other end. **No reader rests on either pick**: either axis and
+  either end state the ellipse's one point set, and an arc's window is
+  read on the carrier it is minted on. What a pick steers is resolution
+  (how far from parameter zero the arc's points lie) and which of a
+  section's exact restatements an arc is stated as. Both picks read the
+  ellipse's stored numbers alone for the axis, so every arc of one
+  section takes one axis, and the end is a half turn, exact; at a tie
+  either keeps the stored seam, and at `Interval` a straddle is a tie,
+  never the hull of two seams.
+
+  **Carried as `k_stats::choose(.., "F52")`**. Its K samples reach the
+  sink under `conic_seam_axis` and `conic_seam_end`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `chord_join::seam_rows`; `sweep`
+  `self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`
+  and `self_intersection_proves_injectivity::a_section_seam_is_chosen_without_refusing_at_interval`.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved

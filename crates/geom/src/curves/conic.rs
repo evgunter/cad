@@ -1764,39 +1764,47 @@ impl<T: Real> Ellipse<T> {
     /// **The same ellipse seamed at an end of one axis, the end picked
     /// by the eccentric anomaly `theta`**, the axis read off this ellipse
     /// alone and never off `theta`: the stored seam's for an ellipse held
-    /// on its arc, so parameter zero stays at its anchor or a half turn
-    /// from it; the minor axis for one held at its centre (a tie keeping
-    /// the seam's own), so the parameter is large only toward a major
-    /// vertex, where the ellipse moves slowest.
+    /// on its arc, so as minted parameter zero stays at its anchor or a
+    /// half turn from it; the minor axis for one held at its centre, so
+    /// the parameter is large only toward a major vertex, where the
+    /// ellipse moves slowest. The end is the one `theta`'s direction has
+    /// a positive component toward, so `theta`'s parameter on the result
+    /// lies within a quarter turn of zero.
     ///
-    /// The end is the one whose half-plane holds `theta`, the half-plane
-    /// bounded by a line an eighth turn off the other axis: `theta`'s
-    /// parameter on the result lies in `(−3π/8, 5π/8]`. A line through
-    /// the other axis's vertices would tie at the points a section's
-    /// sites most often sit on, and at an enclosure straddling a tie the
-    /// two ends' hull is the answer ([`Real::select_le_zero`]).
-    ///
-    /// Any two ellipses this seams from one ellipse are each among the
-    /// other's [restatements](Self::restatements): `theta` picks only a
-    /// half turn, and the axis is turned, where it is, by one rounding
-    /// both share.
+    /// Either axis and either end state this ellipse's point set, so both
+    /// are choices between sound statements, not decisions: each is made
+    /// on its sign alone ([`choose`], under ledger row F52), a tie keeping
+    /// the stored seam, and never refuses or hulls. One ellipse's stored
+    /// numbers always pick one axis, by one rounding where it turns, so
+    /// any two ellipses this seams from one ellipse are each among the
+    /// other's [restatements](Self::restatements).
     #[must_use]
-    pub fn seamed_across(&self, theta: T) -> Self {
+    pub fn seamed_across(&self, theta: T) -> Self
+    where
+        T: Decide,
+    {
         let (sin, cos) = theta.sin_cos();
-        // A direction's component along the one an eighth turn on from
-        // the seam, whose zero line is the tie.
-        let (tilt_s, tilt_c) = (T::pi() / T::integer(8)).sin_cos();
-        let along = |c: T, s: T| c * tilt_c + s * tilt_s;
-        match self.held {
-            Held::Arc { .. } => self.half_turned_where(T::zero() - along(cos, sin)),
-            Held::Centre => {
-                let turn = self.semi_u.get() - self.semi_v.get();
-                // The direction in the turned frame, `θ − π/2`, is
-                // `(sin, −cos)`.
-                let back =
-                    T::zero() - turn.select_le_zero(along(cos, sin), along(sin, T::zero() - cos));
-                self.quarter_turned_where(turn).half_turned_where(back)
-            }
+        let minor = match self.held {
+            Held::Arc { .. } => false,
+            Held::Centre => matches!(
+                choose(
+                    "conic_seam_axis",
+                    Margin::of(self.semi_u.get() - self.semi_v.get()),
+                    "F52"
+                ),
+                Pick::Positive
+            ),
+        };
+        // `θ`'s cosine in the frame turned a quarter on, `θ − π/2`, is
+        // `sin θ`.
+        let (axis, along) = if minor {
+            (self.quarter_turned_where(T::one()), sin)
+        } else {
+            (*self, cos)
+        };
+        match choose("conic_seam_end", Margin::of(along), "F52") {
+            Pick::Negative => axis.half_turned_where(T::one()),
+            Pick::Positive | Pick::Tie => axis,
         }
     }
 

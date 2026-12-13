@@ -333,7 +333,10 @@ impl<T: Real> Curve3<T> {
     /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
     /// `theta`; `None` for every other kind.
     #[must_use]
-    pub fn seamed_across(&self, theta: T) -> Option<Self> {
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
         self.as_ellipse()
             .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }

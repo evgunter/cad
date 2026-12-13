@@ -11328,6 +11328,60 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     );
 }
 
+/// **A section's seam is chosen, never decided: a cut whose arc's
+/// middle lies on a seam rule's tie still splits at `Interval`.** Either
+/// end of a section's seam axis states the one ellipse, so the end is
+/// picked on its sign alone and a straddle keeps the stored seam
+/// ([`geom::Ellipse::seamed_across`]); a straddle hulled into the two
+/// seams' union refuses the minted edge's parameter span. Each cut here
+/// refused so under a rule that took the end through
+/// `select_le_zero`: the rod cut toward the azimuth π/8 and the pencil
+/// cut toward −π/4, whose arcs' middles lie on the eighth-turn tie line
+/// and on the diagonal a per-arc rule tied on, and a near-circular rod
+/// section (a tilt of 3e-8), whose seam axis was taken through the
+/// semi-axes' straddling difference. Both sides of each split at both
+/// scalars.
+#[test]
+fn a_section_seam_is_chosen_without_refusing_at_interval() {
+    let rod = |cut: (f64, f64, f64), above: bool| -> SplitCone { ((0.7, 0.7, 1.9), cut, above) };
+    for above in [true, false] {
+        for (what, cut) in [
+            (
+                "the rod cut toward π/8",
+                rod((0.9, 0.3, core::f64::consts::FRAC_PI_8), above),
+            ),
+            ("the near-circular rod cut", rod((0.9, 3e-8, 0.7), above)),
+        ] {
+            for (scalar, built) in [
+                (
+                    "f64",
+                    try_split_cone::<f64>(cut, SplitPose::AsBuilt).map(|_| ()),
+                ),
+                (
+                    "Interval",
+                    try_split_cone::<Interval>(cut, SplitPose::AsBuilt).map(|_| ()),
+                ),
+            ] {
+                assert!(
+                    built.is_ok(),
+                    "{what}, above {above}, at {scalar}: splits: {:?}",
+                    built.err().map(|e| format!("{e:?}"))
+                );
+            }
+        }
+        let cut = (1.0, 0.4, -core::f64::consts::FRAC_PI_4);
+        for (scalar, built) in [
+            ("f64", pencil_cut::<f64>(cut, above).map(|_| ())),
+            ("Interval", pencil_cut::<Interval>(cut, above).map(|_| ())),
+        ] {
+            assert!(
+                built.is_ok(),
+                "the pencil cut toward −π/4, above {above}, at {scalar}: splits: {built:?}"
+            );
+        }
+    }
+}
+
 /// **Tier 3's kept runs are the reading against each piece's whole
 /// cover, bit for bit, at every slot** of bodies whose edges lie on
 /// every pieced kind: an oblique cut's ellipses, a lens wall's splines
