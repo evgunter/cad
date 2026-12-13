@@ -185,3 +185,146 @@ fn the_positions_point_is_the_evaluators() {
         }
     }
 }
+
+/// **A height's bound holds of the stated curve on an admitted skewed
+/// frame.** A circle of radius `1e6` on a frame whose seam leans `28u`
+/// toward its axis, admitted as stated (`Frame::admitted`): the square
+/// frame's pair differs from the stated curve's by `a·(u·â)(â·n)`, about
+/// `6e-9` m along the axis. At each sampled angle the height's value lies
+/// within its bound of the stated point's height, enclosed at `Interval`
+/// with the scalar's own `(cos θ, sin θ)` read as exact. Red where the
+/// skew goes uncharged (1.5× the bound at this lean).
+#[test]
+fn a_heights_bound_holds_on_an_admitted_skewed_frame() {
+    use geom_core::{Bounds, Interval, Real};
+    let u = f64::EPSILON / 2.0;
+    for lean in [20.0, 28.0] {
+        let seam = Vec3::new(1.0, 0.0, lean * u);
+        let frame = Frame::admitted(Point3::new(3.0, -2.0, 1.0), Vec3::unit_z(), seam)
+            .unwrap_or_else(|| panic!("a lean of {lean}u is admitted"));
+        let radius = 1e6;
+        let circle = super::Circle::new(frame, geom_core::Size::fixture(radius));
+        let o = Point3::new(1.0, 1.0, -0.5);
+        for n in [Vec3::unit_z(), Vec3::new(0.3, 0.1, 1.0).normalize()] {
+            let h = circle.height_along(o, n);
+            let i = Interval::from_f64;
+            let iv = |v: Vec3<f64>| [i(v.x), i(v.y), i(v.z)];
+            let (s, uu, vv, nn, oo) = (
+                iv(frame.origin() - Point3::origin()),
+                iv(frame.u_ref()),
+                iv(frame.v_ref()),
+                iv(n),
+                iv(o - Point3::origin()),
+            );
+            for k in 0..16 {
+                let t = f64::from(k) * 0.39;
+                let (sin, cos) = Real::sin_cos(t);
+                let stated = (0..3).fold(i(0.0), |acc, j| {
+                    let p = s[j] + uu[j] * i(radius * cos) + vv[j] * i(radius * sin);
+                    acc + (p - oo[j]) * nn[j]
+                });
+                let got = h.value_at(t);
+                let mid = 0.5 * (stated.lo() + stated.hi());
+                let reach = 0.5 * (stated.hi() - stated.lo());
+                assert!(
+                    (got.value - mid).abs() <= got.error + reach,
+                    "lean {lean}u, n {n:?}, θ {t}: {} is {:e} from the stated {mid}, bound {:e}",
+                    got.value,
+                    (got.value - mid).abs(),
+                    got.error
+                );
+            }
+        }
+    }
+}
+
+/// **The whole-turn range charges one evaluation's rounding, not two.**
+/// Its ends stand exactly [`ConicPoly::noise`] past the constant plus or
+/// less the harmonics' amplitudes, on each carrier's squared distance and
+/// on its square. Red where the expansion's rounding is charged again
+/// beside the noise, which already holds it.
+#[test]
+fn the_whole_turn_range_charges_its_rounding_once() {
+    for (carrier, _) in carriers() {
+        let k = carrier.conic().unwrap();
+        let (o, axis) = beside(&k);
+        let f = k.position().squared_distance(o, Some(axis));
+        for poly in [f, f.square()] {
+            let (c0, amp) = poly.amplitudes();
+            let swing: f64 = amp.iter().sum();
+            let (lo, hi) = poly.range_over_turn();
+            let noise = poly.noise();
+            let past = (hi - (c0 + swing)).max((c0 - swing) - lo);
+            assert!(
+                past <= noise * (1.0 + 1e-9) + 4.0 * f64::EPSILON * (c0.abs() + swing),
+                "{carrier:?}: the range stands {past:e} past its harmonics, the noise {noise:e}"
+            );
+        }
+    }
+}
+
+/// **A degree-two polynomial's remainder past its first degree stays
+/// within the bound `split_second` states**, about an anchor too: on the
+/// arc-held ellipse (phase `(1, 0)`, so `|κ| ≤ 2` and `|σ| ≤ 1`), the
+/// squared distance less its first degree at every sampled angle, the
+/// half turn from the anchor among them, where `κ² − σ² = 4`. Red where
+/// `|κ² − σ²|` is bounded by `(ks² + ss²)/2` (`1.25` there).
+#[test]
+fn a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor() {
+    let [.., (carrier, _)] = carriers();
+    let k = carrier.conic().unwrap();
+    let (o, _) = beside(&k);
+    let f = k.position().squared_distance(o, None);
+    let (first, _, rest) = f.split_second();
+    let mut worst = 0.0_f64;
+    for i in 0..=64 {
+        let t = -core::f64::consts::PI + f64::from(i) * core::f64::consts::TAU / 64.0;
+        let (v, w) = (f.value_at(t), first.value_at(t));
+        worst = worst.max((v.value - w.value).abs() - v.error - w.error);
+    }
+    assert!(
+        worst <= rest,
+        "the remainder reaches {worst:e} past the stated {rest:e}"
+    );
+    assert!(
+        worst > 0.5 * rest,
+        "the row reaches the bound's scale: {worst:e} of {rest:e}"
+    );
+}
+
+/// **A height's extent over a window holds the stated points' heights
+/// within its bound**: on each carrier, along a tilted direction, every
+/// sampled point's height, read at `Interval` from the stated numbers,
+/// lies inside the bounded extent, and each end's bound is at least one
+/// rounding of the end itself. Red where the ends carry no bound.
+#[test]
+fn a_heights_extent_holds_its_window_within_its_bound() {
+    use geom_core::{Bounds, Interval, Real};
+    for (carrier, span) in carriers() {
+        let k = carrier.conic().unwrap();
+        let n = Vec3::new(0.3, 0.1, 1.0).normalize();
+        let o = k.point_at(0.0) + Vec3::new(0.2, -0.1, 0.05);
+        let h = k.height_along(o, n);
+        let window = crate::curves::boxes::ArcWindow::new(span.0, span.1);
+        let (lo, hi) = h.extent_rounded(&window);
+        for end in [lo, hi] {
+            assert!(
+                end.error >= 0.5 * f64::EPSILON * end.value.abs(),
+                "{carrier:?}: an end {end:?} carries less than its own rounding"
+            );
+        }
+        let ci = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+        let i = Interval::from_f64;
+        for t in samples(span) {
+            let p = ci.eval(i(t));
+            let height =
+                (p.x - i(o.x)) * i(n.x) + (p.y - i(o.y)) * i(n.y) + (p.z - i(o.z)) * i(n.z);
+            assert!(
+                lo.lower_end() <= height.hi() && height.lo() <= hi.upper_end(),
+                "{carrier:?} θ {t:e}: {height:?} outside [{:?}, {:?}]",
+                lo,
+                hi
+            );
+        }
+    }
+}

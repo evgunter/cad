@@ -168,3 +168,5 @@ form, `--profile ci`):
   trades escalations rather than removing them.
 - This row's fix removes it: the router's parallel and gap attempts are
   abandoned where the tilt answers, so they leave nothing.
+
+- 2026-12-13 — behind the tilted cut's Boolean parting there is a census difference too (gather-taker-census lane, logging every `Parted` leaf of `a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip` on main `35c989ba91`). At the second subtract (node #96) the leaves' records hold 58 `pm_census_*` entries against the witness's 48. The parting is still read at `bool_vertex_face_side` / `plane_eq_parallel` (record index 864), before any census entry. At the first subtract (#57) the census counts agree (24 and 24). So once this row's readers record their answers alone, #96 may still part, at the census. Whether those 10 entries are the census's own attempts under each sign (`censusread`'s `a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record`) or a question the box lane asks and `f64` does not, nobody has read yet.

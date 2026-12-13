@@ -309,7 +309,7 @@ impl<T: Real> Charted<T> {
                 radius,
                 ..
             } => geom::Surface::Cylinder {
-                frame: turned_to(&carrier_frame, u_ref),
+                frame: carrier_frame.turned_onto(u_ref),
                 radius,
             },
             geom::Surface::Cone {
@@ -317,7 +317,7 @@ impl<T: Real> Charted<T> {
                 half_angle,
                 ..
             } => geom::Surface::Cone {
-                frame: turned_to(&carrier_frame, u_ref),
+                frame: carrier_frame.turned_onto(u_ref),
                 half_angle,
             },
             geom::Surface::Sphere {
@@ -325,7 +325,7 @@ impl<T: Real> Charted<T> {
                 radius,
                 ..
             } => geom::Surface::Sphere {
-                frame: turned_to(&carrier_frame, u_ref),
+                frame: carrier_frame.turned_onto(u_ref),
                 radius,
             },
             geom::Surface::Torus {
@@ -333,7 +333,7 @@ impl<T: Real> Charted<T> {
                 ring,
                 ..
             } => geom::Surface::Torus {
-                frame: turned_to(&carrier_frame, u_ref),
+                frame: carrier_frame.turned_onto(u_ref),
                 ring,
             },
             other => unreachable!("only a surface of revolution is turned: {:?}", other.kind()),
@@ -368,19 +368,6 @@ impl<T: Real> Placed<T> {
     fn frame(&self) -> &Frame<T> {
         self.inverse.frame()
     }
-}
-
-/// **`frame` turned about its own axis onto the seam `u_ref`**: the axis
-/// kept as the witness the frame holds and `u_ref`'s part square to it
-/// normalized ([`RigidMotion::squared_about_stated`]), the origin kept. For a
-/// seam the caller holds square to the axis already, so nothing is
-/// decided.
-fn turned_to<T: Real>(frame: &Frame<T>, u_ref: Vec3<T>) -> Frame<T> {
-    Frame::of_motion(&RigidMotion::squared_about_stated(
-        frame.origin(),
-        frame.axis_unit(),
-        u_ref,
-    ))
 }
 
 /// A surface kind a curve family is not built on.
@@ -749,28 +736,29 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// On a line: a line's origin is a point of its locus, so it does not
     /// move, and asking is a caller's defect. In debug builds, where `p`
-    /// lies farther from the circle, off its plane or off its radius, than
+    /// lies farther from the circle's point nearest it than
     /// `1e-6·max(r, 1)`: `1e-6` of the radius `r`, and an absolute `1e-6`
     /// below a radius of 1 (point values only; an enclosure is not checked).
-    #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-    )]
-    pub fn starting_at(self, p: Point3<T>) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`FamilyRefusal::PointCircle`] where `p` stands on the circle's
+    /// axis, so no azimuth is toward it ([`geom::Circle::started_toward`]).
+    pub fn starting_at(self, p: Point3<T>) -> Result<Self, FamilyRefusal> {
         let Shape::Circle(c) = self.shape else {
             unreachable!("only a circle's start moves: a line's origin is its locus")
         };
-        let held = c.frame();
-        let (centre, axis) = (held.origin(), c.axis());
-        let w = p - centre;
-        let w = w - axis * w.dot(axis);
+        // `p` is on the circle (the caller's, asserted below), so the
+        // circle started toward it starts there: its own frame turned
+        // about its axis, nothing decided.
+        let started = c
+            .started_toward(p)
+            .map_err(|_| FamilyRefusal::PointCircle {
+                family: "a circle's start",
+            })?;
         debug_assert!(
             {
-                let off = (p - centre)
-                    .dot(axis)
-                    .abs()
-                    .max((w.norm() - c.radius()).abs());
+                let off = geom::Conic::point_at(&started, T::zero()).distance(p);
                 match (off.point_value(), c.radius().point_value()) {
                     (Some(off), Some(r)) => off <= ON_CIRCLE * r.max(1.0),
                     _ => true,
@@ -778,16 +766,10 @@ impl<T: Decide> SurfaceCurve<T> {
             },
             "a circle's start is a point the caller holds on it"
         );
-        // `p` is on the circle (the caller's, asserted above), so `w` is
-        // the radius, square to the axis: the circle's own frame turned
-        // about its axis onto it, nothing decided.
-        Self {
-            shape: Shape::Circle(Circle::new(
-                turned_to(&held, w.normalize()),
-                c.radius_size(),
-            )),
+        Ok(Self {
+            shape: Shape::Circle(started),
             ..self
-        }
+        })
     }
 
     fn line(

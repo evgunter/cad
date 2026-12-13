@@ -2787,7 +2787,7 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
 /// pair's crossing).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a mint of a new entity's datum: a section loop's turning axis is its conic's centre's axis line"
 )]
 fn germ_section_loops<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
@@ -2804,8 +2804,8 @@ fn germ_section_loops<T: crate::props::AtRestPolicy>(
         return match along.carrier {
             geom::Curve3::Line(_) => Ok(None),
             ref conic @ (geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_)) => Ok(conic
-                .frame()
-                .map(|frame| SectionLoops::conic(frame.axis_line()))),
+                .conic()
+                .map(|conic| SectionLoops::conic(conic.centre().axis_line()))),
             geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
                 Err(BooleanError::EdgeCarrierUnsupported {
                     operand: along.on,
@@ -4102,7 +4102,7 @@ pub(super) enum PkSection<T: geom_core::Real> {
 /// lines are no lines.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a mint of a new entity's datum: a section loop's turning axis is its conic's centre's axis line"
 )]
 pub(super) fn pk_section<T: Decide>(
     plane: &geom::Surface<T>,
@@ -4121,10 +4121,10 @@ pub(super) fn pk_section<T: Decide>(
             geom_brep::PlaneConeSection::TiltedEllipse(conic @ geom::Curve3::Ellipse(_))
             | geom_brep::PlaneConeSection::AxisNormalCircle(conic @ geom::Curve3::Circle(_)),
         ) => {
-            let frame = conic
-                .frame()
-                .unwrap_or_else(|| unreachable!("a circle and an ellipse have a frame"));
-            Ok(PkSection::Loop(frame.axis_line()))
+            let conic = conic
+                .conic()
+                .unwrap_or_else(|| unreachable!("a circle and an ellipse are conics"));
+            Ok(PkSection::Loop(conic.centre().axis_line()))
         }
         Ok(geom_brep::PlaneConeSection::ApexLinePair { l1, l2 }) => {
             let geom::Surface::Cone {
@@ -4190,7 +4190,7 @@ pub(super) fn pk_section<T: Decide>(
 /// components and a tilted pose reaching this frame is a desync.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a mint of a new entity's datum: a section loop's turning axis is its conic's centre's axis line"
 )]
 fn pt_germ_frame<T: Decide>(
     pose: &geom_brep::PlaneTorusPose<T>,
@@ -4214,13 +4214,10 @@ fn pt_germ_frame<T: Decide>(
     let (c, a) = (torus_frame.origin(), torus_frame.axis_unit());
     let carried = || FrameError::Desync("plane×torus classification carried another carrier");
     let circle = |curve: geom::Curve3<T>| match curve {
-        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-            let frame = the_circle.frame();
-            Ok(SectionLoop {
-                axis: frame.axis_line(),
-                ball: None,
-            })
-        }
+        geom::Curve3::Circle(the_circle @ geom::Circle { .. }) => Ok(SectionLoop {
+            axis: the_circle.centre().axis_line(),
+            ball: None,
+        }),
         _ => Err(carried()),
     };
     let section = pose.closed_form().cloned();

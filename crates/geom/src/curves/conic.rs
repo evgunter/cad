@@ -85,12 +85,19 @@
 //! as a first harmonic about that point, posed per placement inside one
 //! opaque value that answers at a parameter, over a window, at its
 //! extremes and at its roots ([`Conic::height_along`], [`ConicPoly`]). Its
-//! centre is a datum of the whole conic
-//! ([`Conic::center`], the origin of [`Conic::frame`]), and the stored
+//! centre is a datum of the whole conic ([`Conic::centre`], a
+//! [`Centre`] no decision reads), and the stored
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
 //! point is [`CurveDatum::Center`] or [`CurveDatum::Anchor`]). A motion
 //! of the conic maps its one placement ([`Circle::placed`],
-//! [`Ellipse::mapped`]), so the image is held as the conic was.
+//! [`Ellipse::mapped`]), so the image is held as the conic was; a conic
+//! made from a conic is such a map, never a constructor called on pieces
+//! read off its frame: a translation ([`Circle::translated`],
+//! [`Ellipse::translated`]), a concentric circle
+//! ([`Circle::concentric`]), a homothety ([`Circle::homothety`]), a run
+//! back ([`Ellipse::reversed`]), a re-seam at a vertex
+//! ([`Ellipse::seamed_toward`]) or a circle's zero at an azimuth
+//! ([`Circle::started_toward`]).
 //!
 //! A reader that asks where the conic is asks the conic: its point
 //! ([`Conic::point_at`]), a point's parameter ([`Conic::azimuth`]), its
@@ -165,12 +172,14 @@
 
 use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
+use geom_core::{
+    Decide, Margin, Point3, Real, Rounded, Size, SizeRefusal, StoredHarmonic, UnitVec3, Vec3,
+};
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
-use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
+use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
@@ -203,6 +212,120 @@ enum Held<T: Real> {
     },
 }
 
+/// **The one turn by a placement's stored anomaly `θ₀`**: the identity
+/// about a centre; about an anchor, the rotation by `θ₀` whose
+/// `(cos θ₀, sin θ₀)` the placement stores. Every reading that relates
+/// the principal frame to the parameter from the anchor turns through
+/// it, so its sign convention is written here once:
+///
+/// - [`Self::back`], `R(−θ₀)`: a pair along the principal directions,
+///   `(x, y)`, read along the anchor's conjugate pair,
+///   `(x·cos θ₀ + y·sin θ₀, y·cos θ₀ − x·sin θ₀)`: the semi-diameters at
+///   the parameter's zero, a harmonic's coefficients, a direction's
+///   anomaly turned back to the parameter;
+/// - [`Self::on`], `R(θ₀)`: a pair in the parameter read in the principal
+///   anomaly, `(x·cos θ₀ − y·sin θ₀, x·sin θ₀ + y·cos θ₀)`, the angle sum
+///   `(cos, sin)` of `θ₀ + t` from `t`'s.
+///
+/// In running arithmetic ([`Self::back_rounded`], [`Self::on_rounded`])
+/// a product with the phase, and a sum with an exact zero, is charged
+/// its rounding only where it has one: at a vertex phase, `(±1, 0)` or
+/// `(0, ±1)`, the turn is an exact permutation and its bound is its
+/// inputs'.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Turn<T: Real> {
+    /// `(cos θ₀, sin θ₀)`; `None` about a centre.
+    phase: Option<(T, T)>,
+}
+
+impl<T: Real> Turn<T> {
+    /// The turn of the placement `held`.
+    const fn of(held: Held<T>) -> Self {
+        match held {
+            Held::Centre => Self { phase: None },
+            Held::Arc { phase } => Self { phase: Some(phase) },
+        }
+    }
+
+    /// `R(−θ₀)`: the principal pair `(x, y)` along the anchor's
+    /// conjugate pair.
+    pub(crate) fn back<X>(self, (x, y): (X, X)) -> (X, X)
+    where
+        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+    {
+        match self.phase {
+            None => (x, y),
+            Some((c0, s0)) => (x * c0 + y * s0, y * c0 - x * s0),
+        }
+    }
+
+    /// `R(θ₀)`: a pair in the parameter read in the principal anomaly.
+    pub(crate) fn on<X>(self, (x, y): (X, X)) -> (X, X)
+    where
+        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+    {
+        match self.phase {
+            None => (x, y),
+            Some((c0, s0)) => (x * c0 - y * s0, x * s0 + y * c0),
+        }
+    }
+
+    /// Magnitudes `(m_x, m_y)` turned as [`Self::back`] and [`Self::on`]
+    /// turn their pair: each the sum of what it is formed from.
+    pub(crate) fn magnitudes(self, (mx, my): (T, T)) -> (T, T) {
+        match self.phase {
+            None => (mx, my),
+            Some((c0, s0)) => (mx * c0.abs() + my * s0.abs(), my * c0.abs() + mx * s0.abs()),
+        }
+    }
+
+    /// `≤ 0` exactly where the phase is a vertex's, `(±1, 0)` or
+    /// `(0, ±1)`, so every product with it and every sum with the zero
+    /// product is exact.
+    fn off_vertex(c0: T, s0: T) -> T {
+        let one = T::one();
+        (s0.abs() + (c0.abs() - one).abs()).min(c0.abs() + (s0.abs() - one).abs())
+    }
+
+    /// `x·k + y·l` in running arithmetic, charged as [`Self`]'s rule says.
+    fn combine(x: Rounded<T>, k: T, y: Rounded<T>, l: T, exact_at: T) -> Rounded<T> {
+        let charged = x * Rounded::exact(k) + y * Rounded::exact(l);
+        let carried = x.error * k.abs() + y.error * l.abs();
+        Rounded {
+            value: charged.value,
+            error: exact_at.select_le_zero(carried, charged.error),
+        }
+    }
+
+    /// [`Self::back`] in running arithmetic, the stored phase exact.
+    pub(crate) fn back_rounded(self, (x, y): (Rounded<T>, Rounded<T>)) -> (Rounded<T>, Rounded<T>) {
+        match self.phase {
+            None => (x, y),
+            Some((c0, s0)) => {
+                let at = Self::off_vertex(c0, s0);
+                (
+                    Self::combine(x, c0, y, s0, at),
+                    Self::combine(y, c0, -x, s0, at),
+                )
+            }
+        }
+    }
+
+    /// [`Self::on`] in running arithmetic, the stored phase exact.
+    pub(crate) fn on_rounded(self, (x, y): (Rounded<T>, Rounded<T>)) -> (Rounded<T>, Rounded<T>) {
+        match self.phase {
+            None => (x, y),
+            Some((c0, s0)) => {
+                let at = Self::off_vertex(c0, s0);
+                (
+                    Self::combine(x, c0, -y, s0, at),
+                    Self::combine(x, s0, y, c0, at),
+                )
+            }
+        }
+    }
+}
+
 /// **A full ellipse**,
 /// `P(θ) = center + u_ref·(semi_u·cos θ) + v_ref·(semi_v·sin θ)`, `u_ref`
 /// a principal direction.
@@ -219,6 +342,42 @@ pub struct Ellipse<T: Real> {
     semi_u: Size<T>,
     /// The semi-axis along `axis × u_ref`, likewise.
     semi_v: Size<T>,
+}
+
+/// **A conic's centre, a datum of the whole conic and not a point of
+/// it** ([`Conic::centre`]): stored on a conic held at its centre,
+/// derived on one held on its arc and then rounded at the semi-axes'
+/// scale ([module docs](self), "Where a conic is held").
+///
+/// It cannot be added to a vector, and no decision reads it: where the
+/// conic is, at a parameter, along it or against a point, is read from
+/// the point it stores. Its two doors, [`Self::axis_line`] and
+/// [`Self::coordinates`], are gated (`clippy.toml`
+/// `disallowed-methods`), each caller stating why, and the callers are a
+/// closed list: a reporter into a format that is centre-form by its own
+/// definition, and a mint of a new entity's datum (a surface about a
+/// conic's axis, a section loop's turning axis).
+#[derive(Clone, Copy, Debug)]
+pub struct Centre<T: Real> {
+    point: Point3<T>,
+    axis: UnitVec3<T>,
+}
+
+impl<T: Real> Centre<T> {
+    /// The line through the centre along the conic's stored axis.
+    #[must_use]
+    pub fn axis_line(&self) -> Line<T> {
+        Line {
+            origin: self.point,
+            dir: self.axis,
+        }
+    }
+
+    /// The centre's coordinates.
+    #[must_use]
+    pub fn coordinates(&self) -> Point3<T> {
+        self.point
+    }
 }
 
 /// An ellipse's principal frame with a chosen principal direction first
@@ -329,11 +488,29 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// their own.
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
-    /// **The centre**: the frame's origin. Stored where the conic is
-    /// held at it; derived from the anchor where it is held on its arc,
-    /// and then rounded at the semi-axes' own scale.
+    /// **The centre as a bare point**: the frame's origin. Stored where
+    /// the conic is held at it; derived from the anchor where it is held
+    /// on its arc, and then rounded at the semi-axes' own scale. A gated
+    /// read (`clippy.toml`), each caller owed a reading through the
+    /// conic's position; the centre as a datum, for a reporter or a mint
+    /// of a new entity's datum, is [`Self::centre`], spelt one letter
+    /// apart.
     fn center(&self) -> Point3<T> {
         self.frame().origin()
+    }
+
+    /// **The centre as a datum** ([`Centre`]): stored where the conic is
+    /// held at it; derived from the stored point where it is held on its
+    /// arc, and then rounded at the semi-axes' own scale. Never panics: a
+    /// reader does not choose the placement, so it may not fail by it.
+    /// Not [`Self::center`], one letter apart: that hands out the bare
+    /// point, a gated read owed a reading through the position.
+    fn centre(&self) -> Centre<T> {
+        let frame = self.frame();
+        Centre {
+            point: frame.origin(),
+            axis: frame.axis_unit(),
+        }
     }
 
     /// **`p` in the conic's unit coordinates**: its in-plane components
@@ -604,6 +781,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn center(&self) -> Point3<T> {
         (**self).center()
     }
+    fn centre(&self) -> Centre<T> {
+        (**self).centre()
+    }
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         (**self).extent_along(window, origin, n)
     }
@@ -697,16 +877,18 @@ fn offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
     let (sh, _) = (t * T::from_f64(0.5)).sin_cos();
     let (s, _) = t.sin_cos();
     let d = T::from_f64(2.0) * sh.powi(2);
-    (-(c0 * d + s0 * s), c0 * s - s0 * d)
+    let (k, l) = Turn::of(Held::Arc { phase: (c0, s0) }).back((d, s));
+    (-k, l)
 }
 
 /// **`(sin, cos)` of an arc-held ellipse's eccentric anomaly at the
 /// parameter `t`**, `θ₀ + t` with `(cos θ₀, sin θ₀)` the unit pair
 /// `phase`, by the angle sum: `t`'s own `(sin, cos)` to the bit at
 /// `phase = (1, 0)`.
-fn anomaly<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
+fn anomaly<T: Real>(t: T, phase: (T, T)) -> (T, T) {
     let (s, c) = t.sin_cos();
-    (s0 * c + c0 * s, c0 * c - s0 * s)
+    let (c, s) = Turn::of(Held::Arc { phase }).on((c, s));
+    (s, c)
 }
 
 /// A sine or a cosine as computed, charged an ulp.
@@ -731,10 +913,8 @@ fn running_offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) 
     let (s, _) = t.sin_cos();
     let d = transcendental(sh).square().doubled();
     let s = transcendental(s);
-    // The stored phase enters exact: at `(1, 0)` its products round
-    // nothing.
-    let (c0, s0) = (Rounded::exact(c0), Rounded::exact(s0));
-    (-(c0 * d + s0 * s), c0 * s - s0 * d)
+    let (k, l) = Turn::of(Held::Arc { phase: (c0, s0) }).back_rounded((d, s));
+    (-k, l)
 }
 
 /// **The `(lo, hi)` of `p·(cos θ − cos θ₀) + q·(sin θ − sin θ₀)` over
@@ -764,8 +944,8 @@ fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (
 /// [`over_anchor`]: [`offset_extent`]'s and [`ConicPoly::extremes`]'.
 fn offset_crests<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (T, T) {
     let amp = (p.powi(2) + q.powi(2)).sqrt();
-    let k = p * c0 + q * s0;
-    let cross = p * s0 - q * c0;
+    let (k, back) = Turn::of(Held::Arc { phase: (c0, s0) }).back((p, q));
+    let cross = -back;
     (-over_anchor(amp, -k, cross), over_anchor(amp, k, cross))
 }
 
@@ -819,8 +999,7 @@ pub fn crest_roots<T: Real>(at_hi: T, (cross_lo, cross_hi): (T, T)) -> [T; 2] {
 /// extremes' own values.
 fn anchored_roots<T: Decide>(h: T, p: T, q: T, (c0, s0): (T, T)) -> [T; 2] {
     let two = T::from_f64(2.0);
-    let big_p = p * c0 + q * s0;
-    let big_q = q * c0 - p * s0;
+    let (big_p, big_q) = Turn::of(Held::Arc { phase: (c0, s0) }).back((p, q));
     let a2 = h - two * big_p;
     let disc = big_q.powi(2) - a2 * h;
     let root = disc.max(T::zero()).sqrt();
@@ -958,10 +1137,68 @@ impl<T: Real> Circle<T> {
         self.placed(|at| at.with_origin(center))
     }
 
+    /// **This circle moved by `by`**: a translation of its placement.
+    #[must_use]
+    pub fn translated(&self, by: Vec3<T>) -> Self {
+        self.placed(|at| at.translated(by))
+    }
+
+    /// **The concentric circle of `radius`**: this circle's placement,
+    /// its centre, axis and seam, with another radius, so a parameter
+    /// names the point at the same azimuth on both.
+    #[must_use]
+    pub fn concentric(&self, radius: Size<T>) -> Self {
+        Self { radius, ..*self }
+    }
+
+    /// **This circle's image under the homothety of `ratio` about
+    /// `about`**, `ratio` positive: its centre carried to
+    /// `about + (centre − about)·ratio`, its axis and seam kept (a
+    /// positive ratio turns no direction), and its radius `radius`, the
+    /// image's `ratio·radius()` as the caller decided it a size.
+    #[must_use]
+    pub fn homothety(&self, about: Point3<T>, ratio: T, radius: Size<T>) -> Self {
+        Self {
+            at: self
+                .at
+                .with_origin(about + (self.at.origin() - about) * ratio),
+            radius,
+        }
+    }
+
+    /// **The same circle with its parameter zero at the azimuth toward
+    /// `p`**: its frame turned about its axis ([`Frame::turned_onto`]) so
+    /// that `u_ref` points from the centre toward `p`'s foot on the
+    /// circle's plane. Unlike an ellipse's re-seams
+    /// ([`Ellipse::seamed_toward`]), which snap to a vertex, zero lands at
+    /// an arbitrary azimuth: every parameter moves by the turn. The
+    /// centre, axis and radius are kept.
+    ///
+    /// # Errors
+    ///
+    /// [`SizeRefusal`] where `p`'s offset from the axis is no size: `p`
+    /// stands on the axis, where no azimuth is toward it, or the offset
+    /// is not a finite number. A `p` a rounding off the axis is answered,
+    /// its azimuth the rounding's: deciding nearness to the axis is the
+    /// caller's, at its band.
+    pub fn started_toward(&self, p: Point3<T>) -> Result<Self, SizeRefusal> {
+        let axis = self.at.axis();
+        let w = p - self.at.origin();
+        let w = w - axis * w.dot(axis);
+        Size::new(w.norm())?;
+        Ok(self.placed(|at| at.turned_onto(w.normalize())))
+    }
+
     /// The principal frame at the centre ([`Conic::frame`]).
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         self.at
+    }
+
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
     }
 
     /// The unit plane normal ([`Conic::axis`]).
@@ -1402,6 +1639,12 @@ impl<T: Real> Ellipse<T> {
         Conic::frame(self)
     }
 
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
+    }
+
     /// The unit plane normal ([`Conic::axis`]).
     #[must_use]
     pub fn axis(&self) -> Vec3<T> {
@@ -1663,7 +1906,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         );
         match self.held {
             Held::Centre => (u, v),
-            Held::Arc { phase: (c0, s0) } => (u * c0 + v * s0, v * c0 - u * s0),
+            Held::Arc { .. } => Turn::of(self.held).back((u, v)),
         }
     }
 
@@ -1695,9 +1938,9 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         let (s, c) = running_sin_cos(t);
         match self.held {
             Held::Centre => (s, c),
-            Held::Arc { phase: (c0, s0) } => {
-                let (c0, s0) = (Rounded::exact(c0), Rounded::exact(s0));
-                (s0 * c + c0 * s, c0 * c - s0 * s)
+            Held::Arc { .. } => {
+                let (c, s) = Turn::of(self.held).on_rounded((c, s));
+                (s, c)
             }
         }
     }
@@ -1707,8 +1950,9 @@ impl<T: Real> Conic<T> for Ellipse<T> {
             Held::Centre => (c, s),
             // `cos k(θ₀ + t)` and `sin k(θ₀ + t)` by the angle sum, `kθ₀`
             // turned in `k` exact-phase steps.
-            Held::Arc { phase: (c0, s0) } => {
-                (0..k).fold((c, s), |(c, s), _| (c * c0 + s * s0, s * c0 - c * s0))
+            Held::Arc { .. } => {
+                let turn = Turn::of(self.held);
+                (0..k).fold((c, s), |pair, _| turn.back(pair))
             }
         }
     }
@@ -1819,7 +2063,10 @@ impl<T: Real> Conic<T> for Ellipse<T> {
                 // added back, `y` itself (its zero's sign too) at the
                 // seam's own vertex.
                 let (x, y) = (a * c0 + wu, wv - (T::zero() - b * s0));
-                Azimuth::of(c0 * (wv * a) - s0 * (wu * b), c0 * (x * b) + s0 * (y * a))
+                let turn = Turn::of(self.held);
+                let (_, across) = turn.back((wu * b, wv * a));
+                let (along, _) = turn.back((x * b, y * a));
+                Azimuth::of(across, along)
             }
         }
     }
@@ -1925,6 +2172,57 @@ mod tests {
                 geom_core::Size::fixture(0.9),
             )),
         ]
+    }
+
+    /// **A conic's centre as a datum is its frame's origin and its stored
+    /// axis, to the bit, however the conic is held** ([`super::Centre`]):
+    /// through both doors, on a circle, on ellipses held at their centre
+    /// and on one held on its arc, as minted and re-seamed. The arc-held
+    /// one's is derived, a semi-axis back from its anchor, and asking for
+    /// it does not fail by the placement.
+    #[test]
+    fn a_centre_datum_is_the_frames_origin_and_stored_axis_however_the_conic_is_held() {
+        use super::{Ellipse, Frame};
+        let bits = |v: [f64; 3]| v.map(f64::to_bits);
+        let (anchor, n) = (
+            Point3::new(1.0e6, -3.0, 2.0),
+            Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        );
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        let arc = Ellipse::anchored_on(
+            Frame::new(anchor, n, u),
+            geom_core::Size::fixture(1.0e6),
+            geom_core::Size::fixture(0.4),
+        );
+        let held = [Curve3::Ellipse(arc), Curve3::Ellipse(arc.seamed_near(3.0))];
+        for curve in carriers().iter().chain(&held) {
+            let conic = curve.conic().unwrap();
+            let frame = conic.frame();
+            let line = conic.centre().axis_line();
+            let at = conic.centre().coordinates();
+            let origin = frame.origin();
+            assert_eq!(
+                bits([line.origin.x, line.origin.y, line.origin.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the axis line stands at the frame's origin"
+            );
+            assert_eq!(
+                bits([at.x, at.y, at.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the coordinates are the frame's origin"
+            );
+            let (dir, axis) = (line.dir.get(), conic.axis());
+            assert_eq!(
+                bits([dir.x, dir.y, dir.z]),
+                bits([axis.x, axis.y, axis.z]),
+                "{curve:?}: the axis line runs along the stored axis"
+            );
+        }
+        let back = (anchor - arc.centre().coordinates()).norm();
+        assert!(
+            (back - 1.0e6).abs() <= 1.0e6 * 4.0 * f64::EPSILON,
+            "an arc-held ellipse's centre is derived a semi-axis back from its anchor, not {back}"
+        );
     }
 
     /// The D9 evaluators written out, independent of the trait: a
@@ -3043,6 +3341,122 @@ mod tests {
         )
         .seamed_near(f64::NAN);
     }
+
+    /// A tilted circle about a centre off the origin, for the maps' rows.
+    fn tilted_circle() -> super::Circle<f64> {
+        let (c, n) = (Point3::new(0.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0) / 3.0);
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        super::Circle::new(super::Frame::new(c, n, u), geom_core::Size::fixture(0.7))
+    }
+
+    /// A vector's bits.
+    fn bits(v: Vec3<f64>) -> [u64; 3] {
+        [v.x, v.y, v.z].map(f64::to_bits)
+    }
+
+    /// A circle's stored placement and radius, bit for bit.
+    fn stored(k: super::Circle<f64>) -> ([u64; 3], [u64; 3], [u64; 3], u64) {
+        let f = k.frame();
+        (
+            bits(f.origin() - Point3::origin()),
+            bits(f.axis()),
+            bits(f.u_ref()),
+            k.radius().to_bits(),
+        )
+    }
+
+    /// **The maps keep the stored placement to the bit**: the concentric
+    /// circle is the original's centre, axis and seam with the radius
+    /// handed; the translation moves the centre by `by` and nothing else;
+    /// the homothety's centre is `about + (centre − about)·k` formed once,
+    /// its axis and seam the original's and its radius the one handed.
+    /// Red on any rounding of a direction or a centre moved by a bit.
+    #[test]
+    fn the_circle_maps_keep_the_stored_placement_to_the_bit() {
+        let k = tilted_circle();
+        let (o, n, u, _) = stored(k);
+        let r = geom_core::Size::fixture(1.9);
+        assert_eq!(
+            stored(k.concentric(r)),
+            (o, n, u, 1.9f64.to_bits()),
+            "concentric: the placement as stored"
+        );
+        let by = Vec3::new(0.125, -3.0, 1e-9);
+        let moved = k.frame().origin() + by;
+        assert_eq!(
+            stored(k.translated(by)),
+            (bits(moved - Point3::origin()), n, u, 0.7f64.to_bits()),
+            "translated: the centre moved by `by` alone"
+        );
+        let about = Point3::new(-3.0, 0.25, 1.5);
+        let image = k.homothety(about, 2.5, r);
+        let centre = about + (k.frame().origin() - about) * 2.5;
+        assert_eq!(
+            stored(image),
+            (bits(centre - Point3::origin()), n, u, 1.9f64.to_bits()),
+            "homothety: the centre carried, the directions kept"
+        );
+    }
+
+    /// **A circle started toward a point starts at its foot on it**: its
+    /// parameter zero is the circle's point toward `p`, off the plane and
+    /// off the radius both, with centre, axis and radius kept to the bit
+    /// and every point on the original circle. `p` far up the axis with a
+    /// small offset is where the projection onto the plane carries the
+    /// answer: unprojected, the seam is read off a vector nearly along the
+    /// axis and lands a micron off. Red if the seam turns away from `p`,
+    /// the projection goes, or the turn tilts the plane.
+    #[test]
+    fn a_circle_started_toward_a_point_starts_at_its_foot() {
+        use super::Conic;
+        let k = tilted_circle();
+        let (u, v, n) = (k.u_ref(), k.v_ref(), k.axis());
+        let centre = k.frame().origin();
+        let toward = u * (-0.6) + v * 0.8;
+        for (p, what) in [
+            (centre + toward * 3.1 + n * 0.4, "beside the circle"),
+            (centre + toward * 1e-3 + n * 1e6, "far up the axis"),
+        ] {
+            let started = k.started_toward(p).unwrap();
+            assert!(
+                (started.point_at(0.0) - (centre + toward * 0.7)).norm() < 1e-13,
+                "{what}: zero stands toward p"
+            );
+            let (o0, n0, _, r0) = stored(k);
+            let (o1, n1, _, r1) = stored(started);
+            assert_eq!(
+                (o1, n1, r1),
+                (o0, n0, r0),
+                "{what}: centre, axis, radius kept"
+            );
+            for i in 0..12 {
+                let w = started.point_at(f64::from(i) * 0.53) - centre;
+                assert!(w.dot(n).abs() < 1e-14, "{what}: a point is on the plane");
+                assert!(
+                    (w.norm() - 0.7).abs() < 1e-14,
+                    "{what}: a point is at the radius"
+                );
+            }
+        }
+    }
+
+    /// **A point on the axis has no azimuth and refuses**, typed, where it
+    /// would otherwise mint a frame of poison: the reviewer's circle about
+    /// z at `(0.5, −1, 2)` and `p` three up its axis.
+    #[test]
+    fn a_circle_started_toward_a_point_on_its_axis_refuses() {
+        let k = super::Circle::new(
+            super::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(0.7),
+        );
+        assert!(
+            matches!(
+                k.started_toward(Point3::new(0.5, -1.0, 5.0)),
+                Err(geom_core::SizeRefusal::Zero { .. })
+            ),
+            "a point on the axis has no azimuth"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -3053,5 +3467,5 @@ mod polynomial;
 pub use polynomial::{ConicPoly, MAX_DEGREE, Position};
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod polynomial_rows;
