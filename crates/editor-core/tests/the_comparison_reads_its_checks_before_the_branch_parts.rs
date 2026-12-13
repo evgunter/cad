@@ -1,0 +1,258 @@
+//! **The comparison's two parts, at their boundaries**
+//! ([`editor_core::resolve::compare`]): hand-written pairs of records,
+//! one per edge of "the checks, over the stretch before the branch's
+//! first difference, read to their first difference".
+
+use editor_core::resolve::{
+    Comparison, FirstDifference, FirstTurn, Parting, Path, RecordStep, VerdictFlip, compare,
+};
+use geom_core::Sign;
+use geom_core::k_stats::{Mark, MarkItem, QuerySite, Role, Verdict};
+
+const QUERY: QuerySite = QuerySite::new("hand_query", "the faces whose boxes meet a face's");
+
+/// One run's record of a node: its verdicts and its marks.
+type Record = (Vec<Verdict>, Vec<Mark>);
+
+/// `predicate` decided `sign` in `role`.
+fn decided(predicate: &'static str, sign: Sign, role: Role) -> Verdict {
+    Verdict {
+        predicate,
+        sign,
+        role,
+    }
+}
+
+/// A choice of `predicate`, positive where `plus`.
+fn choice(predicate: &'static str, plus: bool) -> Verdict {
+    decided(predicate, sign(plus), Role::Choice)
+}
+
+/// A check of `predicate`, positive where `plus`.
+fn check(predicate: &'static str, plus: bool) -> Verdict {
+    decided(predicate, sign(plus), Role::Check)
+}
+
+/// Positive where `plus`, negative otherwise.
+fn sign(plus: bool) -> Sign {
+    if plus { Sign::Positive } else { Sign::Negative }
+}
+
+/// A mark of the one query before verdict `before`, feeding `role`.
+fn candidate(before: usize, item: MarkItem, role: Role) -> Mark {
+    Mark {
+        before,
+        site: QUERY.site(),
+        item,
+        role,
+    }
+}
+
+/// The comparison of two records, the old run's first.
+fn compared(old: &Record, new: &Record) -> Comparison {
+    compare(
+        Path {
+            verdicts: &old.0,
+            marks: &old.1,
+        },
+        Path {
+            verdicts: &new.0,
+            marks: &new.1,
+        },
+    )
+}
+
+/// `predicate` answered plus, then minus.
+fn turned(predicate: &'static str) -> FirstTurn {
+    FirstTurn::Turned(VerdictFlip {
+        predicate,
+        from: Sign::Positive,
+        to: Sign::Negative,
+    })
+}
+
+/// **A check that turned past the branch's first difference is not
+/// read, and one that turned before it is**, wherever the difference
+/// sits: after a turned choice, after a choice of another predicate,
+/// and after the end of the shorter run's choices.
+///
+/// Red with the checks read over the whole record, and with the stretch
+/// taken one choice longer or one choice shorter.
+#[test]
+fn a_check_is_read_only_before_the_branch_parts() {
+    let after_a_turn = compared(
+        &(vec![choice("a", true), check("k", true)], vec![]),
+        &(vec![choice("a", false), check("k", false)], vec![]),
+    );
+    assert_eq!(after_a_turn.branch, turned("a"));
+    assert_eq!(
+        after_a_turn.checks,
+        FirstTurn::Agree,
+        "the stretch is empty"
+    );
+
+    let before_a_turn = compared(
+        &(
+            vec![check("k", true), choice("a", true), check("j", true)],
+            vec![],
+        ),
+        &(
+            vec![check("k", false), choice("a", false), check("j", false)],
+            vec![],
+        ),
+    );
+    assert_eq!(before_a_turn.branch, turned("a"));
+    assert_eq!(
+        before_a_turn.checks,
+        turned("k"),
+        "the check before, not the one after"
+    );
+
+    let after_a_parting = compared(
+        &(vec![choice("a", true), check("k", true)], vec![]),
+        &(vec![choice("b", true), check("k", false)], vec![]),
+    );
+    assert_eq!(
+        after_a_parting.branch,
+        FirstTurn::Parted(Parting::Step { step: 0 })
+    );
+    assert_eq!(after_a_parting.checks, FirstTurn::Agree);
+
+    // The longer run's stretch ends at the choice the shorter never
+    // took; the shorter's is its whole record.
+    let ended = compared(
+        &(
+            vec![
+                choice("a", true),
+                check("k", true),
+                choice("b", true),
+                check("j", true),
+            ],
+            vec![],
+        ),
+        &(vec![choice("a", true), check("k", false)], vec![]),
+    );
+    assert_eq!(ended.branch, FirstTurn::Parted(Parting::Ended { step: 1 }));
+    assert_eq!(ended.checks, turned("k"));
+}
+
+/// **Nothing past the checks' first difference is named**: of two
+/// checks that turned the first is the turn, and where the first
+/// difference is a candidate handed to a check, a check that turned
+/// after it is not read.
+///
+/// Red with the checks read on past their first difference to the next
+/// decision answered otherwise.
+#[test]
+fn the_checks_are_read_to_their_first_difference() {
+    let two = compared(
+        &(vec![check("k", true), check("j", true)], vec![]),
+        &(vec![check("k", false), check("j", false)], vec![]),
+    );
+    assert_eq!(two.branch, FirstTurn::Agree);
+    assert_eq!(two.checks, turned("k"));
+
+    let a_candidate_first = compared(
+        &(
+            vec![check("k", true)],
+            vec![candidate(0, MarkItem::Candidate(0), Role::Check)],
+        ),
+        &(
+            vec![check("k", false)],
+            vec![candidate(0, MarkItem::End, Role::Check)],
+        ),
+    );
+    assert_eq!(
+        a_candidate_first.checks,
+        FirstTurn::Parted(Parting::Mark {
+            site: QUERY.site(),
+            step: 0
+        })
+    );
+    assert_eq!(a_candidate_first.checks.flip(), None);
+}
+
+/// **Each part reads its own role's candidates and no other's**: a
+/// candidate handed to a check parts the checks and leaves the branch
+/// agreeing, and one handed to a choice parts the branch and leaves the
+/// checks agreeing.
+///
+/// Red with a check's candidates read into the branch, and with a
+/// choice's candidates left out of it.
+#[test]
+fn a_candidate_parts_the_part_its_role_feeds() {
+    let record = |item, role| -> Record {
+        (
+            vec![choice("a", true), check("k", true)],
+            vec![candidate(0, item, role)],
+        )
+    };
+    for (role, branch_parts) in [(Role::Check, false), (Role::Choice, true)] {
+        let c = compared(
+            &record(MarkItem::Candidate(0), role),
+            &record(MarkItem::End, role),
+        );
+        let parted = FirstTurn::Parted(Parting::Mark {
+            site: QUERY.site(),
+            step: 0,
+        });
+        let (branch, checks) = if branch_parts {
+            (parted, FirstTurn::Agree)
+        } else {
+            (FirstTurn::Agree, parted)
+        };
+        assert_eq!((c.branch, c.checks), (branch, checks), "{role:?}");
+        assert_eq!(c.first.map(|f| f.step), Some(0), "{role:?}");
+    }
+}
+
+/// **Where the whole records first differ**: the step along every
+/// decision and candidate and each run's entry there, the old run's
+/// first; `None` and the record's length where the records are equal;
+/// the shorter record's end where one stops.
+///
+/// Red with the two runs' entries swapped, and with a check's candidates
+/// read into the branch.
+#[test]
+fn the_first_difference_holds_each_runs_entry_at_its_step() {
+    let old: Record = (
+        vec![choice("a", true), check("k", true)],
+        vec![candidate(1, MarkItem::End, Role::Check)],
+    );
+    let equal = compared(&old, &old);
+    assert_eq!(
+        (equal.branch, equal.checks, equal.first, equal.length),
+        (FirstTurn::Agree, FirstTurn::Agree, None, 3)
+    );
+    let empty = compared(&(vec![], vec![]), &(vec![], vec![]));
+    assert_eq!(
+        (empty.branch, empty.checks, empty.first, empty.length),
+        (FirstTurn::Agree, FirstTurn::Agree, None, 0)
+    );
+
+    let new: Record = (vec![choice("a", true), check("k", false)], old.1.clone());
+    assert_eq!(
+        compared(&old, &new).first,
+        Some(FirstDifference {
+            step: 2,
+            old: Some(RecordStep::Decision(check("k", true))),
+            new: Some(RecordStep::Decision(check("k", false))),
+        })
+    );
+
+    let stopped: Record = (vec![choice("a", true)], vec![]);
+    let c = compared(&old, &stopped);
+    assert_eq!(
+        c.first,
+        Some(FirstDifference {
+            step: 1,
+            old: Some(RecordStep::Candidate {
+                site: QUERY.site(),
+                item: MarkItem::End
+            }),
+            new: None,
+        })
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.checks, FirstTurn::Parted(Parting::Ended { step: 0 }));
+}
