@@ -969,10 +969,11 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
-    /// The value `T`'s ([`Real::square_frame`]) and the derivative the
-    /// plain squaring's chain rule, which is the derivative of the map
-    /// `T`'s enclosure is of; `None` where `T` answers `None`, so the
-    /// frame is squared by the plain formula on both channels.
+    /// The value `T`'s door ([`Real::square_frame`]); the tangent the
+    /// plain squaring's derivative. `T`'s door encloses that same
+    /// squaring (`linalg::squared_columns`), so the two channels are of
+    /// one map. `None` where `T` answers `None`, and the frame is then
+    /// squared by the plain formula on both channels.
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
         let value = T::square_frame(w.map(|x| x.value), u.map(|x| x.value))?;
         let plain = crate::linalg::squared_columns(w, u);
@@ -3422,6 +3423,11 @@ mod tests {
     /// dual tangent bit for bit, which a central difference of the `f64`
     /// squaring at the box's midpoint agrees with. Red with the plain
     /// value kept, or a zero tangent.
+    ///
+    /// The box is narrow on purpose: the centred form and the plain
+    /// evaluation part on every entry at a half-width of `1e-12`, on
+    /// one entry of nine at `0.05` and on none from `0.2` up, so a wider
+    /// box would leave the value assertion nothing to tell apart.
     #[test]
     fn a_dual_over_an_enclosure_squares_a_frame_through_its_base() {
         use crate::Bounds;
@@ -3468,5 +3474,109 @@ mod tests {
             .flatten()
             .any(|d| Bounds::lo(d.deriv).abs() > 1e-3);
         assert!(tangent_lives, "the frame's tangent is not zero");
+    }
+    /// One box squared at `Dual<Interval>` against `Interval`'s door, the
+    /// tangent `[0.7, 0.1, −0.2]` on `w` and `[−0.3, 0.5, 0.4]` on `u`:
+    /// the entries whose value is not the door's bit for bit or whose
+    /// tangent is not the plain squaring's dual tangent. The two answer
+    /// `None` together.
+    fn squared_apart_from_the_door(name: &str, w0: [f64; 3], u0: [f64; 3], r: f64) -> usize {
+        use crate::Bounds;
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let at = |p: [f64; 3], d: [f64; 3]| {
+            core::array::from_fn::<_, 3, _>(|i| Dual::new(boxed(p[i]), Interval::from_f64(d[i])))
+        };
+        let (w, u) = (at(w0, dw), at(u0, du));
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed));
+        let dual = <Dual<Interval> as Real>::square_frame(w, u);
+        let plain = crate::linalg::squared_columns(w, u);
+        match (base, dual) {
+            (None, None) => 0,
+            (Some(b), Some(d)) => (0..9)
+                .filter(|i| {
+                    let (c, k) = (i / 3, i % 3);
+                    bits(d[c][k].value) != bits(b[c][k])
+                        || bits(d[c][k].deriv) != bits(plain[c][k].deriv)
+                })
+                .count(),
+            (b, d) => panic!(
+                "{name}: the door answers {} and the dual {}",
+                b.is_some(),
+                d.is_some()
+            ),
+        }
+    }
+
+    /// **A dual's squared frame is its base's door on every box shape**:
+    /// a point, boxes of half-width `1e-12` to `0.2`, a near-degenerate
+    /// pair, `u` along `w`, the axes permuted, `w` and `u` swapped, and a
+    /// `w` box holding zero (where the door falls back to the plain
+    /// squaring entry by entry). Each entry's value is
+    /// `Interval::square_frame`'s and its tangent the plain dual
+    /// tangent, bit for bit.
+    #[test]
+    fn a_duals_squared_frame_is_its_bases_door_on_every_box_shape() {
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        for (name, w, u, r) in [
+            ("a point", w0, u0, 0.0),
+            ("a 1e-12 box", w0, u0, 1e-12),
+            ("a 0.05 box", w0, u0, 0.05),
+            ("a 0.2 box", w0, u0, 0.2),
+            ("a near-degenerate pair", w0, [0.3 + 1e-6, -0.4, 0.86], 1e-8),
+            ("u along w", w0, w0, 1e-3),
+            (
+                "the axes permuted",
+                [0.86, 0.3, -0.4],
+                [0.1, 0.9, 0.2],
+                1e-7,
+            ),
+            ("w and u swapped", u0, w0, 1e-7),
+            ("a w box holding zero", [0.0, 0.0, 0.0], u0, 1e-3),
+        ] {
+            assert_eq!(squared_apart_from_the_door(name, w, u, r), 0, "{name}");
+        }
+    }
+
+    /// **A slotted dual squares through its base too**: at
+    /// `Dual<Interval, Slots<Interval, 4>>`, each input seeded in its
+    /// own slot, every entry's value is `Interval`'s door bit for bit
+    /// and every slot of its tangent the plain squaring's.
+    #[test]
+    fn a_slotted_duals_squared_frame_is_its_bases_door() {
+        use crate::Bounds;
+        type Slotted = Dual<Interval, Slots<Interval, 4>>;
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let r = 1e-7;
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let (w0, u0) = ([0.3, -0.4, 0.86], [0.9, 0.2, 0.1]);
+        let seeded = |p: [f64; 3], off: usize| -> [Slotted; 3] {
+            core::array::from_fn(|i| {
+                let mut s = [Interval::zero(); 4];
+                s[(i + off) % 4] = Interval::from_f64(1.0 + i as f64);
+                Dual {
+                    value: boxed(p[i]),
+                    deriv: Slots(s),
+                }
+            })
+        };
+        let (w, u) = (seeded(w0, 0), seeded(u0, 1));
+        let dual = <Slotted as Real>::square_frame(w, u).expect("an enclosure answers");
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed)).expect("the base answers");
+        let plain = crate::linalg::squared_columns(w, u);
+        for c in 0..3 {
+            for k in 0..3 {
+                assert_eq!(bits(dual[c][k].value), bits(base[c][k]), "value [{c}][{k}]");
+                for s in 0..4 {
+                    assert_eq!(
+                        bits(dual[c][k].deriv.0[s]),
+                        bits(plain[c][k].deriv.0[s]),
+                        "tangent [{c}][{k}] slot {s}"
+                    );
+                }
+            }
+        }
     }
 }

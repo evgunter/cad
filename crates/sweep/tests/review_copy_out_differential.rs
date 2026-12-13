@@ -21,6 +21,7 @@ use profile::SketchPlane;
 use profile::test_support::bulge_loop;
 use topo::Body;
 use topo::FinishedBody as _;
+use topo::LeafBody as _;
 
 /// A fixture's driving number at `Self`, with a tangent of one where
 /// the scalar carries one.
@@ -255,4 +256,80 @@ fn a_moved_bodys_rows_are_derived_again() {
             "{name}: a carried row certificate is derived again: {differ:?}"
         );
     }
+}
+
+/// A square on a sketch plane tilted by the driven number, extruded
+/// along the plane's normal as a vector, so each wall's plane frame is
+/// squared (`RigidMotion::from_axis_and_reference`, through
+/// `RigidMotion::squared`) from directions that move with the tilt.
+fn tilted_prism<T: Driven>() -> Body<T> {
+    let tol = Tol::witness();
+    let plane = sweep::test_support::sketch_from_axes(
+        Point3::new(T::zero(), T::zero(), T::zero()),
+        Vec3::new(T::one(), T::zero(), T::zero()),
+        Vec3::new(T::zero(), T::one(), T::driven(0.3)),
+        tol,
+    );
+    let normal = plane.normal().get();
+    let p = |x: f64, y: f64| Point2::new(T::from_f64(x), T::from_f64(y));
+    let square = bulge_loop(vec![
+        (p(0.0, 0.0), T::zero()),
+        (p(1.0, 0.0), T::zero()),
+        (p(1.0, 1.0), T::zero()),
+        (p(0.0, 1.0), T::zero()),
+    ]);
+    let profile = profile::Profile::new(plane, vec![square])
+        .validate(tol)
+        .expect("the square is a valid loop");
+    sweep::extrude(&profile, sweep::Extrusion::Vector(normal), tol)
+        .expect("the tilted square extrudes")
+        .body
+        .into_body()
+}
+
+/// Every plane face's frame entries (`u`, `v`, `w`), face by face.
+fn plane_frames<T: geom_core::Real>(body: &Body<T>) -> Vec<T> {
+    topo::query::all_faces(body)
+        .into_iter()
+        .filter_map(|f| match body.face_surface(f) {
+            Ok(geom::Surface::Plane { frame }) => Some(frame.motion()),
+            _ => None,
+        })
+        .flat_map(|m| {
+            [m.u(), m.v(), m.w()].into_iter().flat_map(|a| {
+                let g = a.get();
+                [g.x, g.y, g.z]
+            })
+        })
+        .collect()
+}
+
+/// **A squared frame's tangent rides through a build at the enclosure
+/// dual.** A tilted prism's wall frames are squared from directions
+/// that move with the tilt, so they carry a live tangent: at
+/// `Dual<Interval>` each plane frame entry's tangent holds the `Dual64`
+/// build's at the same seed. The `Dual64` tangent is a rounding of the
+/// exact one, which the interval tangent encloses, so it is read
+/// within `1e-12` of the enclosure. Red with a zero tangent on the
+/// enclosure dual's squared frame (`Dual::square_frame` answering
+/// `Dual::still`): the walls' tangents are not zero.
+#[test]
+fn a_squared_frames_tangent_at_dual_interval_holds_dual64s() {
+    use geom_core::Bounds as _;
+    let boxed = plane_frames(&tilted_prism::<Dual<Interval>>());
+    let point = plane_frames(&tilted_prism::<Dual<f64>>());
+    assert_eq!(boxed.len(), point.len(), "the two builds' plane faces");
+    let mut moving = 0;
+    for (i, (b, p)) in boxed.iter().zip(&point).enumerate() {
+        let (lo, hi) = (b.deriv.lo(), b.deriv.hi());
+        assert!(
+            lo - 1e-12 <= p.deriv && p.deriv <= hi + 1e-12,
+            "entry {i}: the Dual64 tangent {} outside the enclosure [{lo}, {hi}]",
+            p.deriv
+        );
+        if p.deriv.abs() > 1e-3 {
+            moving += 1;
+        }
+    }
+    assert!(moving > 0, "no plane frame entry carries a live tangent");
 }
