@@ -16573,7 +16573,7 @@ fn sign_on(
             // A regular side lying on its edges, which the plane lists,
             // is zero as a side on its edges is.
             let side = |s: Side, a: &Along| {
-                zero_on(s, a, true)
+                zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
             };
             if !(side(*s, a) && side(*t, b)) {
                 return None;
