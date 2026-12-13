@@ -675,3 +675,38 @@ Four reviews already share this box's build mutex, so this one is a
 cloud session of its own (session_013mPGJ2yM8ifQWJafFfPAPg). It
 reports by message and pushes its tests to
 `ux/mate-picks-reviewer-tests-2`.
+
+## 2026-12-13: 9163 delta review and its second fix round
+
+The delta review ran at 73e65b9a6f, and still applies to 552a16ccd,
+which only merges main. No new MAJOR. M1 and M2 are fixed. Its tests
+are on `ux/failed-profile-loops-reviewer-tests-2` (4110d79cd7: six
+tests, four red at head).
+
+The second round sent to the lane:
+- S1: a loop whose geometry is unresolved, after DeleteVar, lights
+  nothing.
+- S6: half-swept; two missed premises, `drawn_plane` and `NoSpace`.
+- The site lane now covers hovered and selected edges. This reverses
+  9168's rule; 9163 owns the fix, and the 9168 lane was told.
+- The S1 re-resolve runs outside `k_stats::detached`.
+- The style point: one rule and one drawer for where a cut loop stops.
+- Two nits.
+
+Q7 was reversed: the written loops move off `NodeError` into a side
+table on the evaluation (or, failing that, `WrittenLoops` is sealed).
+The lane's decline ruled out a wrapper kind only. The field's churn is
+live: open PR 9198 (`boxfinish/parted-at`) builds a `NodeError`
+literal without it, so whichever lands second breaks. A side table
+needs no word to boxfinish.
+
+Two class findings:
+- **A sweep by regex sees only the call shapes it spells.** S6's
+  `evaluation\.value\(node\)\?` missed `.and_then(|e| e.value(node))`,
+  and two premises with it. A lane's sweep names its pattern in the
+  PR body, so a reviewer can check its reach.
+- **A field added to a struct that other crates build by literal
+  breaks every open PR that builds one.** With no `Default` or
+  builder, the break shows only when the second PR lands, and a CI run
+  on a stale merge ref can miss it. Prefer data the struct's readers
+  can reach without a new field, or a constructor.
