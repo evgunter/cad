@@ -18527,7 +18527,7 @@ mod properties_pane_tests {
     }
 
     /// Review probes for PR 9164 (uncommitted).
-    mod review_draw_on {
+    mod draw_on_rows {
         use super::*;
         use pncad::document::{DrawnOn, ProfileProgram, VarId};
 
@@ -18560,9 +18560,9 @@ mod properties_pane_tests {
             driven.quiet().into_iter().map(|(t, _)| t).collect()
         }
 
-        /// **G4**: the Draw on panel's lines name nodes without their tag.
+        /// the Draw on panel's lines name nodes without their tag.
         #[test]
-        fn review_the_draw_on_panel_shows_no_tag() {
+        fn the_draw_on_panel_shows_no_tag() {
             let profile = startup_node(0);
             let mut driven = Driven::with(vec![
                 SessionOp::AddRevolve {
@@ -18583,12 +18583,12 @@ mod properties_pane_tests {
             driven.select(Selection::Node(profile));
             driven.settle();
             let before = runs(&mut driven);
-            for run in before
-                .iter()
-                .filter(|r| r.contains("drawn free") || r.contains("Draw"))
-            {
-                eprintln!("properties run: {run:?}");
-            }
+            assert!(
+                before
+                    .iter()
+                    .any(|r| r == "drawn free, in its own coordinates"),
+                "a free profile says so"
+            );
             driven.click(&format!("{}…", crate::combine::DRAW_ON));
             driven.select(Selection::Node(datum));
             let painted = runs(&mut driven);
@@ -18599,7 +18599,6 @@ mod properties_pane_tests {
                     || run.starts_with("frame")
                     || run.contains("drawn on")
                 {
-                    eprintln!("panel run: {run:?}");
                     if has_tag(run) {
                         leaks.push(run.clone());
                     }
@@ -18608,11 +18607,11 @@ mod properties_pane_tests {
             assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
         }
 
-        /// **Dispatcher claim 2**: a datum downstream of the profile (in its
+        /// a datum downstream of the profile (in its
         /// extrude's own space) picked in the graph is not held, and no
         /// commit is offered for it.
         #[test]
-        fn review_a_downstream_datum_is_not_offered() {
+        fn a_downstream_datum_is_not_offered() {
             let profile = startup_node(0);
             let (plate_doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
                 .expect("the plate fixture");
@@ -18623,49 +18622,40 @@ mod properties_pane_tests {
             driven.select(Selection::Node(profile));
             driven.settle();
             driven.click(&format!("{}…", crate::combine::DRAW_ON));
-            driven.select(Selection::Node(datum));
+            let app = &mut driven.app;
+            let declined = app.tools.feed(
+                app.session.doc(),
+                app.picks.index_or_why(app.fit.as_ref()),
+                &[SessionOp::Select(Selection::Node(datum))],
+            );
+            assert!(
+                matches!(
+                    &declined[..],
+                    [crate::tools::ToolNotice::Repick(
+                        crate::combine::RepickEvent::Refused(refusal),
+                        name,
+                    )] if matches!(**refusal, pncad::document::EditError::WouldCycle { .. })
+                        && name == crate::combine::DRAW_ON
+                ),
+                "declined as the cycle it is, under the tool's name: {declined:?}"
+            );
             let tool = driven
                 .app
                 .tools
                 .repick()
                 .cloned()
                 .expect("the tool is open");
-            let held = !matches!(tool.held_picks(), crate::combine::Repicking::Frame(None));
-            let op = tool.op();
-            eprintln!("held: {held}; op formed: {}", op.is_ok());
-            let painted = runs(&mut driven);
-            for run in painted.iter().filter(|r| {
-                r.contains("frame")
-                    || r.contains("Draw on")
-                    || r.contains("cycle")
-                    || r.contains("read")
-            }) {
-                eprintln!("run: {run:?}");
-            }
-            let before = driven.app.session.doc().clone();
-            if held {
-                driven.click(crate::combine::DRAW_ON);
-                let after = runs(&mut driven);
-                for run in after.iter().filter(|r| {
-                    r.contains("cycle")
-                        || r.contains("refus")
-                        || r.contains("itself")
-                        || r.contains("reads")
-                }) {
-                    eprintln!("after commit run: {run:?}");
-                }
-                eprintln!("doc unchanged: {}", *driven.app.session.doc() == before);
-            }
             assert!(
-                !held && op.is_err(),
-                "a datum downstream of the profile is offered as its frame"
+                matches!(tool.held_picks(), crate::combine::Repicking::Frame(None))
+                    && tool.op().is_err(),
+                "nothing is held, so no commit is offered"
             );
         }
 
-        /// **Dispatcher claim 1, through undo and redo**: Draw on a datum,
+        /// **Through undo and redo**: Draw on a datum,
         /// Draw free, then undo both and redo both.
         #[test]
-        fn review_draw_on_and_free_round_trip_through_undo_and_redo() {
+        fn draw_on_and_free_round_trip_through_undo_and_redo() {
             let profile = startup_node(0);
             let mut driven = Driven::with(vec![SessionOp::AddDatum {
                 space: VarId::WORLD,
@@ -18752,42 +18742,27 @@ mod properties_pane_tests {
             (driven, mated, painted)
         }
 
-        /// **Dispatcher claim 3**: New plane seats on every planar face of
-        /// the plate; a curved face is refused with its reason.
+        /// New plane seats on every planar face of the plate; a curved
+        /// face is not fed to the row, so the datum stands unmated.
         #[test]
-        fn review_new_plane_on_each_face_of_the_plate() {
-            let driven = Driven::with(Vec::new());
+        fn new_plane_on_each_face_of_the_plate() {
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
             let faces = plate_faces(&driven);
             drop(driven);
-            let mut unseated = Vec::new();
             for (face, kind) in &faces {
-                let (_, mated, painted) = new_datum_on(face, "New plane");
-                eprintln!("New plane on {:?} ({kind}): mated {mated}", face.name.path);
-                if !mated {
-                    for run in painted.iter().filter(|r| {
-                        r.contains("mate")
-                            || r.contains("plane")
-                            || r.contains("cylind")
-                            || r.contains("curved")
-                            || r.contains("flat")
-                    }) {
-                        eprintln!("    run: {run:?}");
-                    }
-                    if kind.contains("Plane") {
-                        unseated.push(face.name.path.clone());
-                    }
-                }
+                let (_, mated, _) = new_datum_on(face, "New plane");
+                assert_eq!(
+                    mated,
+                    kind.contains("Plane"),
+                    "New plane on {:?} ({kind}) is seated exactly where the face is flat",
+                    face.name.path
+                );
             }
-            assert!(
-                unseated.is_empty(),
-                "planar faces New plane did not seat on: {unseated:?}"
-            );
         }
 
-        /// **Dispatcher claim 3, an instance**: New plane on a planar face
-        /// of an instance seats the datum on it.
         #[test]
-        fn review_new_plane_on_an_instances_face() {
+        fn new_plane_on_an_instances_face() {
             let tol = pncad::tolerance::witness();
             let (dir, part, _) = part_workspace("review new plane instance", tol);
             let mut driven = Driven::with(vec![
@@ -18820,7 +18795,6 @@ mod properties_pane_tests {
                     })
                     .collect()
             };
-            eprintln!("instance faces: {}", faces.len());
             let (face, kind) = faces
                 .iter()
                 .find(|(_, k)| k.contains("Plane"))
@@ -18829,9 +18803,7 @@ mod properties_pane_tests {
             driven.select(Selection::Face(face.clone()));
             driven.settle();
             let painted = runs(&mut driven);
-            let offered = painted.iter().any(|r| r == "New plane");
-            eprintln!("New plane offered on the instance face ({kind}): {offered}");
-            if !offered {
+            if !painted.iter().any(|r| r == "New plane") {
                 driven.click(crate::pane::create::ADD_FEATURE);
             }
             driven.click("New plane");
@@ -18841,32 +18813,26 @@ mod properties_pane_tests {
                 panic!("a datum");
             };
             let mated = constraints.iter().any(|c| c.mate().is_some());
-            let painted = runs(&mut driven);
-            for run in painted
-                .iter()
-                .filter(|r| r.contains("mate") || r.contains("Place") || r.contains("plane"))
-            {
-                eprintln!("    run: {run:?}");
-            }
             let _ = std::fs::remove_dir_all(&dir);
-            assert!(mated, "the datum is seated on the instance's face");
+            assert!(mated, "the datum is seated on the instance's face ({kind})");
         }
 
-        /// **Choice 5**: New axis on the hole's wall reads its axis.
+        /// New axis on the hole's wall is seated on its axis, and on a
+        /// flat face is not fed the face.
         #[test]
-        fn review_new_axis_on_the_hole_wall() {
-            let driven = Driven::with(Vec::new());
+        fn new_axis_on_the_hole_wall() {
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
             let faces = plate_faces(&driven);
             drop(driven);
-            for (face, kind) in faces.iter().filter(|(_, k)| !k.contains("Plane")) {
-                let (_, mated, painted) = new_datum_on(face, "New axis");
-                eprintln!("New axis on {:?} ({kind}): mated {mated}", face.name.path);
-                for run in painted
-                    .iter()
-                    .filter(|r| r.contains("mate") || r.contains("axis"))
-                {
-                    eprintln!("    run: {run:?}");
-                }
+            for (face, kind) in &faces {
+                let (_, mated, _) = new_datum_on(face, "New axis");
+                assert_eq!(
+                    mated,
+                    kind.contains("Cylinder"),
+                    "New axis on {:?} ({kind}) is seated exactly where the face has an axis",
+                    face.name.path
+                );
             }
         }
     }

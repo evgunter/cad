@@ -1796,11 +1796,13 @@ impl ViewerBehavior<'_> {
     }
 
     /// **New plane, New axis, New frame**: three buttons, each inserting
-    /// a datum ([`SessionOp::AddDatum`]) at its space's origin, and
-    /// opening the placement editor on it with one mate row of its kind
-    /// (create, then edit; the kind is the tool's,
-    /// [`crate::tools::Tools::awaiting_datum`]). Each is a frame; a plane
-    /// or an axis is read off it through its role.
+    /// a datum ([`SessionOp::AddDatum`]), and opening the placement
+    /// editor on it with one mate row of its kind (create, then edit; the
+    /// kind is the tool's, [`crate::tools::Tools::awaiting_datum`]),
+    /// whose first pick is the selected face where the row reads it
+    /// ([`Self::datum_reads`]): the datum is seated on that face, else it
+    /// stands at its space's origin. Each is a frame; a plane or an axis
+    /// is read off it through its role.
     ///
     /// The space is the one the selected body is drawn in
     /// ([`crate::world::datum_space`]): its own where it is drawn itself,
@@ -1835,7 +1837,9 @@ impl ViewerBehavior<'_> {
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
                     let face = match self.session.selection() {
-                        Selection::Face(face) => Some(face.clone()),
+                        Selection::Face(face) if self.datum_reads(datum.kind(), face) => {
+                            Some(face.clone())
+                        }
                         _ => None,
                     };
                     self.tools.awaiting_datum(datum.kind(), face);
@@ -1843,6 +1847,33 @@ impl ViewerBehavior<'_> {
                 }
             }
         });
+    }
+
+    /// **Whether a datum of `kind` is seated on `face` by its first mate
+    /// row**: a plane on a flat face, an axis on a face turned about one
+    /// (a cylinder, a cone, a torus, a spindle), read off the landed
+    /// evaluation; a frame on none, which a face alone does not fix. A
+    /// face it does not read is not fed to the row, so the editor opens
+    /// empty rather than holding a pick it cannot measure.
+    fn datum_reads(
+        &self,
+        kind: pncad::document::VarKind,
+        face: &crate::session::FaceSelection,
+    ) -> bool {
+        use pncad::document::VarKind as K;
+        use pncad::geom::SurfaceKind as S;
+        let Some((_, ev)) = self.session.landed_pair() else {
+            return false;
+        };
+        // Read where it is drawn (an instance's face is its part's name),
+        // else where it was minted.
+        let carrier = pncad::select::face_carrier_kind(ev, face.node, &face.name)
+            .or_else(|_| pncad::select::face_carrier_kind(ev, face.name.node, &face.name));
+        match (kind, carrier) {
+            (K::Plane, Ok(S::Plane)) => true,
+            (K::Axis, Ok(S::Cylinder | S::Cone | S::Torus | S::Spindle)) => true,
+            _ => false,
+        }
     }
 
     /// **New ring tube, New elbow tube, and their hollow twins**: the
