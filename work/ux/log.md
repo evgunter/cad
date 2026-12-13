@@ -1506,3 +1506,42 @@ Class findings:
 - **A holder that outlives its node speaks a tag.** Every holder (an
   editor, an open tool, a form latch) keeps the label it last saw,
   and drops on delete with a notice.
+
+## 2026-12-13 — 9161 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9161 (Opus, local) at 62e6c529bd: the move check
+is the rule, exactly. A property test over 7144 one-move permutations
+found no disagreement with a brute-force `replayable_prefix`, nor with
+an oracle read off the preview's `LoopEnd`. Doors are asked on every
+Step kind that holds a value, and leg maps are correct.
+
+The review's tests are on `ux/profile-rows-reviewer-tests-4`
+(1b3f95a593, three red).
+
+Should-fixes:
+1. Moves before a row shown as written are judged on the truncated
+   list, so a move from 9 built to 2 is offered.
+2. A written row has no doors.
+
+Nits:
+- the edited profile is replayed twice per frame, a cost new since
+  `cached_legs` went;
+- stale docs;
+- a move test that cannot go red.
+
+Round 4 was sent.
+
+Unilateral call: the move rule stands where it greys a reorder that
+passes through a worse state. Restarting a rounded square at side 2 by
+moves alone is not possible. The README says so, with remove and
+insert as the way. The red test documenting it is deleted.
+
+**Tier next:** the orchestrator's read, then merge after 9033.
+
+Class finding: **a rule restated beside the thing it mirrors drifts
+from it.** `replayable_prefix` restates the preview's ladder "as the
+preview draws it", and `legs_of` replays a parallel ladder. Derive the
+rule from the record of the one replay, or tie them with an oracle
+test.
+
+The reviewer's worktree and its 5.7 GB target were reclaimed.
