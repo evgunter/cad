@@ -308,3 +308,22 @@ The 2026-10-16 selector ruling decides straight level rows for the native side (
 The seam split's hair-off-tangency row (slow set, 13 of 21 poses build against a pin of 18) bisects to PR 8835 (TESSLIE, quarter-turn `trig_at`), not to 9132; filed as TESSLIE P1 `main-red-a-seam-split-a-hair-off-tangency-builds-13-of-21-poses-since-the-quarter-turn-trig` (merged with 9174).
 
 Dispatched in parallel: `embedsmooth/wedge-zero` (re-measure the wedge-0 second-order row after 8900; build the remaining carriers' arm or report a fork; check 9167, 8359, 9110, 8634 for overlap first) and `embedsmooth/revolved-plane` (the rounding-coplanar meridian row: witness off-axis and Interval domes, then a sound plane or a fork).
+## 2026-12-13 — revolved-plane: the rounded meridian is a design fork (lane revolved-plane)
+
+Lane revolved-plane worked `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and stopped before building, as briefed. No open PR overlaps it: 9167 and 9076/9069 touch `injective.rs`, but not `spline_plane`. Measured on main:
+
+- **The dome turned 30°.** All four edge-sharing pairs refuse `Uncertified { Edge, Departure }`.
+- **The dome moved obliquely at `f64`.** Two pairs refuse `Uncertified`, and two refuse `Budget` at 4,096 pairs.
+- **The pole-only pairs.** These hold in both bodies.
+- **`Interval`.** No door builds this body at `Interval`.
+
+The stored 30° meridian lies in no plane: its exact determinant is about `2e-17`. The net states no axis (`Surface::axis_line` is `None` for a net). So a plane "from the revolution" holds the edge only to rounding, like any other plane. An unsound probe built `spline_plane` through rounded points by membership, and with it every pair holds. The missing plane is the whole cause.
+
+The routes are:
+
+- **(A)** An edge held within a stated `δ`, added to the corner's existing ε concession.
+- **(B)** Snapping the net at import.
+- **(C)** A stated revolution representation.
+- **(D)** Leaving it refused.
+
+Each is a design choice, and the row records them with the evidence.
