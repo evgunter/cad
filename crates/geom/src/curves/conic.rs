@@ -127,10 +127,11 @@
 //!   the stored numbers state then leaves the plane through its stored
 //!   point normal to its axis by `a·|u_ref·axis|·(1 − cos θ)` from the seam
 //!   (8.3e-9 m at `θ = 0.5` on a semi-axis of 1e9).
-//!   [`Conic::height_of`], [`Conic::along`] and every [`ConicPoly`] reading
-//!   take the frame as square, so they read that plane and not the stated
-//!   curve's departure from it
-//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`).
+//!   [`Conic::height_of`] and [`Conic::along`] take the frame as square,
+//!   so they read that plane and not the stated curve's departure from it
+//!   (`work/onecopy/a-conics-harmonic-takes-its-stored-seam-as-square-to-its-axis.md`);
+//!   a [`ConicPoly`] is read off the stated directions, so it is the
+//!   stated curve's.
 //! - **Sizes are [`Size`]s** (DESIGN `[sizes]`). A radius and both
 //!   semi-axes are lengths, in metres, finite and strictly positive:
 //!   the constructors ([`Circle::new`], [`Ellipse::new`]) take them
@@ -673,8 +674,9 @@ fn offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
     (-(T::from_f64(2.0) * sh.powi(2) - (T::one() - c0)), s - s0)
 }
 
-/// A sine or a cosine as computed, charged an ulp.
-fn transcendental<T: Real>(x: T) -> Rounded<T> {
+/// **A sine or a cosine as computed, charged an ulp**: the one home of
+/// that charge for every running reading of a conic's parameter.
+pub fn transcendental<T: Real>(x: T) -> Rounded<T> {
     Rounded {
         value: x,
         error: T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF) * x.abs(),
@@ -3133,7 +3135,3 @@ mod door_rows;
 
 mod polynomial;
 pub use polynomial::{ConicPoly, MAX_DEGREE, Position};
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
-mod polynomial_rows;

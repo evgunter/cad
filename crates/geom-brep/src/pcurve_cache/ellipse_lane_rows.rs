@@ -210,9 +210,12 @@ fn takes_the_general_lane(
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
 /// It certifies at every ε at `f64`, and at `Interval` but at ε 1e-12 on
-/// nappe 1, whose `Interval` certificate escalates `pcurve_envelope` at
-/// the band's edge (its margin's enclosure `[9.49e-13, 1.0003e-12]`);
-/// nappe −1 certifies there.
+/// nappe 1, whose `Interval` certificate escalates `pcurve_envelope`, its
+/// margin's enclosure missing ε by `2.7e-16`; nappe −1 certifies there.
+/// That is an over-charge, not the band's edge: at `Interval` a
+/// `Rounded`'s enclosure and its first-order charge hold each rounding
+/// twice
+/// (`work/conic/a-rounded-enclosure-and-its-first-order-charge-hold-one-rounding-twice-at-interval.md`).
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
     let cone = cone(0.5);

@@ -6,7 +6,8 @@
 
 use geom_core::{Point3, UnitVec3, Vec3};
 
-use super::{Conic, ConicPoly, Ellipse, Frame};
+use super::super::{Conic, Ellipse, Frame};
+use super::ConicPoly;
 use crate::Curve3;
 
 /// The three carriers: in-box conics at their centres, and an ellipse of
@@ -149,8 +150,9 @@ fn the_half_angle_coefficients_are_the_value_about_the_anchor() {
 }
 
 /// **A range over a window holds the samples, and the fourth bound over
-/// the window holds the fourth derivative read as a difference.** Red if
-/// the Taylor spread is short, or the window's sups read past its turn.
+/// the window holds the exact fourth derivative sampled in it.** Red if
+/// the Taylor spread is short, or the window's bound falls short of the
+/// exact one.
 #[test]
 fn a_range_holds_the_window() {
     for (carrier, span) in carriers() {
@@ -166,7 +168,15 @@ fn a_range_holds_the_window() {
                 v.value
             );
         }
-        assert!(f.fourth_over(span) <= f.fourth_bound(), "{carrier:?}");
+        let fourth = f.fourth_over(span);
+        let e = QPoly::values_of(&f);
+        for t in samples(span) {
+            let ex = e.jet(t)[4].to_f64_report().abs();
+            assert!(
+                ex <= fourth,
+                "{carrier:?} θ {t:e}: |F⁗| {ex:e} past the window's {fourth:e}"
+            );
+        }
     }
 }
 
@@ -187,23 +197,28 @@ fn the_positions_point_is_the_evaluators() {
 }
 
 /// **A height's bound holds of the stated curve on an admitted skewed
-/// frame.** A circle of radius `1e6` on a frame whose seam leans `28u`
-/// toward its axis, admitted as stated (`Frame::admitted`): the square
+/// frame.** Circles of radius `1e2`, `1e6` and `1e9` on frames whose seam
+/// leans `0` to `32u` toward the axis, each admitted as stated
+/// (`Frame::admitted`; a lean past `28u` may be refused): the square
 /// frame's pair differs from the stated curve's by `a·(u·â)(â·n)`, about
-/// `6e-9` m along the axis. At each sampled angle the height's value lies
-/// within its bound of the stated point's height, enclosed at `Interval`
-/// with the scalar's own `(cos θ, sin θ)` read as exact. Red where the
-/// skew goes uncharged (1.5× the bound at this lean).
+/// `6e-9` m along the axis at `28u` and `1e6`. At each sampled angle the
+/// height's value lies within its bound of the stated point's height,
+/// enclosed at `Interval` with the scalar's own `(cos θ, sin θ)` read as
+/// exact. Red where the pair is read off the square frame uncharged.
 #[test]
 fn a_heights_bound_holds_on_an_admitted_skewed_frame() {
     use geom_core::{Bounds, Interval, Real};
     let u = f64::EPSILON / 2.0;
-    for lean in [20.0, 28.0] {
+    for (lean, radius) in [0.0, 8.0, 20.0, 28.0, 32.0]
+        .into_iter()
+        .flat_map(|lean| [1e2, 1e6, 1e9].map(|r| (lean, r)))
+    {
         let seam = Vec3::new(1.0, 0.0, lean * u);
-        let frame = Frame::admitted(Point3::new(3.0, -2.0, 1.0), Vec3::unit_z(), seam)
-            .unwrap_or_else(|| panic!("a lean of {lean}u is admitted"));
-        let radius = 1e6;
-        let circle = super::Circle::new(frame, geom_core::Size::fixture(radius));
+        let Some(frame) = Frame::admitted(Point3::new(3.0, -2.0, 1.0), Vec3::unit_z(), seam) else {
+            assert!(lean > 28.0, "a lean of {lean}u is admitted");
+            continue;
+        };
+        let circle = super::super::Circle::new(frame, geom_core::Size::fixture(radius));
         let o = Point3::new(1.0, 1.0, -0.5);
         for n in [Vec3::unit_z(), Vec3::new(0.3, 0.1, 1.0).normalize()] {
             let h = circle.height_along(o, n);
@@ -241,8 +256,9 @@ fn a_heights_bound_holds_on_an_admitted_skewed_frame() {
 /// **The whole-turn range charges one evaluation's rounding, not two.**
 /// Its ends stand exactly [`ConicPoly::noise`] past the constant plus or
 /// less the harmonics' amplitudes, on each carrier's squared distance and
-/// on its square. Red where the expansion's rounding is charged again
-/// beside the noise, which already holds it.
+/// on its square; and they hold the exact polynomial at every sampled
+/// angle. Red where the expansion's rounding is charged again beside the
+/// noise, which already holds it.
 #[test]
 fn the_whole_turn_range_charges_its_rounding_once() {
     for (carrier, _) in carriers() {
@@ -259,37 +275,17 @@ fn the_whole_turn_range_charges_its_rounding_once() {
                 past <= noise * (1.0 + 1e-9) + 4.0 * f64::EPSILON * (c0.abs() + swing),
                 "{carrier:?}: the range stands {past:e} past its harmonics, the noise {noise:e}"
             );
+            let exact = QPoly::values_of(&poly);
+            for t in turn(32) {
+                let at = exact.jet(t).swap_remove(0);
+                assert!(
+                    q(lo).sub(&at).cmp_f64(0.0).is_le() && q(hi).sub(&at).cmp_f64(0.0).is_ge(),
+                    "{carrier:?} θ {t}: the exact {:e} outside [{lo:e}, {hi:e}]",
+                    at.to_f64_report()
+                );
+            }
         }
     }
-}
-
-/// **A degree-two polynomial's remainder past its first degree stays
-/// within the bound `split_second` states**, about an anchor too: on the
-/// arc-held ellipse (phase `(1, 0)`, so `|κ| ≤ 2` and `|σ| ≤ 1`), the
-/// squared distance less its first degree at every sampled angle, the
-/// half turn from the anchor among them, where `κ² − σ² = 4`. Red where
-/// `|κ² − σ²|` is bounded by `(ks² + ss²)/2` (`1.25` there).
-#[test]
-fn a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor() {
-    let [.., (carrier, _)] = carriers();
-    let k = carrier.conic().unwrap();
-    let (o, _) = beside(&k);
-    let f = k.position().squared_distance(o, None);
-    let (first, _, rest) = f.split_second();
-    let mut worst = 0.0_f64;
-    for i in 0..=64 {
-        let t = -core::f64::consts::PI + f64::from(i) * core::f64::consts::TAU / 64.0;
-        let (v, w) = (f.value_at(t), first.value_at(t));
-        worst = worst.max((v.value - w.value).abs() - v.error - w.error);
-    }
-    assert!(
-        worst <= rest,
-        "the remainder reaches {worst:e} past the stated {rest:e}"
-    );
-    assert!(
-        worst > 0.5 * rest,
-        "the row reaches the bound's scale: {worst:e} of {rest:e}"
-    );
 }
 
 /// **A height's extent over a window holds the stated points' heights
@@ -324,6 +320,715 @@ fn a_heights_extent_holds_its_window_within_its_bound() {
                 "{carrier:?} θ {t:e}: {height:?} outside [{:?}, {:?}]",
                 lo,
                 hi
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// The exact oracle: dyadic rationals (every `f64` is one, and so is every
+// sum and product of them), and the sine and cosine of an `f64` angle
+// itself to `2⁻¹⁶⁰` (a Taylor series in fixed point), so every row below
+// measures a reading's distance from the exact polynomial at the exact
+// angle, the evaluation's sines and cosines included.
+
+use num_bigint::{BigInt, Sign as BigSign};
+use num_traits::ToPrimitive;
+
+use super::super::Held;
+use super::{MAX_DEGREE, Position, monomials};
+
+/// `m·2ᵉ`, exactly.
+#[derive(Clone, Debug)]
+struct Q {
+    m: BigInt,
+    e: i64,
+}
+
+impl Q {
+    fn add(&self, o: &Self) -> Self {
+        let e = self.e.min(o.e);
+        let shift = |x: &Self| &x.m << usize::try_from(x.e - e).unwrap();
+        Self {
+            m: shift(self) + shift(o),
+            e,
+        }
+    }
+
+    fn sub(&self, o: &Self) -> Self {
+        self.add(&Self {
+            m: -o.m.clone(),
+            e: o.e,
+        })
+    }
+
+    fn mul(&self, o: &Self) -> Self {
+        Self {
+            m: &self.m * &o.m,
+            e: self.e + o.e,
+        }
+    }
+
+    /// The sign of `self − x`.
+    fn cmp_f64(&self, x: f64) -> core::cmp::Ordering {
+        match self.sub(&q(x)).m.sign() {
+            BigSign::Minus => core::cmp::Ordering::Less,
+            BigSign::NoSign => core::cmp::Ordering::Equal,
+            BigSign::Plus => core::cmp::Ordering::Greater,
+        }
+    }
+
+    /// The nearest `f64`, near enough for a measured margin.
+    fn to_f64_report(&self) -> f64 {
+        let drop = self.m.bits().saturating_sub(62);
+        let top = (&self.m >> usize::try_from(drop).unwrap())
+            .to_f64()
+            .unwrap();
+        top * 2.0_f64.powi(i32::try_from(self.e + i64::try_from(drop).unwrap()).unwrap())
+    }
+}
+
+/// An `f64`, exactly.
+fn q(x: f64) -> Q {
+    assert!(x.is_finite(), "an exact {x}");
+    if x == 0.0 {
+        return Q {
+            m: BigInt::from(0),
+            e: 0,
+        };
+    }
+    let bits = x.to_bits();
+    let raw = i64::try_from((bits >> 52) & 0x7ff).unwrap();
+    let frac = bits & ((1_u64 << 52) - 1);
+    let (mant, e) = if raw == 0 {
+        (frac, -1074)
+    } else {
+        (frac | (1_u64 << 52), raw - 1075)
+    };
+    let m = BigInt::from(mant);
+    Q {
+        m: if bits >> 63 == 1 { -m } else { m },
+        e,
+    }
+}
+
+fn q0() -> Q {
+    q(0.0)
+}
+
+/// The fixed point's fraction bits.
+const FIX: i64 = 160;
+
+/// `(sin θ, cos θ)` of the `f64` `theta` itself, within `2⁻¹⁵⁰`.
+fn sin_cos_q(theta: f64) -> (Q, Q) {
+    let t = q(theta);
+    let x = if t.e + FIX >= 0 {
+        &t.m << usize::try_from(t.e + FIX).unwrap()
+    } else {
+        &t.m >> usize::try_from(-(t.e + FIX)).unwrap()
+    };
+    let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
+    let mut term = BigInt::from(1) << usize::try_from(FIX).unwrap();
+    let mut k = 0_u32;
+    while term != BigInt::from(0) {
+        match k % 4 {
+            0 => cos += &term,
+            1 => sin += &term,
+            2 => cos -= &term,
+            _ => sin -= &term,
+        }
+        k += 1;
+        term = ((term * &x) >> usize::try_from(FIX).unwrap()) / BigInt::from(k);
+    }
+    (Q { m: sin, e: -FIX }, Q { m: cos, e: -FIX })
+}
+
+/// A polynomial along a conic in exact dyadics: coefficients `[i][j]`
+/// and the placement's phase (`(0, 0)` about a centre).
+#[derive(Clone)]
+struct QPoly {
+    c: Vec<Vec<Q>>,
+    degree: u8,
+    phase: (Q, Q),
+}
+
+fn phase_of(held: Held<f64>) -> (Q, Q) {
+    match held {
+        Held::Centre => (q0(), q0()),
+        Held::Arc { phase } => (q(phase.0), q(phase.1)),
+    }
+}
+
+impl QPoly {
+    fn zero(held: Held<f64>, degree: u8) -> Self {
+        Self {
+            c: vec![vec![q0(); MAX_DEGREE + 1]; MAX_DEGREE + 1],
+            degree,
+            phase: phase_of(held),
+        }
+    }
+
+    /// The polynomial whose coefficients are `p`'s values, exactly.
+    fn values_of(p: &ConicPoly<f64>) -> Self {
+        let mut out = Self::zero(p.held, p.degree);
+        for (i, j) in monomials(p.degree) {
+            out.c[i][j] = q(p.c[i][j].value);
+        }
+        out
+    }
+
+    fn difference(&self, o: &Self) -> Self {
+        let mut out = self.clone();
+        out.degree = self.degree.max(o.degree);
+        for (i, j) in monomials(out.degree) {
+            out.c[i][j] = self.c[i][j].sub(&o.c[i][j]);
+        }
+        out
+    }
+
+    fn square(&self) -> Self {
+        let mut out = self.clone();
+        out.degree = 2 * self.degree;
+        out.c = vec![vec![q0(); MAX_DEGREE + 1]; MAX_DEGREE + 1];
+        for (i, j) in monomials(self.degree) {
+            for (k, l) in monomials(self.degree) {
+                out.c[i + k][j + l] = out.c[i + k][j + l].add(&self.c[i][j].mul(&self.c[k][l]));
+            }
+        }
+        out
+    }
+
+    /// `[F, F′, F″, F‴, F⁗]` at the exact `theta`.
+    fn jet(&self, theta: f64) -> Vec<Q> {
+        let (s, c) = sin_cos_q(theta);
+        let neg = |x: &Q| q0().sub(x);
+        let kj = vec![c.sub(&self.phase.0), neg(&s), neg(&c), s.clone(), c.clone()];
+        let sj = vec![s.sub(&self.phase.1), c.clone(), neg(&s), neg(&c), s.clone()];
+        let binom =
+            |n: usize, k: usize| (0..k).fold(1.0, |acc, m| acc * (n - m) as f64 / (m + 1) as f64);
+        let mul = |f: &[Q], g: &[Q]| -> Vec<Q> {
+            (0..5)
+                .map(|n| {
+                    (0..=n).fold(q0(), |acc, k| {
+                        acc.add(&q(binom(n, k)).mul(&f[k]).mul(&g[n - k]))
+                    })
+                })
+                .collect()
+        };
+        let one = vec![q(1.0), q0(), q0(), q0(), q0()];
+        let mut kp = vec![one.clone()];
+        let mut sp = vec![one];
+        for i in 1..=usize::from(self.degree) {
+            kp.push(mul(&kp[i - 1], &kj));
+            sp.push(mul(&sp[i - 1], &sj));
+        }
+        let mut f = vec![q0(); 5];
+        for (i, j) in monomials(self.degree) {
+            let m = mul(&kp[i], &sp[j]);
+            for (fk, mk) in f.iter_mut().zip(&m) {
+                *fk = fk.add(&self.c[i][j].mul(mk));
+            }
+        }
+        f
+    }
+}
+
+fn qv(v: Vec3<f64>) -> [Q; 3] {
+    [q(v.x), q(v.y), q(v.z)]
+}
+
+fn qdot(a: &[Q; 3], b: &[Q; 3]) -> Q {
+    a[0].mul(&b[0]).add(&a[1].mul(&b[1])).add(&a[2].mul(&b[2]))
+}
+
+fn qscale(a: &[Q; 3], k: &Q) -> [Q; 3] {
+    [a[0].mul(k), a[1].mul(k), a[2].mul(k)]
+}
+
+/// The exact height polynomial of the curve a position's stored numbers
+/// state.
+fn stated_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>) -> QPoly {
+    let n = qv(n);
+    let d = [
+        q(p.at.x).sub(&q(o.x)),
+        q(p.at.y).sub(&q(o.y)),
+        q(p.at.z).sub(&q(o.z)),
+    ];
+    let mut out = QPoly::zero(p.held, 1);
+    out.c[0][0] = qdot(&d, &n);
+    out.c[1][0] = q(p.semi.0).mul(&qdot(&qv(p.u), &n));
+    out.c[0][1] = q(p.semi.1).mul(&qdot(&qv(p.v), &n));
+    out
+}
+
+/// The exact squared distance polynomial (from `o`, or from the axis
+/// through `o` along `w`) of the curve a position's stored numbers state.
+fn stated_squared_distance(p: &Position<f64>, o: Point3<f64>, w: Option<UnitVec3<f64>>) -> QPoly {
+    let perp = |x: [Q; 3]| -> [Q; 3] {
+        match w {
+            Some(w) => {
+                let w = qv(w.get());
+                let along = qdot(&w, &x);
+                [0, 1, 2].map(|i| x[i].sub(&w[i].mul(&along)))
+            }
+            None => x,
+        }
+    };
+    let e = perp([
+        q(p.at.x).sub(&q(o.x)),
+        q(p.at.y).sub(&q(o.y)),
+        q(p.at.z).sub(&q(o.z)),
+    ]);
+    let up = qscale(&perp(qv(p.u)), &q(p.semi.0));
+    let vp = qscale(&perp(qv(p.v)), &q(p.semi.1));
+    let two = q(2.0);
+    let mut out = QPoly::zero(p.held, 2);
+    out.c[0][0] = qdot(&e, &e);
+    out.c[1][0] = two.mul(&qdot(&e, &up));
+    out.c[0][1] = two.mul(&qdot(&e, &vp));
+    out.c[2][0] = qdot(&up, &up);
+    out.c[1][1] = two.mul(&qdot(&up, &vp));
+    out.c[0][2] = qdot(&vp, &vp);
+    out
+}
+
+/// `|x − exact| ≤ bound`, decided exactly.
+fn within(x: f64, exact: &Q, bound: f64) -> bool {
+    let d = q(x).sub(exact);
+    d.cmp_f64(bound) != core::cmp::Ordering::Greater
+        && d.cmp_f64(-bound) != core::cmp::Ordering::Less
+}
+
+/// `|x − exact|`, read back to `f64` for a measured margin.
+fn distance(x: f64, exact: &Q) -> f64 {
+    q(x).sub(exact).to_f64_report().abs()
+}
+
+fn turn(n: u32) -> impl Iterator<Item = f64> {
+    (0..n)
+        .map(move |k| -core::f64::consts::PI + core::f64::consts::TAU * f64::from(k) / f64::from(n))
+}
+
+/// A polynomial with its coefficients taken exactly at the values given,
+/// each with no bound: what a row reads where only the evaluation rounds.
+fn stated_exactly(held: Held<f64>, terms: &[((usize, usize), f64)]) -> ConicPoly<f64> {
+    let mut p = ConicPoly::zero(held);
+    for &((i, j), v) in terms {
+        p.c[i][j] = geom_core::Rounded::exact(v);
+        p.mag[i][j] = v.abs();
+        p.degree = p.degree.max(u8::try_from(i + j).unwrap());
+    }
+    p
+}
+
+/// **A circle's squared distance from one far point less that from
+/// another beside it**, with its exact polynomial: its coefficients'
+/// formation (each far squared distance rounded at `10⁶ m²`) is
+/// past anything their values, about `2`, charge, so a reading that
+/// drops a coefficient's bound misses the exact one.
+fn far_difference() -> (ConicPoly<f64>, QPoly) {
+    let frame = Frame::new(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(2.0, 2.0, 1.0),
+        Vec3::new(1.0, -2.0, 2.0),
+    );
+    let pos = super::super::Circle::new(frame, geom_core::Size::fixture(1.0)).position();
+    let o1 = Point3::new(1000.1, -700.3, 300.7);
+    let o2 = o1 + Vec3::new(1e-3, 2e-3, -1e-3);
+    let f = pos
+        .squared_distance(o1, None)
+        .difference(&pos.squared_distance(o2, None));
+    let exact = stated_squared_distance(&pos, o1, None)
+        .difference(&stated_squared_distance(&pos, o2, None));
+    (f, exact)
+}
+
+/// The angles a whole-turn row reads: a grid, and the first harmonic's
+/// crest and trough.
+fn turn_and_crests(p: &ConicPoly<f64>) -> Vec<f64> {
+    let (cos, sin) = (p.c[1][0].value, p.c[0][1].value);
+    let crest = geom_core::Real::atan2(sin, cos);
+    turn(32)
+        .chain([crest, crest + core::f64::consts::PI])
+        .collect()
+}
+
+/// **The value, the jet and the whole-turn meter hold the exact
+/// polynomial where the coefficients' formation dominates**, and each
+/// reading needs the charge it carries. On [`far_difference`] and its
+/// square: every jet entry within its bound of the exact one; the noise
+/// past every value's exact distance, which itself stands past what the
+/// values alone would charge (red where the noise drops the
+/// coefficients' bounds, or a product drops its factors'); the whole-turn
+/// range holding the exact value at the crest and trough, which on the
+/// difference the harmonics' own `c₀ ± ΣAₖ` misses (red where the range
+/// drops its slack); a zero-width window's range holding the exact value (red where
+/// it is not widened by the value's bound).
+#[test]
+fn readings_hold_the_exact_polynomial_where_formation_dominates() {
+    let (f, exact) = far_difference();
+    for (what, p, e) in [
+        ("difference", f, exact.clone()),
+        ("square", f.square(), exact.square()),
+    ] {
+        let noise = p.noise();
+        let (lo, hi) = p.range_over_turn();
+        let (c0, amp) = p.amplitudes();
+        let swing: f64 = amp.iter().sum();
+        let values = monomials(p.degree).fold(0.0, |acc, (i, j)| acc + p.c[i][j].value.abs());
+        let (mut worst, mut outside) = (0.0_f64, false);
+        for t in turn_and_crests(&f) {
+            let (jet, ex) = (p.jet_at(t), e.jet(t));
+            for k in 0..4 {
+                assert!(
+                    within(jet[k].value, &ex[k], jet[k].error),
+                    "{what} θ {t}: F{k} {} is {:e} from the exact, bound {:e}",
+                    jet[k].value,
+                    distance(jet[k].value, &ex[k]),
+                    jet[k].error
+                );
+            }
+            worst = worst.max(distance(jet[0].value, &ex[0]));
+            assert!(
+                within(jet[0].value, &ex[0], noise),
+                "{what} θ {t}: the value stands {:e} from the exact, past the noise {noise:e}",
+                distance(jet[0].value, &ex[0])
+            );
+            let at = ex[0].to_f64_report();
+            assert!(
+                lo <= at && at <= hi,
+                "{what} θ {t}: the exact {at} outside [{lo}, {hi}]"
+            );
+            outside |= at < c0 - swing || at > c0 + swing;
+            let (wlo, whi) = p.range_over((t, t));
+            assert!(
+                q(wlo).sub(&ex[0]).cmp_f64(0.0).is_le() && q(whi).sub(&ex[0]).cmp_f64(0.0).is_ge(),
+                "{what} θ {t}: the exact value outside the window's [{wlo}, {whi}]"
+            );
+        }
+        assert!(
+            worst > 64.0 * geom_core::running::rounding_charge(values),
+            "{what}: the formation reaches past the values' own charge ({worst:e})"
+        );
+        if what == "difference" {
+            assert!(
+                outside,
+                "{what}: some exact value lies past the harmonics' own extremes"
+            );
+        }
+    }
+}
+
+/// **The noise and the jet charge the evaluation itself**, where the
+/// coefficients are exact: `3κ² + 3σ² − 3` about a centre is zero at
+/// every exact angle, so each computed value's distance from zero is
+/// the evaluation's own rounding, sines and cosines included. Red where
+/// the noise drops the evaluation's charge.
+#[test]
+fn the_noise_charges_the_evaluation_where_the_coefficients_are_exact() {
+    let p = stated_exactly(
+        Held::Centre,
+        &[((0, 0), -3.0), ((2, 0), 3.0), ((0, 2), 3.0)],
+    );
+    let (noise, mut reached) = (p.noise(), 0.0_f64);
+    for t in turn(64) {
+        let v = p.value_at(t);
+        let ex = QPoly::values_of(&p).jet(t);
+        assert!(
+            within(v.value, &ex[0], noise),
+            "θ {t}: {} past the noise {noise:e}",
+            v.value
+        );
+        assert!(
+            within(v.value, &ex[0], v.error),
+            "θ {t}: {} past its bound {:e}",
+            v.value,
+            v.error
+        );
+        reached = reached.max(distance(v.value, &ex[0]));
+    }
+    assert!(reached > 0.0, "some evaluation rounds");
+}
+
+/// **The jet charges each sine and cosine an ulp.** `10⁹·σ` about an
+/// anchor at phase `(0, 1)`, its coefficient exact, read beside the
+/// anchor: `σ = sin θ − 1` is the sine's rounding there, absolute, so the
+/// value stands about `10⁹·u` from the exact one. Red where the jet
+/// takes the sine as exact.
+#[test]
+fn the_jet_charges_its_sines_rounding() {
+    let p = stated_exactly(Held::Arc { phase: (0.0, 1.0) }, &[((0, 1), 1e9)]);
+    let mut reached = 0.0_f64;
+    for d in [1e-3, -2e-4, 3e-5, 0.1, -0.7] {
+        let t = core::f64::consts::FRAC_PI_2 + d;
+        let (jet, ex) = (p.jet_at(t), QPoly::values_of(&p).jet(t));
+        for k in 0..4 {
+            assert!(
+                within(jet[k].value, &ex[k], jet[k].error),
+                "θ π/2 + {d}: F{k} {:e} from the exact, bound {:e}",
+                distance(jet[k].value, &ex[k]),
+                jet[k].error
+            );
+        }
+        reached = reached.max(distance(jet[0].value, &ex[0]));
+    }
+    assert!(
+        reached > 1e-9,
+        "a sine's rounding reaches the value ({reached:e})"
+    );
+}
+
+/// **A height along a conic's own axis**, its pair `(a·(u·n), b·(v·n))`
+/// differences of terms each off by `u`: a centre-held ellipse of
+/// semi-axes `3e5` and `2e5` on a frame minted square to its rounding,
+/// read from its stored point along its stored axis, so the constant is
+/// exactly zero and the pair is the frame's own rounding, which the
+/// computed dots read otherwise than the exact ones.
+fn along_its_axis(seam: Vec3<f64>) -> (ConicPoly<f64>, QPoly, Position<f64>) {
+    let frame = Frame::new(Point3::new(3.0, -2.0, 1.0), Vec3::new(0.3, -0.7, 0.9), seam);
+    let pos = Ellipse::new(
+        frame,
+        geom_core::Size::fixture(3e5),
+        geom_core::Size::fixture(2e5),
+    )
+    .position();
+    let n = frame.axis();
+    (pos.height(pos.at, n), stated_height(&pos, pos.at, n), pos)
+}
+
+/// The seam of [`along_its_axis`] whose exact `v·n` stands past the
+/// computed one, so a bound read off the values alone falls short.
+fn short_seam() -> (ConicPoly<f64>, QPoly) {
+    let seams = (0..64).map(|k| Vec3::new(1.0, 0.1 * f64::from(k), -0.3));
+    for seam in seams {
+        let (h, e, _) = along_its_axis(seam);
+        let gap = e.c[0][1].to_f64_report().abs() - h.c[0][1].value.abs();
+        if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].to_f64_report().abs() < 1e-9 {
+            return (h, e);
+        }
+    }
+    panic!("no seam of the 64 reads its exact pair past the computed one");
+}
+
+/// **A height's pair, its windowed and whole-turn derivative bounds and
+/// its extremes carry the pair's own rounding.** On [`short_seam`]: at
+/// `θ = π/2` the value is the pair's second coefficient, whose exact
+/// value lies past its computed one, so the jet's bound (red where the
+/// pair goes uncharged), `F′`'s bound over a window at `0` and over the
+/// turn (red where the majorant reads values alone, or the whole-turn
+/// bound drops its slack) and the extremes' bounds (red where they carry
+/// none) each hold the exact reading, which stands past the values'.
+#[test]
+fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
+    let (h, e) = short_seam();
+    let t = core::f64::consts::FRAC_PI_2;
+    let (jet, ex) = (h.jet_at(t), e.jet(t));
+    assert!(
+        within(jet[0].value, &ex[0], jet[0].error),
+        "the value {:e} from the exact, bound {:e}",
+        distance(jet[0].value, &ex[0]),
+        jet[0].error
+    );
+    let slope = e.jet(0.0)[1].to_f64_report().abs();
+    let past = |x: f64| q(x).sub(&q(slope)).cmp_f64(0.0).is_ge();
+    let tiny = 1e-30;
+    assert!(
+        slope > h.c[0][1].value.abs() + h.c[1][0].value.abs() * tiny,
+        "the exact slope at 0 ({slope:e}) stands past the values' reading"
+    );
+    assert!(
+        past(h.derivative_over(1, (-tiny, tiny))),
+        "F′ over a window at 0"
+    );
+    assert!(past(h.derivative_bound(1)), "F′ over the turn");
+    let (lo, hi) = h.extremes_rounded();
+    let p = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+    let c0 = &e.c[0][0];
+    // About a centre the extremes are `c₀ ∓ √P`, so each end's bracket,
+    // less or from `c₀`, brackets `√P`.
+    let ends = [
+        (
+            hi,
+            q(hi.value).sub(&q(hi.error)).sub(c0),
+            q(hi.value).add(&q(hi.error)).sub(c0),
+            q(hi.value).sub(c0),
+        ),
+        (
+            lo,
+            c0.sub(&q(lo.value).add(&q(lo.error))),
+            c0.sub(&q(lo.value).sub(&q(lo.error))),
+            c0.sub(&q(lo.value)),
+        ),
+    ];
+    for (end, below, above, at) in ends {
+        assert!(
+            brackets_root(&below, &above, &p),
+            "an extreme {end:?} misses the exact √P = {:e}",
+            p.to_f64_report().sqrt()
+        );
+        assert!(
+            at.mul(&at).sub(&p).cmp_f64(0.0).is_ne(),
+            "the extreme {end:?} is off the exact one"
+        );
+    }
+}
+
+/// `a ≤ √p ≤ b`, decided exactly.
+fn brackets_root(a: &Q, b: &Q, p: &Q) -> bool {
+    (a.cmp_f64(0.0).is_le() || a.mul(a).sub(p).cmp_f64(0.0).is_le())
+        && b.cmp_f64(0.0).is_ge()
+        && b.mul(b).sub(p).cmp_f64(0.0).is_ge()
+}
+
+/// The four exact unit phases an anchor is held at.
+const PHASES: [(f64, f64); 4] = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+
+/// An ellipse of semi-axes `a` and `0.3a` held at its arc at `phase`, on
+/// an axis-aligned frame at a far stored point.
+fn held_at(a: f64, phase: (f64, f64)) -> Position<f64> {
+    Position::new(
+        Point3::new(7.0e5, -3.0e5, 2.0e5),
+        (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()),
+        (a, 0.3 * a),
+        Held::Arc { phase },
+    )
+}
+
+/// **The half-angle constant is the evaluator's own offset at the
+/// anchor**: `a₀ = F(anchor)` read with `κ(anchor)`, `σ(anchor)` as the
+/// evaluator forms them, to the rounding of the terms at those offsets,
+/// not at the semi-axes' size. A height (along `0.6x + 0.8z`) and a
+/// squared distance from a point beside the stored point, on ellipses
+/// of `a = 1e4` to `1e9` held at each of the four phases, anchors a few
+/// milliradians and less beside the stored point. Red where the
+/// constant is re-based (`(cos a − k_c, sin a − k_s)`, off by `u` of the
+/// phase, absolute).
+#[test]
+fn the_half_angle_constant_is_the_evaluators_offset_at_the_anchor() {
+    let u = geom_core::UNIT_ROUNDOFF;
+    for a in [1e4, 1e6, 1e8, 1e9] {
+        for phase in PHASES {
+            let pos = held_at(a, phase);
+            let o = pos.at + Vec3::new(0.31, -0.22, 0.17);
+            let theta0 = geom_core::Real::atan2(phase.1, phase.0);
+            for f in [
+                pos.height(pos.at, Vec3::new(0.6, 0.0, 0.8)),
+                pos.squared_distance(o, None),
+            ] {
+                for d in [3e-3, -2e-4, 7e-6] {
+                    let anchor = theta0 + d;
+                    let (k, s) = super::kappa_sigma(f.held, anchor);
+                    let terms = monomials(f.degree).fold(0.0, |acc, (i, j)| {
+                        acc + (f.c[i][j].value * k.powi(i as i32) * s.powi(j as i32)).abs()
+                    });
+                    let (got, want) = (f.half_angle_about(anchor)[0], f.value_at(anchor).value);
+                    assert!(
+                        (got - want).abs() <= 8.0 * u * terms,
+                        "a {a:e}, phase {phase:?}, anchor θ₀ + {d:e}: a₀ {got} against {want}, \
+                         {:e} apart, the offsets' terms {terms:e}",
+                        (got - want).abs()
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A window's derivative bounds and the whole turn's hold the exact
+/// derivatives.** Over `(−½, ½)` about the stored point of an arc-held
+/// ellipse, read along its seam (so its pair is `(a, 0)` and the window's
+/// middle reads `κ = σ = 0`, `κ′ = 0`): each order's window bound at
+/// least every sampled exact `|F⁽ⁿ⁾|` (red where the window's sups or
+/// rates drop its half-width); over the turn, on its squared distance,
+/// each order's whole-turn bound at least every sampled exact one (red
+/// where `derivative_bound` reads `Σ Aₖ` for every order); the fourth's
+/// window bound at least the exact `|F⁗|` sampled in it.
+#[test]
+fn derivative_bounds_hold_the_exact_derivatives() {
+    let pos = held_at(1e4, (1.0, 0.0));
+    let o = pos.at + Vec3::new(0.31, -0.22, 0.17);
+    let window = (-0.5, 0.5);
+    for f in [
+        pos.height(pos.at, Vec3::unit_x()),
+        pos.squared_distance(o, None),
+    ] {
+        let e = QPoly::values_of(&f);
+        for n in 0..=4 {
+            let over = f.derivative_over(n, window);
+            let whole = f.derivative_bound(n);
+            for t in samples(window) {
+                let ex = e.jet(t)[n].to_f64_report().abs();
+                assert!(
+                    ex <= over,
+                    "degree {}, θ {t}: |F{n}| {ex:e} past the window's {over:e}",
+                    f.degree
+                );
+            }
+            for t in turn(24) {
+                let ex = e.jet(t)[n].to_f64_report().abs();
+                assert!(
+                    ex <= whole,
+                    "degree {}, θ {t}: |F{n}| {ex:e} past the turn's {whole:e}",
+                    f.degree
+                );
+            }
+        }
+    }
+}
+
+/// **A degree-two polynomial less its first degree stays within the
+/// bound `split_second` states, at every placement**: on each carrier's
+/// squared distance from a point and from an axis, and on ellipses held
+/// at each of the four phases and at the off-unit phase `(0.6, 0.8)`,
+/// the exact polynomial less the first degree's values, at every sampled
+/// angle, lies within the remainder's bound and the first degree's
+/// coefficients' bounds; where the second harmonic is the ellipse's own
+/// (not a circle's rounding) it reaches half the bound. Red where the
+/// first degree's constant drops `(c₂₀ + c₀₂)/2` about a centre, or the
+/// fold drops a term about an anchor.
+#[test]
+fn a_second_harmonics_remainder_stays_within_its_bound() {
+    let mut polys = Vec::new();
+    for (carrier, _) in carriers() {
+        let k = carrier.conic().unwrap();
+        let (o, axis) = beside(&k);
+        let pos = k.position();
+        let circle = matches!(carrier, Curve3::Circle(_));
+        for w in [None, Some(axis)] {
+            polys.push((format!("{carrier:?} {w:?}"), pos, o, w, !circle));
+        }
+    }
+    for phase in PHASES.into_iter().chain([(0.6, 0.8)]) {
+        let pos = held_at(1e3, phase);
+        polys.push((
+            format!("held at {phase:?}"),
+            pos,
+            pos.at + Vec3::new(2.0, -1.0, 0.5),
+            None,
+            true,
+        ));
+    }
+    for (what, pos, o, w, reaches) in polys {
+        let f = pos.squared_distance(o, w);
+        let exact = stated_squared_distance(&pos, o, w);
+        let (first, _, rest) = f.split_second();
+        let e1 = QPoly::values_of(&first);
+        let (ks, ss) = super::turn_sups(first.held);
+        let carried = first.c[0][0].error + first.c[1][0].error * ks + first.c[0][1].error * ss;
+        let mut worst = 0.0_f64;
+        for t in turn(32) {
+            let gap = exact.jet(t)[0].sub(&e1.jet(t)[0]);
+            assert!(
+                gap.cmp_f64(rest + carried).is_le() && gap.cmp_f64(-(rest + carried)).is_ge(),
+                "{what} θ {t}: the remainder {:e} past {rest:e} + {carried:e}",
+                gap.to_f64_report()
+            );
+            worst = worst.max(gap.to_f64_report().abs());
+        }
+        if reaches {
+            assert!(
+                worst > 0.5 * rest,
+                "{what}: the remainder reaches {worst:e} of {rest:e}"
             );
         }
     }
