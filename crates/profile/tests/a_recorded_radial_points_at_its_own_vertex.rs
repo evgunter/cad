@@ -108,11 +108,12 @@ fn fixtures() -> Vec<(&'static str, Vec<(f64, f64)>, f64)> {
             vec![(0.0, 0.0), (5.0, -0.2), (5.0, 0.2)],
             0.01,
         ),
-        // A corner turning through about 0.02 rad.
+        // A corner turning through about 0.02 rad, at a radius whose
+        // sagitta (`r·θ²/8`, 2.5e-5) clears the band at every ε row.
         (
             "nearly straight corner",
             vec![(0.0, 0.0), (2.0, 0.0), (4.0, 0.04), (4.0, 2.0), (0.0, 2.0)],
-            0.05,
+            0.5,
         ),
     ]
 }
