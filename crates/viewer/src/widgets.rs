@@ -2373,6 +2373,21 @@ pub(crate) fn doors_menu(
     picked
 }
 
+/// **`add`, laid right to left from the visible right edge of the
+/// region** — its clip, not the content width a scroll area may run
+/// past — so a row's doors stand in one column at the pane's edge, and
+/// none is cut off by it.
+pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
+    let width = (right - ui.cursor().min.x).max(0.0);
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, ui.spacing().interact_size.y),
+        egui::Layout::right_to_left(egui::Align::Center),
+        add,
+    )
+    .inner
+}
+
 /// **A value's doors, opened by a right-click on its `field` alone** —
 /// the half of [`doors_menu`] a field with no `…` of its own has.
 pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
