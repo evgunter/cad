@@ -146,10 +146,7 @@ witnesses! {
     boss_union: corpus::boss::document() => Some((
         "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
     ));
-    die_fillet: corpus::die_fillet::document() => Some((
-        "chart_singularity_nearer:Zero:Check", "chart_singularity_at_vertex:Positive:Check",
-        TWO_LANES,
-    ));
+    die_fillet: corpus::die_fillet::document() => None;
     die_chamfer: corpus::die_chamfer::document() => None;
     die_pips: corpus::die_pips::document() => Some((
         "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
@@ -166,8 +163,7 @@ witnesses! {
         "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
     ));
     die_composed_tour: corpus::die_composed_tour::document() => Some((
-        "chart_singularity_nearer:Zero:Check", "chart_singularity_at_vertex:Positive:Check",
-        TWO_LANES,
+        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
     ));
     plate_param: corpus::plate_param::document() => None;
     kiss_carry: corpus::kiss_carry::document() => None;

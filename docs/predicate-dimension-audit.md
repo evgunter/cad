@@ -2282,6 +2282,25 @@ Flagged, NOT fixed here (dispositions):
   `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
   `editor-core` whose glue keeps one record.
 
+- **F52** (added by BOXFINISH's lane-partings unit)
+  `chart_singularity_nearer` — `geom-brep/src/chart_singularity.rs`
+  `below`, an exact order of two distances (metres) that chooses what
+  to read: the stored corner nearest the point in `place_on_boundary`,
+  the sample kept for a refusal in `sampled_near`, whether a span there
+  is fine enough to stop halving, and which steps of a winding-free loop
+  walk are bisected. What keeps it off the log is that **no answer
+  rests on the order**: each candidate is decided on its own logged
+  reading (`chart_singularity_at_vertex`, `on_boundary`,
+  `chart_singularity_sampled_clear`, `chart_singularity_loop_side`), so
+  another order changes which candidate is read, which refusal is
+  reported or how far a walk refines, never what a reading decides.
+  Logged, the lanes parted on it: `f64` decides an exact tie of two
+  corners' distances Zero, which an enclosure straddles, so `die_fillet`
+  and `die_composed_tour` logged a row at `f64` that the box lane could
+  not have. **Carried as `k_stats::choose(.., "F52")`**, a tie not
+  below. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
+  move.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
