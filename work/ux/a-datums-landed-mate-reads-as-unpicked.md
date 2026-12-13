@@ -26,6 +26,12 @@ line is `PlacementEditor`'s row said by `place_tool_ui`
 with a face already selected (the row's first pick, as the fix for
 `new-plane-ignores-the-picked-face` feeds it) reads the same.
 
-(The editor sat inside the collapsed `Assemble parts` section, so
-New plane's "then edit" half was invisible and its draft never
-offered; the same PR keeps that section open while the editor is.)
+A second defect beside it: the placement editor's panel sits inside
+the `Assemble parts` section, folded by default, and the editor offers
+its draft only from that panel (`place_tool_ui`,
+`crates/viewer/src/pane/create.rs`). The same PR opens the section when
+New plane / axis / frame opens the editor (`Tools::reveal_placement`);
+Properties' `edit placement` (`placement_editing_ui`,
+`crates/viewer/src/pane/properties.rs`) still opens the editor into a
+folded section, where nothing on screen says it opened and nothing it
+holds is offered.

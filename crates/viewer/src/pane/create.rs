@@ -1089,12 +1089,10 @@ impl ViewerBehavior<'_> {
             self.shell_tool_ui(ui);
         });
         // The tools that place a body: an instance of a part, and the
-        // Place tool, the placement editor. The editor opens from outside
-        // the section too (a datum made, a placement's `edit placement`),
-        // and its panel is where its changes are offered, so the section
-        // stands open while it is.
+        // Place tool, the placement editor, whose section opens when it
+        // does (`Tools::reveal_placement`).
         egui::CollapsingHeader::new(ASSEMBLE_PARTS)
-            .open(self.tools.placement().is_some().then_some(true))
+            .open(self.tools.reveal_placement().then_some(true))
             .show(ui, |ui| {
                 self.add_part_ui(ui);
                 self.place_tool_ui(ui);

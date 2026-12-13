@@ -674,6 +674,9 @@ pub struct Tools {
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
+    /// A datum made opened the placement editor since its section was
+    /// last drawn ([`Self::reveal_placement`]).
+    placement_opened: bool,
 }
 
 impl Tools {
@@ -723,6 +726,14 @@ impl Tools {
     pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
         let node = self.repick().map(RepickTool::node);
         (stood != node).then_some(SessionOp::ShowBefore { node })
+    }
+
+    /// **Whether the placement editor's section is to be opened**: once
+    /// after a datum made opens the editor ([`Self::datum_made`]), from a
+    /// button in another section, since its panel is where its changes
+    /// are offered; taken. The section folds as any other after.
+    pub fn reveal_placement(&mut self) -> bool {
+        core::mem::take(&mut self.placement_opened) && self.placement().is_some()
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed
@@ -1069,6 +1080,7 @@ impl Tools {
         tool.add_mate(kind);
         let event = self.datum_face.take().and_then(|face| tool.pick(doc, face));
         self.open_placement(tool);
+        self.placement_opened = true;
         event
     }
 
@@ -1107,6 +1119,7 @@ impl Tools {
             open,
             datum_kind: _,
             datum_face: _,
+            placement_opened: _,
         } = core::mem::take(self);
         *self = Self {
             // Which tool is open is chrome; what it holds is not.
