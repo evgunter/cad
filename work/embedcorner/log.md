@@ -2243,3 +2243,11 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - pruned: a fired trigger on EMBEDWALK's inflection-Budget row.
   - **Mutants without a red row:** M6 (the plane lens at every share) and M7 (`Point(XLo)`). The review is asked to build them.
   - **Coupling with PR 9069 (horn):** both edit `present_plane_corner`. 9076 gates the lens branch to `OnShared::Read`, and 9069 adds the tie-driven horn there. The review is asked for the seam and a safe merge order. The second of the two to merge into EMBED's branch merges the first and reconciles.
+
+- 2026-12-13 00:30Z — **PR 9069 (horn): review in, APPROVE-WITH-FIXES.** 0 MAJOR, 3 MINOR, 6 NOTE, 9 style; all seven claims HOLD.
+  - The reviewer matched the gate logs ask for ask (16 + 24 moved, all still `Departure`). Twelve probes, among them a reversed normal, a mirrored body and both ends in reach, read or refuse rightly.
+  - **The fix pass is with the lane:** `briefs/fix-horn-one-end.md` (`dbaf6cf2a0`).
+    - Taken: the M9 and M10 rows, one tie lookup, three docs and the far-end argument, fixture sharing, naming, and the honest negative.
+    - Noted: a same-ray corner with no tie is read by neither arm; that is sound, a refusal that loses no certificate.
+  - Reviewer session archived (Fable 5.2: 43,164 output tokens, 37 min).
+  - **Merge plan for 9069 and 9076** (corrected on EMBED's log): both stay stacked and retarget to main once EMBED's `corner-order-up` lands. The second to merge reconciles `present_plane_corner`.

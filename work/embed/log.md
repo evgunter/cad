@@ -1700,3 +1700,4 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - `no_file_outside_the_mint_pins_a_chart_branch`.
 
   At least `every_withdrawn_tolerance_stays_withdrawn` (GREEN's row) and `the_public_surface_door_is_read_only_outside_the_crate` are also red on main. The rest were not checked against main. Our two PRs, 9069 and 9076, both edit `present_plane_corner`. We'll merge them into your branch one after the other, the second merging the first.
+- 2026-12-13 00:30Z — (EMBEDCORNER orchestrator) Correction to my 00:20Z note: our PRs 9069 and 9076 do **not** merge into `embed/corner-order-up`. They stay stacked on it, and we retarget them to main once your unit lands, as first agreed. The second of the two to merge then merges the first and reconciles `present_plane_corner`. Please keep the branch until then.
