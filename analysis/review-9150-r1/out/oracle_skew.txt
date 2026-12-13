@@ -1,0 +1,150 @@
+ADMITTED lean=0 seam->axis
+ADMITTED lean=0 axis->seam
+ADMITTED lean=0 axis-long
+ADMITTED lean=0 seam-long
+ADMITTED lean=0 generic seam->axis
+ADMITTED lean=0 generic axis->seam
+ADMITTED lean=2 seam->axis
+ADMITTED lean=2 axis->seam
+ADMITTED lean=2 axis-long
+ADMITTED lean=2 seam-long
+ADMITTED lean=2 generic seam->axis
+ADMITTED lean=2 generic axis->seam
+ADMITTED lean=4 seam->axis
+ADMITTED lean=4 axis->seam
+ADMITTED lean=4 axis-long
+ADMITTED lean=4 seam-long
+ADMITTED lean=4 generic seam->axis
+ADMITTED lean=4 generic axis->seam
+ADMITTED lean=6 seam->axis
+ADMITTED lean=6 axis->seam
+ADMITTED lean=6 axis-long
+ADMITTED lean=6 seam-long
+ADMITTED lean=6 generic seam->axis
+ADMITTED lean=6 generic axis->seam
+ADMITTED lean=8 seam->axis
+ADMITTED lean=8 axis->seam
+ADMITTED lean=8 axis-long
+ADMITTED lean=8 seam-long
+ADMITTED lean=8 generic seam->axis
+ADMITTED lean=8 generic axis->seam
+ADMITTED lean=10 seam->axis
+ADMITTED lean=10 axis->seam
+ADMITTED lean=10 axis-long
+ADMITTED lean=10 seam-long
+ADMITTED lean=10 generic seam->axis
+ADMITTED lean=10 generic axis->seam
+ADMITTED lean=12 seam->axis
+ADMITTED lean=12 axis->seam
+ADMITTED lean=12 axis-long
+ADMITTED lean=12 seam-long
+ADMITTED lean=12 generic seam->axis
+ADMITTED lean=12 generic axis->seam
+ADMITTED lean=14 seam->axis
+ADMITTED lean=14 axis->seam
+ADMITTED lean=14 axis-long
+ADMITTED lean=14 seam-long
+ADMITTED lean=14 generic seam->axis
+ADMITTED lean=14 generic axis->seam
+ADMITTED lean=16 seam->axis
+ADMITTED lean=16 axis->seam
+ADMITTED lean=16 axis-long
+ADMITTED lean=16 seam-long
+ADMITTED lean=16 generic seam->axis
+ADMITTED lean=16 generic axis->seam
+ADMITTED lean=18 seam->axis
+ADMITTED lean=18 axis->seam
+REFUSED lean=18 axis-long
+REFUSED lean=18 seam-long
+ADMITTED lean=18 generic seam->axis
+ADMITTED lean=18 generic axis->seam
+ADMITTED lean=20 seam->axis
+ADMITTED lean=20 axis->seam
+REFUSED lean=20 axis-long
+REFUSED lean=20 seam-long
+ADMITTED lean=20 generic seam->axis
+ADMITTED lean=20 generic axis->seam
+ADMITTED lean=22 seam->axis
+ADMITTED lean=22 axis->seam
+REFUSED lean=22 axis-long
+REFUSED lean=22 seam-long
+ADMITTED lean=22 generic seam->axis
+ADMITTED lean=22 generic axis->seam
+ADMITTED lean=24 seam->axis
+ADMITTED lean=24 axis->seam
+REFUSED lean=24 axis-long
+REFUSED lean=24 seam-long
+ADMITTED lean=24 generic seam->axis
+ADMITTED lean=24 generic axis->seam
+ADMITTED lean=26 seam->axis
+ADMITTED lean=26 axis->seam
+REFUSED lean=26 axis-long
+REFUSED lean=26 seam-long
+ADMITTED lean=26 generic seam->axis
+ADMITTED lean=26 generic axis->seam
+ADMITTED lean=28 seam->axis
+ADMITTED lean=28 axis->seam
+REFUSED lean=28 axis-long
+REFUSED lean=28 seam-long
+ADMITTED lean=28 generic seam->axis
+ADMITTED lean=28 generic axis->seam
+ADMITTED lean=30 seam->axis
+ADMITTED lean=30 axis->seam
+REFUSED lean=30 axis-long
+REFUSED lean=30 seam-long
+ADMITTED lean=30 generic seam->axis
+ADMITTED lean=30 generic axis->seam
+ADMITTED lean=32 seam->axis
+ADMITTED lean=32 axis->seam
+REFUSED lean=32 axis-long
+REFUSED lean=32 seam-long
+ADMITTED lean=32 generic seam->axis
+REFUSED lean=32 generic axis->seam
+REFUSED lean=34 seam->axis
+REFUSED lean=34 axis->seam
+REFUSED lean=34 axis-long
+REFUSED lean=34 seam-long
+REFUSED lean=34 generic seam->axis
+REFUSED lean=34 generic axis->seam
+REFUSED lean=36 seam->axis
+REFUSED lean=36 axis->seam
+REFUSED lean=36 axis-long
+REFUSED lean=36 seam-long
+REFUSED lean=36 generic seam->axis
+REFUSED lean=36 generic axis->seam
+== JET0: n=734400 worst=2.351e+10
+   2.351e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=32u axis->seam')  wit=('i:1342.0:H', '-3.1', 3.551177397032035e-06, 1.5106193067155646e-16)
+   2.351e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=32u seam->axis')  wit=('i:1326.0:H', '-3.1', 3.551177397059229e-06, 1.5106271919133862e-16)
+   2.204e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=30u axis->seam')  wit=('i:1278.0:H', '-3.1', 3.3292288097175327e-06, 1.5105263701895573e-16)
+   2.204e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=30u seam->axis')  wit=('i:1262.0:H', '-3.1', 3.3292288097395576e-06, 1.510533762562515e-16)
+   2.057e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=28u axis->seam')  wit=('i:1214.0:H', '-3.1', 3.1072802224030305e-06, 1.5104667188614455e-16)
+   2.057e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=28u seam->axis')  wit=('i:1198.0:H', '-3.1', 3.1072802224198864e-06, 1.5104736184095391e-16)
+   1.91e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=26u axis->seam')  wit=('i:1150.0:H', '-3.1', 2.8853316350885283e-06, 1.510423419397847e-16)
+   1.91e+10 ('i', 'H', 'arc(1,0)', '1e+09', 'lean=26u seam->axis')  wit=('i:1134.0:H', '-3.1', 2.8853316351002152e-06, 1.510429826121077e-16)
+== JET1: n=734400 worst=9.898e+13
+   9.898e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u axis->seam')  wit=('i:115.0:H', '1.5707963267948966', 1.1102230246251543e-16, 1.1216615996111284e-30)
+   9.898e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u seam->axis')  wit=('i:99.0:H', '1.5707963267948966', 1.1102230246251538e-16, 1.1216615996111284e-30)
+   9.898e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u axis->seam')  wit=('i:112.0:H', '-1.5298000000000003', 1.109290180030166e-16, 1.1207191439626739e-30)
+   9.898e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u axis->seam')  wit=('i:113.0:H', '-1.5298000000000003', 1.109290180030166e-16, 1.1207191439626739e-30)
+   9.898e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u axis->seam')  wit=('i:114.0:H', '-7e-6', 7.771561172312612e-22, 7.851631197213782e-36)
+   9.898e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u seam->axis')  wit=('i:96.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1207191439626739e-30)
+   9.898e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u seam->axis')  wit=('i:97.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1207191439626739e-30)
+   9.898e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u seam->axis')  wit=('i:98.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1207191439626739e-30)
+== JET2: n=734400 worst=9.79e+13
+   9.79e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u axis->seam')  wit=('i:114.0:H', '0.0', 1.1102230246251543e-16, 1.1339875512552067e-30)
+   9.79e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u seam->axis')  wit=('i:98.0:H', '0.0', 1.1102230246251538e-16, 1.1339875512552067e-30)
+   9.79e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u axis->seam')  wit=('i:112.0:H', '-3.1', 1.1092628485457084e-16, 1.1330068224313998e-30)
+   9.79e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u axis->seam')  wit=('i:113.0:H', '-3.1', 1.1092628485457084e-16, 1.1330068224313998e-30)
+   9.79e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u axis->seam')  wit=('i:115.0:H', '-3.1', 1.1092628485457084e-16, 1.1330068224313998e-30)
+   9.79e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u seam->axis')  wit=('i:96.0:H', '-3.1', 1.1092628485457073e-16, 1.1330068224313998e-30)
+   9.79e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u seam->axis')  wit=('i:97.0:H', '-3.1', 1.1092628485457073e-16, 1.1330068224313998e-30)
+   9.79e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u seam->axis')  wit=('i:99.0:H', '-3.1', 1.1092628485457073e-16, 1.1330068224313998e-30)
+== JET3: n=734400 worst=9.685e+13
+   9.685e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u axis->seam')  wit=('i:115.0:H', '1.5707963267948966', 1.1102230246251543e-16, 1.146313502899285e-30)
+   9.685e+13 ('i', 'H', 'arc(0,1)', '1e+00', 'lean=2u seam->axis')  wit=('i:99.0:H', '1.5707963267948966', 1.1102230246251538e-16, 1.146313502899285e-30)
+   9.685e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u axis->seam')  wit=('i:112.0:H', '-1.5298000000000003', 1.109290180030166e-16, 1.1453503339398754e-30)
+   9.685e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u axis->seam')  wit=('i:113.0:H', '-1.5298000000000003', 1.109290180030166e-16, 1.1453503339398754e-30)
+   9.685e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u axis->seam')  wit=('i:114.0:H', '-7e-6', 7.771561172312612e-22, 8.02419452022947e-36)
+   9.685e+13 ('i', 'H', 'circle', '1e+00', 'lean=2u seam->axis')  wit=('i:96.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1453503339398754e-30)
+   9.685e+13 ('i', 'H', 'centre', '1e+00', 'lean=2u seam->axis')  wit=('i:97.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1453503339398754e-30)
+   9.685e+13 ('i', 'H', 'arc(1,0)', '1e+00', 'lean=2u seam->axis')  wit=('i:98.0:H', '-1.5298000000000003', 1.1092901800301649e-16, 1.1453503339398754e-30)

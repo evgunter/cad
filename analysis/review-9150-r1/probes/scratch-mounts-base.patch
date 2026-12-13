@@ -1,0 +1,111 @@
+diff --git a/crates/geom-brep/src/curve_face/conic_quadric.rs b/crates/geom-brep/src/curve_face/conic_quadric.rs
+index bc8277cf6..8549709b5 100644
+--- a/crates/geom-brep/src/curve_face/conic_quadric.rs
++++ b/crates/geom-brep/src/curve_face/conic_quadric.rs
+@@ -198,6 +198,9 @@ mod ellipse_rows;
+ #[allow(clippy::unwrap_used, clippy::panic)]
+ mod in_band_sweep;
+ #[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::panic, warnings)]
++mod review_probe;
++#[cfg(test)]
+ #[allow(clippy::unwrap_used)]
+ mod shallow_sweep;
+ 
+@@ -352,6 +355,31 @@ pub(super) fn conic_quadric_method<T: Decide>(
+     surface: &geom::Surface<T>,
+     form: super::pose::Formed<T>,
+     band: Band,
++) -> Result<Walked<T>, &'static str> {
++    let key = format!("{:?}|{:?}|{:?}|{:?}", span.carrier(), span.params(), surface, band);
++    let got = conic_quadric_method_inner(span, surface, form, band);
++    crate::review_rec::rec(
++        "method",
++        &key,
++        &match &got {
++            Ok(w) => format!(
++                "Ok roots={} {:?} windows={} [{}]",
++                w.roots.len(),
++                w.roots,
++                w.windows.len(),
++                w.windows.iter().map(|(_, f)| format!("{f:?}")).collect::<Vec<_>>().join(";")
++            ),
++            Err(e) => format!("Err {e}"),
++        },
++    );
++    got
++}
++
++fn conic_quadric_method_inner<T: Decide>(
++    span: &crate::curve_pair::Span<'_, T>,
++    surface: &geom::Surface<T>,
++    form: super::pose::Formed<T>,
++    band: Band,
+ ) -> Result<Walked<T>, &'static str> {
+     use super::pose::Formed;
+     let carrier = span.carrier();
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index bb186aa69..d5553ba6d 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -1920,6 +1920,23 @@ fn conic_quadric<T: ScalarLanes>(
+     span: &Span<'_, T>,
+     surface: &geom::Surface<T>,
+     band: Band,
++) -> Result<Pose<T>, Refused<T>> {
++    let got = conic_quadric_inner(span, surface, band);
++    crate::review_rec::rec(
++        "pose",
++        &format!("{:?}|{:?}|{:?}|{:?}", span.carrier(), span.params(), surface, band),
++        &match &got {
++            Ok(p) => format!("Ok {p:?}"),
++            Err(r) => format!("Err {:?}", r.why),
++        },
++    );
++    got
++}
++
++fn conic_quadric_inner<T: ScalarLanes>(
++    span: &Span<'_, T>,
++    surface: &geom::Surface<T>,
++    band: Band,
+ ) -> Result<Pose<T>, Refused<T>> {
+     let on: OnRun<'_, T> =
+         &|run| super::carrier_distance::run_on(surface, span.carrier(), run, band);
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 3e12ae454..2dd6dda2a 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -333,3 +333,20 @@ pub use tangent::{
+     tangent_span_bounds,
+ };
+ pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
++
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::panic, warnings)]
++mod review_table_a;
++
++#[allow(warnings, clippy::all, clippy::pedantic, clippy::unwrap_used)]
++pub(crate) mod review_rec {
++    pub(crate) fn rec(door: &str, input: &str, output: &str) {
++        use std::io::Write;
++        let Ok(path) = std::env::var("REVIEW_REC") else { return };
++        let test = std::thread::current().name().unwrap_or("?").to_string();
++        let line = format!("{test}\t{door}\t{input}\t{output}\n").replace("\n", " ") + "\n";
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++}
+diff --git a/crates/geom/src/curves/conic.rs b/crates/geom/src/curves/conic.rs
+index 6e677a6f1..c43374a04 100644
+--- a/crates/geom/src/curves/conic.rs
++++ b/crates/geom/src/curves/conic.rs
+@@ -3273,3 +3273,7 @@ mod tests {
+ #[cfg(test)]
+ #[allow(clippy::unwrap_used, clippy::float_cmp)]
+ mod door_rows;
++
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic, warnings)]
++mod review_height;

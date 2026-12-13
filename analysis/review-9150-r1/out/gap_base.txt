@@ -1,0 +1,1722 @@
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=0 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=0 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=0 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=1 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=1 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=1 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=2 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=2 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=2 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=3 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=3 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=3 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=4 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=4 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=4 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=5 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=5 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=5 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=700 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=6 rho=700 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-5e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-5e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-6e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-6e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-7e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-7e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-8e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-8e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-9e-7 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-9e-7 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-2e-6 g=1.1 b=0.7 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.6 Refused Cylinder
+GAPPOSE eps=1e-6 fam=6 rho=1500 depth=-2e-6 g=1.3 b=0.8 Refused Cylinder
+GAP eps=1e-6 fam=6 rho=1500 {"Refused Cylinder": 40}
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -3.9589527915099885e-6 3.958926373761599e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -3.1578367362805525e-6 3.1578241142389485e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -3.960265430027969e-6 3.960242651870329e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -4.336816581379738e-6 4.336785008642346e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -3.4592375953997648e-6 3.4592221226354694e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -4.338254338297936e-6 4.338227004141098e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -5.891359926677218e-6 5.891269141164004e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -4.684298391584067e-6 4.6842616549724025e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -3.736403753549236e-6 3.7363860828378478e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -4.685851180588192e-6 4.685819290738549e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -6.36339981233035e-6 6.363293906135881e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -5.007726737247098e-6 5.007684830327e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.994384101043076e-6 3.994363905874416e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -5.009386925889543e-6 5.0093501280001484e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -6.802764542049311e-6 6.802643056141049e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -5.311498086509611e-6 5.311450673172731e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -4.236685135467158e-6 4.236662150276347e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -5.313258443711894e-6 5.313217442783026e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -7.215424650386374e-6 7.215288326438051e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -5.598811631367297e-6 5.5987590581392e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -4.465858423250515e-6 4.46583317965683e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -5.600667362453467e-6 5.600621175283957e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -7.605729319991004e-6 7.605577928071312e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -5.872083938747454e-6 5.8720265012931794e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -4.683832526145554e-6 4.683804517005744e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -5.874030052033659e-6 5.873979940331957e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -7.976960075706406e-6 7.976793418672074e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -6.133193315677343e-6 6.1331304085729254e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -4.892104190561469e-6 4.892073667733836e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -6.135225775105926e-6 6.13517053139437e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -8.331666694288735e-6 8.33148460155896e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -6.857122115825251e-6 6.8570436876847045e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -5.469540296501705e-6 5.469502224778281e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -6.859394161984874e-6 6.859325055106163e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -9.315097717753067e-6 9.31487037462487e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -7.917928559932708e-6 7.917823783287606e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -6.315683713239294e-6 6.315633047376937e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -7.92055086469246e-6 7.920459082909083e-6
+GAPPOSE eps=1e-9 fam=0 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -1.075616751567105e-5 1.0755864348336114e-5
+GAP eps=1e-9 fam=0 rho=700 {"Certified 2": 39, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 1}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -2.0811035028448413e-6 2.0810980211941643e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -2.1826797863789655e-6 2.1826737559757973e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -2.279734924808072e-6 2.2797283463866914e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.5488213738850855e-6 2.5488129582932287e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -3.686779582018248e-6 3.6867570593887383e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.9431254997964775e-6 2.943114536005603e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -3.6873467974838397e-6 3.68732705073548e-6
+GAPPOSE eps=1e-9 fam=0 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-9 fam=0 rho=1500 {"Certified 2": 7, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 33}
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -3.162385173839481e-6 3.1623719163585653e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -2.5238432835834544e-6 2.5238368332539265e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -3.163054440333218e-6 3.163042815386261e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -3.464220061740052e-6 3.464204152870521e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -2.7647320637455096e-6 2.7647243235792285e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -3.4649531861997923e-6 3.4649389104020645e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -4.701153484707248e-6 4.701107577487936e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -3.7417859683650613e-6 3.7417674081069153e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -2.9862519525742315e-6 2.9862429224279765e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -3.742577496700304e-6 3.7425612220972696e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -5.077828002308759e-6 5.077774292829305e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -4.000138084421755e-6 4.000116589869375e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.1924379074599123e-6 3.192427587476904e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -4.000983977249387e-6 4.0009653780872375e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -5.428428329925964e-6 5.428366841743475e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -4.242787756673973e-6 4.242763893459319e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -3.3860924394702327e-6 3.3860806161098746e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -4.243685244100554e-6 4.243664053429686e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -5.757719742566045e-6 5.757650492194782e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -4.472291575791586e-6 4.472264808760489e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -3.5692548422408985e-6 3.5692419420115022e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -4.473237330180081e-6 4.473213828216902e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -6.06917130572539e-6 6.069094477736521e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -4.690579561213725e-6 4.6905501542680045e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -3.7434661033343207e-6 3.743451913268171e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -4.691571224300166e-6 4.691545650384981e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -6.36540235497236e-6 6.365317944265885e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -4.89915114554184e-6 4.899119328340623e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -3.909923443897751e-6 3.909907779241415e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -4.900187135349547e-6 4.900158774867775e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -6.648447704306513e-6 6.648355551082665e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -5.477419441439584e-6 5.477379257008802e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -4.371427954942227e-6 4.3714084396806325e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -5.478577196121512e-6 5.478541909651171e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -7.433196112059103e-6 7.433080919011437e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -6.324781756534143e-6 6.324728370378875e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -5.047691117344942e-6 5.047665317602248e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -6.326118118785728e-6 6.326071263483422e-6
+GAPPOSE eps=1e-9 fam=1 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -8.583124752009369e-6 8.582971134645855e-6
+GAP eps=1e-9 fam=1 rho=700 {"Certified 2": 39, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 1}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -1.6641381394926511e-6 1.6641353350596701e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -1.7453625811604674e-6 1.7453594964178607e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -1.8229717403167644e-6 1.8229683753982034e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.038144628039743e-6 2.038140421657615e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -2.9473530202097065e-6 2.9473415047915683e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.3534468248885543e-6 2.3534412162899358e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -2.9476427514699764e-6 2.947632656508173e-6
+GAPPOSE eps=1e-9 fam=1 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-9 fam=1 rho=1500 {"Certified 2": 7, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 33}
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -3.962949242091355e-6 3.9629227454083025e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -3.1610149046265483e-6 3.1610022442331166e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -3.9642658598652656e-6 3.964242566105083e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -4.341194477471439e-6 4.341162809631502e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -3.4627185841292453e-6 3.4627033921230586e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -4.342636511053956e-6 4.342609094186731e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -5.8973410152479465e-6 5.897249405484847e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -4.689027063346966e-6 4.688990216050091e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -3.7401638541646917e-6 3.7401461300081356e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -4.690584786198467e-6 4.690552422500094e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -6.369859712746162e-6 6.369753488121459e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -5.012781904013909e-6 5.012739518114592e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.998403980991698e-6 3.998383724863977e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -5.014447266205328e-6 5.01441000457882e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -6.809670375509675e-6 6.809548763573466e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -5.316859571653541e-6 5.316812016391946e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -4.2409487312837545e-6 4.240925676887953e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -5.318625332623075e-6 5.318583874759333e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -7.222749544478895e-6 7.2226128108178135e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -5.604463172409967e-6 5.604410441280646e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -4.470352789396555e-6 4.470327469505712e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -5.606324212819974e-6 5.60627851856469e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -7.613450353193408e-6 7.613298505708197e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -5.878011659157411e-6 5.877953747449526e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -4.688546138477617e-6 4.688518045586434e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -5.87996331034066e-6 5.879913047018769e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -7.985057894052134e-6 7.984890735831887e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -6.139384333766779e-6 6.139321238115441e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -4.897027295258431e-6 4.896996911604462e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -6.141422839164479e-6 6.141367429585862e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -8.34012472533556e-6 8.339942085298724e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -6.864043961217434e-6 6.863965296686984e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -5.475044655115704e-6 5.475006469105412e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -6.86632263625441e-6 6.866253321844997e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -9.32455424980981e-6 9.32432622302323e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -7.925921089212958e-6 7.925816221193193e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -6.322039728128049e-6 6.321988730834685e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -7.928551566900232e-6 7.928459285573235e-6
+GAPPOSE eps=1e-9 fam=2 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -1.0767086685316704e-5 1.076678290860394e-5
+GAP eps=1e-9 fam=2 rho=700 {"Certified 2": 39, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 1}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -2.083191892551353e-6 2.083186394314474e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -2.184870062773815e-6 2.1848640144289105e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -2.282022555325708e-6 2.2820159573745496e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.5513791201152684e-6 2.5513708723418066e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -3.690484493327234e-6 3.6904619024394057e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.9460790995964727e-6 2.9460681027882e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -3.691053316008303e-6 3.69103350975062e-6
+GAPPOSE eps=1e-9 fam=2 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-9 fam=2 rho=1500 {"Certified 2": 7, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 33}
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -3.95496432578715e-6 3.954938432783256e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -3.154665274750766e-6 3.1546526906238776e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -3.956273438694458e-6 3.956250728781335e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -4.332447839274319e-6 4.332416767535319e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -3.4557632359432633e-6 3.4557481345617685e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -4.333881734130859e-6 4.333854075404857e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -5.885391612129371e-6 5.885301099148404e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -4.679579544133641e-6 4.679542917321401e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -3.73265116552312e-6 3.732633547960092e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -4.6811277855598204e-6 4.681095991815774e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -6.356953072096257e-6 6.356847483676843e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -5.0026823754853114e-6 5.0026402417335025e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.990372534847078e-6 3.9903524005659816e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -5.004337048514813e-6 5.004300360584006e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -6.795872504925078e-6 6.795751620894849e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -5.306147313020291e-6 5.306100373289469e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -4.23243005872173e-6 4.232407141778863e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -5.307902609822136e-6 5.307861400236784e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -7.208114838854441e-6 7.207978923359584e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -5.593171382543442e-6 5.593119281316085e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -4.461373541510954e-6 4.461348121263449e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -5.595021499316454e-6 5.594975764718395e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -7.598024351245404e-6 7.597872986686264e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -5.866168662438978e-6 5.86611139747631e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -4.679128331199782e-6 4.6791006464067815e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -5.868108948575153e-6 5.8680583862819606e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -7.968878638327469e-6 7.96871248067213e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -6.127014954501538e-6 6.1269519481995226e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -4.887190922149502e-6 4.88716049046389e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -6.129041092522641e-6 6.128986014171843e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -8.323225950499863e-6 8.32304440261418e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -6.8502143579018245e-6 6.850136164419566e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -5.4640471411331726e-6 5.464009183437533e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -6.8524795306371205e-6 6.852410630087403e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -9.305660774380152e-6 9.30543393800924e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -7.909952222470343e-6 7.909847759422177e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -6.309340576254324e-6 6.309290062510587e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -7.912566816319792e-6 7.912475086530227e-6
+GAPPOSE eps=1e-9 fam=3 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -1.074527031108064e-5 1.074496805172405e-5
+GAP eps=1e-9 fam=3 rho=700 {"Certified 2": 39, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 1}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -2.07901928605616e-6 2.0790138206716485e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -2.1804938854506565e-6 2.1804878735610777e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -2.2774518648445034e-6 2.2774453061160133e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.5462687376855314e-6 2.5462605392749187e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -3.6830822819096024e-6 3.68305961851823e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.940178134962266e-6 2.9401672036924757e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -3.683647684441425e-6 3.6836277886241224e-6
+GAPPOSE eps=1e-9 fam=3 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-9 fam=3 rho=1500 {"Certified 2": 7, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 33}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -3.9532407004200635e-6 3.9532159735362565e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -5.433871519151904e-6 5.433809344176291e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -4.330559397399885e-6 4.330529725407854e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -5.869254077734363e-6 5.86918225575326e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -4.677540298060753e-6 4.677504927714309e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -5.872309876954082e-6 5.8722463335592295e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -6.2744990734946505e-6 6.274416208916515e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -5.000502018128961e-6 5.000461750787162e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -6.277765725250017e-6 6.277692859236466e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -6.655114186024848e-6 6.65502120438851e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -5.303834426714468e-6 5.303789254992554e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -6.658578412867517e-6 6.658496679161126e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -9.055326112340197e-6 9.055055670052797e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -7.01510874363852e-6 7.0150052387601734e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -5.590733466388416e-6 5.590683383349178e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -7.018760212532552e-6 7.018669206070026e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -9.545159720754708e-6 9.544858810944416e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -7.3575101681538855e-6 7.357396918785931e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -5.8636115145906286e-6 5.863557116609911e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -7.36133969150168e-6 7.361239440015567e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -1.0011055502143715e-5 1.0010724714117709e-5
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -7.6846715437158e-6 7.684547790154455e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -6.1243438842282e-6 6.124284253357145e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -7.688670801752471e-6 7.68856168705555e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -1.0456213681007614e-5 1.0455852797712638e-5
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -8.591731717567637e-6 8.591576894026407e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -6.8472282119542404e-6 6.847153518620993e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -8.596201792779993e-6 8.596066037467578e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -1.16904252909309e-5 1.1689974126762037e-5
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -9.920889825662841e-6 9.920683182592073e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -7.906503583062296e-6 7.90640400977917e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -9.926049561482627e-6 9.925867914963378e-6
+GAPPOSE eps=1e-9 fam=4 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -1.3498979144375926e-5 1.3498377458326548e-5
+GAP eps=1e-9 fam=4 rho=700 {"Certified 2": 33, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 7}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -3.6814842115602626e-6 3.6814627678989116e-6
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-9 fam=4 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-9 fam=4 rho=1500 {"Certified 2": 1, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 39}
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -3.1623854587254252e-6 3.162372130518391e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -2.5238433521948375e-6 2.523836880262881e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -3.1630544569810376e-6 3.1630427648987144e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-5e-7 g=1.3 b=0.8 Certified 2 -4.291544829529134e-6 4.29150641541796e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -3.464220311939764e-6 3.4642043181196455e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -2.764732140185312e-6 2.76472437355369e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -3.4649530768724875e-6 3.4649390469930526e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -4.701153708048457e-6 4.701107611099522e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -3.741786191115145e-6 3.7417675318521765e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -2.986252277545724e-6 2.9862432167709867e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -3.742577583067722e-6 3.742561214507425e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -5.0778282260834e-6 5.077774446652461e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -4.000138285430446e-6 4.000116960471089e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.1924382236538404e-6 3.192427868482316e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -4.000984234363379e-6 4.000965527413303e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -5.428428558637917e-6 5.428367096084551e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -4.242787939612792e-6 4.242763949182485e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -3.386092322536259e-6 3.386080672733787e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -4.243685119419256e-6 4.243664074494333e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -5.757719798092837e-6 5.7576506528781894e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -4.4722917439946875e-6 4.4722650877211465e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -3.569254944629592e-6 3.5692420005692163e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -4.4732373703496175e-6 4.473213986748243e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -6.069171380711002e-6 6.069094552558876e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -4.690579716324865e-6 4.690550394304628e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -3.7434664041972506e-6 3.743452165804615e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -4.691571413565597e-6 4.6915456920470205e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -6.36540244943219e-6 6.365317938795589e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -4.89915128964404e-6 4.899119302139972e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -3.909923373204158e-6 3.909907840401223e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -4.9001870001555936e-6 4.900158939984828e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -6.648447819159405e-6 6.648355625604462e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -5.477419353175191e-6 5.47737936897054e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -4.371427919303736e-6 4.3714085032672095e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -5.478577053034123e-6 5.4785419780151455e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -7.433196149856199e-6 7.4330809081698155e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -6.324781848233554e-6 6.324728536012996e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -5.047691270703509e-6 5.047665382890414e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -6.326118205512756e-6 6.326071438833459e-6
+GAPPOSE eps=1e-9 fam=5 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -8.583124796930731e-6 8.5829711416052e-6
+GAP eps=1e-9 fam=5 rho=700 {"Certified 2": 40}
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.7 Certified 2 -1.4736756071472204e-6 1.473672720973291e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-5e-7 g=1.1 b=0.7 Certified 2 -1.1767231134735122e-6 1.176721709054658e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.6 Certified 2 -1.4738206532881456e-6 1.4738181225485227e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-5e-7 g=1.3 b=0.8 Certified 2 -1.9979363890248174e-6 1.9979281027202648e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.7 Certified 2 -1.6143308554129681e-6 1.6143273920156593e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-6e-7 g=1.1 b=0.7 Certified 2 -1.2890356274285938e-6 1.2890339421954693e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.6 Certified 2 -1.6144897268647276e-6 1.614486690043822e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-6e-7 g=1.3 b=0.8 Certified 2 -2.188630035463052e-6 2.188620091959233e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.7 Certified 2 -1.7436767185326956e-6 1.7436726779418032e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-7e-7 g=1.1 b=0.7 Certified 2 -1.3923176466812231e-6 1.3923156805670006e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.6 Certified 2 -1.7438483008206437e-6 1.7438447579324744e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-7e-7 g=1.3 b=0.8 Certified 2 -2.3639909948748756e-6 2.3639793940322543e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.7 Certified 2 -1.8640689235280426e-6 1.8640643057559427e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-8e-7 g=1.1 b=0.7 Certified 2 -1.4884502088767446e-6 1.4884479618248032e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.6 Certified 2 -1.8642523343199914e-6 1.8642482852365295e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-8e-7 g=1.3 b=0.8 Certified 2 -2.5272130409274532e-6 2.52719978310231e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.7 Certified 2 -1.977143763371493e-6 1.9771385684199304e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-9e-7 g=1.1 b=0.7 Certified 2 -1.5787398868818092e-6 1.5787373590368196e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.6 Certified 2 -1.977338281582264e-6 1.9773337265546307e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-9e-7 g=1.3 b=0.8 Certified 2 -2.6805145770727045e-6 2.680499661858219e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.7 Certified 2 -2.0840926137732164e-6 2.0840868416370786e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -1.6641379888714872e-6 1.6641351800764077e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.6 Certified 2 -2.084297635662961e-6 2.084292574550224e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1e-6 g=1.3 b=0.8 Certified 2 -2.8255108088736223e-6 2.8254942366757067e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -2.1858148664904205e-6 2.1858085171599996e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -1.7453626753961114e-6 1.7453595857784935e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -2.186029877067314e-6 2.186024309854251e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -2.963421086376081e-6 2.96340285692038e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -2.2830092599812117e-6 2.283002333443626e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -1.822971885983712e-6 1.8229685154845193e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -2.283233813102024e-6 2.2832277396658445e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -3.0951927234424976e-6 3.0951728366117786e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -2.5524822139093927e-6 2.5524735557479064e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.0381445980503216e-6 2.0381403849827564e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -2.5527332154200856e-6 2.5527256237124212e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -3.460531716913129e-6 3.4605068584897784e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -2.9473529895943524e-6 2.947341445417315e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.3534467458126894e-6 2.3534411284838814e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -2.947642725813633e-6 2.9476326035358917e-6
+GAPPOSE eps=1e-9 fam=5 rho=1500 depth=-2e-6 g=1.3 b=0.8 Certified 2 -3.99587955320843e-6 3.9958464087054215e-6
+GAP eps=1e-9 fam=5 rho=1500 {"Certified 2": 40}
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.7 Certified 2 -4.960421006521928e-6 4.9603693693107875e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-5e-7 g=1.1 b=0.7 Certified 2 -3.953240937053924e-6 3.953216003864533e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.6 Certified 2 -4.963004079021913e-6 4.962958725646683e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-5e-7 g=1.3 b=0.8 Certified 2 -6.749417041488288e-6 6.749266634687983e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.7 Certified 2 -5.4338715198698e-6 5.4338095562119775e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-6e-7 g=1.1 b=0.7 Certified 2 -4.330559666496862e-6 4.330529746925228e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.6 Certified 2 -5.436700805263491e-6 5.436646381647372e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-6e-7 g=1.3 b=0.8 Certified 2 -7.393623597861765e-6 7.393443110208076e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.7 Certified 2 -5.869254582160188e-6 5.8691822909581395e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-7e-7 g=1.1 b=0.7 Certified 2 -4.677540222116073e-6 4.677505315408325e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.6 Certified 2 -5.872310232442494e-6 5.8722467386019704e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-7e-7 g=1.3 b=0.8 Certified 2 -7.986033828441304e-6 7.985823258840668e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.7 Certified 2 -6.274499582360762e-6 6.274416963804836e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -5.000501996759005e-6 5.0004621036964916e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.6 Certified 2 -6.277765884867e-6 6.277693320220229e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-8e-7 g=1.3 b=0.8 Certified 2 -8.537436824311452e-6 8.53719617355391e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.7 Certified 2 -6.655114291510469e-6 6.655021345741699e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -5.303834455133845e-6 5.30378957545518e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.6 Certified 2 -6.658578404860014e-6 6.658496769767447e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-9e-7 g=1.3 b=0.8 Certified 2 -9.055326714263239e-6 9.055055982262199e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.7 Certified 2 -7.0151088866347235e-6 7.015005613893891e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -5.590733541034753e-6 5.590683674937531e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.6 Certified 2 -7.018760059619018e-6 7.018669354538578e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1e-6 g=1.3 b=0.8 Certified 2 -9.545159927691618e-6 9.544859114336736e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -7.357510725550103e-6 7.357397125523871e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -5.86361193278592e-6 5.863557079986149e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -7.361339785940365e-6 7.361240010040327e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -1.0011055627428875e-5 1.0010724733053649e-5
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -7.684671766054224e-6 7.684547838393019e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -6.124344042444733e-6 6.124284203125584e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -7.688670767482402e-6 7.68856192103667e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -1.0456213995256947e-5 1.045585301948277e-5
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -8.591731742309005e-6 8.59157683313585e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -6.847228224391083e-6 6.84715342519203e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -8.59620176498516e-6 8.596065707135386e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -1.1690425543975481e-5 1.1689974324136672e-5
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -9.920889831791689e-6 9.920683286432197e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -7.906503792996177e-6 7.90640406102098e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -9.926049682095077e-6 9.925868271922821e-6
+GAPPOSE eps=1e-9 fam=6 rho=700 depth=-2e-6 g=1.3 b=0.8 Certified 2 -1.3498979210425293e-5 1.3498377585053437e-5
+GAP eps=1e-9 fam=6 rho=700 {"Certified 2": 40}
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.7 Certified 2 -2.3067672945123624e-6 2.3067562055192146e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-5e-7 g=1.1 b=0.7 Certified 2 -1.8407401261070788e-6 1.8407347441103147e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.6 Certified 2 -2.3073237163564374e-6 2.307313987688726e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-5e-7 g=1.3 b=0.8 Certified 2 -3.1312132225515236e-6 3.131181229722159e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.7 Certified 2 -2.526937480172798e-6 2.526924173212734e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-6e-7 g=1.1 b=0.7 Certified 2 -2.0164300096542565e-6 2.016423551376081e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.6 Certified 2 -2.527546938640712e-6 2.5275352642097096e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-6e-7 g=1.3 b=0.8 Certified 2 -3.4300738140859832e-6 3.430035422642906e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.7 Certified 2 -2.7294049347052375e-6 2.7293894100752983e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-7e-7 g=1.1 b=0.7 Certified 2 -2.1779935625947644e-6 2.1779860281634383e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.6 Certified 2 -2.730063154598516e-6 2.730049534382916e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-7e-7 g=1.3 b=0.8 Certified 2 -3.7049047273585484e-6 3.70485993756889e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.7 Certified 2 -2.9178571095131645e-6 2.917839367140143e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-8e-7 g=1.1 b=0.7 Certified 2 -2.3283732772357233e-6 2.3283646662393808e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.6 Certified 2 -2.918560705545952e-6 2.918545139827288e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-8e-7 g=1.3 b=0.8 Certified 2 -3.960711306666171e-6 3.960660118219175e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.7 Certified 2 -3.094855315324257e-6 3.094835355066396e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-9e-7 g=1.1 b=0.7 Certified 2 -2.4696130148839158e-6 2.46960332771675e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.6 Certified 2 -3.095601521629561e-6 3.095584010182856e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-9e-7 g=1.3 b=0.8 Certified 2 -4.200970274354526e-6 4.200912687366152e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.7 Certified 2 -3.2622644281339343e-6 3.2622422503468854e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -2.6032008994552606e-6 2.6031901358529853e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.6 Certified 2 -3.263050928897407e-6 3.2630314716528937e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1e-6 g=1.3 b=0.8 Certified 2 -4.4282130119992914e-6 4.428149026740604e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Certified 2 -3.4214922783914304e-6 3.4214678828134285e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -2.730260343530644e-6 2.730248503525542e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Certified 2 -3.4223170974529406e-6 3.4222956944726292e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Certified 2 -4.6443505076843316e-6 4.644280123904657e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -3.5736326103409696e-6 3.573605996866565e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -2.85166412765988e-6 2.8516512113976814e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -3.5744940361392346e-6 3.5744706874360177e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Certified 2 -4.850867409624585e-6 4.850790627343744e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -3.995444174276961e-6 3.995410907598038e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -3.18825803040687e-6 3.1882418851710892e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -3.996407061799515e-6 3.996377876132086e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Certified 2 -5.423439290185638e-6 5.423343312365362e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -4.613543926626532e-6 4.613499570973672e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -3.681484242385783e-6 3.6814627154582056e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -4.6146554081507575e-6 4.614616493922726e-6
+GAPPOSE eps=1e-9 fam=6 rho=1500 depth=-2e-6 g=1.3 b=0.8 Certified 2 -6.262456041921575e-6 6.2623280717758475e-6
+GAP eps=1e-9 fam=6 rho=1500 {"Certified 2": 40}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=0 rho=700 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=0 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=0 rho=1500 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=1 rho=700 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=1 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=1 rho=1500 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=2 rho=700 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=2 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=2 rho=1500 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=3 rho=700 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=3 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=3 rho=1500 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=4 rho=700 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-2e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=4 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=4 rho=1500 {"Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 40}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-8e-7 g=1.1 b=0.7 Certified 2 -3.1924382236538404e-6 3.192427868482316e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-9e-7 g=1.1 b=0.7 Certified 2 -3.386092322536259e-6 3.386080672733787e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1e-6 g=1.1 b=0.7 Certified 2 -3.569254944629592e-6 3.5692420005692163e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -3.7434664041972506e-6 3.743452165804615e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -4.89915128964404e-6 4.899119302139972e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -3.909923373204158e-6 3.909907840401223e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -4.9001870001555936e-6 4.900158939984828e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -5.477419353175191e-6 5.47737936897054e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -4.371427919303736e-6 4.3714085032672095e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -5.478577053034123e-6 5.4785419780151455e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -6.324781848233554e-6 6.324728536012996e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -5.047691270703509e-6 5.047665382890414e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -6.326118205512756e-6 6.326071438833459e-6
+GAPPOSE eps=1e-12 fam=5 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=5 rho=700 {"Certified 2": 13, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 27}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-8e-7 g=1.1 b=0.7 Certified 2 -1.4884502088767446e-6 1.4884479618248032e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-9e-7 g=1.1 b=0.7 Certified 2 -1.5787398868818092e-6 1.5787373590368196e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1e-6 g=1.1 b=0.7 Certified 2 -1.6641379888714872e-6 1.6641351800764077e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Certified 2 -1.7453626753961114e-6 1.7453595857784935e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Certified 2 -2.2830092599812117e-6 2.283002333443626e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -1.822971885983712e-6 1.8229685154845193e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Certified 2 -2.283233813102024e-6 2.2832277396658445e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Certified 2 -2.5524822139093927e-6 2.5524735557479064e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -2.0381445980503216e-6 2.0381403849827564e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Certified 2 -2.5527332154200856e-6 2.5527256237124212e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -2.9473529895943524e-6 2.947341445417315e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -2.3534467458126894e-6 2.3534411284838814e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -2.947642725813633e-6 2.9476326035358917e-6
+GAPPOSE eps=1e-12 fam=5 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=5 rho=1500 {"Certified 2": 13, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 27}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -6.124344042444733e-6 6.124284203125584e-6
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -6.847228224391083e-6 6.84715342519203e-6
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.7 Certified 2 -9.920889831791689e-6 9.920683286432197e-6
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-2e-6 g=1.1 b=0.7 Certified 2 -7.906503792996177e-6 7.90640406102098e-6
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-2e-6 g=1.2 b=0.6 Certified 2 -9.926049682095077e-6 9.925868271922821e-6
+GAPPOSE eps=1e-12 fam=6 rho=700 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=6 rho=700 {"Certified 2": 5, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 35}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-5e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-5e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-5e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-6e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-6e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-6e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-7e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-7e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-7e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-8e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-8e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-8e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-9e-7 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-9e-7 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-9e-7 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.1e-6 g=1.1 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.1e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.1e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.2e-6 g=1.1 b=0.7 Certified 2 -2.85166412765988e-6 2.8516512113976814e-6
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.2e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.7 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.5e-6 g=1.1 b=0.7 Certified 2 -3.18825803040687e-6 3.1882418851710892e-6
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.5e-6 g=1.2 b=0.6 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-1.5e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.7 Certified 2 -4.613543926626532e-6 4.613499570973672e-6
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-2e-6 g=1.1 b=0.7 Certified 2 -3.681484242385783e-6 3.6814627154582056e-6
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-2e-6 g=1.2 b=0.6 Certified 2 -4.6146554081507575e-6 4.614616493922726e-6
+GAPPOSE eps=1e-12 fam=6 rho=1500 depth=-2e-6 g=1.3 b=0.8 Unsettled Meter{row:"conic_quadric_sub_root_slack"}
+GAP eps=1e-12 fam=6 rho=1500 {"Certified 2": 5, "Unsettled Meter{row:\"conic_quadric_sub_root_slack\"}": 35}

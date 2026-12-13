@@ -1,0 +1,371 @@
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 15.99s
+────────────
+ Nextest run ID b1284e79-bf9b-4842-877a-3746f23be0fd with nextest profile: ci
+    Starting 45 tests across 4 binaries (8976 tests skipped)
+       START [         ] ( 1/45) geom-brep pcurve_cache::ellipse_lane_rows::an_in_band_cone_section_certifies_through_the_projected_lane
+
+running 1 test
+REVIEW nappe 1, span (0.3, 2.5): f64 envelope 9.528100062253345e-13 sampled 6.336289080672496e-13 zero 1e-12 interval ERR Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.493506045059817e-13, hi: 1.0002728127279524e-12, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("pcurve_envelope") } }
+REVIEW nappe 1, span (-1.0, 5.283185307179586): f64 envelope 9.528100062253345e-13 sampled 6.336840991546746e-13 zero 1e-12 interval ERR Escalated { check: Envelope, sample: 0, cause: Indeterminate { margin: MarginDiag(Enclosure { lo: 9.493506045059817e-13, hi: 1.0002728127279524e-12, tag: None, zero: ZeroWord(0) }), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("pcurve_envelope") } }
+REVIEW nappe -1, span (0.3, 2.5): f64 envelope 9.52749103004593e-13 sampled 6.335524922706715e-13 zero 1e-12 interval Interval(DInterval { lo: 9.494195527851383e-13, hi: 9.887377031868756e-13, dec: Com })
+REVIEW nappe -1, span (-1.0, 5.283185307179586): f64 envelope 9.52749103004593e-13 sampled 6.335901006746579e-13 zero 1e-12 interval Interval(DInterval { lo: 9.494195527851383e-13, hi: 9.887377031868756e-13, dec: Com })
+test pcurve_cache::ellipse_lane_rows::an_in_band_cone_section_certifies_through_the_projected_lane ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2132 filtered out; finished in 0.07s
+
+        PASS [   0.083s] ( 1/45) geom-brep pcurve_cache::ellipse_lane_rows::an_in_band_cone_section_certifies_through_the_projected_lane
+       START [         ] ( 2/45) geom-brep::all chart_incidence::a_near_rim_circle_tilted_inside_the_axial_band_is_on_the_cone
+
+running 1 test
+test chart_incidence::a_near_rim_circle_tilted_inside_the_axial_band_is_on_the_cone ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 0.01s
+
+        PASS [   0.016s] ( 2/45) geom-brep::all chart_incidence::a_near_rim_circle_tilted_inside_the_axial_band_is_on_the_cone
+       START [         ] ( 3/45) topo boolean::slit::curved_carrier_rows::a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off
+
+running 1 test
+test boolean::slit::curved_carrier_rows::a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.011s] ( 3/45) topo boolean::slit::curved_carrier_rows::a_rim_crossing_a_far_stored_wall_is_answered_and_reads_off
+       START [         ] ( 4/45) topo boxes::tests::a_cone_caps_box_holds_its_apex
+
+running 1 test
+test boxes::tests::a_cone_caps_box_holds_its_apex ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.020s] ( 4/45) topo boxes::tests::a_cone_caps_box_holds_its_apex
+       START [         ] ( 5/45) topo boxes::tests::a_cone_walls_locus_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_cone_walls_locus_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.11s
+
+        PASS [   0.116s] ( 5/45) topo boxes::tests::a_cone_walls_locus_is_inside_its_box
+       START [         ] ( 6/45) topo boxes::tests::a_cylinder_stated_with_a_long_axis_is_the_unit_wall
+
+running 1 test
+test boxes::tests::a_cylinder_stated_with_a_long_axis_is_the_unit_wall ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.014s] ( 6/45) topo boxes::tests::a_cylinder_stated_with_a_long_axis_is_the_unit_wall
+       START [         ] ( 7/45) topo boxes::tests::a_cylinder_walls_locus_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_cylinder_walls_locus_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.019s] ( 7/45) topo boxes::tests::a_cylinder_walls_locus_is_inside_its_box
+       START [         ] ( 8/45) topo boxes::tests::a_cylinder_whose_radius_the_band_does_not_decide_boxes_by_its_boundary
+
+running 1 test
+test boxes::tests::a_cylinder_whose_radius_the_band_does_not_decide_boxes_by_its_boundary ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.016s] ( 8/45) topo boxes::tests::a_cylinder_whose_radius_the_band_does_not_decide_boxes_by_its_boundary
+       START [         ] ( 9/45) topo boxes::tests::a_nurbs_patchs_interior_bulge_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_nurbs_patchs_interior_bulge_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.018s] ( 9/45) topo boxes::tests::a_nurbs_patchs_interior_bulge_is_inside_its_box
+       START [         ] (10/45) topo boxes::tests::a_partly_cached_torus_face_gets_no_window
+
+running 1 test
+test boxes::tests::a_partly_cached_torus_face_gets_no_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.014s] (10/45) topo boxes::tests::a_partly_cached_torus_face_gets_no_window
+       START [         ] (11/45) topo boxes::tests::a_planar_faces_circular_rim_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_planar_faces_circular_rim_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.03s
+
+        PASS [   0.041s] (11/45) topo boxes::tests::a_planar_faces_circular_rim_is_inside_its_box
+       START [         ] (12/45) topo boxes::tests::a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle
+
+running 1 test
+test boxes::tests::a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.022s] (12/45) topo boxes::tests::a_real_torus_faces_box_holds_its_locus_and_stays_near_the_oracle
+       START [         ] (13/45) topo boxes::tests::a_slab_face_with_an_unclaimable_boundary_edge_has_no_census_reach
+
+running 1 test
+test boxes::tests::a_slab_face_with_an_unclaimable_boundary_edge_has_no_census_reach ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.021s] (13/45) topo boxes::tests::a_slab_face_with_an_unclaimable_boundary_edge_has_no_census_reach
+       START [         ] (14/45) topo boxes::tests::a_spheres_whole_locus_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_spheres_whole_locus_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.013s] (14/45) topo boxes::tests::a_spheres_whole_locus_is_inside_its_box
+       START [         ] (15/45) topo boxes::tests::a_tilted_circles_box_is_its_own_extent
+
+running 1 test
+test boxes::tests::a_tilted_circles_box_is_its_own_extent ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.012s] (15/45) topo boxes::tests::a_tilted_circles_box_is_its_own_extent
+       START [         ] (16/45) topo boxes::tests::a_tilted_cylinder_walls_box_is_clipped_to_its_boundary_on_every_axis
+
+running 1 test
+test boxes::tests::a_tilted_cylinder_walls_box_is_clipped_to_its_boundary_on_every_axis ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.020s] (16/45) topo boxes::tests::a_tilted_cylinder_walls_box_is_clipped_to_its_boundary_on_every_axis
+       START [         ] (17/45) topo boxes::tests::a_torus_face_of_lone_circle_loops_gets_no_window
+
+running 1 test
+test boxes::tests::a_torus_face_of_lone_circle_loops_gets_no_window ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.02s
+
+        PASS [   0.028s] (17/45) topo boxes::tests::a_torus_face_of_lone_circle_loops_gets_no_window
+       START [         ] (18/45) topo boxes::tests::a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured
+
+running 1 test
+test boxes::tests::a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.016s] (18/45) topo boxes::tests::a_torus_faces_window_is_widened_by_the_band_and_not_by_what_its_rows_measured
+       START [         ] (19/45) topo boxes::tests::a_torus_windows_locus_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_torus_windows_locus_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.04s
+
+        PASS [   0.052s] (19/45) topo boxes::tests::a_torus_windows_locus_is_inside_its_box
+       START [         ] (20/45) topo boxes::tests::a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on
+
+running 1 test
+test boxes::tests::a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.020s] (20/45) topo boxes::tests::a_torus_windows_slack_is_guarded_by_the_bound_it_rests_on
+       START [         ] (21/45) topo boxes::tests::a_toruss_whole_locus_is_inside_its_box
+
+running 1 test
+test boxes::tests::a_toruss_whole_locus_is_inside_its_box ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.019s] (21/45) topo boxes::tests::a_toruss_whole_locus_is_inside_its_box
+       START [         ] (22/45) topo boxes::tests::an_axis_near_a_row_keeps_its_perpendicular_room
+
+running 1 test
+test boxes::tests::an_axis_near_a_row_keeps_its_perpendicular_room ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.013s] (22/45) topo boxes::tests::an_axis_near_a_row_keeps_its_perpendicular_room
+       START [         ] (23/45) topo boxes::tests::an_edges_cover_holds_its_vertices_off_its_carrier
+
+running 1 test
+test boxes::tests::an_edges_cover_holds_its_vertices_off_its_carrier ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.018s] (23/45) topo boxes::tests::an_edges_cover_holds_its_vertices_off_its_carrier
+       START [         ] (24/45) topo boxes::tests::every_surface_kind_has_a_sound_box_and_none_claims_the_world
+
+running 1 test
+test boxes::tests::every_surface_kind_has_a_sound_box_and_none_claims_the_world ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.014s] (24/45) topo boxes::tests::every_surface_kind_has_a_sound_box_and_none_claims_the_world
+       START [         ] (25/45) topo boxes::tests::probe_wrap_window_wall_clip_is_sound_and_tight
+
+running 1 test
+test boxes::tests::probe_wrap_window_wall_clip_is_sound_and_tight ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.010s] (25/45) topo boxes::tests::probe_wrap_window_wall_clip_is_sound_and_tight
+       START [         ] (26/45) topo boxes::tests::the_boxs_reach_beyond_the_vertex_hull_is_the_whole_bulge
+
+running 1 test
+test boxes::tests::the_boxs_reach_beyond_the_vertex_hull_is_the_whole_bulge ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.011s] (26/45) topo boxes::tests::the_boxs_reach_beyond_the_vertex_hull_is_the_whole_bulge
+       START [         ] (27/45) topo boxes::tests::the_census_conic_edge_reach_is_the_arc_in_an_aimed_frame
+
+running 1 test
+test boxes::tests::the_census_conic_edge_reach_is_the_arc_in_an_aimed_frame ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.23s
+
+        PASS [   0.248s] (27/45) topo boxes::tests::the_census_conic_edge_reach_is_the_arc_in_an_aimed_frame
+       START [         ] (28/45) topo boxes::tests::the_cone_arm_boxes_the_frustum_not_the_widest_ring
+
+running 1 test
+test boxes::tests::the_cone_arm_boxes_the_frustum_not_the_widest_ring ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.019s] (28/45) topo boxes::tests::the_cone_arm_boxes_the_frustum_not_the_widest_ring
+       START [         ] (29/45) topo boxes::tests::the_cone_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_cone_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.07s
+
+        PASS [   0.085s] (29/45) topo boxes::tests::the_cone_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (30/45) topo boxes::tests::the_conic_edge_box_contains_a_dense_sample_of_adversarial_arcs
+
+running 1 test
+test boxes::tests::the_conic_edge_box_contains_a_dense_sample_of_adversarial_arcs ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.24s
+
+        PASS [   0.256s] (30/45) topo boxes::tests::the_conic_edge_box_contains_a_dense_sample_of_adversarial_arcs
+       START [         ] (31/45) topo boxes::tests::the_conic_edge_box_is_the_exact_extremal_construction
+
+running 1 test
+test boxes::tests::the_conic_edge_box_is_the_exact_extremal_construction ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.04s
+
+        PASS [   0.054s] (31/45) topo boxes::tests::the_conic_edge_box_is_the_exact_extremal_construction
+       START [         ] (32/45) topo boxes::tests::the_cylinder_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_cylinder_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.023s] (32/45) topo boxes::tests::the_cylinder_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (33/45) topo boxes::tests::the_measured_axial_over_claim_is_gone_at_the_issues_own_numbers
+
+running 1 test
+test boxes::tests::the_measured_axial_over_claim_is_gone_at_the_issues_own_numbers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.023s] (33/45) topo boxes::tests::the_measured_axial_over_claim_is_gone_at_the_issues_own_numbers
+       START [         ] (34/45) topo boxes::tests::the_nurbs_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_nurbs_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.016s] (34/45) topo boxes::tests::the_nurbs_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (35/45) topo boxes::tests::the_planar_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_planar_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.05s
+
+        PASS [   0.061s] (35/45) topo boxes::tests::the_planar_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (36/45) topo boxes::tests::the_sphere_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_sphere_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.02s
+
+        PASS [   0.036s] (36/45) topo boxes::tests::the_sphere_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (37/45) topo boxes::tests::the_spiric_box_holds_the_arc_in_an_aimed_frame_about_a_placed_centre
+
+running 1 test
+test boxes::tests::the_spiric_box_holds_the_arc_in_an_aimed_frame_about_a_placed_centre ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.06s
+
+        PASS [   0.068s] (37/45) topo boxes::tests::the_spiric_box_holds_the_arc_in_an_aimed_frame_about_a_placed_centre
+       START [         ] (38/45) topo boxes::tests::the_spiric_box_holds_the_arc_near_the_fold
+
+running 1 test
+test boxes::tests::the_spiric_box_holds_the_arc_near_the_fold ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.023s] (38/45) topo boxes::tests::the_spiric_box_holds_the_arc_near_the_fold
+       START [         ] (39/45) topo boxes::tests::the_spiric_box_is_its_exact_extremes_near_the_fold
+
+running 1 test
+test boxes::tests::the_spiric_box_is_its_exact_extremes_near_the_fold ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.013s] (39/45) topo boxes::tests::the_spiric_box_is_its_exact_extremes_near_the_fold
+       START [         ] (40/45) topo boxes::tests::the_spiric_edge_box_and_reach_contain_a_dense_sample
+
+running 1 test
+test boxes::tests::the_spiric_edge_box_and_reach_contain_a_dense_sample ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.04s
+
+        PASS [   0.055s] (40/45) topo boxes::tests::the_spiric_edge_box_and_reach_contain_a_dense_sample
+       START [         ] (41/45) topo boxes::tests::the_spiric_edge_reach_holds_the_curve_in_an_aimed_frame
+
+running 1 test
+test boxes::tests::the_spiric_edge_reach_holds_the_curve_in_an_aimed_frame ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.07s
+
+        PASS [   0.081s] (41/45) topo boxes::tests::the_spiric_edge_reach_holds_the_curve_in_an_aimed_frame
+       START [         ] (42/45) topo boxes::tests::the_torus_arms_box_is_exactly_the_construction_its_rule_states
+
+running 1 test
+test boxes::tests::the_torus_arms_box_is_exactly_the_construction_its_rule_states ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.03s
+
+        PASS [   0.042s] (42/45) topo boxes::tests::the_torus_arms_box_is_exactly_the_construction_its_rule_states
+       START [         ] (43/45) topo boxes::tests::the_torus_window_box_is_attained_at_its_extremal_points
+
+running 1 test
+test boxes::tests::the_torus_window_box_is_attained_at_its_extremal_points ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.00s
+
+        PASS [   0.023s] (43/45) topo boxes::tests::the_torus_window_box_is_attained_at_its_extremal_points
+       START [         ] (44/45) topo boxes::tests::the_torus_window_is_the_edges_own_span_and_its_chart_box_hull
+
+running 1 test
+test boxes::tests::the_torus_window_is_the_edges_own_span_and_its_chart_box_hull ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.01s
+
+        PASS [   0.023s] (44/45) topo boxes::tests::the_torus_window_is_the_edges_own_span_and_its_chart_box_hull
+       START [         ] (45/45) topo face_boxes::tests::a_query_meets_the_faces_whose_boxes_it_meets_and_poison_meets_all
+
+running 1 test
+test face_boxes::tests::a_query_meets_the_faces_whose_boxes_it_meets_and_poison_meets_all ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4271 filtered out; finished in 0.04s
+
+        PASS [   0.057s] (45/45) topo face_boxes::tests::a_query_meets_the_faces_whose_boxes_it_meets_and_poison_meets_all
+────────────
+     Summary [   1.911s] 45 tests run: 45 passed, 8976 skipped

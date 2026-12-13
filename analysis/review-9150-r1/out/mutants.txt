@@ -1,0 +1,39 @@
+jet_mul-2nd-cross-undoubled KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED,the_jet_is_the_values_derivatives,the_jet_is_the_values_derivatives ... FAILED
+jet_mul-3rd-binomial KILLED by the_jet_is_the_values_derivatives,the_jet_is_the_values_derivatives ... FAILED
+kappa-jet-3rd-sign KILLED by the_jet_is_the_values_derivatives,the_jet_is_the_values_derivatives ... FAILED
+sigma-jet-2nd-sign KILLED by the_jet_is_the_values_derivatives,the_jet_is_the_values_derivatives ... FAILED
+jet-coefficient-bound-dropped KILLED by a_heights_bound_holds_on_an_admitted_skewed_frame,a_heights_bound_holds_on_an_admitted_skewed_frame ... FAILED
+jet-arc-read-as-centre KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor,a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor ... FAILED,a_squared_distance_is_the_points_own_within_its_bound,a_squared_distance_is_the_points_own_within_its_bound ... FAILED,the_half_angle_coefficients_are_the_value_about_the_anchor,the_half_angle_coefficients_are_the_value_about_the_anchor ... FAILED
+range-fourth-tail-dropped KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+range-first-term-halved KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+range-second-term-dropped KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+range-value-bound-dropped SURVIVED
+half-kappa-t2-sign KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor,the_half_angle_coefficients_are_the_value_about_the_anchor ... FAILED
+half-sigma-t1-undoubled KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor,the_half_angle_coefficients_are_the_value_about_the_anchor ... FAILED
+half-constant-rebased SURVIVED
+half-lift-exponent KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor,the_half_angle_coefficients_are_the_value_about_the_anchor ... FAILED
+half-anchor-ignored KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor,the_half_angle_coefficients_are_the_value_about_the_anchor ... FAILED
+window-sups-without-halfwidth SURVIVED
+window-rates-without-halfwidth SURVIVED
+majorant-sigma-rates-swapped KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+majorant-coefficient-bound-dropped SURVIVED
+fourth-over-reads-third KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+window-uncapped-by-turn KILLED by a_range_holds_the_window,a_range_holds_the_window ... FAILED
+sqdist-cross-term-undoubled KILLED by a_squared_distance_is_the_points_own_within_its_bound,a_squared_distance_is_the_points_own_within_its_bound ... FAILED
+sqdist-c11-undoubled KILLED by a_squared_distance_is_the_points_own_within_its_bound,a_squared_distance_is_the_points_own_within_its_bound ... FAILED
+height-skew-uncharged KILLED by a_heights_bound_holds_on_an_admitted_skewed_frame,a_heights_bound_holds_on_an_admitted_skewed_frame ... FAILED
+height-constant-uncharged SURVIVED
+height-pair-uncharged SURVIVED
+split-rest-mean KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor,a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor ... FAILED
+split-first-shift-undoubled KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor,a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor ... FAILED
+split-centre-constant-without-m SURVIVED
+noise-coefficient-errors-dropped SURVIVED
+noise-evaluation-dropped SURVIVED
+turn-range-slack-dropped SURVIVED
+turn-range-slack-doubled KILLED by the_whole_turn_range_charges_its_rounding_once,the_whole_turn_range_charges_its_rounding_once ... FAILED
+derivative-bound-order-ignored SURVIVED
+trig-product-diff-sign SURVIVED
+extremes-rounded-uncharged SURVIVED
+product-mag-only SURVIVED
+point_at-sum-regrouped KILLED by the_positions_point_is_the_evaluators,the_positions_point_is_the_evaluators ... FAILED
+done

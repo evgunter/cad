@@ -1,0 +1,49 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+────────────
+ Nextest run ID 6ecbb066-bd1f-4e6b-bff8-4e9496492a6d with nextest profile: ci
+    Starting 1 test across 2 binaries (3402 tests skipped)
+        FAIL [   0.591s] (1/1) geom-brep curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+  stdout ───
+
+    running 1 test
+    [fuzz] conic_quadric_rho_1500_sweep: seed=0xbc168ac50543a2b0 effort=1 — replay with CAD_FUZZ_SEED=0xbc168ac50543a2b0
+    test curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band ... FAILED
+
+    failures:
+
+    failures:
+        curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2132 filtered out; finished in 0.58s
+
+  stderr ───
+
+    thread 'curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band' (27175) panicked at crates/geom-brep/src/curve_face/conic_quadric/in_band_sweep.rs:650:5:
+    1 wrong answers (reproduce with CAD_FUZZ_SEED=0xbc168ac50543a2b0 CAD_FUZZ_EFFORT=1):
+    ε 1e-12, depth 2.1784933445153118e-8, g 2.3494254017315646, b 1.5699743303190836: Miss on 2 true roots
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [   0.621s] 1 test run: 0 passed, 1 failed, 3402 skipped
+        FAIL [   0.591s] (1/1) geom-brep curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+  stdout ───
+
+    running 1 test
+    [fuzz] conic_quadric_rho_1500_sweep: seed=0xbc168ac50543a2b0 effort=1 — replay with CAD_FUZZ_SEED=0xbc168ac50543a2b0
+    test curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band ... FAILED
+
+    failures:
+
+    failures:
+        curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2132 filtered out; finished in 0.58s
+
+  stderr ───
+
+    thread 'curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band' (27175) panicked at crates/geom-brep/src/curve_face/conic_quadric/in_band_sweep.rs:650:5:
+    1 wrong answers (reproduce with CAD_FUZZ_SEED=0xbc168ac50543a2b0 CAD_FUZZ_EFFORT=1):
+    ε 1e-12, depth 2.1784933445153118e-8, g 2.3494254017315646, b 1.5699743303190836: Miss on 2 true roots
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+error: test run failed

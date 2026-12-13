@@ -1,0 +1,11 @@
+half-constant-rebased SURVIVED
+noise-evaluation-dropped SURVIVED
+noise-coefficient-errors-dropped SURVIVED
+window-sups-without-halfwidth SURVIVED
+derivative-bound-order-ignored KILLED by 1: ( 929/3574) geom-brep curve_face::conic_quadric::in_band_sweep::a_circle_of_radius_1500_places_its_roots_within_the_zero_band
+trig-product-diff-sign KILLED by 16: (1772/3574) geom-brep pcurve_cache::circle_lane_rows::a_cone_circle_that_is_no_rim_certifies_through_the_projected_lane, (1781/3574) geom-brep pcurve_cache::circle_lane_rows::a_foreign_stored_row_never_ends_not_yet, (1783/3574) geom-brep pcurve_cache::circle_lane_rows::an_in_band_rim_certifies_through_the_projected_lane, (1785/3574) geom-brep pcurve_cache::circle_lane_rows::a_torus_crest_circle_certifies_through_the_projected_lane
+majorant-coefficient-bound-dropped SURVIVED
+height-constant-uncharged SURVIVED
+extremes-rounded-uncharged SURVIVED
+turn-range-slack-dropped SURVIVED
+product-mag-only SURVIVED
