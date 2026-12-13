@@ -861,7 +861,8 @@ fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
             (0..SIDES)
                 .map(|i| {
                     let t = f64::from(i) * core::f64::consts::TAU / f64::from(SIDES);
-                    [centre.x + radius * t.cos(), centre.y + radius * t.sin()]
+                    let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
+                    [centre.x + radius * cos, centre.y + radius * sin]
                 })
                 .collect(),
         ),
