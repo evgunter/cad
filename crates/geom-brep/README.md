@@ -911,8 +911,11 @@ the azimuth is the projection's Kepler true anomaly, and, as for
 `Harmonic`, the envelope alone is the certified statement — the
 harmonic closed form of the Kepler decomposition plus its remainder,
 drift and frame terms — with the schedule its cross-check), `Projected`
-(the projected image above, on an analytic chart), `Fitted` and `General`
-(on a spline chart; the general curve-in-UV at the honest fitted grade). Carrier-primary
+(the projected image above, on an analytic chart), `General` (on a spline
+chart; a curve in UV the description states, at the honest fitted grade)
+and `Fitted` (on a spline chart, at the same grade; a fit, which is a
+proposal held as its door admitted it, `Real::Admits`, with no values
+at a dual: geom-core DL5.3). Carrier-primary
 stands: the 3-D carrier is the authoritative machinery and the edge's
 parameter stays chart-neutral. A two-surface edge is `EdgeDescription::Intersection { pair, selector }`,
 a curve of the pair's intersection picked by a structural selector where
