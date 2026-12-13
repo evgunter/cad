@@ -124,8 +124,8 @@ crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	12	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
-crates/geom/src/curves/conic/polynomial.rs	prod	15	re-pose,far-centre
-crates/geom/src/curves/conic/polynomial_rows.rs	test	1	oracle
+crates/geom/src/curves/conic/polynomial.rs	prod	27	re-pose,far-centre
+crates/geom/src/curves/conic/polynomial_rows.rs	test	3	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
 crates/geom/src/frame.rs	test	1	oracle
