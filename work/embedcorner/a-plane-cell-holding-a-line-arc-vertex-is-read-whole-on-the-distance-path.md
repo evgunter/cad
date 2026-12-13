@@ -134,3 +134,12 @@ The distance path reads it:
 No verdict moved: the 1,371 asks across the four tests are identical, ask for ask.
 
 **Left open.** Cutting the part by the arc as well (the meet of the edges' face sides) waits for a measured witness, as the unit's row says. None is known.
+
+**The refused line reads, by cause (2026-12-13, PR 9076's fix pass).** The unit's counters show the line reading refusing far more than it reads. Broken down on `embedcorner/corner-unshared-probe` (MEASUREMENT ONLY), the refusals fall into these classes:
+- a horn, the arc leaving along the line's own ray (PR 9069's reading);
+- a reflex corner, the curve falling off the line at first order;
+- a cell too large to hold the curve's rise over its reach;
+- 8 bend-away straight corners (`a-straight-corner-bending-off-its-lines-face-side-is-read-by-nothing-where-the-line-is-unshared`);
+- 4 far corners.
+
+**None is this row's geometry**: a straight angle whose arc bends onto the line's face side and is not held at order two refuses 0 times. The closure stands.
