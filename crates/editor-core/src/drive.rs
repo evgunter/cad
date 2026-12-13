@@ -36,19 +36,22 @@
 //! switch's rows land (`work/boxfinish/delete-the-box-scalar-sweep-leaf-switch.md`).
 //!
 //! **What the wrapper adds, and what it does not** (ERROR-DESIGN E12).
-//! The numeric channel is `Interval`'s, verbatim and bit for bit —
-//! `Sym<T>` computes every operation at `T` and mints a DAG node beside
-//! it. One thing changes: a margin whose expression is identically zero
+//! The numeric channel is `Interval`'s — `Sym<T>` computes every
+//! operation at `T` and mints a DAG node beside it, except where a
+//! construction chose a closed spelling on the structural question's
+//! answer, or where a value was built from a bracket the door answered
+//! for a value that moves (E12, "The structural question"). One thing
+//! changes: a margin whose expression is identically zero
 //! in the document's parameters decides `Zero` before any enclosure is
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
 //! widened as `[0, c·w]` and a leaf went definite only below a fraction
-//! of ε. `DriveConfig::symbolic` is the dial, and
-//! [`crate::drive::SymbolicDials::off`] replays at plain `Interval` —
-//! the pre-E12 driver, reproduced rather than approximated. (The path is
-//! spelled in full because these module docs are merged with the OUTER
-//! doc comment on `pub mod drive;` in `lib.rs`, so rustdoc resolves
-//! their links in the crate root's scope rather than this module's.)
+//! of ε. [`crate::drive::DriveConfig::symbolic`] is the dial; with
+//! every symbolic rule off every decision falls to the numeric channel.
+//! (The path is spelled in full because these module docs are merged
+//! with the OUTER doc comment on `pub mod drive;` in `lib.rs`, so
+//! rustdoc resolves their links in the crate root's scope rather than
+//! this module's.)
 //!
 //! **The f64 witness pass is untouched**, deliberately: a point residual
 //! is tight, so it still catches a constructor that does not build what
@@ -229,9 +232,14 @@ impl MemoDial {
 ///
 /// # The defaults, and the argument for them
 ///
-/// `enabled` is ON, because a certifier that can only certify boxes
-/// narrower than its own ε is the state M10-3 pinned and E12 exists to
-/// leave; the tier off is the comparison lane, not the shipped one.
+/// Every leaf replays at `Sym<Interval>` (ERROR-DESIGN E1: over a
+/// parameter box a value is its expression); the dials say how much of
+/// the expression a decision may read. A ZERO budget
+/// ([`Self::rules_off`]) is the pair with every symbolic rule off: every
+/// decision falls to the numeric channel, which is the baseline "what
+/// does the expression buy" is measured against. The structural question
+/// (`geom_core::Expression::proves_zero`) is not a decision and no dial
+/// reaches it (ERROR-DESIGN E12).
 ///
 /// [`DEFAULT_SYM_MAX_TERMS`] = 4096 and [`DEFAULT_SYM_MAX_DEGREE`] = 128
 /// are the FREEZING budget, and both were MEASURED on this kernel's own
@@ -263,32 +271,30 @@ impl MemoDial {
 /// freezes for a different reason — `i128` coefficient overflow, not the
 /// dials — and the unit's D6 carries that measurement.
 ///
-/// `SymbolicDials::off()` reproduces the numeric-only replay bit for
-/// bit: no session is installed, no node is minted, and the verdict's
-/// serialization carries no symbolic line at all.
-///
 /// # What the tier COSTS, measured
 ///
-/// `enabled` is on by default, so every `DriveConfig::default()` drive
-/// pays this. The bill, release profile, one machine, from
+/// Every drive pays this. The bill against the pair at a zero budget
+/// ([`SymbolicDials::rules_off`]), taken 2026-12-12 by
 /// `editor-core/tests/m10_7_probe_interval.rs::m10_7_what_the_tier_costs`
-/// (run it rather than trusting the numbers — the ratios are what
-/// travels):
+/// at CI's profile (opt-level 1, line-tables-only debug), one take on a
+/// four-core machine. The times are re-taken by nothing, because the
+/// probe is ignored evidence and a wall time moves with the machine;
+/// what each run certifies is held by rows, named in the last column.
 ///
-/// | fixture | tier ON | tier OFF | |
+/// | fixture | shipped dials | zero budget | held by |
 /// | --- | --- | --- | --- |
-/// | slab, macroscopic box, 32 leaves | 17.1 ms, **certifies** | 5.4 ms, certifies nothing | 3.2x |
-/// | slab, macroscopic box, 256 leaves | 9.8 ms, **certifies** | 36.1 ms, certifies nothing | **0.27x** |
-/// | filleted bracket (CURVED), 32 leaves | 43.1 ms, certifies nothing | 2.5 ms, certifies nothing | **17x** |
+/// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | `m10_3_driver_interval::a_macroscopic_box_certifies_at_the_shipped_depth_budget`; its rules-off row |
+/// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | (the 32-leaf rows; the budget only lets the zero budget subdivide further) |
+/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | `m10_3_driver_interval::the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget` |
 ///
-/// Three different answers, and the middle one is not a typo. Where the
-/// tier CERTIFIES, it certifies in one leaf and the numeric lane
-/// subdivides to its budget and fails, so a larger leaf budget makes the
-/// tier the FASTER lane — the work it saves is the subdivision it makes
-/// unnecessary. Where it cannot certify, it is pure overhead, and the
-/// worst measured case is curved geometry: 17x for nothing, because the
-/// arc family it cannot discharge (M10-8) means the box
-/// refuses either way.
+/// Where the tier certifies in one leaf, the zero budget subdivides to
+/// its leaf budget and certifies nothing, so a larger leaf budget makes
+/// the tier the FASTER run: the work it saves is the subdivision it
+/// makes unnecessary. On the curved bracket the shipped dials cost about
+/// five times the zero budget's run, which is not a like-for-like ratio:
+/// one run certifies and the other gives up, so the difference is the
+/// price of the certification rather than an overhead on the same
+/// answer.
 ///
 /// Two things keep that bill down. A margin the numeric channel has
 /// already proved NON-ZERO asks the tier nothing (`geom_core::sym`'s
@@ -298,14 +304,8 @@ impl MemoDial {
 /// `Poly::mul` refuses on pre-bounds instead of building a product and
 /// discarding it, so an over-budget multiplication costs its two
 /// operands' sizes rather than their product.
-///
-/// The residual worry is the curved case, and the honest statement is
-/// that it is a real 17x paid for nothing on documents the tier cannot
-/// help — which is an argument for M10-8, not for a dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SymbolicDials {
-    /// Whether the leaf replay runs at the symbolic tier.
-    pub enabled: bool,
     /// The most terms one normal form may hold before it freezes.
     pub max_terms: usize,
     /// The largest total degree one normal form may reach.
@@ -416,12 +416,25 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
 
 impl SymbolicDials {
-    /// The tier off — the numeric-only replay, bit for bit.
+    /// **The pair at a ZERO BUDGET**: no decision may read a normal
+    /// form, so every decision falls to the numeric channel — the
+    /// baseline every "what does the expression buy" differential is
+    /// taken against. The mode IS the zero budget: the atom-algebra rules
+    /// and the retry ladder are set off beside it, but at a zero budget
+    /// they decide nothing
+    /// (`editor-core/tests/the_rules_off_pair_decides_as_a_run_with_no_session.rs`,
+    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
+    /// structural question is not a decision and no dial reaches it
+    /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
+    /// chosen on its answer is the same at these dials as at the shipped
+    /// ones.
     #[must_use]
-    pub fn off() -> Self {
+    pub fn rules_off() -> Self {
         Self {
-            enabled: false,
-            ..Self::default()
+            max_terms: 0,
+            max_degree: 0,
+            rules: geom_core::SymRules::none(),
+            retry: geom_core::SymRetry::none(),
         }
     }
 
@@ -437,10 +450,10 @@ impl SymbolicDials {
     /// The replay lane these dials name — the currency every
     /// certified-leaf consumer takes ([`crate::eval::LeafLane`]).
     pub(crate) fn lane(self) -> crate::eval::LeafLane {
-        if self.enabled {
-            crate::eval::LeafLane::Symbolic(self.budget(), self.rules, self.retry)
-        } else {
-            crate::eval::LeafLane::Numeric
+        crate::eval::LeafLane {
+            budget: self.budget(),
+            rules: self.rules,
+            retry: self.retry,
         }
     }
 }
@@ -448,7 +461,6 @@ impl SymbolicDials {
 impl Default for SymbolicDials {
     fn default() -> Self {
         Self {
-            enabled: true,
             max_terms: DEFAULT_SYM_MAX_TERMS,
             max_degree: DEFAULT_SYM_MAX_DEGREE,
             // The shipped atom-algebra set ([`geom_core::SymRules::shipped`]).
@@ -830,8 +842,8 @@ pub struct CertifiedLeaf {
     /// How this leaf's decisions were answered — the E12 receipt
     /// ([`SymbolicDials`]), `frozen` being this leaf's NEED of the
     /// drive's frozen set rather than the work it happened to do
-    /// (`geom_core::SymCounts::frozen`). All zero when the tier is off,
-    /// because no session exists to count in.
+    /// (`geom_core::SymCounts::frozen`). At a zero budget its
+    /// `symbolic` column is zero, because the tier proves nothing.
     pub decisions: SymCounts,
 }
 
@@ -950,10 +962,7 @@ impl ParamBoxVerdict {
     /// are sets over the same nodes and they overlap.
     /// `SymCounts::frozen` argues both receipts' column.
     ///
-    /// All zero when the symbolic tier is off ([`SymbolicDials::off`]),
-    /// which is not a claim that nothing decided: with no session
-    /// installed there is nothing counting, and the verdict says so by
-    /// omitting the line rather than by reporting zeros as data.
+    /// All zero when the drive opened no leaf.
     pub fn decisions(&self) -> SymCounts {
         self.decisions
     }
@@ -979,8 +988,8 @@ impl ParamBoxVerdict {
     /// Shipped on the verdict because every consumer that REPLAYS a
     /// certified leaf — a stackup's content tie, a measure hull, a
     /// histogram row, an assertion read-back — has to replay it the way
-    /// the driver certified it. A leaf certified with the symbolic tier
-    /// on can carry a node that a numeric-only replay refuses, and a
+    /// the driver certified it. A leaf certified with the symbolic rules
+    /// on can carry a node that a replay with them off refuses, and a
     /// consumer that replayed at the wrong tier would report the
     /// verdict as "not of this build" rather than reading it.
     pub fn symbolic(&self) -> SymbolicDials {
@@ -1028,11 +1037,8 @@ impl ParamBoxVerdict {
                 render_reason(&leaf.reason)
             );
         }
-        // The symbolic tier's receipt, and ONLY when there is one: a
-        // drive with the tier off installs no session, counts nothing,
-        // and serializes exactly the text it serialized before E12 —
-        // which is what makes the tier-off differential a byte
-        // comparison rather than a filtered one.
+        // The symbolic tier's receipt, where the drive decided
+        // anything: a drive that opened no leaf counts nothing.
         if self.decisions != SymCounts::default() {
             let _ = write!(
                 s,
@@ -1431,28 +1437,9 @@ pub(crate) struct DriveMemos {
     unserved: std::sync::atomic::AtomicUsize,
 }
 
-/// The node results of one drive, at its leaves' scalar.
-enum LaneStore {
-    None,
-    Sym(crate::eval::store::NodeStore<Sym<Interval>>),
-    Plain(crate::eval::store::NodeStore<Interval>),
-}
-
-impl LaneStore {
-    fn sym(&self) -> Option<&crate::eval::store::NodeStore<Sym<Interval>>> {
-        match self {
-            Self::Sym(store) => Some(store),
-            Self::None | Self::Plain(_) => None,
-        }
-    }
-
-    fn plain(&self) -> Option<&crate::eval::store::NodeStore<Interval>> {
-        match self {
-            Self::Plain(store) => Some(store),
-            Self::None | Self::Sym(_) => None,
-        }
-    }
-}
+/// The node results of one drive, at its leaves' scalar; `None` with
+/// the store off.
+type LaneStore = Option<crate::eval::store::NodeStore<Sym<Interval>>>;
 
 impl core::fmt::Debug for DriveMemos {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -1480,15 +1467,11 @@ impl DriveMemos {
         let reads = Arc::new(crate::eval::store::ReadSets::of(doc));
         // A store's results are read only by runs at its seat: the leaves'
         // options, and the table their sessions are on.
-        let nodes = match (dial, symbolic.enabled) {
-            (MemoDial::Off | MemoDial::Table, _) => LaneStore::None,
-            (MemoDial::Nodes, true) => LaneStore::Sym(crate::eval::store::NodeStore::new(
+        let nodes = match dial {
+            MemoDial::Off | MemoDial::Table => None,
+            MemoDial::Nodes => Some(crate::eval::store::NodeStore::new(
                 Arc::clone(&reads),
                 crate::eval::PriorSeat::of(doc, opts, Some(table.token())),
-            )),
-            (MemoDial::Nodes, false) => LaneStore::Plain(crate::eval::store::NodeStore::new(
-                Arc::clone(&reads),
-                crate::eval::PriorSeat::of(doc, opts, None),
             )),
         };
         Self {
@@ -1537,20 +1520,19 @@ impl DriveMemos {
     /// Held entries answered as duplicates (test support, [`Schedule`]).
     #[cfg(any(test, feature = "test-support"))]
     fn force_duplicates(&mut self, forcing: crate::eval::store::Forcing) {
-        match &mut self.nodes {
-            LaneStore::None => {}
-            LaneStore::Sym(store) => store.force_duplicates(forcing),
-            LaneStore::Plain(store) => store.force_duplicates(forcing),
+        if let Some(store) = &mut self.nodes {
+            store.force_duplicates(forcing);
         }
     }
 
     /// What the node results came to.
     pub(crate) fn size(&self) -> crate::eval::store::NodeStoreSize {
-        let mut size = match &self.nodes {
-            LaneStore::None => crate::eval::store::NodeStoreSize::default(),
-            LaneStore::Sym(store) => store.size(),
-            LaneStore::Plain(store) => store.size(),
-        };
+        let mut size = self
+            .nodes
+            .as_ref()
+            .map_or_else(crate::eval::store::NodeStoreSize::default, |store| {
+                store.size()
+            });
         size.unserved_leaves = self.unserved.load(std::sync::atomic::Ordering::Relaxed);
         size
     }
@@ -1631,14 +1613,9 @@ pub(crate) fn open(
     // after it, so it holds nothing of the next drive. One for the
     // drive and not one per worker: the `frozen` column it answers is
     // the distinct nodes frozen over the DRIVE, and a value one leaf
-    // built is read in another through it. With the dial off it serves
-    // nothing and only counts the freezes, so the column is the same
-    // column in both lanes.
-    //
-    // Built even with the tier OFF or at a zero-term budget, where no
-    // session is installed and nothing reaches it: the alternative is
-    // an `Option` every call site below would open for a case
-    // `symbolic.enabled` already answers.
+    // built is read in another through it. With the memo dial off it
+    // serves nothing and only counts the freezes, so the column is the
+    // same column at every dial.
     let memo = DriveMemos::new(doc, config.memo, config.symbolic, &leaf_options(None, stop));
     Ok(Opening {
         root,
@@ -1850,9 +1827,7 @@ pub(crate) fn drive_scheduled(
     // the DISTINCT nodes frozen over the drive (`SymCounts::frozen`
     // argues the column; `SymCounts::absorb` is why it is not a sum).
     let mut decisions = total.total();
-    if config.symbolic.enabled {
-        decisions.frozen = memo.table.frozen();
-    }
+    decisions.frozen = memo.table.frozen();
     let accounting = account(analyzed, &root, &certified, &refused);
     Ok(ParamBoxVerdict {
         certified,
@@ -1917,14 +1892,12 @@ pub(crate) enum LeafVerdict {
 /// classify, answering the verdict beside the leaf's own E12 receipt.
 ///
 /// **Which scalar, and why the choice is here rather than inside**
-/// (E12). With the symbolic tier on, the replay runs at
-/// `Sym<Interval>` inside a fresh [`geom_core::sym::with_session`]: the
-/// numeric channel is `Interval`'s, verbatim and bit for bit, and the
-/// tier adds one thing — a margin whose expression is identically zero
-/// in the document's parameters decides `Zero` without consulting its
-/// enclosure. With the tier off the replay is the plain `Interval` one,
-/// which is why `SymbolicDials::off()` is a byte-exact reproduction of
-/// the pre-E12 driver rather than an approximation of it.
+/// (E12). The replay runs at `Sym<Interval>` inside a fresh session at
+/// the drive's dials ([`geom_core::sym::with_session_memo_retry`]): the
+/// numeric channel is `Interval`'s arithmetic, and the tier adds one
+/// thing — a margin whose expression is identically zero in the
+/// document's parameters decides `Zero` without consulting its
+/// enclosure.
 ///
 /// The session is per-CALL and thread-local, and under the parallel
 /// schedule each leaf runs wholly on one rayon thread. What a leaf
@@ -2001,7 +1974,9 @@ pub(crate) fn classify(
     )
 }
 
-/// What reads a leaf's replay, at whichever scalar the lane ran it.
+/// What reads a leaf's replay. The drive replays at `Sym<Interval>`;
+/// a reader is generic in the scalar because nothing it reads depends
+/// on it ([`classify_replay`]).
 pub(crate) trait LeafRead {
     /// What the reading answers.
     type Out;
@@ -2015,8 +1990,8 @@ pub(crate) trait LeafRead {
     ) -> Self::Out;
 }
 
-/// **A leaf's replay of `box_` under `opts`, at the lane scalar
-/// `symbolic` picks** ([`classify`] says which and why), read by `read`,
+/// **A leaf's replay of `box_` under `opts`, at `Sym<Interval>` in a
+/// session at `symbolic`'s dials** ([`classify`] says why), read by `read`,
 /// with the symbolic tier's counts and what the leaf's receipt rests on.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn replay<R: LeafRead>(
@@ -2029,20 +2004,14 @@ pub(crate) fn replay<R: LeafRead>(
     tol: Tol,
     read: R,
 ) -> Result<(R::Out, SymCounts, Rests), crate::Stopped> {
-    if symbolic.enabled {
-        let (leaf, counts) = sym::with_session_memo_retry(
-            symbolic.budget(),
-            symbolic.rules,
-            symbolic.retry,
-            &memo.table,
-            || memo.replay(doc, memo.nodes.sym(), box_, opts, stop, tol),
-        );
-        let leaf = leaf?;
-        let rests = rests(&memo.reads, box_, &leaf, counts);
-        return Ok((read.read(box_, &leaf, counts), counts, rests));
-    }
-    let leaf = memo.replay(doc, memo.nodes.plain(), box_, opts, stop, tol)?;
-    let counts = SymCounts::default();
+    let (leaf, counts) = sym::with_session_memo_retry(
+        symbolic.budget(),
+        symbolic.rules,
+        symbolic.retry,
+        &memo.table,
+        || memo.replay(doc, memo.nodes.as_ref(), box_, opts, stop, tol),
+    );
+    let leaf = leaf?;
     let rests = rests(&memo.reads, box_, &leaf, counts);
     Ok((read.read(box_, &leaf, counts), counts, rests))
 }
@@ -2163,9 +2132,9 @@ impl Total {
 }
 
 /// The classification itself, over an already-replayed leaf — generic
-/// in the lane scalar (any scalar an evaluation is held at),
-/// because the two lanes above differ only in which scalar produced the
-/// evaluation and in nothing this function looks at.
+/// in the scalar the leaf was evaluated at, because nothing this
+/// function looks at depends on it: the drive classifies at
+/// `Sym<Interval>`, and a unit row classifies an `f64` build.
 fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     doc: &Doc<ProfileProgram>,
     box_: &ParamBox,
@@ -2644,26 +2613,22 @@ fn probe_midpoint(
         param_box: Some(Arc::new(ParamBox::from_axes_in(mid, box_.order()))),
         ..lane_opts(stop)
     };
-    // The replay runs at the SAME TIER the drive did (E12): with the
-    // tier on the recording scalar is `Sym<Probe>`, so a margin that is
-    // an identity lands in the funnel as `SampleOutcome::Symbolic`
-    // and the hosted K row reports the symbolic/numeric split of the
-    // driver's own population. Running it at bare `Probe` would report a
-    // population the driver did not produce.
-    if symbolic.enabled {
-        let _ = geom_core::sym::with_session_retry(
-            symbolic.budget(),
-            symbolic.rules,
-            symbolic.retry,
-            || {
-                let ev: Evaluation<Sym<geom_core::Probe>> =
-                    evaluate(doc, None, &stop.cancel, &opts, tol);
-                ev
-            },
-        );
-        return;
-    }
-    let _: Evaluation<geom_core::Probe> = evaluate(doc, None, &stop.cancel, &opts, tol);
+    // The replay runs at the SAME TIER the drive did (E12): the
+    // recording scalar is `Sym<Probe>`, so a margin that is an identity
+    // lands in the funnel as `SampleOutcome::Symbolic` and the hosted K
+    // row reports the symbolic/numeric split of the driver's own
+    // population. Running it at bare `Probe` would report a population
+    // the driver did not produce.
+    let _ = geom_core::sym::with_session_retry(
+        symbolic.budget(),
+        symbolic.rules,
+        symbolic.retry,
+        || {
+            let ev: Evaluation<Sym<geom_core::Probe>> =
+                evaluate(doc, None, &stop.cancel, &opts, tol);
+            ev
+        },
+    );
 }
 
 /// A box's goldening rendering: `id=[lo_bits,hi_bits]` per axis, in
@@ -2796,7 +2761,6 @@ pub fn assertion_at(
             ..lane_opts(stop)
         },
         symbolic.lane(),
-        &crate::eval::LeafPrior::None,
         &stop.cancel,
         crate::eval::LeafRequest {
             assertion: Some(assertion),
@@ -3750,10 +3714,10 @@ mod tests {
     }
 
     /// **The human form, word for word**: the slab driven over its
-    /// depth on a budget of four leaves, the symbolic tier off so no
-    /// decision count rides it. Four leaves certify none, so each
-    /// refuses on the budget and the mass budget follows, priced and
-    /// conservative. Pins the
+    /// depth on a budget of four leaves, at the pair with every symbolic
+    /// rule off so no identity certifies it. Four leaves certify none,
+    /// so each refuses on the budget and the mass budget follows, priced
+    /// and conservative. Pins the
     /// report's text ([`ParamBoxVerdict::render`] and the
     /// [`crate::report::MassBudget::render`] under it), so a break or a
     /// word moved is red here.
@@ -3763,7 +3727,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let config = DriveConfig {
-            symbolic: SymbolicDials::off(),
+            symbolic: SymbolicDials::rules_off(),
             max_leaves: 4,
             ..DriveConfig::default()
         };
@@ -3784,7 +3748,8 @@ mod tests {
             lines.to_string(),
             format!(
                 "drive over 1 axis/axes: 0 certified, 4 refused (3 splits; receipt holds)\n  4 \
-                 leaf/leaves refused budget\n{budget_text}"
+                 leaf/leaves refused budget\n  0 of 447 decisions were proven zero by the \
+                 symbolic tier (0.0%); 0 form(s) frozen\n{budget_text}"
             ),
             "the drive's report"
         );

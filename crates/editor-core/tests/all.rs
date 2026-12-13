@@ -739,6 +739,8 @@ mod switch_program_key;
 mod switch_program_vocabulary;
 #[path = "switch_slots.rs"]
 mod switch_slots;
+#[path = "the_rules_off_pair_decides_as_a_run_with_no_session.rs"]
+mod the_rules_off_pair_decides_as_a_run_with_no_session;
 #[path = "the_tours_die_with_two_pips_run_together_builds.rs"]
 mod the_tours_die_with_two_pips_run_together_builds;
 #[path = "trim_3_windows_interval.rs"]
