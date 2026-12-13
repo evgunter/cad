@@ -77,3 +77,12 @@ So no reconciliation round is run (rule 5: rounds run when the designers disagre
   - Choice 1: (b) in the text, (a) in the unit; distance's conviction stays where the pieces do not meet; vertex-only and self pairs are their own decision.
   - Choice 2: yes, in the unit, not the clause.
   - For the PR: it does not end the far-corner rows; the two prototypes' cost differs by an order of magnitude (seek the point first); the reach is searched, not fixed; free-form faces likely have no gap (interval Newton or Miranda), unmeasured; E7 is agent text; pose variance is covered by PR 7319; PR 7994's answer stays true.
+- **C, closing round**, 2026-12-13T13:16:52Z: AMENDED, three sentences (2, 3, 6); the rest is signed. Verbatim: `embed-routed-crossing-C-closing.md`.
+  - Sentence 2: every meeting of the path with the surface is decided inside both trims, off what the cells share (or an existence proof on a box decided inside both trims).
+  - Sentence 3: two side readings are distances, and the rest are placements.
+  - Sentence 6: a touch away from both faces' boundaries (PR 8452's part distance refuses one at a boundary by name); "budgets".
+  - Choice 1: (b) for the reading; distance's conviction stays.
+  - Choice 2: yes, two variants in the type; E7 names both.
+  - For the PR: what stays refused, and its cost; cost unmeasured (closed form, subtree roots); why both sides must be past the band (an edge ε off at a shallow angle crosses in a strip about ε/sin θ wide at depth about ε); free-form keeps the walk; E7; the `Departure` refusal text misleads; the two "never `Crosses`" valid rows stay pinned.
+- **What moved.** All three amended sentences 2, 3 and 6 for the same reasons, and agree on both choices. The wording differs.
+- **Second closing round**, dispatched 2026-12-13T13:19Z (`date -u`): one merged text to all three, with the source of each change, asking SIGNED or one amendment per sentence (`embed/w3-briefs` `0db0942bdb`; `embed-routed-crossing-closing-round-2.md` beside this file).
