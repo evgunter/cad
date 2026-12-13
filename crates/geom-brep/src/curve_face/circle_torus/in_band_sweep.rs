@@ -125,3 +125,52 @@ fn a_circle_grazing_a_torus_is_answered_truly_or_not_at_all() {
         wrong.join("\n")
     );
 }
+
+/// **A circle of radius `1e2` passing `15ε` clear of a torus is a
+/// `Miss`**, at ε `1e-12`: a torus `R = 1`, `r = 0.25` about the origin,
+/// the circle tangent to its tube at a point of latitude `0.3` along the
+/// ring, `15ε` outside it, curving away. The exact oracle has no crossing
+/// and its least `|d|` is past the band's escalation. The walk reads `F`
+/// at the point ([`crate::conic_torus_jet`]); a jet whose coordinates are
+/// charged a flat short chain at the circle's size reads every piece
+/// beside the graze unclear and refuses `Unsettled::Tangency`. Red while
+/// the position's first degrees carry that flat charge
+/// (`work/conic/the-torus-jets-centre-held-bound-carries-the-heights-flat-charge.md`).
+#[test]
+fn a_hundred_metre_circle_fifteen_bands_clear_of_a_torus_is_a_miss() {
+    let eps = 1e-12;
+    let band = Band::new(eps, 10.0 * eps).unwrap();
+    let (ring, tube) = (1.0, 0.25);
+    let axis = Vec3::new(0.0, 0.0, 1.0);
+    let s = crate::curve_face::conic_oracle::torus(
+        Point3::origin(),
+        axis,
+        ring,
+        tube,
+        geom_core::Tol::witness(),
+    );
+    let radial = Vec3::new(1.0, 0.0, 0.0);
+    let phi: f64 = 0.3;
+    let normal = (radial * phi.cos() + axis * phi.sin()).normalize();
+    let on = Point3::origin() + radial * ring + normal * tube;
+    let tangent = axis.cross(radial);
+    let rho = 1e2;
+    let e = graze(on, normal, tangent, (rho, 15.0 * eps, 0.1));
+    let truth = exact::truth(&e, &s);
+    let w = 4.0 * (ring + tube) / rho;
+    assert!(
+        truth
+            .roots
+            .iter()
+            .all(|&t| !crate::curve_face::conic_oracle::on_arc((-w, w), t))
+            && truth.residual_depth >= band.escalate(),
+        "the pose: roots {:?}, depth {:e}",
+        truth.roots,
+        truth.residual_depth
+    );
+    let got = circle_torus_roots(&e, -w, w, &s, band);
+    assert!(
+        matches!(got, Ok(Ok(CircleRoots::Miss))),
+        "a circle 15ε clear: {got:?}"
+    );
+}
