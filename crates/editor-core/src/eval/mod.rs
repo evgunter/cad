@@ -1450,8 +1450,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// like the verdicts. **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The candidates the node's pruning queries handed on, placed among
-    /// its verdicts ([`geom_core::k_stats::Mark`]): what the first-turn
-    /// reading ([`crate::resolve::first_turn`]) reads to tell two runs on
+    /// its verdicts ([`geom_core::k_stats::Mark`]): what the comparison
+    /// of two runs ([`crate::resolve::compare`]) reads to tell two runs on
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
