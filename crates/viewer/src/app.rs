@@ -6569,6 +6569,51 @@ mod properties_pane_tests {
         }
     }
 
+    /// DELTA REVIEW: a status arriving above the sweep form (inside the
+    /// one "said" block) while the pointer rests on its Extrude button.
+    #[test]
+    fn rev2_a_status_arriving_above_the_sweep_form_moves_no_button_under_the_pointer() {
+        let profile = startup_node(0);
+        let fail = SessionOp::SetSlot {
+            node: profile,
+            slot: SlotId::Profile {
+                loop_: 1,
+                step: 0,
+                arg: pncad::document::StepArg::CenterX,
+            },
+            value: crate::props::SlotValue::Continuous(0.05),
+        };
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(profile))]);
+        let painted = pane.quiet();
+        let find = |painted: &[(String, egui::Rect)]| {
+            painted
+                .iter()
+                .find(|(run, _)| run.starts_with("Revolve Profile"))
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("the sweep form's button: {painted:?}"))
+        };
+        let before = find(&painted);
+        eprintln!("SWEEP quiet {:?}", painted.iter().filter(|(_, r)| r.left() > 1100.0 && r.top() < 900.0).map(|(run, r)| (run.chars().take(40).collect::<String>(), r.top())).collect::<Vec<_>>());
+        pane.hovered(before);
+        pane.app.perform_batch(vec![fail]);
+        let painted = pane.settled(quiescent, Some(before));
+        assert!(
+            painted.iter().any(|(run, _)| run == "FAILED"),
+            "premise: the profile failed: {painted:?}"
+        );
+        let painted = pane.hovered(before);
+        let after = find(&painted);
+        eprintln!("SWEEP before {before:?} after {after:?}\n{:?}", painted.iter().filter(|(_, r)| r.left() > 1100.0 && r.top() < 900.0).map(|(run, r)| (run.chars().take(40).collect::<String>(), r.top())).collect::<Vec<_>>());
+        let off = egui::pos2(400.0, 600.0);
+        pane.hovered(off);
+        let painted = pane.hovered(off);
+        eprintln!("SWEEP off {:?}", find(&painted));
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the Revolve button under the pointer stays put: {before:?} then {after:?}"
+        );
+    }
+
     /// REVIEW claim 1: a status LEAVING above the rows, pane at its top.
     #[test]
     fn rev_a_status_leaving_above_the_rows_moves_no_row_under_the_pointer() {
@@ -7833,6 +7878,85 @@ mod properties_pane_tests {
             assert!(pending(&driven));
             assert_eq!(driven.app.session.history().len(), steps, "nothing landed");
             (driven, profile, steps)
+        }
+
+        /// The new circle loop the draft holds last, at plain numbers.
+        fn rev2_last_circle(driven: &mut Driven) -> (f64, f64, f64) {
+            let tol = driven.app.session.tol();
+            let landed = driven.app.session.doc().clone();
+            let steps = driven
+                .app
+                .drafts
+                .profile_edit
+                .as_ref()
+                .expect("the editor holds the profile")
+                .steps(&landed, tol);
+            let circle = steps
+                .iter()
+                .rev()
+                .find_map(|each| match each.as_slice() {
+                    [Ok(pncad::profile::Step::Circle { centre, radius })] => {
+                        Some((centre.x, centre.y, *radius))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("a circle loop: {steps:?}"));
+            circle
+        }
+
+        /// DELTA REVIEW (M2): a circle added while an empty path loop
+        /// leaves the preview drawing nothing lands in the plate, clear
+        /// of the hole (60 x 40 mm, hole r 12 at (30, 20)).
+        #[test]
+        fn rev2_a_circle_added_beside_an_empty_path_loop_lands_in_the_plate() {
+            let (mut driven, _profile) = plate_open();
+            driven.click(&add_loop_label(ShapeKind::Path));
+            driven.settle();
+            let loops = driven.app.drafts.profile_edit.as_ref().map(|e| e.loops().len());
+            driven.click(&add_loop_label(ShapeKind::Circle));
+            driven.settle();
+            assert_eq!(
+                driven.app.drafts.profile_edit.as_ref().map(|e| e.loops().len()),
+                loops.map(|n| n + 1),
+                "premise: a circle was added"
+            );
+            let (x, y, r) = rev2_last_circle(&mut driven);
+            let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
+            let off_hole = ((x - 0.03).powi(2) + (y - 0.02).powi(2)).sqrt() > 0.012 + r;
+            assert!(in_plate && off_hole, "({x}, {y}) r {r}");
+        }
+
+        /// DELTA REVIEW (M2): the same, after the outline was shrunk in
+        /// the draft (to 28 x 28 mm around the hole) while the preview
+        /// drew nothing.
+        #[test]
+        fn rev2_a_circle_added_after_the_outline_shrank_lands_inside_it() {
+            let (mut driven, _profile) = plate_open();
+            driven.click(&add_loop_label(ShapeKind::Path));
+            driven.settle();
+            let landed = driven.app.session.doc().clone();
+            let p = pncad::geom_core::Point2::new;
+            let to = |x, y| {
+                pncad::profile::Step::LineTo(pncad::profile::Target::Point(p(x, y)))
+            };
+            {
+                let edit = driven
+                    .app
+                    .drafts
+                    .profile_edit
+                    .as_mut()
+                    .expect("the editor holds the profile");
+                edit.set_step(&landed, (0, 0), pncad::profile::Step::At(p(0.016, 0.006)));
+                edit.set_step(&landed, (0, 1), to(0.044, 0.006));
+                edit.set_step(&landed, (0, 2), to(0.044, 0.034));
+                edit.set_step(&landed, (0, 3), to(0.016, 0.034));
+            }
+            driven.settle();
+            driven.click(&add_loop_label(ShapeKind::Circle));
+            driven.settle();
+            let (x, y, r) = rev2_last_circle(&mut driven);
+            let inside = x - r > 0.016 && x + r < 0.044 && y - r > 0.006 && y + r < 0.034;
+            assert!(inside, "inside the outline the rows hold: ({x}, {y}) r {r}");
         }
 
         /// **A field's commit and a click in one frame are two offers,
@@ -14869,6 +14993,85 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
+        /// DELTA REVIEW: the reviewer's ORIGINAL filter (a4e2aef56e),
+        /// to see what it counted at head.
+        #[test]
+        fn rev2_said_once_with_the_original_filter() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            let painted = driven.quiet();
+            let said: Vec<String> = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                .filter(|run| run.contains("inches") && !run.starts_with("x ="))
+                .collect();
+            assert_eq!(said.len(), 1, "said once under the field: {said:#?}");
+        }
+
+        /// DELTA REVIEW: one refused sentence leaves the row above while
+        /// the next arrives just under the row the pointer is on, in one
+        /// frame.
+        #[test]
+        fn rev2_a_refusal_handed_down_a_row_moves_no_row_under_the_pointer() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            let painted = driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the first text stands"
+            );
+            let at = nth(&painted, any_x, 1);
+            let key = |key, modifiers| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(at)]);
+            driven.frame(vec![press(true), press(false)]);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("6 inches".to_owned())]);
+            let painted = driven.hovered(at);
+            let before = nth(&painted, any_x, 1);
+            let said_before: Vec<(String, f32)> = painted
+                .iter()
+                .filter(|(run, _)| run.contains("is not a unit"))
+                .map(|(run, rect)| (run.clone(), rect.top()))
+                .collect();
+            let mut ys = Vec::new();
+            let painted = driven.frame(vec![
+                egui::Event::PointerMoved(at),
+                key(egui::Key::Enter, egui::Modifiers::default()),
+            ]);
+            ys.push(nth(&painted, any_x, 1).y);
+            for _ in 0..12 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(at)]);
+                ys.push(nth(&painted, any_x, 1).y);
+            }
+            let painted = driven.hovered(at);
+            let said_after: Vec<(String, f32)> = painted
+                .iter()
+                .filter(|(run, _)| run.contains("is not a unit"))
+                .map(|(run, rect)| (run.clone(), rect.top()))
+                .collect();
+            eprintln!(
+                "before {before:?} said {said_before:?}\nafter said {said_after:?}\nys {ys:?}\ntext {:?}",
+                driven.app.drafts.expr_text
+            );
+            assert_eq!(driven.app.drafts.expr_text, "6 inches", "premise: the second stands");
+            assert!(
+                ys.iter().all(|y| (y - before.y).abs() < 1.0),
+                "the row under the pointer stays put: {before:?} then {ys:?}"
+            );
+        }
+
         /// REVIEW claim 8: a profile field's refused unit is said once.
         #[test]
         fn rev_a_profile_fields_unknown_unit_is_said_once() {
@@ -15679,6 +15882,27 @@ mod properties_pane_tests {
                 .ok()
                 .and_then(crate::props::Reading::one)
                 .map(|v| v.as_f64())
+        }
+
+        /// DELTA REVIEW (M4 / the P2 offer row): a depth typed as `0`
+        /// or `0 mm` beside a plate whose corners are typed `0 m`.
+        #[test]
+        fn rev2_a_depth_typed_zero_draws_no_offer() {
+            for text in ["0", "0 mm"] {
+                let mut driven = with_w();
+                type_depth(&mut driven, text);
+                let painted = driven.quiet();
+                let offered = painted
+                    .iter()
+                    .any(|(run, _)| run == crate::pane::properties::OFFERED);
+                let rows: Vec<String> = painted
+                    .iter()
+                    .map(|(run, _)| run.clone())
+                    .filter(|run| run.contains("same value") || run.contains("Profile") || run == "\u{25be}")
+                    .collect();
+                eprintln!("{text:?}: offered {offered} {rows:?}");
+                assert!(!offered, "{text:?} draws an offer: {rows:?}");
+            }
         }
 
         /// **An unknown unit is said under its field, naming the units
