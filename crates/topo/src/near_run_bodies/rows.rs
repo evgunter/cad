@@ -1182,6 +1182,8 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
     );
 }
 
+#[path = "no_lever.rs"]
+mod no_lever;
 /// **A box whose top is split in one plane**: `A`, the top `[0,1]²` less
 /// the triangle `B`, `(0,0)`, `(1,0)`, `(½, h)`, which `A` holds by both
 /// of its inner edges. `A` and `B` share those two edges and all three of
