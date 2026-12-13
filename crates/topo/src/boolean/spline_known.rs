@@ -177,3 +177,164 @@ fn corners<T: Decide + AtRestPolicy>(
     }
     out
 }
+
+/// Review rows (PR 9170): the known row's certificate refusing, on the
+/// bent ring of `tests/a_circle_no_row_holds_ends_alike_in_every_form.rs`.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod known_row_review_rows {
+    use std::sync::Arc;
+
+    use geom::{NurbsSurface, Surface};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol};
+
+    use crate::test_support::{CylFrame, CylKey, cyl_wall_sheet_keyed};
+    use crate::{Body, BooleanError, FaceKey};
+
+    const TURN: f64 = 1.2;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// The fixture's ring: the unit cylinder over `TURN` in two rational
+    /// sub-arcs, its `v = 0` row's second middle control point pushed off.
+    fn ring(push: f64) -> NurbsSurface<f64> {
+        let m = 2;
+        let h = TURN / 2.0;
+        let mut ku = vec![0.0; 3];
+        ku.extend([0.5; 2]);
+        ku.extend([1.0; 3]);
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for j in 0..=2 * m {
+            let theta = f64::from(j) * h / 2.0;
+            let (reach, w) = if j % 2 == 1 {
+                (1.0 / (h / 2.0).cos(), (h / 2.0).cos())
+            } else {
+                (1.0, 1.0)
+            };
+            for (z, bend) in [(0.0, push), (1.0, 0.0)] {
+                let r = reach * if j == 3 { 1.0 + bend } else { 1.0 };
+                control.push(Point3::new(r * theta.cos(), r * theta.sin(), z));
+                weights.push(w);
+            }
+        }
+        NurbsSurface::new(
+            KnotVector::clamped(ku, 2).unwrap(),
+            KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            control,
+            weights,
+        )
+        .unwrap()
+    }
+
+    /// The cylinder sheet with its wall swapped for [`ring`]`(push)`: an
+    /// unminted body, its rims described as before.
+    fn sheet(push: f64) -> (Body<f64>, FaceKey, Surface<f64>) {
+        sheet_at::<f64>(push)
+    }
+
+    /// [`sheet`] at `T`.
+    fn sheet_at<T: geom_core::Decide + crate::AtRestPolicy>(
+        push: f64,
+    ) -> (Body<T>, FaceKey, Surface<T>) {
+        let mut body = Body::<T>::new();
+        let (wall, cyl) = cyl_wall_sheet_keyed(
+            &mut body,
+            CylFrame::canonical(1.0),
+            CylKey::Bare,
+            (0.0, TURN),
+            (0.0, 1.0),
+            Tol::witness(),
+        );
+        let net = Surface::Nurbs(Arc::new(ring(push).map_scalar(T::from_f64)));
+        let body = body.with_surface_moved_for_tests(cyl, net.clone()).unwrap();
+        (body, wall, net)
+    }
+
+    fn in_band_push() -> f64 {
+        let b = band();
+        0.5 * (b.zero() + b.escalate()) * (1.0 + (TURN / 4.0).cos())
+    }
+
+    /// The control: two true rings share their rows.
+    #[test]
+    fn two_true_rings_share_their_rims() {
+        let (a, f, sf) = sheet(0.0);
+        let (b, g, sg) = sheet(0.0);
+        let known = super::shared((&a, f, &sf), (&b, g, &sg), band()).expect("shared rows");
+        assert!(known.rows.len() >= 2, "{} rows", known.rows.len());
+    }
+
+    /// `G`'s wall bent in band under a rim of `F`: the side pick shows the
+    /// row on `G`, its certificate refuses, and the boolean refuses.
+    #[test]
+    fn a_row_picked_on_g_whose_certificate_refuses_is_the_booleans_finding() {
+        let (a, f, sf) = sheet(0.0);
+        let (b, g, sg) = sheet(in_band_push());
+        let got = super::shared((&a, f, &sf), (&b, g, &sg), band());
+        assert!(
+            matches!(got, Err(BooleanError::KnownRowUncertified { face, .. }) if face == f),
+            "{:?}",
+            got.map(|k| k.rows.len())
+        );
+    }
+
+    /// `F`'s own wall bent in band under its rim: the PR's text says a
+    /// picked row whose image does not certify is "never a row left out".
+    #[test]
+    fn a_row_picked_on_f_whose_certificate_refuses_is_the_booleans_finding() {
+        let (a, f, sf) = sheet(in_band_push());
+        let (b, g, sg) = sheet(0.0);
+        let got = super::shared((&a, f, &sf), (&b, g, &sg), band());
+        assert!(
+            matches!(got, Err(BooleanError::KnownRowUncertified { .. })),
+            "F's bent rim is left out with no finding: {:?}",
+            got.map(|k| k.rows.len())
+        );
+    }
+
+    /// The refusal's standing where the certificate read in band.
+    #[test]
+    fn an_in_band_known_row_refusal_is_not_a_limit_no_tolerance_moves() {
+        let (a, f, sf) = sheet(0.0);
+        let (b, g, sg) = sheet(in_band_push());
+        let Err(e) = super::shared((&a, f, &sf), (&b, g, &sg), band()) else {
+            panic!("refuses")
+        };
+        println!("standing: {:?}\ndisplay: {e}", e.refusal());
+        assert_ne!(
+            e.refusal(),
+            Ok(geom_brep::ladder::Refusal::Limit),
+            "an in-band reading classed as a limit: {e}"
+        );
+    }
+
+    /// A dual on the same pair: DL5.3 says a dual holds no certificate
+    /// and makes no finding of its own. This row records what the head
+    /// does: the dual runs the picked row's certificate itself.
+    #[test]
+    fn a_dual_reaches_the_known_rows_certificate() {
+        use geom_core::Dual64;
+        let (a, f, sf) = sheet_at::<Dual64>(0.0);
+        let (b, g, sg) = sheet_at::<Dual64>(in_band_push());
+        let got = super::shared((&a, f, &sf), (&b, g, &sg), band());
+        println!("dual: {:?}", got.as_ref().map(|k| k.rows.len()));
+        assert!(
+            matches!(got, Err(BooleanError::KnownRowUncertified { .. })),
+            "the dual answers as its base: {:?}",
+            got.map(|k| k.rows.len())
+        );
+        // Site 1 at a dual: the bent rim's own derive.
+        let (a, f, _) = sheet_at::<Dual64>(in_band_push());
+        let refusing = a
+            .half_edges()
+            .map(|(k, _)| k)
+            .filter(|&h| a.face_of_half_edge(h) == Some(f))
+            .filter(|&h| crate::pcurves::pcurve_of(&a, h, band()).is_err())
+            .count();
+        println!("dual site 1 refusing half-edges: {refusing}");
+        assert_eq!(refusing, 1);
+    }
+}
