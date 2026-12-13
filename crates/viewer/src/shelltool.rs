@@ -269,7 +269,7 @@ impl ShellTool {
         let Some(target) = self.target() else {
             return crate::seats::open_pick(Seat::ShelledBody.name());
         };
-        let body = Said(&target, by).sentence().to_string();
+        let body = crate::tree::said(&Said(&target, by).sentence());
         if self.faces.is_empty() {
             return format!("a sealed hollow of {body}: no face picked to open");
         }

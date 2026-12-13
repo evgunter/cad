@@ -727,7 +727,7 @@ fn cleared(
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
     {
-        Some(face) => pncad::document::sentence!(by.name(face)).to_string(),
+        Some(face) => crate::tree::said(&pncad::document::sentence!(by.name(face))),
         None => by
             .read(
                 doc.defined_by(var)
@@ -761,10 +761,48 @@ pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles
     named(&doc.spoken(id), which.as_deref())
 }
 
-/// **A spoken node as text**, and a variable: the kernel's own
-/// ([`pncad::document::node_text`]), under the names the chrome reads
-/// them by.
-pub use pncad::document::{node_text as spelled, var_text as spelled_var};
+/// **A spoken variable as text**: the kernel's own
+/// ([`pncad::document::var_text`]), under the name the chrome reads it
+/// by.
+pub use pncad::document::var_text as spelled_var;
+
+/// **A node as the viewer names it** (GUI-DESIGN G4): its label alone,
+/// or its kind where it has none; never its tag, which its hover gives
+/// ([`node_hover`]).
+pub fn spelled(node: &SpokenNode) -> String {
+    match node.label() {
+        Some(label) => label.as_str().to_owned(),
+        None => node.kind().unwrap_or(UNKNOWN_KIND).to_owned(),
+    }
+}
+
+/// What a node with no kind is called: one the document no longer
+/// holds, spoken from nothing.
+const UNKNOWN_KIND: &str = "node";
+
+/// **What a node's name says on hover** (G4): its kind and its tag,
+/// which tell two nodes of one name apart.
+pub fn node_hover(node: &SpokenNode) -> String {
+    format!("{} {}", node.kind().unwrap_or(UNKNOWN_KIND), node.id())
+}
+
+/// **A sentence as the viewer writes it as plain text**, where it
+/// cannot be drawn ([`crate::widgets::sentence`]): its words, each node
+/// it mentions by [`spelled`], each variable by [`spelled_var`].
+pub fn said(sentence: &pncad::document::Sentence) -> String {
+    use pncad::document::{Mentioned, Run};
+    sentence
+        .runs()
+        .iter()
+        .map(|run| match run {
+            Run::Words(words) => words.clone(),
+            Run::Mention(mention) => match mention.mentioned() {
+                Mentioned::Node(node) => spelled(node),
+                Mentioned::Var(var) => spelled_var(var),
+            },
+        })
+        .collect()
+}
 
 /// A spoken node and which one of its kind it is, as [`node_label`]
 /// draws them: `InstantiatePart 000000000002 — bracket.pncad`, or
@@ -2064,8 +2102,7 @@ mod picked_name {
     /// **The mirror and the mate say a face clicked on a copy alike,
     /// naming that copy**: the boss's end cap clicked on the boss's
     /// placed copy is said on that copy by both lines (`HeldPick`'s one
-    /// rule); and the same cap clicked on a second copy of the boss
-    /// reads apart from the first.
+    /// rule).
     #[test]
     fn a_face_on_a_copy_is_said_alike_by_the_mirror_and_the_placement_editor() {
         let tol = pncad::tolerance::witness();
@@ -2085,14 +2122,9 @@ mod picked_name {
         };
         let evaluation = evaluated(&doc);
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
-        let tag = |id: RecipeNodeId| test_utils::refusal::tag(id.0.digest());
-        let cap = |copy| {
-            format!(
-                "the end cap of Extrude {}, on Place {}",
-                tag(boss),
-                tag(copy)
-            )
-        };
+        // Each node by its kind (GUI-DESIGN G4): the copies read alike
+        // in a line, and their names' hovers tell them apart.
+        let cap = |_copy: RecipeNodeId| "the end cap of Extrude, on Place".to_owned();
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
         let mut editor = crate::placement::PlacementEditor::new();
@@ -2109,7 +2141,7 @@ mod picked_name {
         assert_eq!(
             editor.line(editor.active().expect("the pick started a row"), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
-            "the placement editor says it alike, and the two copies apart"
+            "the placement editor says it alike"
         );
     }
 }

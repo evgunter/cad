@@ -484,10 +484,7 @@ mod tests {
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let row = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
         let link = tree::link_wording(&spoken(placer, Some("Extrude")));
-        assert_eq!(
-            link, "see Extrude 000000000003",
-            "the node as the document speaks it"
-        );
+        assert_eq!(link, "see Extrude", "the node by its kind (GUI-DESIGN G4)");
         assert_eq!(clicking(&row, &link), Some(Selection::Node(placer)));
         assert_eq!(
             clicking(&row, FAILURE),
@@ -941,7 +938,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                message.to_string()
+                crate::tree::said(message)
             ],
             "the status: the badge and the words"
         );
@@ -1236,10 +1233,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "POISONED".to_owned(),
-                format!(
-                    "upstream failure at Measure {} — its status says why",
-                    test_utils::refusal::tag(fixture.failed.0.digest())
-                )
+                "upstream failure at Measure — its status says why".to_owned()
             ],
         );
     }

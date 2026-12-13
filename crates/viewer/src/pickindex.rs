@@ -3616,14 +3616,16 @@ mod tests {
             badge.label(),
             format!(
                 "picture: {}",
-                Said(
-                    &UndrawnBody {
-                        node: copy,
-                        error: refusal
-                    },
-                    Speaker::of(&doc).within(&eval)
+                crate::tree::said(
+                    &Said(
+                        &UndrawnBody {
+                            node: copy,
+                            error: refusal
+                        },
+                        Speaker::of(&doc).within(&eval)
+                    )
+                    .sentence()
                 )
-                .sentence()
             ),
             "the copy, by name, in the build's own words"
         );

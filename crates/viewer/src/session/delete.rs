@@ -23,8 +23,11 @@ use pncad::document::{Doc, Maintenance, ProfileProgram, RecipeNodeId};
 /// renders it, and testable without a window.
 #[derive(Clone, Debug)]
 pub struct DeleteAffordance {
-    /// The button's label.
+    /// The button's label, naming the node it deletes.
     pub label: String,
+    /// The button's label beside the node's name, which it then does
+    /// not say again: `Delete` and what else it costs.
+    pub beside: String,
     /// The hover text; `None` when the label already says everything,
     /// which is exactly when nothing depends on the target and the
     /// delete strands no name.
@@ -69,7 +72,7 @@ impl DeleteAffordance {
         report: &[Maintenance],
     ) -> Self {
         let stranded = stranded_names(report);
-        let mut label = format!("Delete {}", crate::tree::spelled(&doc.spoken(node)));
+        let mut cost = String::new();
         let mut hover = Vec::new();
         // The cascade's last entry is the target itself; everything
         // before it is a dependent.
@@ -81,7 +84,7 @@ impl DeleteAffordance {
                 ("s", "depend")
             };
             let census = kind_census(doc, &cascade[..dependents]);
-            label.push_str(&format!(" and {dependents} dependent feature{plural}"));
+            cost.push_str(&format!(" and {dependents} dependent feature{plural}"));
             hover.push(format!(
                 "Also deletes {dependents} feature{plural} that {depend} on it: {census}"
             ));
@@ -92,14 +95,15 @@ impl DeleteAffordance {
             } else {
                 ("s", "resolve")
             };
-            label.push_str(&format!(", stranding {stranded} name{plural}"));
+            cost.push_str(&format!(", stranding {stranded} name{plural}"));
             hover.push(format!(
                 "Strands {stranded} name{plural} that the document keeps and that {resolve} to \
                  nothing until rebound"
             ));
         }
         Self {
-            label,
+            label: format!("Delete {}{cost}", crate::tree::spelled(&doc.spoken(node))),
+            beside: format!("Delete{cost}"),
             hover: (!hover.is_empty()).then(|| hover.join("\n")),
             cascade,
             stranded,
