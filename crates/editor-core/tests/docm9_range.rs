@@ -891,6 +891,13 @@ fn plate() -> (ProfileDoc, RangeField, RangeSeed) {
 /// separates nothing: both prove every seed up to `1e-3` in one replay
 /// and both stop at a parting from `3e-3`
 /// (`work/boxfinish/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
+///
+/// [`PLATE_DEPTH`] and [`PLATE_CAP`] do not bind here (one replay, one
+/// leaf). The search where a bound binds is tested by
+/// [`a_depth_too_small_is_not_decided_and_never_a_bound`] (the depth),
+/// [`stopping_after_n_steps_keeps_what_was_proven`] (the steps) and
+/// [`one_side_does_not_starve_the_other`] (a cap under which the widest
+/// work goes first).
 #[test]
 fn the_directed_search_and_the_level_drive_prove_the_plates_seed_alike() {
     let (doc, field, seed) = plate();

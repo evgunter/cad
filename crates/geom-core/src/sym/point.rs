@@ -370,8 +370,19 @@ mod tests {
         (sign, forms_built() - before)
     }
 
+    /// The shipped rules with the read door shut: these rows count the
+    /// forms the identity test builds, and the door builds a margin's
+    /// normal form of its own where its first-order read leaves a valid
+    /// value unsettled (`sym::read`), refuted or not.
+    fn rules() -> SymRules {
+        SymRules {
+            read_door: false,
+            ..SymRules::shipped()
+        }
+    }
+
     fn shipped<R>(f: impl FnOnce() -> R) -> (R, SymCounts) {
-        with_session_rules(budget(), SymRules::shipped(), f)
+        with_session_rules(budget(), rules(), f)
     }
 
     /// What the leaf's point memo holds for `id`: `None` where it was
@@ -783,16 +794,16 @@ mod tests {
     #[test]
     fn a_margin_another_leaf_recorded_is_read() {
         use super::super::{DriveMemo, with_session_memo};
-        let table = std::sync::Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+        let table = std::sync::Arc::new(DriveMemo::new(budget(), rules()));
         let table = &table;
-        let ((cached, forms), _) = with_session_memo(budget(), SymRules::shipped(), table, || {
+        let ((cached, forms), _) = with_session_memo(budget(), rules(), table, || {
             let x = param("x", -1.0, 1.0);
             let m = x * x - lit(0.01);
             // Leaf B runs while A is open, so A's cache is not one it can
             // be handed.
             std::thread::scope(|s| {
                 s.spawn(move || {
-                    with_session_memo(budget(), SymRules::shipped(), table, || {
+                    with_session_memo(budget(), rules(), table, || {
                         let _ = param("x", -1.0, 1.0);
                         let cached = SESSION.with(|s| {
                             s.borrow()

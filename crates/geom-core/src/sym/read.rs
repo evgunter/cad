@@ -209,7 +209,7 @@ pub(super) fn read(
 
 /// **Whether the door is open for `node`**: the one place its condition
 /// is written. It is open where the session's rules leave it open
-/// ([`super::SymRules::read`]) and the node's expression reaches a
+/// ([`super::SymRules::read_door`]) and the node's expression reaches a
 /// parameter whose bracket has real width. Everywhere else (every node
 /// of a zero-width replay, and fixed geometry inside a wide leaf) the
 /// value's operation-by-operation interval is the read, as the plain
@@ -1255,5 +1255,5 @@ mod tests {
     clippy::panic,
     clippy::pedantic
 )]
-#[path = "read_review_probe.rs"]
+#[path = "read_review_probe_rows.rs"]
 mod review_probe;

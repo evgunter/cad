@@ -744,9 +744,9 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ("crates/geom-core/src/spline/compose/tensor.rs", 5, 5, ""),
     (
         "crates/geom-core/src/sym/read.rs",
-        53,
-        28,
-        "the 25 that do not ask read a first-order form's range or a part `make` admitted \
+        43,
+        22,
+        "the 21 that do not ask read a first-order form's range or a part `make` admitted \
          (`make` and `fresh` return `None` for a part that is not certified, so every `Affine`'s \
          `v` certifies by construction), or, in `meet`, the value's enclosure after the door \
          asked `is_certified` and a method's enclosure",
