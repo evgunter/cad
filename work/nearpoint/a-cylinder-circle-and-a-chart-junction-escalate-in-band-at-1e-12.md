@@ -86,3 +86,21 @@ hosted run met it.)
 **Re-pinned as 7131's cost (GREEN U13, 2026-11-23, PR 7558).** Ev ruled on PR 7505 that PR 7131's frame cost stands. `a_carrier_whose_origin_stands_far_off_hands_on_the_pass_s_line`'s pin at 1e-12 now names the back-300 stop (`props_cylinder_circle_off_axis`, 1.195e-12), with the polar cause in its comment. Mutant A turns the pin red by restoring the back-900 stop this row was filed on.
 
 **This row's 1e-12 witness is behind 7131's pin (GREEN U13, 2026-11-23, PR 7558 review).** Back 300 now refuses in every order (`FAR_OFF_FRAME_COST`, (1.15e-12, 1.25e-12]) ahead of back 900. The row's `pinned_red` still names the back-900 stop, but whether back 900 refuses for this row's reason or for 7131's polar width is not separable at 1e-12 (under mutant A it refuses at 1.024e-12, this row's). A fix to this row must bring a witness pose that 7131's cost does not stop and that still reaches its own stop; none was measured here.
+
+## The junction half closes (TESSLIE, PR 8835, 2026-12-13)
+
+PR 8835 rebuilds `geom-brep` `props::trig::trig_at`: whole quarter turns
+plus an alternating series on the remainder, replacing the double-angle
+rebuild. Its enclosure is now under 6e-15 over a period, where it was
+1.7e-13 at `π`. The rotational lane's junction ends read through it, so
+the slanted bores' `props_chart_junction_closed` refusals go. At ε 1e-12,
+`bisector_nodes::slanted_bores_build_every_operation_one_difference_pinched_to_itself`
+builds every pose's every cell and passes. Its pin is lifted. The base
+margin was 3.707e-12, and the head's worst junction gap is 6.9e-14
+(TESSLIE's reviewer R2). The six-cell probe loses its bores half and is
+renamed
+`bisector_nodes::at_1e_12_the_glued_rod_escalates_its_section_straddle_in_both_orders`.
+**The circle half (`props_cylinder_circle_off_axis`) is untouched and
+stays open.** The general class, a junction charging its ends' enclosure
+width as gap, is filed as
+`work/nearpoint/a-junction-closure-charges-a-harmonic-ends-width-times-its-amplitude.md`.

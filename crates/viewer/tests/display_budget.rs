@@ -1289,7 +1289,7 @@ fn gallery_documents(tol: Tol) -> Vec<(&'static str, ProfileDoc)> {
 }
 
 /// What a body tessellates to at one δ, in triangles.
-fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
+fn triangles_at(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> usize {
     let mesh = pncad::mesh::tessellate(body, delta, tol)
         .unwrap_or_else(|error| panic!("a body tessellates at δ = {delta}: {error:?}"));
     mesh.patches.iter().map(|patch| patch.triangles.len()).sum()
@@ -1297,7 +1297,7 @@ fn triangles_at(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> usize {
 
 /// The mesh's own extent — the diagonal of its points' bounding box,
 /// the way `scene::fit_delta` reads it off the scale probe.
-fn extent_of(body: &pncad::topo::Body<f64>, delta: f64, tol: Tol) -> f64 {
+fn extent_of(body: &pncad::topo::AtRestBody<f64>, delta: f64, tol: Tol) -> f64 {
     let mesh = pncad::mesh::tessellate(body, delta, tol).expect("a body tessellates");
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
     for p in &mesh.positions {

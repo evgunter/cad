@@ -3005,15 +3005,14 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// [`crate::curve_face::StoreRefusal`], as its variants say.
     pub(crate) fn admit_stored(
         found: &crate::curve_face::Proposal<T>,
-        span: &crate::curve_pair::Span<'_, T>,
+        carrier: &geom::Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<(T, crate::curve_face::Bounded<T>), crate::curve_face::StoreRefusal> {
-        use crate::curve_face::{Bounded, Door, Held, StoreRefusal};
+    ) -> Result<(T, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
+        use crate::curve_face::{Candidates, Door, Held, StoreRefusal};
         use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
-        let carrier = span.carrier();
         let door = found.door();
         // What the check bounds along the carrier is the searched door's
         // own statement, read up to a number the door can refuse on, and
@@ -3046,7 +3045,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             })
             .map(|(t, ())| {
                 let (t, reach) = t.into_parts();
-                (t, Bounded::Admitted(reach))
+                (t, Candidates::Within(reach))
             })
             .map_err(StoreRefusal::Unadmitted)
         };
@@ -3090,7 +3089,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 })
                 .map_err(StoreRefusal::Unadmitted)?;
                 let (t, reach) = t.into_parts();
-                foot.then_some((t, Bounded::Admitted(reach)))
+                foot.then_some((t, Candidates::Within(reach)))
                     .ok_or(StoreRefusal::NoFoot)
             }
             (
@@ -3353,11 +3352,11 @@ where
 {
     fn store(
         found: &crate::curve_face::Proposal<Self>,
-        span: &crate::curve_pair::Span<'_, Self>,
+        carrier: &geom::Curve3<Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<(Self, crate::curve_face::Bounded<Self>), crate::curve_face::StoreRefusal> {
-        NurbsLane::<Self>::admit_stored(found, span, surface, band)
+    ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
+        NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
     }
 }
 
