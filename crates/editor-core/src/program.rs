@@ -1149,6 +1149,15 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
     fn mint_step_ids(&mut self, _mint: &mut crate::Mint) -> Result<(), StepIdFault> {
         Ok(())
     }
+    /// **This payload drawn on `on`**, its loops and step ids kept: the
+    /// value [`crate::DocEdit::SetDrawnOn`] writes. `None` for a payload
+    /// that carries no frame.
+    fn with_drawn_on(&self, _on: Option<DrawnOn>) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
     /// **The partition this program's structure draws at generic
     /// values** — [`ProfileProgram::partition`], read off the program
     /// alone. Empty for a payload with no program. Required, so a
@@ -4149,6 +4158,13 @@ impl ProfilePayload for ProfileProgram {
             loops,
             ids,
             on: self.on.clone(),
+        })
+    }
+    fn with_drawn_on(&self, on: Option<DrawnOn>) -> Option<Self> {
+        Some(Self {
+            loops: self.loops.clone(),
+            ids: self.ids.clone(),
+            on,
         })
     }
     fn mint_step_ids(&mut self, mint: &mut crate::Mint) -> Result<(), StepIdFault> {

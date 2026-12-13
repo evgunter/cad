@@ -869,6 +869,7 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
@@ -2378,9 +2379,12 @@ pub fn tool_notice(
         ToolNotice::Repick(event) => match event {
             crate::combine::RepickEvent::Seat(SeatEvent::PickLost { .. })
             | crate::combine::RepickEvent::FaceLost { .. }
+            | crate::combine::RepickEvent::FrameGone(_)
             | crate::combine::RepickEvent::NodeGone { .. } => Retold::Never,
             // A declined pick: the same pick says it again.
-            crate::combine::RepickEvent::Refused(_) => Retold::Again,
+            crate::combine::RepickEvent::Refused(_) | crate::combine::RepickEvent::NotAFrame(_) => {
+                Retold::Again
+            }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
             crate::combine::RepickEvent::Shell(event) => shell_retold(event),

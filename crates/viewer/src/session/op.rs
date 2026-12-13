@@ -1235,6 +1235,15 @@ pub enum SessionOp {
         /// The shape it is to have.
         shape: pncad::document::BoundShape,
     },
+    /// **Take a profile off the frame it is drawn on**: one
+    /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
+    /// the profile moves with it, into its own coordinates. A step that
+    /// reads a face the profile traced is refused by the door, in its
+    /// own words.
+    DrawFree {
+        /// The profile.
+        node: RecipeNodeId,
+    },
     /// **Re-pick what a live node reads at one operand slot** — the
     /// re-pick tool's one committed action (`crate::combine::RepickTool`):
     /// one `DocEdit::SetParam` with a read, the slot door (DM6,
@@ -1622,6 +1631,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1723,6 +1733,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -1969,6 +1980,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2118,6 +2130,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2213,6 +2226,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2304,6 +2318,7 @@ impl SessionOp {
             | Self::AcceptPartVersion { .. }
             | Self::SetLabel { .. }
             | Self::SetBoundShape { .. }
+            | Self::DrawFree { .. }
             | Self::Repick { .. }
             | Self::SetProduct { .. }
             | Self::AddToProduct { .. }
@@ -2338,6 +2353,9 @@ pub enum Repicked {
     /// ([`AssertedSeat`]); the face a profile is drawn on is read as its
     /// chart, a face it traces on the body it was picked on.
     Seat(AssertedSeat),
+    /// A frame the document defines, read as it is: the datum a profile
+    /// is drawn on, by its frame.
+    Frame(VarId),
     /// Entities picked on one body, by name: a blend's edges, a shell's
     /// open faces, read as their insert reads them.
     Entities {

@@ -2617,6 +2617,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "index"],
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),

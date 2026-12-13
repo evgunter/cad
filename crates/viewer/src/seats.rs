@@ -281,6 +281,9 @@ impl Seat {
 pub enum FaceRole {
     /// The face the profile-on-a-face form draws its profile on.
     DrawnOn,
+    /// The face or datum a live profile is put on
+    /// (`crate::combine::Repicking::Frame`).
+    Frame,
     /// An assertion's first seat, held as a face — the
     /// seat [`Seat::AssertedFirst`] holds as a body, and named as it is.
     AssertedFirst,
@@ -297,6 +300,7 @@ impl FaceRole {
     pub fn name(self) -> &'static str {
         match self {
             Self::DrawnOn => "face to draw on",
+            Self::Frame => "face or datum to draw on",
             Self::AssertedFirst => "first seat",
             Self::AssertedSecond => "second seat",
             Self::Referenced => "referenced face",
@@ -394,6 +398,9 @@ impl core::fmt::Display for SeatError {
             Self::NoFace {
                 role: FaceRole::DrawnOn,
             } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
+            Self::NoFace {
+                role: FaceRole::Frame,
+            } => (FaceRole::Frame.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
             Self::NoEdges { role } => (role.name(), ""),

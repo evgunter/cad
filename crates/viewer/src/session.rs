@@ -2860,7 +2860,27 @@ impl DocSession {
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }
+            SessionOp::DrawFree { node } => {
+                self.commit_written(DocEdit::SetDrawnOn { node, on: None })
+            }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
+                // A free profile has no frame to re-point: it is put on
+                // one whole.
+                Ok(read)
+                    if slot == OperandSlot::Frame
+                        && matches!(
+                            self.committed_doc().node(node),
+                            Some(Node::Profile(ProfileProgram { on: None, .. }))
+                        ) =>
+                {
+                    self.commit_written(DocEdit::SetDrawnOn {
+                        node,
+                        on: Some(pncad::document::DrawnOn {
+                            frame: read.read,
+                            faces: Vec::new(),
+                        }),
+                    })
+                }
                 Ok(read) => {
                     let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {
@@ -4549,6 +4569,7 @@ impl DocSession {
                     self.tol,
                 )))
             }
+            Repicked::Frame(var) => plain(Ok(Operand::Var(var))),
             Repicked::Seat(AssertedSeat::Face(face)) if matches!(slot, OperandSlot::Traced(_)) => {
                 plain(pick_read(doc, self.evaluation(), &face).ok_or_else(|| picked(face.node)))
             }
@@ -5406,6 +5427,7 @@ impl DocSession {
             | DocEdit::DeleteNode { .. }
             | DocEdit::SetMembers { .. }
             | DocEdit::SetLoftSections { .. }
+            | DocEdit::SetDrawnOn { .. }
             // What the document makes: structure, not a panel field.
             | DocEdit::SetProduct { .. }
             | DocEdit::SetYields { .. }

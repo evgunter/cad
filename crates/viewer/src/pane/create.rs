@@ -1768,7 +1768,11 @@ impl ViewerBehavior<'_> {
                     Err(fault) => button.on_disabled_hover_text(fault.to_string()),
                 };
                 if let (true, Ok(space)) = (button.clicked(), &space) {
-                    self.tools.awaiting_datum(datum.kind());
+                    let face = match self.session.selection() {
+                        Selection::Face(face) => Some(face.clone()),
+                        _ => None,
+                    };
+                    self.tools.awaiting_datum(datum.kind(), face);
                     self.push_labelled(DATUM_NOUN, SessionOp::AddDatum { space: *space });
                 }
             }
@@ -2249,20 +2253,27 @@ impl ViewerBehavior<'_> {
             return;
         };
         let by = frame::landed_speaker(self.session.landed_pair());
-        crate::widgets::message(
-            ui,
-            ToolKind::Repick.says(&format_args!(
-                "pick what the {} of {} reads from now on",
+        let profile = pncad::document::sentence!(by.node(tool.node()));
+        let prompt = match tool.moves(self.session.committed_doc()) {
+            Some(_) => format!(
+                "{}: pick the face or datum {profile} is drawn on from now on",
+                tool.name()
+            ),
+            None => ToolKind::Repick.says(&format_args!(
+                "pick what the {} of {profile} reads from now on",
                 tool.slot().label(),
-                pncad::document::sentence!(by.node(tool.node())),
             )),
-        );
+        };
+        crate::widgets::message(ui, prompt);
         crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        if let Some(moves) = tool.moves(self.session.committed_doc()) {
+            crate::widgets::message_toned(ui, moves_line(&moves, by), &self.theme, Tone::Advisory);
+        }
         let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
         }
-        self.tool_commit_row(ui, ToolKind::Repick, None, formed(tool.op()));
+        self.tool_commit_row_as(ui, ToolKind::Repick, tool.commit(), None, formed(tool.op()));
     }
 
     /// The mirror tool's panel: the body and the plane it is reflected
@@ -2639,6 +2650,18 @@ impl ViewerBehavior<'_> {
         held: Option<(usize, Picked)>,
         work: Result<ClickWork<'_>, CommitFault>,
     ) -> bool {
+        self.tool_commit_row_as(ui, kind, kind.commit(), held, work)
+    }
+
+    /// [`Self::tool_commit_row`], its commit button reading `commit`.
+    pub(crate) fn tool_commit_row_as(
+        &mut self,
+        ui: &mut egui::Ui,
+        kind: ToolKind,
+        commit: String,
+        held: Option<(usize, Picked)>,
+        work: Result<ClickWork<'_>, CommitFault>,
+    ) -> bool {
         let noun = self.tool_noun(kind);
         if let Some(noun) = noun.filter(|_| kind.offers_label()) {
             self.creation_label_row(ui, noun);
@@ -2647,7 +2670,7 @@ impl ViewerBehavior<'_> {
         let closing = withheld_commit_row(
             ui,
             &self.theme,
-            kind.commit(),
+            commit,
             work.as_ref().err(),
             |ui, withheld| {
                 if let Some((count, picked)) = held {
@@ -2668,6 +2691,19 @@ impl ViewerBehavior<'_> {
         }
         clear
     }
+}
+
+/// **The line saying what moves with a profile put on another frame**
+/// (`crate::combine::RepickTool::moves`): each reader, by `by`.
+fn moves_line(moves: &[pncad::document::RecipeNodeId], by: pncad::document::Speaker<'_>) -> String {
+    if moves.is_empty() {
+        return "nothing reads it, so it moves alone".to_owned();
+    }
+    let readers: Vec<String> = moves
+        .iter()
+        .map(|&node| pncad::document::sentence!(by.node(node)).to_string())
+        .collect();
+    format!("moves with it: {}", readers.join(", "))
 }
 
 /// **What a tool's picks are, for its `Clear picks`**: what a click

@@ -620,6 +620,7 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::LoftShape { .. } => "loft_shape",
         EditError::LoftSectionsSpelled { .. } => "loft_sections_spelled",
         EditError::SetProgramOnNonProfile { .. } => "set_program_on_non_profile",
+        EditError::SetDrawnOnNonProfile { .. } => "set_drawn_on_non_profile",
         EditError::LoftSectionCount { .. } => "loft_section_count",
         EditError::StepIdsRefused { .. } => "step_ids_refused",
         EditError::SectionIdsRefused { .. } => "section_ids_refused",
@@ -1275,6 +1276,7 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::LoftShape { fault, .. } => Some(loft_fault_tag(fault)),
         EditError::LoftSectionsSpelled { .. } => None,
         EditError::SetProgramOnNonProfile { .. } => None,
+        EditError::SetDrawnOnNonProfile { .. } => None,
         EditError::LoftSectionCount { .. } => None,
         // What is wrong with the ids is the arm.
         EditError::StepIdsRefused { fault, .. } => Some(step_id_fault_tag(fault)),

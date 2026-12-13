@@ -966,6 +966,9 @@ pub struct RepickTool {
     tol: Tol,
 }
 
+/// The name of the re-pick tool at the frame a profile is drawn on.
+pub const DRAW_ON: &str = "Draw on";
+
 /// **The write a re-pick commits** for `slot` of `node` reading
 /// `read` ([`SessionOp::Repick`]): the slot door's `DocEdit::SetParam`
 /// with a read, which the session commits and the tool dry-runs a
@@ -1004,12 +1007,27 @@ pub enum Repicking {
         /// The body, where one is held instead ([`Seat::Referenced`]).
         body: Seats,
     },
+    /// **The frame a profile is drawn on**: a face, read as its chart,
+    /// or a frame the document defines (a datum's), read as it is;
+    /// `None` until one is picked. A free profile is put on it whole
+    /// (`DocEdit::SetDrawnOn`), a framed one re-pointed.
+    Frame(Option<HeldFrame>),
     /// A set of edges on one body, held as the blend tool holds them: a
     /// fillet's or a chamfer's.
     Edges(crate::blend::BlendTool),
     /// A list of faces on one body, held as the shell tool holds them:
     /// a shell's open faces.
     Faces(crate::shelltool::ShellTool),
+}
+
+/// **A frame held for a profile to be drawn on** ([`Repicking::Frame`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeldFrame {
+    /// A face, read as its chart.
+    Face(HeldPick),
+    /// A frame variable the document defines, by the name it last gave
+    /// it: a datum's.
+    Defined(SpokenVar),
 }
 
 impl Repicking {
@@ -1032,7 +1050,7 @@ impl Repicking {
             O::Profile | O::Section(_) | O::Path => seat(Seat::Profile),
             O::Tool => Some(Self::Plane(PlaneSeat::new(PlaneRole::Split))),
             O::Plane => Some(Self::Plane(PlaneSeat::new(PlaneRole::Mirror))),
-            O::Frame => reference(FaceRole::DrawnOn),
+            O::Frame => Some(Self::Frame(None)),
             O::Traced(_) | O::Cleared(_) | O::Measured(..) => reference(FaceRole::Referenced),
             O::Selection => Some(Self::Edges(crate::blend::BlendTool::new())),
             O::Open => Some(Self::Faces(crate::shelltool::ShellTool::default())),
@@ -1060,7 +1078,10 @@ impl RepickTool {
         tol: Tol,
     ) -> Option<Self> {
         let held = doc.node(node)?;
-        if !held.operand_rows().iter().any(|(at, _)| *at == slot) {
+        // A free profile reads no frame, and is put on one all the same.
+        let drawn = slot == pncad::document::OperandSlot::Frame
+            && matches!(held, pncad::document::Node::Profile(_));
+        if !drawn && !held.operand_rows().iter().any(|(at, _)| *at == slot) {
             return None;
         }
         Some(Self {
@@ -1074,6 +1095,48 @@ impl RepickTool {
     /// The node whose read is re-picked.
     pub fn node(&self) -> RecipeNodeId {
         self.node.id()
+    }
+
+    /// **The tool's name**: **Draw on** at the frame a profile is drawn
+    /// on, else the re-pick tool's.
+    pub fn name(&self) -> String {
+        if self.slot == pncad::document::OperandSlot::Frame {
+            DRAW_ON.to_owned()
+        } else {
+            crate::tools::ToolKind::Repick.label().to_owned()
+        }
+    }
+
+    /// The button that opens it, on its slot's row.
+    pub fn button(&self) -> String {
+        if self.slot == pncad::document::OperandSlot::Frame {
+            format!("{DRAW_ON}…")
+        } else {
+            crate::tools::ToolKind::Repick.button()
+        }
+    }
+
+    /// The button that commits it.
+    pub fn commit(&self) -> String {
+        if self.slot == pncad::document::OperandSlot::Frame {
+            DRAW_ON.to_owned()
+        } else {
+            crate::tools::ToolKind::Repick.commit()
+        }
+    }
+
+    /// **What moves with a profile put on another frame**: every node
+    /// that reads it, directly or through another reader, in the order
+    /// they were made ([`pncad::document::cascade_delete_order`], the
+    /// profile left out); `None` at any other slot.
+    pub fn moves(&self, doc: &Doc<ProfileProgram>) -> Option<Vec<RecipeNodeId>> {
+        (self.slot == pncad::document::OperandSlot::Frame).then(|| {
+            let node = self.node.id();
+            let mut readers = pncad::document::cascade_delete_order(doc, node);
+            readers.retain(|&reader| reader != node);
+            readers.reverse();
+            readers
+        })
     }
 
     /// The slot.
@@ -1096,6 +1159,7 @@ impl RepickTool {
         match &self.held {
             Repicking::Seat(seats) if seats.role(0) == Seat::Profile => PickKinds::Any,
             Repicking::Seat(_) => PickKinds::FacesAndEdges,
+            Repicking::Frame(_) => PickKinds::FacesAndDatums,
             // A face: a datum's plane is its frame's `xy`, which the
             // slot door cannot write ([`Self::feed`]).
             Repicking::Plane(_) | Repicking::Reference { .. } | Repicking::Faces(_) => {
@@ -1161,6 +1225,31 @@ impl RepickTool {
                         }
                     }
                 }
+                None
+            }
+            Repicking::Frame(held) => {
+                let declined = match selection {
+                    Selection::Face(face) => {
+                        *held = Some(HeldFrame::Face(HeldPick::new(doc, face.clone())));
+                        return None;
+                    }
+                    Selection::Node(node) => match crate::tools::datum_frame(doc, *node) {
+                        Some(frame) => frame,
+                        None => {
+                            return Some(RepickEvent::NotAFrame(Mentioned::Node(
+                                doc.spoken(*node),
+                            )));
+                        }
+                    },
+                    Selection::Variable(var) => *var,
+                    Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
+                };
+                if doc.var(declined).map(pncad::document::Var::kind) != Some(VarKind::Frame) {
+                    return Some(RepickEvent::NotAFrame(Mentioned::Var(
+                        doc.spoken_var(declined),
+                    )));
+                }
+                *held = Some(HeldFrame::Defined(doc.spoken_var(declined)));
                 None
             }
             Repicking::Edges(tool) => selection
@@ -1237,6 +1326,28 @@ impl RepickTool {
                 }
                 events
             }
+            Repicking::Frame(held) => match held.take() {
+                Some(HeldFrame::Face(face)) => {
+                    match landed.and_then(|(landed_doc, eval)| lost_face(landed_doc, eval, &face)) {
+                        Some(resolution) => vec![RepickEvent::FaceLost {
+                            role: FaceRole::Frame,
+                            face,
+                            resolution,
+                        }],
+                        None => {
+                            *held = Some(HeldFrame::Face(face));
+                            Vec::new()
+                        }
+                    }
+                }
+                Some(HeldFrame::Defined(var)) if doc.var(var.id()).is_none() => {
+                    vec![RepickEvent::FrameGone(var)]
+                }
+                kept => {
+                    *held = kept;
+                    Vec::new()
+                }
+            },
             Repicking::Edges(tool) => tool
                 .reconcile(doc, landed)
                 .into_iter()
@@ -1263,6 +1374,9 @@ impl RepickTool {
                     *held = held.respoken(doc);
                 }
             }
+            Repicking::Frame(Some(HeldFrame::Face(held))) => *held = held.respoken(doc),
+            Repicking::Frame(Some(HeldFrame::Defined(var))) => *var = var.respoken(doc),
+            Repicking::Frame(None) => {}
             Repicking::Edges(tool) => tool.respeak(doc),
             Repicking::Faces(tool) => tool.respeak(doc),
         }
@@ -1277,6 +1391,10 @@ impl RepickTool {
                 .iter_mut()
                 .map(|held| crate::session::select::Held::One(held))
                 .collect(),
+            Repicking::Frame(Some(HeldFrame::Face(held))) => {
+                vec![crate::session::select::Held::One(held)]
+            }
+            Repicking::Frame(_) => Vec::new(),
             Repicking::Edges(tool) => tool.held(),
             Repicking::Faces(tool) => tool.held(),
         }
@@ -1293,6 +1411,10 @@ impl RepickTool {
                 .as_ref()
                 .map(|held| Said(held, by).sentence().to_string())
                 .or_else(|| body.said(by, 0)),
+            Repicking::Frame(held) => held.as_ref().map(|held| match held {
+                HeldFrame::Face(face) => Said(face, by).sentence().to_string(),
+                HeldFrame::Defined(var) => crate::tree::spelled_var(var),
+            }),
             Repicking::Edges(tool) => tool.target().map(|target| {
                 format!("{} edges on {}", tool.count(), Said(&target, by).sentence())
             }),
@@ -1322,6 +1444,17 @@ impl RepickTool {
                         .map_err(|_| SeatError::NoFace { role: *role })?,
                 ),
             }),
+            Repicking::Frame(held) => match held {
+                Some(HeldFrame::Face(face)) => {
+                    Repicked::Seat(AssertedSeat::Face(face.face().clone()))
+                }
+                Some(HeldFrame::Defined(var)) => Repicked::Frame(var.id()),
+                None => {
+                    return Err(SeatError::NoFace {
+                        role: FaceRole::Frame,
+                    });
+                }
+            },
             Repicking::Edges(tool) => Repicked::Entities {
                 target: tool.require_target()?,
                 names: tool.selection(),
@@ -1376,10 +1509,25 @@ pub enum RepickEvent {
         /// The resolution machinery's own verdict.
         resolution: Box<pncad::select::Resolution>,
     },
+    /// A pick that is no frame, at the frame a profile is drawn on: a
+    /// node that is no datum, or a variable that is no `Frame`.
+    NotAFrame(Mentioned),
+    /// The held datum's frame is no longer in the document; the tool
+    /// dropped it.
+    FrameGone(SpokenVar),
     /// The held edges' event.
     Blend(crate::blend::BlendEvent),
     /// The held faces' event.
     Shell(crate::shelltool::ShellEvent),
+}
+
+/// **What a declined pick was**, as a sentence mentions it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mentioned {
+    /// A node.
+    Node(SpokenNode),
+    /// A variable.
+    Var(SpokenVar),
 }
 
 /// Each holder's own sentence.
@@ -1400,6 +1548,14 @@ impl Say for RepickEvent {
             Self::FaceLost { role, face, .. } => {
                 crate::placement::pick_lost(f, role.name(), face, by)
             }
+            Self::NotAFrame(picked) => {
+                match picked {
+                    Mentioned::Node(node) => say!(f, by.mention(node))?,
+                    Mentioned::Var(var) => say!(f, by.var(var))?,
+                }
+                f.write_str(" is no face or datum, so the profile is not drawn on it")
+            }
+            Self::FrameGone(var) => crate::seats::pick_gone(f, FaceRole::Frame.name(), by.var(var)),
             Self::Blend(event) => event.say(f, by),
             Self::Shell(event) => event.say(f, by),
         }

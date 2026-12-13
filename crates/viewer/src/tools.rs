@@ -290,6 +290,7 @@ fn committed_by(op: &SessionOp) -> Option<ToolKind> {
         SessionOp::CreateLabelled { creation, .. } => committed_by(creation.op()),
         SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }
         | SessionOp::RepointPlacements { .. }
@@ -670,6 +671,9 @@ pub struct Tools {
     /// The kind of the mate row a datum being made opens its editor with
     /// ([`Self::awaiting_datum`]).
     datum_kind: Option<pncad::document::VarKind>,
+    /// The face selected when it was asked for, which that row reads on
+    /// its far side ([`Self::awaiting_datum`]).
+    datum_face: Option<crate::session::FaceSelection>,
 }
 
 impl Tools {
@@ -1021,27 +1025,37 @@ impl Tools {
 
     /// **A New plane, New axis or New frame button clicked**: the kind
     /// of the mate row the placement editor opens the datum with once it
-    /// is made ([`Self::datum_made`]) — the tool's state, not the op's.
-    pub fn awaiting_datum(&mut self, kind: pncad::document::VarKind) {
+    /// is made ([`Self::datum_made`]) — the tool's state, not the op's —
+    /// and the face selected then, which that row reads on its far side.
+    pub fn awaiting_datum(
+        &mut self,
+        kind: pncad::document::VarKind,
+        face: Option<crate::session::FaceSelection>,
+    ) {
         self.datum_kind = Some(kind);
+        self.datum_face = face;
     }
 
     /// **A datum made** ([`SessionOp::AddDatum`], committed): the
     /// placement editor opens on it with one mate row of the kind its
     /// button named ([`Self::awaiting_datum`]), so every pick fills that
     /// row's far side (create, then edit); with none named, a plane's.
+    /// A face selected when the button was clicked is that row's first
+    /// pick, as if clicked: a plane is seated on it. The editor's answer
+    /// to it is the answer.
+    #[must_use = "a declined pick is only reported if its notice is shown"]
     pub fn datum_made(
         &mut self,
         op: &SessionOp,
         made: Option<RecipeNodeId>,
         doc: &Doc<ProfileProgram>,
-    ) {
+    ) -> Option<crate::placement::PlacementEvent> {
         let op = match op {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
         let (SessionOp::AddDatum { .. }, Some(datum)) = (op, made) else {
-            return;
+            return None;
         };
         let kind = self
             .datum_kind
@@ -1053,7 +1067,9 @@ impl Tools {
             unreachable!("a datum just made is a placement")
         };
         tool.add_mate(kind);
+        let event = self.datum_face.take().and_then(|face| tool.pick(doc, face));
         self.open_placement(tool);
+        event
     }
 
     /// **A door's target change held** ([`crate::session::Refusal::TargetHeld`]'s
@@ -1090,6 +1106,7 @@ impl Tools {
         let Self {
             open,
             datum_kind: _,
+            datum_face: _,
         } = core::mem::take(self);
         *self = Self {
             // Which tool is open is chrome; what it holds is not.

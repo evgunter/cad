@@ -2222,6 +2222,7 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::SetLoftSectionsOnNonLoft { .. }
             | EditError::LoftShape { .. }
             | EditError::SetProgramOnNonProfile { .. }
+            | EditError::SetDrawnOnNonProfile { .. }
             | EditError::StepIdsRefused { .. }
             | EditError::SectionIdsRefused { .. }
             | EditError::LoftSectionsSpelled { .. }

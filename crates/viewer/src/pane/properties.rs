@@ -21,7 +21,6 @@ use crate::session::{
     NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName, admits,
 };
 use crate::theme::Theme;
-use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
     CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
@@ -124,7 +123,8 @@ impl ViewerBehavior<'_> {
                     self.ops,
                     |_| None,
                 );
-                if let Some(tool) = repick {
+                let drawn = drawn_on_ui(ui, doc, node, tol, self.ops);
+                if let Some(tool) = repick.or(drawn) {
                     self.tools.open_repick(tool);
                 }
             }
@@ -1825,7 +1825,7 @@ pub(crate) fn relation_rows(
             };
             if let Some(tool) = tool
                 && ui
-                    .small_button(ToolKind::Repick.button())
+                    .small_button(tool.button())
                     .on_hover_text(format!(
                         "pick what the {} reads from now on",
                         row.seat.label()
@@ -1838,6 +1838,50 @@ pub(crate) fn relation_rows(
     }
     opened
 }
+
+/// **Where a profile is drawn**, under its reads: a free profile's
+/// **Draw on…**, which a framed one has on its frame's row, and a framed
+/// one's **Draw free**, which takes it off its frame
+/// ([`SessionOp::DrawFree`]). Nothing for any other node. The answer is
+/// the tool a click opened.
+fn drawn_on_ui(
+    ui: &mut egui::Ui,
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    tol: pncad::geom_core::Tol,
+    ops: &mut Vec<SessionOp>,
+) -> Option<crate::combine::RepickTool> {
+    let Some(pncad::document::Node::Profile(profile)) = doc.node(node) else {
+        return None;
+    };
+    let mut opened = None;
+    ui.horizontal_wrapped(|ui| {
+        if profile.on.is_some() {
+            if ui
+                .small_button(DRAW_FREE)
+                .on_hover_text("take it off its frame: it and everything that reads it move into its own coordinates")
+                .clicked()
+            {
+                ops.push(SessionOp::DrawFree { node });
+            }
+            return;
+        }
+        ui.label("drawn free, in its own coordinates");
+        let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
+        if let Some(tool) = tool
+            && ui
+                .small_button(tool.button())
+                .on_hover_text("put it on a face or a datum: everything that reads it moves with it")
+                .clicked()
+        {
+            opened = Some(tool);
+        }
+    });
+    opened
+}
+
+/// The button that takes a profile off its frame.
+pub(crate) const DRAW_FREE: &str = "Draw free";
 
 /// The word between what a read reaches and the named variable it
 /// reads it through; the placement editor's "copy of" row says it too.

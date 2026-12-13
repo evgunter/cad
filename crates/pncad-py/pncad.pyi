@@ -3934,6 +3934,22 @@ class DocEdit:
         list refuses `set_members_on_non_list`."""
 
     @staticmethod
+    def set_drawn_on(
+        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] = ()
+    ) -> DocEdit:
+        """Put a live profile on a frame, or take it off one: the frame
+        it is drawn on (a datum, or a `PoseDef` such as a face's chart)
+        and the faces it traces, written whole; `frame` `None` makes it
+        free. Every reader of the profile moves with it.
+        `DocEdit.set_param` at its `frame` slot re-points the frame alone.
+
+        Every check `Doc.insert` makes of a profile is remade of the
+        rewritten one (`slot_var_kind`, `would_cycle`,
+        `profile_program_refused`); a node that is no profile refuses
+        `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
+        with no frame."""
+
+    @staticmethod
     def set_loft_sections(
         node: NodeId,
         first: tuple[_Operand, SectionId | None],

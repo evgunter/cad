@@ -266,6 +266,26 @@ pub enum DocEdit<P: crate::ProfilePayload> {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         fresh: Vec<FreshEntry>,
     },
+    /// **Write a live profile's frame whole** ([`crate::DrawnOn`]): the
+    /// frame it is drawn on and the faces it traces, or `None` for a free
+    /// profile. The one door that puts a free profile on a frame, or
+    /// takes a profile off its frame; a frame alone is re-pointed by
+    /// [`DocEdit::SetParam`] at [`crate::OperandSlot::Frame`], which
+    /// keeps the traced faces.
+    ///
+    /// Each read is lowered at its seat's kind, a `Frame` and `Face`
+    /// selections, and the rewritten node passes every check the insert
+    /// door makes of a node ([`check_written_node`]): a step that reads
+    /// a traced face the new `on` does not hold is refused there, as an
+    /// insert refuses it. A move is not a re-point of any reader: every
+    /// reader of the profile is built in its new space. The write
+    /// reports the payload names it strands, as an operand write does.
+    SetDrawnOn {
+        /// The profile node.
+        node: RecipeNodeId,
+        /// The frame and the traced faces, or `None` for a free profile.
+        on: Option<crate::DrawnOn<crate::Operand>>,
+    },
     /// **The slot door**: replace a CONTINUOUS slot's value
     /// (Length/Angle/Scalar slots; spec D3's continuous parameters) or
     /// write an operand (DM6, "no edit infers a re-point").
@@ -2991,6 +3011,13 @@ pub enum EditError {
         /// The node that holds no program.
         node: SpokenNode,
     },
+    /// `SetDrawnOn` aimed at a node that is no profile: a node of another
+    /// kind, a path (drawn on no frame), or a `Node::Profile` over a
+    /// payload that carries no frame (the `Doc<P>` test payloads).
+    SetDrawnOnNonProfile {
+        /// The node that is no profile.
+        node: SpokenNode,
+    },
     /// A program's step ids were refused (`names/README.md`, "N1, the
     /// profile pieces"): an `InsertNode` program carrying ids of its
     /// own, or a `SetProgram` whose ids do not have the new program's
@@ -4129,6 +4156,7 @@ impl EditError {
                 given: _,
             }
             | Self::SetProgramOnNonProfile { node }
+            | Self::SetDrawnOnNonProfile { node }
             | Self::StepIdsRefused { node, fault: _ }
             | Self::SectionIdsRefused { node, fault: _ }
             | Self::SlotUnknownVarName {
@@ -4447,6 +4475,14 @@ impl EditError {
                     " holds no profile or path program, so it has no program to set"
                 )?;
                 tail.recourse(f, format_args!("aim the edit at a profile or path node"))
+            }
+            Self::SetDrawnOnNonProfile { node } => {
+                say!(
+                    f,
+                    by.mention(node),
+                    " is no profile, so it is drawn on nothing"
+                )?;
+                tail.recourse(f, format_args!("aim the edit at a profile node"))
             }
             // The fault owns its sentence, shared with the load door;
             // the door adds which node's program the ids were about,
@@ -8857,7 +8893,9 @@ fn repointed<P: crate::ProfilePayload>(edit: &DocEdit<P>) -> Option<RecipeNodeId
             slot: SlotId::Operand(slot),
             ..
         } if *slot != crate::OperandSlot::Space => Some(*node),
-        DocEdit::SetMembers { node, .. } | DocEdit::SetLoftSections { node, .. } => Some(*node),
+        DocEdit::SetMembers { node, .. }
+        | DocEdit::SetLoftSections { node, .. }
+        | DocEdit::SetDrawnOn { node, .. } => Some(*node),
         _ => None,
     }
 }
@@ -10009,6 +10047,31 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 fresh,
                 outputs: Vec::new(),
             }
+        }
+        DocEdit::SetDrawnOn { node, on } => {
+            let refused = || EditError::SetDrawnOnNonProfile {
+                node: doc.spoken(*node),
+            };
+            let payload = match new.nodes.get(node) {
+                None => {
+                    return Err(EditError::UnknownNode {
+                        id: SpokenNode::absent(*node),
+                    });
+                }
+                Some(Node::Profile(p)) => p.clone(),
+                Some(_) => return Err(refused()),
+            };
+            let spoken = || doc.spoken(*node);
+            let on = on
+                .as_ref()
+                .map(|on| {
+                    on.try_map(&mut |slot, read| {
+                        lower_operand(new, &spoken, SlotId::Operand(slot), read, slot.kind())
+                    })
+                })
+                .transpose()?;
+            let rewritten = payload.with_drawn_on(on).ok_or_else(refused)?;
+            write_reads(doc, new, reported, *node, Node::Profile(rewritten))?
         }
         DocEdit::SetParam {
             node,
