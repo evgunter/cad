@@ -30,4 +30,6 @@ The dual's tangent is a type parameter with today's one slot as one case, compil
 
 Build time at each compiled count against a plain build and against one slot (K = 1, 2, 4 at least): it prices the counts to compile, and is one of the three parts of the undertaking's figure.
 
+Measured 2026-12-06 (release, one machine, median of 5, summed over the Band-4 corpus documents with parameters): one slot 0.47 of an `f64` build and the merge base's speed within noise; two slots 1.16×, four 1.29×, eight 1.74× a one-slot build. The tour plate (3 parameters): four slots 1.20–1.29×, eight about 1.6×. A reviewer at opt-level 1: four 1.18×, eight 1.61×. Compiled: 4 and 8.
+
 **Tier**: letter H; dual review. Every derivative formula is re-spelled over the tangent, and the memo's soundness at several slots is a wrong-answer risk no single read believes.

@@ -566,37 +566,35 @@ where
 ///
 /// [`Self::seed`] answers the ALREADY-LIFTED parameter value with a
 /// unit tangent attached in the slot asked for — exactly `1.0` there
-/// on the seeded parameter's lift, zero in every other slot — or `None`
-/// when this scalar has no tangent channel to carry one, or no such
-/// slot. Taking the lifted value rather than the raw `f64` is what makes
-/// seeding compose with the parameter box: at `Dual<Interval>` the
-/// value channel already carries the axis enclosure
-/// (`nominal + [lo, hi]`, outward-rounded), and the seed touches only
-/// the tangent channel beside it.
+/// on the seeded parameter's lift, zero in every other slot — or, where
+/// this scalar has no such slot, how many slots it has: zero for a
+/// scalar with no tangent channel. Taking the lifted value rather than
+/// the raw `f64` is what makes seeding compose with the parameter box:
+/// at `Dual<Interval>` the value channel already carries the axis
+/// enclosure (`nominal + [lo, hi]`, outward-rounded), and the seed
+/// touches only the tangent channel beside it.
 ///
-/// A tangentless scalar answers `None`, and that is the whole content
-/// of the trait: an `f64` (or `Interval`) evaluation asked to seed a
-/// parameter is not a degenerate sensitivity pass, it is a different
-/// question in the same shape, and the evaluation service refuses it on
-/// every node rather than silently evaluating with the seed dropped —
-/// [`ParamBoxError::AxisUnrepresentable`]'s posture, on the derivative
-/// axis.
+/// A tangentless scalar answers zero slots, and that is the whole
+/// content of the trait there: an `f64` (or `Interval`) evaluation
+/// asked to seed a parameter is not a degenerate sensitivity pass, it
+/// is a different question in the same shape, and the evaluation
+/// service refuses it on every node rather than silently evaluating
+/// with the seed dropped — [`ParamBoxError::AxisUnrepresentable`]'s
+/// posture, on the derivative axis.
 pub trait SeedScalar: geom_core::Real {
-    /// `lifted` with a unit tangent in `slot`, or `None` when this
-    /// scalar carries no tangent channel or no such slot.
-    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self>;
-
-    /// How many slots this scalar's tangent has: zero for a scalar with
-    /// no tangent channel.
-    const SLOTS: usize;
+    /// `lifted` with a unit tangent in `slot`.
+    ///
+    /// # Errors
+    ///
+    /// How many slots this scalar's tangent has, where `slot` is not
+    /// one of them: zero for a scalar with no tangent channel.
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, usize>;
 }
 
 /// A point scalar carries no tangent channel: every seed refuses.
 impl SeedScalar for f64 {
-    const SLOTS: usize = 0;
-
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
-        None
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
+        Err(0)
     }
 }
 
@@ -604,10 +602,8 @@ impl SeedScalar for f64 {
 /// exactly what `f64` carries — no tangent channel.
 #[cfg(feature = "probe")]
 impl SeedScalar for geom_core::Probe {
-    const SLOTS: usize = 0;
-
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
-        None
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
+        Err(0)
     }
 }
 
@@ -616,10 +612,8 @@ impl SeedScalar for geom_core::Probe {
 /// separate acts on the same environment (the `AxisScalar` dual impl
 /// states the same boundary from the other side).
 impl SeedScalar for geom_core::Interval {
-    const SLOTS: usize = 0;
-
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
-        None
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
+        Err(0)
     }
 }
 
@@ -630,48 +624,42 @@ impl<T: SeedScalar> SeedScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Real,
 {
-    const SLOTS: usize = 0;
-
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Option<Self> {
-        None
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
+        Err(0)
     }
 }
 
-/// A dual is the tangent bundle (DL1): the seed is the base scalar's
-/// exact `1.0` in the slot's place on the tangent channel and zero in
-/// every other, beside whatever the value channel already carries —
-/// the nominal at `Dual64`, the leaf's enclosure at `Dual<Interval>`
-/// (the certified tier's composition: value channel the box, tangent
-/// channel the seed). A slot past the tangent's count is `None`.
+/// A dual is the tangent bundle (DL1): the seed is [`geom_core::Dual::seeded`]
+/// over whatever the value channel already carries — the nominal at
+/// `Dual64`, the leaf's enclosure at `Dual<Interval>` (the certified
+/// tier's composition: value channel the box, tangent channel the seed).
 impl<T: geom_core::Real, D: geom_core::Tangent<T>> SeedScalar for geom_core::Dual<T, D>
 where
     geom_core::Dual<T, D>: geom_core::Real,
 {
-    const SLOTS: usize = D::SLOTS;
-
-    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Option<Self> {
-        geom_core::Dual::seeded(lifted.value, slot)
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, usize> {
+        geom_core::Dual::seeded(lifted.value, slot).ok_or(D::SLOTS)
     }
 }
 
 /// **Which parameter each slot of an evaluation's tangent carries** —
-/// the E4 seeding ([`crate::eval::EvalOptions::seeding`]): a list of
-/// (slot, parameter), at most one parameter per slot and one slot per
-/// parameter. Empty — the default — is every build-path evaluation.
+/// the E4 seeding ([`crate::eval::EvalOptions::seeding`]): parameters in
+/// slot order, each in one slot, the slot its place in the list. Empty —
+/// the default — is every build-path evaluation.
 ///
 /// A reader of a derivative asks for a PARAMETER ([`Self::tangent`])
 /// and gets its slot's derivative or [`NotCarried`]; no reader has to
-/// know a slot index. A request over more parameters than a scalar's
-/// slots is several evaluations, each seeded with a part of the list
-/// ([`Self::of`] over each chunk).
+/// know a slot index. Nothing in the tree yet splits a request of more
+/// parameters than a scalar's slots: a seeding past the count refuses
+/// ([`SeedError::SlotUnrepresentable`]).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
-pub struct Seeding(Vec<(geom_core::TangentSlot, VarId)>);
+pub struct Seeding(Vec<VarId>);
 
 impl Seeding {
     /// One parameter, in slot 0: a one-slot pass.
     #[must_use]
     pub fn one(var: VarId) -> Self {
-        Self(vec![(geom_core::TangentSlot(0), var)])
+        Self(vec![var])
     }
 
     /// `params` in slots `0, 1, …` in the order given, or the first
@@ -682,14 +670,14 @@ impl Seeding {
     /// A parameter given twice: it would carry one derivative in two
     /// slots, which no reader could tell apart.
     pub fn of(params: impl IntoIterator<Item = VarId>) -> Result<Self, VarId> {
-        let mut pairs: Vec<(geom_core::TangentSlot, VarId)> = Vec::new();
-        for (i, var) in params.into_iter().enumerate() {
-            if pairs.iter().any(|&(_, v)| v == var) {
+        let mut seeded: Vec<VarId> = Vec::new();
+        for var in params {
+            if seeded.contains(&var) {
                 return Err(var);
             }
-            pairs.push((geom_core::TangentSlot(i), var));
+            seeded.push(var);
         }
-        Ok(Self(pairs))
+        Ok(Self(seeded))
     }
 
     /// No parameter is seeded.
@@ -700,7 +688,10 @@ impl Seeding {
 
     /// The (slot, parameter) pairs, in slot order.
     pub fn pairs(&self) -> impl Iterator<Item = (geom_core::TangentSlot, VarId)> + '_ {
-        self.0.iter().copied()
+        self.0
+            .iter()
+            .enumerate()
+            .map(|(i, &var)| (geom_core::TangentSlot(i), var))
     }
 
     /// The slot `var` is carried in, or [`NotCarried`].
@@ -711,8 +702,8 @@ impl Seeding {
     pub fn slot_of(&self, var: VarId) -> Result<geom_core::TangentSlot, NotCarried> {
         self.0
             .iter()
-            .find(|&&(_, v)| v == var)
-            .map(|&(slot, _)| slot)
+            .position(|&v| v == var)
+            .map(geom_core::TangentSlot)
             .ok_or(NotCarried { var })
     }
 
@@ -778,7 +769,7 @@ pub enum SeedError {
     SlotUnrepresentable {
         /// The variable that was asked for.
         var: SpokenVar,
-        /// The slot it was asked in.
+        /// The slot it was asked in, counted from zero.
         slot: usize,
         /// How many slots the scalar has.
         slots: usize,
@@ -838,8 +829,9 @@ impl crate::Say for SeedError {
                 "parameter ",
                 by.var(var),
                 format_args!(
-                    " is seeded in derivative slot {slot} and this evaluation scalar \
-                 carries {slots}. {}",
+                    " is parameter {} of the seeding and this evaluation scalar \
+                 carries {slots} derivatives per number. {}",
+                    slot + 1,
                     Recourse("seed at most as many parameters as the scalar carries slots")
                 )
             ),
@@ -895,13 +887,15 @@ pub fn seed_env<T: SeedScalar + geom_core::predicate::Decide, P>(
                 else {
                     return Err(SeedError::UnknownVar { var: spoken });
                 };
-                if T::SLOTS == 0 {
-                    return Err(SeedError::TangentUnrepresentable { var: spoken });
-                }
-                *value = T::seed(*value, slot).ok_or(SeedError::SlotUnrepresentable {
-                    var: spoken,
-                    slot: slot.0,
-                    slots: T::SLOTS,
+                *value = T::seed(*value, slot).map_err(|slots| match slots {
+                    0 => SeedError::TangentUnrepresentable {
+                        var: spoken.clone(),
+                    },
+                    slots => SeedError::SlotUnrepresentable {
+                        var: spoken.clone(),
+                        slot: slot.0,
+                        slots,
+                    },
                 })?;
             }
         }

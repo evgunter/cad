@@ -821,8 +821,7 @@ fn a_proposal_prints_no_tangent() {
 /// a lift that gives every slot the first slot's `∂F/∂p`.
 #[test]
 fn a_crossing_stored_at_four_slots_carries_each_slots_one_slot_tangent() {
-    use geom_core::{Dual, Slots, TangentSlot};
-    type Dual4 = Dual<f64, Slots<f64, 4>>;
+    use geom_core::TangentSlot;
     let n = Vec3::new(0.2, -0.1, 1.0);
     let n = n / n.norm();
     let (h, x) = (0.537_109_375, 0.1);
@@ -850,11 +849,11 @@ fn a_crossing_stored_at_four_slots_carries_each_slots_one_slot_tangent() {
     };
     let lift = |v: f64| {
         if v.to_bits() == h.to_bits() {
-            Dual4::seeded(v, TangentSlot(2)).unwrap()
+            geom_core::Dual64x4::seeded(v, TangentSlot(2)).unwrap()
         } else if v.to_bits() == x.to_bits() {
-            Dual4::seeded(v, TangentSlot(0)).unwrap()
+            geom_core::Dual64x4::seeded(v, TangentSlot(0)).unwrap()
         } else {
-            Dual4::still(v)
+            geom_core::Dual64x4::still(v)
         }
     };
     let (many, proposed) = stored(

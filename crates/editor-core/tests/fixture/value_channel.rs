@@ -25,8 +25,9 @@
 //! arc carriers, plus arena counts.
 //!
 //! It does NOT read curve carriers, surface geometry, or pcurves, and
-//! it does not read a `Failed` node's error or a `Poisoned` node's
-//! ancestor past the arm tag. A consumer that needs those asserts them
+//! it reads a `Failed` node's error by its class alone
+//! (`NodeErrorKind::class`, no payload) and a `Poisoned` node's
+//! ancestor not at all past the arm tag. A consumer that needs those asserts them
 //! beside this digest rather than inside it (`m4_pr8_k_probe`'s
 //! differential does), and the adopted review digests sample the
 //! carriers (`r1_dual_probes`, `r2_m10_di_probes`).
@@ -213,7 +214,15 @@ fn feed_node<T: topo::AtRestPolicy + Decide + ValueChannelBits>(
     d.u64(id.0.digest());
     match ev.result(id) {
         None => d.u64(0),
-        Some(NodeResult::Failed(_)) => d.u64(1),
+        // A refusal by its class: which arm refused, without the
+        // payload (whose numbers are a lane's), so a differential sees a
+        // refusal change kind.
+        Some(NodeResult::Failed(e)) => {
+            d.u64(1);
+            for b in format!("{:?}", e.kind.class()).bytes() {
+                d.u64(u64::from(b));
+            }
+        }
         Some(NodeResult::Poisoned { .. }) => d.u64(2),
         // A family of bodies: the bodies its read gathers at port 0
         // (`FamilyResult::bodies`), each place in member order, a word

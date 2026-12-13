@@ -4637,6 +4637,12 @@ where
 
     /// The value and every slot's derivative zero everywhere: a value
     /// zero only at the seed's point is no zero of the function.
+    ///
+    /// Its readers (`mate::turn::aligned`, `across`, `Chart::charted`'s
+    /// identity shortcut) SELECT a construction with it, so a dual build
+    /// selects by its tangent, against DL5.3, and a K-slot build's slot
+    /// `i` is not the one-slot build seeded on parameter `i` through them:
+    /// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`.
     fn zero_everywhere(self) -> bool {
         let mut zero = self.value.zero_everywhere();
         self.deriv.each(|d| zero &= d.zero_everywhere());
@@ -5100,7 +5106,7 @@ impl PriorRefusal {
             // Not compared: a version cannot change, so a reused part is
             // the pinned content under any store (IDENTITY DI2).
             resolver: _,
-            // Keyed: the box and the seed are in every slot's value.
+            // Keyed: the box and the seeding are in every node's input bits.
             param_box: _,
             seeding: _,
             // Compared: a part's own run binds its variables by it.
@@ -5670,17 +5676,14 @@ where
         Ok(env) => env,
         Err(source) => return refuse_param_box(doc, sched, opts, prior_refused, source, tol),
     };
-    // The E4 seed rides the SAME environment (a seed is a separate act
-    // on the environment the box door built, never a property of the
-    // box — `AxisScalar`'s dual impl states the boundary): exactly one
-    // binding gains tangent 1.0, checked here, before any node runs.
-    let env = if opts.seeding.is_empty() {
-        env
-    } else {
-        match crate::analysis::seed_env(doc, env, &opts.seeding) {
-            Ok(env) => env,
-            Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
-        }
+    // The E4 seeding rides the SAME environment (a seed is a separate
+    // act on the environment the box door built, never a property of the
+    // box — `AxisScalar`'s dual impl states the boundary): each seeded
+    // parameter's binding gains a unit tangent in its slot, checked
+    // here, before any node runs; an empty seeding leaves it as built.
+    let env = match crate::analysis::seed_env(doc, env, &opts.seeding) {
+        Ok(env) => env,
+        Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
     };
     // The build of record's pairing, once the run's own up-front doors
     // have passed: a dual bound to a record that is not a build of this

@@ -138,7 +138,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 
 use interval_transcendentals::{DInterval, Decoration};
 
-use crate::dual::{Kink, KinkJacobian};
+use crate::dual::{Kink, KinkJacobian, Scale};
 use crate::predicate::{Band, Decide, Decided, Indeterminate, MarginDiag, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
@@ -1618,9 +1618,11 @@ impl KinkJacobian for Interval {
         Self(cap_decoration(self.0, cap))
     }
 
-    /// [`enclosure_hull_of`].
-    fn tangent_hull(self, other: Self) -> Self {
-        Self(enclosure_hull_of(self.0, other.0))
+    type Tie = Decoration;
+
+    /// [`enclosure_hull_of`], capped by `cap` as a decided slot is.
+    fn tangent_hull(self, other: Self, cap: Decoration) -> Self {
+        Self(cap_decoration(enclosure_hull_of(self.0, other.0), cap))
     }
 
     /// Strict separation selects (`self` certainly below keeps its own
@@ -1711,21 +1713,22 @@ impl KinkJacobian for Interval {
     /// The `sign` tangent is discarded (σ is locally constant in `sign`
     /// wherever it is not jumping, and the jump case is already the
     /// entire line). Empty/NaI in either value poisons.
-    fn copysign_kink(self, sign: Self) -> Kink<Self> {
+    fn copysign_kink(self, sign: Self) -> Scale<Self> {
         if self.0.is_nai() || sign.0.is_nai() {
-            return Kink::Every(Self(DInterval::nai()));
+            return Scale::Every(Self(DInterval::nai()));
         }
         if self.0.is_empty() || sign.0.is_empty() {
-            return Kink::Every(Self(DInterval::empty()));
+            return Scale::Every(Self(DInterval::empty()));
         }
-        if sign.0.lo() > 0.0 || sign.0.hi() < 0.0 {
-            Kink::Scaled {
+        let negative = sign.0.hi() < 0.0;
+        if sign.0.lo() > 0.0 || negative {
+            Scale::By {
                 factor: self.abs_sign_factor(),
-                negate: sign.0.hi() < 0.0,
+                negate: negative,
                 settle: sign.0.decoration(),
             }
         } else {
-            Kink::Every(Self(cap_decoration(
+            Scale::Every(Self(cap_decoration(
                 DInterval::entire(),
                 self.0
                     .decoration()
@@ -2713,30 +2716,28 @@ mod tests {
         assert!(iv(-4.0, -1.0).sqrt().floor_jacobian_factor().0.is_empty());
 
         // copysign_kink: definite sign selects ±abs′·tangent…
-        let t = iv(2.0, 3.0)
-            .copysign_kink(iv(1.0, 2.0))
-            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
+        let t = iv(2.0, 3.0).copysign_kink(iv(1.0, 2.0)).apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (7.0, 7.0));
         let t = iv(2.0, 3.0)
             .copysign_kink(iv(-2.0, -1.0))
-            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, -7.0));
         // …a straddling magnitude hulls through abs′…
         let t = iv(-1.0, 2.0)
             .copysign_kink(iv(1.0, 2.0))
-            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (-7.0, 7.0));
         // …and a zero-containing sign is the entire line, Def-capped.
         let t = iv(2.0, 3.0)
             .copysign_kink(iv(-1.0, 1.0))
-            .apply(iv(7.0, 7.0), iv(7.0, 7.0));
+            .apply(iv(7.0, 7.0));
         assert_eq!((t.lo(), t.hi()), (f64::NEG_INFINITY, f64::INFINITY));
         assert_eq!(t.0.decoration(), Decoration::Def);
         // Poison in either deciding value poisons the tangent.
         assert!(
             iv(2.0, 3.0)
                 .copysign_kink(Interval::from_f64(f64::NAN))
-                .apply(iv(7.0, 7.0), iv(7.0, 7.0))
+                .apply(iv(7.0, 7.0))
                 .0
                 .is_nai()
         );

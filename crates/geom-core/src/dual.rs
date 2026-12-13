@@ -1,32 +1,29 @@
-//! Forward-mode dual numbers — Q1's derivative-carrying instantiation of
-//! [`Real`] (M0 PR 5).
+//! Forward-mode dual numbers — the derivative-carrying instantiation of
+//! [`Real`].
 //!
-//! A [`Dual`] pairs a value with the derivative of that value with respect
-//! to one scalar parameter: evaluating a recipe at
-//! `Dual { value: x, deriv: 1 }` yields `Dual { value: f(x), deriv: f'(x) }`
-//! — exact forward-mode differentiation, no finite differences, one pass.
+//! A [`Dual`] pairs a value with the derivatives of that value, one per
+//! slot of its tangent, each with respect to the parameter its
+//! evaluation seeded there: evaluating a recipe at `x` seeded in a slot
+//! yields `f(x)` with `f'(x)` in that slot — exact forward-mode
+//! differentiation, no finite differences, one pass.
 //! The wrapper is generic over the base scalar: `Dual<f64>` ([`Dual64`])
 //! gives fast sensitivities, `Dual<Interval>` ([`DualInterval`]) gives
 //! *certified* derivative enclosures — the same chain-rule code serves
 //! both, which is the point of writing the chain rules in
 //! [`Real`]-surface operations.
 //!
-//! # In-house generic wrapper; num-dual demoted to a test oracle
+//! # In-house generic wrapper; num-dual is a test oracle
 //!
-//! DESIGN.md's crate table originally slated `num-dual` for `Dual<f64>`.
-//! That plan fails a load-bearing contract: num-dual routes its
-//! transcendentals through the base scalar's `Float` implementation —
-//! **std** `sin`/`cos`, not the `libm` crate D9 mandates — so a `Real`
-//! written over `num_dual::Dual64` could not keep its value part
-//! bit-identical to the plain-`f64` run of the same recipe. Wrapping
-//! num-dual to fix the value channel means reimplementing every chain rule
-//! anyway, at which point the dependency carries no weight. So: one
-//! in-house `Dual<T>`, chain rules expressed in our own trait ops, and
-//! num-dual demoted to a **dev-dependency oracle** — the test suite
-//! compares our `Dual<f64>` derivatives against num-dual's within ulp
-//! bounds (see the `num_dual_oracle` test module for why its *value*
-//! channel legitimately differs from ours). Deviation flagged for
-//! ratification in this PR's design conversation.
+//! num-dual routes its transcendentals through the base scalar's `Float`
+//! implementation — **std** `sin`/`cos`, not the `libm` crate D9
+//! mandates — so a `Real` written over `num_dual::Dual64` could not keep
+//! its value part bit-identical to the plain-`f64` run of the same
+//! recipe, and wrapping it to fix the value channel would reimplement
+//! every chain rule anyway. So the dual is in-house, its chain rules in
+//! our own trait ops, and num-dual is a **dev-dependency oracle**: the
+//! test suite compares our `Dual<f64>` derivatives against num-dual's
+//! within ulp bounds (the `num_dual_oracle` test module says why its
+//! *value* channel legitimately differs from ours).
 //!
 //! # THE contract: the value channel *is* the plain-`T` computation
 //!
@@ -64,12 +61,12 @@
 //! - **`min`/`max`**: the value channel is the base scalar's own
 //!   `min`/`max` (f64: ties keep `self`, NaN propagates; interval: the
 //!   envelope). The derivative follows the chosen argument at `f64` (ties
-//!   keep `self`, so the derivative keeps `self`'s — the PR 2 contract);
+//!   keep `self`, so the derivative keeps `self`'s);
 //!   at `Interval`, when neither argument is strictly separated from the
 //!   other the derivative is the **hull of both tangents** (the lattice
 //!   reading generalizes: a tie-region's derivative is the hull of both
 //!   branches).
-//! - **`floor`** (M2 PR 1): derivative factor 0 — floor is locally
+//! - **`floor`**: derivative factor 0 — floor is locally
 //!   constant. At `f64` the factor is 0 *including at integers*
 //!   (branch-consistency: the program as evaluated sits on a plateau;
 //!   floor is right-continuous, so the plateau at an integer `k` is
@@ -79,7 +76,7 @@
 //!   difference quotients are ≥ 0 but unbounded across a jump — the
 //!   step-function analogue of `abs`'s straddle hull; `[0, 0]` there
 //!   would falsify the mean-value enclosure).
-//! - **`copysign`** (M2 PR 1): `d copysign(x, s) = σ(s)·abs′(x)·dx`,
+//! - **`copysign`**: `d copysign(x, s) = σ(s)·abs′(x)·dx`,
 //!   with σ the transferred sign and `abs′` the `abs` convention above;
 //!   the `s` tangent is **discarded** (σ is locally constant in `s` — the
 //!   same locally-the-chosen-branch discard as `min`'s unchosen
@@ -103,10 +100,9 @@
 //!
 //! # [`crate::Bounds`] yes, [`crate::CertifiedEnclosure`] no
 //!
-//! A dual **carries a bracket** and **may not certify** — ruled by Ev,
-//! 2026-08-19: *a `Dual` may not certify — at least for now — but it may
-//! have `Bounds`* — separable only because #643 made those two traits
-//! instead of one.
+//! A dual **carries a bracket** and **never certifies** (DUAL-DESIGN DL1:
+//! "A Dual never certifies — permanently"); the two are separable
+//! because bracketing and certifying are two traits.
 //! [`crate::Bounds`] is implemented and is the **value channel's** bracket
 //! with the tangent discarded; [`crate::CertifiedEnclosure`] is not. **The
 //! argument for both halves lives at the `impl Bounds for Dual` below, not
@@ -151,7 +147,7 @@
 //!   [`DualInterval`] are `Dual<f64, f64>` and `Dual<Interval, Interval>`:
 //!   the derivative is a `T`.
 //! - **`D = Slots<T, K>`, K slots** — for each `K` in the compiled set
-//!   ([`Compiled`]): the derivatives are `K` numbers of the value's own
+//!   ([`CompiledSlotCount`]): the derivatives are `K` numbers of the value's own
 //!   scalar.
 //!
 //! Nothing else is a dual: a `Slots` of zero or one slot is not in the
@@ -197,10 +193,14 @@
 //!
 //! Every derivative formula below is written once, over [`Tangent`]:
 //! value-side factors are computed once, and each slot runs the same
-//! per-slot expression, so slot `i` of a K-slot evaluation is bit for
-//! bit the one-slot evaluation seeded on slot `i`'s parameter. A kink
-//! **chooses once, on the value** ([`Kink`]) and every slot follows that
-//! choice.
+//! per-slot expression, so through every operation here slot `i` of a
+//! K-slot evaluation is bit for bit the one-slot evaluation seeded on
+//! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
+//! [`Scale`]) and every slot follows that choice. A caller that DECIDES
+//! on a tangent breaks the claim for the build: one site does,
+//! `editor-core`'s `SolveScalar::zero_everywhere` at a dual, whose
+//! readers select a mate chart's construction by every slot (MSOLVE's
+//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`).
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -223,7 +223,8 @@ use crate::interval::Interval;
 /// The fields are **public**: every `(value, deriv)` pair is a valid dual
 /// — there is no invariant for privacy to protect, and accessors would be
 /// pure ceremony. Reading the channels is a **driver/harvest** activity
-/// (seed a parameter with [`Dual::variable`], evaluate, read `deriv` out),
+/// (seed parameters in slots with [`Dual::seeded`], evaluate, read each
+/// slot out — an evaluation reads by parameter, through its seeding),
 /// the same restricted scope as [`crate::real::Bounds`] under the L7 style
 /// rule — generic evaluation code cannot name these fields anyway (it sees
 /// an opaque `T: Real`), so public fields open no door in the
@@ -268,7 +269,10 @@ impl<T: Real, D: Tangent<T>> Dual<T, D> {
     }
 }
 
-impl<T: Real> Dual<T> {
+/// One-slot spellings of [`Dual::still`] and [`Dual::seeded`]: a path
+/// such as `Dual::still` cannot infer the tangent from `Dual`'s default,
+/// so `.map(Dual64::constant)` and kin name the one slot here.
+impl<T: Real + Tangent<T>> Dual<T> {
     /// A one-slot constant: `value` with derivative zero (an input the
     /// derivative is *not* taken with respect to).
     pub fn constant(value: T) -> Self {
@@ -325,10 +329,10 @@ pub trait Tangent<T>: sealed::Sealed<T> + Copy + core::fmt::Debug + Send + Sync 
     fn each(&self, f: impl FnMut(&T));
 }
 
-impl<T: Real> sealed::Sealed<T> for T {}
+impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
-impl<T: Real> Tangent<T> for T {
+impl<T: KinkJacobian> Tangent<T> for T {
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -360,24 +364,35 @@ impl<T: Real> Tangent<T> for T {
 #[derive(Debug, Clone, Copy)]
 pub struct Slots<T, const K: usize>([T; K]);
 
-/// A count of slots the kernel compiles: `SlotCount<K>: Compiled` for each
+/// A count of slots the kernel compiles: `SlotCount<K>: CompiledSlotCount` for each
 /// `K` in the set, and for no other.
 pub struct SlotCount<const K: usize>;
 
 /// The compiled counts of a [`Slots`] tangent (sealed; one slot is
 /// `D = T`, not a `Slots`).
-pub trait Compiled: sealed::SealedCount {}
+pub trait CompiledSlotCount: sealed::SealedCount {}
 
+// The counts are chosen by build time, measured 2026-12-06 over the
+// Band-4 corpus's documents with parameters (sum, median of 5): at
+// release, four slots cost 1.29× and eight 1.74× a one-slot build (two,
+// 1.16×, was dropped as no saving over four); a reviewer's run at
+// opt-level 1 read 1.18× and 1.61×. Nothing re-takes the figure: a
+// timing is box-dependent and this repo reports timings rather than
+// gating them, so the measurement is `editor-core`'s ignored
+// `dual_slots::timing`, run by hand when a count is reconsidered.
 impl sealed::SealedCount for SlotCount<4> {}
-impl Compiled for SlotCount<4> {}
+impl CompiledSlotCount for SlotCount<4> {}
 impl sealed::SealedCount for SlotCount<8> {}
-impl Compiled for SlotCount<8> {}
+impl CompiledSlotCount for SlotCount<8> {}
 
-impl<T: Real, const K: usize> sealed::Sealed<T> for Slots<T, K> where SlotCount<K>: Compiled {}
+impl<T: KinkJacobian, const K: usize> sealed::Sealed<T> for Slots<T, K> where
+    SlotCount<K>: CompiledSlotCount
+{
+}
 
-impl<T: Real, const K: usize> Tangent<T> for Slots<T, K>
+impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
-    SlotCount<K>: Compiled,
+    SlotCount<K>: CompiledSlotCount,
 {
     const SLOTS: usize = K;
 
@@ -408,11 +423,13 @@ where
     }
 }
 
-/// A kink's decision, made once on the value channel and applied to
-/// every slot of the tangent ([`Kink::apply`]): which argument's tangent
-/// the result keeps, or the hull of both, each slot settled by the
+/// A two-argument kink's decision, made once on the value channel and
+/// applied to every slot of the tangent ([`Kink::apply`]): which
+/// argument's tangent the result keeps, each slot settled by the
 /// decision's `T::Settle` (`Interval`'s decoration cap, nothing at
-/// `f64`), or one value in every slot (poison; an unbounded jump).
+/// `f64`); the hull of both, where the scalar has a tie region
+/// (`T::Tie`, uninhabited at `f64`, whose comparisons are total); or
+/// one value in every slot (poison).
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Kink<T: KinkJacobian> {
     /// This value in every slot.
@@ -422,14 +439,7 @@ pub(crate) enum Kink<T: KinkJacobian> {
     /// The second argument's tangent.
     Second(T::Settle),
     /// The hull of both arguments' tangents, slot by slot.
-    Hull(T::Settle),
-    /// The first argument's tangent times this factor, negated when
-    /// `negate` (`copysign`'s transferred sign).
-    Scaled {
-        factor: T,
-        negate: bool,
-        settle: T::Settle,
-    },
+    Hull(T::Tie),
 }
 
 impl<T: KinkJacobian> Kink<T> {
@@ -439,12 +449,38 @@ impl<T: KinkJacobian> Kink<T> {
             Self::Every(x) => D::splat(x),
             Self::First(s) => first.map(|a| a.settle(s)),
             Self::Second(s) => second.map(|b| b.settle(s)),
-            Self::Hull(s) => first.zip(second, |a, b| a.tangent_hull(b).settle(s)),
-            Self::Scaled {
+            Self::Hull(tie) => first.zip(second, |a, b| a.tangent_hull(b, tie)),
+        }
+    }
+}
+
+/// A one-argument kink's decision (`copysign`'s), made once on the
+/// values and applied to every slot of the one tangent it reads
+/// ([`Scale::apply`]): the tangent times `factor`, negated when
+/// `negate`, each slot settled; or one value in every slot (poison; an
+/// unbounded jump).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Scale<T: KinkJacobian> {
+    /// This value in every slot.
+    Every(T),
+    /// The tangent times `factor`, negated when `negate`.
+    By {
+        factor: T,
+        negate: bool,
+        settle: T::Settle,
+    },
+}
+
+impl<T: KinkJacobian> Scale<T> {
+    /// The decision applied to every slot of `tangent`.
+    pub(crate) fn apply<D: Tangent<T>>(self, tangent: D) -> D {
+        match self {
+            Self::Every(x) => D::splat(x),
+            Self::By {
                 factor,
                 negate,
                 settle,
-            } => first.map(|a| {
+            } => tangent.map(|a| {
                 let t = factor * a;
                 if negate { -t } else { t }.settle(settle)
             }),
@@ -490,11 +526,14 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// `self`, a slot a kink decided, settled by `settle`.
     fn settle(self, settle: Self::Settle) -> Self;
 
+    /// What a tie region's decision carries ([`Kink::Hull`]):
+    /// `Interval`'s decoration cap; uninhabited at `f64`, which decides
+    /// every comparison and so has no tie region to hull.
+    type Tie: Copy + core::fmt::Debug;
+
     /// One slot's tie-region tangent: the hull of the two branches'
-    /// tangents ([`Kink::Hull`]). `Interval`: the enclosure hull. `f64`
-    /// never decides a hull (its comparisons are total); total anyway —
-    /// poison, never a fabricated slot.
-    fn tangent_hull(self, other: Self) -> Self;
+    /// tangents, settled by `tie`.
+    fn tangent_hull(self, other: Self, tie: Self::Tie) -> Self;
 
     /// The decision for the tangent of `min(self, other)`, on the two
     /// values alone. `f64`: NaN in either value poisons (mirroring
@@ -530,7 +569,7 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
 
     /// The decision for the tangent of `copysign(self, sign)`:
     /// `σ(sign)·abs′(self)` times `self`'s tangent, per the module-doc
-    /// conventions ([`Kink::Scaled`]). The `sign` argument's own tangent
+    /// conventions ([`Scale::By`]). The `sign` argument's own tangent
     /// is discarded — σ is locally constant in `sign` (the same discard
     /// rule as `min`'s unchosen branch). `f64`: either value NaN poisons;
     /// otherwise the signed `abs` factor scales. `Interval`: a `sign`
@@ -538,7 +577,7 @@ pub(crate) trait KinkJacobian: crate::Decide<Value = Self> {
     /// unbounded slope); a sign-definite enclosure scales by
     /// `±abs_sign_factor(self)`, with the result's decoration capped by
     /// the deciding values'.
-    fn copysign_kink(self, sign: Self) -> Kink<Self>;
+    fn copysign_kink(self, sign: Self) -> Scale<Self>;
 
     /// The decision for the tangent of `select_le_zero(self, ·, ·)`: the
     /// tangent of the arm the value channel reads ([`Kink::First`] is
@@ -582,8 +621,10 @@ impl KinkJacobian for f64 {
         self
     }
 
-    fn tangent_hull(self, _other: Self) -> Self {
-        f64::NAN
+    type Tie = core::convert::Infallible;
+
+    fn tangent_hull(self, _other: Self, tie: core::convert::Infallible) -> Self {
+        match tie {}
     }
 
     /// Selection mirroring `f64`'s [`Real::min`] exactly: either value NaN
@@ -631,11 +672,11 @@ impl KinkJacobian for f64 {
     /// `abs` factor (the `+1`-at-zero convention); each slot is that
     /// factor times its tangent. Either value NaN ⇒ NaN; a NaN tangent
     /// rides through the multiplication.
-    fn copysign_kink(self, sign: Self) -> Kink<Self> {
+    fn copysign_kink(self, sign: Self) -> Scale<Self> {
         if self.is_nan() || sign.is_nan() {
-            Kink::Every(f64::NAN)
+            Scale::Every(f64::NAN)
         } else {
-            Kink::Scaled {
+            Scale::By {
                 factor: f64::copysign(1.0, sign) * self.abs_sign_factor(),
                 negate: false,
                 settle: (),
@@ -911,9 +952,10 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     /// poison.
     fn sqrt(self) -> Self {
         let r = self.value.sqrt();
+        let twice = r + r;
         Self {
             value: r,
-            deriv: self.deriv.map(|a| a / (r + r)),
+            deriv: self.deriv.map(|a| a / twice),
         }
     }
 
@@ -963,10 +1005,7 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
     fn copysign(self, sign: Self) -> Self {
         Self {
             value: self.value.copysign(sign.value),
-            deriv: self
-                .value
-                .copysign_kink(sign.value)
-                .apply(self.deriv, self.deriv),
+            deriv: self.value.copysign_kink(sign.value).apply(self.deriv),
         }
     }
 
@@ -1288,12 +1327,10 @@ where
 
 /// **The bracket is the value channel; the tangent is not in it.**
 ///
-/// Ruled by Ev, 2026-08-19: *a `Dual` may not certify — at least for
-/// now — but it may have [`Bounds`].* The two halves are separable only
-/// because #643 split them into two traits; this takes the first and
-/// leaves the second alone. ***At least for now* is part of the ruling**:
-/// the door is shut, not nailed shut, and reopening it is a decision with
-/// a name rather than an impl someone adds in passing.
+/// A dual has [`Bounds`] and never certifies (DUAL-DESIGN DL1: "A Dual
+/// never certifies — permanently"). The two halves are separable because
+/// they are two traits; this takes the first and leaves the second
+/// alone.
 ///
 /// # The definition is read off an existing contract
 ///
@@ -1386,6 +1423,9 @@ where
 /// Forward-mode dual over the default scalar: fast, uncertified
 /// sensitivities.
 pub type Dual64 = Dual<f64>;
+
+/// [`Dual64`] at four slots: four sensitivities per number.
+pub type Dual64x4 = Dual<f64, Slots<f64, 4>>;
 
 /// Forward-mode dual over the certified interval scalar: derivative
 /// *enclosures* riding on enclosure values (the instantiation that never
@@ -1791,7 +1831,7 @@ mod tests {
         assert!(Dual::new(2.0, f64::NAN).abs().deriv.is_nan());
     }
 
-    /// min/max ties keep `self` in BOTH channels — the PR 2 contract
+    /// min/max ties keep `self` in BOTH channels
     /// ("ties keep self; the derivative follows the chosen argument").
     #[test]
     fn min_max_ties_keep_self_and_derivative_follows() {
@@ -2886,7 +2926,7 @@ mod tests {
     /// one-slot dual carrying slot `i`'s tangents, value and tangent bit
     /// for bit, through every formula and ON every kink.
     mod slots {
-        use super::super::{Compiled, SlotCount, Slots, Tangent, TangentSlot};
+        use super::super::{CompiledSlotCount, SlotCount, Slots, Tangent, TangentSlot};
         use super::*;
 
         /// Every operation as a function of three duals (unused
@@ -2941,7 +2981,7 @@ mod tests {
             bits: impl Fn(T) -> B,
             at: &str,
         ) where
-            SlotCount<K>: Compiled,
+            SlotCount<K>: CompiledSlotCount,
         {
             agree_over(ops(), ops(), values, tangents, bits, at);
         }
@@ -2955,7 +2995,7 @@ mod tests {
             bits: impl Fn(T) -> B,
             at: &str,
         ) where
-            SlotCount<K>: Compiled,
+            SlotCount<K>: CompiledSlotCount,
         {
             let many = |j: usize| Dual::new(values[j], Slots(tangents[j]));
             for ((name, f1), (_, fk)) in one_slot.into_iter().zip(k_slots) {

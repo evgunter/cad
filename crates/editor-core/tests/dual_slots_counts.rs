@@ -14,9 +14,8 @@ use editor_core::{
     CancelToken, EvalOptions, Evaluation, NodeErrorKind, NodeResult, NotCarried, ProfileDoc,
     RecipeNodeId, SeedError, Seeding, VarId,
 };
-use geom_core::{Dual, Dual64, DualInterval, Interval, Slots, TangentSlot, Tol};
+use geom_core::{Dual, Dual64, Dual64x4, DualInterval, Interval, Slots, TangentSlot, Tol};
 
-type F4 = Dual<f64, Slots<f64, 4>>;
 type F8 = Dual<f64, Slots<f64, 8>>;
 type I4 = Dual<Interval, Slots<Interval, 4>>;
 
@@ -183,7 +182,7 @@ fn a_prior_under_another_seeding_order_or_length_serves_only_like_slots() {
     let (mut reused, mut nodes) = (0, 0);
     for (doc, ps) in &with_params(small_documents(), 3) {
         for (r, n) in [
-            through_every_prior::<F4>(doc, ps, 4),
+            through_every_prior::<Dual64x4>(doc, ps, 4),
             through_every_prior::<F8>(doc, ps, 8),
         ] {
             reused += r;
@@ -207,7 +206,7 @@ fn five_parameters_refuse_at_four_slots_and_bind_at_eight() {
         .pop()
         .expect("one document");
     let five = Seeding::of(ps.iter().copied().take(5)).unwrap();
-    let refused: Evaluation<F4> = run(&doc.doc, five.clone(), None);
+    let refused: Evaluation<Dual64x4> = run(&doc.doc, five.clone(), None);
     assert!(!refused.order.is_empty());
     for id in &refused.order {
         match refused.result(*id) {
@@ -245,8 +244,8 @@ fn a_seeding_reads_each_parameter_from_its_own_slot_and_no_other() {
     let ps = params(&corpus::cut_cylinder::document().doc);
     let (p, q, r) = (ps[0], ps[1], ps[2]);
     let seeding = Seeding::of([q, p]).unwrap();
-    let x = F4::seeded(2.0, TangentSlot(0)).unwrap() * F4::still(3.0)
-        + F4::seeded(5.0, TangentSlot(1)).unwrap() * F4::still(7.0);
+    let x = Dual64x4::seeded(2.0, TangentSlot(0)).unwrap() * Dual64x4::still(3.0)
+        + Dual64x4::seeded(5.0, TangentSlot(1)).unwrap() * Dual64x4::still(7.0);
     assert_eq!(seeding.tangent(&x, q), Ok(3.0));
     assert_eq!(seeding.tangent(&x, p), Ok(7.0));
     assert_eq!(seeding.tangent(&x, r), Err(NotCarried { var: r }));
@@ -264,18 +263,24 @@ fn a_seeding_reads_each_parameter_from_its_own_slot_and_no_other() {
 /// (`SolveScalar::zero_everywhere` at a dual): the mate chart's
 /// `aligned` reads every slot, so a normal on an axis in value takes the
 /// aligned branch only where no seeded parameter moves it. Red under a
-/// read of the first slot alone.
+/// read of the first slot alone. It pins PRESENT behaviour, which
+/// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md` changes: a selection that
+/// reads the tangent, against DL5.3.
 #[test]
 fn a_normal_moving_in_any_one_slot_is_not_aligned() {
     use editor_core::mate::turn::aligned;
     use geom_core::Vec3;
-    let still = Vec3::new(F4::still(0.0), F4::still(1.0), F4::still(0.0));
+    let still = Vec3::new(
+        Dual64x4::still(0.0),
+        Dual64x4::still(1.0),
+        Dual64x4::still(0.0),
+    );
     assert_eq!(aligned(still), Some(1));
     for slot in (0..4).map(TangentSlot) {
         let moving = Vec3::new(
-            F4::seeded(0.0, slot).unwrap(),
-            F4::still(1.0),
-            F4::still(0.0),
+            Dual64x4::seeded(0.0, slot).unwrap(),
+            Dual64x4::still(1.0),
+            Dual64x4::still(0.0),
         );
         assert_eq!(aligned(moving), None, "moving in slot {}", slot.0);
     }

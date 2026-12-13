@@ -538,6 +538,20 @@ mod tests {
                 (v.get().x.to_bits(), 0.0, 0.0),
                 "to Dual<f64>: the numbers, constant"
             );
+            // At four slots too: every slot zero, the value the one
+            // slot's, whichever slot a constant tangent could be read in.
+            let jets: UnitVec2<crate::Dual64x4> = v.lifted();
+            for (c, one) in [(jets.get().x, jet.get().x), (jets.get().y, jet.get().y)] {
+                assert_eq!(
+                    c.value.to_bits(),
+                    one.value.to_bits(),
+                    "to four slots: value"
+                );
+                for i in 0..5 {
+                    let slot = c.slot(crate::TangentSlot(i));
+                    assert_eq!(slot, (i < 4).then_some(0.0), "to four slots: slot {i}");
+                }
+            }
             let down = up.value_channel();
             assert!(
                 down.get().x.is_nan(),

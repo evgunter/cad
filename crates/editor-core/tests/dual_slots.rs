@@ -16,9 +16,7 @@ use editor_core::{
     CancelToken, EvalOptions, Evaluation, FreeVar, ProfileDoc, Seeding, VarId, evaluate,
     evaluate_recorded,
 };
-use geom_core::{Dual, Dual64, Slots, TangentSlot, Tol};
-
-type Dual4 = Dual<f64, Slots<f64, 4>>;
+use geom_core::{Dual, Dual64, Dual64x4, Slots, TangentSlot, Tol};
 
 /// The document's continuous free parameters, in declaration order: the
 /// ones a seeding can name.
@@ -140,7 +138,7 @@ fn slot_i_of_a_k_slot_build_is_the_one_slot_build_seeded_on_parameter_i() {
     );
     let mut compared = 0;
     for (doc, ps) in &any {
-        compared += slots_match_one_slot_runs::<Dual4>(doc, ps, 4);
+        compared += slots_match_one_slot_runs::<Dual64x4>(doc, ps, 4);
     }
     assert!(compared > 0, "nothing compared");
 }
@@ -156,12 +154,13 @@ fn slot_i_of_a_k_slot_build_is_the_one_slot_build_seeded_on_parameter_i() {
 fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
     let two = with_params(2);
     assert!(!two.is_empty(), "no corpus document has two parameters");
+    let (mut swapped_reuse, mut first_reuse) = (0, 0);
     for (doc, ps) in &two {
         let rec = record(&doc.doc);
         let (p, q) = (ps[0], ps[1]);
-        let swapped: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::of([q, p]).unwrap(), None);
-        let fresh: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), None);
-        let over: Evaluation<Dual4> =
+        let swapped: Evaluation<Dual64x4> = run(&doc.doc, &rec, Seeding::of([q, p]).unwrap(), None);
+        let fresh: Evaluation<Dual64x4> = run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), None);
+        let over: Evaluation<Dual64x4> =
             run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), Some(&swapped));
         for slot in 0..4 {
             assert_eq!(
@@ -174,8 +173,8 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
         // Slot 0 alike, slot 1 not: a node downstream of `q` alone
         // agrees with the prior in its value and slot 0, so only slot
         // 1's bits keep the prior's tangent out of this run.
-        let first: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::one(p), None);
-        let first_over: Evaluation<Dual4> = run(&doc.doc, &rec, Seeding::one(p), Some(&fresh));
+        let first: Evaluation<Dual64x4> = run(&doc.doc, &rec, Seeding::one(p), None);
+        let first_over: Evaluation<Dual64x4> = run(&doc.doc, &rec, Seeding::one(p), Some(&fresh));
         for slot in 0..4 {
             assert_eq!(
                 slot_words(&first, slot),
@@ -184,7 +183,9 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
                 doc.name
             );
         }
-        let again: Evaluation<Dual4> =
+        swapped_reuse += over.reused;
+        first_reuse += first_over.reused;
+        let again: Evaluation<Dual64x4> =
             run(&doc.doc, &rec, Seeding::of([p, q]).unwrap(), Some(&fresh));
         assert_eq!(
             again.reused,
@@ -193,6 +194,16 @@ fn two_seedings_share_a_memo_entry_only_where_every_slot_agrees() {
             doc.name
         );
     }
+    // The cross-seeding runs above read a prior, not past it: somewhere
+    // in the corpus each served a node whose every slot agreed.
+    assert!(
+        swapped_reuse > 0,
+        "no run over the swapped prior reused a node"
+    );
+    assert!(
+        first_reuse > 0,
+        "no run over the two-parameter prior reused a node"
+    );
 }
 
 /// **The corpus rows compare tangents that move**: in some document a
@@ -205,7 +216,7 @@ fn the_corpus_carries_a_derivative_in_two_slots_of_some_node() {
     let mut live = 0;
     for (doc, ps) in with_params(2).into_iter().take(8) {
         let rec = record(&doc.doc);
-        let many: Evaluation<Dual4> =
+        let many: Evaluation<Dual64x4> =
             run(&doc.doc, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
         let (s0, s1, still) = (
             slot_words(&many, 0),
@@ -241,7 +252,7 @@ fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
     for (doc, ps) in &two {
         let rec = record(&doc.doc);
         let (p, q) = (ps[0], ps[1]);
-        let runs: Vec<Evaluation<Dual4>> = [
+        let runs: Vec<Evaluation<Dual64x4>> = [
             Seeding::of([p, q]).unwrap(),
             Seeding::of([q, p]).unwrap(),
             Seeding::one(p),
@@ -257,7 +268,7 @@ fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
         for a in 0..runs.len() {
             for b in a + 1..runs.len() {
                 for (i, &id) in runs[a].order.iter().enumerate() {
-                    let key = |ev: &Evaluation<Dual4>| {
+                    let key = |ev: &Evaluation<Dual64x4>| {
                         ev.result(id).and_then(editor_core::NodeResult::content_key)
                     };
                     let (Some(ka), Some(kb)) = (key(&runs[a]), key(&runs[b])) else {
@@ -286,18 +297,20 @@ fn nodes_of_two_seedings_with_one_content_key_agree_in_every_slot() {
 /// in value is zero everywhere only with every slot zero, whichever
 /// slot moves, and the solve's angle carries in slot `i` what the
 /// one-slot solve seeded there carries. Red under a zero test that
-/// reads the first slot alone.
+/// reads the first slot alone. It pins PRESENT behaviour, which
+/// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md` changes: a selection that
+/// reads the tangent, against DL5.3.
 #[test]
 fn a_solves_zero_test_and_angle_read_every_slot() {
     use editor_core::mate::SolveScalar;
-    assert!(Dual4::still(0.0).zero_everywhere());
+    assert!(Dual64x4::still(0.0).zero_everywhere());
     for slot in (0..4).map(TangentSlot) {
-        let moved = Dual4::seeded(0.0, slot).unwrap();
+        let moved = Dual64x4::seeded(0.0, slot).unwrap();
         assert!(!moved.zero_everywhere(), "slot {} moves", slot.0);
         // y = 3·s, x = 2 − s, with s the parameter seeded in `slot`.
-        let s4 = Dual4::seeded(0.25, slot).unwrap();
+        let s4 = Dual64x4::seeded(0.25, slot).unwrap();
         let s1 = Dual64::variable(0.25);
-        let (three, two) = (Dual4::still(3.0), Dual4::still(2.0));
+        let (three, two) = (Dual64x4::still(3.0), Dual64x4::still(2.0));
         let got = SolveScalar::solve_atan2(three * s4, two - s4);
         let want = SolveScalar::solve_atan2(Dual64::constant(3.0) * s1, Dual64::constant(2.0) - s1);
         assert_eq!(got.value.to_bits(), want.value.to_bits());
@@ -353,7 +366,7 @@ fn timing() {
         let row = [
             time(&|| drop(record(d))),
             time(&|| drop(run::<Dual64>(d, &rec, seed(1), None))),
-            time(&|| drop(run::<Dual4>(d, &rec, seed(4), None))),
+            time(&|| drop(run::<Dual64x4>(d, &rec, seed(4), None))),
             time(&|| drop(run::<Dual<f64, Slots<f64, 8>>>(d, &rec, seed(8), None))),
         ];
         for (s, r) in sums.iter_mut().zip(row) {
@@ -379,8 +392,9 @@ fn timing() {
         let d = &doc.doc;
         let p1: Evaluation<Dual64> = run(d, &rec, Seeding::one(ps[0]), None);
         let q1: Evaluation<Dual64> = run(d, &rec, Seeding::one(ps[1]), Some(&p1));
-        let pq: Evaluation<Dual4> = run(d, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
-        let qp: Evaluation<Dual4> = run(d, &rec, Seeding::of([ps[1], ps[0]]).unwrap(), Some(&pq));
+        let pq: Evaluation<Dual64x4> = run(d, &rec, Seeding::of([ps[0], ps[1]]).unwrap(), None);
+        let qp: Evaluation<Dual64x4> =
+            run(d, &rec, Seeding::of([ps[1], ps[0]]).unwrap(), Some(&pq));
         println!(
             "{} {} {} {} {}",
             doc.name,

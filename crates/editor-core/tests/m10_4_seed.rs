@@ -328,9 +328,8 @@ fn a_seed_past_the_scalars_slots_refuses_every_node_typed() {
             }
         );
     });
-    let env =
-        seed_env::<geom_core::Dual<f64, geom_core::Slots<f64, 4>>, _>(&doc, doc.var_env(), &both);
-    assert!(env.is_ok(), "two slots carry both: {:?}", env.err());
+    let env = seed_env::<geom_core::Dual64x4, _>(&doc, doc.var_env(), &both);
+    assert!(env.is_ok(), "four slots carry both: {:?}", env.err());
     assert_eq!(
         editor_core::Seeding::of([var(&doc, "depth"), var(&doc, "depth")]),
         Err(var(&doc, "depth"))
