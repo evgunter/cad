@@ -470,3 +470,65 @@ fn a_straddling_slope_encloses_every_members_roots() {
     }
     assert!(missed.is_empty(), "not enclosed:\n{}", missed.join("\n"));
 }
+
+/// **The point evaluator's chain is within its stated ulps**
+/// ([`super::POINT_CHAIN_ULPS`]): [`Conic::running_point`]'s bound, as a
+/// norm, over `|stored| + 2·s` in unit roundoffs, at a grid of parameters
+/// over a turn either side of zero. An ellipse of semi-axes `r` and
+/// `r/3` with its centre `r` off the origin, and a circle of radius `r`
+/// likewise, at `r` from 1 m to 1e9 m in six directions, held at the
+/// centre and on the arc with the seam turned under the anchor to eight
+/// phases.
+#[test]
+fn the_point_evaluators_chain_is_within_its_stated_ulps() {
+    let dirs = [
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, -1.0, 0.0),
+        Vec3::new(0.6, 0.0, 0.8),
+        Vec3::new(-0.48, 0.6, 0.64),
+        Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        Vec3::new(1.0, -2.0, 2.0) / 3.0,
+    ];
+    let mut worst: f64 = 0.0;
+    for r in [1.0, 1e3, 1e6, 1e9] {
+        for (i, &d) in dirs.iter().enumerate() {
+            let n = dirs[(i + 1) % dirs.len()].cross(d).normalize();
+            let u = n.cross(d).normalize();
+            let centre = Point3::origin() + d * r;
+            let (a, b) = (
+                geom_core::Size::fixture(r),
+                geom_core::Size::fixture(r / 3.0),
+            );
+            let mut conics: Vec<Curve3<f64>> = vec![
+                Curve3::Ellipse(Ellipse::new(Frame::new(centre, n, u), a, b)),
+                Curve3::circle(centre, n, a, u),
+            ];
+            for k in 0..8 {
+                let turn = f64::from(k) * FRAC_PI_2 / 2.0 + 0.1;
+                conics.push(Curve3::Ellipse(
+                    Ellipse::anchored(centre + u * r, n, u, a, b)
+                        .seamed_toward(turn.cos(), turn.sin()),
+                ));
+            }
+            for conic in &conics {
+                let (k, at): (&dyn Conic<f64>, Point3<f64>) = match conic {
+                    Curve3::Circle(c) => (c, c.at.origin()),
+                    Curve3::Ellipse(e) => (e, e.at.origin()),
+                    _ => unreachable!("a conic"),
+                };
+                let reach = (at - Point3::origin()).norm() + 2.0 * k.speed_hi();
+                for j in -64..=64 {
+                    let p = k.running_point(f64::from(j) * 0.11);
+                    let bound = p.iter().map(|x| x.error.powi(2)).sum::<f64>().sqrt();
+                    worst = worst.max(bound / (0.5 * f64::EPSILON * reach));
+                }
+            }
+        }
+    }
+    println!("the evaluator's chain, worst in unit roundoffs of the far reach: {worst}");
+    assert!(
+        worst <= super::POINT_CHAIN_ULPS,
+        "running_point's bound reaches {worst} unit roundoffs of the far reach, past {}",
+        super::POINT_CHAIN_ULPS
+    );
+}

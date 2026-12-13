@@ -873,6 +873,7 @@ pub fn pose<T: Decide>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Pose<T>, PoseRefusal> {
+    super::read_within_rounding_reach(a, b, band).map_err(PoseRefusal::Closed)?;
     let (ka, kb) = (a.carrier().kind(), b.carrier().kind());
     match super::method(ka, kb) {
         Method::Closed(arm) => closed(arm, a, b, &[], band).map_err(PoseRefusal::Closed),

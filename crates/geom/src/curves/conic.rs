@@ -311,7 +311,8 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// taken as exact. Every operation is charged its rounding: each sine
     /// or cosine read an ulp, and on an ellipse held on its arc the
     /// half-angle square and the two differences with the anchor's phase
-    /// their own.
+    /// their own. Bounded in the conic's far reach by
+    /// [`POINT_CHAIN_ULPS`].
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
     /// **The centre**: the frame's origin. Stored where the conic is
@@ -580,6 +581,20 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
         (**self).speed_over(span)
     }
 }
+
+/// **The point evaluator's chain, in unit roundoffs of the conic's far
+/// reach**: [`Conic::running_point`]'s bound, as the Euclidean norm of
+/// its three coordinates' bounds, is at most this many unit roundoffs of
+/// the conic's far reach `|stored| + 2·s`: the distance from the origin
+/// of the point it stores (its centre, or an anchor on its arc) plus
+/// twice the larger semi-axis `s` ([`Conic::speed_hi`]), at every
+/// parameter and for every placement. That length bounds every point of
+/// the conic and its centre from above. A ROUNDING estimate, as
+/// [`geom_core::running::SHORT_CHAIN_ULPS`] is: its guard
+/// (`conic::door_rows::the_point_evaluators_chain_is_within_its_stated_ulps`)
+/// reads the bound at sampled parameters of both placements and every
+/// seam phase. Random orientations and phases have read up to 9.3.
+pub const POINT_CHAIN_ULPS: f64 = 12.0;
 
 /// A frame's origin, `u_ref` and `v_ref` entered exactly into running
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.

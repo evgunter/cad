@@ -14,7 +14,9 @@ use geom::Curve3;
 use geom_core::test_support::stored_belly;
 use geom_core::{Band, Point3, StoredHarmonic, Vec3};
 
-use super::{Pose, Span, pose};
+use super::pose::PoseRefusal;
+use super::{MeetFault, Pose, Span, pose};
+use crate::roots::Unsettled;
 
 /// The band the rows read at: ε 1e-12.
 pub(crate) fn band() -> Band {
@@ -176,19 +178,33 @@ fn line_graze(
     }
 }
 
+/// What a pose reads: definite (`Apart`, or a meeting decided with no
+/// window), refused at the kernel's limit (the pair past the band's
+/// rounding reach, [`super::read_within_rounding_reach`]), or anything
+/// else (a window, another refusal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Definite(bool),
+    Limit,
+    Other,
+}
+
 impl LineGraze {
-    /// The pose read on the line's run `(-10, 10)` and the conic's turn:
-    /// `Some(meets)` where it is definite (`Apart`, or a meeting decided
-    /// with no window), `None` otherwise.
-    fn read(&self, band: Band) -> Option<bool> {
+    /// The pose read on the line's run `(-10, 10)` and the conic's turn.
+    fn read(&self, band: Band) -> Reading {
         match pose(
             &Span::new(&self.line, (-10.0, 10.0)),
             &Span::new(&self.graze.conic, (0.0, TAU)),
             band,
         ) {
-            Ok(Pose::Apart) => Some(false),
-            Ok(Pose::Generic(found)) if found.iter().any(|c| c.bound.is_none()) => Some(true),
-            _ => None,
+            Ok(Pose::Apart) => Reading::Definite(false),
+            Ok(Pose::Generic(found)) if found.iter().any(|c| c.bound.is_none()) => {
+                Reading::Definite(true)
+            }
+            Err(PoseRefusal::Closed(MeetFault::Unsettled(Unsettled::KernelLimit))) => {
+                Reading::Limit
+            }
+            _ => Reading::Other,
         }
     }
 
@@ -209,47 +225,53 @@ impl LineGraze {
     }
 }
 
-/// `(wrong, beyond, definite)` of 1000 line grazes ([`line_graze`]) read
-/// at `far`, the ellipse held at its centre or (`arc_held`) on its arc,
-/// judged across [`LineGraze::plane`].
-fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize) {
-    let band = band();
+/// `(wrong, beyond, definite, refused)` of 1000 line grazes
+/// ([`line_graze`]) read at `far` and `eps`, the ellipse held at its
+/// centre or (`arc_held`) on its arc, judged across
+/// [`LineGraze::plane`]; `refused` counts the typed refusals at the
+/// kernel's limit.
+fn far_line_grazes(far: f64, arc_held: bool, eps: f64) -> [usize; 4] {
+    let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
     let mut rng = test_utils::fuzz::start("curve_pair::far_line_grazes");
-    let (mut wrong, mut beyond, mut definite) = (0, 0, 0);
+    let mut got = [0; 4];
     for _ in 0..test_utils::fuzz::scaled(1000) {
         let pose = line_graze(&mut |lo, hi| rng.range(lo, hi), far, arc_held, band);
-        if let Some(meets) = pose.read(band) {
-            definite += 1;
-            let (w, b) = judge(pose.graze.stored, pose.plane(), meets, band);
-            wrong += usize::from(w);
-            beyond += usize::from(b);
+        match pose.read(band) {
+            Reading::Definite(meets) => {
+                got[2] += 1;
+                let (w, b) = judge(pose.graze.stored, pose.plane(), meets, band);
+                got[0] += usize::from(w);
+                got[1] += usize::from(b);
+            }
+            Reading::Limit => got[3] += 1,
+            Reading::Other => {}
         }
     }
-    (wrong, beyond, definite)
+    got
 }
 
-/// **A line grazing a far-centred conic is read wrong nowhere**, at any
-/// angle round the turn. The pose charges no rounding
-/// (`[simple.conditioned]`), so no reading may be definite where the
-/// exact belly is not. Both placements: the ellipse held at its centre
-/// and held on its arc (`line_conic`'s router height and slant read
-/// through the conic since
-/// `work/oneround/an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre.md`).
+/// **A line grazing a far-centred conic is read right or refused
+/// typed**, at any angle round the turn, at ε 1e-12, 1e-9 and 1e-6. The
+/// pose charges no rounding (`[simple.conditioned]`), so no reading may
+/// be definite where the exact belly is not: an `Apart` on a touch is
+/// wrong. Past the band's rounding reach the pair is refused at the
+/// kernel's limit ([`super::read_within_rounding_reach`]): at ε 1e-12
+/// every far here is past it. Inside it, at 1e-9 and 1e-6, the poses
+/// read. Both placements: the ellipse held at its centre and held on its
+/// arc.
 #[test]
 fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere() {
-    let got: Vec<_> = [
-        (1e4, false),
-        (1e5, false),
-        (1e6, false),
-        (1e4, true),
-        (1e5, true),
-        (1e6, true),
-    ]
-    .map(|(far, arc_held)| ((far, arc_held), far_line_grazes(far, arc_held)))
-    .to_vec();
-    println!("((far, arc-held), (wrong, beyond the escalation, definite)): {got:?}");
+    let mut got = Vec::new();
+    for eps in [1e-12, 1e-9, 1e-6] {
+        for arc_held in [false, true] {
+            for far in [1e4, 1e5, 1e6] {
+                got.push(((eps, far, arc_held), far_line_grazes(far, arc_held, eps)));
+            }
+        }
+    }
+    println!("((ε, far, arc-held), [wrong, beyond the escalation, definite, refused]): {got:?}");
     assert!(
-        got.iter().all(|g| g.1.0 == 0),
+        got.iter().all(|g| g.1[0] == 0),
         "read wrong: {got:?}; {}",
         test_utils::fuzz::replay()
     );
@@ -262,7 +284,8 @@ fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere() {
 /// when `place` decided the ball about the conic's point at the touch
 /// clear of the line by the reach alone: that point rounds at the
 /// conic's own digits, 3e-11 to 7e-11 m off the conic here, past the
-/// 1e-11 m reach.
+/// 1e-11 m reach. Both lie past the band's rounding reach, so the pair
+/// is refused typed ([`super::read_within_rounding_reach`]).
 #[test]
 fn a_line_touching_a_far_arc_held_conic_is_not_read_apart() {
     let band = band();
@@ -313,8 +336,117 @@ fn a_line_touching_a_far_arc_held_conic_is_not_read_apart() {
         );
         assert_ne!(
             pose.read(band),
-            Some(false),
+            Reading::Definite(false),
             "far {far:e}: a touch read Apart"
+        );
+    }
+}
+
+/// The farthest reach the band reads a pair at
+/// ([`super::read_within_rounding_reach`]): `SHORT_CHAIN_ULPS·R` over
+/// `2·(POINT_CHAIN_ULPS + 2)`, `R` the band's rounding reach.
+fn readable_reach(band: Band) -> f64 {
+    let reach = geom_core::Tolerance {
+        eps: band.zero(),
+        k: band.k(),
+    }
+    .rounding_reach();
+    geom_core::running::SHORT_CHAIN_ULPS * reach / (2.0 * (geom::POINT_CHAIN_ULPS + 2.0))
+}
+
+/// **A conic just inside the band's readable reach is read, and one just
+/// past it is refused typed** ([`super::read_within_rounding_reach`]),
+/// through `meet` and `pose` alike: an ellipse held at its centre, of
+/// semi-axes `s` and `s/3`, its centre `s` along `x`, so its far reach is
+/// `3s`; and a line in its plane along `y`, a metre outside its major
+/// vertex, which it is apart from. At `3s` a tenth inside the reach it
+/// reads `Apart`, with no meeting; a tenth past it, it is refused at the
+/// kernel's limit. At ε 1e-9 and 1e-6.
+#[test]
+fn a_conic_is_read_inside_the_bands_reach_and_refused_past_it() {
+    for eps in [1e-9, 1e-6] {
+        let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+        for (scale, inside) in [(0.9, true), (1.1, false)] {
+            let s = scale * readable_reach(band) / 3.0;
+            let conic = Curve3::Ellipse(geom::Ellipse::new(
+                geom::Frame::new(Point3::new(s, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+                geom_core::Size::fixture(s),
+                geom_core::Size::fixture(s / 3.0),
+            ));
+            let line = Curve3::line(
+                Point3::new(2.0 * s + 1.0, 0.0, 0.0),
+                geom::stated_direction(Vec3::unit_y()),
+            );
+            let (a, b) = (
+                Span::new(&line, (-10.0, 10.0)),
+                Span::new(&conic, (0.0, TAU)),
+            );
+            let posed = pose(&a, &b, band);
+            let met = super::meet(&a, &b, band);
+            let what = format!("ε {eps:e}, far reach {scale} of the readable");
+            if inside {
+                assert!(matches!(posed, Ok(Pose::Apart)), "{what}: posed {posed:?}");
+                assert!(
+                    met.as_ref().is_ok_and(|m| m.points.is_empty()),
+                    "{what}: met {met:?}"
+                );
+            } else {
+                assert!(
+                    matches!(
+                        posed,
+                        Err(PoseRefusal::Closed(MeetFault::Unsettled(
+                            Unsettled::KernelLimit
+                        )))
+                    ),
+                    "{what}: posed {posed:?}"
+                );
+                assert!(
+                    matches!(&met, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::KernelLimit)),
+                    "{what}: met {met:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A circle crossing a far centre-held ellipse just past the band's
+/// zero is refused, not read apart**
+/// (`work/conic/a-curve-pair-reads-a-centre-held-far-conic-definitely-past-what-its-placement-fixes.md`):
+/// an ellipse of semi-axes 1e6 and 1e6/3 in `z = 0`, its major vertex at
+/// (123.4, −56.7, 0) and its centre 1e6 m off; a circle of radius 30 in
+/// its plane, 50 m of arc along it from the vertex, crossing it 9.4e-12 m
+/// deep, at the least ε a run admits. `meet` refused the radius-1 twin
+/// and answered this one with no meeting; both orders now refuse typed.
+#[test]
+fn a_circle_crossing_a_far_centre_held_ellipse_is_refused() {
+    use geom::Conic;
+    let band = Band::linear_at(geom_core::Tol::witness(), geom_core::tolerance::EPS_MIN).unwrap();
+    let (a, b) = (1e6, 1e6 / 3.0);
+    let vertex = Point3::new(123.4, -56.7, 0.0);
+    let ellipse = geom::Ellipse::new(
+        geom::Frame::new(vertex - Vec3::unit_x() * a, Vec3::unit_z(), Vec3::unit_x()),
+        geom_core::Size::fixture(a),
+        geom_core::Size::fixture(b),
+    );
+    let theta = 50.0 / b;
+    let (at, along) = ellipse.jet_at(theta);
+    let outward = along.cross(Vec3::unit_z()).normalize();
+    let centre = at + outward * (30.0 - 9.4e-12);
+    let (e, c) = (
+        Curve3::Ellipse(ellipse),
+        Curve3::circle(
+            centre,
+            Vec3::unit_z(),
+            geom_core::Size::fixture(30.0),
+            Vec3::unit_x(),
+        ),
+    );
+    let (se, sc) = (Span::new(&e, (0.0, TAU)), Span::new(&c, (0.0, TAU)));
+    for (first, second, order) in [(&se, &sc, "ellipse first"), (&sc, &se, "circle first")] {
+        let met = super::meet(first, second, band);
+        assert!(
+            matches!(&met, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::KernelLimit)),
+            "{order}: {met:?}"
         );
     }
 }

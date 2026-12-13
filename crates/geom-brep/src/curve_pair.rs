@@ -393,7 +393,9 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
 /// table, then, for a closed form, each span's ends read against the
 /// other, the pose given the meetings so found, and the pose's
-/// candidates read on both spans; for the walk, the walk.
+/// candidates read on both spans; for the walk, the walk. A pair whose
+/// points the band cannot read ([`read_within_rounding_reach`]) is
+/// refused first.
 ///
 /// # Errors
 ///
@@ -403,10 +405,104 @@ pub fn meet<T: Decide>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    read_within_rounding_reach(a, b, band)?;
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Closed(arm) => closed(arm, a, b, band),
         Method::Walk => walk::meet(a, b, band),
     }
+}
+
+/// **Whether the band reads the pair's evaluated points**: the run's
+/// admission rule read as a length (`geom_core::tolerance::rounding_reach`,
+/// through [`Tolerance::rounding_reach`] at the band's own ε and K), held
+/// against the farther span's far reach.
+///
+/// The pose and the walk read distances between points evaluated on the
+/// two carriers, uncharged: `place`'s point against a span, a piece's
+/// middle point against the walk's point. A point of a line or a conic
+/// whose far reach is `L` rounds by at most [`geom::POINT_CHAIN_ULPS`]
+/// unit roundoffs of `L` (a line's `o + d·t` by `2√3`, under it), and the
+/// distance's own difference and norm by two more of the sum. So a
+/// distance between two such points, `L` the farther's, rounds by at most
+/// `2·(POINT_CHAIN_ULPS + 2)·u·L`. The rounding reach `R` is where a short
+/// chain's rounding `SHORT_CHAIN_ULPS·u·R` is the headroom `(K − 1)·ε`
+/// between the band's zero and its escalation. So where
+///
+/// `2·(POINT_CHAIN_ULPS + 2)·L < SHORT_CHAIN_ULPS·R`
+///
+/// every such distance rounds within the headroom, and one decided past
+/// the escalation is past the zero exactly: the uncharged reading is
+/// sound. Past it the pair is refused typed, at the kernel's limit
+/// ([`Unsettled::KernelLimit`]), and nothing else is decided differently.
+///
+/// A span's far reach, from above: a line's origin's distance from the
+/// world origin plus its direction's length times its larger parameter's
+/// magnitude; a conic's stored point's distance (its centre, or an anchor
+/// on the curve) plus twice its larger semi-axis, which holds every point
+/// of it and its centre. A spline's, a spiric's and a
+/// periodic carrier's points are not read here, and those kinds claim
+/// nothing.
+///
+/// # Errors
+///
+/// [`MeetFault::Unsettled`] ([`Unsettled::KernelLimit`]) where the
+/// inequality is not decided positive (`curve_pair_rounding_reach`).
+pub fn read_within_rounding_reach<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Result<(), MeetFault> {
+    let far = match (far_reach(a), far_reach(b)) {
+        (Some(x), Some(y)) => x.max(y),
+        (Some(x), None) | (None, Some(x)) => x,
+        (None, None) => return Ok(()),
+    };
+    let reach = geom_core::Tolerance {
+        eps: band.zero(),
+        k: band.k(),
+    }
+    .rounding_reach();
+    let chain = 2.0 * (geom::POINT_CHAIN_ULPS + 2.0);
+    let margin =
+        T::from_f64(geom_core::running::SHORT_CHAIN_ULPS * reach) - T::from_f64(chain) * far;
+    match geom_core::k_stats::prove("curve_pair_rounding_reach", geom_core::Margin::of(margin)) {
+        Ok(geom_core::Sign::Positive) => Ok(()),
+        _ => Err(MeetFault::Unsettled(Unsettled::KernelLimit)),
+    }
+}
+
+/// A span's far reach from the world origin, from above
+/// ([`read_within_rounding_reach`]); `None` on a kind it does not read.
+/// A conic's is read from the point it stores, through its datum walk
+/// ([`geom::Curve3::data`]): its centre, or an anchor on its arc.
+fn far_reach<T: Decide>(span: &Span<'_, T>) -> Option<T> {
+    use geom::{CurveDatum as D, DatumValue as V};
+    let norm = |p: Point3<T>| (p - Point3::origin()).norm();
+    let carrier = span.carrier();
+    Some(match carrier {
+        geom::Curve3::Line(line) => {
+            let (t0, t1) = span.params();
+            norm(line.origin) + line.dir.get().norm() * t0.abs().max(t1.abs())
+        }
+        geom::Curve3::Circle(_) | geom::Curve3::Ellipse(_) => {
+            let stored = match (
+                carrier.data().named(D::Center),
+                carrier.data().named(D::Anchor),
+            ) {
+                (Some(V::Point(p)), _) | (None, Some(V::Point(p))) => p,
+                _ => return None,
+            };
+            let semi = match carrier {
+                geom::Curve3::Circle(c) => geom::Conic::speed_hi(c),
+                geom::Curve3::Ellipse(e) => geom::Conic::speed_hi(e),
+                _ => return None,
+            };
+            norm(stored) + T::from_f64(2.0) * semi
+        }
+        geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+            return None;
+        }
+    })
 }
 
 /// [`meet`] for a closed-form arm. The ends come first, so the pose
