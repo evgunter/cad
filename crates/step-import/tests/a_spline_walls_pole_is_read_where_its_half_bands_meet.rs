@@ -44,8 +44,7 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
-/// **Every pair of quarters holds, each within a few hundred cell
-/// pairs.** A
+/// **Every pair of quarters holds, each within a hundred splits.** A
 /// cell holding the pole is near the pole on both quarters, and the pole
 /// is a whole side of each chart (`v` at the knot domain's top), so no
 /// split moves a cell off it. Read as a collapsed side of the chart
@@ -108,6 +107,12 @@ fn a_spline_domes_quarters_part_at_their_pole() {
                 &window(y, Which::Second),
                 true,
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
+            );
+            assert!(
+                r.receipt.splits <= 100,
+                "{x:?} and {y:?} are read within a hundred splits: {:?} {:?}",
+                r.verdict,
+                r.receipt
             );
             if edges_of(b, x).is_disjoint(&edges_of(b, y)) {
                 pole_only += 1;

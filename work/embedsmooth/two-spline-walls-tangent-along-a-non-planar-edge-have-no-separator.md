@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-13
 priority: P3
 cost: H
-design: true
 ---
 
 
@@ -43,15 +42,23 @@ its cells come within the walk's floor of the edge without touching it,
 such a pair is expected to refuse the same way. This is not measured:
 there is no witness.
 
-**The options.** Each one needs a design decision before it is built:
+**The next step is a witness**: a G1 spline–spline edge off any plane,
+measured. Until one exists, which reading it needs is not known.
 
-1. A value for the graph separator off its zero. It is the edge's
-   projection's inverse, so it needs its own bound.
-2. Tier 3 classes spline-beside edges (`Seam`), and the second-order
-   arm gets a spline separator. That is a local second-order fit with
-   its own error bound, or a spline implicit.
-3. Two faces cut from one net across a knot are read as one chart's
-   self pair. Only the knot-line case is covered, and the faces' common
-   parent has to be recorded.
+**The options a witness would choose between**, by what each reads:
 
-A witness should come first: a G1 spline-spline edge off any plane.
+1. **A value for the graph separator off the edge.** Today the graph
+   signs only a cell whose zero is on the edge. With a value, which
+   needs a bound on how far a point is from the graph surface, it would
+   also sign the cell beside the edge that does not reach it: the cell
+   the dome refused on. It would read any G1 edge where the two walls
+   leave the graph surface to opposite sides.
+2. **Tier 3 classes spline-beside edges, and the second-order arm gets a
+   spline separator** (a local second-order fit with its own error
+   bound, or a spline implicit). It would read a tangent edge by how the
+   walls curve off each other, as PR 8900 reads an analytic seam,
+   including a wedge-0 end, which no first-order separator parts.
+3. **Two faces cut from one net across a knot are read as one chart.**
+   The pair becomes that net's self pair, read by the chart's own
+   injectivity. It covers only a split knot line, and the faces' common
+   parent has to be recorded at import.

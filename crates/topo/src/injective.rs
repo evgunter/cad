@@ -16339,8 +16339,9 @@ fn iso_circle(surface: &Surface<Interval>, held: Axis, b: f64) -> Option<Trig> {
 
 /// **The cells a separator the engine builds vanishes on**, by its
 /// construction from them ([`planes_through`], [`graphs_of`]): edges by
-/// key, vertices, whether it holds each listed edge's whole line or
-/// circle (a plane through it does, and a sphere through a circle; the
+/// key, vertices, whether it holds each listed edge's whole carrier, a
+/// line, a circle, or a spline's whole curve (a plane through it does,
+/// and a sphere through a circle; the
 /// graph separator vanishes on its edge over its piece alone), the edge
 /// its graph runs on along past its own edge's end, where it does
 /// ([`graph_run`]), and apart from all of these the cells it holds only
@@ -16465,6 +16466,20 @@ impl On {
 /// sides it does not: there the face is tangent to the separator at the
 /// corner, the sine falls to zero at it while that quotient does not,
 /// and the reading answers nothing (the second-order arm's).
+///
+/// **The corner's concession.** Where the regular side is zero by
+/// membership, the side's image lies within the chart's rounding `ε` of
+/// the stored edge the plane holds, so `|ψ∘Φ(x₀, y)| ≤ |n|·ε`, not
+/// zero. With `m = min n·Φ_xy` and `M = max |Φ_xy|`,
+/// `ψ∘Φ(x, y) ≥ −|n|·ε + (x − x₀)(y − y₀)·m`: the sign proved can fail
+/// only where `(x − x₀)(y − y₀) < |n|·ε/m`, a region hugging both
+/// sides, not a strip along one. Its image is no wider than a side's:
+/// such a point lies
+/// `|Φ(x, y) − Φ(x₀, y)| ≤ (x − x₀)(y − y₀)·M < ε·|n|·M/m` from the
+/// regular side's image, which is `ε` over the sine bound above
+/// (`m / (|n|·M)`), the strip width a side on its edges concedes. So a corner read on its edges
+/// concedes what a side does: a meeting within the conceded strip of the
+/// shared edge.
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`), and a zero side, corner point or curve
@@ -17922,7 +17937,10 @@ enum Pencil {
 }
 
 /// **A conic shared edge's own plane**: its stored centre and axis. The
-/// pencil's own read of a conic's centre, beside [`planes_through`]'s.
+/// pencil's own read of a conic's centre, beside [`planes_through`]'s,
+/// which also reads a planar spline's plane ([`spline_plane`]): a lens
+/// is two cylinders' conic arcs ([`lens`]), so no spline edge reaches
+/// the pencil.
 #[expect(
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -18439,7 +18457,10 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   stored centre; a spline's through three of its control points
 ///   ([`spline_plane`]). It lists that edge, every other whose plane is
 ///   the same value ([`one_plane`]), and their ends; a plane already
-///   listed is not built twice;
+///   listed is not built twice. A spline's normal is a computed
+///   enclosure, never one value, so two coplanar spline edges are never
+///   merged: each gets its own plane, and a cell holding both is read
+///   by neither;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -18765,22 +18786,42 @@ fn sphere_height(
 const PLANE_LEAN: f64 = 1e-9;
 
 /// **The plane a spline edge lies in**, where it lies in one: `q` its
-/// first control point `P₀` and `n` the cross product `(P_a − P₀) ×
-/// (P_b − P₀)` of the runs to two others, enclosed at the lane scalar.
-/// Every control point is a point, one value for every member, and
-/// every one is decided on the plane through `P₀`, `P_a` and `P_b`
-/// exactly: the determinant `det(P_a − P₀, P_b − P₀, P_k − P₀)` summed
-/// as an exact expansion of the stored coordinates is zero
-/// ([`geom_core::exact::triple_product`]), and the cross product of the
-/// two runs is not zero exactly, so the three are not on one line and
-/// the plane is one plane. A rational B-spline's point is an affine
-/// combination of its control points, its basis functions times the
-/// weights over their sum, which sum to one; so every point of the
-/// curve over its whole domain lies in the control points' plane.
+/// first control point `P₀` and `n` the unit normal along the cross
+/// product `(P_a − P₀) × (P_b − P₀)` of the runs to two others, enclosed
+/// at the lane scalar. Every control point is a point, one value for
+/// every member, and every one is decided on the plane through `P₀`,
+/// `P_a` and `P_b` exactly: the determinant
+/// `det(P_a − P₀, P_b − P₀, P_k − P₀)` summed as an exact expansion of
+/// the stored coordinates is zero ([`geom_core::exact::triple_product`]),
+/// and the cross product of the two runs is not zero exactly, so the
+/// three are not on one line and the plane is one plane. A rational
+/// B-spline's point is an affine combination of its control points, its
+/// basis functions times the weights over their sum, which sum to one;
+/// so every point of the curve over its whole domain lies in the control
+/// points' plane. A degree-2 edge has three control points, always one
+/// plane: every quadratic spline edge, a conic stated as a rational
+/// quadratic included, gets one.
+///
+/// **Exactness.** Every product the expansions form is of two or three
+/// stored coordinates. Each nonzero coordinate is held within
+/// `[2⁻³⁰⁰, 2³⁰⁰]` in magnitude, as [`geom_core::exact::line_side`]
+/// states its own range: its lowest set bit is then at least `2⁻³⁵²`,
+/// so every product's lowest bit is at least `2⁻¹⁰⁵⁶`, above the least
+/// subnormal, and every error-free product's residual is representable
+/// (the precondition of [`geom_core::exact::two_product`]). A
+/// coordinate outside that range reads no plane.
+///
+/// **Scale.** `n` is the cross product over its own norm, so `ψ` is a
+/// distance as every other plane's is (a conic's unit axis): its value
+/// read against the band ([`sign_on`]'s `Zero::None`) is metres. The
+/// enclosure holds the true unit normal, so the zero set is the exact
+/// plane.
+///
 /// `None` on a net held as enclosures, on one whose points are not all
-/// on one plane, and where a product overflows. Which two points span
-/// it is a choice (the farthest from `P₀`, then the one leaning
-/// furthest off that run); any two off one line span the same plane.
+/// on one plane, on a coordinate out of range, and where a product
+/// overflows. Which two points span it is a choice (the farthest from
+/// `P₀`, then the one leaning furthest off that run); any two off one
+/// line span the same plane.
 fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     use geom_core::exact::{Expansion, triple_product};
     let value = |x: Interval| one_value(x, x, false).then(|| mid(x));
@@ -18789,6 +18830,10 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
         .iter()
         .map(|p| Some([value(p.x)?, value(p.y)?, value(p.z)?]))
         .collect::<Option<_>>()?;
+    let ranged = |x: f64| x == 0.0 || (2f64.powi(-300)..=2f64.powi(300)).contains(&x.abs());
+    if !points.iter().flatten().all(|&x| ranged(x)) {
+        return None;
+    }
     let (&o, rest) = points.split_first()?;
     let run = |p: [f64; 3]| Vec3::new(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
     let widest = |key: &dyn Fn([f64; 3]) -> f64| {
@@ -18807,7 +18852,7 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
         ] {
             det.add_expansion(&t.negated());
         }
-        det.is_finite() && det.compressed() == Expansion::default()
+        det.is_finite() && det.components().is_empty()
     };
     if !rest.iter().all(|&k| on(k)) {
         return None;
@@ -18821,11 +18866,12 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
             c.add_expansion(&Expansion::product(p[j], q[k]));
             c.add_expansion(&Expansion::product(p[k], q[j]).negated());
         }
-        c.is_finite() && c.compressed() != Expansion::default()
+        c.is_finite() && !c.components().is_empty()
     });
     let lift = |p: [f64; 3]| Point3::new(at(p[0]), at(p[1]), at(p[2]));
     let q = lift(o);
-    spans.then(|| (q, (lift(a) - q).cross(lift(b) - q)))
+    let n = (lift(a) - q).cross(lift(b) - q);
+    spans.then(|| (q, n * (at(1.0) / n.norm())))
 }
 
 /// **Whether two planar conics' lifted frames hold one plane, as one
@@ -33992,6 +34038,66 @@ mod presentation_rows {
         }
     }
 
+    /// **A corner's regular side is on its edges only where they cover
+    /// it** ([`present_chart`]): a spline strip under its collapsed side
+    /// `v = 1` (vertex 3), its left side `u = 0` the edge from vertex 1
+    /// at `v = 0.9` up to it, shared, and its bottom the line `v = 0.9`.
+    /// A cell holding vertex 1 is presented by the corner of the left
+    /// side and the collapsed one, the left side on its edge. With the
+    /// bottom line held as an enclosure reaching `1e-3` below `0.9`, the
+    /// rectangle's left side runs past vertex 1 to that bound, past its
+    /// edge, and is not on it: under a plane holding the edge it is not
+    /// zero there ([`sign_on`]). Red if a corner's side is marked on its
+    /// edges without their covering it.
+    #[test]
+    fn a_corners_side_past_its_edge_is_not_on_it() {
+        let (a, bb, tip) = (pt3(1.0, 0.0, 0.0), pt3(0.0, 1.0, 0.0), pt3(0.0, 0.0, 1.0));
+        let at_09 = |p: Point3<Interval>| {
+            let k = iv0(0.1);
+            Point3::new(p.x * k, p.y * k, p.z * k + iv0(0.9))
+        };
+        for (reach, on_edges) in [(0.0, true), (1e-3, false)] {
+            let (s, mut b) = net_face(
+                [&[0.0, 1.0], &[0.0, 1.0]],
+                Interval::from_f64,
+                vec![a, tip, bb, tip],
+                &[
+                    ((0.0, 0.9), 1),
+                    ((1.0, 0.9), 2),
+                    ((1.0, 1.0), 3),
+                    ((0.0, 1.0), 3),
+                ],
+                &[(1, at_09(a)), (2, at_09(bb)), (3, tip)],
+                None,
+                3,
+            );
+            let iso = b.edges[0].uses[0].iso.as_mut().expect("an iso");
+            iso.at = Interval::from_bounds(0.9 - reach, 0.9);
+            let local = Local {
+                edges: vec![0, 2],
+                vertices: vec![vertex(1), vertex(3)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.0, 0.1),
+                v: (0.85, 1.0),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            let got = present_chart(&piece, &[2], &[vertex(3)], band());
+            assert!(
+                matches!(&got, Ok(Presentation::Of(q))
+                    if matches!(&q.zero, Zero::Corner((Side::XLo, a), (Side::YHi, c))
+                        if a.edges == [edge(3)] && a.on_edges == on_edges
+                            && c.collapsed() == Some(vertex(3)))),
+                "the bottom reaching {reach} below its vertex: on its edge {on_edges}"
+            );
+        }
+    }
+
     /// **A face against itself touches at its collapsed side's vertex**
     /// where its loop holds no null edge there: the octant's pole, placed
     /// by check 6, is a point the chart reaches along the whole side
@@ -39979,13 +40085,18 @@ mod presentation_rows {
     }
 
     /// **A spline edge's plane is built only where its control points are
-    /// one plane exactly** ([`spline_plane`]): a cubic on the plane
-    /// `x = y` gets that plane, which holds every control point; with one
-    /// point an ulp off it, with every point on one line, or with a point
-    /// held as an enclosure wider than a point, it gets none. Red if the
-    /// points are compared at `f64` or within the band, if three points
-    /// on a line are read as spanning a plane, or if a bracket is read by
-    /// its middle.
+    /// one plane exactly, and its normal is a unit** ([`spline_plane`]):
+    /// a cubic on the plane `x = y` gets that plane, which holds every
+    /// control point, with a unit normal at a thousand times the scale
+    /// too; with one point an ulp off it, with every point on one line,
+    /// with a point held as an enclosure wider than a point, or with
+    /// coordinates whose products leave the normal range (four points off
+    /// one plane, read as one by products that round below it), it gets
+    /// none. Red if the points are compared at `f64` or within the band,
+    /// if three points on a line are read as spanning a plane, if a
+    /// bracket is read by its middle, if the normal is the bare cross
+    /// product (its norm the net's span squared), or if a product's
+    /// residual below the normal range is trusted.
     #[test]
     fn a_spline_edge_has_a_plane_only_where_its_points_are_one_plane_exactly() {
         let net = |ctrl: &[[f64; 3]]| {
@@ -40032,6 +40143,23 @@ mod presentation_rows {
             ..p
         });
         assert!(spline_plane(&wide).is_none(), "a point held as a bracket");
+        let big = on.map(|p| p.map(|x| 1000.0 * x));
+        let (_, n) = spline_plane(&net(&big)).expect("a plane at a thousand times");
+        let norm = n.norm();
+        assert!(
+            1.0 - 1e-12 < norm.lo() && norm.hi() < 1.0 + 1e-12,
+            "a unit normal at any scale: {norm:?}"
+        );
+        let tiny = [
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1e-170, 0.0],
+            [0.0, 0.0, 1e-170],
+        ];
+        assert!(
+            spline_plane(&net(&tiny)).is_none(),
+            "four points off one plane, their products below the normal range"
+        );
     }
 
     /// **Two line edges are parallel where a point-scalar body states

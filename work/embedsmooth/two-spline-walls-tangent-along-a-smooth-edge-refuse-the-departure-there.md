@@ -53,8 +53,7 @@ Both readings now have rows of their own (2026-12-13):
 `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and
 `a-spline-face-short-of-its-collapsed-side-is-not-run-on`.
 
-
-Two readings PR 8893 did not take, kept here until a lane picks them up:
+Two readings PR 8893 did not take:
 - **The pole-only pairs at `Interval`.** The dome's two pairs that share
   only the pole were measured holding at `f64` only, on a hosted probe.
   Asking them at `Interval` would show whether the reading holds there
@@ -137,3 +136,18 @@ leaves its meridian plane.
 - `a-spline-face-short-of-its-collapsed-side-is-not-run-on`.
 - `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator`:
   the general case this fixture does not reach, and a design fork.
+
+**Review fixes (PR 9131's dual review, both LAND-WITH-FIXES).** Each fix
+below has a row, and each row is red under its local mutant:
+- `spline_plane` refuses a coordinate outside `[2⁻³⁰⁰, 2³⁰⁰]`, so no
+  product's residual leaves the normal range. Reviewer A's points
+  (`1e-170`), which are not coplanar but read as one plane without this,
+  now get none.
+- Its normal is a unit, so `ψ` is a distance against the band at any
+  scale. It read 7.8e5 at a thousand-unit net.
+- A corner's side that runs past its edge is not marked on it
+  (`a_corners_side_past_its_edge_is_not_on_it`).
+- The corner's ε concession is argued at `sign_on`: the region it cannot
+  sign hugs both sides, and its image lies within the strip a side
+  concedes.
+- The dome pin bounds its splits at a hundred.

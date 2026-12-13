@@ -253,3 +253,10 @@ The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) −
     - A corner's regular side beside a collapsed one is marked `on_edges` and read on its edges under a plane listing them.
     - All six pairs hold in 23–28 splits. The pin turns to `Holds`. Both halves and the plane's three exactness checks are mutation-checked.
   - **Filed:** `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` (P3), `a-spline-face-short-of-its-collapsed-side-is-not-run-on` (P3; moved out of the closed row), and `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (P3, design: the fork, no witness).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **PR 9131's dual review answered** (both LAND-WITH-FIXES, no false `Embedded`).
+  - `spline_plane` now guards the exact products' range (reviewer A's `1e-170` probe).
+  - It returns a unit normal.
+  - A corner's side past its edge is not marked on it.
+  - The corner's ε concession is argued at its site.
+  - Each fix is pinned by a row that is red under its mutant.
+  - The rounding row is P2. The non-planar fork row drops `design: true`, since its next step is a witness.

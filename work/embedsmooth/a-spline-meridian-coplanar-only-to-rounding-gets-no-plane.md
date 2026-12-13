@@ -4,7 +4,7 @@ kind: issue
 title: A spline meridian whose control points are one plane only to rounding (a moved dome, a meridian at 30°) gets no plane, so its pairs refuse as before
 status: open
 opened: 2026-12-13
-priority: P3
+priority: P2
 cost: M
 ---
 
