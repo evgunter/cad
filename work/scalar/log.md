@@ -575,7 +575,7 @@ Usage, per `get_session` at each phase's end:
 - review: 37,452 output tokens, $3.59.
 
 **2026-12-13 09:24Z, PR 9147 (the ring composite states a bracket that encloses its root): the concurrent pair dispatched.**
-- Letter H, tier DUAL, so a concurrent pair. The second reviewer was drawn at 09:20Z (byte 190, even): R2 is Opus 5.5 and R1 is Fable 5.2. The draw is committed to `analysis/second-reviewer/scalar-composite`.
+- Letter H, tier DUAL, so a concurrent pair. The second reviewer was drawn at 09:20Z; the draw and its arm are committed to `analysis/second-reviewer/scalar-composite`. (This line first named the arm, against the protocol's rule 5; the exposure is recorded on that branch.)
 - Frozen head `4c9c76dfdd`. Both reviewers get one identical brief, `briefs/review-the-composite-states-its-enclosure.md` (`scalar/briefs` `090567e124`). The prompts differ only in the label and the rows branch.
 - The implementer chose option (b): the bracket is minted on the metred residual. At Interval it holds the exact root on all eleven fixtures; at f64 it misses by up to 0.057 band. The PR reads that miss as DL5.2's real-number reading and files a P3 wording row. The brief asks both reviewers whether that is DL5.2 as ruled on 8145, or a change that needs Ev.
 - The implementer session is archived. Usage at archive: 29,054 output tokens, $3.43.
@@ -673,7 +673,7 @@ Usage, per `get_session` at each phase's end:
   - The rounding charges those rungs carry are a class being retired (`work/oneround/site-rounding-charges-owed-a-re-posing.md`, P1).
   - geom-core's "Float rounding" says a quantity singular at its pose has its pose's band reach as far as the quotient's lever passes the run's rounding reach. ONEROUND has ruled how that reach reaches a walk: handed down from where a `Tol` is held. That ruling is parked behind open `[ev]` 9001, on GERM, SPLICE and topo ground.
   - So the answer is a class answer on another program's ground, and the two reviews read ratified text differently. Treated as a fork: designers weigh it before anything goes to Ev.
-- **Designers**: the draw (bytes 56, 54) gave three. They run as local agents, concurrently, on one brief (`briefs/designer-a-searched-roots-place-at-f64.md` @ `1c830134f`), and are recorded on `analysis/design-fork/scalar-searched-root-f64`. If they agree it is a faithful elaboration, it is built without an `[ev]` PR. Otherwise an `[ev]` PR carries their `For Ev` sections.
+- **Designers**: the draw gave three (its bytes are on the analysis branch, not here: they would name the labels' models). They run as local agents, concurrently, on one brief (`briefs/designer-a-searched-roots-place-at-f64.md` @ `1c830134f`), and are recorded on `analysis/design-fork/scalar-searched-root-f64`. If they agree it is a faithful elaboration, it is built without an `[ev]` PR. Otherwise an `[ev]` PR carries their `For Ev` sections.
 - **Fix pass** for everything else, sent at about 10:22Z (first written as 10:30Z, a guess) to the unarchived implementer (`briefs/fix-the-composite-states-its-enclosure.md` @ `c8ad1f2208`):
   - F2: the door reads each end where the walk proved it.
   - F3: f64 halving to adjacent floats, in one bisection home with `piece::sign_change`.
