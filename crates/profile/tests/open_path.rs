@@ -24,7 +24,7 @@ fn tol() -> Tol {
 /// The chain's legs as the words a reader would say, in order.
 fn shapes(c: &PlanarChain<f64>) -> Vec<String> {
     c.legs()
-        .map(|leg| match leg.segment {
+        .map(|leg| match leg.segment.segment() {
             Segment::Line => format!("line {}", leg.length()),
             Segment::Arc(arc) => format!(
                 "arc about ({}, {}) r {} sweep {}",
@@ -59,7 +59,7 @@ fn bits(c: &PlanarChain<f64>) -> String {
         c.start(),
         c.heading().get(),
         c.legs()
-            .map(|leg| (leg.from, leg.to, leg.segment, leg.directions))
+            .map(|leg| (leg.from, leg.to, leg.segment))
             .collect::<Vec<_>>(),
         c.joints().map(|j| j.kind).collect::<Vec<_>>()
     )
@@ -160,7 +160,7 @@ fn a_tangent_chain_of_lines_and_arcs_declares_each_joint() {
     );
     assert_eq!(shapes(&c).len(), 3);
     assert_eq!(shapes(&c)[0], "line 2");
-    match c.legs().nth(1).map(|leg| leg.segment) {
+    match c.legs().nth(1).map(|leg| leg.segment.segment()) {
         Some(Segment::Arc(arc)) => {
             assert_eq!(
                 (arc.centre.x, arc.centre.y),
@@ -473,7 +473,7 @@ fn an_interval_lane_replays_the_f64_path_under_its_record() {
     );
     for (k, (a, b)) in lane.legs().zip(f64_chain.legs()).enumerate() {
         point(a.to, b.to, &format!("leg {k}'s end"));
-        match (a.segment, b.segment) {
+        match (a.segment.segment(), b.segment.segment()) {
             (Segment::Line, Segment::Line) => {}
             (Segment::Arc(a), Segment::Arc(b)) => {
                 point(a.centre, b.centre, &format!("leg {k}'s centre"));
