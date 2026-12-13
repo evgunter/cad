@@ -3267,6 +3267,12 @@ fn every_seats_wanted_kind_is_the_one_its_door_refuses_by() {
             Seat::Member => SessionOp::AddBoolean {
                 spec: BooleanSpec::Union(vec![body.into(), (filled(Seat::Member)).into()]),
             },
+            Seat::IntersectMember => SessionOp::AddBoolean {
+                spec: BooleanSpec::Intersect(vec![
+                    body.into(),
+                    (filled(Seat::IntersectMember)).into(),
+                ]),
+            },
             Seat::SubtractFrom | Seat::SubtractTool => SessionOp::AddBoolean {
                 spec: BooleanSpec::Subtract {
                     from: (filled(Seat::SubtractFrom)).into(),
@@ -5465,7 +5471,8 @@ fn a_grid_member_is_read_at_both_its_indices() {
 /// **A member read keeps its index across a change of operation**, as a
 /// split's half keeps its port: a union's member, a viewport pick read
 /// whole and narrowed to member 1 by the member row, re-seats as the
-/// body kept, and back. Unnarrowed, the family whole re-seats whole.
+/// body kept, and back. Unnarrowed, the click is decided again for the
+/// body kept, which reads the member clicked.
 #[test]
 fn the_boolean_tools_member_reads_carry_across_the_operation() {
     let tol = Tol::witness();
@@ -5480,10 +5487,10 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
     assert_eq!(
         whole.spec().expect("seated"),
         BooleanSpec::Subtract {
-            from: pattern.into(),
+            from: member(pattern, 1),
             tool: vec![inner.into()],
         },
-        "a member's family whole re-seats whole"
+        "a click read whole at a member is decided again at the body kept: the member clicked"
     );
     let mut tool = boolean_fed(&doc, BooleanOp::Union, picks);
     tool.choose_member(0, vec![1]);
@@ -5506,9 +5513,10 @@ fn the_boolean_tools_member_reads_carry_across_the_operation() {
 
 /// **Every seat reads a member exactly where its door takes one**: a
 /// viewport pick on member 1 of a family nothing copies reads `[1]` at
-/// a one-body seat [`Seat::reads_member`] says reads one, the family
-/// whole at a list seat ([`Seat::takes_every`]) until the member row
-/// chooses `[1]`, and the family whole at every other; and the boolean
+/// a seat [`Seat::reads_member`] says reads one and that reads a click
+/// as the member ([`Seat::reads_a_click_whole`] false: an intersect's
+/// member, the body kept), the family whole at a union's member and a
+/// subtract's tool until the member row chooses `[1]`, and the family whole at every other; and the boolean
 /// door commits a member read at each of its seats. The match is
 /// exhaustive, so a seat added to the vocabulary is a seat this row has
 /// to place.
@@ -5525,7 +5533,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         let mut seats = viewer::seats::Seats::one(seat);
         seats.pick_at(&doc, face.node, Some(face.body));
         let picked = seats.body_read(0).expect("seated");
-        let want = if seat.reads_member() && !seat.takes_every() {
+        let want = if seat.reads_member() && !seat.reads_a_click_whole() {
             member(pattern, 1)
         } else {
             pattern.into()
@@ -5542,6 +5550,7 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
         assert_eq!(read, want, "the {} seat, a member chosen", seat.name());
         let spec = match seat {
             Seat::Member => Some(BooleanSpec::Union(vec![read, body.into()])),
+            Seat::IntersectMember => Some(BooleanSpec::Intersect(vec![read, body.into()])),
             Seat::SubtractFrom => Some(BooleanSpec::Subtract {
                 from: read,
                 tool: vec![body.into()],
