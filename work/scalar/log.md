@@ -634,3 +634,12 @@ Usage, per `get_session` at each phase's end:
   - a P3 row for the fourth spelling of the recharting helper.
 - The unit row stays open. At merge it is re-prioritised: what is left is a refusal at large knot magnitude (the closing's narrowing, plus the door's foot check), not a wrong answer.
 - The fix pass runs in the implementer's session, unarchived (Opus 5.5). Its usage before the fix: 53,027 output tokens, $5.38.
+
+**2026-12-13 09:50Z, PR 9148 (a dual pierces a spline face on the value channel): the lane reported, and its review is dispatched.**
+- Head `b26789d8ba`. Items 1–3 are built. A dual's pierce of a spline face now answers as its base build does, through a new value-channel door, `ScalarLanes::chart_arm`.
+- It went wider than the row, which I take as better than the brief: `bound_side` `ChartLever` was a second producer of the same dual `NoLane` refusal, so it is fixed too, and `ChartArmRefusal::NoLane` is deleted.
+- One owed re-entry remains, at `Sym` (on the lever row). Two rows are filed, one of them in ENCL's directory.
+- CI: kernel and lint are green. The slow set is red only on main's two rows, each held by GREEN.
+- Implementer usage: 160,014 output tokens, $25.38. Much of it went on polling hosted CI before the "report and stop" instruction reached this lane.
+- **Tier: SINGLE FULL, Fable.** The review is `session_013mPGJ4hQzvEQyRFmwnhgJz`, on the frozen head, with brief `briefs/review-a-dual-pierces-on-the-value-channel.md` (`scalar/briefs` `19c3a4a122`; claim 8 added for the work beyond the row).
+- Its start was refused at the container limit. I freed a slot by archiving the finished 9145 review (Fable 5.2: 70,586 output tokens, $9.30), then asked the session to start.
