@@ -1442,7 +1442,7 @@ the one the equation the root solves determines, `−(∂F/∂p)/F′` for a res
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
-(`curve_face::Stored`, `curve_face::Bounded`). The ring composite
+(`curve_face::Stored`, `curve_face::Candidates`). The ring composite
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound

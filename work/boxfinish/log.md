@@ -3456,3 +3456,28 @@ PR 9016, open and quiet since 2026-12-12 02:27Z.
 red on a clean `origin/main`, all three pinned stages moved between
 the 12-11 and 12-12 nightlies, none to a worse stage. The lane filed
 it on GREEN at P3.
+
+## 2026-12-13 04:10 UTC: the storing door lands (PR 9106)
+
+Head `725e4d7c3f`, hosted run 49062100704 green at `gate ok`, read at
+step level by the lane. Since the delta read's APPROVE the branch
+gained the record row's relative tolerance, a merge of main (one
+conflict, a test module list, both sides kept) and one test-file
+commit the gate forced: two helper functions of the reviewer's rows
+carried a compound bound outside the bounds allowlist, and now print
+the stored value on its value channel and take the candidate's middle
+at the concrete scalar. I read all three; the differential row is
+still red under a band 1000 times looser and under a moved value.
+
+The clause the unit adds to `crates/geom-core/README.md` DL5.2 ("and
+refuses where the tangent it owes has no bound") did not wait for Ev:
+it restates DL3's own "…or the dual build refuses there" and
+`FlatSlope` predates the unit, so it decides nothing; the PR body says
+so under its own heading.
+
+The unit's row closes; `a-replay-finish-admits-a-body…` now waits on
+the piece sort alone. The second-reviewer row rides the PR
+(`docs/second-reviewer-log/rows/PR-9106.md`): sequential, the first
+review raised no MAJOR, so the drawn second review did not run. This
+commit carries a merge of main for the log; it brings other programs'
+merged work and nothing of the unit's.
