@@ -2176,15 +2176,6 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
     axis.dir.get().dot((p - axis.origin).cross(v))
 }
 
-/// `line` on the value channel, where a germ's direction is read
-/// against it.
-fn value_line<T: geom_core::Real>(line: geom::Line<T>) -> geom::Line<T::Value> {
-    geom::Line {
-        origin: line.origin.map(Real::without_tangent),
-        dir: line.dir.map_scalar(Real::without_tangent),
-    }
-}
-
 /// **How far `p` has turned past `from`'s site, along the conic**: the
 /// side of the plane through the conic's axis and that site `p` lies
 /// on, positive on the side the germ's sense runs into, read as arc
@@ -2211,7 +2202,7 @@ fn value_line<T: geom_core::Real>(line: geom::Line<T>) -> geom::Line<T::Value> {
 /// same way.
 fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T::Value> {
     let (frame, site) = (
-        value_line(from.frame()),
+        from.frame().without_tangent(),
         from.site().map(Real::without_tangent),
     );
     Margin::levered_inv(
@@ -2230,7 +2221,7 @@ fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Ma
 /// cancelling with [`turn_of`]'s.
 fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T::Value {
     let (axis, site) = (
-        value_line(from.frame()),
+        from.frame().without_tangent(),
         from.site().map(Real::without_tangent),
     );
     let cot = from.tangent().dot(site - axis.origin).abs() * axis.dir.get().norm()
@@ -2327,7 +2318,7 @@ fn rotational_sense<T: Decide>(
     band: Band,
 ) -> Result<Sense, BooleanError> {
     // Decided on the value channel, where the germ's direction is.
-    let frame = value_line(frame);
+    let frame = frame.without_tangent();
     let malformed = |diag| BooleanError::Escalated {
         decision: BooleanDecision::SelfCheck(SelfCheck::ArcFacing),
         diag,
@@ -3156,17 +3147,18 @@ fn cone_apex_plane<T: Decide>(
     let (apex, a1) = (cone_frame_2.origin(), cone_frame_2.axis());
     let a2 = cone_frame.axis();
     // The germ only picks each axis's nappe: the sign of `a·g`, read
-    // on the value channel, where the germ is, as an exact `±1`.
+    // on the value channel, where the germ is, as an exact `±1`. Where
+    // the sign is undecided (a cone near a half-turn, a wide germ) the
+    // axis turns by the hull `[−1, 1]`, as `turned_toward` turns an
+    // enclosure holding zero, and the conditioning below escalates.
     let onto = |a: Vec3<T>| match geom_core::SpanLocate::point_value(
         a.map(Real::without_tangent).dot(g).unit_sign(),
     ) {
-        Some(s) if s > 0.0 => Ok(a),
-        Some(s) if s < 0.0 => Ok(-a),
-        _ => Err(desync(
-            "a cone pair's germ ruling turns an axis toward neither nappe",
-        )),
+        Some(s) if s < 0.0 => -a,
+        Some(_) => a,
+        None => a.turned_toward(Vec3::zero()),
     };
-    let (b1, b2) = (onto(a1)?, onto(a2)?);
+    let (b1, b2) = (onto(a1), onto(a2));
     // Nearly coaxial past what the axes can place the rulings to
     // (`fan::conditioned`): no frame is read.
     match super::fan::conditioned(b1.cross(b2).norm(), reach.lever_from(apex), band)
@@ -8384,5 +8376,97 @@ mod frame_route_rows {
             )),
             FrameError::Desync(_)
         ));
+    }
+}
+
+/// [`cone_apex_plane`] at `Interval`, where its germ is an enclosure.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod cone_apex_plane_interval_rows {
+    use super::*;
+    use geom_core::Interval;
+
+    /// What a case reads: a plane; the precision limit of a nappe the
+    /// germ does not pick (the conditioning escalates); or a normal the
+    /// two cones' rulings give no length (a desync, as on a cone whose
+    /// rulings meet along one line).
+    #[derive(Debug, PartialEq)]
+    enum Read {
+        Plane,
+        NappeUnread,
+        NoPlane,
+    }
+
+    fn cone(axis: Vec3<f64>, h: f64) -> geom::Surface<Interval> {
+        geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 0.0, 1.0)),
+            half_angle: geom::HalfAngle::fixture(h),
+        }
+        .map_scalar(geom_core::lift::Stated(|x: f64| {
+            Interval::from_bounds(x, x)
+        }))
+    }
+
+    /// **Two cones through one apex, axes a milliradian apart, their
+    /// common ruling held to a width `w`, at half-angles from wide to a
+    /// hair under a half-turn.** Where `a·g` holds zero within the germ's
+    /// width (`w` past about `cos h`) no nappe is picked: each axis turns
+    /// by the hull, and the plane's conditioning escalates as a precision
+    /// limit, never a kernel fault. Every other case reads as before: a
+    /// plane wherever `cos h` clears the band's arithmetic, and the
+    /// levered normal's desync where the cones' rulings span no plane.
+    /// Red where a case moves between these.
+    #[test]
+    fn an_undecided_nappe_escalates_and_every_decided_one_reads() {
+        use Read::{NappeUnread, NoPlane, Plane};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let t = 1e-3f64;
+        let (a1, a2) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(t.sin(), t.cos(), 0.0));
+        let widths = [0.0, 1e-15, 1e-12, 1e-9];
+        let table: [(f64, [Read; 4]); 9] = [
+            (1.56, [Plane, Plane, Plane, Plane]),
+            (1e-2, [Plane, Plane, Plane, Plane]),
+            (1e-4, [Plane, Plane, Plane, Plane]),
+            (1e-6, [Plane, Plane, Plane, Plane]),
+            (1e-8, [Plane, Plane, Plane, Plane]),
+            (1e-10, [NoPlane, NoPlane, NoPlane, NappeUnread]),
+            (1e-12, [NoPlane, NoPlane, NappeUnread, NappeUnread]),
+            (1e-14, [NoPlane, NoPlane, NappeUnread, NappeUnread]),
+            (4e-16, [NoPlane, NappeUnread, NappeUnread, NappeUnread]),
+        ];
+        for (off, want) in table {
+            let h = core::f64::consts::FRAC_PI_2 - off;
+            // A common unit ruling: along the axes' bisector by `cos h`
+            // over the half-gap's cosine, the rest along `z`.
+            let b = (a1 + a2).normalize();
+            let c = h.cos() / (t / 2.0).cos();
+            let r = b * c + Vec3::new(0.0, 0.0, 1.0) * (1.0 - c * c).sqrt();
+            for (w, want) in widths.into_iter().zip(want) {
+                let g = r.map(|x| Interval::from_bounds(x - w, x + w));
+                let reach = geom_brep::ExtentBall::fixture(
+                    Point3::origin().map(|x: f64| Interval::from_bounds(x, x)),
+                    Interval::from_bounds(1.0, 1.0),
+                );
+                let keys = (FaceKey::default(), FaceKey::default());
+                let got = cone_apex_plane(
+                    (keys.0, &cone(a1, h)),
+                    (keys.1, &cone(a2, h)),
+                    g,
+                    reach,
+                    band,
+                );
+                let read = match got {
+                    Ok(_) => Plane,
+                    Err(BooleanError::Escalated {
+                        decision:
+                            BooleanDecision::Coincidence(Coincide::Section, DeclarationRead::Moot),
+                        ..
+                    }) => NappeUnread,
+                    Err(BooleanError::JoinDesync { .. }) => NoPlane,
+                    Err(e) => panic!("pi/2 - h = {off:e}, w = {w:e}: {e:?}"),
+                };
+                assert_eq!(read, want, "pi/2 - h = {off:e}, w = {w:e}");
+            }
+        }
     }
 }

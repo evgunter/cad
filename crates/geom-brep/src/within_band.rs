@@ -22,9 +22,12 @@
 //!    ([`crate::pcurve_cache::limb2_offset_sup`]) decided as the edge
 //!    certificate decides them ([`crate::edge_nurbs::limb2`]).
 //!
-//! No scalar comes back: *within* carries only the margin the deciding
-//! stage read, for the row a caller mints of it. A scalar reaches the
-//! reader through its value channel, by [`ScalarLanes::within_band`].
+//! The reader returns no scalar: *within* carries only the margin the
+//! deciding stage read, for the row a caller mints of it. A scalar
+//! reaches the reader through its value channel, by
+//! [`ScalarLanes::within_band`]. The same per-scalar trait carries a
+//! spline chart's certified arm ([`ScalarLanes::chart_arm`]), which
+//! does come back as a number of the value scalar.
 
 use geom::{Curve3, Surface};
 use geom_core::k_stats::decide_reported;
@@ -379,8 +382,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// per-scalar trait of geom-brep. Its implementors are the kernel's
 /// scalars; a lane a scalar holds is read off the scalar, and code
 /// generic over a deciding scalar reaches a certified reading through
-/// its methods, typed at the scalar's value channel ([`Real::Value`]),
-/// with no scalar in what comes back.
+/// its methods, typed at the scalar's value channel ([`Real::Value`]).
+/// What comes back is a reading, except [`ScalarLanes::chart_arm`]'s
+/// arm, a bound held at the value scalar: its entry there is owed
+/// (`work/scalar/lever-arms-read-as-f64-bounds-still-enter-lever-t.md`).
 ///
 /// At `f64`, `Interval`, the probe and `Sym` over them a method is the
 /// certified reading; at `Dual<T>` it forwards to `T`'s, on the dual's
@@ -489,11 +494,14 @@ macro_rules! the_reader {
 
 the_reader!(f64 => |arm| arm);
 the_reader!(geom_core::Interval =>
-    // from_f64: concrete — the chart's certified arm, an f64 bound read
-    //   at this scalar, which the point embeds exactly
-    geom_core::Interval::from_f64);
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
+    <geom_core::Interval as Real>::from_computed);
 #[cfg(feature = "probe")]
-the_reader!(geom_core::Probe => geom_core::Probe);
+the_reader!(geom_core::Probe =>
+    // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+    //   the arm, an f64 bound, entered as the scalar the sector charges compute in
+    <geom_core::Probe as Real>::from_computed);
 
 impl<T: Real> ScalarLanes for geom_core::Sym<T>
 where

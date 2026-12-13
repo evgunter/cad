@@ -4407,10 +4407,7 @@ impl<T: Real> Round<T> {
         Round {
             at: match self.at {
                 Axis::Centre(c) => Axis::Centre(c.map(v)),
-                Axis::Line(l) => Axis::Line(geom::Line {
-                    origin: l.origin.map(v),
-                    dir: l.dir.map_scalar(v),
-                }),
+                Axis::Line(l) => Axis::Line(l.without_tangent()),
             },
             radius: v(self.radius),
             convex: self.convex,

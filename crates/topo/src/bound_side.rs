@@ -70,6 +70,7 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
     /// A probe direction with no edge behind it, levered at a read of
     /// the consumed extent (`geom_brep::Reach`): a hand-stated row's
     /// probe, a straight ray.
+    #[cfg_attr(not(test), expect(dead_code))]
     Extent(geom_core::Lever<T>),
     /// A curved edge — a conic, a spiric or a spline: its departure
     /// tangent at the base vertex, levered at the edge's own extent,
@@ -114,7 +115,10 @@ impl<T: geom_core::Real> BoundSupport<T> {
                 base: base.map(v),
                 far: far.map(v),
             },
+            #[cfg(test)]
             Self::Extent(l) => BoundSupport::Extent(l.without_tangent()),
+            #[cfg(not(test))]
+            Self::Extent(_) => unreachable!("a probe bound is built by test rows alone"),
             Self::Conic { extent, bend, arc } => BoundSupport::Conic {
                 extent: extent.without_tangent(),
                 bend: bend.without_tangent(),

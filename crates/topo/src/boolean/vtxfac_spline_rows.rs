@@ -93,9 +93,21 @@ fn prism_at_the_bump(toward: f64) -> (Body<f64>, VertexKey) {
 fn classify<T: crate::props::AtRestPolicy>(
     piercing: &mut Body<T>,
     corner: VertexKey,
-    (pierced, face): (&Body<T>, FaceKey),
+    pierced: (&Body<T>, FaceKey),
     chart: Option<(f64, f64)>,
 ) -> Result<Vec<SideCode>, BooleanError> {
+    minted(piercing, corner, pierced, chart)
+        .map(|out| out.classes.into_iter().map(|(_, c)| c).collect())
+}
+
+/// [`super::read_vertex_on_face`] and [`super::mint_pierce`] of the
+/// corner against the face, what the mint returns.
+fn minted<T: crate::props::AtRestPolicy>(
+    piercing: &mut Body<T>,
+    corner: VertexKey,
+    (pierced, face): (&Body<T>, FaceKey),
+    chart: Option<(f64, f64)>,
+) -> Result<super::VtxFacOut<T>, BooleanError> {
     super::read_vertex_on_face(
         piercing,
         pierced,
@@ -115,7 +127,6 @@ fn classify<T: crate::props::AtRestPolicy>(
         None,
     )
     .and_then(|read| super::mint_pierce(piercing, read))
-    .map(|out| out.classes.into_iter().map(|(_, c)| c).collect())
 }
 
 /// **A vertex piercing a NURBS wall reads each of its edges on the
@@ -243,13 +254,14 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
 /// The pierce of `chart` at `uv` by a thin prism's corner (the dual
 /// rows' pose), at `T`: the cube with its top on `chart` and the prism,
 /// every stored number entered by `constant` and then restated through
-/// `seeded`, and the corner's classes as [`classify`] reads them.
+/// `seeded`, minted ([`minted`]), and what the mint built on the value
+/// channel ([`ValueReading`]).
 fn pierce_at<T: crate::props::AtRestPolicy>(
     chart: &geom::NurbsSurface<f64>,
     uv: (f64, f64),
     constant: impl Fn(f64) -> T,
     seeded: impl Fn(T) -> T + Copy,
-) -> Result<Vec<SideCode>, BooleanError> {
+) -> Result<ValueReading, BooleanError> {
     use geom_core::lift::Stated;
     let restated = |mut body: Body<T>| {
         for (_, point) in &mut body.points {
@@ -282,25 +294,62 @@ fn pierce_at<T: crate::props::AtRestPolicy>(
     let prism =
         crate::test_support_fixtures::prism_z::<T>(&profile, p.z, p.z + 0.2, Tol::witness());
     let (mut piercing, corner) = (restated(prism.body), prism.bottom[0]);
-    classify(&mut piercing, corner, (&restated(pierced), top), Some(uv))
+    minted(&mut piercing, corner, (&restated(pierced), top), Some(uv)).map(|out| ValueReading {
+        classes: out.classes.iter().map(|&(_, c)| c).collect(),
+        germs: out
+            .edges
+            .iter()
+            .map(|e| format!("{:?} {:?}", e.edge, e.germs))
+            .collect(),
+        ring: out.ring.as_ref().map(|plan| {
+            let runs: Vec<_> = plan
+                .runs
+                .iter()
+                .map(|r| (r.edge, r.order, r.bends))
+                .collect();
+            format!("{:?} {runs:?}", plan.normal)
+        }),
+    })
+}
+
+/// **What a pierce's mint built on the value channel**, spelled the same
+/// at a dual and at its base: the classes, each null edge with its two
+/// germs ([`crate::boolean::HalfGerm`], whose direction is the value
+/// channel's), and the ring's half: the pierced face's normal and each
+/// run's germ order and bends.
+#[derive(Debug)]
+struct ValueReading {
+    classes: Vec<SideCode>,
+    germs: Vec<String>,
+    ring: Option<String>,
 }
 
 /// **A dual's pierce of a spline face answers as its base build
 /// does** (DUAL-DESIGN DL1): the normal is read at a chart point the
-/// sweep placed, a place, so it and every side and germ built on it are
-/// the value channel's, and the chart's arm is read there too. On the
-/// bump a `Dual64` build classes and mints every edge as the `f64` build
-/// does, and a `Dual<Interval>` build answers as the `Interval` build
-/// does (which refuses the lever there, `Poisoned`: the sectors' reach
-/// is an enclosure wider than a point,
-/// `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md`);
-/// on the ridge's crease each refuses the crease by name, as its base
-/// does. Both dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
-/// on every stored number `x`, so a reading that took a number with its
-/// tangent folded in moves by hundreds. Red where a dual refuses where
-/// its base answers, or answers otherwise.
+/// sweep placed, a place, so it and every side, germ, bend and ring
+/// order built on it are the value channel's, and the chart's arm is
+/// read there too. Three poses:
+///
+/// - the bump at `(¼, ½)`, every edge out and no transition;
+/// - the bump at `(¾, 0.6)`, one edge out and two in, so the mint
+///   builds a run, its two germs and the ring's half;
+/// - the ridge's crease, which each build refuses by name.
+///
+/// At each, what a `Dual64` build's mint built on the value channel
+/// ([`ValueReading`]: classes, germs, ring) is the `f64` build's, bit
+/// for bit, and a refusal is the same refusal with the same payload. A
+/// `Dual<Interval>` build is compared with the `Interval` build: on the
+/// crease both refuse it by name, and on the bump both refuse the lever
+/// (`Poisoned`: the sectors' reach is an enclosure wider than a point,
+/// `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md`),
+/// so no `Interval` pierce of a spline face reaches a germ until that
+/// row lands. The dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 +
+/// x)` on every stored number `x`, so a reading that took a number with
+/// its tangent folded in moves by hundreds. Red where a dual refuses
+/// where its base answers, or builds otherwise.
 #[test]
 fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
+    use SideCode::{In, Out};
     use geom_core::{Dual64, DualInterval, Interval, Real, spline::KnotVector};
     let ridge = {
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
@@ -313,17 +362,27 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
     };
     let point = |x: f64| Interval::from_bounds(x, x);
     let tangent = |x: f64| 1e3 * (0.37 - x) * (0.9 + x);
-    for (chart, uv, what) in [(bump(), UV, "the bump"), (ridge, (0.5, 0.5), "the crease")] {
+    let poses = [
+        (bump(), UV, "the bump"),
+        (bump(), (0.75, 0.6), "the transition"),
+        (ridge, (0.5, 0.5), "the crease"),
+    ];
+    for (chart, uv, what) in poses {
         let at_f64 = pierce_at::<f64>(&chart, uv, |x| x, |x| x);
-        match what {
-            "the bump" => assert!(
-                at_f64.as_ref().is_ok_and(|classes| classes.len() == 3),
-                "{what} at f64: {at_f64:?}"
-            ),
-            _ => assert!(
-                matches!(at_f64, Err(BooleanError::NormalAtSplineCrease { .. })),
-                "{what} at f64: {at_f64:?}"
-            ),
+        match (what, &at_f64) {
+            ("the bump", Ok(read)) => {
+                assert_eq!(read.classes, [Out, Out, Out], "{what}");
+                assert!(read.ring.is_none(), "{what}: no run, no ring: {read:?}");
+            }
+            ("the transition", Ok(read)) => {
+                assert_eq!(read.classes, [Out, In, In], "{what}");
+                assert!(
+                    !read.germs.is_empty() && read.ring.is_some(),
+                    "{what}: a run's germs and the ring's half are built: {read:?}"
+                );
+            }
+            ("the crease", Err(BooleanError::NormalAtSplineCrease { .. })) => {}
+            _ => panic!("{what} at f64: {at_f64:?}"),
         }
         let at_dual = pierce_at::<Dual64>(&chart, uv, Dual64::constant, |x| {
             Dual64::new(x.value, tangent(x.value))
@@ -331,7 +390,7 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
         assert_eq!(
             format!("{at_dual:?}"),
             format!("{at_f64:?}"),
-            "{what}: Dual64 answers as f64"
+            "{what}: Dual64 builds as f64"
         );
         let at_interval = pierce_at::<Interval>(&chart, uv, point, |x| x);
         let at_dual_interval = pierce_at::<DualInterval>(
