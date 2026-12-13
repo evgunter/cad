@@ -768,6 +768,20 @@ impl<T: Real> ConicPoly<T> {
         (p, q)
     }
 
+    /// **The first degree's constant restated about the centre**: about
+    /// the centre `h` itself, the stored centre's height as formed; about
+    /// an anchor `h − p·cos θ₀ − q·sin θ₀`, derived and so rounded at the
+    /// semi-axes' scale. A datum of the whole conic for a reporter or a
+    /// mint, never a decision's.
+    #[must_use]
+    pub fn centre_constant(&self) -> T {
+        let (h, p, q) = self.first();
+        match self.held {
+            Held::Centre => h,
+            Held::Arc { phase: (kc, ks) } => h - (p * kc + q * ks),
+        }
+    }
+
     /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.
     #[must_use]
     pub fn slope(&self, theta: T) -> T {

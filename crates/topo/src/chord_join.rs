@@ -3752,10 +3752,11 @@ fn outer_cycle<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`JoinError::SectionInvariant`] for a harmonic image whose
-/// azimuth is a free channel, which is no cylinder chart's.
+/// [`JoinError::SectionInvariant`] for a harmonic image whose channels
+/// are not the cylinder chart's ([`geom_brep::check_channels`]).
 fn chart_v_du<T: Decide>(
     face: FaceKey,
+    surface: &geom::Surface<T>,
     p: &Pcurve<T>,
     (t0, t1): (T, T),
     anchor: T,
@@ -3763,35 +3764,13 @@ fn chart_v_du<T: Decide>(
     let Pcurve::Harmonic { u, v } = *p else {
         return Ok(None);
     };
-    if u.winding().is_none() {
-        return Err(JoinError::SectionInvariant {
-            face,
-            what: "a cylinder chart image's azimuth is a free channel, and the chart's \
-                   azimuth is an angle",
-        });
-    }
-    // The height is a free channel on a cylinder: a conic's channel is a
-    // plane chart's.
-    let geom_brep::Channel::Free {
-        c: c_v,
-        a: a_v,
-        b: b_v,
-        l: l_v,
-    } = v
-    else {
-        return Err(JoinError::SectionInvariant {
-            face,
-            what: "a cylinder chart image's height is a conic's channel, which is a plane \
-                   chart's",
-        });
+    let not_the_charts = || JoinError::SectionInvariant {
+        face,
+        what: "a cylinder chart image's channels are not the chart's: an angle azimuth and a \
+               free height",
     };
-    let [_, _, l_u] = u.rates();
-    let (p0, pa, pb, pl) = (
-        geom_core::Point2::new(T::zero(), c_v),
-        geom_core::Vec2::new(T::zero(), a_v),
-        geom_core::Vec2::new(T::zero(), b_v),
-        geom_core::Vec2::new(l_u, l_v),
-    );
+    geom_brep::check_channels((u, v), surface, None).map_err(|_| not_the_charts())?;
+    let (p0, pa, pb, pl) = p.stated_form().ok_or_else(not_the_charts)?;
     // `sup |x·cos t + y·sin t| = √(x² + y²)`, spelled as
     // `geom_brep::harmonic` spells it, whose helpers are crate-private.
     let pair = |_site: &str, x: T, y: T| {
@@ -3943,7 +3922,7 @@ pub(crate) fn chart_island_winding<T: geom_brep::ScalarLanes>(
     let mut length = T::zero();
     for (i, image) in images.iter().enumerate() {
         let harmonic = match image.harmonic {
-            Some(p) => chart_v_du(face, p, image.t, anchor)?,
+            Some(p) => chart_v_du(face, &surface, p, image.t, anchor)?,
             None => None,
         };
         let (v_du, v_var) = harmonic.ok_or(JoinError::SectionInvariant {

@@ -284,7 +284,7 @@ impl<T: Real> Channel<T> {
         match self {
             Channel::Along(f) => {
                 let (p, q) = along_rates(&f);
-                [f.at(T::zero()) - p, p, q, T::zero()]
+                [f.centre_constant(), p, q, T::zero()]
             }
             channel => channel.stated_coefficients(),
         }
@@ -6859,16 +6859,36 @@ fn plane_image<T: Real>(
     }
 }
 
+/// **A first-degree trigonometric function's sup over a window** of
+/// half-width `w` about its middle `m`, from its value, first and second
+/// derivatives at `m`: exactly
+/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
+/// window's `|s|`, or over the whole turn as its mean `D + D″` and its
+/// amplitude `√(D′² + D″²)`, whichever is the less. The numbers are taken
+/// as computed (`[simple.conditioned]`): posing them about `m`, from the
+/// point the conic stores, is what keeps their rounding at the window's
+/// scale.
+fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
+    let half = T::from_f64(0.5);
+    let reach = w.min(T::pi() * half).sin();
+    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
+    let local = d[0].abs() + d[2].abs() * bend + d[1].abs() * reach;
+    let turn = (d[0] + d[2]).abs() + (d[1].powi(2) + d[2].powi(2)).sqrt();
+    local.min(turn)
+}
+
 /// **Check 4 on a plane for a conic's image** ([`Channel::Along`]): a
-/// bound on `sup |S(P(t)) − C(t)|` over `span`, each of its three
-/// coordinates `D = u_k·F_u + v_k·F_v − G_k` (`F` the image's channels,
-/// `G_k` the carrier's height along the `k`-th axis from the chart's
-/// origin, each a polynomial along the conic about the point it stores)
-/// a first-degree function of `t`, so about the span's middle `m`
-/// exactly `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`: read
-/// from its jets at `m` with their bounds, at `|s|` up to the half-span.
-/// The image's channels and the carrier's heights are compared as
-/// functions, so the two need not share a placement.
+/// bound on `sup |S(P(t)) − C(t)|` over `span`, read in the chart's own
+/// frame. With `w = C − O`, `S(P) − C = u·(F_u − G_u) + v·(F_v − G_v) −
+/// (w − u·G_u − v·G_v)`, where `F` are the image's channels and
+/// `G_u`, `G_v`, `G_n` the carrier's heights along the chart's axes from
+/// its origin, each a polynomial along the conic about the point it
+/// stores; the last term is `n·G_n` on a unit frame, plus the frame's
+/// own defect ([`geom::Frame::rounding`]) times `|w|`. Each difference
+/// is a first-degree function of `t`, bounded about the span's middle
+/// from its jets there ([`first_degree_sup`]), and is exactly zero where
+/// the image's channel is the carrier's own height, the same numbers
+/// formed the same way.
 fn plane_along_envelope<T: Real>(
     position: geom::Position<T>,
     (fu, fv): (HeightAlong<T>, HeightAlong<T>),
@@ -6880,25 +6900,22 @@ fn plane_along_envelope<T: Real>(
     let half = T::from_f64(0.5);
     let m = (t0 + t1) * half;
     let w = (t1 - t0).abs() * half;
-    let reach = w.min(T::pi() * half).sin();
-    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
-    let (ju, jv) = (fu.jet_at(m), fv.jet_at(m));
-    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
-    let along = |e: Vec3<T>| {
-        let g = position.height(origin, e).jet_at(m);
-        let (cu, cv) = (u_ref.dot(e), v_ref.dot(e));
-        let d = |k: usize| {
-            (cu * ju[k].value + cv * jv[k].value - g[k].value).abs()
-                + cu.abs() * ju[k].error
-                + cv.abs() * jv[k].error
-                + g[k].error
-        };
-        d(0) + d(2) * bend + d(1) * reach
+    let gap = |f: &HeightAlong<T>, axis: Vec3<T>| {
+        let (fj, gj) = (f.jet_at(m), position.height(origin, axis).jet_at(m));
+        first_degree_sup(core::array::from_fn(|k| fj[k].value - gj[k].value), w)
     };
-    axes.into_iter()
-        .map(along)
-        .fold(T::zero(), |acc, x| acc + x.powi(2))
-        .sqrt()
+    let height = |axis: Vec3<T>| {
+        let g = position.height(origin, axis).jet_at(m);
+        first_degree_sup(core::array::from_fn(|k| g[k].value), w)
+    };
+    let (du, dv) = (gap(&fu, u_ref), gap(&fv, v_ref));
+    let (gu, gv, gn) = (height(u_ref), height(v_ref), height(normal));
+    // `‖axis − n̂‖ ≤ d_w`, `‖u_ref − ê₁‖ ≤ d_u + 2·d_w` (`frame_defect`),
+    // and `v_ref` within the sum of the two of `n̂ × ê₁`.
+    let (d_w, d_seam) = frame.rounding();
+    let d_u = d_seam + d_w + d_w;
+    let defect = (d_w + d_u + d_u + d_w) * (gu + gv + gn);
+    du * u_ref.norm() + dv * v_ref.norm() + gn * normal.norm() + defect
 }
 
 /// The chart image `S ∘ P` in the certified basis. The rows' own
@@ -7334,6 +7351,65 @@ fn check_residual_as<T: Decide>(
     }
 }
 
+/// **A harmonic image's channels against its chart and its carrier**,
+/// structure compared with no decision, the one rule every door that
+/// reads a harmonic row asks: an angle where the chart's coordinate is
+/// one, and elsewhere a free channel or a conic's height
+/// ([`Channel::Along`]); a conic's height only on a plane, of degree
+/// one, and only for a conic carrier, whose plane image is exactly its
+/// two heights (one spelling of one image: a conic's plane image stated
+/// about its centre is refused, as is a conic's height on a line). A
+/// caller with no carrier in hand (`None`) is held to the chart's rule.
+///
+/// # Errors
+///
+/// [`PcurveCertifyError::ChannelKindMismatch`] where a channel is not
+/// its chart's; [`PcurveCertifyError::ImageMismatch`] where the channels
+/// are not the carrier's spelling.
+pub fn check_channels<T: Real>(
+    (u, v): (Channel<T>, Channel<T>),
+    surface: &Surface<T>,
+    carrier: Option<&Curve3<T>>,
+) -> Result<(), PcurveCertifyError> {
+    let chart = surface.kind();
+    let mismatch = Err(PcurveCertifyError::ChannelKindMismatch { chart });
+    let Some((period_u, period_v)) = surface.angle_periods() else {
+        return mismatch;
+    };
+    let angle = |c: Channel<T>| c.winding().is_some();
+    if (angle(u), angle(v)) != (period_u.is_some(), period_v.is_some()) {
+        return mismatch;
+    }
+    let along = |c: Channel<T>| match c {
+        Channel::Along(f) => Some(f.degree()),
+        _ => None,
+    };
+    let plane = matches!(surface, Surface::Plane { .. });
+    let (au, av) = (along(u), along(v));
+    if (au.is_some() || av.is_some()) && !plane {
+        return mismatch;
+    }
+    if au.is_some_and(|d| d > 1) || av.is_some_and(|d| d > 1) {
+        return Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's height channel is of degree one",
+        });
+    }
+    let conic = carrier.map(|c| c.conic().is_some());
+    match (plane, conic, au.is_some() && av.is_some(), au.is_some() || av.is_some()) {
+        (true, Some(true), false, _) => Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's plane image is its two heights along the chart's axes, held as the \
+                  conic is",
+        }),
+        (true, Some(false), _, true) => Err(PcurveCertifyError::ImageMismatch {
+            image: PcurveKind::Harmonic,
+            why: "a conic's height channel is no image of a carrier that is no conic",
+        }),
+        _ => Ok(()),
+    }
+}
+
 /// The shared pcurve-certification engine (sequence documented on
 /// [`PcurveCache::certify`]).
 fn run_harmonic_checks<T: Decide>(
@@ -7354,23 +7430,11 @@ fn run_harmonic_checks<T: Decide>(
     if !crate::edge_nurbs::is_analytic(surface) {
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     }
-    // The channels are the chart's: an angle where the chart's
-    // coordinate is one, a free channel where it is not. Structure,
-    // compared with no decision.
-    let angle = |c: Channel<T>| c.winding().is_some();
-    let Some((period_u, period_v)) = surface.angle_periods() else {
+    let Some((period_u, _)) = surface.angle_periods() else {
         // A spline chart has no closed-form lane (refused above too).
         return Err(PcurveCertifyError::UnsupportedChart { chart });
     };
-    if (angle(u), angle(v)) != (period_u.is_some(), period_v.is_some()) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
-    // A conic's channel is its height along a plane chart's axis: no
-    // periodic chart's coordinate is one.
-    let along = |c: Channel<T>| matches!(c, Channel::Along(_));
-    if (along(u) || along(v)) && !matches!(surface, Surface::Plane { .. }) {
-        return Err(PcurveCertifyError::ChannelKindMismatch { chart });
-    }
+    check_channels((u, v), surface, Some(carrier))?;
     // `chart_pcurve` mints a harmonic image only from a carrier's own
     // harmonic form, so a carrier without one (a spline, a spiric) was
     // handed an image it never had.

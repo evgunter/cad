@@ -13,6 +13,19 @@ use super::*;
 
 /// A cylinder chart image: the azimuth `0.3 + t` winding once, and the
 /// axial channel `0.2 + a·cos t + b·sin t`.
+/// A unit cylinder about `z`, the chart the rows' images are read on.
+#[allow(clippy::disallowed_methods)]
+fn wall<S: geom_core::Decide>() -> geom::Surface<S> {
+    geom::Surface::Cylinder {
+        frame: geom::Frame::new(
+            geom_core::Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        ),
+        radius: geom::Radius::fixture(S::from_f64(1.0), geom_core::Tol::witness()),
+    }
+}
+
 fn wall_image<S: geom_core::Real>(f: impl Fn(f64) -> S, a: f64, b: f64) -> Pcurve<S> {
     Pcurve::Harmonic {
         u: Channel::Angle {
@@ -44,7 +57,7 @@ fn a_free_azimuth_is_refused() {
     };
     assert!(
         matches!(
-            chart_v_du(FaceKey::default(), &image, (0.0, 1.0), 0.0),
+            chart_v_du(FaceKey::default(), &wall(), &image, (0.0, 1.0), 0.0),
             Err(JoinError::SectionInvariant { .. })
         ),
         "a free azimuth refuses"
@@ -66,9 +79,10 @@ fn the_axial_travel_bound_reads_the_pair_at_its_sup() {
     let ceiling = 0.1 * 2f64.sqrt() * TAU;
     let f = Interval::from_f64;
     let face = FaceKey::default();
-    let (_, at_f64) = chart_v_du(face, &image, (0.0, TAU), 0.0).unwrap().unwrap();
+    let (_, at_f64) = chart_v_du(face, &wall(), &image, (0.0, TAU), 0.0).unwrap().unwrap();
     let (_, at_interval) = chart_v_du(
         face,
+        &wall::<Interval>(),
         &wall_image(Interval::from_f64, 0.1, 0.1),
         (f(0.0), f(TAU)),
         f(0.0),
