@@ -11589,7 +11589,10 @@ mod a_locus_is_compared_by_its_numbers {
             "the control: one support compares the same, the two planes' do not"
         );
         let with = |plane: &Surface<f64>| EdgeCurve {
-            locus: Some(over(plane)),
+            certificate: Certificate {
+                locus: Some(over(plane)),
+                ..edge.certificate().clone()
+            },
             ..edge.clone()
         };
         assert_eq!(
