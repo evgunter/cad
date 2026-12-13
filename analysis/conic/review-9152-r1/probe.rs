@@ -225,3 +225,53 @@ fn p8_centre_held_envelope() {
         println!("CENTREHELD r={r:e}: coefficients c_u={cu:?} (stored centre u = {:?}, err {:e}) c_v={cv:?} (stored -0.2, err {:e}) | certify ±10m: {s}", centre.x, cu - centre.x, cv + 0.2);
     }
 }
+
+/// Delta: arc-held slice of table 3 (span ±10/b), a = 1..1e9.
+#[test]
+fn d1_arc_held_slice() {
+    for a in [1.0_f64, 1e2, 1e4, 1e6, 1e7, 1e8, 1e9] {
+        for (shape, b) in [("fat", 0.3 * a), ("thin", 1.04 * a.sqrt())] {
+            let e = anchored(a, b);
+            let plane = plane_of(&e, 0.0);
+            let carrier = Curve3::Ellipse(e);
+            let half = 10.0 / b;
+            let image = geom_brep::chart_pcurve(&carrier, &plane, band()).unwrap();
+            let r = PcurveCache::certify(image, -half, half, &carrier, &plane, band());
+            println!("ARCHELD a={a:e} {shape}: {}", short(format!("{:?}", r.map(|c| (c.certificate().envelope, c.certificate().max_residual)))));
+        }
+    }
+}
+
+/// Delta: the frame-rounding charge. A plane whose frame is the ellipse's own, and one in general position
+/// far from the carrier (large |w|).
+#[test]
+fn d2_far_origin_plane() {
+    let eps = band().zero();
+    for a in [1e2_f64, 1e6] {
+        let e = anchored(a, 0.3 * a);
+        let (n, u) = (e.axis(), e.u_ref());
+        for far in [0.0_f64, 1e3, 1e6, 1e9] {
+            for lift in [0.0, 0.5, 5.0] {
+                let o = Point3::new(1.3, -0.7, 0.4) + u * far + n.cross(u) * (0.37 * far) + n * (lift * eps);
+                let plane = Surface::Plane { frame: Frame::new(o, n, u) };
+                let Surface::Plane { frame } = plane else { unreachable!() };
+                let carrier = Curve3::Ellipse(e);
+                let half = 10.0 / (0.3 * a);
+                let r = geom_brep::chart_pcurve(&carrier, &plane, band()).map_err(|e| format!("{e:?}")).and_then(|image| {
+                    let Pcurve::Harmonic { u: Channel::Along(fu), v: Channel::Along(fv) } = image.clone() else { panic!() };
+                    let (pu, qu) = fu.pair(); let (pv, qv) = fv.pair();
+                    let pl_v = frame.axis().cross(frame.u_ref());
+                    PcurveCache::certify(image, -half, half, &carrier, &plane, band()).map(|c| {
+                        println!(
+                            "ORACLE a={a:e} shape=far{far:e} lift={lift} span=10m mid=0.0 | S 1.3 -0.7 0.4 | U {} | V {} | ab {:?} {:?} | O {} | PU {} | PV {} | FU {:?} {:?} {:?} | FV {:?} {:?} {:?} | T {:?} {:?} | ENV {:?}",
+                            v3(e.u_ref()), v3(e.v_ref()), e.semi_axes().0, e.semi_axes().1,
+                            v3(frame.origin() - Point3::origin()), v3(frame.u_ref()), v3(pl_v),
+                            fu.at(0.0), pu, qu, fv.at(0.0), pv, qv, -half, half, c.certificate().envelope);
+                        format!("OK env={:e}", c.certificate().envelope)
+                    }).map_err(|e| format!("{e:?}"))
+                });
+                println!("FAR a={a:e} far={far:e} lift={lift}: {}", short(match r { Ok(s) => s, Err(s) => s }));
+            }
+        }
+    }
+}
