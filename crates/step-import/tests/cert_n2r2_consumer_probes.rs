@@ -212,16 +212,6 @@ fn n2r2_props_mass_properties() {
 }
 
 #[test]
-fn n2r2_class2_tessellate() {
-    let (body, _, _) = masqueraded(poison_x);
-    let m = mesh::tessellate(&body, 1e-2, tol());
-    match &m {
-        Ok(mesh) => eprintln!("[class 2 x-poison] tessellate -> Ok: {mesh:?}"),
-        Err(e) => eprintln!("[class 2 x-poison] tessellate -> Err: {e}"),
-    }
-}
-
-#[test]
 fn n2r2_class1_step_export() {
     let (body, _, _) = masqueraded(poison_x);
     let body = match topo::finish(topo::Built::of(body), tol()) {

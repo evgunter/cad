@@ -96,14 +96,16 @@ mod a_crossings_path_cut_in_is_made_only_where_its_closing_is_total;
 mod a_curve_off_its_face_at_a_build_is_the_kernels;
 #[path = "a_curved_keel_in_the_plane.rs"]
 mod a_curved_keel_in_the_plane;
-#[path = "a_curved_keel_on_the_floor_refuses_its_slit_form.rs"]
-mod a_curved_keel_on_the_floor_refuses_its_slit_form;
+#[path = "a_curved_keel_on_the_floor_builds_its_slit_form.rs"]
+mod a_curved_keel_on_the_floor_builds_its_slit_form;
 #[path = "a_cut_by_a_curved_seat_refuses_its_material.rs"]
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
+mod a_dual_body_copies_out_to_its_plain_build;
 #[path = "a_face_across_a_wavy_corner.rs"]
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
@@ -474,6 +476,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_copy_out_1.rs"]
+mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
@@ -563,6 +567,8 @@ mod verbs_shell;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
+#[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
+mod a_regulated_arm_holds_what_predicate_3_decided;
 #[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
 mod a_thin_tube_cut_by_a_brick_meshes;
 #[path = "a_thin_wall_bounds_the_band.rs"]
@@ -875,6 +881,8 @@ mod review_cleave_wrongarc;
 mod review_closed_chain_junctions_r2_probes;
 #[path = "review_contact_edge_must_carry_r2_probes.rs"]
 mod review_contact_edge_must_carry_r2_probes;
+#[path = "review_copy_out_differential.rs"]
+mod review_copy_out_differential;
 #[path = "review_d2_adv_probes.rs"]
 mod review_d2_adv_probes;
 #[path = "review_d2_recourse_at_the_site.rs"]
@@ -1515,6 +1523,8 @@ mod a_frame_within_its_rounding_is_kept_and_one_beyond_it_refuses;
 mod a_mirrored_body_is_its_image;
 #[path = "a_moved_body_keeps_its_verdict.rs"]
 mod a_moved_body_keeps_its_verdict;
+#[path = "a_moved_gather_moves_what_its_arrivals_kept.rs"]
+mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]

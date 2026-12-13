@@ -151,6 +151,7 @@ test_utils::gated_to![
     "crates/pncad-py/src/",
     "crates/profile/src/",
     "crates/quantity/src/",
+    "crates/scalar-map-derive/src/",
     "crates/source-scope/src/",
     "crates/speed-reference/src/",
     "crates/step-export/src/",
@@ -550,11 +551,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/trig.rs",
-        8,
+        2,
         0,
-        "`cos_step`/`sin_step` (2 and 4) and the two half-angle clamps (`trig_over` and \
-         `spread_cos`, 1 each) build from `pt` of a finite f64 with nonzero exact divisors, so \
-         no operand can leave a domain (argued at each)",
+        "the two half-angle clamps (`trig_over` and `spread_cos`, 1 each) build from `pt` of a \
+         finite f64 with nonzero exact divisors, so no operand can leave a domain (argued at \
+         each)",
     ),
     (
         "crates/geom-brep/src/ssi.rs",
@@ -856,11 +857,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        350,
-        127,
+        366,
+        141,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `lines_within`, `along`, `forward`), a plane part's cuts \
+         (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
+         read behind its rise, decided at the funnel, and the cell's far side beside it, \
+         behind the span's ask of the same frame), a plane part's cuts \
          (`face_side_of`'s curve reach and `clip_to_cell`'s frame ranges, each cutting \
          nothing where it does not certify), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
@@ -873,7 +876,12 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked). The others are \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
+         cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
+         twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
+         behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \
+         whose refusal reads the cell whole, and the pieces' two ends are parameter reads, \
+         as in (2)). The others are \
          safe at their sites by four classes. \
          (1) BEHIND AN ASK WHERE THE VALUE WAS MADE: `present_chart_in` reads only lines \
          `placed_line` admits (`Unplaced::Uncertified` refuses the cell), and a singular \
@@ -884,7 +892,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
-         corner); `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
+         corner), both where it cuts and where `within` holds the other line in the cell; `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
          line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \

@@ -24,7 +24,7 @@ use super::arms::{BandRecord, Banded, BlendArm, EdgeBlend, TrimRecord};
 /// **The band is a type parameter, so no entity exists before the
 /// battery passes.** The battery holds `Link<T, ArmRecord<T>>`, the arm's
 /// numbers ([`super::arms::ArmRecord`]); the verdict holds the default, `Link<T>`,
-/// whose band the one post-battery mint stated ([`super::arms::ArmRecord::mint`]).
+/// whose band the one post-battery mint stated ([`super::arms::Regulated::mint`]).
 #[derive(Clone, Debug)]
 pub struct Link<T: Real, B = EdgeBlend<T>> {
     /// The edge being blended.
@@ -82,16 +82,39 @@ impl<T: Real, B: Banded<T>> Link<T, B> {
     /// one reading of [`Link::trim_on`] the battery has.
     pub(crate) fn trim_record(&self, face: FaceKey) -> Option<&TrimRecord<T>> {
         self.stands_on(face)
-            .then(|| self.blend.record().trims(self.face_a == face).0)
+            .then(|| Banded::trims(&self.blend, self.face_a == face).0)
     }
 
     /// The link's band as numbers.
-    pub(crate) fn band(&self) -> &BandRecord<T> {
-        &self.blend.record().band
+    pub(crate) fn band(&self) -> BandRecord<T> {
+        Banded::band(&self.blend)
     }
 }
 
 impl<T: Real, B> Link<T, B> {
+    /// **This link with its band `f` of the one it holds**: the battery's
+    /// stages (a record, the record predicate 3 decided, the band the
+    /// mint stated) as one link moving through them.
+    pub(crate) fn try_map_blend<C, E>(
+        self,
+        f: impl FnOnce(B) -> Result<C, E>,
+    ) -> Result<Link<T, C>, E> {
+        Ok(Link {
+            edge: self.edge,
+            face_a: self.face_a,
+            face_b: self.face_b,
+            he_plus: self.he_plus,
+            start: self.start,
+            end: self.end,
+            arm: self.arm,
+            blend: f(self.blend)?,
+            convexity: self.convexity,
+            convexity_margin: self.convexity_margin,
+            arm_len: self.arm_len,
+            support_axis: self.support_axis,
+        })
+    }
+
     /// **This link's end across from `vertex`**: `end` when `vertex` is
     /// its start, `start` otherwise.
     pub(crate) fn far_end(&self, vertex: VertexKey) -> VertexKey {
@@ -461,27 +484,33 @@ pub(crate) fn walk_chains<T: Real, B: Clone>(links: Vec<Link<T, B>>) -> Vec<Chai
 /// run's own walk order. A closed chain with a turn opens there: its
 /// runs are read starting after its first turn, so the wrap-around
 /// junction, if it is not a turn, falls inside a run like any other.
-pub(super) fn break_at_turns<T: Real, B: Clone>(
-    chain: Chain<T, B>,
-    turns: &[usize],
-) -> Vec<Chain<T, B>> {
+pub(super) fn break_at_turns<T: Real, B>(chain: Chain<T, B>, turns: &[usize]) -> Vec<Chain<T, B>> {
     if turns.is_empty() {
         return vec![chain];
     }
     let n = chain.link_count();
-    let links: Vec<Link<T, B>> = chain.links().cloned().collect();
+    // Moved, not copied: every link lands in exactly one run, so a link
+    // keeps what it holds (a regulated link its predicate 3 token).
+    let Chain {
+        first,
+        rest,
+        junctions: chain_junctions,
+        closure,
+    } = chain;
+    let mut links: Vec<Option<Link<T, B>>> =
+        core::iter::once(first).chain(rest).map(Some).collect();
     // Each turn ends the run its arriving link belongs to.
     let turn_at = |arriving: usize| -> Option<VertexKey> {
         turns
             .iter()
-            .map(|&t| chain.junctions[t])
+            .map(|&t| chain_junctions[t])
             .find(|j| j.arriving == arriving)
             .map(|j| j.vertex)
     };
-    let (start, mut head) = match chain.closure {
+    let (start, mut head) = match closure {
         ChainClosure::Open { head, .. } => (0, head),
         ChainClosure::Closed => {
-            let first = chain.junctions[turns[0]];
+            let first = chain_junctions[turns[0]];
             (first.leaving, first.vertex)
         }
     };
@@ -495,7 +524,7 @@ pub(super) fn break_at_turns<T: Real, B: Clone>(
             head = v;
         }
     }
-    if let ChainClosure::Open { tail, .. } = chain.closure {
+    if let ChainClosure::Open { tail, .. } = closure {
         runs.push((run, head, tail));
     } else {
         // A closed chain's walk starts after a turn and so ends on one.
@@ -511,8 +540,7 @@ pub(super) fn break_at_turns<T: Real, B: Clone>(
         .filter_map(|(run, head, tail)| {
             let (&first, rest) = run.split_first()?;
             let position = |i: usize| run.iter().position(|&k| k == i);
-            let mut junctions: Vec<Junction> = chain
-                .junctions
+            let mut junctions: Vec<Junction> = chain_junctions
                 .iter()
                 .filter_map(|j| {
                     Some(Junction {
@@ -524,9 +552,17 @@ pub(super) fn break_at_turns<T: Real, B: Clone>(
                 .filter(|j| j.leaving == j.arriving + 1)
                 .collect();
             junctions.sort_by_key(|j| j.arriving);
+            // The runs partition the walk, so each link is taken once.
+            let mut take = |i: usize| {
+                links[i]
+                    .take()
+                    .unwrap_or_else(|| unreachable!("a turn's runs partition the chain's links"))
+            };
+            let first = take(first);
+            let rest: Vec<Link<T, B>> = rest.iter().map(|&i| take(i)).collect();
             Some(Chain::new(
-                links[first].clone(),
-                rest.iter().map(|&i| links[i].clone()).collect(),
+                first,
+                rest,
                 junctions,
                 ChainClosure::Open { head, tail },
             ))
