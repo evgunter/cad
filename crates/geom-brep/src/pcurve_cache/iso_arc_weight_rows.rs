@@ -26,27 +26,17 @@ use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 
 /// The scalars the rows certify at, each read at its upper end.
 pub(super) trait Scalar: geom_core::Certifies {
-    fn upper(self) -> f64;
-
     /// The upper end of `row`'s certified envelope.
     fn envelope(row: &PcurveCache<Self>) -> f64;
 }
 
 impl Scalar for f64 {
-    fn upper(self) -> f64 {
-        self
-    }
-
     fn envelope(row: &PcurveCache<Self>) -> f64 {
         row.certificate().envelope
     }
 }
 
 impl Scalar for Interval {
-    fn upper(self) -> f64 {
-        self.hi()
-    }
-
     fn envelope(row: &PcurveCache<Self>) -> f64 {
         row.certificate().envelope.hi()
     }
