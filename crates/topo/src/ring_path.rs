@@ -1164,6 +1164,20 @@ impl<T: Real> LoopArc<T> {
     }
 }
 
+/// **The point a conic stores**: its centre, or the anchor of an ellipse
+/// held on its arc, which lies in the conic's plane exactly; `None` for
+/// a carrier that is no conic. A conic's plane stands there, with its
+/// stored axis. `Conic::plane` is the one home of that reading: whichever
+/// of it and this lands second reads it there.
+pub(crate) fn stored_point<T: Real>(carrier: &geom::Curve3<T>) -> Option<Point3<T>> {
+    let stored = |d| match carrier.data().named(d) {
+        Some(geom::DatumValue::Point(p)) => Some(p),
+        _ => None,
+    };
+    carrier.conic()?;
+    stored(geom::CurveDatum::Center).or_else(|| stored(geom::CurveDatum::Anchor))
+}
+
 impl<T: Decide> LoopArc<T> {
     /// **A section arc's plane and its reading at a point of it**, for
     /// a conic or a spiric oval: the plane (a point of it and its unit
@@ -1173,19 +1187,13 @@ impl<T: Decide> LoopArc<T> {
     /// loops its own lies on. `None` for a ruling or a crest. A conic's
     /// plane stands at the point the conic stores (its centre, or the
     /// anchor of an ellipse held on its arc), which lies in it exactly,
-    /// with its stored axis and seam. `Conic::plane` is the one home of
-    /// that reading: whichever of it and this lands second reads it there.
+    /// with its stored axis and seam ([`stored_point`]).
     fn plane(&self) -> Option<SectionArc<T>> {
         match self {
             Self::Conic(c) => Some(SectionArc {
                 plane: {
                     let conic = c.conic();
-                    let stored = |d| match c.carrier.data().named(d) {
-                        Some(geom::DatumValue::Point(p)) => Some(p),
-                        _ => None,
-                    };
-                    let at = stored(geom::CurveDatum::Center)
-                        .or_else(|| stored(geom::CurveDatum::Anchor))
+                    let at = stored_point(&c.carrier)
                         .unwrap_or_else(|| unreachable!("a conic stores its centre or an anchor"));
                     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         at,

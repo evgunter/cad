@@ -1477,16 +1477,10 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             if matches!(holder, Sf::Plane { .. }) {
                 return Err(no_arm());
             }
-            // The edge's plane through the conic's own point at the germ
-            // site's parameter, which lies in it to that point's rounding.
-            let (body, he) = match along.on {
-                Operand::A => (&red.a, ea),
-                Operand::B => (&red.b, eb),
-            };
-            let site = body
-                .half_edge_start_point(he)
-                .ok_or(desync("germ site has no point"))?;
-            let origin = conic.point_at(conic.azimuth(site).near(T::zero()));
+            // The edge's plane at the point its conic stores, which lies
+            // in it exactly.
+            let origin = crate::ring_path::stored_point(&along.carrier)
+                .unwrap_or_else(|| unreachable!("a conic stores its centre or an anchor"));
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
