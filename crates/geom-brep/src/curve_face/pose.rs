@@ -950,12 +950,12 @@ fn plane_line<T: ScalarLanes>(
 }
 
 /// **A conic against a plane**: its height above the plane,
-/// `d₀ + R cos(θ − φ)` ([`geom::Height`], read from the point the conic
+/// `d₀ + R cos(θ − φ)` ([`geom::ConicPoly`], read from the point the conic
 /// stores), on its rungs: the belly (`R − |d₀|`, read to its own digits
 /// by [`geom::Conic::belly_along`]: negative, apart), the parallel gate
 /// (`R` in the zero band: the height's own extremes decide on the
 /// plane, for the reader, or apart, [`plane_conic_offset_as`]), then the
-/// belly's two roots ([`geom::Height::roots`],
+/// belly's two roots ([`geom::ConicPoly::roots`],
 /// posed per placement) or its graze, whose side its far extreme decides
 /// and whose curvature [`kappa`] reads. A belly in its gap is a window
 /// over the graze's reach ([`graze_window`]).
@@ -1037,7 +1037,7 @@ pub(super) fn plane_conic<T: ScalarLanes>(
         Ok(Sign::Positive) => {
             // Posed from the extremes as read, the nearer through the
             // belly, so a shallow crossing of a far-centred conic reads its
-            // half-chord to the belly's digits ([`geom::Height::roots_from`]).
+            // half-chord to the belly's digits ([`geom::ConicPoly::roots_from`]).
             let [falling, rising] = height.roots_from(T::zero(), (lo, hi));
             Ok(Pose::Isolated(Form(Formed::PlaneConic {
                 roots: [turn.near(falling, near), turn.near(rising, near)],

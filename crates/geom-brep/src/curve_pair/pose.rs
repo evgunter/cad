@@ -711,7 +711,7 @@ use crate::half_angle::{
 };
 use crate::ladder::read_identity;
 use crate::roots::{Roots, Unsettled};
-use geom::{Conic, Height};
+use geom::{Conic, ConicPoly};
 
 /// How two carriers read as one curve run: their parameters increase the
 /// same way along it, or opposite ways.
@@ -1744,8 +1744,8 @@ fn line_conic<T: Decide>(
 /// through the conic from the point it stores ([`Conic::height_along`],
 /// its extremes and its roots likewise); `e` is the band's escalation.
 struct Slant<T: geom_core::Real> {
-    r: Height<T>,
-    h: Height<T>,
+    r: ConicPoly<T>,
+    h: ConicPoly<T>,
     /// `R`'s greatest's angle, `θ_hi`.
     at: T,
     e: T,
@@ -1881,7 +1881,7 @@ enum Coplanar {
 /// as much as the swing, and its roots with it
 /// (`work/conic/a-conics-belly-and-height-read-two-models-at-f64.md`).
 struct Over<T: geom_core::Real> {
-    h: Height<T>,
+    h: ConicPoly<T>,
     level: T,
     lo: T,
     hi: T,
@@ -2547,7 +2547,7 @@ pub(crate) fn nearer_by_belly<T: Decide>((lo, hi): (T, T), belly: T) -> (T, T) {
 /// reads another model ([`nearer_by_belly`]'s docs): a plane `30ε` off a
 /// section's own reads missed through the height and crossed far round
 /// through the belly.
-pub(crate) fn own_extremes<T: Decide>(h: &Height<T>, level: T) -> (T, T) {
+pub(crate) fn own_extremes<T: Decide>(h: &ConicPoly<T>, level: T) -> (T, T) {
     let (lo, hi) = h.extremes();
     (lo - level, hi - level)
 }
@@ -2565,7 +2565,7 @@ struct Range<T: geom_core::Real> {
 /// Where a [`Range`]'s roots are read.
 enum RootsFrom<T: geom_core::Real> {
     /// A conic's height ([`Height::roots`]), its zero at `level`.
-    Along { h: Height<T>, level: T },
+    Along { h: ConicPoly<T>, level: T },
     /// A harmonic solved in itself: how far each extreme has crossed
     /// zero over the swing, in the units the roots solve in (positive
     /// where it has crossed).
@@ -2576,7 +2576,7 @@ impl<T: Decide> Range<T> {
     /// **A conic's height, less `level`** ([`Height::extremes`]), its
     /// extreme nearer zero read as `belly` ([`Conic::belly_along`] across
     /// the plane at `level`), its crest at [`Height::crest`].
-    fn along(h: Height<T>, level: T, belly: T) -> Self {
+    fn along(h: ConicPoly<T>, level: T, belly: T) -> Self {
         let (lo, hi) = nearer_by_belly(own_extremes(&h, level), belly);
         Self {
             lo,
@@ -2634,7 +2634,7 @@ impl<T: Decide> Range<T> {
 /// the arc about it runs on which `h` less `level`, a metre residual,
 /// stays within the band's escalation: the larger of `theta`'s angles to
 /// the nearer root of each of `level ± e` ([`Height::roots`]).
-fn band_arc<T: Decide>(h: &Height<T>, level: T, theta: T, band: Band) -> T {
+fn band_arc<T: Decide>(h: &ConicPoly<T>, level: T, theta: T, band: Band) -> T {
     let e = band.escalate_width().at::<T>();
     let nearest = |at: T| {
         let [falling, rising] = h.roots(at);
