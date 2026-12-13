@@ -531,3 +531,29 @@ Six should-fix:
 with open PR 9101 (`boxfinish/turn-engine`). A typed payload on the
 profile kinds removes it. Everything is accepted. The reviewer's
 tests are on `ux/failed-profile-loops-reviewer-tests`.
+
+## 2026-12-13: 9168 reviewed; fix pass sent
+
+PR 9168 (failure-at-site) FULL review on Fable at 76cf6b9f72, the
+cross-model exception. The viewer findings come from reading only:
+the disk had filled, and the review build had grown past budget.
+
+One MAJOR: the stated "fits under" bound is the first failing pair's,
+not the decision's, so on a parallelogram a size under the stated
+bound still fails. The fix is to bound by the minimum over every
+failing pair, after the whole screen. The review also found seven
+should-fix:
+- paths still say a failure outside the one value, in metres;
+- a dead second value is still carried;
+- a kernel address stands on the *where:* line;
+- the cusp failure loses its site;
+- edge and vertex sites anchor no callout;
+- callouts overlap and block picking;
+- the headline's setback/width quantities are false for three of its
+  four callers.
+
+The class behind the first should-fix: any `Run::Told` that misses
+the failure value falls back to canonical metres through a default
+arm. The fix makes that impossible rather than rarer. Everything is
+accepted. The reviewer's tests are on
+`ux/failure-at-site-reviewer-tests`.
