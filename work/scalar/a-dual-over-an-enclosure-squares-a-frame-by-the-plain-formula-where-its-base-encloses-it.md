@@ -2,9 +2,12 @@
 id: a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it
 kind: issue
 title: A dual over an enclosure squares a frame by the plain formula where Interval encloses it, so its value channel is not the Interval build
-status: open
+status: closed
 opened: 2026-12-12
 priority: P1
+pr: 9137
+branch: scalar/a-dual-squares-through-its-base
+closed: 2026-12-13
 ---
 
 
@@ -33,3 +36,13 @@ How a dual over an enclosure should answer the three doors. On the value channel
 **What the stop leaves in place, measured.** `RigidMotion::squared` with directions that are certified points still differs between the two builds. At `Interval` it takes `squared_as_stated`: a mint at `f64`, read in by `enclose_rotation`. At `Dual<Interval>`, `Real::stated_point` is the default `None`, so the squaring goes through `square_frame` on point boxes. Squared from `w = (0.3, −0.4, 0.86)` and `u = (0.9, 0.2, 0.1)` by a throwaway row, all 9 entries differ, with a tangent of 0 and with a tangent of 1. The dual's entries are a few ulps wider. `squared_about_stated` reads the same way, and so does `UnitVec3::held` (`linalg/unit_vec.rs`): at `Interval` it keeps stated points as they are, and at the dual it measures them and may square them. Closing that difference needs `Dual::stated_point` to forward and a read of an `f64` frame into the dual. The read is the contract above, and that is the design question this stop leaves open. A point-stated frame's tangent would also be lost through the `f64` mint, so forwarding is not a free choice.
 
 **Sibling doors** (`Interval` overrides them and the dual takes the default) are filed as `a-dual-over-an-enclosure-chooses-and-meets-on-its-value-channel-apart-from-its-base`: `chosen_point` and `meet_readings`, both measured apart.
+
+## Closed (2026-12-13)
+
+By PR 9137. `Dual::square_frame` answers `T`'s door on the value channel and the plain squaring's dual tangent, which is the derivative of the map `T`'s door encloses (`linalg::squared_columns`). The filleted D-rod's copy at `Dual<Interval>` is held to equality with the `Interval` build's own copy.
+
+The PR's rows:
+- `geom-core`'s `dual::tests`: one box, nine box shapes, and a slotted tangent.
+- `sweep`'s `review_copy_out_differential::a_squared_frames_tangent_at_dual_interval_holds_dual64s`: a tilted prism whose wall frames are squared from boxes. The `Dual<Interval>` tangent holds `Dual64`'s, and a zero tangent goes red there.
+
+The stop's remainder is a stated frame squaring apart from its base at a dual. It moves to `a-frame-squared-from-stated-points-at-a-dual-is-not-its-bases-mint` (P2): no production reader compares the two builds there, and closing it needs a read the "Crossing scalars" contract forbids.

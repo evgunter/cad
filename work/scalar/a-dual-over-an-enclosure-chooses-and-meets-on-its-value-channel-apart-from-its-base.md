@@ -4,7 +4,7 @@ kind: issue
 title: A dual over an enclosure chooses a point and meets two readings apart from its base, so its value channel is not the plain-T run
 status: open
 opened: 2026-12-13
-priority: P1
+priority: P2
 ---
 
 
@@ -39,3 +39,18 @@ These callers read a different value at `Dual<Interval>` than at `Interval`:
 
 - `chosen_point`: `geom_brep::extent` (`at.map(Real::chosen_point)`).
 - `meet_readings`: `geom_brep::curve_face::line_quadric` (three sites), `geom_brep::curve_pair::pose` (one), and `geom_brep::props::closure` (two).
+
+## Adjudicated at filing (2026-12-13, the SCALAR orchestrator)
+
+**P2, not P1.** PR 9137's review found that production reaches both doors at `Dual<Interval>`:
+- the anchor through `topo::props::face_anchored`;
+- `meet_readings` through the `geom_brep` readers listed above;
+- `editor-core` seeds certified sensitivities there.
+
+It found no reader that compares the dual's value against the `Interval` build, so the row rests on DL1's letter, not on a wrong answer observed.
+
+**The `chosen_point` half moves with BOXFINISH's open PR 9047.** That PR deletes `Real::chosen_point` and reads the anchor's place through `topo::AtRestPolicy::anchor_place`. The door is `None` at a dual, and its doc states as intended that "the anchor is the value itself, read whole, so at `Dual<Interval>` the slid datum carries the anchor's whole width". The gap survives under the new name, and that doc and DL1 read it in two ways.
+
+Once 9047 lands, re-point this half to `anchor_place`. The question becomes whether DL1 governs that door. The seam note is on PR 9047's thread.
+
+The `meet_readings` half is untouched by 9047. `real.rs` states the dual's `first` as a written choice ("`Dual<T>`: the default, `first` alone").
