@@ -1234,3 +1234,183 @@ fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
         "no scalar, no answer"
     );
 }
+
+/// **The wall face on a spline chart**: [`wall_face`] recharted onto the
+/// exact rational quadratic arc over azimuth `[−½, ½]` times `z` over
+/// `[−1, 2]`, its knots on `[base, base + 1]` both ways. The face's
+/// bottom rim is a trim edge inside the chart, as it is on the wall.
+fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
+    use geom_core::spline::KnotVector;
+    let (mut y, face) = wall_face();
+    let a = 0.5f64;
+    let mut control = Vec::new();
+    for (x, w) in [
+        (a.cos(), -a.sin()),
+        (1.0 / a.cos(), 0.0),
+        (a.cos(), a.sin()),
+    ] {
+        for z in [-1.0, 2.0] {
+            control.push(Point3::new(x, w, z));
+        }
+    }
+    let weights = vec![1.0, 1.0, a.cos(), a.cos(), 1.0, 1.0];
+    let kv = |p: usize| {
+        let k = [vec![base; p + 1], vec![base + 1.0; p + 1]].concat();
+        KnotVector::clamped(k, p).unwrap()
+    };
+    let chart = geom::NurbsSurface::new(kv(2), kv(1), control, weights).unwrap();
+    let surface = geom::Surface::Nurbs(std::sync::Arc::new(chart));
+    // Lifts `RechartUnvouched`: the face keeps the wall's own rim arcs,
+    // which lie on the chart but which no edge vouches on it; the row's
+    // premise is a spline face trimmed by them.
+    y.lifting_rechart_refusals_for_tests(|y| {
+        y.set_face_surfaces_describing(
+            vec![crate::construction::Rechart::new(
+                surface.clone(),
+                face,
+                true,
+            )],
+            &[],
+            tol(),
+        )
+    })
+    .unwrap_or_else(|e| panic!("the rechart: {e:?}"));
+    (y, face, surface)
+}
+
+/// The line through the spline wall's bottom rim at azimuth `0.2`,
+/// leaning in and up out of every plane the wall's axis names, crossing
+/// the wall at `t = 1` of the span `[0, 1.5]`; and that point.
+fn line_through_the_rim() -> (Curve3<f64>, Point3<f64>) {
+    let on_rim = Point3::new(0.2f64.cos(), 0.2f64.sin(), 0.0);
+    let d = Vec3::new(-0.6, 0.3, 0.7).normalize();
+    (Curve3::line(on_rim - d, geom::stated_direction(d)), on_rim)
+}
+
+/// **A line's closed crossing of a spline chart that lands on the
+/// face's trim edge reads the edge**, as
+/// [`a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge`] reads
+/// a circle's. The line arm closes on the crossing to a few scalars, so
+/// its reach is far inside the band's zero and the boundary reading at
+/// its point is every candidate's: `OnEdge`.
+///
+/// Mutant: the advance read off the cell the walk found the crossing in
+/// rather than the region its closing kept, the bracket is the cell's
+/// (`6·10⁻⁸` here), not a few scalars.
+#[test]
+fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
+    use crate::boolean::reduce::Placed;
+    use geom_brep::curve_face::{Candidates, Place};
+    let (y, face, surface) = spline_wall_face(0.0);
+    let (line, on_rim) = line_through_the_rim();
+    let span = Span::new(&line, (0.0, 1.5));
+    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let found = answer.as_ref().expect("the line crosses the chart");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing in the span: {:?}", found.meetings);
+    };
+    let Place::Proposed(proposal) = m.place else {
+        panic!("the line arm proposes its crossing: {m:?}");
+    };
+    assert!(
+        matches!(m.on_span, OnSpan::Inside),
+        "inside the span: {m:?}"
+    );
+    let (lo, hi) = proposal.bracket();
+    assert!(
+        hi - lo <= 4.0 * f64::EPSILON,
+        "closed to a few scalars: [{lo}, {hi}]"
+    );
+    let (t, p, candidates) = m
+        .place
+        .stored(&span, &surface, band())
+        .expect("the door")
+        .into_parts();
+    assert!(
+        (t - 1.0).abs() < 1e-12 && (p - on_rim).norm() < 1e-12,
+        "the crossing is the rim's point: {t} {p:?}"
+    );
+    assert!(
+        matches!(
+            candidates,
+            Candidates::Within(reach) if reach.along().to_bits() == (hi - lo).to_bits()
+        ),
+        "stored with its bracket's length for its reach, {}: {candidates:?}",
+        hi - lo
+    );
+    let got = face_crossings(
+        (&y, Operand::B),
+        face,
+        &surface,
+        &span,
+        answer,
+        &|place| place.stored(&span, &surface, band()),
+        band(),
+    );
+    assert!(
+        matches!(
+            got,
+            Ok(FaceCrossings::Met { ref meetings, windowed: false })
+                if matches!(
+                    meetings[..],
+                    [FaceMeeting::Inside { placed: Placed::At(FaceContainment::OnEdge(_), _), .. }]
+                )
+        ),
+        "the crossing on the rim reads the rim's edge"
+    );
+}
+
+/// **A line's crossing that a spline chart's parameters do not resolve
+/// is not stored, at the face's trim edge or anywhere.** The same wall
+/// and line on knots at `10¹⁰`, where one step of a parameter is about
+/// `2·10⁻⁶`: the line arm's closing reads no cut once its parts'
+/// rectangles have no area, so the crossing keeps the region its
+/// narrowing left (`line_patch`'s
+/// `a_crossing_the_charts_parameters_do_not_resolve_keeps_its_region`),
+/// far wider than the few scalars it closes to on knots at zero. Its
+/// middle is the bracket's, not the crossing's, and the storing door's
+/// check refuses it (DL5.2): the face reading hands that refusal back
+/// rather than placing a point the door did not admit.
+#[test]
+fn a_lines_crossing_a_spline_charts_parameters_do_not_resolve_is_unstored() {
+    use geom_brep::curve_face::{Place, StoreRefusal};
+    let (y, face, surface) = spline_wall_face(1e10);
+    let (line, _) = line_through_the_rim();
+    let span = Span::new(&line, (0.0, 1.5));
+    let answer = geom_brep::curve_face::cross(&span, &surface, band());
+    let found = answer.as_ref().expect("the line crosses the chart");
+    let [m] = found.meetings[..] else {
+        panic!("one crossing in the span: {:?}", found.meetings);
+    };
+    let Place::Proposed(proposal) = m.place else {
+        panic!("the line arm proposes its crossing: {m:?}");
+    };
+    let (lo, hi) = proposal.bracket();
+    assert!(
+        lo <= 1.0 && 1.0 <= hi && hi - lo > 1e3 * f64::EPSILON,
+        "the bracket holds the crossing, wider than a closed one: [{lo}, {hi}]"
+    );
+    assert!(
+        matches!(
+            m.place.stored(&span, &surface, band()),
+            Err(StoreRefusal::Unadmitted(_))
+        ),
+        "the door's check refuses the bracket's middle"
+    );
+    let got = face_crossings(
+        (&y, Operand::B),
+        face,
+        &surface,
+        &span,
+        answer,
+        &|place| place.stored(&span, &surface, band()),
+        band(),
+    );
+    assert!(
+        matches!(
+            got,
+            Ok(FaceCrossings::Unstored(StoreRefusal::Unadmitted(_)))
+        ),
+        "the face reading hands the door's refusal back"
+    );
+}
