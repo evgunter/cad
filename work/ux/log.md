@@ -557,3 +557,27 @@ the failure value falls back to canonical metres through a default
 arm. The fix makes that impossible rather than rarer. Everything is
 accepted. The reviewer's tests are on
 `ux/failure-at-site-reviewer-tests`.
+
+## 2026-12-13: 9161 reviewed; fix pass sent; 8981 delta reviewed
+
+PR 9161 (profile-rows) FULL review on Opus at ba26b88fee. It ran
+under a 6 GB target cap and without the `app` feature, so the
+app-level findings come from reading. No MAJOR. Should-fix:
+- a stale segment pick can fire on a later frame;
+- "start at" is shown for rows where nothing starts;
+- the prose class about `Verb`'s `Display` was not swept;
+- a no-doors sentence is false for most rows;
+- the handle menu offers moves the lattice refuses;
+- the click is resolved by a parallel nearest-segment search, beside
+  an unused `step_of_segment` and two other distance copies.
+
+The lane's "three CI failures are inspector's" did not hold up: no
+9161 run ever completed a test job, and the one completed red was its
+own lint. Everything is accepted.
+
+PR 8981's delta review found nothing MAJOR; every mutated test goes
+red. One should-fix remains: the datum-frame seam test cannot fail at
+an origin datum. A small second round went to the local lane, with
+nits and the double computation of the frame's view. The orchestrator
+owes doctail a note: 8981 removes the refusal its row describes. The
+note goes in at 8981's state-sync.
