@@ -308,10 +308,8 @@ impl<T: Real> ConicPoly<T> {
         let mut out = ConicPoly::zero(self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))));
         out.degree = self.degree;
         for (i, j) in monomials(self.degree) {
-            out.c[i][j] = Rounded {
-                value: lift.of(self.c[i][j].value),
-                error: lift.of(self.c[i][j].error),
-            };
+            out.c[i][j] = exact(lift.of(self.c[i][j].value));
+            out.c[i][j].error = lift.of(self.c[i][j].error);
             out.mag[i][j] = lift.of(self.mag[i][j]);
         }
         out
