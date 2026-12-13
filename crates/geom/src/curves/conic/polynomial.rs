@@ -219,16 +219,16 @@ fn jet_mul<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
 /// The truncated product of two majorant series of order four, every
 /// term a magnitude.
 fn major_mul<T: Real>(f: [T; 5], g: [T; 5]) -> [T; 5] {
-    let binom = [
-        [1.0, 0.0, 0.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0, 0.0, 0.0],
-        [1.0, 2.0, 1.0, 0.0, 0.0],
-        [1.0, 3.0, 3.0, 1.0, 0.0],
-        [1.0, 4.0, 6.0, 4.0, 1.0],
+    let binom: [[u8; 5]; 5] = [
+        [1, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0],
+        [1, 2, 1, 0, 0],
+        [1, 3, 3, 1, 0],
+        [1, 4, 6, 4, 1],
     ];
     core::array::from_fn(|n| {
         (0..=n).fold(T::zero(), |acc, k| {
-            acc + T::from_f64(binom[n][k]) * f[k] * g[n - k]
+            acc + T::integer(binom[n][k]) * f[k] * g[n - k]
         })
     })
 }
@@ -632,12 +632,12 @@ impl<T: Real> ConicPoly<T> {
         let (c0, amp) = self.amplitudes();
         let order = i32::try_from(n.min(4)).unwrap_or(4);
         let slack = self.noise() + rounding_charge(self.terms());
-        let top = T::from_f64(f64::from(self.degree)).powi(order);
+        let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()
             .enumerate()
             .fold(base + top * slack, |acc, (k, &a)| {
-                acc + T::from_f64(k as f64).powi(order) * a
+                acc + T::integer(u8::try_from(k).unwrap_or(u8::MAX)).powi(order) * a
             })
     }
 
