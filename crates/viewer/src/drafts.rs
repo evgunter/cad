@@ -2757,6 +2757,100 @@ mod tests {
     /// clear of the hole, at round millimetres**, with the radius of
     /// the last circle; and with no circle to copy, at a radius that
     /// fits there.
+    fn rev_circle(cx: f64, cy: f64, r: f64) -> Vec<[f64; 2]> {
+        (0..64)
+            .map(|i| {
+                let t = f64::from(i) * core::f64::consts::TAU / 64.0;
+                [cx + r * t.cos(), cy + r * t.sin()]
+            })
+            .collect()
+    }
+
+    fn rev_rect(cx: f64, cy: f64, w: f64, h: f64) -> Vec<[f64; 2]> {
+        vec![
+            [cx - w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy - h / 2.0],
+            [cx + w / 2.0, cy + h / 2.0],
+            [cx - w / 2.0, cy + h / 2.0],
+        ]
+    }
+
+    /// distance from p to closed polyline
+    fn rev_dist(points: &[[f64; 2]], p: [f64; 2]) -> f64 {
+        super::distance_to(points, p)
+    }
+
+    fn rev_place(drawn: &[Vec<[f64; 2]>], like: Option<f64>) -> (f64, f64, f64, bool) {
+        let (steps, took) = super::template_steps(
+            ShapeKind::Circle,
+            super::TemplateRoom { drawn, like, unit: 0.001 },
+        );
+        let [Step::Circle { centre, radius }] = steps.as_slice() else {
+            panic!("{steps:?}")
+        };
+        (centre.x, centre.y, *radius, took)
+    }
+
+    /// REVIEW: a tight ring: is the new circle clear of every loop?
+    #[test]
+    fn rev_a_tight_room_gets_a_circle_that_fits_or_none() {
+        let drawn = vec![rev_rect(0.0, 0.0, 0.08, 0.05), rev_rect(0.0, 0.0, 0.076, 0.046)];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn.iter().map(|l| rev_dist(l, [x, y])).fold(f64::INFINITY, f64::min);
+        assert!(r < clear, "circle at ({x}, {y}) r {r} crosses a loop {clear} away");
+    }
+
+    /// REVIEW: an L-shaped outline: inside, clear.
+    #[test]
+    fn rev_an_l_outline_gets_a_circle_inside() {
+        let l = vec![[0.0, 0.0], [0.06, 0.0], [0.06, 0.02], [0.02, 0.02], [0.02, 0.06], [0.0, 0.06]];
+        let drawn = vec![l.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&l, [x, y]), "inside the L: ({x},{y})");
+        assert!(r < rev_dist(&l, [x, y]), "clear: ({x},{y}) r {r}");
+        // with a 4mm like
+        let (x, y, r, took) = rev_place(&drawn, Some(0.004));
+        assert!(super::inside(&l, [x, y]) && r < rev_dist(&l, [x, y]), "({x},{y}) r {r} {took}");
+    }
+
+    /// REVIEW: a circular outline with an off-centre hole.
+    #[test]
+    fn rev_a_round_outline_with_a_hole() {
+        let outer = rev_circle(0.0, 0.0, 0.03);
+        let hole = rev_circle(0.0, 0.0, 0.01);
+        let drawn = vec![outer.clone(), hole.clone()];
+        for like in [None, Some(0.004), Some(0.02)] {
+            let (x, y, r, took) = rev_place(&drawn, like);
+            let clear = drawn.iter().map(|l| rev_dist(l, [x, y])).fold(f64::INFINITY, f64::min);
+            assert!(super::inside(&outer, [x, y]) && !super::inside(&hole, [x, y]), "{like:?} ({x},{y})");
+            assert!(r < clear, "{like:?}: ({x},{y}) r {r} clear {clear} took {took}");
+            eprintln!("round {like:?}: ({x},{y}) r {r} took {took}");
+        }
+    }
+
+    /// REVIEW: two outer boundaries side by side: inside the bigger, clear of the smaller.
+    #[test]
+    fn rev_two_outers() {
+        let big = rev_rect(-0.03, 0.0, 0.04, 0.04);
+        let small = rev_rect(0.03, 0.0, 0.03, 0.03);
+        let drawn = vec![small.clone(), big.clone()];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        assert!(super::inside(&big, [x, y]), "({x},{y})");
+        assert!(r < rev_dist(&big, [x, y]), "({x},{y}) r {r}");
+        eprintln!("two outers: ({x},{y}) r {r}");
+    }
+
+    /// REVIEW: the place written in mm reads as round mm.
+    #[test]
+    fn rev_grid_spots_are_round_in_the_unit_at_the_bits() {
+        let drawn = vec![rev_rect(0.0, 0.0, 0.08, 0.05), rev_circle(0.0, 0.0, 0.0125)];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        for v in [x, y, r] {
+            let shortest = format!("{}", v / 0.001);
+            eprintln!("{v} m -> {shortest} mm");
+        }
+    }
+
     #[test]
     fn a_new_circle_is_put_inside_the_outline_clear_of_the_others() {
         let outline = vec![

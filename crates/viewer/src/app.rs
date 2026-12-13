@@ -6537,6 +6537,142 @@ mod properties_pane_tests {
         );
     }
 
+    fn rev_depth(value: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node: extrude(),
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(value),
+        }
+    }
+
+    /// REVIEW claim 1: a status LEAVING above the rows, pane at its top.
+    #[test]
+    fn rev_a_status_leaving_above_the_rows_moves_no_row_under_the_pointer() {
+        let mut pane = Driven::with(vec![
+            rev_depth(0.0),
+            SessionOp::Select(Selection::Node(extrude())),
+        ]);
+        let painted = pane.quiet();
+        assert!(painted.iter().any(|(run, _)| run == "FAILED"), "premise: failing");
+        let before = Driven::only(&painted, "range?");
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.005)]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        assert!(!painted.iter().any(|(run, _)| run == "FAILED"), "premise: recovered");
+        let after = Driven::only(&painted, "range?");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the line under the pointer stays put: {before:?} then {after:?}"
+        );
+    }
+
+    /// REVIEW claim 1: the held scroll after the pointer leaves and the status goes.
+    #[test]
+    fn rev_a_held_scroll_is_given_back_when_the_status_goes() {
+        let off = egui::pos2(400.0, 600.0);
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = Driven::only(&painted, "range?");
+        let heading: Vec<egui::Pos2> = painted
+            .iter()
+            .filter(|(run, _)| run == "select a feature" || run == "Properties")
+            .map(|(_, rect)| rect.center())
+            .collect();
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.0)]);
+        pane.settled(quiescent, Some(before));
+        pane.hovered(before);
+        pane.hovered(off);
+        pane.app.perform_batch(vec![rev_depth(0.005)]);
+        pane.settled(quiescent, Some(off));
+        let painted = pane.hovered(off);
+        let after = Driven::only(&painted, "range?");
+        let heading_after: Vec<egui::Pos2> = painted
+            .iter()
+            .filter(|(run, _)| run == "select a feature" || run == "Properties")
+            .map(|(_, rect)| rect.center())
+            .collect();
+        eprintln!("heading {heading:?} -> {heading_after:?}; range? {before:?} -> {after:?}");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "same document, same selection, same pane: {before:?} then {after:?}"
+        );
+    }
+
+    /// REVIEW claim 1: every frame after an arrival, not just the settled one.
+    #[test]
+    fn rev_no_frame_shows_the_row_moved() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let painted = pane.quiet();
+        let before = Driven::only(&painted, "range?");
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rev_depth(0.0)]);
+        let mut ys = Vec::new();
+        for _ in 0..40 {
+            let painted = pane.frame(vec![egui::Event::PointerMoved(before)]);
+            ys.push(
+                painted
+                    .iter()
+                    .filter(|(run, _)| run == "range?" || run == "FAILED")
+                    .map(|(run, rect)| (run.clone(), rect.center().y))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        eprintln!("before {before:?}\n{ys:?}");
+        assert!(
+            ys.iter()
+                .flatten()
+                .filter(|(run, _)| run == "range?")
+                .all(|(_, y)| (y - before.y).abs() < 1.0),
+            "{ys:?}"
+        );
+    }
+
+    /// REVIEW claim 6: an open naming field takes the keyboard again
+    /// when its row is drawn again after a pick elsewhere and back.
+    #[test]
+    fn rev_the_naming_field_does_not_take_the_keyboard_back_later() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        pane.quiet();
+        pane.click("name\u{2026}");
+        pane.frame(vec![egui::Event::Text("a".to_owned())]);
+        assert_eq!(
+            pane.app.drafts.name_draft.as_ref().map(|d| d.text.clone()),
+            Some("a".to_owned()),
+            "premise: the field opened with the keyboard"
+        );
+        pane.app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(startup_node(0)))]);
+        pane.quiet();
+        pane.app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        pane.quiet();
+        pane.frame(vec![egui::Event::Text("f".to_owned())]);
+        assert_eq!(
+            pane.app.drafts.name_draft.as_ref().map(|d| d.text.clone()),
+            Some("a".to_owned()),
+            "a key typed after a pick does not land in the field opened before it"
+        );
+    }
+
+    /// REVIEW claim 8: the refusal's sentence for every dimension.
+    #[test]
+    fn rev_refused_words_read_for_every_dimension() {
+        let (doc, _) =
+            crate::scene::plate_with_hole(pncad::tolerance::witness()).expect("the plate");
+        let refused = crate::session::parse_text(&doc, "5 inches").expect_err("refused");
+        let said: Vec<String> = pncad::document::Dimension::ALL
+            .into_iter()
+            .map(|dimension| crate::pane::properties::refused_words(&refused, dimension))
+            .collect();
+        eprintln!("{said:#?}");
+        assert!(
+            said.iter().all(|s| !s.contains("a angle") && !s.contains("in .")),
+            "{said:#?}"
+        );
+    }
+
     /// **Declining is a menu entry too**, and it leaves the document
     /// where it was: the slot keeps the variable its typed value minted.
     #[test]
@@ -14691,6 +14827,44 @@ mod properties_pane_tests {
             ];
             driven.quiet();
             handed
+        }
+
+        fn rev_escape(driven: &mut Driven) {
+            driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }]);
+            driven.quiet();
+        }
+
+        /// REVIEW claim 8: a profile field's refused unit is said once.
+        #[test]
+        fn rev_a_profile_fields_unknown_unit_is_said_once() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            let painted = driven.quiet();
+            assert!(driven.app.drafts.expr_target.is_some(), "premise: the text stands");
+            let said: Vec<String> = painted
+                .iter()
+                .map(|(run, _)| run.clone())
+                .filter(|run| run.contains("inches") && !run.starts_with("x ="))
+                .collect();
+            eprintln!("{said:#?}");
+            assert_eq!(said.len(), 1, "said once under the field: {said:#?}");
+        }
+
+        /// REVIEW claim 8: Escape reverts a profile field's refused text.
+        #[test]
+        fn rev_escape_reverts_a_profile_fields_refused_text() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            driven.quiet();
+            assert!(driven.app.drafts.expr_target.is_some(), "premise: the text stands");
+            rev_escape(&mut driven);
+            assert_eq!(driven.app.drafts.expr_target, None, "Escape put back the value");
         }
 
         /// **A formula typed over a held edit lands with it as one
