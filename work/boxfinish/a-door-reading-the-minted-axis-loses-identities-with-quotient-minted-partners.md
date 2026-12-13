@@ -2,7 +2,8 @@
 id: a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners
 kind: issue
 title: A door that reads the profile's minted axis on one wall loses identities with a partner whose director is the chord's quotient, and the projection span folds only under rule A
-status: open
+status: closed
+closed: 2026-12-13
 opened: 2026-11-22
 priority: P1
 cost: H
@@ -238,3 +239,18 @@ records into the arm of a constructed segment's kind and re-cutting the
 path layer's `Vertex`. Coupled, so in order, as before: this unit is
 cut from that unit's branch once its implementation is up, and does not
 wait for its merge.
+
+## Closed (2026-12-13, BOXFINISH line-pair)
+
+A validated line side and a constructed line segment hold one
+`profile::Stride`, the director and the signed length minted together
+(`seg::mint_stride`; a verb that states a side records what it was
+given), and every sweep door, the verbs' junction checks, the straight
+leg's arm and the open chain's `Leg::length` read it. The edge's
+description is the one reader it did not reach:
+`a-line-edges-description-lerps-its-two-points-beside-a-carrier-that-reads-its-stride`.
+The closing tests, the gate
+(`scripts/gates/swept-lines-read-their-stride.sh`) and `sym_9`'s
+receipt (1510 → 1490, accounted in
+`fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction`)
+are in the PR.
