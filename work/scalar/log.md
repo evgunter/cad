@@ -886,3 +886,13 @@ Usage, per `get_session` at each phase's end:
 - **`the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal` parked** on BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`.
   - Each of its items takes a dual off a door's checks. As ruled in 9108's review from DL3, a dual keeps those checks until a finish repeats them. The row's dated section says so item by item.
   - It was `dispatched` with no lane running since 07:10Z.
+
+### 2026-12-13 21:43Z — PR 9136 merged (the iso reading)
+
+- **PR 9136 merged** at `fecfcd9b20` (merge `72f181a122`), by judgement, while the hosted run on that head was still queued for runners.
+  - The previous head (`fcc970848`) ran every job. Its two reds were not this PR's:
+    - kernel: a timing bar on `a_revolved_circles_latitude_over_a_centre_box_is_exact`, which is as slow on main. It is now in the slow set.
+    - slow set: main's slab row, filed on GREEN.
+  - Since that head, the branch gained only that slow-set entry, the GREEN row and a clean merge of main.
+  - The state-sync rode the PR. `the-edge-joins-iso-reading-records-the-incidence-reads-measured-margin` is closed.
+- The lane `session_013mPGJ4pa7Cg1RN9vDQx9D9` is archived. Its usage at archive, Opus 5.5: 100,538 output tokens, $15.58.
