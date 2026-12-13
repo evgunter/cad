@@ -398,15 +398,8 @@ impl ArgDoors for HeldArgs<'_, '_> {
             .as_ref()
             .filter(|(at, ..)| *at == row)
             .and_then(|(_, arg, _, why)| {
-                let why = why.as_ref()?;
-                let dimension = self
-                    .rows
-                    .get(row)
-                    .and_then(|args| args.iter().find(|(each, _)| each == arg))
-                    .map_or(pncad::document::Dimension::Length, |(_, held)| {
-                        held.dimension
-                    });
-                Some(refusal_words(why, dimension))
+                // The argument's own role says its dimension.
+                Some(refusal_words(why.as_ref()?, arg.dimension()))
             });
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
             if let Some(said) = said {
@@ -540,15 +533,12 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
-    // Each circle and rectangle loop the rows hold, as an outline: what a
-    // new loop keeps clear of when the preview drew nothing.
-    let shapes: Vec<Vec<[f64; 2]>> = views
-        .iter()
-        .filter_map(|steps| match steps.as_slice() {
-            [Ok(step)] => shape_outline(step),
-            _ => None,
-        })
-        .collect();
+    // Each loop the rows hold, as an outline where they can be read at
+    // plain numbers: what a new loop keeps clear of when the preview
+    // drew nothing.
+    let outlines: Vec<Option<Vec<[f64; 2]>>> =
+        views.iter().map(|steps| row_outline(steps)).collect();
+    remember_drawn(ui, node, preview);
     let last_circle =
         views
             .iter()
@@ -752,17 +742,14 @@ pub(crate) fn edit_door_ui(
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
         .chain(added.and_then(|kind| {
-            let drawn = placed_among(ui, node, preview, &shapes);
+            let drawn = placed_among(ui, node, preview, &outlines);
             let change = new_loop(kind, edit, last_circle, &drawn, (notation, landed));
             if change.is_none() {
                 news.notices.push(frame::Message::new(
                     frame::Subject::Document,
                     format!(
                         "there is no room inside the outline for a new {} loop",
-                        ShapeKind::ALL
-                            .iter()
-                            .find(|(each, _)| *each == kind)
-                            .map_or("", |(_, label)| label)
+                        shape_word(kind)
                     ),
                     frame::Retold::Again,
                 ));
@@ -837,32 +824,81 @@ pub(crate) fn edit_door_ui(
     formed
 }
 
+/// Where the profile editor keeps the loops the last preview that drew
+/// drew, for `node`.
+fn drawn_id(node: RecipeNodeId) -> egui::Id {
+    egui::Id::new("profile_last_drawn").with(node)
+}
+
+/// **Keep the loops a preview drew**, every frame one draws, per loop:
+/// [`placed_among`]'s fallback for a loop whose rows cannot be read.
+fn remember_drawn(
+    ui: &egui::Ui,
+    node: RecipeNodeId,
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
+) {
+    if let Some(Ok(drawn)) = preview {
+        let loops: Vec<Vec<[f64; 2]>> =
+            drawn.loops.iter().map(|each| each.points.clone()).collect();
+        ui.data_mut(|data| data.insert_temp(drawn_id(node), loops));
+    }
+}
+
 /// **What a loop added to the profile is placed among**: the loops the
-/// preview drew; while it draws none (a loop not closed yet, a step it
-/// refuses), the loops the last preview that drew drew, kept per
-/// profile in `ui`'s memory, and the circle and rectangle loops the
-/// rows hold (`shapes`), so a new loop placed then is clear of both.
+/// preview draws; while it draws none (a loop not closed yet, a step it
+/// refuses), each loop as its own rows read (`outlines`, a circle's or a
+/// rectangle's shape, a chain through its points), and, for a loop the
+/// rows cannot be read for, that loop as the last preview that drew
+/// drew it ([`remember_drawn`]). The rows come first: an outline moved
+/// since the last preview is placed against where it is now.
 fn placed_among(
     ui: &egui::Ui,
     node: RecipeNodeId,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
-    shapes: &[Vec<[f64; 2]>],
+    outlines: &[Option<Vec<[f64; 2]>>],
 ) -> Vec<Vec<[f64; 2]>> {
-    let id = egui::Id::new("profile_last_drawn").with(node);
-    match preview {
-        Some(Ok(drawn)) => {
-            let drawn: Vec<Vec<[f64; 2]>> =
-                drawn.loops.iter().map(|each| each.points.clone()).collect();
-            ui.data_mut(|data| data.insert_temp(id, drawn.clone()));
-            drawn
-        }
-        _ => ui
-            .data(|data| data.get_temp::<Vec<Vec<[f64; 2]>>>(id))
-            .unwrap_or_default()
-            .into_iter()
-            .chain(shapes.iter().cloned())
-            .collect(),
+    if let Some(Ok(drawn)) = preview {
+        return drawn.loops.iter().map(|each| each.points.clone()).collect();
     }
+    let remembered = ui
+        .data(|data| data.get_temp::<Vec<Vec<[f64; 2]>>>(drawn_id(node)))
+        .unwrap_or_default();
+    outlines
+        .iter()
+        .enumerate()
+        .filter_map(|(at, outline)| outline.clone().or_else(|| remembered.get(at).cloned()))
+        .collect()
+}
+
+/// **A loop's outline as its rows read**, at plain numbers: a circle's
+/// or a rectangle's shape ([`shape_outline`]), or a chain through the
+/// points its steps start at and reach — an arc by its ends, which is
+/// near enough to keep a new loop off it. `None` for a loop with a row
+/// that has no view at plain numbers, or a chain of fewer than three
+/// points.
+fn row_outline(steps: &[Result<Step<f64>, sketch::HeldStepFault>]) -> Option<Vec<[f64; 2]>> {
+    let steps: Vec<&Step<f64>> = steps
+        .iter()
+        .map(|step| step.as_ref().ok())
+        .collect::<Option<_>>()?;
+    if let [step] = steps.as_slice()
+        && let Some(outline) = shape_outline(step)
+    {
+        return Some(outline);
+    }
+    let points: Vec<[f64; 2]> = steps
+        .iter()
+        .filter_map(|step| match step {
+            Step::At(at) => Some(*at),
+            Step::LineTo(Target::Point(to))
+            | Step::ContinueTo(Target::Point(to))
+            | Step::TangentArcTo(Target::Point(to))
+            | Step::ArcOnto(Target::Point(to)) => Some(*to),
+            _ => None,
+        })
+        .map(|at| [at.x, at.y])
+        .collect();
+    (points.len() >= 3).then_some(points)
 }
 
 /// **A circle's or a rectangle's outline**, as a closed polyline.
@@ -1047,11 +1083,15 @@ pub(crate) const REMOVE_LOOP: &str = "Remove loop";
 
 /// The button that appends a loop starting as `kind`'s template.
 pub(crate) fn add_loop_label(kind: ShapeKind) -> String {
-    let label = ShapeKind::ALL
+    format!("Add {} loop", shape_word(kind))
+}
+
+/// The word a template shape is called by (`ShapeKind::ALL`'s label).
+fn shape_word(kind: ShapeKind) -> &'static str {
+    ShapeKind::ALL
         .into_iter()
         .find_map(|(each, label)| (each == kind).then_some(label))
-        .unwrap_or_else(|| unreachable!("`ShapeKind::ALL` lists every shape"));
-    format!("Add {label} loop")
+        .unwrap_or_else(|| unreachable!("`ShapeKind::ALL` lists every shape"))
 }
 
 /// **The editor's add-loop row**, one button per template
@@ -1361,209 +1401,219 @@ pub(crate) fn step_rows_ui(
         if focusing {
             rows.focus = None;
         }
-        let (mut first, mut verb_menu) = (None, None);
-        let row = ui.horizontal_wrapped(|ui| {
-            let handle = ui
-                .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
-                .on_hover_text(HANDLE_HOVER);
-            handle.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, true, HANDLE_NAME)
-            });
-            if handle.drag_started() {
-                handle.dnd_set_drag_payload(RowDrag { list, index });
-            }
-            if handle.dragged() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-            } else if handle.hovered() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-            }
-            // Zero-based, because "loop 0 step 2" is; a row with no
-            // verb is no step, and has no number.
-            if blank {
-                ui.weak("·");
-            } else {
-                ui.weak(format!("{place}"));
-            }
-            let verb = match &mut steps[index] {
-                StepRow::Step(step) => Some(step.verb()),
-                StepRow::Blank => None,
-                StepRow::Written(words, verb) => {
-                    let label = ui.label(words.as_str());
-                    if let Some(verb) = verb {
-                        label.on_hover_text(sketch::verb_hover(*verb));
-                    }
-                    return handle;
+        // A row and what is said under it are one block: a row above the
+        // pointer's that changes height (its fields rewrapped, a sentence
+        // handed to another row) moves no row under the pointer
+        // (`pane::hold`).
+        super::hold::block(ui, (salt, "row", index), |ui| {
+            let (mut first, mut verb_menu) = (None, None);
+            let row = ui.horizontal_wrapped(|ui| {
+                let handle = ui
+                    .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
+                    .on_hover_text(HANDLE_HOVER);
+                handle.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, HANDLE_NAME)
+                });
+                if handle.drag_started() {
+                    handle.dnd_set_drag_payload(RowDrag { list, index });
                 }
-            };
-            let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                .selected_text(verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state)))
-                .width(VERB_WIDTH)
-                // Every verb in view at once, as far as the window
-                // allows: a list scrolled past half its verbs hides the
-                // ones a person is choosing between.
-                .height(VERB_MENU_HEIGHT)
-                .show_ui(ui, |ui| {
-                    ui.set_min_width(VERB_MENU_WIDTH);
-                    ui.set_max_width(VERB_MENU_WIDTH);
-                    ui.spacing_mut().item_spacing.y = 0.0;
-                    for &option in Verb::ALL {
-                        let refusal = sketch::admits_at(state, option).err();
-                        ui.horizontal(|ui| {
-                            // `add_enabled` on the widget itself, not
-                            // an `add_enabled_ui` around it: the reason
-                            // a choice is greyed out is told through
-                            // `on_disabled_hover_text`, and that is a
-                            // `Response`'s door.
-                            let choice = ui.add_enabled(
-                                refusal.is_none(),
-                                egui::Button::selectable(
-                                    Some(option) == verb,
-                                    sketch::step_phrase(option, state),
-                                )
-                                .min_size(egui::vec2(VERB_WIDTH, 0.0)),
-                            );
-                            // One line per verb, so the whole list is in
-                            // view; the sentence in full is the hover.
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(option.meaning()).weak().small(),
-                                )
-                                .truncate(),
-                            );
-                            match refusal {
-                                Some(state) => {
-                                    choice.on_disabled_hover_text(sketch::refused_verb_hover(
-                                        option, state,
-                                    ));
-                                }
-                                None => {
-                                    let choice = choice.on_hover_text(sketch::verb_hover(option));
-                                    if choice.clicked() && Some(option) != verb {
-                                        reverb = Some((index, option, state));
+                if handle.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                } else if handle.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                }
+                // Zero-based, because "loop 0 step 2" is; a row with no
+                // verb is no step, and has no number.
+                if blank {
+                    ui.weak("·");
+                } else {
+                    ui.weak(format!("{place}"));
+                }
+                let verb = match &mut steps[index] {
+                    StepRow::Step(step) => Some(step.verb()),
+                    StepRow::Blank => None,
+                    StepRow::Written(words, verb) => {
+                        let label = ui.label(words.as_str());
+                        if let Some(verb) = verb {
+                            label.on_hover_text(sketch::verb_hover(*verb));
+                        }
+                        return handle;
+                    }
+                };
+                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
+                    .selected_text(
+                        verb.map_or(PICK_A_VERB, |verb| sketch::step_phrase(verb, state)),
+                    )
+                    .width(VERB_WIDTH)
+                    // Every verb in view at once, as far as the window
+                    // allows: a list scrolled past half its verbs hides the
+                    // ones a person is choosing between.
+                    .height(VERB_MENU_HEIGHT)
+                    .show_ui(ui, |ui| {
+                        ui.set_min_width(VERB_MENU_WIDTH);
+                        ui.set_max_width(VERB_MENU_WIDTH);
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for &option in Verb::ALL {
+                            let refusal = sketch::admits_at(state, option).err();
+                            ui.horizontal(|ui| {
+                                // `add_enabled` on the widget itself, not
+                                // an `add_enabled_ui` around it: the reason
+                                // a choice is greyed out is told through
+                                // `on_disabled_hover_text`, and that is a
+                                // `Response`'s door.
+                                let choice = ui.add_enabled(
+                                    refusal.is_none(),
+                                    egui::Button::selectable(
+                                        Some(option) == verb,
+                                        sketch::step_phrase(option, state),
+                                    )
+                                    .min_size(egui::vec2(VERB_WIDTH, 0.0)),
+                                );
+                                // One line per verb, so the whole list is in
+                                // view; the sentence in full is the hover.
+                                ui.add(
+                                    egui::Label::new(
+                                        egui::RichText::new(option.meaning()).weak().small(),
+                                    )
+                                    .truncate(),
+                                );
+                                match refusal {
+                                    Some(state) => {
+                                        choice.on_disabled_hover_text(sketch::refused_verb_hover(
+                                            option, state,
+                                        ));
+                                    }
+                                    None => {
+                                        let choice =
+                                            choice.on_hover_text(sketch::verb_hover(option));
+                                        if choice.clicked() && Some(option) != verb {
+                                            reverb = Some((index, option, state));
+                                        }
                                     }
                                 }
-                            }
-                        });
+                            });
+                        }
+                    });
+                verb_menu = Some(combo.response.id);
+                if let Some(verb) = verb {
+                    combo.response.on_hover_text(sketch::verb_hover(verb));
+                }
+                if let StepRow::Step(step) = &mut steps[index] {
+                    let was = *step;
+                    let before = widgets_so_far(ui);
+                    path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
+                    first = first_field_after(ui, before);
+                    // A target or an arc switched to another form is placed
+                    // where the row stands, as a picked verb is, rather than
+                    // at the form's fixed starting numbers.
+                    let around = (
+                        &viewed[..place.min(viewed.len())],
+                        &viewed[(place + 1).min(viewed.len())..],
+                    );
+                    if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                        *step = placed;
+                    }
+                }
+                handle
+            });
+            let handle = row.inner;
+            let row = row.response;
+            if focusing {
+                row.scroll_to_me(None);
+                // A step with no number (a close onto the start) holds the
+                // keyboard at its verb.
+                if let Some(field) = first.or(verb_menu) {
+                    ui.memory_mut(|memory| memory.request_focus(field));
+                }
+            }
+            // Nothing follows a loop's close, so its row offers no insert
+            // after it.
+            let closes = !blank
+                && tips.get((place + 1).min(viewed.len())).copied().flatten()
+                    == Some(TipState::Closed);
+            egui::Popup::menu(&handle)
+                .id(egui::Id::new((salt, "step_menu", index)))
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                .show(|ui| {
+                    let act = |ui: &mut egui::Ui, label: &str, blocked: Option<&str>| {
+                        let button = ui.add_enabled(blocked.is_none(), egui::Button::new(label));
+                        let clicked = match blocked {
+                            None => button.clicked(),
+                            Some(why) => button.on_disabled_hover_text(why).clicked(),
+                        };
+                        if clicked {
+                            ui.close();
+                        }
+                        clicked
+                    };
+                    let after = match (closes, index) {
+                        (false, _) => None,
+                        (true, 0) => Some(STEP_IS_THE_LOOP),
+                        (true, _) => Some(STEP_CLOSES),
+                    };
+                    if act(ui, INSERT_AFTER, after) {
+                        insert = Some(index + 1);
+                    }
+                    if act(ui, REMOVE_STEP, None) {
+                        remove = Some(index);
+                    }
+                    let earlier = match index {
+                        0 => Some(STEP_IS_FIRST.to_owned()),
+                        _ => move_refusal(index, index - 1),
+                    };
+                    if act(ui, MOVE_EARLIER, earlier.as_deref()) {
+                        moved = Some((index, index - 1));
+                    }
+                    let later = match index == last {
+                        true => Some(STEP_IS_LAST.to_owned()),
+                        false => move_refusal(index, index + 1),
+                    };
+                    if act(ui, MOVE_LATER, later.as_deref()) {
+                        moved = Some((index, index + 1));
+                    }
+                    // A step's values' doors; a step with no number has
+                    // none, and says nothing of them.
+                    if !blank && first.is_some() {
+                        ui.separator();
+                        if !args.doors(ui, place) {
+                            ui.weak(NO_DOORS);
+                        }
                     }
                 });
-            verb_menu = Some(combo.response.id);
-            if let Some(verb) = verb {
-                combo.response.on_hover_text(sketch::verb_hover(verb));
+            // A handle dropped on this row moves its step here; a row the
+            // drag is over draws where it would land.
+            if let Some(from) = row.dnd_hover_payload::<RowDrag>()
+                && from.list == list
+                && from.index != index
+                && move_refusal(from.index, index).is_none()
+            {
+                let y = if from.index < index {
+                    row.rect.bottom()
+                } else {
+                    row.rect.top()
+                };
+                ui.painter()
+                    .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
             }
-            if let StepRow::Step(step) = &mut steps[index] {
-                let was = *step;
-                let before = widgets_so_far(ui);
-                path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
-                first = first_field_after(ui, before);
-                // A target or an arc switched to another form is placed
-                // where the row stands, as a picked verb is, rather than
-                // at the form's fixed starting numbers.
-                let around = (
-                    &viewed[..place.min(viewed.len())],
-                    &viewed[(place + 1).min(viewed.len())..],
-                );
-                if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
-                    *step = placed;
+            if let Some(from) = row.dnd_release_payload::<RowDrag>()
+                && from.list == list
+                && from.index != index
+                && move_refusal(from.index, index).is_none()
+            {
+                moved = Some((from.index, index));
+            }
+            if row.contains_pointer() && !blank {
+                hovered = Some(place);
+            }
+            if !blank {
+                args.under(ui, place);
+                let now = drawn(ui);
+                if now && !was_drawn {
+                    rows.held = Some(place);
                 }
+                was_drawn = now;
             }
-            handle
         });
-        let handle = row.inner;
-        let row = row.response;
-        if focusing {
-            row.scroll_to_me(None);
-            // A step with no number (a close onto the start) holds the
-            // keyboard at its verb.
-            if let Some(field) = first.or(verb_menu) {
-                ui.memory_mut(|memory| memory.request_focus(field));
-            }
-        }
-        // Nothing follows a loop's close, so its row offers no insert
-        // after it.
-        let closes = !blank
-            && tips.get((place + 1).min(viewed.len())).copied().flatten() == Some(TipState::Closed);
-        egui::Popup::menu(&handle)
-            .id(egui::Id::new((salt, "step_menu", index)))
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                let act = |ui: &mut egui::Ui, label: &str, blocked: Option<&str>| {
-                    let button = ui.add_enabled(blocked.is_none(), egui::Button::new(label));
-                    let clicked = match blocked {
-                        None => button.clicked(),
-                        Some(why) => button.on_disabled_hover_text(why).clicked(),
-                    };
-                    if clicked {
-                        ui.close();
-                    }
-                    clicked
-                };
-                let after = match (closes, index) {
-                    (false, _) => None,
-                    (true, 0) => Some(STEP_IS_THE_LOOP),
-                    (true, _) => Some(STEP_CLOSES),
-                };
-                if act(ui, INSERT_AFTER, after) {
-                    insert = Some(index + 1);
-                }
-                if act(ui, REMOVE_STEP, None) {
-                    remove = Some(index);
-                }
-                let earlier = match index {
-                    0 => Some(STEP_IS_FIRST.to_owned()),
-                    _ => move_refusal(index, index - 1),
-                };
-                if act(ui, MOVE_EARLIER, earlier.as_deref()) {
-                    moved = Some((index, index - 1));
-                }
-                let later = match index == last {
-                    true => Some(STEP_IS_LAST.to_owned()),
-                    false => move_refusal(index, index + 1),
-                };
-                if act(ui, MOVE_LATER, later.as_deref()) {
-                    moved = Some((index, index + 1));
-                }
-                // A step's values' doors; a step with no number has
-                // none, and says nothing of them.
-                if !blank && first.is_some() {
-                    ui.separator();
-                    if !args.doors(ui, place) {
-                        ui.weak(NO_DOORS);
-                    }
-                }
-            });
-        // A handle dropped on this row moves its step here; a row the
-        // drag is over draws where it would land.
-        if let Some(from) = row.dnd_hover_payload::<RowDrag>()
-            && from.list == list
-            && from.index != index
-            && move_refusal(from.index, index).is_none()
-        {
-            let y = if from.index < index {
-                row.rect.bottom()
-            } else {
-                row.rect.top()
-            };
-            ui.painter()
-                .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
-        }
-        if let Some(from) = row.dnd_release_payload::<RowDrag>()
-            && from.list == list
-            && from.index != index
-            && move_refusal(from.index, index).is_none()
-        {
-            moved = Some((from.index, index));
-        }
-        if row.contains_pointer() && !blank {
-            hovered = Some(place);
-        }
-        if !blank {
-            args.under(ui, place);
-            let now = drawn(ui);
-            if now && !was_drawn {
-                rows.held = Some(place);
-            }
-            was_drawn = now;
-        }
     }
     rows.lit = rows.held.or(hovered);
     let whole = ui

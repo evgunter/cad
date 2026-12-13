@@ -74,7 +74,7 @@ pub(crate) const NEW_VARIABLE_COMMIT: &str = "Create variable";
 impl ViewerBehavior<'_> {
     /// **The inspector of the focus**, top to bottom: the open tool, if
     /// one is open ([`Self::open_tool_ui`]); the selection's name,
-    /// status and Delete; the acts that take it ([`Self::acts_ui`]);
+    /// status and Delete; the acts that take it;
     /// what edits it ([`EditSurface`]); then, folded, what it reads and
     /// what reads it, and its display. What can be made is the create
     /// bar's (`pane::create`), and the document's variables are their
@@ -82,15 +82,15 @@ impl ViewerBehavior<'_> {
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         self.open_tool_ui(ui);
         // What is said about the selection, between the tool form and
-        // its rows: one block, whose arrivals and departures move no row
-        // under the pointer (`pane::hold`). Its name and Delete are
+        // its rows, after the room the hold reserves (`pane::hold`): each
+        // part a block of its own, so a pointer on one is held when
+        // another above it arrives or leaves. Its name and Delete are
         // pinned above the pane's scroll ([`Self::inspector_header_ui`]).
         super::hold::reserved(ui);
         let standing = self.session.standing();
-        super::hold::block(ui, "said", |ui| {
-            // Under the node's name, above everything that edits it:
-            // what its run said, the one place a failure is put into
-            // words.
+        // Under the node's name, above everything that edits it: what
+        // its run said, the one place a failure is put into words.
+        super::hold::block(ui, "status", |ui| {
             if let Standing::Node {
                 node,
                 present: true,
@@ -98,8 +98,13 @@ impl ViewerBehavior<'_> {
             {
                 self.node_status_ui(ui, *node);
             }
-            self.acts_ui(ui);
         });
+        // The acts that take the selection, each live only while it
+        // would produce something: Extrude and Revolve on a profile,
+        // the product's door, the steps a placed copy offers.
+        super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
+        super::hold::block(ui, "product", |ui| self.product_ui(ui));
+        super::hold::block(ui, "placement", |ui| self.placement_ui(ui));
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -171,16 +176,6 @@ impl ViewerBehavior<'_> {
             self.source_row_ui(ui, &row);
         }
         self.add_variable_ui(ui);
-    }
-
-    /// **The acts that take the selection**: Extrude and Revolve on a
-    /// profile ([`Self::sweep_ui`]), the product's door, and the steps
-    /// a placed copy offers — each enabled only while it would produce
-    /// something.
-    fn acts_ui(&mut self, ui: &mut egui::Ui) {
-        self.sweep_ui(ui);
-        self.product_ui(ui);
-        self.placement_ui(ui);
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
@@ -452,7 +447,7 @@ impl ViewerBehavior<'_> {
                 self.variable_unit_ui(ui, var, dimension, written);
             }
             if pickers.range {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::at_the_right_edge(ui, |ui| {
                     self.variable_doors_ui(ui, var, field.as_ref());
                 });
             }
@@ -1088,7 +1083,7 @@ impl ViewerBehavior<'_> {
                     // in one column and none moves as its field's text
                     // does; an offer, on the row it is about so its
                     // arrival moves no row, stands beside them.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::widgets::at_the_right_edge(ui, |ui| {
                         self.slot_doors_ui(ui, node, row, field.as_ref(), true);
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
@@ -1124,7 +1119,7 @@ impl ViewerBehavior<'_> {
                     for (row, field) in fields {
                         self.slot_context_doors(node, row, &field);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::widgets::at_the_right_edge(ui, |ui| {
                         self.value_doors_ui(ui, node, &tagged, None, true);
                         ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
                     });
@@ -2319,13 +2314,25 @@ pub(crate) fn variable_doors(
 
 /// **The two doors a slot's field has**: a bare number through
 /// `SessionOp::SetSlot`, which replaces an expression as it replaces a
-/// literal, anything else through `SessionOp::SetSlotExpression`.
+/// literal, anything else through `SessionOp::SetSlotExpression`. A
+/// bare zero is the constant `0`, through the text door.
 pub(crate) fn slot_doors(
     node: RecipeNodeId,
     slot: SlotId,
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
-        number: move |value| SessionOp::SetSlot { node, slot, value },
+        // A lone `0` is the constant zero, not a value typed
+        // (DESIGN `[variables.literals]`, GUI-DESIGN G4): it reads the
+        // constant, as the text door reads `0`, and draws no offer. A
+        // zero with a unit (`0 mm`) is text, and is the person's.
+        number: move |value| match value {
+            SlotValue::Continuous(0.0) => SessionOp::SetSlotExpression {
+                node,
+                slot,
+                text: "0".to_owned(),
+            },
+            value => SessionOp::SetSlot { node, slot, value },
+        },
         text: move |text| SessionOp::SetSlotExpression { node, slot, text },
     }
 }
