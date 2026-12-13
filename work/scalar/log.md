@@ -589,3 +589,20 @@ Usage, per `get_session` at each phase's end:
 - **Tier: SINGLE FULL, Fable.** The change itself is small, but whether every candidate is covered takes more than reading to believe.
 - **Sequencing call, mine:** I dispatch now, on an unmerged base, rather than wait for 9147 to merge. What it risks: 9147's concurrent review may change `decide_each` or `Each`, and the lane is told to stop if it does.
 - `on_surface.rs` is in the territory of cpair, onecopy and planar. Open PRs 9159, 9139 and 9104 edit the file, but none touches `keep`.
+
+**2026-12-13 09:33Z, `stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door` dispatched as two lanes, both stacked on PR 9147.**
+- **(a) `scalar/the-door-takes-the-enclosure`** (`session_013mPGJ2eMPpc91bDsv4jNU6`, Opus 5.5):
+  - `decide_admit` takes an enclosure only a proving search mints, and derives the reach from it (designer A's reading);
+  - the three hand-spelled containment tests go through the door;
+  - `corner_of_root` is admitted as a curve × face crossing through the storing door;
+  - `measured_foot`'s and `computed_foot`'s markers move to the places row and the fitted-image row.
+  - **Letter M, tier SINGLE FULL, Fable:** a door's signature, with three callers moved and one site re-routed.
+- **(b) `scalar/one-foot-on-a-carrier`** (`session_013mPGJ4EAA3Zwk4Bo43udEz`, Opus 5.5):
+  - `carrier_foot`, `pair_section`'s `polished` and `Curve3::polish` become one foot, with one search that proves an enclosure of the along-residual;
+  - it is admitted through (a)'s door;
+  - each site's present check stays as a decision at the admitted value.
+  - **Letter H, tier DUAL, a concurrent pair:** three solvers become one, read by every fillet and offset re-anchor, and the change would be hard to walk back. It stops if more than a handful of everyday bodies move.
+- Briefs `briefs/the-door-takes-the-enclosure.md` and `briefs/one-foot-on-a-carrier.md` (`scalar/briefs` `fec5fef1e8`).
+- (a) pushes its door commit first. I forward that sha to (b), which does not edit `geom_core::solved` until then.
+- **Sequencing call, mine:** two lanes, not one lane doing the whole row in order. The foot's search and its readers are the large part, and they need the door only at the end. Cost: the two lanes must agree on the door's shape through me.
+- **Shared ground, no duplicate found** (read the patches of the 13 open PRs that touch these files): BOXFINISH 9104 / 9112 / 9127, EMBED 8537, EMBEDSMOOTH 9132, CONIC 9159 / 9167 / 9139, ONEROUND 9004 / 9008. Each lane is told which of these edit its sites.
