@@ -92,6 +92,28 @@ struct Support<T: Real> {
     recorded: Replayable,
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> LocusCertificate<T> {
+    /// Whether `other` holds the same support, every field: the carrier
+    /// and the pair by their stored numbers, the rest by `Debug`.
+    pub(crate) fn stored_numbers_equal<U: Real>(&self, other: &LocusCertificate<U>) -> bool {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Support {
+            carrier,
+            params,
+            pair,
+            band,
+            recorded,
+        } = &*self.0;
+        let theirs = &*other.0;
+        n(carrier) == n(&theirs.carrier)
+            && n(params) == n(&theirs.params)
+            && n(pair) == n(&theirs.pair)
+            && *band == theirs.band
+            && *recorded == theirs.recorded
+    }
+}
+
 impl<T: Real> LocusCertificate<T> {
     /// The certificate of the limbs that just returned on this support,
     /// with the decisions they `recorded`.
@@ -417,5 +439,82 @@ mod tests {
             "f64 reads its own"
         );
         assert!(!0.0_f64.same_value(-0.0), "f64 compares bits");
+    }
+}
+
+/// **A locus certificate is compared by its stored numbers** (the review
+/// of PR 9108, F1): two over one carrier and span whose pairs differ in
+/// a plane's frame `v` alone, which a frame's `Debug` does not print, are
+/// not equal. Red under a comparison by `Debug`.
+#[cfg(test)]
+mod compared_by_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_pair_apart_in_a_frames_v_alone_is_not_the_same_support() {
+        let (a, b) = planes_apart_in_v_alone();
+        let carrier = Curve3::Line(
+            geom::Line::chord(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Point3::new(1.0, 0.0, 0.0),
+            )
+            .0,
+        );
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let other = geom::Surface::Plane {
+            frame: geom::Frame::new(
+                geom_core::Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let over = |plane: &Surface<f64>| {
+            LocusCertificate::derived(
+                &carrier,
+                (0.0, 1.0),
+                [plane, &other],
+                band,
+                Default::default(),
+            )
+        };
+        assert!(
+            over(&a).stored_numbers_equal(&over(&a)),
+            "the control: one support compares the same"
+        );
+        assert!(
+            !over(&a).stored_numbers_equal(&over(&b)),
+            "a pair apart in a plane's v alone is another support"
+        );
     }
 }

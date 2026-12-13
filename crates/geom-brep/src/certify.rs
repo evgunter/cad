@@ -4181,14 +4181,17 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> EdgeCurve<T> {
+impl<T: geom_core::CertifiedEnclosure> EdgeCurve<T> {
     /// **Which of this edge's stored fields differ from `other`'s**,
     /// every field named, the two `Debug` leaves out included: each
     /// scalar by its `Debug` ([`geom_core::scalar_map::stored_numbers`]),
     /// each certificate-kind field by its own. Empty where the two store
     /// the same numbers.
     #[must_use]
-    pub fn stored_differences<U: Real>(&self, other: &EdgeCurve<U>) -> Vec<&'static str> {
+    pub fn stored_differences<U: geom_core::CertifiedEnclosure>(
+        &self,
+        other: &EdgeCurve<U>,
+    ) -> Vec<&'static str> {
         use geom_core::scalar_map::stored_numbers as n;
         let Self {
             description,
@@ -4230,7 +4233,14 @@ impl<T: Real> EdgeCurve<T> {
         );
         differ(
             "locus",
-            format!("{locus:?}") == format!("{:?}", other.locus),
+            match (
+                locus.as_ref().map(T::held),
+                other.locus.as_ref().map(U::held),
+            ) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.stored_numbers_equal(b),
+                _ => false,
+            },
         );
         out
     }

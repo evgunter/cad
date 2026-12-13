@@ -679,11 +679,14 @@ mod a_dual_row_door_refuses_where_its_base_does {
         );
     }
 
-    /// The general door, a ruling a millimetre off the wall: the base
-    /// with its fitted door and the dual with none end alike, read off
-    /// the wall (the dual's missing door never decides first).
+    /// **A pin of the fitted door's refusal**, not of the dual's checks:
+    /// the general door, a ruling a millimetre off the wall, the base with
+    /// its fitted door and the dual with none, end alike, read off the wall
+    /// (the dual's missing door never decides first). A lane-less general
+    /// image was refused at a dual before the row doors ran their checks
+    /// there too, so this row does not tell the two apart.
     #[test]
-    fn an_off_wall_general_row_refuses_at_the_general_door_at_a_dual() {
+    fn a_general_row_off_the_wall_is_read_off_with_its_fitted_door_or_without() {
         fn general<T: Decide>(
             lane: Option<impl crate::FittedLaneOf<T>>,
         ) -> Result<(), PcurveCertifyError> {
@@ -710,8 +713,9 @@ mod a_dual_row_door_refuses_where_its_base_does {
         assert!(off(&dual), "the dual refuses as its base: {dual:?}");
     }
 
-    /// The door a stated image's kind names, a general image on a ruling
-    /// off the wall: refused alike at the base and at a dual.
+    /// The door a stated image's kind names, a closed-form image (the
+    /// column) on a ruling off the wall: refused alike at the base and at
+    /// a dual, whose checks run there.
     #[test]
     fn an_off_wall_stated_image_refuses_at_its_door_at_a_dual() {
         fn stated<T: Decide>(
@@ -719,7 +723,7 @@ mod a_dual_row_door_refuses_where_its_base_does {
         ) -> Result<(), PcurveCertifyError> {
             let c = T::from_f64;
             PcurveCache::certify_stated_image(
-                &Pcurve::General(column_curve::<T>()),
+                &column::<T>(),
                 (c(0.0), c(1.0)),
                 &ruling::<T>(Place::Off),
                 &ring::<T>(),
@@ -730,13 +734,12 @@ mod a_dual_row_door_refuses_where_its_base_does {
         }
         let base = stated::<f64>(Some(FittedLane::certified()));
         let dual = stated::<D>(None::<geom_core::NoLane>);
-        let off = |e: &Result<(), PcurveCertifyError>| {
-            e.as_ref()
-                .err()
-                .is_some_and(|e| read_off(e, Some(geom::SurfaceKind::Nurbs), None))
-        };
-        assert!(off(&base), "the base refuses, read off: {base:?}");
-        assert!(off(&dual), "the dual refuses as its base: {dual:?}");
+        assert!(base.is_err(), "the base refuses: {base:?}");
+        assert!(
+            dual.as_ref().err().map(core::mem::discriminant)
+                == base.as_ref().err().map(core::mem::discriminant),
+            "the dual refuses as its base: {dual:?} against {base:?}"
+        );
     }
 
     /// The projected door: a cylinder's ruling's projected image, read
@@ -784,6 +787,79 @@ mod a_dual_row_door_refuses_where_its_base_does {
             dual.as_ref().err().map(core::mem::discriminant)
                 == base.as_ref().err().map(core::mem::discriminant),
             "the dual refuses as its base: {dual:?} against {base:?}"
+        );
+    }
+}
+
+/// **A row's support is compared by its stored numbers** (the review of
+/// PR 9108, F1): two copies of one certified row whose supports differ
+/// in their chart's frame `v` alone, which a frame's `Debug` does not
+/// print, differ in `support`. Red under a comparison by `Debug`.
+mod a_support_is_compared_by_its_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_support_whose_chart_differs_in_v_alone_is_a_difference() {
+        let row = PcurveCache::certify(
+            column(),
+            0.0,
+            1.0,
+            &ruling::<f64>(Place::On),
+            &ring::<f64>(),
+            band(),
+        )
+        .expect("the column certifies on the wall");
+        let (a, b) = planes_apart_in_v_alone();
+        let on = |surface: geom::Surface<f64>| {
+            let mut held = row.certified.clone();
+            let support = held
+                .support
+                .as_deref()
+                .expect("the column's row has a support");
+            held.support = Some(Arc::new(super::super::RowSupport {
+                surface,
+                ..support.clone()
+            }));
+            PcurveCache {
+                certified: held,
+                ..row.clone()
+            }
+        };
+        assert_eq!(
+            on(a).stored_differences(&on(b)),
+            ["support"],
+            "a support apart in its chart's v alone"
         );
     }
 }

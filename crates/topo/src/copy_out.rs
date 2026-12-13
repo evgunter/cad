@@ -44,7 +44,7 @@
 //! locus over its pair as it was ordered), so a
 //! copy is compared with a plain build in two parts: every stored number
 //! but a certificate-kind field (an edge's certificate and locus, a row's
-//! certificate with its support) bit for bit against the plain body, and the
+//! certificate and support) bit for bit against the plain body, and the
 //! certificate-kind fields against the plain body copied out at its own
 //! scalar, which earns them as this copy does.
 //!
@@ -386,7 +386,7 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::CertifiedEnclosure>(
     a: &Body<T>,
     b: &Body<U>,
 ) -> Vec<String> {
@@ -482,7 +482,7 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
 /// reader that names a spline or approximating payload by its address
 /// reads as one surface.
 #[cfg(any(test, feature = "test-support"))]
-fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+fn sharing<T: geom_core::Real>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
     let payload = |slot: &SurfaceSlot<T>| match slot {
         SurfaceSlot::Described(s) => payload_of(s),
         SurfaceSlot::Pending => None,

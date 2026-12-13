@@ -119,7 +119,7 @@ fn lofted<T: Driven>() -> Body<T> {
 }
 
 /// The fields a copy derives again rather than carry.
-const CERTIFICATE_KIND: [&str; 2] = [": certificate", ": locus"];
+const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
 
 /// What `dual`'s copy is held to against `plain`.
 #[derive(Clone, Copy, PartialEq)]
@@ -136,7 +136,7 @@ enum Held {
 fn copies_out<D>(name: &str, held: Held, dual: &Body<D>, plain: &Body<D::Value>) -> Vec<String>
 where
     D: Driven,
-    D::Value: Driven,
+    D::Value: Driven + geom_core::CertifiedEnclosure,
 {
     let tol = Tol::witness();
     let mut failed = Vec::new();
@@ -189,7 +189,7 @@ where
 fn every_body<D>(scalar: &str, fillet: Held)
 where
     D: Driven,
-    D::Value: Driven,
+    D::Value: Driven + geom_core::CertifiedEnclosure,
 {
     let named = |body: &str| format!("{body} at {scalar}");
     let same = Held::ThePlainCopy;

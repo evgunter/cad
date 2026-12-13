@@ -5618,14 +5618,16 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> PcurveCache<T> {
+impl<T: CertifiedEnclosure> PcurveCache<T> {
     /// **Which of this row's stored fields differ from `other`'s**, every
-    /// field named: the image and the span by their stored numbers, the
-    /// certificate with its support by `Debug`, which prints every number
-    /// they store (a record held as the scalar holds one opens only at a
-    /// certifying bound).
+    /// field named: the image, the span and the support's carrier and
+    /// surface by their stored numbers, the rest by `Debug`. At a
+    /// certifying scalar alone, where a row holds its record.
     #[must_use]
-    pub fn stored_differences<U: Real>(&self, other: &PcurveCache<U>) -> Vec<&'static str> {
+    pub fn stored_differences<U: CertifiedEnclosure>(
+        &self,
+        other: &PcurveCache<U>,
+    ) -> Vec<&'static str> {
         use geom_core::scalar_map::stored_numbers as n;
         let Self {
             pcurve,
@@ -5647,9 +5649,31 @@ impl<T: Real> PcurveCache<T> {
             "params",
             n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
         );
+        let (ours, theirs) = (T::held(certified), U::held(&other.certified));
         differ(
             "certificate",
-            format!("{certified:?}") == format!("{:?}", other.certified),
+            format!("{:?}", ours.certificate) == format!("{:?}", theirs.certificate),
+        );
+        differ(
+            "support",
+            match (&ours.support, &theirs.support) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    let RowSupport {
+                        carrier,
+                        surface,
+                        band,
+                        fitted,
+                        recorded,
+                    } = &**a;
+                    n(carrier) == n(&b.carrier)
+                        && n(surface) == n(&b.surface)
+                        && *band == b.band
+                        && *fitted == b.fitted
+                        && *recorded == b.recorded
+                }
+                _ => false,
+            },
         );
         out
     }
@@ -5906,14 +5930,14 @@ impl<T: Decide> PcurveCache<T> {
     /// carrier's incidence read as every door's refusal is. No row is
     /// built.
     fn refused_without_the_fitted_door(
-        image: &Pcurve<T>,
+        image: FittedOnly<'_, T>,
         span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
     ) -> PcurveCertifyError {
         let refused = match image {
-            Pcurve::General(image) => incidence_ended(
+            FittedOnly::General(image) => incidence_ended(
                 carrier,
                 span,
                 span,
@@ -5926,7 +5950,7 @@ impl<T: Decide> PcurveCache<T> {
                     ))
                 },
             ),
-            _ => incidence_ended_unwitnessed(
+            FittedOnly::Fitted => incidence_ended_unwitnessed(
                 carrier,
                 span,
                 span,
@@ -5941,6 +5965,16 @@ impl<T: Decide> PcurveCache<T> {
             Ok(()) => unreachable!("a refusal certifies nothing"),
         }
     }
+}
+
+/// **An image only the fitted lane certifies**, as its refusal without
+/// the lane reads it: a fitted image's refusal reads no image, a general
+/// image's runs checks 1–3 on it.
+enum FittedOnly<'a, T: Real> {
+    /// [`Pcurve::Fitted`].
+    Fitted,
+    /// [`Pcurve::General`].
+    General(&'a Arc<NurbsCurve2<T>>),
 }
 
 /// What a row's checks read besides its image: the span, the edge's
@@ -5991,7 +6025,9 @@ impl<T: Decide, L: crate::FittedLaneOf<T>> RowDoor<'_, T, L> {
     /// ([`PcurveCache::through_the_door`]), their record dropped: the
     /// building doors' checks, an image restated anew (there is no held
     /// record to read). A kept record checks nothing; a stored row at rest
-    /// is the finish's own pass, which the base build makes.
+    /// is the at-rest pass's, which a base-scalar build makes and no finish
+    /// of a dual build runs today (`topo::copy_out::copied_out`, which
+    /// would, has test callers only).
     fn on_the_value_channel(self) -> Result<(), PcurveCertifyError> {
         match self {
             Self::ClosedForm(pcurve, read) => {
@@ -6048,12 +6084,21 @@ fn fitted_record<T: Decide>(
     band: Band,
     lane: Option<impl crate::FittedLaneOf<T>>,
 ) -> Result<RowCertificate<T>, PcurveCertifyError> {
-    let (Pcurve::Fitted(image) | Pcurve::General(image)) = pcurve else {
-        unreachable!("the fitted lane is handed a fitted or general image")
+    let (image, kind) = match pcurve {
+        Pcurve::Fitted(image) => (image, FittedOnly::Fitted),
+        Pcurve::General(image) => (image, FittedOnly::General(image)),
+        Pcurve::Harmonic { .. }
+        | Pcurve::FocalSection(_)
+        | Pcurve::Spiric { .. }
+        | Pcurve::IsoLine { .. }
+        | Pcurve::IsoArc { .. }
+        | Pcurve::Projected(_) => {
+            unreachable!("the fitted lane is handed a fitted or general image (stated_record)")
+        }
     };
     let Some(lane) = lane else {
         return Err(PcurveCache::refused_without_the_fitted_door(
-            pcurve, span, carrier, surface, band,
+            kind, span, carrier, surface, band,
         ));
     };
     // The door's record travels with its certificate, so a row holds the
@@ -6850,7 +6895,9 @@ impl<T: Decide> PcurveCache<T> {
 /// A door's checks still run at every scalar: at a dual the door runs
 /// them itself on the value channel and drops their record
 /// ([`PcurveCache::through_the_door`]). The at-rest pass alone is not
-/// run again at a dual: it is the finish's, which the base build makes.
+/// run at a dual: a base-scalar build makes it, and no finish of a dual
+/// build runs it today (`topo::copy_out::copied_out`, which would, has
+/// test callers only).
 ///
 /// Its fields are its own: construction makes one
 /// ([`RowAtRest::new`]) and can only hand it on.
