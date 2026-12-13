@@ -342,10 +342,35 @@ impl<T: Real> ApproxSurface<T> {
     /// The uncertified spec this surface would certify from — the
     /// input a re-derivation reconstructs.
     pub fn spec(&self) -> SurfaceSpec<T> {
+        self.spec_by(SurfaceDescription::clone, NurbsSurface::clone)
+    }
+
+    /// The spec at another scalar, each field through `f`: what a record
+    /// map carries of an approximating surface
+    /// (`geom::SurfaceImage::Approx`), whose target certifies it again.
+    #[must_use]
+    pub fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+        self.spec_by(|d| d.map_scalar(&f), |n| n.map_scalar(&f))
+    }
+
+    /// The spec, every field named: the certificate is the one field a
+    /// spec leaves behind, and a field added here does not compile until
+    /// a spec carries it or leaves it by name.
+    fn spec_by<U: Real>(
+        &self,
+        description: impl FnOnce(&SurfaceDescription<T>) -> SurfaceDescription<U>,
+        fit: impl FnOnce(&NurbsSurface<T>) -> NurbsSurface<U>,
+    ) -> SurfaceSpec<U> {
+        let Self {
+            description: held,
+            fit: net,
+            window,
+            certificate: _,
+        } = self;
         SurfaceSpec {
-            description: self.description.clone(),
-            fit: self.fit.clone(),
-            window: self.window,
+            description: description(held),
+            fit: fit(net),
+            window: *window,
         }
     }
 }

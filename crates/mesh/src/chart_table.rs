@@ -41,13 +41,13 @@
 //!
 //! A chart's singular point is one point `S(u, v_s)` for every `u`: a
 //! sphere's poles at `v = ±π/2`, a cone's apex at `v = 0`, a spindle
-//! sheet's apexes at `v = ±v*` (a horn's one cusp, at `π`). The row reads
-//! them from `topo::chart::Chart::poles`, their one home beneath which is
-//! `geom_brep::chart_singularity`, and adds what is the mesh's: where the
-//! row sits in the chart's `v` domain ([`RowEnd`]). A cylinder and a
-//! torus have none. A spline chart's are its collapsed sides, which the
-//! row does not carry: the chart lane reads them from the home
-//! (`trimmed::CollapsedSides`).
+//! sheet's apexes at `v = ±v*` (a horn's one cusp, at both copies). The
+//! row reads them from `topo::chart::Chart::poles`, their one home
+//! beneath which is `geom_brep::chart_singularity`, and adds what is the
+//! mesh's: where the row sits in the chart's `v` domain ([`RowEnd`]). A
+//! cylinder and a torus have none. A spline chart's are its collapsed
+//! sides, which the row does not carry: the chart lane reads them from
+//! the home (`trimmed::CollapsedSides`).
 //!
 //! Whether a loop vertex IS a singular point is a fact about the body,
 //! decided once, where the kernel decides it:

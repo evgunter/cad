@@ -92,7 +92,7 @@ mod lane_seal {
     #[cfg(feature = "probe")]
     impl Sealed for geom_core::Probe {}
     impl<T: geom_core::Real> Sealed for geom_core::Sym<T> {}
-    impl<T> Sealed for geom_core::Dual<T> {}
+    impl<T, D> Sealed for geom_core::Dual<T, D> {}
     impl<T: geom_core::Certifies> Sealed for crate::NurbsLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SplineFoot<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::FittedLane<T> {}
@@ -297,7 +297,7 @@ pub use pcurve_cache::{
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, Ruling, SectorChannel,
+    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowImage, Ruling, SectorChannel,
     SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
     chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
     chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,

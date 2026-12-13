@@ -174,7 +174,16 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
         common::acceptance_bodies()
             .into_iter()
             .map(|(name, body, delta)| {
-                let m = mesh::tessellate(&body, delta, Tol::witness()).unwrap();
+                let m = mesh::tessellate(
+                    &topo::test_support::finished(
+                        "the body",
+                        body.clone(),
+                        geom_core::Tol::witness(),
+                    ),
+                    delta,
+                    Tol::witness(),
+                )
+                .unwrap();
                 (name, body, delta, m)
             })
             .collect();
@@ -305,11 +314,21 @@ fn the_acceptance_exports_parse_back_honestly_and_never_drift() {
     let b_first = binary_of(m1);
     let a_first = ascii_of(m1);
     // Interleave other exports, different δ, then repeat.
-    let m_coarse = mesh::tessellate(ball, delta * 2.0, Tol::witness()).unwrap();
+    let m_coarse = mesh::tessellate(
+        &topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()),
+        delta * 2.0,
+        Tol::witness(),
+    )
+    .unwrap();
     let _ = binary_of(&m_coarse);
     let _ = binary_of(w1);
     let _ = ascii_of(w1);
-    let m2 = mesh::tessellate(ball, delta, Tol::witness()).unwrap();
+    let m2 = mesh::tessellate(
+        &topo::test_support::finished("the body", ball.clone(), geom_core::Tol::witness()),
+        delta,
+        Tol::witness(),
+    )
+    .unwrap();
     assert_eq!(
         binary_of(&m2),
         b_first,
@@ -366,7 +385,12 @@ fn f32_display_round_trip_spot_checks() {
 /// (`export::coarse_cone_apex_fan_writes`), so the triangle is added.
 #[test]
 fn coarse_cone_apex_fan_refuses_typed() {
-    let mut mesh = mesh::tessellate(&common::cone(), 0.015, Tol::witness()).unwrap();
+    let mut mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", common::cone(), geom_core::Tol::witness()),
+        0.015,
+        Tol::witness(),
+    )
+    .unwrap();
     let apex = mesh
         .positions
         .iter()
@@ -401,7 +425,12 @@ fn coarse_cone_apex_fan_refuses_typed() {
 
 #[test]
 fn corrupt_index_refuses_typed() {
-    let mut mesh = mesh::tessellate(&common::l_prism(), 1e-2, Tol::witness()).unwrap();
+    let mut mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", common::l_prism(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
     let n = mesh.positions.len() as u32;
     mesh.patches[0].triangles[0][1] = n + 7;
     let mut out = Vec::new();
@@ -418,7 +447,12 @@ fn corrupt_index_refuses_typed() {
 /// rather than truncation or a silently misread file.
 #[test]
 fn a_caller_supplied_header_lands_padded_and_its_limits_refuse_typed() {
-    let mesh = mesh::tessellate(&common::l_prism(), 1e-2, Tol::witness()).unwrap();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", common::l_prism(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
     let default_bytes = binary_of(&mesh);
 
     let mut out = Vec::new();
@@ -514,7 +548,12 @@ fn a_caller_supplied_header_lands_padded_and_its_limits_refuse_typed() {
 /// (mismatched adjacent orientation).
 #[test]
 fn check_mesh_catches_hand_broken_meshes() {
-    let good = mesh::tessellate(&common::l_prism(), 1e-2, Tol::witness()).unwrap();
+    let good = mesh::tessellate(
+        &topo::test_support::finished("the body", common::l_prism(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
     assert!(mesh::validate::check_mesh(&good).is_ok());
     // (a) hole: drop one triangle.
     let mut holed = good.clone();
@@ -529,7 +568,7 @@ fn check_mesh_catches_hand_broken_meshes() {
     dup.patches[0].triangles.push(t);
     assert!(
         mesh::validate::check_mesh(&dup).is_err(),
-        "duplicating a triangle must break 2-manifoldness"
+        "duplicating a triangle puts its edges past two uses, which check_mesh refuses"
     );
     // (c) flip one triangle's winding.
     let mut flipped = good.clone();
@@ -703,7 +742,12 @@ fn review_shapes_mesh_volume_within_3_delta_area() {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .unwrap();
-        let mesh = mesh::tessellate(body, delta, Tol::witness()).unwrap();
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap();
         mesh::validate::check_mesh(&mesh).unwrap();
         let vm = mesh::validate::signed_volume(&mesh);
         assert!(
