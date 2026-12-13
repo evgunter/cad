@@ -2,11 +2,11 @@
 id: an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support
 kind: issue
 title: an approximating face's certificate sits on its slot and the finish reads it by its support
-status: parked
+status: open
 opened: 2026-12-13
 priority: P1
 cost: H
-blocked_on: [9095]
+refs: [9095]
 ---
 
 
@@ -64,5 +64,5 @@ from the certificate living in a geometry value.
 - Ground: `geom/src/surfaces/approx.rs` is coneslope's and onecopy's;
   the validator and the slot are topo's. Notes go on their logs at
   dispatch.
-- Parked on `[ev]` PR 9095 (the ratified wording of DESIGN `[surfaces]`
-  and O2).
+- Ev approved the ratified wording of DESIGN `[surfaces]` and O2 in
+  `[ev]` PR 9095 (2026-12-13, "sounds good!").
