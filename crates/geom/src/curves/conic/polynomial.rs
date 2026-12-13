@@ -132,28 +132,45 @@ impl<T: Real> Position<T> {
     /// reading holds at the arc's scale however far the centre lies.
     #[must_use]
     pub fn squared_distance(&self, o: Point3<T>, axis: Option<UnitVec3<T>>) -> ConicPoly<T> {
-        let perp = |x: Vec3<T>| match axis {
-            Some(w) => {
-                let along = w.get().dot(x);
-                x - w.get() * along
+        use geom_core::running::{dot, exact_vec};
+        type V3<X> = [Rounded<X>; 3];
+        // Each coefficient in running arithmetic, the stored numbers, the
+        // stored directions and `o` taken as exact: its bound is its own
+        // operations' rounding.
+        let perp = |x: V3<T>| -> V3<T> {
+            match axis {
+                Some(w) => {
+                    let w = exact_vec(w.get());
+                    let along = dot(w, x);
+                    core::array::from_fn(|i| x[i] - w[i] * along)
+                }
+                None => x,
             }
-            None => x,
         };
-        let two = T::from_f64(2.0);
         let (a, b) = self.semi;
-        let d = self.at - o;
+        let d: V3<T> = core::array::from_fn(|i| {
+            let (s, o) = ([self.at.x, self.at.y, self.at.z][i], [o.x, o.y, o.z][i]);
+            exact(s) - exact(o)
+        });
         let e = perp(d);
-        let (up, vp) = (perp(self.u) * a, perp(self.v) * b);
-        // The magnitudes each product is formed at: a projection rounds
-        // at its operand's scale, not its result's.
-        let (dm, am, bm) = (d.norm(), a.abs(), b.abs());
+        let scaled = |v: Vec3<T>, k: T| -> V3<T> {
+            let p = perp(exact_vec(v));
+            core::array::from_fn(|i| p[i] * exact(k))
+        };
+        let (up, vp) = (scaled(self.u, a), scaled(self.v, b));
+        let (dm, am, bm) = ((self.at - o).norm(), a.abs(), b.abs());
+        let two = T::from_f64(2.0);
         let mut c = ConicPoly::zero(self.held);
-        c.set(0, 0, e.norm_squared(), dm.powi(2));
-        c.set(1, 0, two * e.dot(up), two * dm * am);
-        c.set(0, 1, two * e.dot(vp), two * dm * bm);
-        c.set(2, 0, up.norm_squared(), am.powi(2));
-        c.set(1, 1, two * up.dot(vp), two * am * bm);
-        c.set(0, 2, vp.norm_squared(), bm.powi(2));
+        let mut put = |i: usize, j: usize, value: Rounded<T>, mag: T| {
+            c.c[i][j] = value;
+            c.mag[i][j] = mag;
+        };
+        put(0, 0, dot(e, e), dm.powi(2));
+        put(1, 0, dot(e, up).doubled(), two * dm * am);
+        put(0, 1, dot(e, vp).doubled(), two * dm * bm);
+        put(2, 0, dot(up, up), am.powi(2));
+        put(1, 1, dot(up, vp).doubled(), two * am * bm);
+        put(0, 2, dot(vp, vp), bm.powi(2));
         c.degree = 2;
         c
     }
@@ -219,16 +236,16 @@ fn jet_mul<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
 /// The truncated product of two majorant series of order four, every
 /// term a magnitude.
 fn major_mul<T: Real>(f: [T; 5], g: [T; 5]) -> [T; 5] {
-    let binom = [
-        [1.0, 0.0, 0.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0, 0.0, 0.0],
-        [1.0, 2.0, 1.0, 0.0, 0.0],
-        [1.0, 3.0, 3.0, 1.0, 0.0],
-        [1.0, 4.0, 6.0, 4.0, 1.0],
+    let binom: [[u8; 5]; 5] = [
+        [1, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0],
+        [1, 2, 1, 0, 0],
+        [1, 3, 3, 1, 0],
+        [1, 4, 6, 4, 1],
     ];
     core::array::from_fn(|n| {
         (0..=n).fold(T::zero(), |acc, k| {
-            acc + T::from_f64(binom[n][k]) * f[k] * g[n - k]
+            acc + T::integer(binom[n][k]) * f[k] * g[n - k]
         })
     })
 }
@@ -632,12 +649,12 @@ impl<T: Real> ConicPoly<T> {
         let (c0, amp) = self.amplitudes();
         let order = i32::try_from(n.min(4)).unwrap_or(4);
         let slack = self.noise() + rounding_charge(self.terms());
-        let top = T::from_f64(f64::from(self.degree)).powi(order);
+        let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()
             .enumerate()
             .fold(base + top * slack, |acc, (k, &a)| {
-                acc + T::from_f64(k as f64).powi(order) * a
+                acc + T::integer(u8::try_from(k).unwrap_or(u8::MAX)).powi(order) * a
             })
     }
 
@@ -647,8 +664,8 @@ impl<T: Real> ConicPoly<T> {
     /// part `m·(κ² + σ²)`, `m = (c₂₀ + c₀₂)/2`, is first-degree exactly:
     /// `m` about a centre, `−2m·(k_c·κ + k_s·σ)` about an anchor of phase
     /// `k`, so nothing is re-based. Returned with the second harmonic's
-    /// amplitude `|(A/2, B/2)|` and a bound on the remainder's `|·|` over
-    /// the turn, its coefficients' rounding left to [`Self::noise`].
+    /// amplitude `|(A/2, B/2)|` and a bound on the exact remainder's `|·|`
+    /// over the turn, the bounds of its own coefficients included.
     #[must_use]
     pub fn split_second(&self) -> (Self, T, T) {
         let half = T::from_f64(0.5);
@@ -676,12 +693,15 @@ impl<T: Real> ConicPoly<T> {
         let amp = (a.powi(2) + (b * half).powi(2)).sqrt();
         let (ks, ss) = turn_sups(self.held);
         // About a centre the remainder is the second harmonic itself, of
-        // amplitude `amp`; about an anchor it is bounded term by term. Its
-        // coefficients' rounding is [`Self::noise`]'s, not charged here.
+        // amplitude `amp`; about an anchor it is bounded term by term. The
+        // bounds of its coefficients the first degree does not carry
+        // (`c₂₀ − c₀₂` and `c₁₁`) are charged with it.
+        let errors = (c(2, 0).error + c(0, 2).error) * half * (ks.powi(2) + ss.powi(2))
+            + c(1, 1).error * ks * ss;
         let rest = match self.held {
             Held::Centre => amp,
             Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
-        };
+        } + errors;
         (first, amp, rest)
     }
 
@@ -750,6 +770,26 @@ impl<T: Real> ConicPoly<T> {
                 (h + trough, h + crest)
             }
         }
+    }
+
+    /// **[`Self::extremes`] with a first-order bound on each**: the bounds
+    /// of the three coefficients they are read from, and the reading's own
+    /// rounding at its magnitude (a hypotenuse and a sum about a centre;
+    /// about an anchor the offsets, each at most `1 + |k|` of the pair, and
+    /// [`offset_crests`]' few operations).
+    #[must_use]
+    pub fn extremes_rounded(&self) -> (Rounded<T>, Rounded<T>) {
+        let (lo, hi) = self.extremes();
+        let (h, p, q) = (self.c[0][0], self.c[1][0], self.c[0][1]);
+        let (ks, ss) = turn_sups(self.held);
+        let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
+        let ops = T::from_f64(8.0);
+        let error = h.error
+            + p.error * ks
+            + q.error * ss
+            + ops * unit * (h.value.abs() + self.swing() * (ks + ss));
+        let bounded = |value: T| exact(value).with_charge(error);
+        (bounded(lo), bounded(hi))
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
