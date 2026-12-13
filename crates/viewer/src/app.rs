@@ -8380,6 +8380,9 @@ mod properties_pane_tests {
                 .perform_batch(vec![SessionOp::Select(Selection::Node(node))]);
             // Settled, so the reads row is drawn over a landed run.
             driven.settle();
+            if driven.each(&ToolKind::Repick.button()).is_empty() {
+                unfold(driven, "Reads (");
+            }
             driven.click(&ToolKind::Repick.button());
             assert_eq!(driven.app.tools.open_kind(), Some(ToolKind::Repick));
             driven.settle();
@@ -16227,7 +16230,16 @@ mod properties_pane_tests {
             // above the Variables pane, where `w`'s own row has some too.
             let hover_first = |driven: &mut Driven| {
                 driven.open_doors(0);
-                driven.gained_hovering(crate::widgets::RANGE_DOOR)
+                let gained = driven.gained_hovering(crate::widgets::RANGE_DOOR);
+                // Closed again, so the next `…` click opens it.
+                driven.frame(vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::default(),
+                }]);
+                gained
             };
             let click_first = |driven: &mut Driven| driven.door(0, crate::widgets::RANGE_DOOR);
             let mut driven = with_w();
