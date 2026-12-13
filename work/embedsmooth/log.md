@@ -327,3 +327,7 @@ The routes are:
 - **(D)** Leaving it refused.
 
 Each is a design choice, and the row records them with the evidence.
+
+## 2026-12-13 — the meridian fork weighed; banded-meridian dispatched
+
+revolved-plane (PR 9180, findings only, merged) stopped at a fork: a meridian coplanar only to rounding (dome at 30°, dome moved) gets no plane, and no route keeps the stored net on any plane exactly. Two Opus designers (`~/.local/share/cad-work/meridian-fork-designer-{1,2}.md`) agreed independently: the row's premise that the pole corner "needs the side's zero exactly" is false (the corner's concession already starts from |ψ∘Φ| ≤ |n|ε); choose a plane near the edge, list the edge `Banded`, and read the corner's regular side by value at the band (the restricted-net hull), the posture `Banded` already takes for lines. Same ε strip, no ratified text moves, not Ev's call. Their one difference (keep the exact tier or retire it) is settled by measurement: retire unless the value reading fails where membership reads. Dispatched `embedsmooth/banded-meridian`.

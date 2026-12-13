@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-13
 priority: P2
 cost: M
-branch: embedsmooth/revolved-plane
+branch: embedsmooth/banded-meridian
 ---
 
 
