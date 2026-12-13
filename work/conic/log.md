@@ -726,3 +726,31 @@
   - **Classes.**
     - Every "bound" row asserts only that the bound is not too loose. A row must also show the bound is at least the exact deviation, at a pose where the term is nonzero, or a degraded bound passes.
     - A charge laid beside running arithmetic that already bounds the same coefficients is a double charge that only costs answers. Both meters that lost answers here are that.
+- 2026-12-13, 21:53Z — (CONIC orchestrator) **Polynomial's fix pass goes to a fresh lane; quarter-turn's fix pass 2 reads clean.**
+  - **9150 polynomial:** the lane that built the PR stopped before the union fix pass, its context past 80%. It reported `origin/conic/polynomial` = 686f510837 clean (the archive's `unpushed_work` flag was stale) and left pointers for items 1, 2a, 2b and 8. It is archived. A fresh Opus lane takes the whole pass (brief `fix-9150.md` plus the handover); its delta read stays with r1.
+  - **9138 quarter-turn, fix pass 2 at a477d48dcb:** the orchestrator's read passes. The STEP pin is re-pinned to the same ellipse written about the other axis (semi-axes exchanged, `ref` = −(axis × old ref), the centre's z one ulp), with an independent numpy oracle. F52 states that the seam pick may differ between scalars (12/9/13 of 1,152 arcs per fixture, none in a real split, no consumer compares them) and names `conic_seam_end`'s margin under ONECOPY's metres-door row. The `Interval` row gathers its legs before asserting. Hosted: closure, lint, test (kernel), FreeCAD fixtures green; the slow set was still running.
+  - **Render:** not tagged. `render.yml` is on demand and artifact-only, not a gate; the geometry is unchanged and only an arc's parameter window moves.
+  - **EMBEDCONE:** closing quarter-turn's row fires the trigger of `work/embedcone/two-arcs-of-one-ellipse-stated-a-quarter-turn-apart-are-not-one-conic.md`. The state-sync opens it with a dated note (what remains is a measurement) and a line on EMBEDCONE's log.
+- 2026-12-13, 21:58Z — (CONIC orchestrator) **Three-doors' delta read: one MAJOR, ruled; the fuzzer's reds are main's and go to GREEN.**
+  - **9157 at 25c48fa606, NOT-MERGEABLE on MAJOR-A.** One circle under two seams reads a nonzero pairing gap (about 5e-16·r): the gap's `Q` turns by a generic angle whose cos and sin round. So `misses_in_plane` escalates (r = 1e4, 1e5) or reads `Ok(false)` (from 1e6) where main reads `Ok(true)` in 48 of 48. Every other finding from the earlier reads is fixed. Probes: `conic/review-9157` 5e99140ac3, with two rows red at the head.
+  - **Ruling:** a circle's pairing gap does not read its seam. A circle's locus is its centre, axis and radius, which is what main compared. The ellipse arm is unchanged: 553,792 exact one-locus pairs read (0, 0). The circle arm's seam mutant must go red on the reviewer's two rows. Fix pass 4 is sent to the three-doors implementer (unarchived). The reviewer is archived, and its delta read follows.
+  - **Fuzzer:** 7 of 32 fixed seeds are red at ε 1e-12 on main `3f4a1d915d`, with the same draws and text as the head, all centre-held `Recedes` contradicted. Filed `work/green/main-red-the-window-oracle-fuzzer-reads-recedes-contradicted-at-seven-of-32-seeds-at-eps-1e-12.md` (P1, refs the closed 7131 row).
+- 2026-12-13, 22:00Z — (CONIC orchestrator) **The anchor's dual review adjudicated; a fresh lane takes the fix pass.**
+  - **9159 at 4f1cd433ea:** r1 (Fable) and r2 (Opus) both say NOT-MERGEABLE. Both found the same two MAJORs independently:
+    - (1) `readback_length = |P|·speed_hi/speed_lo` reads |P| from the world origin, so an arc-held carrier's resolution grows with the part's distance from the origin. Past about 8 radii it charges more than the base. `far_held` passes only because its anchor is at the origin.
+    - (2) the two rows moved to `BUILDS` are decided on their last bits, against an oracle for a quantity other than the one decided.
+  - **Also from both:**
+    - the mirror branch t = −2θ₀ cancels, so its resolution stays at the semi-axis's scale;
+    - vertex-anchored bounds grow up to 2.3× because exact phase products are charged;
+    - 22 of 34 general-phase mutants survive, `turned` and readback→0 among them;
+    - the stored-phase turn is spelled seven ways;
+    - the transitional doors are ungated;
+    - the `Interval` anchor's width comes from the hold;
+    - reach-dependent anchors give two statements of one locus (untested for a wrong reading).
+  - **From r2 alone:** the jets under-cover at a general phase (463 of 322,560 at b/a = 1e-3). The θ₀ = 0 part is polynomial's, already in 9150's pass.
+  - **Rulings:**
+    - (1) re-pose, either reading back about the anchor or carrying the parameter; `READBACK_ROUNDINGS` goes or is derived with a row; off-origin rows are gated.
+    - (2) a band-edge pose is pinned "either", and a claimed gain is shown clear of the edge.
+    - `ConicPoly`'s general-phase arms, dead after this PR, get a P3 row and are not stripped here while polynomial edits them.
+  - **Dispatch:** the anchor implementer is at 69% context, so a fresh Opus lane (session_013mPGJ2ZUhfniLzPrRo8He6, brief `impl-9159-fix.md`) takes the pass. It merges polynomial and then main once 9138 lands, and re-pins the four seam pins. The old lane sends it pointers. The delta read goes to r1, which is archived.
+  - **Class:** a resolution or charge proportional to a world coordinate needs an off-origin row. This is the second instance this sitting, after r2's MAJOR-1; the first was logged at 21:41Z.
