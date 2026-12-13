@@ -1583,3 +1583,25 @@ Class finding: **a gesture's Escape is the vocabulary's to map, and
 one held state mapped to Rest keeps a moved draft.** Every held
 gesture's Escape abandons. A gesture that holds nothing must
 genuinely hold nothing.
+
+## 2026-12-13 — 9212 round 1 read; one more small round
+
+PR 9212's fix round 1 (ce3baae4, gate green) was given the
+orchestrator's read:
+- `Members::picked` is the one decision, and `Chosen` keeps provenance
+  across a re-seat;
+- the intersect seat is split out as `Seat::IntersectMember`;
+- the member row offers "every member" back.
+
+The renamed reviewer test is accepted. With the intersect split, a
+click there reads the member, so the family case is pinned by a graph
+pick instead.
+
+One defect stops the merge. The "every member" button appears inline
+AHEAD of the member buttons the frame after one is clicked, so the
+clicked button slides sideways under the pointer. This is the same
+class as 9033's: a height hold cannot hold a sideways move. A round was
+sent to put the button last, with a test, and to give the member row's
+two answers one route.
+
+**Tier:** the orchestrator's read, then merge with the state-sync.
