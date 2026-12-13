@@ -1240,7 +1240,7 @@ fn a_joined_ends_root_answers_only_where_every_candidate_reads_alike() {
 /// `[−1, 2]`, its knots on `[base, base + 1]` both ways. The face's
 /// bottom rim is a trim edge inside the chart, as it is on the wall.
 fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
-    use geom_core::spline::KnotVector;
+    use geom_core::spline::Knots;
     let (mut y, face) = wall_face();
     let a = 0.5f64;
     let mut control = Vec::new();
@@ -1255,8 +1255,8 @@ fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
     }
     let weights = vec![1.0, 1.0, a.cos(), a.cos(), 1.0, 1.0];
     let kv = |p: usize| {
-        let k = [vec![base; p + 1], vec![base + 1.0; p + 1]].concat();
-        KnotVector::clamped(k, p).unwrap()
+        let m = core::num::NonZeroUsize::new(p + 1).unwrap();
+        Knots::new(vec![(base, m), (base + 1.0, m)], p).unwrap()
     };
     let chart = geom::NurbsSurface::new(kv(2), kv(1), control, weights).unwrap();
     let surface = geom::Surface::Nurbs(std::sync::Arc::new(chart));
@@ -1278,13 +1278,14 @@ fn spline_wall_face(base: f64) -> (Body<f64>, FaceKey, geom::Surface<f64>) {
     (y, face, surface)
 }
 
-/// The line through the spline wall's bottom rim at azimuth `0.2`,
+/// The line through the spline wall at azimuth `0.2` and height `z`,
 /// leaning in and up out of every plane the wall's axis names, crossing
-/// the wall at `t = 1` of the span `[0, 1.5]`; and that point.
-fn line_through_the_rim() -> (Curve3<f64>, Point3<f64>) {
-    let on_rim = Point3::new(0.2f64.cos(), 0.2f64.sin(), 0.0);
+/// the wall at `t = 1` of the span `[0, 1.5]`; and that point. At
+/// `z = 0` it is on the face's bottom rim.
+fn line_through_the_wall(z: f64) -> (Curve3<f64>, Point3<f64>) {
+    let at = Point3::new(0.2f64.cos(), 0.2f64.sin(), z);
     let d = Vec3::new(-0.6, 0.3, 0.7).normalize();
-    (Curve3::line(on_rim - d, geom::stated_direction(d)), on_rim)
+    (Curve3::line(at - d, geom::stated_direction(d)), at)
 }
 
 /// **A line's closed crossing of a spline chart that lands on the
@@ -1294,6 +1295,13 @@ fn line_through_the_rim() -> (Curve3<f64>, Point3<f64>) {
 /// its reach is far inside the band's zero and the boundary reading at
 /// its point is every candidate's: `OnEdge`.
 ///
+/// The recharted face is one production cannot make: its rim arcs are
+/// not vouched on the chart, and its trim reads only on its boundary
+/// (crossings at `z = 0.5`, `10⁻⁷` and `1.5` each read
+/// `Placed::Unplaced`, where [`wall_face`] reads `In`, `In`, `Out`). The
+/// `OnEdge` here is the 3-D boundary pre-pass's; a real spline wall's
+/// rim, a vouched edge, may read differently.
+///
 /// Mutant: the advance read off the cell the walk found the crossing in
 /// rather than the region its closing kept, the bracket is the cell's
 /// (`6·10⁻⁸` here), not a few scalars.
@@ -1302,7 +1310,7 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     use crate::boolean::reduce::Placed;
     use geom_brep::curve_face::{Candidates, Place};
     let (y, face, surface) = spline_wall_face(0.0);
-    let (line, on_rim) = line_through_the_rim();
+    let (line, on_rim) = line_through_the_wall(0.0);
     let span = Span::new(&line, (0.0, 1.5));
     let answer = geom_brep::curve_face::cross(&span, &surface, band());
     let found = answer.as_ref().expect("the line crosses the chart");
@@ -1360,57 +1368,66 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     );
 }
 
-/// **A line's crossing that a spline chart's parameters do not resolve
-/// is not stored, at the face's trim edge or anywhere.** The same wall
-/// and line on knots at `10¹⁰`, where one step of a parameter is about
-/// `2·10⁻⁶`: the line arm's closing reads no cut once its parts'
-/// rectangles have no area, so the crossing keeps the region its
-/// narrowing left (`line_patch`'s
+/// **A line's crossing of a spline chart on knots at `10¹⁰` is not
+/// stored: on the face's trim edge, inside the face, or outside it.** The
+/// same wall and lines, its knots on `[10¹⁰, 10¹⁰ + 1]`, where one step of
+/// a parameter is about `2·10⁻⁶`. The line arm's closing reads no cut
+/// once its parts' rectangles have no area, so each crossing keeps the
+/// region its narrowing left (`line_patch`'s
 /// `a_crossing_the_charts_parameters_do_not_resolve_keeps_its_region`),
-/// far wider than the few scalars it closes to on knots at zero. Its
-/// middle is the bracket's, not the crossing's, and the storing door's
-/// check refuses it (DL5.2): the face reading hands that refusal back
-/// rather than placing a point the door did not admit.
+/// far wider than the few scalars it closes to on knots at zero, and
+/// still holding the crossing.
+///
+/// The storing door's check refuses it (DL5.2), and not for the
+/// bracket's width: with the closing let run on parts of no area, every
+/// bracket closes to a few scalars on the root and the door still
+/// answers `Off` (`spline_face_stored_root_on`). The refusal is the
+/// door's foot check at this knot magnitude, whose foot parameters are
+/// as coarse as the chart's. The face reading hands it back rather than
+/// placing a point the door did not admit.
 #[test]
-fn a_lines_crossing_a_spline_charts_parameters_do_not_resolve_is_unstored() {
+fn a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored() {
     use geom_brep::curve_face::{Place, StoreRefusal};
     let (y, face, surface) = spline_wall_face(1e10);
-    let (line, _) = line_through_the_rim();
-    let span = Span::new(&line, (0.0, 1.5));
-    let answer = geom_brep::curve_face::cross(&span, &surface, band());
-    let found = answer.as_ref().expect("the line crosses the chart");
-    let [m] = found.meetings[..] else {
-        panic!("one crossing in the span: {:?}", found.meetings);
-    };
-    let Place::Proposed(proposal) = m.place else {
-        panic!("the line arm proposes its crossing: {m:?}");
-    };
-    let (lo, hi) = proposal.bracket();
-    assert!(
-        lo <= 1.0 && 1.0 <= hi && hi.to_bits() - lo.to_bits() > 1000,
-        "the bracket holds the crossing, a thousand scalars wider than a closed one: [{lo}, {hi}]"
-    );
-    assert!(
-        matches!(
-            m.place.stored(&span, &surface, band()),
-            Err(StoreRefusal::Unadmitted(_))
-        ),
-        "the door's check refuses the bracket's middle"
-    );
-    let got = face_crossings(
-        (&y, Operand::B),
-        face,
-        &surface,
-        &span,
-        answer,
-        &|place| place.stored(&span, &surface, band()),
-        band(),
-    );
-    assert!(
-        matches!(
-            got,
-            Ok(FaceCrossings::Unstored(StoreRefusal::Unadmitted(_)))
-        ),
-        "the face reading hands the door's refusal back"
-    );
+    for z in [0.0, 0.5, 1.5] {
+        let (line, _) = line_through_the_wall(z);
+        let span = Span::new(&line, (0.0, 1.5));
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let found = answer.as_ref().expect("the line crosses the chart");
+        let [m] = found.meetings[..] else {
+            panic!("z {z}: one crossing in the span: {:?}", found.meetings);
+        };
+        let Place::Proposed(proposal) = m.place else {
+            panic!("z {z}: the line arm proposes its crossing: {m:?}");
+        };
+        let (lo, hi) = proposal.bracket();
+        assert!(
+            lo <= 1.0 + 1e-12 && 1.0 - 1e-12 <= hi && hi.to_bits() - lo.to_bits() > 1000,
+            "z {z}: the bracket holds the crossing, a thousand scalars wider than a \
+             closed one: [{lo}, {hi}]"
+        );
+        assert!(
+            matches!(
+                m.place.stored(&span, &surface, band()),
+                Err(StoreRefusal::Unadmitted(_))
+            ),
+            "z {z}: the door's check refuses the crossing"
+        );
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        assert!(
+            matches!(
+                got,
+                Ok(FaceCrossings::Unstored(StoreRefusal::Unadmitted(_)))
+            ),
+            "z {z}: the face reading hands the door's refusal back"
+        );
+    }
 }

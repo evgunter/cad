@@ -19,37 +19,63 @@ What follows:
 
 What it needs: a fixture on which the closing stops short (a crossing where the proved signs fail on every cut: a shallow one near a patch seam is the place to look), a row pinning what the door and the face reading then answer, and a line × chart trim-edge row beside the circle's. If the un-narrowed case is common on real bodies, the closing wants another way to narrow (a cut along the line's advance where the chart's cuts all refuse).
 
-## Measured 2026-12-13 (`scalar/a-line-cell-the-closing-cannot-narrow`, base 3220734c9)
+## Measured 2026-12-13 (`scalar/a-line-cell-the-closing-cannot-narrow`, PR 9145, and its review)
 
-A throwaway instrument (not committed) printed every closing's stop and
-the width of the advance it kept, over the default-eps fast set of
-`geom-brep`, `topo`, `sweep` and `step-import` (11 427 tests): **95
-closings, 38 `Spread`, 57 `Unread`, 0 `Depth`; the widest advance any
-of them kept is 2.9·10⁻¹³** (an interval row), every `f64` one at most
-2·10⁻¹⁵. `Unread` at `f64` is the closing stopping a few ulps wide, where
-a cut's parts no longer read past rounding: closed in all but name. A
-probe of 60 random rational patches with rays at and beside the knot
-line, tilts down to 10⁻⁴, at `f64` and at intervals, kept at most
-4·10⁻¹⁰ (an interval at tilt 10⁻⁴, about the enclosure's own spread).
-The slow set, python and the demos were not instrumented.
+**Bodies.** A throwaway instrument (not committed) printed every
+closing's stop and the width of the advance it kept, over the
+default-eps fast set of `geom-brep`, `topo`, `sweep` and `step-import`
+(11 427 tests): 95 closings, 38 `Spread`, 57 `Unread`, 0 `Depth`; the
+widest advance kept is 2.9·10⁻¹³ (an interval row), every `f64` one at
+most 2·10⁻¹⁵. The population is unit-knot kernel lofts and sweeps: the
+review counted 33 172 of 33 172 charts on knots near `[0, 1]`, and 97 of
+99 in the fast set. `step-import` logged zero closings, so imported
+charts are unmeasured, and by the table below they are the population
+that matters. The slow set, python and the demos were not instrumented.
 
-**Where it stops short**: a chart whose parameters do not resolve the
-crossing. On knots at `10¹⁰` the narrowing cuts the region past where a
-part's rectangle has area, and the closing refuses every such part
-(`Walk::closed`, "a part with no area"), so the crossing keeps the
-region the narrowing left: 1.3·10⁻⁶ on the saddle at band (1e-9, 1e-6),
-6·10⁻⁸ on the spline wall at the witness band. The storing door refuses
-its middle (`StoreRefusal::Unadmitted`, `Off` at ε 1e-9 and 1e-12, in
-the gap at 1e-6) and the face reading hands that back
-(`FaceCrossings::Unstored`). Nothing reaches the cell's length: the
-narrowing has already cut the region to within a few times the band's escalation
-before the closing starts.
+**Knot magnitude is what widens it.** On knots near `[0, 1]`, an
+`Unread` at `f64` stops a few ulps wide (random unit-knot patches of
+degree 2, 3 and 5, tilts down to 10⁻⁴: at most 3.3·10⁻¹⁴). Off them it
+does not. The review's measure of the kept width on the spline wall
+(`face_reading_rows.rs` `spline_wall_face`), the line through its rim,
+the witness band:
 
-Not built: the closing's other way to narrow (a cut of a one-cell part
-on its own net, below the chart's parameter resolution, or along the
-line's advance). No body reaches a wide stop, so the reach stays sound
-and as wide as the narrowing left it. Rows:
+| knots at | kept width |
+|---|---|
+| 0 | 2.2·10⁻¹⁶ |
+| 10³ | 3.8·10⁻¹³ (~1700 scalars) |
+| 10⁶ | 3.6·10⁻¹⁰ |
+| 10¹⁰ | 6.0·10⁻⁸ (up to 6.5·10⁻⁷) |
+
+The mechanism: the narrowing cuts the region past where a part's
+rectangle has area, and `Walk::closed` refuses every such part ("a part
+with no area"), so the crossing keeps what the narrowing left. That is
+bounded by the chart's parameter resolution over the line's tilt, not
+by the band: a saddle on knots at 10¹⁰, tilt 10⁻⁴, band (1e-12, 1e-9)
+kept 1.2·10⁻⁴, and on knots at 10¹³, band (1e-9, 1e-6), 1.3·10⁻³. The
+brackets stay sound: no bracket was found that misses its root.
+
+**The door refuses on far knots for a reason of its own.** On knots at
+10¹⁰ the storing door answers `StoreRefusal::Unadmitted` (`Off`,
+`spline_face_stored_root_on`, at ε 1e-9 and 1e-12; in the gap at 1e-6)
+and the face reading hands it back (`FaceCrossings::Unstored`). Not
+for the bracket's width: with the "no area" guard dropped, the closing
+runs to `Closing::Spread` (depth 102), every bracket is 0 to 2 scalars
+on the root, and the door still answers `Off` on all 16 crossings of 12
+lines. The refusal is the door's foot check at that knot magnitude
+(`certify.rs` `admit_stored`, the `Door::SplineFace` arm), likely its
+foot's parameters, `2·10⁻⁶` apart there. At ε 1e-12, knots at 10⁶ are
+already `Unstored` on 16 of 16 crossings (15 `Off`, 1 `Undecided`); at
+ε 1e-9 they store and read `OnEdge`.
+
+**Follow-up, scoped to two things**: the closing's narrowing below the
+chart's parameter resolution (a cut of a one-cell part on its own net,
+or along the line's advance), and the door's foot check at large knot
+magnitude. The first alone does not lift the refusal.
+
+Rows:
 `line_patch::rows::a_crossing_the_charts_parameters_do_not_resolve_keeps_its_region`,
-`topo::boolean::face_reading_rows::a_lines_crossing_a_spline_charts_parameters_do_not_resolve_is_unstored`,
+`topo::boolean::face_reading_rows::a_lines_crossing_of_a_spline_chart_on_far_knots_is_unstored`,
 and the trim-edge row
-`topo::boolean::face_reading_rows::a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge`.
+`topo::boolean::face_reading_rows::a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge`
+(on a recharted face production cannot make: its trim reads only on its
+boundary).
