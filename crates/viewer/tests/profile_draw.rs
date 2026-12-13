@@ -112,17 +112,17 @@ fn the_profile_being_edited_is_the_one_left_out() {
     assert_eq!(nodes(Some(second)), vec![first]);
 }
 
-/// **A profile whose every loop refused at its first step draws
-/// nothing** — and is not counted as undrawn either, because that count
-/// is about loops the viewport could not draw, and this one wrote none
-/// with a leg: the tree's badge says why it is missing.
+/// **A profile whose one loop refused at its first step stands in as
+/// the place it is**: it has no leg to draw, so it draws no loop, and
+/// its failing place is the circle's centre, lit as a point. Not counted
+/// as undrawn: that count is about loops the viewport could not draw.
 ///
 /// The refused profile is a circle whose radius reads a variable,
 /// written negative once the profile is in the document, which the
 /// evaluator refuses, so the profile has no value. A healthy profile
 /// beside it is the control: the pass still draws what did evaluate.
 #[test]
-fn a_profile_refused_before_any_leg_draws_nothing() {
+fn a_profile_refused_before_any_leg_stands_in_as_its_centre() {
     use pncad::document::{
         Dimension, DocEdit, Formula, FreeValue, FreeVar, LoopProgram, Node, VarName,
     };
@@ -168,9 +168,24 @@ fn a_profile_refused_before_any_leg_draws_nothing() {
     let drawn = sketch::committed(&doc, &evaluation, CHORD, None);
     assert_eq!(
         drawn.drawn.iter().map(|p| p.node).collect::<Vec<_>>(),
-        vec![healthy],
+        vec![refused, healthy],
     );
     assert!(drawn.undrawn.is_empty(), "{:?}", drawn.undrawn);
+    let stand_in = &drawn.drawn[0];
+    assert!(stand_in.loops.is_empty(), "no leg to draw");
+    assert_eq!(
+        mark(stand_in).lit,
+        vec![vec![[0.0, 0.0]]],
+        "the circle's centre, lit as a point"
+    );
+}
+
+/// The stand-in mark of a drawing that is one.
+fn mark(drawn: &sketch::CommittedProfile) -> &sketch::StandIn {
+    match &drawn.kind {
+        sketch::OutlineDrawing::StandIn(mark) => mark,
+        other => panic!("not a stand-in: {other:?}"),
+    }
 }
 
 /// **A bulge near the bottom of the exponent range draws as the line
@@ -274,10 +289,7 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         stand_in.loops.iter().all(|lp| lp.end.closes()),
         "both loops replayed whole"
     );
-    let mark = stand_in
-        .stand_in
-        .as_ref()
-        .expect("drawn in the stand-in mark");
+    let mark = mark(stand_in);
     assert_eq!(
         mark.lit.len(),
         2,
@@ -299,22 +311,19 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         .site_on(&stand_in.plane)
         .expect("the callout has a place");
     assert!(
-        site.z.abs() < 1.0e-12,
-        "on the profile's own plane: {site:?}"
+        (site.x - 0.04).abs() < 1.0e-9 && site.y.abs() < 1.0e-9 && site.z.abs() < 1.0e-12,
+        "halfway along the first segment named, the outline's right side: {site:?}"
     );
 }
-
-// ------------------------------------------------------------------
-// Review rows (PR 9163 reviewer lane; uncommitted).
-// ------------------------------------------------------------------
 
 /// `StandIn::site_on` says "the middle point of the first lit
 /// polyline": for a straight lit segment (two points) that is the
 /// segment's middle, not its end vertex.
 #[test]
-fn review_site_on_a_straight_lit_segment_is_its_middle() {
+fn site_on_a_straight_lit_segment_is_its_middle() {
     let mark = sketch::StandIn {
         lit: vec![vec![[0.04, -0.025], [0.04, 0.025]]],
+        arcs: Vec::new(),
     };
     let site = mark
         .site_on(&pncad::profile::SketchPlane::xy())
@@ -329,14 +338,14 @@ fn review_site_on_a_straight_lit_segment_is_its_middle() {
 /// (VR7: its readers stay, unresolved) fails at resolve. README: "A
 /// failed profile stands in the same way, as the loops it writes".
 #[test]
-fn review_a_profile_reading_a_deleted_variable_stands_in() {
+fn a_profile_reading_a_deleted_variable_stands_in() {
     use pncad::document::{
         Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, VarName,
     };
     let tol = Tol::witness();
     let r = VarName::from_static("r");
     let doc = common::declared(
-        "review-deleted-var",
+        "profile-draw-deleted-var",
         &r,
         FreeVar::continuous(Dimension::Length, 0.005),
         tol,
@@ -381,14 +390,14 @@ fn review_a_profile_reading_a_deleted_variable_stands_in() {
 /// outline replays whole and the hole is refused at its one step. The
 /// stand-in draws the outline; README: "with the failing place lit".
 #[test]
-fn review_a_hole_refused_at_its_one_step_lights_a_place() {
+fn a_hole_refused_at_its_one_step_lights_a_place() {
     use pncad::document::{
         Dimension, DocEdit, Formula, FreeValue, FreeVar, LoopProgram, Node, VarName,
     };
     let tol = Tol::witness();
     let r = VarName::from_static("r");
     let doc = common::declared(
-        "review-hole-refused",
+        "profile-draw-hole-refused",
         &r,
         FreeVar::continuous(Dimension::Length, 0.005),
         tol,
@@ -427,7 +436,7 @@ fn review_a_hole_refused_at_its_one_step_lights_a_place() {
         .iter()
         .find(|p| p.node == profile)
         .expect("the outline stands in");
-    let mark = stand_in.stand_in.as_ref().expect("in the stand-in mark");
+    let mark = mark(stand_in);
     assert!(
         !mark.lit.is_empty(),
         "the outline is drawn in the stand-in mark with nothing lit: where it failed is not shown"
@@ -439,13 +448,13 @@ fn review_a_hole_refused_at_its_one_step_lights_a_place() {
 /// space still free-moves, as it did when the failed profile drew
 /// nothing (`display::box_check` reads each committed outline's value).
 #[test]
-fn review_a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
+fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
     use pncad::document::{Frame, Node, NodeResult};
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
 
     let tol = Tol::witness();
-    let doc = Doc::empty_derived("review-free-move", tol);
+    let doc = Doc::empty_derived("profile-draw-free-move", tol);
     let (doc, square) = inserted(&doc, common::square(0.02), tol);
     let (doc, cube) = inserted(
         &doc,
@@ -504,10 +513,7 @@ fn review_a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         .unwrap_or_else(|| panic!("stands in ({:?})", failed.kind));
     for lp in &stand_in.loops {
         for p in lp.drawn_on(&stand_in.plane) {
-            assert!(
-                (p.z - 0.01).abs() < 1.0e-9,
-                "on the cube's top face: {p:?}"
-            );
+            assert!((p.z - 0.01).abs() < 1.0e-9, "on the cube's top face: {p:?}");
         }
     }
     let refused = free_move(&mut session);
@@ -521,10 +527,10 @@ fn review_a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
 /// where its callout would stand (`StandIn::site_on`) is not a corner
 /// of the plate, which is no part of the crossing.
 #[test]
-fn review_the_crossed_fixtures_callout_is_not_at_a_corner() {
+fn the_crossed_fixtures_callout_is_not_at_a_corner() {
     use pncad::document::Node;
     let tol = Tol::witness();
-    let doc = Doc::empty_derived("review-callout", tol);
+    let doc = Doc::empty_derived("profile-draw-callout", tol);
     let (doc, _) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
@@ -540,7 +546,7 @@ fn review_the_crossed_fixtures_callout_is_not_at_a_corner() {
     let evaluation = evaluated(&doc, tol);
     let drawn = sketch::committed(&doc, &evaluation, CHORD, None);
     let stand_in = &drawn.drawn[0];
-    let mark = stand_in.stand_in.as_ref().expect("a stand-in");
+    let mark = mark(stand_in);
     let site = mark.site_on(&stand_in.plane).expect("lit");
     assert!(
         !((site.x.abs() - 0.04).abs() < 1.0e-9 && (site.y.abs() - 0.025).abs() < 1.0e-9),

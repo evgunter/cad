@@ -1998,41 +1998,69 @@ pub struct NodeError {
     pub keys: Option<(ContentKey, NamingKey)>,
     /// **The loops a failed profile wrote**, kept beside its refusal
     /// so a surface draws them in its place rather than replaying the
-    /// program itself ([`WrittenLoops`]). `Some` for a profile whose
-    /// replay or validation refused, on the `f64` lane over the
-    /// nominal; `None` for every other failure. **Not persisted.**
+    /// program itself ([`WrittenLoops`]). `Some` for a profile node
+    /// refused by its replay or its validation (in its f64 precompute)
+    /// or by resolving its program at the nominal, on the `f64` lane
+    /// that is the first pass ([`ProfileLane::is_first_pass`]); `None`
+    /// for every other failure, a profile's refused after it validates
+    /// included (its frame's carriage, a lane's second pass). A field
+    /// on every failure rather than on the profile kinds, because a
+    /// resolve refusal is a kind every node shares (an expression, a
+    /// read, a trace, a block's members). **Not persisted.**
     pub written: Option<Arc<WrittenLoops>>,
 }
 
 /// **What a failed profile wrote, as far as it got**: each kernel loop
-/// replayed at the nominal, on the plane the profile is drawn on
-/// ([`NodeError::written`]).
+/// replayed at the nominal, on the plane the profile is drawn on, and
+/// the places its refusal names on them ([`NodeError::written`]).
 #[derive(Debug, Clone)]
 pub struct WrittenLoops {
     /// The frame the profile is drawn on, in its space's coordinates;
     /// `None` for a free profile, whose loops stand on its own `xy`.
     pub frame: Option<geom_core::RigidMotion<f64>>,
-    /// One per kernel loop, in the order a refusal's indices count
-    /// them ([`NodeErrorKind::Profile`]'s `SegmentRef`s index these).
+    /// One per kernel loop, in the order a refusal's indices count them,
+    /// where the program resolved; one per written loop that did not
+    /// resolve ([`WrittenLoop::Unresolved`]) where it did not.
     pub loops: Vec<WrittenLoop>,
+    /// The places on [`Self::loops`] the refusal names, in its order.
+    pub named: Vec<WrittenPlace>,
 }
 
-/// One kernel loop of a failed profile ([`WrittenLoops`]).
+/// One loop of a failed profile ([`WrittenLoops`]).
 #[derive(Debug, Clone)]
 pub enum WrittenLoop {
     /// The loop replayed whole; validation is what refused, if anything
     /// did.
     Closed(profile::ConstructedLoop<f64>),
-    /// The loop's replay refused at a step ([`profile::ReplayError`],
-    /// whose `raised_at` names it). `drawn` is the longest prefix
-    /// before that step that replays as an open chain, `None` where no
-    /// leg before it does.
+    /// The loop's replay refused at a step. `drawn` is the prefix before
+    /// it the edit preview draws too
+    /// ([`profile::path::prefix::drawable_prefix`]), `None` where no
+    /// leg before it draws; `anchor` is where the loop starts
+    /// ([`profile::path::prefix::loop_anchor`]), the place a loop that
+    /// drew nothing is at.
     Cut {
         /// The prefix drawn.
-        drawn: Option<profile::PlanarChain<f64>>,
-        /// The replay's refusal.
-        error: profile::ReplayError<f64>,
+        drawn: Option<profile::path::prefix::Prefix>,
+        /// Where the loop starts.
+        anchor: Option<geom_core::Point2<f64>>,
     },
+    /// A written loop whose expressions did not resolve: no number of
+    /// it is known, so it writes nothing.
+    Unresolved,
+}
+
+/// **A place a refusal names on the loops a failed profile wrote**
+/// ([`WrittenLoops::named`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrittenPlace {
+    /// A segment of a whole loop ([`profile::ErrorPlaces::segments`]).
+    Segment(profile::SegmentRef),
+    /// A whole loop ([`profile::ErrorPlaces::loops`]), or one that did
+    /// not resolve.
+    Loop(usize),
+    /// Where a cut loop stops: its last leg drawn, or its anchor where
+    /// it drew none.
+    Stop(usize),
 }
 
 /// **An evaluation refusal, carried into a document-layer
@@ -4499,16 +4527,20 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
-    /// **`frame` at `f64`, where this lane is the first pass**
-    /// ([`Self::pass_one`]'s condition): `Some(None)` for a profile
-    /// drawn on no frame, and `None` on every other scalar. What a
-    /// failed profile's kept loops are placed by
-    /// ([`WrittenLoops::frame`]).
-    fn first_pass_frame(
-        _frame: Option<&geom_core::RigidMotion<Self>>,
+    /// **Whether this lane is the first pass** ([`Self::pass_one`]'s
+    /// condition): `f64`, with `params` binding every variable to
+    /// `nominal`'s bits. The lane a failed profile's written loops are
+    /// kept on ([`NodeError::written`]).
+    fn is_first_pass(
         _params: &crate::expr::VarEnv<Self>,
         _nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<Option<geom_core::RigidMotion<f64>>> {
+    ) -> bool {
+        false
+    }
+
+    /// **A motion at this lane as `f64`**, where this lane is `f64`;
+    /// `None` on every other scalar.
+    fn motion_f64(_motion: &geom_core::RigidMotion<Self>) -> Option<geom_core::RigidMotion<f64>> {
         None
     }
 
@@ -4561,12 +4593,15 @@ impl ProfileLane for f64 {
         binds_nominal(params, nominal).then_some(validated)
     }
 
-    fn first_pass_frame(
-        frame: Option<&geom_core::RigidMotion<f64>>,
+    fn is_first_pass(
         params: &crate::expr::VarEnv<f64>,
         nominal: &crate::expr::VarEnv<f64>,
-    ) -> Option<Option<geom_core::RigidMotion<f64>>> {
-        binds_nominal(params, nominal).then(|| frame.cloned())
+    ) -> bool {
+        binds_nominal(params, nominal)
+    }
+
+    fn motion_f64(motion: &geom_core::RigidMotion<f64>) -> Option<geom_core::RigidMotion<f64>> {
+        Some(motion.clone())
     }
 
     fn path_pass_one<'p>(
@@ -7151,20 +7186,45 @@ where
                 band,
             };
             let nominal_traces = program.runs_from_the_pen().then_some(nominal_traces);
+            let first_pass = T::is_first_pass(op_env.lane.params, op_env.lane.nominal);
             let resolved =
                 match program.resolve_with(op_env.lane.nominal, nominal_traces.as_ref(), doc) {
                     Ok(r) => r,
-                    Err(fault) => return fail(bracket, resolve_refusal(fault)),
+                    Err(fault) => {
+                        let kind = resolve_refusal(fault);
+                        // The loops that read no failing expression are
+                        // drawn in its place.
+                        let written = first_pass
+                            .then(|| {
+                                let loops = program.resolve_each_loop_with(
+                                    op_env.lane.nominal,
+                                    nominal_traces.as_ref(),
+                                    doc,
+                                );
+                                let on = drawn.as_ref().map(|d| d.on.clone());
+                                wire::written_loops(&loops, &kind, on, tol, T::motion_f64)
+                            })
+                            .flatten();
+                        return failed(bracket, kind, written.map(Arc::new));
+                    }
                 };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
                 Err(kind) => {
                     // What the refused program wrote is drawn in its
-                    // place, on the frame it is drawn on, where this
-                    // lane is the first pass.
-                    let written = wire::written_loops(&resolved, drawn.map(|d| d.on), tol, |m| {
-                        T::first_pass_frame(m, op_env.lane.params, op_env.lane.nominal)
-                    });
+                    // place, on the frame it is drawn on.
+                    let loops: Vec<_> = resolved.loops.iter().cloned().map(Some).collect();
+                    let written = first_pass
+                        .then(|| {
+                            wire::written_loops(
+                                &loops,
+                                &kind,
+                                drawn.map(|d| d.on),
+                                tol,
+                                T::motion_f64,
+                            )
+                        })
+                        .flatten();
                     return failed(bracket, kind, written.map(Arc::new));
                 }
             };

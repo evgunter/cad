@@ -1247,52 +1247,61 @@ fn box_check(
 /// radius along each world axis, since every point of the arc lies in
 /// that cube. A datum is its origin alone.
 ///
-/// A profile is drawn only from its profile value
-/// ([`crate::sketch::committed`]), so a drawing whose node holds none
-/// is refused ([`BoxRefusal::OutlineUnread`]) rather than read without
-/// its arcs.
+/// A validated profile's arcs are read from its profile value, so a
+/// drawing whose node holds none is refused
+/// ([`BoxRefusal::OutlineUnread`]) rather than read without its arcs; a
+/// failed profile standing in as the loops it wrote carries their arcs
+/// ([`crate::sketch::StandIn::arcs`]).
 fn outline_reach_points(
     eval: &Evaluation<f64>,
     drawing: &crate::sketch::CommittedProfile,
     map: &Affine3<f64>,
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
+    use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
-    // A datum's square is sized on screen, not in the document
-    // ([`crate::sketch::ShownDatum`]): only its origin is a place.
-    if drawing.datum {
-        return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
-    }
+    let arcs: Vec<pncad::geom_core::Arc2<f64>> = match &drawing.kind {
+        // A datum's square is sized on screen, not in the document
+        // ([`crate::sketch::ShownDatum`]): only its origin is a place.
+        OutlineDrawing::Datum => {
+            return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
+        }
+        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::Profile => {
+            let Some(pncad::document::ValuePayload::Profile(profile)) =
+                eval.value(drawing.node).map(|value| &value.payload)
+            else {
+                return Err(BoxRefusal::OutlineUnread);
+            };
+            (profile.validated.loops().iter())
+                .flat_map(|lp| lp.segments())
+                .filter_map(|segment| match segment.kind {
+                    pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                    pncad::profile::SegmentKind::Line { .. } => None,
+                })
+                .collect()
+        }
+    };
     let mut points: Vec<Point3<f64>> = drawing
         .loops
         .iter()
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
         .map(|p| map.transform_point(p))
         .collect();
-    let Some(pncad::document::ValuePayload::Profile(profile)) =
-        eval.value(drawing.node).map(|value| &value.payload)
-    else {
-        return Err(BoxRefusal::OutlineUnread);
-    };
     let plane = drawing.plane.frame();
-    for lp in profile.validated.loops() {
-        for segment in lp.segments() {
-            let pncad::profile::SegmentKind::Arc { arc, .. } = segment.kind else {
-                continue;
-            };
-            let centre = map.transform_point(plane.transform_point(Point3::new(
-                arc.centre.x,
-                arc.centre.y,
-                0.0,
-            )));
-            let r = arc.radius;
-            for axis in [
-                Vec3::new(r, 0.0, 0.0),
-                Vec3::new(0.0, r, 0.0),
-                Vec3::new(0.0, 0.0, r),
-            ] {
-                points.push(centre + axis);
-                points.push(centre - axis);
-            }
+    for arc in arcs {
+        let centre = map.transform_point(plane.transform_point(Point3::new(
+            arc.centre.x,
+            arc.centre.y,
+            0.0,
+        )));
+        let r = arc.radius;
+        for axis in [
+            Vec3::new(r, 0.0, 0.0),
+            Vec3::new(0.0, r, 0.0),
+            Vec3::new(0.0, 0.0, r),
+        ] {
+            points.push(centre + axis);
+            points.push(centre - axis);
         }
     }
     Ok(points)

@@ -153,7 +153,8 @@ pub use eval::{
     NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, NotNamed, PartFault,
     PathPlace, PathSweepRefusal, Piece, Pieces, PoseValue, ProfileLane, ProfilePieces, Site,
     SiteEntry, SiteName, SiteOn, SiteOperand, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
-    WrittenLoop, WrittenLoops, WrittenUnits, evaluate, failure_notation, traced_faces,
+    WrittenLoop, WrittenLoops, WrittenPlace, WrittenUnits, evaluate, failure_notation,
+    traced_faces,
 };
 pub use eval::{
     BoundToRecord, HeldVersion, OwnRecord, PriorRefusal, RecordMispairing, evaluate_recorded,

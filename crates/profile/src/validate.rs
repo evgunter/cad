@@ -632,6 +632,81 @@ pub enum ProfileError {
     Structure(crate::structure::StructureRefusal),
 }
 
+/// **Where in the profile a refusal is** ([`ProfileError::places`]):
+/// the segments it names, and the loops it names whole. Indices are the
+/// refused profile's own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ErrorPlaces {
+    /// Each segment named, in the refusal's order.
+    pub segments: Vec<SegmentRef>,
+    /// Each loop named whole, in the refusal's order.
+    pub loops: Vec<usize>,
+}
+
+impl ErrorPlaces {
+    /// Every loop the refusal touches, ascending: the loops it names
+    /// whole and the loops of the segments it names.
+    #[must_use]
+    pub fn loops_touched(&self) -> Vec<usize> {
+        let mut out: Vec<usize> = (self.loops.iter().copied())
+            .chain(self.segments.iter().map(|at| at.loop_index))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+}
+
+impl ProfileError {
+    /// **The places this refusal names** ([`ErrorPlaces`]): the one
+    /// projection from a refusal to where it is, which every reader
+    /// that marks or counts its place reads. A refusal of the whole
+    /// profile (its band, its plane, its structure) names none.
+    #[must_use]
+    pub fn places(&self) -> ErrorPlaces {
+        let segments = |at: &[&SegmentRef]| ErrorPlaces {
+            segments: at.iter().map(|&&at| at).collect(),
+            loops: Vec::new(),
+        };
+        let loops = |at: &[usize]| ErrorPlaces {
+            segments: Vec::new(),
+            loops: at.to_vec(),
+        };
+        match self {
+            Self::DegenerateSegment(at)
+            | Self::NearFullArc(at)
+            | Self::InconsistentArc { at, .. }
+            | Self::ArcBelowSceneResolution { at, .. }
+            | Self::Escalated {
+                site: EscalationSite::Segment(at),
+                ..
+            } => segments(&[at]),
+            Self::NonSimple { first, second, .. }
+            | Self::TangentialContact { first, second }
+            | Self::TangencyContradicted { first, second, .. }
+            | Self::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            } => segments(&[first, second]),
+            Self::EmptyLoop { loop_index }
+            | Self::TangentJointOutOfRange { loop_index, .. }
+            | Self::TangentJointOnFullTurn { loop_index }
+            | Self::SliverLoop { loop_index }
+            | Self::NestingTooDeep { loop_index, .. }
+            | Self::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            } => loops(&[*loop_index]),
+            Self::RayCastingExhausted {
+                loop_index,
+                against_loop,
+            } => loops(&[*loop_index, *against_loop]),
+            Self::MultipleOuterLoops { outer_loops } => loops(outer_loops),
+            Self::Band(_) | Self::PlaneNotFinite | Self::Structure(_) => ErrorPlaces::default(),
+        }
+    }
+}
+
 impl fmt::Display for ProfileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

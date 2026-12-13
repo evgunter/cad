@@ -316,6 +316,17 @@ impl<T: Real> ArcData<T> {
             ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
         }
     }
+
+    /// [`Self::target`], to write.
+    #[must_use]
+    pub fn target_mut(&mut self) -> Option<&mut Target<T>> {
+        match self {
+            ArcData::Bulge { target, .. }
+            | ArcData::Via { target, .. }
+            | ArcData::Center { target, .. } => Some(target),
+            ArcData::Radius { .. } | ArcData::Sweep { .. } | ArcData::ArcLen { .. } => None,
+        }
+    }
 }
 
 /// **The arc-mode vocabulary — ONE declaration, FOUR projections.**

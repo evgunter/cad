@@ -115,6 +115,10 @@ pub(crate) struct CommittedLanes {
     pub(crate) stand_ins: marks::LegLane,
     /// Their failing places ([`marks::EdgeOverlay::stand_in_site`]).
     pub(crate) lit: marks::LegLane,
+    /// Their failing places that are a point (a loop refused before
+    /// any leg), each on the plane it is drawn on: marked once the
+    /// camera is settled, at [`sketch::TIP_MARK_PX`] on screen.
+    pub(crate) lit_points: Vec<(pncad::profile::SketchPlane<f64>, [f64; 2])>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -213,6 +217,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     let mut construction = marks::LegLane::default();
     push_constructions(&mut construction, constructions, view);
     push_datums(&mut profiles.profiles, datums, view);
+    push_lit_points(&mut profiles.lit, &profiles.lit_points, view);
     FramedCamera {
         fit,
         events,
@@ -340,13 +345,17 @@ pub(crate) fn push_committed(
     let committed = sketch::committed(doc, evaluation, chord, display.previewed_node());
     let mut datums = Vec::new();
     for profile in &committed.drawn {
-        if profile.datum {
-            if let Some(datum) = sketch::shown_datum(profile, display) {
-                lanes.profiles.point(datum.origin);
-                datums.push(datum);
+        let mark = match &profile.kind {
+            sketch::OutlineDrawing::Datum => {
+                if let Some(datum) = sketch::shown_datum(profile, display) {
+                    lanes.profiles.point(datum.origin);
+                    datums.push(datum);
+                }
+                continue;
             }
-            continue;
-        }
+            sketch::OutlineDrawing::Profile => None,
+            sketch::OutlineDrawing::StandIn(mark) => Some(mark),
+        };
         let polylines: Vec<_> = profile
             .loops
             .iter()
@@ -356,23 +365,24 @@ pub(crate) fn push_committed(
         else {
             continue;
         };
-        let lane = match &profile.stand_in {
-            Some(stand_in) => {
-                let lit: Vec<_> = (stand_in.lit.iter())
-                    .map(|polyline| {
-                        (polyline.iter())
-                            .map(|&[x, y]| {
-                                profile.plane.to_world(pncad::geom_core::Point2::new(x, y))
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .collect();
-                for polyline in display
-                    .outline(profile.node, profile.frame, profile.copy, &lit)
-                    .iter()
-                    .flat_map(|shown| shown.iter())
-                {
-                    push_points(&mut lanes.lit, polyline);
+        let lane = match mark {
+            Some(mark) => {
+                let plane = sketch::carried_plane(
+                    profile.plane,
+                    display.outline_map(profile.frame, profile.copy),
+                );
+                for polyline in &mark.lit {
+                    match polyline[..] {
+                        // A place with no leg is marked once the
+                        // camera is settled, at its size on screen.
+                        [at] => lanes.lit_points.push((plane, at)),
+                        _ => {
+                            let world: Vec<_> = (polyline.iter())
+                                .map(|&at| plane.to_world(pncad::geom_core::Point2::from_array(at)))
+                                .collect();
+                            push_points(&mut lanes.lit, &world);
+                        }
+                    }
                 }
                 &mut lanes.stand_ins
             }
@@ -383,6 +393,26 @@ pub(crate) fn push_committed(
         }
     }
     (committed.undrawn.len(), datums)
+}
+
+/// **Each failing place that is a point, marked as a cross** at
+/// [`sketch::TIP_MARK_PX`] on screen, on the plane it is drawn on; none
+/// without a view.
+fn push_lit_points(
+    lane: &mut marks::LegLane,
+    points: &[(pncad::profile::SketchPlane<f64>, [f64; 2])],
+    view: Option<screen::View>,
+) {
+    for (plane, here) in points {
+        let world = plane.to_world(pncad::geom_core::Point2::from_array(*here));
+        lane.point(world);
+        let Some(tick) = view.and_then(|view| view.screen_metres_at(world, TIP_MARK_PX)) else {
+            continue;
+        };
+        let at_offset = offsets(*here, [1.0, 0.0], tick);
+        push_segment(lane, plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
+        push_segment(lane, plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
+    }
 }
 
 /// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),

@@ -19,11 +19,11 @@ use corpus::plate_param::{
     HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE, PLATE_DEPTH, hole_loop, plate_profile,
 };
 use corpus::{body_of, eval};
-use editor_core::WrittenLoop;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, NodeResult, ProfileDoc,
     RecipeNodeId, SlotId, StepArg, VarName, apply,
 };
+use editor_core::{WrittenLoop, WrittenPlace};
 use geom_core::Tol;
 use profile::{ContactKind, PathError, ProfileError, ReplayErrorKind};
 
@@ -251,22 +251,36 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
     );
 
     // What the profile wrote is kept beside the refusal: the outline
-    // whole, both holes cut at their one step with nothing before it
-    // to draw. Red if a replay refusal keeps nothing, or if a loop
-    // after the refused one is not replayed.
+    // whole, both holes cut at their one step with nothing before it to
+    // draw, each at its own centre; and the refusal names the first
+    // refused loop alone. Red if a replay refusal keeps nothing, if a
+    // loop after the refused one is not replayed, if a hole that drew
+    // nothing has no place, or if the second hole is named too.
     let written = err.written.as_deref().expect("the loops are kept");
     assert!(written.frame.is_none(), "a free profile has no frame");
-    let shapes: Vec<&str> = (written.loops.iter())
-        .map(|lp| match lp {
-            WrittenLoop::Closed(_) => "closed",
-            WrittenLoop::Cut { drawn: None, .. } => "cut, nothing drawn",
-            WrittenLoop::Cut { drawn: Some(_), .. } => "cut, a prefix drawn",
-        })
-        .collect();
+    assert!(
+        matches!(written.loops[0], WrittenLoop::Closed(_)),
+        "the outline replays whole: {:?}",
+        written.loops[0]
+    );
+    for (hole, &(x, y)) in written.loops[1..].iter().zip(HOLE_CENTRES.iter()) {
+        let WrittenLoop::Cut {
+            drawn: None,
+            anchor: Some(anchor),
+        } = hole
+        else {
+            panic!("a zero-radius hole draws nothing and is at its centre: {hole:?}");
+        };
+        assert!(
+            anchor.x == x && anchor.y == y,
+            "the hole is at its centre ({x}, {y}): {anchor:?}"
+        );
+    }
+    assert_eq!(written.loops.len(), 3, "every loop is kept");
     assert_eq!(
-        shapes,
-        ["closed", "cut, nothing drawn", "cut, nothing drawn"],
-        "the outline and the two zero-radius holes"
+        written.named,
+        [WrittenPlace::Stop(1)],
+        "the refused loop, and only it"
     );
 }
 
@@ -322,16 +336,28 @@ fn an_overlapping_radius_refuses_at_validate() {
     );
 
     // The loops a failed validation refused are kept whole, indexed
-    // as its refusal counts them: the segments it names are there.
+    // as its refusal counts them: a hole is one segment, and the
+    // refusal's places are what is named on them.
     let written = err.written.as_deref().expect("the loops are kept");
-    let Some(WrittenLoop::Closed(hole)) = written.loops.get(first.loop_index) else {
-        panic!("the named loop is kept whole: {:?}", written.loops);
-    };
-    assert!(
-        first.segment_index < hole.segments().len(),
-        "{first} names a kept segment"
-    );
     assert_eq!(written.loops.len(), 3, "every loop is kept");
+    assert!(
+        (written.loops.iter()).all(|lp| matches!(lp, WrittenLoop::Closed(_))),
+        "every loop replayed whole: {:?}",
+        written.loops
+    );
+    assert_eq!(
+        (first.segment_index, second.segment_index),
+        (0, 0),
+        "a hole is one segment: {first} × {second}"
+    );
+    assert_eq!(
+        written.named,
+        [
+            WrittenPlace::Segment(*first),
+            WrittenPlace::Segment(*second)
+        ],
+        "the two crossing segments, in the refusal's order"
+    );
 }
 
 // ------------------------------------------------------------------

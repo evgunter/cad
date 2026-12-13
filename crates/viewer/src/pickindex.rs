@@ -1154,26 +1154,29 @@ struct Outline {
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        // A datum's loops are sized where it is measured, so none are
-        // kept in metres here.
-        let loops = if profile.datum {
-            Vec::new()
-        } else {
-            profile
-                .loops
-                .iter()
+        use crate::sketch::OutlineDrawing;
+        let drawn = |profile: &crate::sketch::CommittedProfile| {
+            (profile.loops.iter())
                 .map(|lp| lp.drawn_on(&profile.plane))
                 .collect()
         };
-        let site =
-            (profile.stand_in.as_ref()).and_then(|stand_in| stand_in.site_on(&profile.plane));
+        let (loops, site) = match &profile.kind {
+            OutlineDrawing::Profile => (drawn(&profile), None),
+            // A stand-in is picked where it is drawn, and its failure's
+            // callout stands on the place its refusal names.
+            OutlineDrawing::StandIn(mark) => (drawn(&profile), mark.site_on(&profile.plane)),
+            // A datum's loops are sized where it is measured, so none
+            // are kept in metres here.
+            OutlineDrawing::Datum => (Vec::new(), None),
+        };
+        let datum = matches!(profile.kind, OutlineDrawing::Datum);
         Self {
             node: profile.node,
             loops,
             frame: profile.frame,
             copy: profile.copy,
             site,
-            datum: profile.datum.then_some(profile),
+            datum: datum.then_some(profile),
         }
     }
 }

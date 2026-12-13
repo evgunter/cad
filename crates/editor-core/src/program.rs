@@ -3073,6 +3073,47 @@ impl ProfileProgram {
         resolve_loops_with(&self.loops, env, traces, Some(members))
     }
 
+    /// **Each written loop resolved on its own**, as
+    /// [`Self::resolve_with`] resolves it, in order: a loop's kernel
+    /// loops where it resolves, and one `None` in their place where it
+    /// does not. What a profile refused at resolve still writes
+    /// (`crate::eval::WrittenLoops`): the loops that read no failing
+    /// expression.
+    pub(crate) fn resolve_each_loop_with<
+        T: profile::ArcCarrierScalar + geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing,
+    >(
+        &self,
+        env: &VarEnv<T>,
+        traces: Option<&crate::trace::Traces<'_, T>>,
+        members: &dyn BlockMembers<T>,
+    ) -> Vec<Option<Vec<Step<T>>>> {
+        let mut out: Vec<Option<Vec<Step<T>>>> = Vec::with_capacity(self.loops.len());
+        for (li, lp) in self.loops.iter().enumerate() {
+            let loop_ = program_index(li);
+            let kernel_loop = out.len();
+            let drawn = match lp {
+                LoopProgram::Each { index, body } => {
+                    members.members(*index, env).ok().and_then(|listed| {
+                        (listed.iter().enumerate())
+                            .map(|(k, (_, at))| {
+                                let resolved =
+                                    body.resolve_with(at, loop_, kernel_loop + k, traces);
+                                resolved.ok().map(|(steps, _)| steps)
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    })
+                }
+                _ => (lp.resolve_with(env, loop_, kernel_loop, traces).ok())
+                    .map(|(steps, _)| vec![steps]),
+            };
+            match drawn {
+                Some(steps) => out.extend(steps.into_iter().map(Some)),
+                None => out.push(None),
+            }
+        }
+        out
+    }
+
     /// **Whether a step of this program reads a face's trace**: such a
     /// program reads the faces it traces at evaluation, and its first
     /// pass reads them off the nominal document's.

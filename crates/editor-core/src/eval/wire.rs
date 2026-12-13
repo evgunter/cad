@@ -1978,50 +1978,80 @@ pub(crate) fn prepare_profile(
 }
 
 /// **What a refused profile program wrote, as far as it got**
-/// ([`super::WrittenLoops`]): each kernel loop of `resolved` replayed,
-/// a refused one as the longest prefix before its refused step that
-/// replays open, on the frame `on` carried over the loops' reach.
-/// `at_f64` gives that frame at `f64` where the lane is the first pass
-/// ([`super::ProfileLane::first_pass_frame`]); `None` on any other
-/// lane, and where the frame does not carry the loops.
+/// ([`super::WrittenLoops`]): each kernel loop of `loops` replayed, one
+/// whose replay refused as the prefix before its refused step that the
+/// preview draws too ([`profile::path::prefix::drawable_prefix`]), one
+/// that did not resolve (`None`) as nothing; on the frame `on` carried
+/// over the loops' reach, which `at_f64` gives at `f64`; and the places
+/// `kind` names on them ([`super::WrittenPlace`]). `None` where the
+/// frame does not carry the loops. Called on the first-pass lane only
+/// ([`super::ProfileLane::is_first_pass`]).
 ///
 /// Every decision here is made aside and dropped: the node's log is
 /// what its refusal decided, and drawing it decides nothing for it.
 pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
-    resolved: &crate::ResolvedProgram<f64>,
+    loops: &[Option<Vec<profile::Step<f64>>>],
+    kind: &NodeErrorKind,
     on: Option<trace::OnFrame<T>>,
     tol: Tol,
-    at_f64: impl Fn(Option<&RigidMotion<T>>) -> Option<Option<RigidMotion<f64>>>,
+    at_f64: impl Fn(&RigidMotion<T>) -> Option<RigidMotion<f64>>,
 ) -> Option<super::WrittenLoops> {
-    use super::WrittenLoop;
-    at_f64(None)?;
+    use super::{WrittenLoop, WrittenPlace};
+    use profile::path::prefix::{drawable_prefix, loop_anchor};
     let (written, _aside) = geom_core::k_stats::detached(|| {
-        let loops: Vec<WrittenLoop> = (resolved.loops.iter())
-            .map(|steps| match profile::replay(steps, tol) {
-                Ok(lp) => WrittenLoop::Closed(lp),
-                Err(error) => WrittenLoop::Cut {
-                    drawn: (1..=error.raised_at().min(steps.len()))
-                        .rev()
-                        .find_map(|end| profile::replay_open(&steps[..end], tol).ok()),
-                    error,
-                },
+        let written: Vec<WrittenLoop> = (loops.iter())
+            .map(|steps| {
+                let Some(steps) = steps else {
+                    return WrittenLoop::Unresolved;
+                };
+                match profile::replay(steps, tol) {
+                    Ok(lp) => WrittenLoop::Closed(lp),
+                    Err(error) => WrittenLoop::Cut {
+                        drawn: drawable_prefix(steps, error.raised_at(), tol),
+                        anchor: loop_anchor(steps),
+                    },
+                }
             })
             .collect();
+        let places = |error: &profile::ProfileError| {
+            let places = error.places();
+            (places.segments.into_iter().map(WrittenPlace::Segment))
+                .chain(places.loops.into_iter().map(WrittenPlace::Loop))
+                .collect()
+        };
+        let named: Vec<WrittenPlace> = match kind {
+            NodeErrorKind::Profile(error) => places(error),
+            NodeErrorKind::RepeatedProfile { error, .. } => places(error),
+            // The replay refuses the first loop it cannot draw.
+            NodeErrorKind::ProfileReplay { .. } => (written.iter())
+                .position(|lp| matches!(lp, WrittenLoop::Cut { .. }))
+                .map(WrittenPlace::Stop)
+                .into_iter()
+                .collect(),
+            _ => (written.iter().enumerate())
+                .filter(|(_, lp)| matches!(lp, WrittenLoop::Unresolved))
+                .map(|(at, _)| WrittenPlace::Loop(at))
+                .collect(),
+        };
         let frame = match on {
             None => None,
-            Some(on) => Some(on.carrying(Ok(written_reach(&loops)), tol).ok()?),
+            Some(on) => {
+                let carried = on.carrying(Ok(written_reach(&written)), tol).ok()?;
+                Some(at_f64(carried.map())?)
+            }
         };
         Some(super::WrittenLoops {
-            frame: at_f64(frame.as_ref().map(|f| &**f.map()))?,
-            loops,
+            frame,
+            loops: written,
+            named,
         })
     });
     written
 }
 
 /// How far from the profile's origin its written loops reach, bounded
-/// above (each point's `|x| + |y|`): every vertex, and every arc's
-/// carrier whole.
+/// above (each point's `|x| + |y|`): every vertex, every arc's carrier
+/// whole, and a cut loop's anchor.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
     use profile::ConstructedSegment as S;
     let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
@@ -2029,19 +2059,17 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
         S::Line { .. } => 0.0,
         S::Arc { arc, .. } => point(arc.centre) + arc.radius.abs(),
     };
-    let reach = |lp: &super::WrittenLoop| match lp {
-        super::WrittenLoop::Closed(lp) => (lp.vertices().iter().map(|&p| point(p)))
+    let of_loop = |lp: &profile::ConstructedLoop<f64>| {
+        (lp.vertices().iter().map(|&p| point(p)))
             .chain(lp.segments().iter().map(segment))
+            .fold(0.0, f64::max)
+    };
+    let reach = |lp: &super::WrittenLoop| match lp {
+        super::WrittenLoop::Closed(lp) => of_loop(lp),
+        super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter().map(|p| of_loop(&p.replayed)))
+            .chain(anchor.map(point))
             .fold(0.0, f64::max),
-        super::WrittenLoop::Cut { drawn, .. } => (drawn.iter())
-            .flat_map(|chain| {
-                core::iter::once(point(chain.start())).chain(
-                    chain
-                        .legs()
-                        .flat_map(|leg| [point(leg.to), segment(&leg.segment)]),
-                )
-            })
-            .fold(0.0, f64::max),
+        super::WrittenLoop::Unresolved => 0.0,
     };
     loops.iter().map(reach).fold(0.0, f64::max)
 }
@@ -2076,39 +2104,10 @@ fn validation_refusal(error: profile::ProfileError, written: &crate::WrittenAt) 
     }
 }
 
-/// The kernel loops `error` names, ascending.
+/// The kernel loops `error` names, ascending
+/// ([`profile::ErrorPlaces::loops_touched`]).
 fn kernel_loops_named(error: &profile::ProfileError) -> Vec<usize> {
-    use profile::ProfileError as E;
-    let mut out: Vec<usize> = match error {
-        E::EmptyLoop { loop_index }
-        | E::TangentJointOutOfRange { loop_index, .. }
-        | E::TangentJointOnFullTurn { loop_index }
-        | E::SliverLoop { loop_index }
-        | E::NestingTooDeep { loop_index, .. } => vec![*loop_index],
-        E::RayCastingExhausted {
-            loop_index,
-            against_loop,
-        } => vec![*loop_index, *against_loop],
-        E::DegenerateSegment(at)
-        | E::NearFullArc(at)
-        | E::InconsistentArc { at, .. }
-        | E::ArcBelowSceneResolution { at, .. } => vec![at.loop_index],
-        E::NonSimple { first, second, .. }
-        | E::TangentialContact { first, second }
-        | E::TangencyContradicted { first, second, .. } => {
-            vec![first.loop_index, second.loop_index]
-        }
-        E::MultipleOuterLoops { outer_loops } => outer_loops.clone(),
-        E::Escalated { site, .. } => match site {
-            profile::EscalationSite::Segment(at) => vec![at.loop_index],
-            profile::EscalationSite::SegmentPair(a, b) => vec![a.loop_index, b.loop_index],
-            profile::EscalationSite::Loop { loop_index } => vec![*loop_index],
-        },
-        E::Band(_) | E::PlaneNotFinite | E::Structure(_) => Vec::new(),
-    };
-    out.sort_unstable();
-    out.dedup();
-    out
+    error.places().loops_touched()
 }
 
 /// **What a guided second pass decides at `f64` over the nominal**: the
@@ -6425,6 +6424,57 @@ mod loop_coordinates_tests {
                 Err(NodeErrorKind::Naming(NamingError::PastWidth { .. }))
             ),
             "one loop past u32::MAX is refused"
+        );
+    }
+}
+
+#[cfg(test)]
+mod written_loops_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{NodeErrorKind, written_loops};
+    use geom_core::{Point2, RigidMotion, Tol, k_stats::Bracket};
+    use profile::{Step, Target};
+
+    /// A square of side 1 at `(x, 0)`.
+    fn square(x: f64) -> Vec<Step<f64>> {
+        let to = |x, y| Step::LineTo(Target::Point(Point2::new(x, y)));
+        vec![
+            Step::At(Point2::new(x, 0.0)),
+            to(x + 1.0, 0.0),
+            to(x + 1.0, 1.0),
+            to(x, 1.0),
+            Step::LineTo(Target::Start),
+        ]
+    }
+
+    /// **Keeping what a failed profile wrote decides nothing for the
+    /// node**: the replays `written_loops` runs log nothing into the
+    /// frame it runs in, so the node's verdict log is what its refusal
+    /// decided. The control: the same replay in the frame logs.
+    #[test]
+    fn the_kept_loops_log_nothing_in_the_nodes_frame() {
+        let tol = Tol::witness();
+        let loops = [Some(square(0.0)), Some(square(0.5))];
+        let control = Bracket::open();
+        profile::replay(&square(0.0), tol).expect("a square replays");
+        assert!(
+            !control.finish().verdicts.is_empty(),
+            "the control: a replay decides in the frame it runs in"
+        );
+        let frame = Bracket::open();
+        let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
+        let kept = written_loops::<f64>(&loops, &kind, None, tol, |m: &RigidMotion<f64>| {
+            Some(m.clone())
+        });
+        let recorded = frame.finish();
+        assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");
+        assert!(
+            recorded.verdicts.is_empty()
+                && recorded.escalations.is_empty()
+                && recorded.marks.is_empty(),
+            "the kept loops logged into the node's frame: {} verdicts",
+            recorded.verdicts.len()
         );
     }
 }
