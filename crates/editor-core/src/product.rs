@@ -1085,9 +1085,20 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// verdict reads it, and runs no census of its own.
     decided: Option<Decided<T>>,
     /// **The door's record** ([`crate::eval::NodeValue::sym`]): what
-    /// its node's scope registered and read, which its gather reads
-    /// ([`Self::door_closed`]). The op that sets the census runs inside
-    /// that scope, so the record is written when the scope has closed.
+    /// its node's scope registered and read, which the census's gather
+    /// reads. The census holds its own because its verdict is a memo
+    /// every reader shares, and its readers hold different values: the
+    /// door's (the product's gather, [`assemble_gathers`]) or a copy's,
+    /// whose census is its source door's (a boolean or a `⊔` reading
+    /// the copy, through [`crate::eval::Carry::kept`]). A verdict
+    /// gathered over the asker's record would be whichever reader asked
+    /// first.
+    ///
+    /// It is written when the door's scope closes
+    /// ([`Self::door_closed`]): the op that builds the census runs
+    /// inside that scope, and by the time the scope closes the census
+    /// is held by the value's carry and, nested, by its pieces, which
+    /// the census shares with that carry.
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     verdict: std::sync::OnceLock<Product<T>>,
 }
@@ -1308,11 +1319,10 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 table: Arc::clone(&keyed),
                 rows: Arc::clone(&carry.findings),
                 censused: carry.censused,
-                sym: Arc::clone(record),
             });
         }
     }
-    let mut product = gather_sources(doc, tol, sources, decided)?;
+    let mut product = gather_sources(doc, tol, (sources, record), decided)?;
     product.pieces = Some(Arc::clone(pieces));
     product.parts = pieces.pieces.iter().map(|piece| piece.carry.parts).sum();
     Ok(product)
@@ -1411,24 +1421,24 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                         table: Arc::clone(&table),
                         rows,
                         censused: member.censused,
-                        sym: Arc::clone(&value.sym),
                     }
                 })
                 .collect();
-            sourced(doc, tol, sources, carry)?
+            sourced(doc, tol, (sources, &value.sym), carry)?
         }
     })
 }
 
-/// **A product gathered from its sources**, carrying the pieces and the
-/// part count of what it was read from.
+/// **A product gathered from its sources**, all of one value whose
+/// record is `read`, carrying the pieces and the part count of what it
+/// was read from.
 fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
-    sources: Vec<Source<T>>,
+    (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
     carry: &crate::Carry<T>,
 ) -> Result<Product<T>, ProductError> {
-    let mut product = gather_sources(doc, tol, sources, None)?;
+    let mut product = gather_sources(doc, tol, (sources, read), None)?;
     product.pieces = carry.pieces.clone();
     product.parts = carry.parts;
     Ok(product)
@@ -1472,11 +1482,10 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 table: Arc::clone(&table),
                 rows: Arc::clone(&place.carry.findings),
                 censused: place.carry.censused,
-                sym: Arc::clone(&family.sym),
             }
         })
         .collect();
-    sourced(doc, tol, sources, &bodies.carry)
+    sourced(doc, tol, (sources, &family.sym), &bodies.carry)
 }
 
 /// **The product a pick reads** ([`crate::VarDef::Pick`]): the piece its
@@ -1517,11 +1526,10 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                 table: Arc::clone(&piece.table),
                 rows: Arc::clone(&member.findings),
                 censused: member.censused,
-                sym: Arc::clone(holder),
             }
         })
         .collect();
-    let mut product = gather_sources(doc, tol, sources, None)?;
+    let mut product = gather_sources(doc, tol, (sources, holder), None)?;
     product.pieces = carry.pieces.clone();
     product.parts = carry.parts;
     product.document = doc.id();
@@ -1591,18 +1599,21 @@ pub(crate) const GRAFTED_WITHIN_U32: &str = "a product's grafted source: each gr
 
 /// [`gather_into`] as a scope of its own in the symbolic session: the
 /// gather runs after the nodes, in no node's scope, and what it
-/// decides is the product's, on the product ([`Product::sym`]). The
-/// scope reads the record of each value it gathers, in source order
-/// (ERROR-DESIGN E12: the values it gathers feed it), and nothing
-/// else.
+/// decides is the product's, on the product ([`Product::sym`]).
+///
+/// Every door hands it the sources of ONE value (the read value, a
+/// family read whole, the copy a pick walks, a door's pieces), so the
+/// scope reads that value's record, `read`, and nothing else
+/// (ERROR-DESIGN E12: the value it gathers feeds it). With one record
+/// there is no order to keep.
 fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
-    sources: Vec<Source<T>>,
+    (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
     decided: Option<DoorCensus<T>>,
 ) -> Result<Product<T>, ProductError> {
     let (product, record) = geom_core::sym::apart(|| {
-        crate::eval::reads_records(sources.iter().map(|source| &source.sym));
+        crate::eval::reads_records([read]);
         gather_into(doc, tol, sources, decided)
     });
     product.map(|mut product| {
@@ -1743,7 +1754,6 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             table,
             rows,
             censused: _,
-            sym: _,
         },
         keys,
     ) in &grafted
@@ -1903,11 +1913,6 @@ struct Source<T: topo::AtRestPolicy + Decide> {
     /// Whether a door already decided the meetings inside it
     /// ([`crate::Carry::censused`]).
     censused: bool,
-    /// **The record of the value it came from**: the read value's own
-    /// ([`NodeValue::sym`], a family's whole), the copy's a pick reaches
-    /// a piece of, or a door's census's door's. Each piece is a body of
-    /// that value and has no record apart from it.
-    sym: Arc<geom_core::sym::NodeRecord>,
 }
 
 /// One body-denoting source as [`sources_of`] hands it back: output

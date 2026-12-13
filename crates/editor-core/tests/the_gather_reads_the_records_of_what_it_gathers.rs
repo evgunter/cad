@@ -3,8 +3,8 @@
 //! and the nodes it feeds; the values a gather gathers feed it). The
 //! gather decides in a scope of its own (`geom_core::sym::apart`), and
 //! that scope reads, through `geom_core::sym::reads`, the record of the
-//! value each of its sources came from: the read value's at the plain
-//! read, the copy's a pick walks, and a door's census's door's.
+//! one value its sources came from: the read value's at the plain read,
+//! the copy's a pick walks, and a door's census's door's.
 //!
 //! The documents are cylinders, whose extrude registers its arcs'
 //! landing and radial facts, so each value the gather reads was built
@@ -206,15 +206,15 @@ fn doors(tol: Tol) -> Vec<Door> {
 ///
 /// Mutants, each red at its own documents: a gather that reads no
 /// record (`product::gather_sources` without its `reads`) at all five;
-/// a plain read whose sources hold an empty record (`gather_value`'s
-/// `sym`) at the two plain reads; a census whose sources hold one
-/// (`census_of`'s) at the two censuses; a pick's (`gather_pick`'s) at
-/// the pick; a door's census never handed its door's record
-/// (`eval::recorded`'s `door_closed`) panics at the two censuses.
+/// a plain read handed an empty record (`gather_value`'s) at the two
+/// plain reads; a census handed one (`census_of`'s) at the two
+/// censuses; a pick's (`gather_pick`'s) at the pick; a door's census
+/// never handed its door's record (`eval::recorded`'s `door_closed`)
+/// panics at the two censuses.
 ///
-/// The replay half is a floor and not an ordering pin: every source of
-/// one gather comes from one value and holds that value's record, so
-/// there is one record for a reordering to move.
+/// The replay half is a floor and not an ordering pin: every door hands
+/// its gather the sources of one value, and the gather reads that
+/// value's one record, so there is no order for a mutant to move.
 #[test]
 fn each_door_reads_the_records_of_what_it_gathers_and_a_replay_the_same() {
     let tol = Tol::witness();

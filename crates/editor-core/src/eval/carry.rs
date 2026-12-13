@@ -330,10 +330,11 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
         self.census.as_ref().filter(|census| census.node == node)
     }
 
-    /// **`node`'s door has closed with `record`**: every census at that
-    /// door this carry holds, its own, those its pieces hold and each
-    /// side's of a split, is handed the record its gather reads
-    /// ([`crate::product::Census::door_closed`]).
+    /// **`node`'s door has closed with `record`**: its census and the
+    /// censuses its pieces hold at the same door
+    /// ([`crate::product::Census::nested`]) are handed the record their
+    /// gathers read ([`crate::product::Census::door_closed`]). A census
+    /// at another door holds that door's record already.
     pub(crate) fn door_closed(
         &self,
         node: crate::node::RecipeNodeId,
@@ -344,9 +345,6 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
             for nested in census.nested() {
                 nested.door_closed(record);
             }
-        }
-        for member in self.members.iter().flat_map(|members| members.iter()) {
-            member.door_closed(node, record);
         }
     }
 
