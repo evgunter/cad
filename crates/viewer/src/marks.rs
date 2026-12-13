@@ -301,10 +301,8 @@ pub fn site(
         }
         // A profile standing in as its loops has its failing place on
         // them, which no site entry names.
-        if !mark.anchors.contains_key(&failed)
-            && let Some(at) = index.stand_in_site(failed, display)
-        {
-            mark.anchors.insert(failed, [at.x, at.y, at.z]);
+        if let Some(at) = index.stand_in_site(failed, display) {
+            mark.anchors.entry(failed).or_insert([at.x, at.y, at.z]);
             mark.stand_ins.insert(failed);
         }
     }
@@ -709,7 +707,8 @@ pub struct EdgeOverlay {
     /// **A failure's site's edges and vertices** ([`site`]), and the
     /// failing place on each failed profile's loops
     /// (`crate::sketch::StandIn::lit`), two positions per segment: the
-    /// site's own lane, over every mark of a pick.
+    /// site's own lane, a band wider than the marks of a pick, under
+    /// them ([`EdgeLane`]).
     pub site: Vec<[f32; 3]>,
     /// **The edges a tool HOLDS** ([`Held::edges`]), two positions per
     /// segment: the held mark. Not narrowed against the selected or
@@ -784,16 +783,16 @@ vocabulary! {
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
     ///   is composing now, possibly on top of one.
-    /// - The marks of a pick are next, in [`Held`]'s precedence: a mark
+    /// - A failure's site, on a body or on a failed profile's loops, is
+    ///   over the preview and under the marks of a pick, and drawn as a
+    ///   band WIDER than they are (`gpu::lane_style`): a picked or
+    ///   hovered site edge reads as picked down its middle, and the
+    ///   site still shows either side of it — so a site stays seen
+    ///   while its failed node is selected to fix it, its whole outline
+    ///   marked, and a pick on a site edge still reads as picked.
+    /// - The marks of a pick are last, in [`Held`]'s precedence: a mark
     ///   is the answer to "which one is that", and it is worthless where
     ///   something else covers it.
-    /// - A failure's site is last, over the marks, whether it lies on a
-    ///   body or on a failed profile's loops: it stands for as long as
-    ///   the failure does, and the failed node is what gets selected to
-    ///   fix it — a selected profile's whole outline is marked, so a
-    ///   site under the marks would be hidden exactly while it is being
-    ///   fixed. A site is a few edges, so the rest of a picked edge or
-    ///   outline still reads as picked.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum EdgeLane {
         /// [`EdgeOverlay::profiles`].
@@ -804,14 +803,14 @@ vocabulary! {
         Construction,
         /// [`EdgeOverlay::preview`].
         Preview,
+        /// [`EdgeOverlay::site`].
+        Site,
         /// [`EdgeOverlay::held`].
         Held,
         /// [`EdgeOverlay::hovered`].
         Hovered,
         /// [`EdgeOverlay::selected`].
         Selected,
-        /// [`EdgeOverlay::site`].
-        Site,
     }
 
     /// **Every lane, lowest priority first** — the order the edge pass

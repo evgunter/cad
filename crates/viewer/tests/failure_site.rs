@@ -724,3 +724,65 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         "the callout's place moves with the drawing: {before:?} -> {moved:?}"
     );
 }
+
+/// **A selected site edge is drawn picked inside its site band.** A
+/// fillet too large for its box refuses on an edge it names; selecting
+/// that very edge draws it in the selected lane AND keeps it in the
+/// site lane, so the band (wider, under the picks: `marks::EdgeLane`)
+/// shows either side of the pick — the site stays seen while picked,
+/// and the pick still reads as picked.
+///
+/// *Breaks if* selecting a site edge drops it from the site lane, or
+/// the selected mark is not drawn for it.
+#[test]
+fn a_selected_site_edge_is_in_the_site_band_and_the_selected_mark_both() {
+    use pncad::document::{SiteName, SiteOn};
+    use viewer::session::{EdgeSelection, Selection};
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("site-picked", tol), tol);
+    let body = common::xy_box_in(&mut session, [SIDE; 3]);
+    session.pump();
+    let edges = pncad::select::all_edges(session.evaluation().expect("landed"), body);
+    let fillet = common::session_insert(
+        &mut session,
+        SessionOp::AddFillet {
+            target: body,
+            radius: common::len(0.012),
+            selection: edges.into_iter().take(3).collect(),
+        },
+    );
+    session.pump();
+    let run = session.evaluation().expect("landed");
+    let error = run
+        .node_error(fillet)
+        .expect("the premise: the fillet refuses");
+    let name = (error.kind.site().iter())
+        .find_map(|entry| match (&entry.on, &entry.cited) {
+            (SiteOn::Operand(_), SiteName::Named(name))
+                if name.kind == pncad::prelude::EntityKind::Edge =>
+            {
+                Some(name.clone())
+            }
+            _ => None,
+        })
+        .expect("the premise: the blend names an edge");
+    let index = common::plate_index(&session);
+    let display = session.display_view();
+    let site_legs = site(&session, &index).segments(&index, &display);
+    let selection = Selection::Edge(EdgeSelection {
+        name,
+        node: body,
+        body: 0,
+    });
+    let picked = viewer::marks::edge_overlay(&index, &display, &selection, None).selected;
+    assert!(
+        !picked.is_empty(),
+        "the selected mark is drawn for the site edge"
+    );
+    for leg in picked.chunks_exact(2) {
+        assert!(
+            site_legs.chunks_exact(2).any(|site| site == leg),
+            "a picked leg {leg:?} is not in the site lane: the band would not show around it"
+        );
+    }
+}

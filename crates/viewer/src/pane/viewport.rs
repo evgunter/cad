@@ -279,8 +279,7 @@ fn push_step_marks(
     for polyline in &drawn.loops {
         let points = &polyline.points;
         let refused_tip = match &polyline.end {
-            sketch::LoopEnd::Refused(cut) if cut.closes => polyline.vertices.first().copied(),
-            sketch::LoopEnd::Refused(_) => polyline.vertices.last().copied(),
+            sketch::LoopEnd::Refused(cut) => polyline.cut_tip(cut.closes),
             sketch::LoopEnd::Closed | sketch::LoopEnd::Unfinished(_) => None,
         };
         for &at in &polyline.vertices {
@@ -293,9 +292,7 @@ fn push_step_marks(
                 continue;
             };
             if refused_tip == Some(at) {
-                let at_offset = offsets(here, [dx, dy], tick);
-                push_segment(lane, &plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
-                push_segment(lane, &plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
+                push_stop_cross(lane, &plane, here, [dx, dy], tick);
                 continue;
             }
             push_heading_mark(lane, &plane, here, [dx, dy], tick);
@@ -420,10 +417,23 @@ fn push_lit_points(
         let Some(tick) = view.and_then(|view| view.screen_metres_at(world, TIP_MARK_PX)) else {
             continue;
         };
-        let at_offset = offsets(*here, [1.0, 0.0], tick);
-        push_segment(lane, plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
-        push_segment(lane, plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
+        push_stop_cross(lane, plane, *here, [1.0, 0.0], tick);
     }
+}
+
+/// **The cross a place where a loop stops is marked with**, `tick`
+/// across, turned to `heading`: the edit preview's refused tip and a
+/// failed profile's lit point alike.
+fn push_stop_cross(
+    lane: &mut marks::LegLane,
+    plane: &pncad::profile::SketchPlane<f64>,
+    here: [f64; 2],
+    heading: [f64; 2],
+    tick: f64,
+) {
+    let at_offset = offsets(here, heading, tick);
+    push_segment(lane, plane, at_offset(-0.5, -0.5), at_offset(0.5, 0.5));
+    push_segment(lane, plane, at_offset(-0.5, 0.5), at_offset(0.5, -0.5));
 }
 
 /// **The shown datums at their size on screen** ([`sketch::ShownDatum::sized`]),

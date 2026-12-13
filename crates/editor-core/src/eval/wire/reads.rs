@@ -799,7 +799,6 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-                written: None,
             }),
         );
         nodes.insert(poisoned, NodeResult::Poisoned { through: failed });

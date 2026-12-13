@@ -256,7 +256,7 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
     // refused loop alone. Red if a replay refusal keeps nothing, if a
     // loop after the refused one is not replayed, if a hole that drew
     // nothing has no place, or if the second hole is named too.
-    let written = err.written.as_deref().expect("the loops are kept");
+    let written = ev.written(s.profile).expect("the loops are kept");
     assert!(written.frame.is_none(), "a free profile has no frame");
     assert!(
         matches!(written.loops[0], WrittenLoop::Closed(_)),
@@ -338,7 +338,7 @@ fn an_overlapping_radius_refuses_at_validate() {
     // The loops a failed validation refused are kept whole, indexed
     // as its refusal counts them: a hole is one segment, and the
     // refusal's places are what is named on them.
-    let written = err.written.as_deref().expect("the loops are kept");
+    let written = ev.written(s.profile).expect("the loops are kept");
     assert_eq!(written.loops.len(), 3, "every loop is kept");
     assert!(
         (written.loops.iter()).all(|lp| matches!(lp, WrittenLoop::Closed(_))),
@@ -465,5 +465,91 @@ fn the_hole_radii_are_addressable_slots() {
             other => panic!("a hole is a circle, got {other:?}"),
         }),
         "the hole loop is the shared-parameter circle"
+    );
+}
+
+/// **A profile refused at resolve keeps the loops that resolve, and
+/// re-resolving them decides nothing for the node.** The circle reads a
+/// variable the document then deletes, so the program refuses at loop 0
+/// and never resolves loop 1, a chain whose `line_to x = 1` is found
+/// along its heading by walking the pen, which decides. The kept loops
+/// are re-resolved and replayed aside: the node's verdict log is the
+/// refusal's own, empty here. The control: the same chain alone, in a
+/// profile that evaluates, logs its pen walk's decisions.
+#[test]
+fn a_resolve_refusal_keeps_the_other_loops_and_logs_nothing_for_them() {
+    use editor_core::{Formula, LoopProgram, ProfileProgram, ProgramStep, ProgramTarget};
+    let tol = Tol::witness();
+    let at = |x: f64, y: f64| [len(x), len(y)];
+    let pen_loop = LoopProgram::Chain(vec![
+        ProgramStep::At(at(0.0, 0.0)),
+        ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+        ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
+        ProgramStep::LineTo(ProgramTarget::Point(at(1.0, 1.0))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let inserted = |doc: &ProfileDoc, loops| {
+        let applied = apply(
+            doc,
+            &DocEdit::InsertNode {
+                node: Box::new(Node::Profile(ProfileProgram {
+                    loops,
+                    ids: Vec::new(),
+                    on: None,
+                })),
+                fresh: Vec::new(),
+            },
+            tol,
+        )
+        .expect("the profile inserts");
+        (applied.doc, applied.record.minted.expect("an id"))
+    };
+    let doc = apply(
+        &ProfileDoc::empty_derived("resolve-refusal-keeps", tol),
+        &DocEdit::DeclareVar {
+            name: VarName::from_static(HOLE_R),
+            def: editor_core::VarDecl::Free(FreeVar::continuous(Dimension::Length, 0.1)),
+        },
+        tol,
+    )
+    .expect("declares")
+    .doc;
+
+    let (alone, control) = inserted(&doc, vec![pen_loop.clone()]);
+    let ev = eval::<f64>(&alone);
+    let value = ev
+        .value(control)
+        .expect("the control: the chain alone evaluates");
+    assert!(
+        !value.verdicts.is_empty(),
+        "the control: resolving the chain walks the pen, which decides"
+    );
+
+    let circle = LoopProgram::Circle {
+        centre: at(5.0, 5.0),
+        radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+    };
+    let (doc, profile) = inserted(&doc, vec![circle, pen_loop]);
+    let var = doc.var_named(HOLE_R).expect("declared");
+    let doc = apply(&doc, &DocEdit::DeleteVar { var: var.into() }, tol)
+        .expect("a variable deletes, its readers left unresolved")
+        .doc;
+    let ev = eval::<f64>(&doc);
+    let Some(NodeResult::Failed(err)) = ev.result(profile) else {
+        panic!("the profile refuses at resolve");
+    };
+    let written = ev.written(profile).expect("the loops are kept");
+    assert!(
+        matches!(
+            written.loops[..],
+            [WrittenLoop::Unresolved { .. }, WrittenLoop::Closed(_)]
+        ),
+        "the circle unresolved, the chain kept whole: {:?}",
+        written.loops
+    );
+    assert!(
+        err.verdicts.is_empty() && err.escalations.is_empty(),
+        "re-resolving the kept chain logged into the node's frame: {} verdicts",
+        err.verdicts.len()
     );
 }

@@ -555,23 +555,19 @@ fn the_crossed_fixtures_callout_is_not_at_a_corner() {
     );
 }
 
-// ------------------------------------------------------------------
-// Delta review rows (PR 9163, fix pass at 73e65b9a6f; uncommitted).
-// ------------------------------------------------------------------
-
 /// S1 under a deleted variable: the rectangle that reads no failing
 /// expression is kept, and the circle that read the deleted variable
 /// is the failing place, lit. README: "with the failing place lit and
 /// the failure's callout at it".
 #[test]
-fn review_a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
+fn a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
     use pncad::document::{
         Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeResult, VarName,
     };
     let tol = Tol::witness();
     let r = VarName::from_static("r");
     let doc = common::declared(
-        "review-delta-deleted-var",
+        "profile-draw-deleted-var",
         &r,
         FreeVar::continuous(Dimension::Length, 0.005),
         tol,
@@ -601,7 +597,10 @@ fn review_a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
         panic!("the fixture: the profile fails once its variable is gone");
     };
     println!("deleted-var kind: {:?}", failed.kind);
-    println!("deleted-var named: {:?}", failed.written.as_ref().map(|w| &w.named));
+    println!(
+        "deleted-var named: {:?}",
+        evaluation.written(profile).map(|w| &w.named)
+    );
     let drawn = sketch::committed(&doc, &evaluation, CHORD, None);
     let stand_in = (drawn.drawn.iter())
         .find(|p| p.node == profile)
@@ -619,10 +618,10 @@ fn review_a_deleted_variable_keeps_the_other_loop_and_lights_the_failing_one() {
 /// refusal counted in canonical (outer-first) order would light the
 /// wrong loops. Lit must be the outline's right side and the circle.
 #[test]
-fn review_a_crossing_written_hole_first_lights_the_crossing() {
+fn a_crossing_written_hole_first_lights_the_crossing() {
     use pncad::document::Node;
     let tol = Tol::witness();
-    let doc = Doc::empty_derived("review-delta-hole-first", tol);
+    let doc = Doc::empty_derived("profile-draw-hole-first", tol);
     let (doc, profile) = inserted(
         &doc,
         Node::Profile(ProfileProgram {
@@ -657,17 +656,11 @@ fn review_a_crossing_written_hole_first_lights_the_crossing() {
 }
 
 /// The two-crossing-rectangles profile drawn on a cube's top face.
-fn failed_on_a_face(
-    tol: Tol,
-) -> (
-    viewer::session::DocSession,
-    RecipeNodeId,
-    RecipeNodeId,
-) {
+fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, RecipeNodeId) {
     use pncad::document::Node;
     use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
-    let doc = Doc::empty_derived("review-delta-on-face", tol);
+    let doc = Doc::empty_derived("profile-draw-on-face", tol);
     let (doc, square) = inserted(&doc, common::square(0.02), tol);
     let (doc, cube) = inserted(
         &doc,
@@ -705,7 +698,7 @@ fn failed_on_a_face(
 /// M2 at the commit door too: the cube's space free-moves AND the move
 /// commits with a failed profile standing in on its face.
 #[test]
-fn review_a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
+fn a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
     use pncad::document::Frame;
     use viewer::session::SessionOp;
     let tol = Tol::witness();
@@ -739,7 +732,7 @@ fn review_a_stand_in_on_a_face_does_not_refuse_the_free_move_commit() {
 /// the stand-in is drawn on the face, so its plane is known; a `None`
 /// here means the editor opened to fix it previews nothing.
 #[test]
-fn review_a_failed_profile_on_a_face_has_a_plane_to_preview_its_edit_on() {
+fn a_failed_profile_on_a_face_has_a_plane_to_preview_its_edit_on() {
     let tol = Tol::witness();
     let (session, _cube, profile) = failed_on_a_face(tol);
     let (doc, eval) = session.landed_pair().expect("landed");
@@ -759,10 +752,10 @@ fn review_a_failed_profile_on_a_face_has_a_plane_to_preview_its_edit_on() {
 /// admission's refusal of it says it "has no picture" — words the
 /// stand-in on screen contradicts (`AdmissionFault::NoSpace`).
 #[test]
-fn review_a_failed_free_profiles_free_move_refusal_does_not_say_it_has_no_picture() {
+fn a_failed_free_profiles_free_move_refusal_does_not_say_it_has_no_picture() {
     use pncad::document::Node;
     let tol = Tol::witness();
-    let doc = Doc::empty_derived("review-delta-free-failed", tol);
+    let doc = Doc::empty_derived("profile-draw-free-failed", tol);
     let (doc, _) = inserted(
         &doc,
         Node::Profile(ProfileProgram {

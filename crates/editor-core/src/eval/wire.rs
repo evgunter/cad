@@ -1990,7 +1990,7 @@ pub(crate) fn prepare_profile(
 /// Every decision here is made aside and dropped: the node's log is
 /// what its refusal decided, and drawing it decides nothing for it.
 pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
-    loops: &[Option<Vec<profile::Step<f64>>>],
+    loops: &[crate::program::LoopResolved],
     kind: &NodeErrorKind,
     on: Option<trace::OnFrame<T>>,
     tol: Tol,
@@ -2001,8 +2001,9 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
     let (written, _aside) = geom_core::k_stats::detached(|| {
         let written: Vec<WrittenLoop> = (loops.iter())
             .map(|steps| {
-                let Some(steps) = steps else {
-                    return WrittenLoop::Unresolved;
+                let steps = match steps {
+                    Ok(steps) => steps,
+                    Err(anchor) => return WrittenLoop::Unresolved { anchor: *anchor },
                 };
                 match profile::replay(steps, tol) {
                     Ok(lp) => WrittenLoop::Closed(lp),
@@ -2028,9 +2029,10 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
                 .map(WrittenPlace::Stop)
                 .into_iter()
                 .collect(),
+            // A resolve refusal is at the loops that did not resolve.
             _ => (written.iter().enumerate())
-                .filter(|(_, lp)| matches!(lp, WrittenLoop::Unresolved))
-                .map(|(at, _)| WrittenPlace::Loop(at))
+                .filter(|(_, lp)| matches!(lp, WrittenLoop::Unresolved { .. }))
+                .map(|(at, _)| WrittenPlace::Stop(at))
                 .collect(),
         };
         let frame = match on {
@@ -2069,7 +2071,7 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
         super::WrittenLoop::Cut { drawn, anchor } => (drawn.iter().map(|p| of_loop(&p.replayed)))
             .chain(anchor.map(point))
             .fold(0.0, f64::max),
-        super::WrittenLoop::Unresolved => 0.0,
+        super::WrittenLoop::Unresolved { anchor } => anchor.map_or(0.0, point),
     };
     loops.iter().map(reach).fold(0.0, f64::max)
 }
@@ -6470,7 +6472,7 @@ mod written_loops_tests {
     #[test]
     fn the_kept_loops_log_nothing_in_the_nodes_frame() {
         let tol = Tol::witness();
-        let loops = [Some(square(0.0)), Some(square(0.5))];
+        let loops = [Ok(square(0.0)), Ok(square(0.5))];
         let control = Bracket::open();
         profile::replay(&square(0.0), tol).expect("a square replays");
         assert!(

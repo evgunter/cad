@@ -1596,12 +1596,6 @@ fn a_failures_words_have_one_drawer() {
              status draws; `contradicts_the_read` asks whether a part's refusal is the store's",
         ),
         (
-            "sketch.rs",
-            1,
-            "`drawing` reads a failed profile's kept loops (`NodeError::written`) and draws them \
-             in its place, with the place its refusal names lit; it says no word",
-        ),
-        (
             "tree.rs",
             7,
             "the reading itself: builds the row's status from the run and asks which node a \

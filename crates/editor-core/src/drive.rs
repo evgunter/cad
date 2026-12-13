@@ -2945,7 +2945,6 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
                 keys: None,
-                written: None,
             }),
         );
         (slab, analyzed, built)
@@ -3294,7 +3293,6 @@ mod tests {
                 },
                 escalations: Arc::new(Vec::new()),
                 keys: None,
-                written: None,
                 verdicts: Arc::new(verdicts),
                 marks: Arc::clone(&marks),
                 sym: Arc::default(),
@@ -3410,7 +3408,6 @@ mod tests {
                 },
                 escalations: Arc::new(Vec::new()),
                 keys: None,
-                written: None,
                 verdicts: Arc::new(verdicts),
                 marks: Arc::clone(&theirs.marks),
                 sym: Arc::default(),
@@ -3618,7 +3615,6 @@ mod tests {
                 },
                 escalations: Arc::new(Vec::new()),
                 keys: None,
-                written: None,
                 verdicts: Arc::new(ours[..=d].to_vec()),
                 marks: Arc::new(marks),
                 sym: Arc::default(),
@@ -3682,7 +3678,6 @@ mod tests {
                 marks: Arc::clone(&held.marks),
                 sym: Arc::default(),
                 keys: None,
-                written: None,
             }),
         );
         let vector = certifying_vector(&doc, &witness);

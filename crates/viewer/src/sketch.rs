@@ -43,7 +43,7 @@
 //!
 //! [`committed`] draws each profile of the landed evaluation: its
 //! validated value, or for a profile that failed the loops the
-//! evaluation kept beside its refusal (`NodeError::written`), standing
+//! evaluation kept beside its refusal (`Evaluation::written`), standing
 //! in for it with the place its refusal names lit ([`StandIn`]). It
 //! never replays a committed program itself: the editor's [`preview`]
 //! is the one replay here, of what the editor holds, and the prefix of
@@ -54,11 +54,10 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, NodeResult, ProfileProgram,
-    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
-    RecordedProgramError, SlotId, SpokenNode, StepArg, StepId, StepShape, TraceCrossing,
-    TracePassage, TraceRefusal, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault,
-    WrittenLoops, WrittenPlace, resolve_written_loops,
+    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
+    ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
+    SpokenNode, StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
+    ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Closed, drawable_prefix, replay_provisionally_closed};
@@ -1098,6 +1097,20 @@ pub struct PreviewLoop {
 }
 
 impl PreviewLoop {
+    /// **Where a loop cut short stops**, as an index into
+    /// [`Self::points`]: the last vertex drawn, or the start where the
+    /// drawn steps close; `None` for a loop with no vertex. The one
+    /// answer the edit preview's refused tip and a failed profile's
+    /// lit place read.
+    #[must_use]
+    pub fn cut_tip(&self, closes: bool) -> Option<usize> {
+        if closes {
+            self.vertices.first().copied()
+        } else {
+            self.vertices.last().copied()
+        }
+    }
+
     /// **The loop as drawn on `plane`**: its points in world
     /// coordinates, the first repeated last where the loop closes
     /// ([`LoopEnd::closes`]) and has a leg to close — a loop of one
@@ -2444,9 +2457,11 @@ fn on_its_frame(
 /// ([`on_its_frame`]), which an edit preview of it is drawn on too. A
 /// free profile stands on its own `xy` ([`profile_plane`]) whatever its
 /// value says; a profile drawn on a frame stands where its value puts
-/// it, and with no value — its frame refused, or no run of it landed —
-/// on no plane anything here can name: `None`, so nothing is drawn
-/// rather than a drawing on its space's `xy`, off its face.
+/// it, or where it failed where the evaluation kept the loops it wrote
+/// ([`written_plane`]), and with neither — its frame refused, or no run
+/// of it landed — on no plane anything here can name: `None`, so
+/// nothing is drawn rather than a drawing on its space's `xy`, off its
+/// face.
 pub fn drawn_plane(
     doc: &Doc<ProfileProgram>,
     evaluation: Option<&Evaluation<f64>>,
@@ -2458,9 +2473,25 @@ pub fn drawn_plane(
             ValuePayload::Profile(profile) => Some(profile),
             _ => None,
         });
-    match value {
-        Some(profile) => on_its_frame(profile).ok(),
-        None => crate::world::is_free_profile(doc, node).then(profile_plane),
+    let written = evaluation.and_then(|evaluation| evaluation.written(node));
+    match (value, written) {
+        (Some(profile), _) => on_its_frame(profile).ok(),
+        (None, Some(written)) => written_plane(written).ok(),
+        (None, None) => crate::world::is_free_profile(doc, node).then(profile_plane),
+    }
+}
+
+/// **The plane a failed profile's kept loops stand on in its space**:
+/// its own `xy` carried by the frame it was drawn on, where it was drawn
+/// on one ([`WrittenLoops::frame`]); `Err` for a frame that does not
+/// compose.
+fn written_plane(written: &WrittenLoops) -> Result<SketchPlane<f64>, ()> {
+    let xy = profile_plane();
+    match &written.frame {
+        None => Ok(xy),
+        Some(frame) => (frame.compose(xy.frame()))
+            .map(SketchPlane::from_frame)
+            .map_err(|_| ()),
     }
 }
 
@@ -2476,10 +2507,7 @@ fn drawing(
     node: RecipeNodeId,
 ) -> Option<Result<CommittedProfile, ()>> {
     let Some(value) = evaluation.value(node) else {
-        let NodeResult::Failed(failed) = evaluation.result(node)? else {
-            return None;
-        };
-        let written = failed.written.as_deref()?;
+        let written = evaluation.written(node)?;
         return stand_in_drawing(doc, node, written, chord);
     };
     let ValuePayload::Profile(profile) = &value.payload else {
@@ -2585,13 +2613,8 @@ fn stand_in_drawing(
     let loops = (loops.into_iter())
         .filter(|lp| !lp.points.is_empty())
         .collect();
-    let xy = profile_plane();
-    let plane = match &written.frame {
-        None => xy,
-        Some(frame) => match frame.compose(xy.frame()) {
-            Ok(frame) => SketchPlane::from_frame(frame),
-            Err(_) => return Some(Err(())),
-        },
+    let Ok(plane) = written_plane(written) else {
+        return Some(Err(()));
     };
     Some(Ok(CommittedProfile {
         node,
@@ -2626,7 +2649,7 @@ fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<(Vec<PreviewLoop
                 },
                 *anchor,
             ),
-            WrittenLoop::Unresolved => (None, LoopEnd::Unfinished(None), None),
+            WrittenLoop::Unresolved { anchor } => (None, LoopEnd::Unfinished(None), *anchor),
         };
         let (points, vertices) = match drawn {
             Some(lp) => {
@@ -2684,18 +2707,14 @@ fn lit_place(
             }
             // Where a refused loop stops: its last leg drawn, else the
             // point it is at.
+            // Where a refused loop stops, as its edit preview marks it
+            // ([`PreviewLoop::cut_tip`]): the tip of what it drew, else
+            // the place it is.
             WrittenPlace::Stop(at) => {
                 let lp = loops.get(at)?;
-                let legs = lp.vertices.len().saturating_sub(1);
-                match lp.end.closes() {
-                    true => segment(lp, lp.vertices.len().checked_sub(1)?),
-                    false if legs > 0 => segment(lp, legs - 1),
-                    false => anchors
-                        .get(at)
-                        .copied()
-                        .flatten()
-                        .map(|p| vec![p.to_array()]),
-                }
+                (lp.cut_tip(lp.end.closes()).map(|tip| lp.points[tip]))
+                    .or_else(|| anchors.get(at).copied().flatten().map(|p| p.to_array()))
+                    .map(|tip| vec![tip])
             }
         })
         .collect();

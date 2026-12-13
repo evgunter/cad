@@ -253,8 +253,10 @@ pub enum AdmissionFault {
     /// drawing stands in. A free-move opened on one of the copies moves
     /// that copy's space.
     DrawnInSpaces(crate::world::InSpaces),
-    /// The node has no picture: its value did not evaluate (it refused,
-    /// or an input it reads failed), so there is nothing of it to move.
+    /// The node's value did not evaluate (it refused, or an input it
+    /// reads failed), so it has no place of its own for a free-move to
+    /// move. A failed profile drawn as the loops it wrote is among them:
+    /// its drawing moves with the space it is drawn in.
     NoSpace {
         /// The node, as the document held it.
         node: SpokenNode,
@@ -365,7 +367,7 @@ impl core::fmt::Display for AdmissionFault {
             ),
             Self::NoSpace { node } => write!(
                 f,
-                "{node} has no picture: it did not evaluate, so there is nothing of it to \
+                "{node} did not evaluate, so it has no place of its own for a free-move to \
                  move",
                 node = crate::tree::spelled(node)
             ),

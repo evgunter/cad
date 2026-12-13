@@ -413,7 +413,6 @@ fn slot_rows(docs: &[corpus::CorpusDoc], evals: &[Evaluation<f64>]) -> Vec<(&'st
         marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
-        written: None,
     }
     .spoken(doc, ev);
     assert!(
@@ -524,7 +523,6 @@ fn refusals(
                 marks: std::sync::Arc::default(),
                 sym: std::sync::Arc::default(),
                 keys: None,
-                written: None,
             }
             .spoken(doc, tables)
             .to_string(),
@@ -1082,7 +1080,6 @@ fn a_failed_row_said_within_the_largest_table_is_cheap_again() {
             marks: std::sync::Arc::default(),
             sym: std::sync::Arc::default(),
             keys: None,
-            written: None,
         }
         .spoken(doc, &ev)
     };

@@ -38,7 +38,6 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
-        written: None,
     }
     .to_string()
 }
@@ -1475,7 +1474,6 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
-        written: None,
     };
     core::iter::once(error.to_string())
         .chain(

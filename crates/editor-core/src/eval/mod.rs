@@ -152,6 +152,10 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     /// Per-node results. On cancelation or exhaustion this holds the
     /// completed prefix only.
     pub nodes: BTreeMap<RecipeNodeId, NodeResult<T>>,
+    /// **What each failed profile wrote**, beside its refusal in
+    /// [`Self::nodes`] ([`Self::written`]); filled by profile evaluation
+    /// alone. **Not persisted.**
+    pub(crate) written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>>,
     /// Completed, canceled or exhausted (spec D5's typed partial result).
     pub outcome: EvalOutcome,
     /// How many nodes actually ran their op this evaluation (spec D4's
@@ -552,6 +556,19 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// "the run stopped before it" from "not in this document".
     pub fn result(&self, id: RecipeNodeId) -> Option<&NodeResult<T>> {
         self.nodes.get(&id)
+    }
+
+    /// **What the failed profile `id` wrote** ([`WrittenLoops`]), kept
+    /// beside its refusal so a surface draws it in the profile's place
+    /// rather than replaying the program itself. `Some` for a profile
+    /// refused by resolving its program at the nominal, or by its
+    /// replay or validation, on the `f64` lane that is the first pass
+    /// ([`ProfileLane::is_first_pass`]); `None` for everything else,
+    /// a profile refused after it validates included (its frame's
+    /// carriage, a lane's second pass).
+    #[must_use]
+    pub fn written(&self, id: RecipeNodeId) -> Option<&WrittenLoops> {
+        self.written.get(&id).map(|loops| &**loops)
     }
 
     /// **A scalar variable's value in this run** (D10): at this run's
@@ -1612,6 +1629,7 @@ impl Evaluation<f64> {
             recomputed: order.len(),
             order,
             nodes,
+            written: BTreeMap::new(),
             outcome: EvalOutcome::Completed,
             reused: 0,
             part_evaluations: 0,
@@ -1997,23 +2015,11 @@ pub struct NodeError {
     /// before them (an input, a slot, a cycle). A drive serves a refusal
     /// under them and counts it once. **Not persisted.**
     pub keys: Option<(ContentKey, NamingKey)>,
-    /// **The loops a failed profile wrote**, kept beside its refusal
-    /// so a surface draws them in its place rather than replaying the
-    /// program itself ([`WrittenLoops`]). `Some` for a profile node
-    /// refused by its replay or its validation (in its f64 precompute)
-    /// or by resolving its program at the nominal, on the `f64` lane
-    /// that is the first pass ([`ProfileLane::is_first_pass`]); `None`
-    /// for every other failure, a profile's refused after it validates
-    /// included (its frame's carriage, a lane's second pass). A field
-    /// on every failure rather than on the profile kinds, because a
-    /// resolve refusal is a kind every node shares (an expression, a
-    /// read, a trace, a block's members). **Not persisted.**
-    pub written: Option<Arc<WrittenLoops>>,
 }
 
 /// **What a failed profile wrote, as far as it got**: each kernel loop
 /// replayed at the nominal, on the plane the profile is drawn on, and
-/// the places its refusal names on them ([`NodeError::written`]).
+/// the places its refusal names on them ([`Evaluation::written`]).
 #[derive(Debug, Clone)]
 pub struct WrittenLoops {
     /// The frame the profile is drawn on, in its space's coordinates;
@@ -2045,9 +2051,14 @@ pub enum WrittenLoop {
         /// Where the loop starts.
         anchor: Option<geom_core::Point2<f64>>,
     },
-    /// A written loop whose expressions did not resolve: no number of
-    /// it is known, so it writes nothing.
-    Unresolved,
+    /// A written loop whose expressions did not resolve, so it draws no
+    /// leg: `anchor` is where it is as far as it resolves (a whole
+    /// loop's centre, a chain's start), `None` where that place itself
+    /// did not resolve.
+    Unresolved {
+        /// Where the loop is.
+        anchor: Option<geom_core::Point2<f64>>,
+    },
 }
 
 /// **A place a refusal names on the loops a failed profile wrote**
@@ -2056,11 +2067,10 @@ pub enum WrittenLoop {
 pub enum WrittenPlace {
     /// A segment of a whole loop ([`profile::ErrorPlaces::segments`]).
     Segment(profile::SegmentRef),
-    /// A whole loop ([`profile::ErrorPlaces::loops`]), or one that did
-    /// not resolve.
+    /// A whole loop ([`profile::ErrorPlaces::loops`]).
     Loop(usize),
-    /// Where a cut loop stops: its last leg drawn, or its anchor where
-    /// it drew none.
+    /// Where a loop refused by its replay or its resolve stops: the tip
+    /// of what it drew, or its anchor where it drew none.
     Stop(usize),
 }
 
@@ -4468,7 +4478,7 @@ pub trait ProfileLane: profile_lane::Sealed {
     /// **Whether this lane is the first pass** ([`Self::pass_one`]'s
     /// condition): `f64`, with `params` binding every variable to
     /// `nominal`'s bits. The lane a failed profile's written loops are
-    /// kept on ([`NodeError::written`]).
+    /// kept on ([`Evaluation::written`]).
     fn is_first_pass(
         _params: &crate::expr::VarEnv<Self>,
         _nominal: &crate::expr::VarEnv<f64>,
@@ -5474,9 +5484,9 @@ impl RecordBinding {
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-                written: None,
             }),
             reused: false,
+            written: None,
         })
     }
 }
@@ -5929,6 +5939,7 @@ where
         mints,
     };
     let mut nodes: BTreeMap<RecipeNodeId, NodeResult<T>> = BTreeMap::new();
+    let mut written: BTreeMap<RecipeNodeId, Arc<WrittenLoops>> = BTreeMap::new();
     let mut recomputed = 0usize;
     let mut reused = 0usize;
     let mut outcome = if admitted.is_err() {
@@ -5996,6 +6007,7 @@ where
                 match step {
                     Ok(step) => {
                         bookkeep(&step, &mut recomputed, &mut reused);
+                        written.extend(step.written.map(|loops| (id, loops)));
                         nodes.insert(id, step.result);
                     }
                     Err(Canceled) => outcome = EvalOutcome::Canceled,
@@ -6035,6 +6047,7 @@ where
                 break;
             };
             bookkeep(&step, &mut recomputed, &mut reused);
+            written.extend(step.written.map(|loops| (id, loops)));
             nodes.insert(id, step.result);
         }
     }
@@ -6062,7 +6075,6 @@ where
                     marks: Arc::default(),
                     sym: Arc::default(),
                     keys: None,
-                    written: None,
                 }),
             );
         }
@@ -6083,6 +6095,7 @@ where
         prior_refused,
         order,
         nodes,
+        written,
         outcome,
         recomputed,
         reused,
@@ -6356,7 +6369,6 @@ where
                     marks: Arc::default(),
                     sym: Arc::default(),
                     keys: None,
-                    written: None,
                 }),
             )
         })
@@ -6373,6 +6385,7 @@ where
         prior_refused,
         order,
         nodes,
+        written: BTreeMap::new(),
         outcome: EvalOutcome::Completed,
         recomputed: 0,
         reused: 0,
@@ -6558,9 +6571,9 @@ where
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-                written: None,
             }),
             reused: false,
+            written: None,
         },
         Some(Chained::YieldsNothing(binder)) => NodeStep {
             result: NodeResult::Failed(NodeError {
@@ -6571,9 +6584,9 @@ where
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
-                written: None,
             }),
             reused: false,
+            written: None,
         },
         Some(Chained::Reached(crate::repetition::Reached::Chain(chain))) if !chain.is_empty() => {
             // The family is a scope of its own, named by the node, and
@@ -6662,6 +6675,9 @@ pub(crate) struct Canceled;
 struct NodeStep<T: topo::AtRestPolicy + Decide> {
     result: NodeResult<T>,
     reused: bool,
+    /// What a failed profile wrote, kept beside its refusal in the
+    /// evaluation's side table ([`Evaluation::written`]).
+    written: Option<Arc<WrittenLoops>>,
 }
 
 fn bookkeep<T: topo::AtRestPolicy + Decide>(
@@ -6977,9 +6993,9 @@ where
                 marks: Arc::new(recorded.marks),
                 sym: Arc::default(),
                 keys: None,
-                written,
             }),
             reused: false,
+            written,
         }
     };
     let fail =
@@ -7014,6 +7030,7 @@ where
             return NodeStep {
                 result: NodeResult::Poisoned { through },
                 reused: false,
+                written: None,
             };
         }
         Err(NodeStanding::Members { .. }) => {
@@ -7134,11 +7151,16 @@ where
                         // drawn in its place.
                         let written = first_pass
                             .then(|| {
-                                let loops = program.resolve_each_loop_with(
-                                    op_env.lane.nominal,
-                                    nominal_traces.as_ref(),
-                                    doc,
-                                );
+                                // Made aside, as the replays of them are: a
+                                // trace step's pen walk decides, and the
+                                // refusal decided none of these.
+                                let (loops, _aside) = geom_core::k_stats::detached(|| {
+                                    program.resolve_each_loop_with(
+                                        op_env.lane.nominal,
+                                        nominal_traces.as_ref(),
+                                        doc,
+                                    )
+                                });
                                 let on = drawn.as_ref().map(|d| d.on.clone());
                                 wire::written_loops(&loops, &kind, on, tol, T::motion_f64)
                             })
@@ -7151,7 +7173,7 @@ where
                 Err(kind) => {
                     // What the refused program wrote is drawn in its
                     // place, on the frame it is drawn on.
-                    let loops: Vec<_> = resolved.loops.iter().cloned().map(Some).collect();
+                    let loops: Vec<_> = resolved.loops.iter().cloned().map(Ok).collect();
                     let written = first_pass
                         .then(|| {
                             wire::written_loops(
@@ -7427,6 +7449,7 @@ where
         return NodeStep {
             result,
             reused: true,
+            written: None,
         };
     }
 
@@ -7457,6 +7480,7 @@ where
                 }
             }),
             reused: false,
+            written: None,
         },
         // The failure carries what the op escalated on its way to it:
         // the frame is the node's whether or not the op built.
@@ -7469,9 +7493,9 @@ where
                 marks: Arc::new(recorded.marks),
                 sym: Arc::default(),
                 keys: Some((content_key, naming_key)),
-                written: None,
             }),
             reused: false,
+            written: None,
         },
     }
 }

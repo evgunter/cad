@@ -274,8 +274,8 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
 }
 
 #[cfg(test)]
-mod review_prefix_rule {
-    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+mod prefix_rule_rows {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::drawable_prefix;
     use crate::path::program::{Step, Target, replay, replay_open};
@@ -300,19 +300,34 @@ mod review_prefix_rule {
     /// The legs `drawable_prefix` draws (its provisional close not
     /// counted).
     fn new_rule(steps: &[Step<f64>], stop: usize, tol: Tol) -> usize {
-        drawable_prefix(steps, stop, tol).map_or(0, |p| {
-            p.replayed.segments().len() - usize::from(!p.closes)
-        })
+        drawable_prefix(steps, stop, tol)
+            .map_or(0, |p| p.replayed.segments().len() - usize::from(!p.closes))
     }
 
+    /// **What a refused chain draws, against the rule a failed profile's
+    /// kept loops drew by before they shared the preview's**
+    /// ([`drawable_prefix`]): the longest prefix that replays open. The
+    /// one place they differ is a chain with a single good leg: the
+    /// preview's rule reads a prefix only as written, closed on its
+    /// start, or under a provisional close that draws only its own leg,
+    /// and a single leg with its close back along itself is none of
+    /// those, so it draws nothing where the open replay drew the leg.
+    /// Every longer prefix draws alike. Red if either rule moves.
     #[test]
-    fn review_the_moved_prefix_rule_against_the_old_written_loops_rule() {
+    fn the_shared_prefix_rule_differs_from_the_open_replay_at_one_leg_alone() {
         let tol = Tol::witness();
-        let fixtures: Vec<(&str, Vec<Step<f64>>)> = vec![
-            ("one leg, then a zero leg", vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)]),
+        // (name, steps, [open replay's legs, the shared rule's legs])
+        type Row = (&'static str, Vec<Step<f64>>, [usize; 2]);
+        let fixtures: Vec<Row> = vec![
+            (
+                "one leg, then a zero leg",
+                vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)],
+                [1, 0],
+            ),
             (
                 "two legs, then a zero leg",
                 vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
+                [2, 2],
             ),
             (
                 "three legs, then a zero leg",
@@ -323,6 +338,7 @@ mod review_prefix_rule {
                     to(0.0, 1.0),
                     to(0.0, 1.0),
                 ],
+                [3, 3],
             ),
             (
                 "back onto the start by a point, then a zero leg",
@@ -333,25 +349,16 @@ mod review_prefix_rule {
                     to(0.0, 0.0),
                     to(0.0, 0.0),
                 ],
+                [3, 3],
             ),
         ];
-        let mut report = Vec::new();
-        for (name, steps) in &fixtures {
+        for (name, steps, want) in &fixtures {
             let stop = match replay(steps, tol) {
                 Ok(_) => panic!("{name}: the fixture replays"),
                 Err(e) => e.raised_at(),
             };
-            let (old, new) = (old_rule(steps, stop, tol), new_rule(steps, stop, tol));
-            report.push(format!("{name}: refused at {stop}, old {old} legs, new {new} legs"));
+            let got = [old_rule(steps, stop, tol), new_rule(steps, stop, tol)];
+            assert_eq!(&got, want, "{name}: [open replay, shared rule] legs");
         }
-        println!("{}", report.join("\n"));
-        let differ: Vec<&String> = report
-            .iter()
-            .filter(|line| {
-                let (old, new) = line.split_once(", old ").unwrap().1.split_once(" legs, new ").unwrap();
-                old != new.trim_end_matches(" legs")
-            })
-            .collect();
-        assert!(differ.is_empty(), "the stand-in's prefix rule moved:\n{differ:#?}");
     }
 }
