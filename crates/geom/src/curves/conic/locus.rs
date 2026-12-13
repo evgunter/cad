@@ -1,8 +1,17 @@
 //! **Two conics compared through the conic** ([`Conic::same_content_by`],
-//! [`Conic::restates`], [`Conic::same_locus`]): the same stored content,
-//! and the same locus in either sense, exactly. Each is read from the
-//! statements the two conics store ([`Statement`]), and neither hands a
+//! [`Conic::restates`], [`Conic::same_locus`], [`Conic::same_plane`]):
+//! the same stored content, the same locus in either sense, and one
+//! plane, each exactly; and beside them the one banded number,
+//! [`Conic::pairing_gap`], a bound on how far a point of either lies from
+//! the other, stated for a band to decide. Each is read from the
+//! statements the two conics store ([`Statement`]), and none hands a
 //! reader a centre or a frame.
+//!
+//! **Every anchor's phase is a quarter-turn vertex.** The exact readings
+//! below (the restatements and the exact constant) are exact because an
+//! anchor's stored phase `(cos θ₀, sin θ₀)` is one of `(±1, 0)` and
+//! `(0, ±1)`, so `a·cos θ₀` and `b·sin θ₀` round nothing. A phase
+//! anywhere else restates these.
 //!
 //! **The same locus, exactly.** A conic is the curve its stored numbers
 //! state ([module docs](super), "Where a conic is held"): the image of
@@ -24,7 +33,7 @@
 
 use geom_core::exact::Expansion;
 use geom_core::spline::SpanLocate;
-use geom_core::{Point3, Real, Vec3};
+use geom_core::{Point3, Real, Size, Vec3};
 
 use crate::frame::Frame;
 
@@ -33,7 +42,7 @@ use crate::frame::Frame;
 /// rigid frame there), an arc anchor's phase, and its semi-axes in
 /// stored order. Opaque: it is read only by the comparisons of this
 /// module, so no reader takes a position from it.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Statement<T: Real> {
     /// The stored placement.
     pub(super) at: Frame<T>,
@@ -41,10 +50,17 @@ pub struct Statement<T: Real> {
     /// centre.
     pub(super) phase: Option<(T, T)>,
     /// `(semi_u, semi_v)`: a circle's radius twice.
-    pub(super) semi: (T, T),
+    pub(super) semi: (Size<T>, Size<T>),
     /// Whether the statement is a circle's: the kind is part of what a
     /// conic stores, and no part of its locus.
     pub(super) circle: bool,
+}
+
+/// Opaque: no reader takes the placement from a printed statement either.
+impl<T: Real> core::fmt::Debug for Statement<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Statement").finish_non_exhaustive()
+    }
 }
 
 impl<T: Real> Statement<T> {
@@ -54,8 +70,10 @@ impl<T: Real> Statement<T> {
     /// anchor's `sin θ₀` negated, `θ ↦ −θ`); both. Each rounds nothing and
     /// keeps the point set as an identity of the evaluator in the stored
     /// numbers, at every scalar and through every lift of the frame (the
-    /// polar factor of `M·D` is `M`'s times `D`).
-    fn restatements(&self) -> [Self; 4] {
+    /// polar factor of `M·D` is `M`'s times `D`). The one home of the
+    /// restatements: [`crate::Ellipse::restatements`] reads them. Exact
+    /// for an anchor at a quarter-turn vertex (module docs).
+    pub(super) fn restatements(&self) -> [Self; 4] {
         let half = Self {
             at: self.at.half_turned().with_origin(self.at.origin()),
             phase: self.phase.map(|(c0, s0)| (-c0, -s0)),
@@ -86,8 +104,8 @@ impl<T: Real> Statement<T> {
                 (Some(p), Some(q)) => same(p.0, q.0) && same(p.1, q.1),
                 (None, Some(_)) | (Some(_), None) => false,
             }
-            && same(self.semi.0, other.semi.0)
-            && same(self.semi.1, other.semi.1)
+            && same(self.semi.0.get(), other.semi.0.get())
+            && same(self.semi.1.get(), other.semi.1.get())
     }
 
     /// [`Self::same_content_by`] with the stored `v` beside, each value
@@ -110,6 +128,18 @@ impl<T: Real> Statement<T> {
         T: SpanLocate,
     {
         self.restatements().iter().any(|r| r.same_whole(other))
+    }
+
+    /// **The weights of the semi-axis vectors in the offset from the
+    /// stored point to the conic's constant**: `c = stored − wᵤ·û − wᵥ·v̂`
+    /// with `(wᵤ, wᵥ) = (a·cos θ₀, b·sin θ₀)` for an anchor on the arc,
+    /// `None` at the centre. The one expression of the constant, read by
+    /// [`Self::constant_offset`] in the scalar and by [`Self::exact`] in
+    /// exact arithmetic: each product rounds nothing for an anchor at a
+    /// quarter-turn vertex (module docs).
+    fn weights(&self) -> Option<(T, T)> {
+        let (c0, s0) = self.phase?;
+        Some((self.semi.0.get() * c0, self.semi.1.get() * s0))
     }
 
     /// **The locus this statement states, in exact arithmetic**: the
@@ -136,10 +166,10 @@ impl<T: Real> Statement<T> {
         let o = self.at.origin();
         let origin = [x(o.x)?, x(o.y)?, x(o.z)?];
         let (u, n) = (vec(self.at.u_ref())?, vec(self.at.axis())?);
-        let (a, b) = (factor(self.semi.0)?, factor(self.semi.1)?);
-        let (c0, s0) = match self.phase {
+        let (a, b) = (factor(self.semi.0.get())?, factor(self.semi.1.get())?);
+        let (wu, wv) = match self.weights() {
             None => (0.0, 0.0),
-            Some((c0, s0)) => (factor(c0)?, factor(s0)?),
+            Some((wu, wv)) => (factor(wu)?, factor(wv)?),
         };
         // `v̂ = n̂ × û` in ℝ.
         let cross = |i: usize, j: usize| {
@@ -148,12 +178,12 @@ impl<T: Real> Statement<T> {
             e.compressed()
         };
         let v = [cross(1, 2), cross(2, 0), cross(0, 1)];
-        // `c = stored − a·c₀·û − b·s₀·v̂`.
+        // `c = stored − wᵤ·û − wᵥ·v̂` ([`Self::weights`]).
         let centre = core::array::from_fn(|i| {
             let mut e = Expansion::default();
             e.add(origin[i]);
-            e.add_expansion(&Expansion::product(a, c0).scaled(u[i]).negated());
-            e.add_expansion(&v[i].scaled(b).scaled(s0).negated());
+            e.add_expansion(&Expansion::product(wu, u[i]).negated());
+            e.add_expansion(&v[i].scaled(wv).negated());
             e.compressed()
         });
         let (aa, bb) = (Expansion::product(a, a), Expansion::product(b, b));
@@ -187,7 +217,9 @@ impl<T: Real> Statement<T> {
     }
 
     /// **Whether this statement and `other` state one locus, in either
-    /// sense, exactly** ([`Conic::same_locus`]).
+    /// sense, exactly** ([`Conic::same_locus`]). A restatement is read
+    /// first and needs no arithmetic, so it reads one at any magnitude,
+    /// past the range [`Self::exact`] decides over.
     pub(super) fn same_locus(&self, other: &Self) -> Option<bool>
     where
         T: SpanLocate,
@@ -201,21 +233,24 @@ impl<T: Real> Statement<T> {
 
 impl<T: Real> Statement<T> {
     /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
-    /// evaluator crosses it.
-    fn axes(&self) -> (Vec3<T>, Vec3<T>) {
-        (self.at.u_ref() * self.semi.0, self.at.v_ref() * self.semi.1)
+    /// evaluator crosses it ([`Conic::semi_axis_vectors`] reads them).
+    pub(super) fn axes(&self) -> (Vec3<T>, Vec3<T>) {
+        (
+            self.at.u_ref() * self.semi.0.get(),
+            self.at.v_ref() * self.semi.1.get(),
+        )
     }
 
     /// **The offset of the conic's constant from its stored point**:
     /// `c − stored`, `−a·cos θ₀·û − b·sin θ₀·v̂` for an anchor on the arc,
     /// `None` at the centre, where it is nothing.
     fn constant_offset(&self) -> Option<Vec3<T>> {
-        let (c0, s0) = self.phase?;
+        let (wu, wv) = self.weights()?;
         let (u, v) = (self.at.u_ref(), self.at.v_ref());
-        Some(Vec3::zero() - (u * (self.semi.0 * c0) + v * (self.semi.1 * s0)))
+        Some(Vec3::zero() - (u * wu + v * wv))
     }
 
-    /// **`|c₁ − c₂| + ‖L₁ − L₂·Q‖`** ([`Conic::locus_gap`]), uncharged:
+    /// **`|c₁ − c₂| + ‖L₁ − L₂·Q‖`** ([`Conic::pairing_gap`]), uncharged:
     /// the constants' difference formed from the two stored points'
     /// difference and each offset to its constant, so two stored points
     /// read as stored and no constant is rounded alone.

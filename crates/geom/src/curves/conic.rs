@@ -411,23 +411,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// is taken, so the gap does not depend on the order of the pair; it
     /// is the same to the bit either way round.
     ///
-    /// **The gap carries the rounding its conics' stored semi-axes
-    /// amplify**, so no reading of it is bare: carrier terms, which the
-    /// run's admission rule (`geom_core::tolerance::admissible`) does not
-    /// cover, read here on this chain's own derived count. With `m` a
-    /// conic's larger semi-axis magnitude, the computed semi-axis vectors
-    /// are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the computed `Q`'s
-    /// columns are unit to within about `4.5u`, its products and the norms
-    /// round by `4u·m` and `5u·g`, and an anchor's offset to its constant
-    /// (`−û·(a·cos θ₀) − v̂·(b·sin θ₀)`) by `1.5u·m` past its coordinates'
-    /// own rounding, which the admission rule covers: within
-    /// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
-    /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`. A degenerate side
-    /// (a zero semi-axis, or `a·b·a′·b′` underflowing) has no way up, and
-    /// its gap is NaN: a band reading it escalates.
-    fn locus_gap(&self, other: &dyn Conic<T>) -> T {
-        let gap = self.statement().gap(&other.statement());
-        gap + geom_core::rounding_charge(self.speed_hi() + other.speed_hi() + gap)
+    /// The gap is stated as computed, with no charge: a reader that
+    /// decides it against a band, where its rounding is not inside the
+    /// run's admission, charges it there. A degenerate side (a zero
+    /// semi-axis, or `a·b·a′·b′` underflowing) has no way up, and its gap
+    /// is NaN: a band reading it escalates.
+    fn pairing_gap(&self, other: &dyn Conic<T>) -> T {
+        self.statement().gap(&other.statement())
     }
 
     /// **The centre**: the frame's origin. Stored where the conic is
@@ -567,8 +557,7 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// The semi-axis vectors `semi_u·u_ref` and `semi_v·v_ref`, in stored
     /// order: the conic is `center + cos θ·first + sin θ·second`.
     fn semi_axis_vectors(&self) -> (Vec3<T>, Vec3<T>) {
-        let (a, b) = self.semi_axes();
-        (self.u_ref() * a, self.v_ref() * b)
+        self.statement().axes()
     }
 
     /// A bound on the curvature over the carrier, `speed_hi / speed_lo²`:
@@ -1064,7 +1053,7 @@ impl<T: Real> Conic<T> for Circle<T> {
         Statement {
             at: self.at,
             phase: None,
-            semi: (self.radius.get(), self.radius.get()),
+            semi: (self.radius, self.radius),
             circle: true,
         }
     }
@@ -1470,8 +1459,12 @@ impl<T: Real> Ellipse<T> {
     /// statement a rounding from this one.
     #[must_use]
     pub fn restatements(&self) -> [Self; 4] {
-        let half = self.half_turned_where(T::one());
-        [*self, half, self.reversed(), half.reversed()]
+        Conic::statement(self).restatements().map(|s| Self {
+            at: s.at,
+            held: s.phase.map_or(Held::Centre, |phase| Held::Arc { phase }),
+            semi_u: s.semi.0,
+            semi_v: s.semi.1,
+        })
     }
 
     /// **This ellipse with its seam a half turn on where `back > 0`**, as
@@ -1750,7 +1743,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
                 Held::Centre => None,
                 Held::Arc { phase } => Some(phase),
             },
-            semi: (self.semi_u.get(), self.semi_v.get()),
+            semi: (self.semi_u, self.semi_v),
             circle: false,
         }
     }

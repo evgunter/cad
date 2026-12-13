@@ -115,7 +115,7 @@
 //!   is read from the first span. In one plane, **one reading decides
 //!   whether two conics are one curve**, whatever their kinds
 //!   (`curve_pair_pose_one_curve`, the conic's
-//!   [`geom::Conic::locus_gap`]): each conic is `c + L·x` over the unit
+//!   [`geom::Conic::pairing_gap`]): each conic is `c + L·x` over the unit
 //!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
 //!   for the best rotation `Q`, its rounding charged, bounds how far a
 //!   point of either lies from the other, a tilt out of the plane
@@ -2017,11 +2017,25 @@ pub(super) fn one_curve<T: Decide>(
     )?)
 }
 
-/// **The one-curve reading's margin** (module docs): the conic's bound
+/// **The one-curve reading's margin** (module docs): the conics' bound
 /// on how far a point of either lies from the other, a tilt out of the
-/// plane included, its rounding charged ([`Conic::locus_gap`]).
+/// plane included ([`Conic::pairing_gap`]), its rounding charged.
+///
+/// **The gap carries the rounding its conics' stored semi-axes
+/// amplify**, so no reading of it is bare: carrier terms, which the run's
+/// admission rule (`geom_core::tolerance::admissible`) does not cover,
+/// read here on the chain's own derived count. With `m` a conic's larger
+/// semi-axis magnitude and `g` the gap, the computed semi-axis vectors
+/// are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the computed `Q`'s
+/// columns are unit to within about `4.5u`, its products and the norms
+/// round by `4u·m` and `5u·g`, and an anchor's offset to its constant
+/// (`−û·(a·cos θ₀) − v̂·(b·sin θ₀)`) by `1.5u·m` past its coordinates'
+/// own rounding, which the admission rule covers: within
+/// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
+/// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    e.locus_gap(f)
+    let gap = e.pairing_gap(f);
+    gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
 }
 
 /// `ka`'s height above `kb`'s plane, `(c0, cp, sp)` with the swing read
@@ -2417,7 +2431,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
     let squares = (big_a.powi(2), big_b.powi(2));
     let d = ka.center() - kb.center();
     // A derived centre rounds at its semi-axes' scale: charged on each
-    // `|x₀|` as `one_curve_gap` charges the same two centres.
+    // `|x₀|`.
     let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
     let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
@@ -2812,15 +2826,19 @@ mod held_bound_rows {
         );
     }
 
-    /// **The one-curve gap holds two conics' true gap, its centres'
-    /// rounding charged**: an ellipse held on its arc at `a = 1e9` and the
-    /// same numbers held at its derived centre. They are two loci, apart by
-    /// the derived centre's rounding, which the uncharged reading cannot
-    /// see (both centres read the same bits). The truth, `|S − a·û − c′|`,
-    /// is formed exactly ([`geom_core::exact::Expansion`]), `S` the stored
-    /// anchor, `û` the stored seam and `c′` the centre the twin stores.
-    /// Red where the gap's `rounding_charge` is dropped (the review's N7),
-    /// which calls the two one curve on less than it can see.
+    /// **The one-curve gap holds two conics' true gap, and no more than
+    /// its rounding budget past it**: an ellipse held on its arc at
+    /// `a = 1e9` and the same numbers held at its derived centre `c′`.
+    /// They are two loci, apart by that centre's rounding. The gap forms
+    /// the constants' difference from the stored anchor `S`, the twin's
+    /// stored `c′` and the anchor's offset `a·û` to its constant
+    /// ([`Conic::pairing_gap`]), and the truth, `|S − a·û − c′|`, is
+    /// formed exactly ([`geom_core::exact::Expansion`]). The reading lies
+    /// within `[truth, truth + 2·rounding_charge(2a + truth)]`: the
+    /// uncharged chain is within one charge of the bound and the charge
+    /// is the other. Red where the charge is dropped (the review's N7,
+    /// which calls the two one curve on less than it can see), and where
+    /// the anchor's offset is dropped (the gap then reads `a` too far).
     #[test]
     fn the_one_curve_gap_holds_a_derived_centres_rounding() {
         use geom_core::exact::Expansion;
@@ -2856,9 +2874,10 @@ mod held_bound_rows {
                 .sqrt();
             worst = worst.max(gap);
             let read = one_curve_gap(ka, kb).max(one_curve_gap(kb, ka));
+            let budget = 2.0 * geom_core::rounding_charge(2.0 * a + gap);
             assert!(
-                read >= gap,
-                "a = {a:e}: the one-curve gap {read:e} under the true {gap:e}"
+                read >= gap && read <= gap + budget,
+                "a = {a:e}: the one-curve gap {read:e} outside [{gap:e}, + {budget:e}]"
             );
         }
         assert!(

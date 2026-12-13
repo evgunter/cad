@@ -2317,10 +2317,11 @@ fn segment_misses<T: Decide>(
 ///   inequality, so the reading holds whatever the planes: a parallel
 ///   against its plane's other loop on a torus, a meridian against the
 ///   one across the axis; or
-/// - they are one circle (**`split_ring_path_same_circle`**: the
-///   conics' bound on how far a point of either lies from the other,
-///   [`geom::Conic::locus_gap`], a tilt out of one plane included) and
-///   the arcs are decided disjoint on it:
+/// - they are one circle (one locus exactly, [`geom::Conic::same_locus`],
+///   with no band; else **`split_ring_path_same_circle`**: the conics'
+///   bound on how far a point of either lies from the other,
+///   [`geom::Conic::pairing_gap`], a tilt out of one plane included, read
+///   as computed) and the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
 ///   ([`span_readings`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
@@ -2337,9 +2338,12 @@ fn misses_in_plane<T: Decide>(
         return Ok(true);
     }
     let conic = arc.conic();
-    let differ = geom::Conic::locus_gap(&p.circle, conic);
-    if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
-        return Ok(false);
+    let exact = geom::Conic::same_locus(&p.circle, conic) == Some(true);
+    if !exact {
+        let differ = geom::Conic::pairing_gap(&p.circle, conic);
+        if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
+            return Ok(false);
+        }
     }
     // An end lies outside a span when either of its two readings is
     // decided outside; an escalation counts only where neither is.
@@ -3466,7 +3470,7 @@ mod tests {
     /// **`split_ring_path_same_circle`**): one centre and one radius
     /// `1e3`, the piece's plane turned `1e-6` rad about the seam, so the
     /// two circles stand `1e-3` m apart at their widest. The same-circle
-    /// reading counts the tilt ([`geom::Conic::locus_gap`]), and the
+    /// reading counts the tilt ([`geom::Conic::pairing_gap`]), and the
     /// pair is not decided by its spans. Red against the reading from
     /// the centres' distance and the radii alone (the review's mutant
     /// M6, which every other row of this file passes).
@@ -3493,12 +3497,11 @@ mod tests {
     /// **A piece on an arc's own circle misses it where their spans are
     /// disjoint, at every radius** (reviewer row, PR 9157): the stored
     /// circle itself, to the bit, the piece over `(1.2, 2)` and the arc
-    /// over `(0.5, 1)`. Main answers `true` at every radius here. At PR
-    /// 9157's head `f1446bfe7` the same-circle reading carries
-    /// `rounding_charge` of the two radii (`3.6e-15·r`), which passes
-    /// `ε = 1e-9` near `r = 2.8e5`: the reading escalates at `1e6` and
-    /// reads "not one circle" at `1e7`. RED AT THAT HEAD, for the fix
-    /// pass to decide.
+    /// over `(0.5, 1)`, radius `1` to `1e7`. The exact door reads the two
+    /// one circle with no band ([`geom::Conic::same_locus`]). Red where the
+    /// same-circle reading charges a rounding the run's admission covers
+    /// (`3.6e-15·r` passes `ε = 1e-9` near `r = 2.8e5`) and so escalates or
+    /// reads "not one circle" on the circle itself.
     #[test]
     fn a_piece_on_an_arcs_own_circle_misses_it_at_every_radius() {
         let band = Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();

@@ -11217,7 +11217,10 @@ fn one_conic(e: &Rim, o: &Rim) -> bool {
 /// number certifies, the two are one where the door reads them one and
 /// two otherwise: a lift held as a bracket wider than a point, which the
 /// door reads as undecided, is two. A carrier that is no circle or
-/// ellipse is decided no one conic by its kind.
+/// ellipse is decided no one conic by its kind. Every stored number is
+/// asked to certify, those the door compares and those it does not (a
+/// seam, where the door reads the locus), so a lift poisoned anywhere
+/// reads `None`: conservative, never a wrong `Some`.
 fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
     if let (Some(se), Some(so)) = (e.stated.as_ref(), o.stated.as_ref())
         && one_stated_conic(se, so)
@@ -11244,7 +11247,9 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
 /// state one locus in ℝ ([`geom::Conic::same_locus`]) and so do their
 /// lifts, which holds where those are points: a lift wider than a point
 /// states another curve from each, so the stated reading and the lifts'
-/// answer alike.
+/// answer alike. The restatements are exact because an anchor's stored
+/// phase is a quarter-turn vertex, `(±1, 0)` or `(0, ±1)`; a phase
+/// anywhere else restates this reading.
 fn one_stated_conic(e: &Curve3<f64>, o: &Curve3<f64>) -> bool {
     let (Some(a), Some(b)) = (e.conic(), o.conic()) else {
         return false;
@@ -18569,7 +18574,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre, the datum the sphere through it is minted about (a mint of a new entity's datum, work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -18659,8 +18664,8 @@ fn planes_through(
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
             && let [_] = frames[..]
         {
-            // The sphere is a new entity minted about the circle's axis,
-            // at its centre, a datum of the whole circle.
+            // The sphere about the circle's axis, a separator whose sign
+            // is read: a decision on the stored centre.
             let (q, n) = (circle.frame().origin(), circle.axis());
             let lean = || {
                 let at_v = vertex?;

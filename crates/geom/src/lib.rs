@@ -186,7 +186,7 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Projection2, Projection3, ProjectionInconclusive, Ray, RefitSkip, SeamSide, SpiricInvalid,
-    SpiricRegime, SpiricWindow, Statement, arc_past, compose_chain, conic_period, crest_roots,
+    SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
     ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
     spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
     spiric_window_rate_bounds,
