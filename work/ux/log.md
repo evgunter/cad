@@ -1027,3 +1027,28 @@ The delta review runs on Fable 5.2, the same tier as the FULL review,
 a cross-model read chosen because the bound is kernel correctness that
 the user sees as a number. It is told to judge each filed row as a
 deferral.
+
+## 2026-12-13: 9163 round-2 delta review and round 3
+
+The round-2 delta review ran at 22b42b9428. It found no MAJOR. Claims
+(b), (c), (e), (f), (g) and (i) hold, and each previous fix turned red
+when mutated back. The side table and the one stop rule are endorsed.
+Its tests are on `ux/failed-profile-loops-reviewer-tests-3`
+(1a16abf1a5, two red at head).
+
+Round 3 sent to the lane:
+- A stand-in that is only a lit point cannot be picked, fitted or
+  boxed. Three readers of the drawing read only `loops`, and the S6
+  sweeps missed that shape.
+- Two crosses are drawn at one tip.
+- Stale docs and a stale PR body.
+- A family refused in a member drops its written loops.
+- Two style items and three nits.
+
+Tier for round 3: **orchestrator's read**. The items are small and
+named, and two rounds of review have settled the design.
+
+Class finding: **when a value gains a part (here lit points beside
+loops), every reader of the value is a site to sweep.** That means the
+readers of the drawing, not only the producers or the readers of the
+evaluation the sweep began from.
