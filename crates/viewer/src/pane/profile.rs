@@ -2188,6 +2188,73 @@ mod tests {
         }
     }
 
+    /// REVIEW (9161 delta, claim 4): the move check runs only over a
+    /// list of plain steps. With a blank row in the list, row 1's
+    /// `line to` is still offered "Move earlier", in front of `start
+    /// at`, which the lattice refuses; the menu answers the move.
+    /// Red at head: the mixed list fails open.
+    #[test]
+    fn review_a_mixed_list_still_greys_a_move_the_lattice_refuses() {
+        let mut rows = vec![
+            super::StepRow::Step(fresh_row(0)),
+            super::StepRow::Step(fresh_row(1)),
+            super::StepRow::Blank,
+            super::StepRow::Step(fresh_row(3)),
+        ];
+        let mut edits = Vec::new();
+        let _ = crate::pane::headless::painted_after_clicking_in(
+            &[(GLYPH_HANDLE, 1), (super::MOVE_EARLIER, 0)],
+            |ui| {
+                edits.extend(super::step_rows_ui(
+                    ui,
+                    ("probe", None),
+                    Tol::witness(),
+                    &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                    &mut rows,
+                    &mut super::RowsFocus::default(),
+                ));
+            },
+        );
+        assert!(
+            edits.is_empty(),
+            "a move the lattice refuses was answered: {edits:?}"
+        );
+    }
+
+    /// REVIEW (9161 delta, claim 4): the check greys a move whose list
+    /// already refused before it. `start at` stands third, after two
+    /// `line to`s (step 0 refuses at the entry); "Move earlier" on it is
+    /// greyed for that same step 0, so the menu alone cannot walk it to
+    /// the front. Red at head.
+    #[test]
+    fn review_a_move_on_an_already_refused_list_is_not_greyed_for_the_old_refusal() {
+        let mut steps: Vec<Step<f64>> = vec![
+            fresh_row(1),
+            fresh_row(2),
+            fresh_row(0),
+            Step::LineTo(Target::Start),
+        ];
+        let hovered = painted_while_hovering_opened_nth(
+            (GLYPH_HANDLE, 2),
+            super::MOVE_EARLIER,
+            0,
+            |ui| {
+                let _hovered_only = path_steps_ui(
+                    ui,
+                    "probe",
+                    Tol::witness(),
+                    &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                    &mut steps,
+                );
+            },
+        );
+        println!("{hovered}");
+        assert!(
+            !hovered.lines().any(|line| line.starts_with("there, step")),
+            "greyed for a refusal the list already had: {hovered}"
+        );
+    }
+
     /// **A row's handle dragged onto another row moves its step there**:
     /// on four rows, row 1's handle dropped on row 3 answers
     /// `Move(1, 3)`; and `start at`'s, dropped where the lattice refuses

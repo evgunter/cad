@@ -17395,6 +17395,201 @@ mod properties_pane_tests {
         );
     }
 
+    /// REVIEW (9161 delta, claim 3): a 2 mm square drawn on the plate's
+    /// top cap; a click at the middle of each side holds that side's
+    /// step, on the face's own plane.
+    #[test]
+    fn review_a_click_on_a_side_of_a_profile_on_a_face_holds_its_step() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let top = crate::session::FaceSelection {
+            node: extrude(),
+            ..cap_of(pncad::prelude::CapEnd::End)
+        };
+        driven.app.perform_batch(vec![draw_op(&top)]);
+        driven.settle();
+        let profile = driven.the_one(|node| {
+            matches!(node, pncad::document::Node::Profile(program) if program.on.is_some())
+        });
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::Node(profile))]);
+        driven.quiet();
+        driven.quiet();
+        let tol = driven.app.session.tol();
+        let loops = driven
+            .app
+            .drafts
+            .door_loops(driven.app.session.doc(), tol)
+            .expect("the editor maps the face's profile")
+            .loops;
+        let display = driven.app.display_view();
+        let plane = driven
+            .app
+            .edited_plane(profile, &display)
+            .expect("the profile stands on a plane");
+        let drawn = crate::sketch::preview(plane, &loops, tol, 1.0e-6).expect("draws");
+        let legs = crate::sketch::leg_steps(&loops, tol);
+        let mut bad = Vec::new();
+        for (index, (lp, owners)) in drawn.loops.iter().zip(&legs).enumerate() {
+            let owners = owners.as_ref().expect("mapped");
+            println!("face loop {index}: {:?} owners {owners:?}", loops[index]);
+            for (leg, &owner) in owners.iter().enumerate() {
+                let points = crate::sketch::leg_points(lp, leg);
+                let (a, b) = (points[0], points[points.len() - 1]);
+                // A quarter along: the plate's hole rim passes the
+                // sides' middles, and an edge wins a tie.
+                let mid = pncad::geom_core::Point2::new(
+                    a[0] + (b[0] - a[0]) / 4.0,
+                    a[1] + (b[1] - a[1]) / 4.0,
+                );
+                let world = plane.to_world(mid);
+                if driven.app.session.selection() != &Selection::Node(profile) {
+                    driven
+                        .app
+                        .perform_batch(vec![SessionOp::Select(Selection::Node(profile))]);
+                    driven.quiet();
+                    driven.quiet();
+                }
+                driven.click_at(window_pos_of(&driven, [world.x, world.y, world.z]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                println!("face: leg {leg} owner {owner} at {world:?}: lit {lit:?}, selection {:?}", driven.app.session.selection());
+                if lit != Some((index, owner)) {
+                    bad.push(format!("leg {leg} drawn by step {owner}, held {lit:?}"));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    /// REVIEW (9161 delta, claims 3 and 5): over a rounded square (its
+    /// fillets and seam close), a far-end fillet, a lone circle and a
+    /// lone rectangle, a click at the middle of each drawn leg holds the
+    /// row of the step that drew it, and each step's number is painted
+    /// near its own point.
+    #[test]
+    fn review_a_click_on_each_leg_holds_its_owner_and_numbers_stand_at_their_points() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        use pncad::geom_core::{Point2, Tol};
+        use pncad::profile::{SketchPlane, Step, Target};
+        let p = |x: f64, y: f64| Point2::new(x, y);
+        let side = |x: f64, y: f64, theta: f64| {
+            [Step::At(p(x, y)), Step::Angle(theta), Step::Fillet { radius: 0.006 }]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.03, 0.0, 0.0),
+            side(0.06, 0.02, FRAC_PI_2),
+            side(0.03, 0.04, PI),
+            side(0.0, 0.02, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square", rounded),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Toward { dx: 1.0, dy: 0.0 },
+                    Step::Fillet { radius: 0.01 },
+                    Step::Toward { dx: 0.0, dy: 1.0 },
+                    Step::FarEndTo(p(0.04, 0.04)),
+                    Step::LineTo(Target::Point(p(0.0, 0.04))),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "circle",
+                vec![Step::Circle {
+                    centre: p(0.03, 0.02),
+                    radius: 0.015,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.03, 0.02),
+                    width: 0.04,
+                    height: 0.02,
+                }],
+            ),
+        ];
+        let tol = Tol::witness();
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let program = crate::sketch::path_program(
+                &steps,
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            )
+            .expect("lowers");
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![program],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            let drawn = crate::sketch::preview(SketchPlane::xy(), &[steps.clone()], tol, 1.0e-5)
+                .expect("draws");
+            let lp = &drawn.loops[0];
+            let owners = crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0]
+                .clone()
+                .expect("mapped");
+            let painted = driven.quiet();
+            for (step, at) in crate::sketch::step_points(&steps, lp, &owners) {
+                let at = window_pos_of(&driven, [at[0], at[1], 0.0]);
+                let near: Vec<&String> = painted
+                    .iter()
+                    .filter(|(run, rect)| {
+                        rect.center().distance(at) < 40.0
+                            && run.split(", ").any(|n| n == step.to_string())
+                    })
+                    .map(|(run, _)| run)
+                    .collect();
+                println!("{name}: step {step} at {at:?}: {near:?}");
+                if near.is_empty() {
+                    bad.push(format!("{name}: step {step} is not numbered at {at:?}"));
+                }
+            }
+            for (leg, &owner) in owners.iter().enumerate() {
+                let points = crate::sketch::leg_points(lp, leg);
+                let lengths: Vec<f64> = points
+                    .windows(2)
+                    .map(|w| ((w[1][0] - w[0][0]).powi(2) + (w[1][1] - w[0][1]).powi(2)).sqrt())
+                    .collect();
+                let total: f64 = lengths.iter().sum();
+                let mut run = 0.0;
+                let mut mid = points[0];
+                for (w, len) in points.windows(2).zip(&lengths) {
+                    if run + len >= total / 2.0 {
+                        let t = if *len > 0.0 { (total / 2.0 - run) / len } else { 0.0 };
+                        mid = [w[0][0] + t * (w[1][0] - w[0][0]), w[0][1] + t * (w[1][1] - w[0][1])];
+                        break;
+                    }
+                    run += len;
+                }
+                driven.click_at(window_pos_of(&driven, [mid[0], mid[1], 0.0]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                println!("{name}: leg {leg} (owner {owner}) at {mid:?}: lit {lit:?}");
+                if lit != Some((0, owner)) {
+                    bad.push(format!(
+                        "{name}: leg {leg} at {mid:?} drawn by step {owner}, held {lit:?}"
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+
     /// **A lone profile is picked by its drawn outline**, by a real
     /// pointer click — and only there: a click off the line, outside
     /// the loop or inside it, picks nothing, since a profile has no

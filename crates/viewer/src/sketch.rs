@@ -4053,6 +4053,242 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
+    /// REVIEW (9161 delta, claim 5): every step's number is at its own
+    /// point. For each kind: a step that draws legs is numbered at the
+    /// end of its last leg; an `at` that draws none at the point it
+    /// binds; each step at most once; and no point carries more than
+    /// three numbers. Prints the labels for the report.
+    #[test]
+    fn review_step_points_of_every_kind() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = Tol::witness();
+        let p = |x: f64, y: f64| Point2::new(x * 0.01, y * 0.01);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
+        let up = Step::Toward { dx: 0.0, dy: 1.0 };
+        let east = Step::Toward { dx: 1.0, dy: 0.0 };
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.004 },
+            ]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.01, 0.0, 0.0),
+            side(0.02, 0.01, FRAC_PI_2),
+            side(0.01, 0.02, PI),
+            side(0.0, 0.01, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square, seam close", rounded),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(0.5),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "far end, exact fit",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    east,
+                    fillet(2.0),
+                    up,
+                    Step::FarEndTo(p(2.0, 2.0)),
+                    lt(0.0, 2.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "rides on",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 10.0)),
+                    Step::Angle(FRAC_PI_2),
+                    Step::Line(0.03),
+                    lt(0.0, 13.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "line_to arrival",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    lt(10.0, 10.0),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "two fillets",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Angle(0.0),
+                    fillet(1.0),
+                    Step::At(p(10.0, 5.0)),
+                    Step::Angle(FRAC_PI_2),
+                    fillet(1.0),
+                    Step::At(p(0.0, 10.0)),
+                    Step::Angle(PI),
+                    Step::Line(0.01),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused arrival, exact fit",
+                vec![
+                    Step::At(p(0.0, 2.0)),
+                    lt(0.0, 0.0),
+                    Step::Toward { dx: 2.0, dy: 0.0 },
+                    Step::FilletArc {
+                        radius: 0.01,
+                        spec: ArcData::Center {
+                            c: p(0.0, 0.0),
+                            winding: pncad::profile::ArcSweep::Ccw,
+                            target: Target::Start,
+                        },
+                    },
+                ],
+            ),
+            (
+                "arc leg, fillet",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::ArcTo(ArcData::Bulge {
+                        target: Target::Point(p(10.0, 0.0)),
+                        b: 0.2,
+                    }),
+                    fillet(1.0),
+                    up,
+                    Step::FarEndTo(p(12.0, 10.0)),
+                    lt(0.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "seam",
+                vec![
+                    Step::At(p(4.0, 0.0)),
+                    lt(10.0, 0.0),
+                    lt(10.0, 10.0),
+                    lt(5.0, 5.0),
+                    fillet(1.0),
+                    Step::CloseTo,
+                ],
+            ),
+            (
+                "continue",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    lt(10.0, 0.0),
+                    Step::ContinueTo(Target::Point(p(20.0, 0.0))),
+                    lt(20.0, 10.0),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            (
+                "fused entry",
+                test_support::fused_entry_then(Step::LineTo(Target::Start)),
+            ),
+            (
+                "circle split",
+                vec![Step::CircleSplit {
+                    centre: p(0.0, 0.0),
+                    radius: 0.01,
+                    n: 5,
+                    phase: 0.3,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.0, 0.0),
+                    width: 0.02,
+                    height: 0.01,
+                }],
+            ),
+        ];
+        let mut cases = cases;
+        cases.push(("circle", vec![Step::Circle { centre: p(0.0, 0.0), radius: 0.01 }]));
+        cases.push((
+            "unfinished square",
+            vec![Step::At(p(0.0, 0.0)), lt(1.0, 0.0), lt(1.0, 1.0), lt(0.0, 1.0)],
+        ));
+        cases.push((
+            "unfinished, trailing fillet",
+            vec![Step::At(p(0.0, 0.0)), lt(1.0, 0.0), lt(1.0, 1.0), fillet(0.2)],
+        ));
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let Ok(drawn) = previewed(vec![steps.clone()]) else {
+                bad.push(format!("{name}: does not draw"));
+                continue;
+            };
+            let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
+            let Some(owners) = legs[0].as_deref() else {
+                bad.push(format!("{name}: unmapped"));
+                continue;
+            };
+            let lp = &drawn.loops[0];
+            let points = super::step_points(&steps, lp, owners);
+            let mut labels: Vec<([f64; 2], Vec<usize>)> = Vec::new();
+            for &(step, at) in &points {
+                match labels.iter_mut().find(|(place, _)| {
+                    ((place[0] - at[0]).powi(2) + (place[1] - at[1]).powi(2)).sqrt() < 1e-6
+                }) {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            println!("{name}: owners {owners:?}; labels {labels:?}");
+            for (step, at) in &points {
+                if points.iter().filter(|(s, _)| s == step).count() != 1 {
+                    bad.push(format!("{name}: step {step} numbered twice"));
+                }
+                if let Some(leg) = owners.iter().rposition(|o| o == step) {
+                    let end = *super::leg_points(lp, leg).last().expect("a leg has points");
+                    if end != *at {
+                        bad.push(format!("{name}: step {step} at {at:?}, its last leg ends at {end:?}"));
+                    }
+                } else if let Step::At(bound) = steps[*step]
+                    && [bound.x, bound.y] != *at
+                {
+                    bad.push(format!("{name}: `at` {step} at {at:?}, binds {bound:?}"));
+                }
+            }
+            for (at, said) in &labels {
+                if said.len() >= 3 {
+                    println!("{name}: {} numbers on one point {at:?}: {said:?}", said.len());
+                }
+                if said.len() > 3 {
+                    bad.push(format!("{name}: {said:?} pile on {at:?}"));
+                }
+            }
+            let unnumbered: Vec<usize> = (0..steps.len())
+                .filter(|s| !points.iter().any(|(each, _)| each == s))
+                .collect();
+            if !unnumbered.is_empty() {
+                println!("{name}: unnumbered {unnumbered:?}");
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+
     /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
     /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
     /// which draws none); the same chain left open draws only its
