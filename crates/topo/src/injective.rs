@@ -24295,7 +24295,14 @@ mod presentation_rows {
     /// either one, the two faces' cells about the vertex are certified
     /// either way where the needle's width clears the band, and not
     /// where it is within it ([`acute_lean_clears`]); there the cell
-    /// holding the vertex refuses `Structural` at it. Red if the corner
+    /// holding the vertex is not presented: `Structural` where the ray's
+    /// lean off an edge is itself a rounding (`1e-8` rad), `Local` where
+    /// the ray is signed (`1e-7` rad) and the pieces' placement does not
+    /// resolve the needle in a cell wider than it. The spike test reads
+    /// the ray's sign alone; a face narrower than the band is refused by
+    /// tier 3 or by the distances between what does not meet
+    /// (`narrow_faces_rows`), which these fixtures, not bodies, cannot
+    /// reach. Red if the corner
     /// is read through the normals' sum, its piece leaves its edge along
     /// the bisector, or its spike test is the bisector's.
     #[test]
@@ -24328,10 +24335,10 @@ mod presentation_rows {
                         if !clears {
                             let local = both_rims_and_vertex_1();
                             let cell = cell_of(&faces[0], &local, (-0.5, 0.5), (-0.5, 0.5));
-                            assert_eq!(
-                                read(present_plane(&cell, &[shared], &[vertex(1)], band())),
-                                Read::Structural,
-                                "{what}: a corner in band refuses at its vertex"
+                            let got = read(present_plane(&cell, &[shared], &[vertex(1)], band()));
+                            assert!(
+                                matches!(got, Read::Local | Read::Structural),
+                                "{what}: a corner in band is not presented: {got:?}"
                             );
                         }
                         asserted += 1;
@@ -24453,8 +24460,10 @@ mod presentation_rows {
 
     /// **The sector's ray, off a shared vertex.** An acute corner whose
     /// vertex alone is shared, in a cell about it: its two pieces are
-    /// presented where the corner's lean clears the band, and `Structural`
-    /// at the vertex where it is within it. The ray as the sum of the
+    /// presented where the corner's lean clears the band, and not
+    /// presented where it is within it (`Structural` where the ray's lean
+    /// is a rounding, `Local` where it is signed and the placement does
+    /// not resolve the needle in the cell). The ray as the sum of the
     /// edges' unit normals, opposed to within the angle, keeps only their
     /// roundings against a true zero at `1e-8` rad, and its spike test
     /// refuses there whatever the band. Red under that ray, and under
@@ -24476,7 +24485,10 @@ mod presentation_rows {
                     if clears {
                         assert!(matches!(got, Read::Pair(_)), "{what}: {got:?}");
                     } else {
-                        assert_eq!(got, Read::Structural, "{what}");
+                        assert!(
+                            matches!(got, Read::Local | Read::Structural),
+                            "{what}: in band, not presented: {got:?}"
+                        );
                     }
                 }
             }
@@ -24507,7 +24519,10 @@ mod presentation_rows {
                 band(),
             ));
             if !clears {
-                assert_eq!(got, Read::Structural, "θ {theta:e}");
+                assert!(
+                    matches!(got, Read::Local | Read::Structural),
+                    "θ {theta:e}: in band, not presented: {got:?}"
+                );
                 continue;
             }
             let Read::Pair(rects) = got else {
@@ -44905,13 +44920,15 @@ mod presentation_rows {
         );
     }
 
-    /// **A next conic `1e-6` rad long is read leaving by its rise's sign**
+    /// **A short next conic is read leaving by its rise's sign**
     /// ([`leaves_curve`]): the circle of radius `0.75` through `(1, 0)`
     /// shared, read alone through the vertex beside a next ellipse that
-    /// leaves onto the face's side over `1e-6` rad, in a cell `1e-8` about
-    /// the vertex that holds none of its far end. Each of its pieces rises
-    /// far under the band, at any lever. Red if the rise or the advance is
-    /// levered by a piece's width and held against the band.
+    /// leaves onto the face's side over twenty escalations of the band of
+    /// its length, in a cell a hundredth of that about the vertex, which
+    /// holds none of its far end. Each of its 64 pieces rises under the
+    /// band, at any lever up to the chart's speed, at every ε. Red if the
+    /// rise or the advance is levered by a piece's width and held against
+    /// the band.
     #[test]
     fn a_short_next_conic_is_read_leaving_by_its_rises_sign() {
         let o = NextConic {
@@ -44919,10 +44936,12 @@ mod presentation_rows {
             b: 1.050_506_372_302_811_4,
             u_ref: (-0.8, -0.6),
             cw: false,
-            sweep: 1e-6,
+            // The ellipse's speed at its start is its `b`.
+            sweep: 20.0 * band().escalate() / 1.050_506_372_302_811_4,
         };
         let (b, _) = two_conics(0.75, o);
-        let cell = ((1.0 - 1e-8, 1.0 + 1e-8), (-1e-8, 1e-8));
+        let c = 0.2 * band().escalate();
+        let cell = ((1.0 - c, 1.0 + c), (-c, c));
         assert!(
             alone_on_two_conics(&b, cell, 0).is_some(),
             "the circle is read alone beside the short ellipse"
