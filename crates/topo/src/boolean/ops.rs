@@ -1057,13 +1057,10 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// [`BooleanError::Revert`]: such a line or curve. [`BooleanError::Escalated`]
 /// ([`BooleanDecision::LineEdges`]): a pair the band cannot read, an
 /// in-band reading of the input.
-fn no_unjoined_coincidence<T: Decide + Bounds>(
+fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
-) -> Result<(), BooleanError>
-where
-    T: geom::StoresFoot,
-{
+) -> Result<(), BooleanError> {
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
     if let Some(line) = lines.first() {
         return Err(BooleanError::Revert {

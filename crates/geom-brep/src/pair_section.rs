@@ -4776,10 +4776,7 @@ mod wiring {
     /// cylinder by a box carries (`section_site_foot_bend`).
     #[test]
     fn a_site_on_a_ruling_decides_its_foot_at_every_scalar() {
-        fn on_a_ruling<T: geom_core::Decide>(scalar: &str)
-        where
-            T: geom::StoresFoot,
-        {
+        fn on_a_ruling<T: geom::StoresFoot>(scalar: &str) {
             use geom_core::{Band, Point3, Tol};
             let component = super::CarriedComponent {
                 witness: Point3::new(T::zero(), T::zero(), T::from_f64(0.5)),

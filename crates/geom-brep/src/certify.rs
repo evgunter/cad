@@ -6694,7 +6694,7 @@ fn partner_nurbs_pair<T: Real>(
 /// moved along a carrier is read on the branch it was moved from, not
 /// wherever a fixed start converges.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod foot_rows {
     use geom::NurbsCurve3;
     use geom_core::Point3;

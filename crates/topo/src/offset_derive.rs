@@ -970,7 +970,7 @@ fn listed<T: Decide>(
 /// section's own. `lane` is asked only for a spline pair, so a scalar
 /// that holds none refuses only there, in the caller's words.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
     (b, slot_b): (&'s Surface<T>, WallSlot<'w, 's>),
@@ -979,10 +979,7 @@ pub(crate) fn section_of<'w, 's, T: Decide, E, L: SectionLaneOf<T>>(
     extent: geom_core::Lever<T>,
     band: Band,
     esc: impl Fn(Indeterminate) -> E,
-) -> Result<Result<Curve3<T>, SectionVerdict>, E>
-where
-    T: geom::StoresFoot,
-{
+) -> Result<Result<Curve3<T>, SectionVerdict>, E> {
     // A fitted surface is its fit as a section operand: its spline
     // chart, as for evaluation and pcurves. Each wall with its own slot
     // (the first arm wins where both are planes).

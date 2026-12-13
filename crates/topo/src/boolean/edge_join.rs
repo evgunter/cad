@@ -937,17 +937,14 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// ([`joined_spec`]) take. `None` on a clamped spline, whose run on past
 /// its domain no foot reads
 /// (work/splice/a-spline-join-beside-another-carrier-has-no-far-parameter).
-fn walk<'c, T: Decide>(
+fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
     tw: T,
     gone: &geom::Curve3<T>,
     (gw, gx): (T, T),
     far: geom_core::Point3<T>,
     band: Band,
-) -> Option<Vec<(geom::Foot<'c, T>, T)>>
-where
-    T: geom::StoresFoot,
-{
+) -> Option<Vec<(geom::Foot<'c, T>, T)>> {
     if matches!(carrier, geom::Curve3::Nurbs(_)) {
         return None;
     }

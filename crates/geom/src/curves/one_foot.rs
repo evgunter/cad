@@ -145,7 +145,11 @@ pub fn search<V: Decide<Value = V>>(
             break;
         }
         let (g1, s1, gap1) = read(next);
-        if !(gap1 <= gap) {
+        // A step that grows the gap, or reads no number, is not taken.
+        if gap1
+            .partial_cmp(&gap)
+            .is_none_or(core::cmp::Ordering::is_gt)
+        {
             break;
         }
         (t, g, speed2, gap) = (next, g1, s1, gap1);
