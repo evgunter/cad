@@ -184,7 +184,8 @@ rounding. The row drops to P2 on what it still holds:
 - **The door past the size limit.** `curve_pair::meet` answers a
   centre-held ellipse far past the size the edge certificate admits,
   where the level's `1.5u·L` reaches the band. No built body holds such
-  a carrier.
+  a carrier: the edge certificate refuses it. The door's refusal is
+  `a-curve-pair-reads-a-centre-held-far-conic-definitely-past-what-its-placement-fixes`.
 
 `curve_pair::thin_far_rows` holds both grids: the thin one and the far
 one up to each ε's admitted size.
