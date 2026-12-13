@@ -7,6 +7,7 @@ opened: 2026-12-13
 closed: 2026-12-13
 priority: P2
 cost: M
+pr: 9186
 branch: embedsmooth/banded-meridian
 ---
 
