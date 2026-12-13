@@ -17,3 +17,9 @@ For a plane, a cylinder and a sphere it does: the root stands on a piece the com
 For a torus the form is `(d₁² − r²)(d₂² − r²)`, `d₁` and `d₂` the distances to the near and far points of the major circle: the distance is `|d₁ − r|`, and the second factor is not constant along the carrier, so monotone form does not give monotone distance. The second factor moves over lengths of the major radius and the stretch is of the band's size, so a bulge past the zero between two ON points is not expected, and it is not shown absent. A cone has no run certificate (`run_on` reads none), so it is never joined.
 
 Asking the certificate over the walk's whole stretch (`Along::over`) is not the fix: that stretch ends where the form reads PAST the band, so no run over it certifies, and the fallback would never answer. What would close it: the certificate asked from the farthest parameter that reads ON (the walk has the piece to find it on), or the torus's own argument written down.
+
+## 2026-12-13: the fallback is deleted (SCALAR, PR 9147)
+
+PR 9147 deletes `every_candidates`' run fallback (its arm that joined a root to the end where the chord was not within the zero at every candidate): a ring composite's crossing is now admitted only inside the bracket its walk closed on about the residual's sign change, and an end reading that is not `Within` for every candidate refuses `Reach`. That half of this row has no subject.
+
+What remains: `every_candidates` still takes the end rule's own `RootPlace::Joined` (from `Span::place_root`, certified from the proposed parameter) as every candidate's. The candidates now lie inside the bracket: a float step at `f64`, so the far-side argument is moot there, and the members' spread at `Interval` (up to about a zero band on the fixtures measured), where the torus argument above is still owed over that stretch. Left open for that.

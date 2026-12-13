@@ -2995,10 +2995,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// there. Against an analytic face the check is the surface's residual
     /// at the carrier's point, decided within the band's zero; against a
     /// spline chart, the point's distance from its foot on the chart. A
-    /// conic's bisected root and a line's crossing of a spline chart are
-    /// admitted only inside the bracket their search proved holds the
-    /// crossing, and the reach each is admitted with is that bracket's
-    /// length (the door's module docs).
+    /// ring composite's crossing, a conic's bisected root and a line's
+    /// crossing of a spline chart are each admitted only inside the
+    /// bracket their search proved holds the crossing (where the residual
+    /// changes sign, its sign is read again at the bracket's two ends),
+    /// and the reach each is admitted with is that bracket's length (the
+    /// door's module docs).
     ///
     /// # Errors
     ///
@@ -3036,21 +3038,24 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 })
             }
         };
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
-        // bracket's two ends: the residual it bisected, at the carrier's
-        // point, on the sign alone.
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
         let changes_sign = |row| {
-            let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-            match geom_core::k_stats::prove(
-                row,
-                geom_core::Margin::sign_of(side(bracket.0) * side(bracket.1)),
-            ) {
-                Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => Ok(()),
-                Ok(geom_core::Sign::Positive) => Err(StoreRefusal::Unbracketed(None)),
-                Err(diag) => Err(StoreRefusal::Unbracketed(Some(diag))),
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            let side =
+                |at: T| geom_core::k_stats::prove(row, geom_core::Margin::sign_of(residual(at)));
+            match (side(lo), side(hi)) {
+                (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => Ok(()),
+                (Ok(a), Ok(b)) if a != b => Ok(()),
+                (Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (Err(diag), _) | (_, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
-        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         let on_residual = |row| {
             decide_admit(row, candidate, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
@@ -3067,9 +3072,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // Each door's own row for its root's point: the composite's is
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
-            (Door::SplineComposite, Held::Composite(closed)) => {
+            (Door::SplineComposite, Held::Composite(bracket)) => {
                 inside()?;
-                if closed.crosses() {
+                if let crate::curve_face::composite::Bracket::Crossing(_) = bracket {
                     changes_sign("spline_composite_stored_root_bracket")?;
                 }
                 on_residual("spline_composite_root_on")

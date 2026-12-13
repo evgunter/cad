@@ -11864,14 +11864,18 @@ mod end_rule_rows {
     /// crosses it `20K·ε` along, then dives into the brick. Started well
     /// inside the face, the crossing is the start's and the span reads no
     /// interior. Started `18K·ε` outside the face's edge at `x = 0`, the
-    /// edge cuts the run, and the cubic's own zero stands `2K·ε` inside
-    /// the edge. The crossing is admitted only inside the bracket the walk
-    /// closed on about the residual's sign change, a float step about that
-    /// zero, so the joined end's reading at every scalar of it reads the
-    /// root in the face ([`super::face_reading::joined_on_face`]; DL5.2):
-    /// a pierce at the cubic's own zero, `In`, or `OnEdge` at an ε row
-    /// whose zero band holds the zero's distance from the edge. (With the ON stretch as the
-    /// crossing's reach, the edge fell within it and the reading refused.)
+    /// edge cuts the run, and the cubic's own zero stands inside the edge:
+    /// `2K·ε` at the default ε, but not a fixed multiple of ε (the cubic's
+    /// far heights are fixed, so the zero stands about `√ε` along it), and
+    /// at ε = 1e-6 it is `5.2·10⁻⁷`, inside the zero band of the edge. The
+    /// crossing is admitted only inside the bracket the walk closed on
+    /// about the residual's sign change, a float step about that zero, so
+    /// the joined end's reading at every scalar of it reads the root in
+    /// the face ([`super::face_reading::joined_on_face`]; DL5.2): a pierce
+    /// at the cubic's own zero, read where the oracle puts it, `In` past
+    /// the escalation from the edge and `OnEdge` within the zero of it.
+    /// (With the ON stretch as the crossing's reach, the edge fell within
+    /// it and the reading refused.)
     /// Its mirror, the zero `2K·ε` outside the edge, is
     /// [`a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`].
     /// Red where the reading passes every end meeting by: the second
@@ -11961,17 +11965,21 @@ mod end_rule_rows {
             "and within the run's own length of the edge: {crossing}"
         );
         let across = read(x0);
+        // The one reading the oracle's place implies.
+        let reads = |at: &FaceContainment| {
+            if crossing >= band.escalate() {
+                matches!(at, FaceContainment::In)
+            } else if crossing <= zero {
+                matches!(at, FaceContainment::OnEdge(_))
+            } else {
+                panic!("the oracle's crossing {crossing} is in the edge's escalation")
+            }
+        };
         assert!(
             matches!(
-                across,
-                Ok((
-                    SpanVerdict::Pierce {
-                        p,
-                        at: FaceContainment::In | FaceContainment::OnEdge(_),
-                        ..
-                    },
-                    None
-                )) if (p.x - crossing).abs() < zero
+                &across,
+                Ok((SpanVerdict::Pierce { p, at, .. }, None))
+                    if (p.x - crossing).abs() < zero && reads(at)
             ),
             "started outside the edge, the crossing pierces the face at the cubic's zero \
              {crossing}: {across:?}"

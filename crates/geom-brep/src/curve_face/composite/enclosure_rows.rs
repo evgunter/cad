@@ -1,25 +1,47 @@
 //! **The ring composite's bracket encloses the model's root**, held
 //! against the root found in exact rational arithmetic: the carrier's
-//! point at a dyadic parameter and the surface's residual there, each
-//! computed exactly from the `f64` data the model holds.
+//! point at a dyadic parameter (de Boor's algorithm over the rationals)
+//! and the surface's residual there, each computed exactly from the
+//! `f64` data the model holds. The rows run at the run's ε.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom::{NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Bounds, Interval, Point3, Vec3};
+use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 
+use crate::curve_face::{Each, Held, Place, Proposal, StoreRefusal};
 use crate::curve_pair::Span;
 use crate::exact_q::Q;
 
-const ZERO: f64 = 1e-9;
-
 fn band() -> Band {
-    Band::new(ZERO, 10.0 * ZERO).unwrap()
+    Band::linear(Tol::witness()).unwrap()
 }
 
 fn unit(v: Vec3<f64>) -> Vec3<f64> {
     v * (1.0 / v.norm())
+}
+
+/// A fixture: what it is, the surface, the carrier and the span read.
+struct Fx {
+    label: String,
+    surface: Surface<f64>,
+    net: NurbsCurve3<f64>,
+    span: (f64, f64),
+}
+
+fn net(
+    degree: usize,
+    knots: Vec<f64>,
+    control: Vec<Point3<f64>>,
+    weights: Vec<f64>,
+) -> NurbsCurve3<f64> {
+    NurbsCurve3::new(
+        KnotVector::clamped(knots, degree).unwrap(),
+        control,
+        weights,
+    )
+    .unwrap()
 }
 
 /// A Bézier carrier of `degree` that is the straight segment from `a`
@@ -27,12 +49,69 @@ fn unit(v: Vec3<f64>) -> Vec3<f64> {
 fn segment(degree: usize, a: Point3<f64>, b: Point3<f64>) -> NurbsCurve3<f64> {
     let mut k = vec![0.0; degree + 1];
     k.extend(vec![1.0; degree + 1]);
-    let kv = KnotVector::clamped(k, degree).unwrap();
     #[allow(clippy::cast_precision_loss)]
     let control = (0..=degree)
         .map(|i| a + (b - a) * (i as f64 / degree as f64))
         .collect();
-    NurbsCurve3::new(kv, control, vec![1.0; degree + 1]).unwrap()
+    net(degree, k, control, vec![1.0; degree + 1])
+}
+
+fn ground() -> Surface<f64> {
+    Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    }
+}
+
+/// A surface of `kind` through `p` with outward normal `n` there.
+fn through(kind: &str, p: Point3<f64>, n: Vec3<f64>, size: (f64, f64)) -> Surface<f64> {
+    let n = unit(n);
+    let helper = if n.z.abs() < 0.9 {
+        Vec3::unit_z()
+    } else {
+        Vec3::unit_x()
+    };
+    let a = unit(n.cross(helper));
+    let tol = Tol::witness();
+    match kind {
+        "plane" => Surface::Plane {
+            frame: geom::Frame::new(p, n, a),
+        },
+        "cylinder" => Surface::Cylinder {
+            frame: geom::Frame::new(p - n * size.0, a, n),
+            radius: geom::Radius::fixture(size.0, tol),
+        },
+        "sphere" => Surface::Sphere {
+            frame: geom::Frame::new(p - n * size.0, a, n),
+            radius: geom::Radius::fixture(size.0, tol),
+        },
+        "torus" => Surface::Torus {
+            frame: geom::Frame::new(p - n * (size.0 + size.1), a, n),
+            ring: geom::RingTorus::fixture(size.0, size.1, tol),
+        },
+        _ => panic!("kind"),
+    }
+}
+
+/// `net` crossing a surface of `kind` at `t`, the surface's normal there
+/// at the sine `sin` to the carrier.
+fn crossing_at(
+    label: &str,
+    kind: &str,
+    size: (f64, f64),
+    sin: f64,
+    net: NurbsCurve3<f64>,
+    t: f64,
+) -> Fx {
+    let p = net.eval(t);
+    let h = 1e-6;
+    let d = unit(net.eval(t + h) - net.eval(t - h));
+    let side = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+    Fx {
+        label: label.to_owned(),
+        surface: through(kind, p, d * sin + side * (1.0f64 - sin * sin).sqrt(), size),
+        net,
+        span: (0.0, 1.0),
+    }
 }
 
 fn sign(q: &Q) -> i8 {
@@ -44,34 +123,37 @@ fn sign(q: &Q) -> i8 {
     }
 }
 
-/// The carrier's point at `t`, exactly: de Casteljau on the homogeneous
-/// net of a single Bézier piece over `[0, 1]`.
+/// The carrier's point at `t`, exactly: de Boor's algorithm on the
+/// homogeneous net, over the rationals.
 fn point(net: &NurbsCurve3<f64>, t: f64) -> [Q; 3] {
-    let t = Q::of(t);
-    let one_minus = Q::of(1.0).sub(&t);
-    let mut rows: Vec<[Q; 4]> = net
-        .control()
-        .iter()
-        .zip(net.weights())
-        .map(|(p, &w)| {
-            let w = Q::of(w);
-            [
-                Q::of(p.x).mul(&w),
-                Q::of(p.y).mul(&w),
-                Q::of(p.z).mul(&w),
-                w,
-            ]
+    let kv = net.knot_values();
+    let p = kv.degree();
+    let knots: Vec<f64> = kv.values().to_vec();
+    let n = net.control().len();
+    // The span `k` with `knots[k] ≤ t < knots[k + 1]`, the last one at
+    // the domain's end.
+    let k = (p..n).rev().find(|&k| knots[k] <= t).unwrap();
+    let k = if k == n { n - 1 } else { k };
+    let q = |x: f64| Q::of(x);
+    let mut d: Vec<[Q; 4]> = (0..=p)
+        .map(|j| {
+            let i = k - p + j;
+            let (c, w) = (net.control()[i], net.weights()[i]);
+            let w = q(w);
+            [q(c.x).mul(&w), q(c.y).mul(&w), q(c.z).mul(&w), w]
         })
         .collect();
-    while rows.len() > 1 {
-        rows = rows
-            .windows(2)
-            .map(|pair| {
-                core::array::from_fn(|c| pair[0][c].mul(&one_minus).add(&pair[1][c].mul(&t)))
-            })
-            .collect();
+    let t = q(t);
+    for r in 1..=p {
+        for j in (r..=p).rev() {
+            let i = k - p + j;
+            let (a, b) = (q(knots[i]), q(knots[i + p + 1 - r]));
+            let alpha = t.sub(&a).div(&b.sub(&a));
+            let one_minus = Q::of(1.0).sub(&alpha);
+            d[j] = core::array::from_fn(|c| d[j - 1][c].mul(&one_minus).add(&d[j][c].mul(&alpha)));
+        }
     }
-    let [x, y, z, w] = rows.pop().unwrap();
+    let [x, y, z, w] = d[p].clone();
     [x.div(&w), y.div(&w), z.div(&w)]
 }
 
@@ -88,9 +170,13 @@ fn exact(v: Vec3<f64>) -> [Q; 3] {
 /// its frame's origin and axis as stored, its radii as stored.
 fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
     let p = point(net, t);
-    let axial = |origin: Point3<f64>, axis: Vec3<f64>| {
+    let local = |origin: Point3<f64>| {
         let o = exact(origin - Point3::origin());
         let q: [Q; 3] = core::array::from_fn(|k| p[k].sub(&o[k]));
+        q
+    };
+    let axial = |origin: Point3<f64>, axis: Vec3<f64>| {
+        let q = local(origin);
         let a = exact(axis);
         let h = dot(&q, &a);
         let w: [Q; 3] = core::array::from_fn(|k| q[k].sub(&a[k].mul(&h)));
@@ -102,6 +188,11 @@ fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
             let (_, rho2) = axial(frame.origin(), frame.axis());
             let r = Q::of(radius.get());
             sign(&rho2.sub(&r.mul(&r)))
+        }
+        Surface::Sphere { frame, radius, .. } => {
+            let q = local(frame.origin());
+            let r = Q::of(radius.get());
+            sign(&dot(&q, &q).sub(&r.mul(&r)))
         }
         Surface::Torus { frame, .. } => {
             let (major, minor) = surface.revolved_radii();
@@ -124,44 +215,27 @@ fn exact_side(net: &NurbsCurve3<f64>, surface: &Surface<f64>, t: f64) -> i8 {
     }
 }
 
-/// The exact root's bracket: two adjacent `f64` parameters across which
-/// the exact residual changes sign, or one where it is zero.
-fn exact_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> (f64, f64) {
-    let side = |t: f64| exact_side(net, surface, t);
-    let (mut lo, mut hi) = (0.0, 1.0);
-    let left = side(lo);
-    assert!(
-        left != 0 && side(hi) == -left,
-        "one sign change on the span"
-    );
-    loop {
-        let c = 0.5 * (lo + hi);
-        if !(lo < c && c < hi) {
-            return (lo, hi);
-        }
-        match side(c) {
-            0 => return (c, c),
-            s if s == left => lo = c,
-            _ => hi = c,
-        }
-    }
-}
-
-/// The fixtures: a label, the surface, the carrier, its length.
-fn fixtures() -> Vec<(String, Surface<f64>, NurbsCurve3<f64>, f64)> {
+/// The fixtures: straight Bézier pieces against planes, rings thin and
+/// far, a cylinder a kilometre across, at sines from `10⁻³` to `0.7`; a
+/// crossing on and beside an interior knot; curved rational carriers; a
+/// crossing thirty zero bands from either end of the span; and crossings
+/// near parameter zero.
+fn fixtures() -> Vec<Fx> {
+    let zero = band().zero();
     let mut out = Vec::new();
     for sin in [1e-2, 1e-3, 0.7] {
         let t_star = 0.3;
         let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
-        let net = segment(
-            3,
-            Point3::origin() - d * t_star,
-            Point3::origin() + d * (1.0 - t_star),
-        );
-        let ground = Surface::Plane {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        };
-        out.push((format!("plane sin={sin}"), ground, net, 1.0));
+        out.push(Fx {
+            label: format!("plane sin={sin}"),
+            surface: ground(),
+            net: segment(
+                3,
+                Point3::origin() - d * t_star,
+                Point3::origin() + d * (1.0 - t_star),
+            ),
+            span: (0.0, 1.0),
+        });
     }
     for (major, minor, sin) in [
         (100.0, 0.1, 1e-3),
@@ -177,12 +251,16 @@ fn fixtures() -> Vec<(String, Surface<f64>, NurbsCurve3<f64>, f64)> {
         let q = Point3::new(0.1, 0.2, 0.3);
         let ring = Surface::Torus {
             frame: geom::Frame::new(q - e1 * (major + minor), n, e1),
-            ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+            ring: geom::RingTorus::fixture(major, minor, Tol::witness()),
         };
         let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
         let len = 0.5 * (major + minor) * sin.min(0.1);
-        let net = segment(3, q - d * (0.37 * len), q + d * (0.63 * len));
-        out.push((format!("torus {major}x{minor} sin={sin}"), ring, net, len));
+        out.push(Fx {
+            label: format!("torus {major}x{minor} sin={sin}"),
+            surface: ring,
+            net: segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
+            span: (0.0, 1.0),
+        });
     }
     for sin in [1e-2, 1e-3] {
         let radius = 1000.0;
@@ -192,133 +270,338 @@ fn fixtures() -> Vec<(String, Surface<f64>, NurbsCurve3<f64>, f64)> {
                 Vec3::unit_z(),
                 Vec3::unit_x(),
             ),
-            radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
         };
         let d = unit(Vec3::new(sin, (1.0f64 - sin * sin).sqrt(), 0.0));
         let len = 0.5 * radius * sin;
-        let net = segment(
+        out.push(Fx {
+            label: format!("cylinder 1km sin={sin}"),
+            surface: wall,
+            net: segment(
+                3,
+                Point3::origin() - d * (0.37 * len),
+                Point3::origin() + d * (0.63 * len),
+            ),
+            span: (0.0, 1.0),
+        });
+    }
+    // A cubic B-spline with an interior knot at ½, its two pieces of
+    // unequal speed, its height over the ground `0.3·(t − ½ − δ)`.
+    for delta_bands in [0.0, 30.0, -30.0] {
+        let delta = delta_bands * zero / 2.4;
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0];
+        let greville = [0.0, 1.0 / 6.0, 0.5, 5.0 / 6.0, 1.0];
+        let (xs, ys) = ([0.0, 0.1, 0.5, 2.0, 6.0], [0.0, 0.3, -0.2, 0.4, 0.0]);
+        let control = (0..5)
+            .map(|i| Point3::new(xs[i], ys[i], 0.3 * (greville[i] - 0.5 - delta)))
+            .collect();
+        out.push(Fx {
+            label: format!("knot, the crossing {delta_bands} zero bands along"),
+            surface: ground(),
+            net: net(3, knots, control, vec![1.0; 5]),
+            span: (0.0, 1.0),
+        });
+    }
+    // A curved rational cubic against surfaces through its point at 0.41.
+    for (kind, size, sin) in [
+        ("plane", (0.0, 0.0), 1e-2),
+        ("plane", (0.0, 0.0), 0.8),
+        ("cylinder", (1000.0, 0.0), 1e-2),
+        ("cylinder", (1000.0, 0.0), 0.8),
+        ("sphere", (500.0, 0.0), 1e-2),
+    ] {
+        let control = [
+            (0.0, 0.0, 0.0),
+            (1.0, 2.0, 0.5),
+            (3.0, -1.0, 1.5),
+            (4.0, 1.0, 0.2),
+        ]
+        .iter()
+        .map(|&(x, y, z)| Point3::new(x, y, z))
+        .collect();
+        let curve = net(
             3,
-            Point3::origin() - d * (0.37 * len),
-            Point3::origin() + d * (0.63 * len),
+            vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+            control,
+            vec![1.0, 0.7, 1.3, 1.0],
         );
-        out.push((format!("cylinder 1km sin={sin}"), wall, net, len));
+        out.push(crossing_at(
+            &format!("curved rational {kind} sin={sin}"),
+            kind,
+            size,
+            sin,
+            curve,
+            0.41,
+        ));
+    }
+    // A crossing thirty zero bands from either end of the span.
+    let sin = 1e-2;
+    let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
+    let line = segment(3, Point3::origin() - d * 0.37, Point3::origin() + d * 0.63);
+    for (end, span) in [
+        ("start", (0.37 - 30.0 * zero, 1.0)),
+        ("stop", (0.0, 0.37 + 30.0 * zero)),
+    ] {
+        out.push(Fx {
+            label: format!("a crossing thirty zero bands from the span's {end}"),
+            surface: ground(),
+            net: line.clone(),
+            span,
+        });
+    }
+    // Crossings near parameter zero on a kilometre segment.
+    for t_star in [1e-5, 1e-7] {
+        let d = unit(Vec3::new(0.6, 0.0, 0.8));
+        out.push(Fx {
+            label: format!("near parameter zero, t* = {t_star:e}"),
+            surface: ground(),
+            net: segment(
+                3,
+                Point3::origin() - d * (1e3 * t_star),
+                Point3::origin() + d * (1e3 * (1.0 - t_star)),
+            ),
+            span: (0.0, 1.0),
+        });
     }
     out
 }
 
-/// The bracket the walk closed each crossing on, as the door is handed
-/// it, at the scalar of `surface`.
-fn brackets<T: crate::ScalarLanes>(
-    label: &str,
-    net: &NurbsCurve3<T>,
-    surface: &Surface<T>,
-) -> Vec<(T, T)> {
-    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let span = Span::new(&carrier, (T::zero(), T::one()));
-    let walked = super::method(&span, surface, band());
+/// The fixture at the scalar of `lift`: its carrier and surface.
+fn at<T: crate::ScalarLanes>(fx: &Fx, lift: &dyn Fn(f64) -> T) -> (geom::Curve3<T>, Surface<T>) {
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(fx.net.clone()))
+        .map_scalar(geom_core::lift::Stated(lift));
+    (
+        carrier,
+        fx.surface.map_scalar(geom_core::lift::Stated(lift)),
+    )
+}
+
+/// What the table proposes on the fixture's span at the scalar of
+/// `lift`: each crossing's place, the carrier and the surface.
+fn proposed<T: crate::ScalarLanes>(
+    fx: &Fx,
+    lift: &dyn Fn(f64) -> T,
+) -> (Vec<Place<T>>, geom::Curve3<T>, Surface<T>) {
+    let (carrier, surface) = at(fx, lift);
+    let span = Span::new(&carrier, (lift(fx.span.0), lift(fx.span.1)));
+    let found = crate::curve_face::cross(&span, &surface, band())
+        .unwrap_or_else(|e| panic!("{}: the crossings are read: {e:?}", fx.label));
     assert!(
-        walked.windows.is_empty(),
-        "{label}: no window: {:?}",
-        walked.windows
+        !found.meetings.is_empty(),
+        "{}: a crossing is found",
+        fx.label
     );
-    walked
-        .held
-        .iter()
-        .map(|held| match held {
-            crate::curve_face::Held::Composite(bracket) => {
-                assert!(bracket.crosses(), "a crossing's bracket");
-                bracket.ends()
-            }
-            _ => panic!("the composite's own bracket"),
-        })
-        .collect()
+    let places = found.meetings.iter().map(|m| m.place).collect();
+    (places, carrier, surface)
+}
+
+/// The bracket a proposal holds, at its outer ends.
+fn outer<T: geom_core::Real>(
+    place: &Place<T>,
+    ends: impl Fn(T::Value, T::Value) -> (f64, f64),
+) -> (f64, f64) {
+    let Place::Proposed(found) = place else {
+        panic!("a searched crossing is proposed");
+    };
+    let (lo, hi) = found.bracket();
+    ends(lo, hi)
 }
 
 /// **The bracket a crossing is admitted inside encloses the model's
-/// root.** On planes, rings thin and far, and a cylinder a kilometre
-/// across, at sines from `10⁻³` to `0.7`, the walk closes one crossing.
+/// root, and the door admits the walk's own proposal.** On every
+/// fixture:
 ///
-/// - At `Interval`, on the model's own data as point intervals, the exact
-///   residual at the bracket's two ends has opposite signs (or is zero at
-///   one): the bracket holds the exact root. It is under two zero bands
-///   long on every fixture.
+/// - At `Interval`, on the model's own data as point intervals, the
+///   exact residual at each bracket's two outer ends has opposite signs
+///   (or is zero at one): the bracket holds an exact root. It is under
+///   ten nanometres long along the carrier on every fixture (the form's
+///   sign change held it to twelve micrometres on the thin ring). The
+///   door admits the walk's proposal: it reads each end's side where the
+///   walk proved it.
 /// - At `f64`, whose arithmetic is real numbers by DESIGN
 ///   `[simple.conditioned]`, the bracket is two adjacent scalars about
-///   the residual's `f64` sign change (or one where it reads zero), and the exact root lies within a
-///   tenth of a zero band of it: the residual's own rounding, which no
-///   `f64` reading charges.
-///
-/// The door admits the walk's candidate, inside the bracket, with the
-/// bracket's length as its reach.
+///   the residual's `f64` sign change (or one where it reads zero), near
+///   parameter zero too, and [`Place::decide_each`] reads it at one or
+///   two scalars. An exact root lies within the residual's own `f64`
+///   rounding of it: a thousand ulps of the fixture's scale, along the
+///   carrier. The door admits the proposal inside the bracket, with the
+///   bracket's length as its reach.
 #[test]
 fn a_crossings_bracket_encloses_the_models_root() {
-    for (label, surface, net, len) in fixtures() {
-        let (elo, ehi) = exact_root(&net, &surface);
-        // Metres along the carrier per unit of its parameter.
-        let band_t = ZERO / len;
+    for fx in fixtures() {
+        let label = &fx.label;
+        let side = |t: f64| exact_side(&fx.net, &fx.surface, t);
+        let speed_at = |t: f64| (fx.net.eval(t + 1e-9) - fx.net.eval(t - 1e-9)).norm() / 2e-9;
 
         let point = |x: f64| Interval::from_bounds(x, x);
-        let fat_net = net.map_scalar(point);
-        let fat_surface = surface.map_scalar(geom_core::lift::Stated(&point));
-        let [(lo, hi)] = brackets(&label, &fat_net, &fat_surface)[..] else {
-            panic!("{label}: one crossing at Interval");
-        };
-        let (lo, hi) = (lo.lo(), hi.hi());
-        let side = |t: f64| exact_side(&net, &surface, t);
-        assert!(
-            lo <= hi && side(lo) * side(hi) <= 0,
-            "{label}: at Interval the bracket ({lo:e}, {hi:e}) holds the exact root, \
-             between ({elo:e}, {ehi:e}): signs ({}, {})",
-            side(lo),
-            side(hi)
-        );
-        assert!(
-            (hi - lo) * len < 2.0 * ZERO,
-            "{label}: at Interval the bracket is {} zero bands long",
-            (hi - lo) * len / ZERO
-        );
-        let [(lo, hi)] = brackets(&label, &net, &surface)[..] else {
-            panic!("{label}: one crossing at f64");
-        };
-        assert!(
-            hi == lo || hi == lo.next_up(),
-            "{label}: at f64 the bracket is adjacent, or a zero: ({lo:e}, {hi:e})"
-        );
-        let miss = if hi < elo {
-            elo - hi
-        } else if lo > ehi {
-            lo - ehi
-        } else {
-            0.0
-        };
-        assert!(
-            miss < 0.1 * band_t,
-            "{label}: at f64 the exact root lies {} zero bands outside the bracket",
-            miss / band_t
-        );
+        let (places, carrier, surface) = proposed(&fx, &point);
+        let span = Span::new(&carrier, (point(fx.span.0), point(fx.span.1)));
+        for place in &places {
+            let (lo, hi) = outer(place, |lo: Interval, hi: Interval| (lo.lo(), hi.hi()));
+            assert!(
+                lo <= hi && side(lo) * side(hi) <= 0,
+                "{label}: at Interval the bracket ({lo:e}, {hi:e}) holds an exact root: \
+                 signs ({}, {})",
+                side(lo),
+                side(hi)
+            );
+            assert!(
+                (hi - lo) * speed_at(lo) < 1e-8,
+                "{label}: at Interval the bracket is {:e} m long",
+                (hi - lo) * speed_at(lo)
+            );
+            assert!(
+                place.stored(&span, &surface, band()).is_ok(),
+                "{label}: at Interval the door admits the walk's own bracket: {:?}",
+                place.stored(&span, &surface, band())
+            );
+        }
 
-        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-        let span = Span::new(&carrier, (0.0, 1.0));
-        let found = crate::curve_face::cross(&span, &surface, band()).unwrap();
-        let [meeting] = &found.meetings[..] else {
-            panic!("{label}: one meeting");
-        };
-        let (t, _, candidates) = meeting
-            .place
-            .stored(&span, &surface, band())
-            .unwrap()
-            .into_parts();
-        assert!(
-            lo <= t && t <= hi,
-            "{label}: the stored crossing {t:e} is inside the bracket"
-        );
-        let crate::curve_face::Candidates::Within(reach) = candidates else {
-            panic!("{label}: a searched crossing states its reach");
-        };
-        assert!(
-            reach.along() >= 0.0 && reach.along() < 1e-6 * ZERO,
-            "{label}: the reach is the bracket's length: {:e}",
-            reach.along()
-        );
+        let (places, carrier, surface) = proposed(&fx, &|x| x);
+        let span = Span::new(&carrier, fx.span);
+        let scale = fx
+            .net
+            .control()
+            .iter()
+            .map(|&p| (p - Point3::origin()).norm())
+            .fold(1.0, f64::max)
+            + match &fx.surface {
+                Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
+                Surface::Torus { .. } => fx.surface.revolved_radii().0,
+                _ => 0.0,
+            };
+        for place in &places {
+            let (lo, hi) = outer(place, |lo, hi| (lo, hi));
+            assert!(
+                hi == lo || hi == lo.next_up(),
+                "{label}: at f64 the bracket is adjacent, or a zero: ({lo:e}, {hi:e})"
+            );
+            assert!(
+                matches!(place.decide_each(|_| true), Each::Every(v) if (1..=2).contains(&v.len())),
+                "{label}: at f64 decide_each reads one or two scalars"
+            );
+            // The residual's own `f64` rounding, along the carrier.
+            let slack = 1e3 * f64::EPSILON * scale / speed_at(lo);
+            assert!(
+                side(lo - slack) * side(hi + slack) <= 0,
+                "{label}: at f64 an exact root lies within the residual's rounding of \
+                 ({lo:e}, {hi:e})"
+            );
+            let (t, _, candidates) = place
+                .stored(&span, &surface, band())
+                .unwrap_or_else(|e| panic!("{label}: the door admits the proposal: {e:?}"))
+                .into_parts();
+            assert!(
+                lo <= t && t <= hi,
+                "{label}: the stored crossing {t:e} is inside the bracket"
+            );
+            let crate::curve_face::Candidates::Within(reach) = candidates else {
+                panic!("{label}: a searched crossing states its reach");
+            };
+            assert!(
+                reach.along() <= (hi - lo) * speed_at(lo) * 100.0 + f64::MIN_POSITIVE,
+                "{label}: the reach is the bracket's length at a bound on the carrier's speed: {:e}",
+                reach.along()
+            );
+        }
     }
+}
+
+/// **The storing door reads the composite's sign change again.** A
+/// shallow line `z = 10⁻³·(t − 0.3)` reads on the ground for a micro-unit
+/// of parameter either side of its root. A bracket stated past the root,
+/// both ends above the ground, holds a candidate whose point reads ON:
+/// the door refuses it ([`StoreRefusal::Unbracketed`]), and a bracket
+/// about the root admits the same candidate. Red where the door's
+/// composite arm skips `spline_composite_stored_root_bracket`.
+#[test]
+fn the_door_refuses_a_composite_bracket_with_no_sign_change() {
+    let line = segment(
+        3,
+        Point3::new(0.0, 0.0, -0.3e-3),
+        Point3::new(1.0, 0.0, 0.7e-3),
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(line));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let fixed = Band::new(1e-9, 1e-8).unwrap();
+    let candidate = 0.3 + 3e-7;
+    let store = |(lo, hi): (f64, f64)| {
+        Place::Proposed(Proposal::stated_within(
+            &carrier,
+            candidate,
+            super::Bracket::stated(lo, hi, 1.0),
+        ))
+        .stored(&span, &ground(), fixed)
+    };
+    assert!(
+        store((0.3 - 1e-7, 0.3 + 5e-7)).is_ok(),
+        "about the root: {:?}",
+        store((0.3 - 1e-7, 0.3 + 5e-7))
+    );
+    assert!(
+        matches!(
+            store((0.3 + 1e-7, 0.3 + 5e-7)),
+            Err(StoreRefusal::Unbracketed(None))
+        ),
+        "past the root: {:?}",
+        store((0.3 + 1e-7, 0.3 + 5e-7))
+    );
+}
+
+/// **A walk's bracket is held as the walk minted it**: the composite's
+/// crossings each hold a [`super::Bracket::Crossing`], and a span end
+/// read as the meeting holds its own parameter
+/// ([`super::Bracket::End`]).
+#[test]
+fn a_span_end_on_the_surface_is_its_own_bracket() {
+    // The shallow line ending on the ground: its end is the meeting.
+    let line = segment(3, Point3::new(0.0, 0.0, -1e-3), Point3::new(1.0, 0.0, 0.0));
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(line));
+    let span = Span::new(&carrier, (0.0, 1.0));
+    let walked = super::method(&span, &ground(), band());
+    assert!(
+        matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == 1.0),
+        "the end is the meeting: {:?}",
+        walked.held
+    );
+}
+
+/// **A near end whose residual reads the far side is the end's
+/// meeting.** A straight cubic crosses a cylinder a kilometre across at a
+/// sine of `10⁻³` at `t = 0.37`, and the span starts 195 float steps
+/// before that: within the band of the crossing. The form, read at the
+/// start, is on the near side of its change, so the walk locates a
+/// crossing on the start's piece; the residual, read at the start, is
+/// already on the far side, so it has no change on the piece. The start
+/// reads ON, and the meeting is the start's own, its parameter the
+/// span's. Red where that reading is a refusal of the piece
+/// ([`crate::roots::Unsettled::Meter`]).
+#[test]
+fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
+    let fixed = Band::new(1e-9, 1e-8).unwrap();
+    let d = unit(Vec3::new(0.61, 0.33, -0.2));
+    let q = Point3::new(0.13, -0.27, 0.41);
+    let line = segment(3, q - d * (0.37 * 0.5), q + d * (0.63 * 0.5));
+    let fx = crossing_at(
+        "near end",
+        "cylinder",
+        (1000.0, 0.0),
+        1e-3,
+        line.clone(),
+        0.37,
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(line));
+    let mut start = 0.37f64;
+    for _ in 0..195 {
+        start = start.next_down();
+    }
+    let span = Span::new(&carrier, (start, 1.0));
+    let walked = super::method(&span, &fx.surface, fixed);
+    assert!(
+        walked.windows.is_empty()
+            && matches!(&walked.held[..], [Held::Composite(super::Bracket::End(t))] if *t == start),
+        "the start is the meeting: {:?} {:?}",
+        walked.held,
+        walked.windows
+    );
 }
