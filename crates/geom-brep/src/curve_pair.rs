@@ -393,7 +393,9 @@ impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
 /// **Whether, and where, `a` and `b` meet**: the pair's method from the
 /// table, then, for a closed form, each span's ends read against the
 /// other, the pose given the meetings so found, and the pose's
-/// candidates read on both spans; for the walk, the walk.
+/// candidates read on both spans; for the walk, the walk. A pair whose
+/// points the band cannot read ([`read_within_rounding_reach`]) is
+/// refused first.
 ///
 /// # Errors
 ///
@@ -403,10 +405,91 @@ pub fn meet<T: Decide>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    read_within_rounding_reach(a, b)?;
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Closed(arm) => closed(arm, a, b, band),
         Method::Walk => walk::meet(a, b, band),
     }
+}
+
+/// **Whether the pair's evaluated points are read**: the farther span's
+/// lever ([`span_lever`]) held against the run's rounding reach `R`, the
+/// longest lever over which a short chain's rounding still fits the
+/// headroom between a band's zero and its escalation
+/// ([`geom::lever_is_read`], which reads the session box in its stead
+/// until `R` is handed down to it).
+///
+/// The pose and the walk decide, uncharged, on distances between points
+/// evaluated on the two carriers: a point against a span (`place`), and a
+/// piece's middle point against the walk's point. A conic's point is a
+/// short chain ([`geom::Conic::running_point`]; its guard,
+/// `conic::door_rows::a_conic_point_is_a_short_chain`), and a line's is
+/// `o + d·t`. So where every evaluated point's coordinates are levers
+/// within `R`, every such distance rounds within the headroom, and one
+/// decided past the escalation is past the zero exactly. Every point
+/// either walk evaluates lies on one of the two spans; a root or a foot
+/// the pose evaluates off a span decides only against a span it lies
+/// within the window's reach of, so its coordinates are a span point's
+/// within that reach. Past the stand-in the pair is refused typed, at the
+/// kernel's limit ([`Unsettled::KernelLimit`]), and nothing else is
+/// decided differently. The pair reads its farther span: a coarse
+/// piece's middle point rounds at its own lever, however far the piece
+/// runs from the other span.
+///
+/// A line pair is not read here: its arm charges its own ends
+/// (`geom_core::one_line`). Nor is a spline's, a spiric's or a periodic
+/// carrier's span, and a pair with one claims the other's lever alone.
+///
+/// # Errors
+///
+/// [`MeetFault::Unsettled`] ([`Unsettled::KernelLimit`]) where the lever
+/// is not read.
+pub fn read_within_rounding_reach<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+) -> Result<(), MeetFault> {
+    use geom::Curve3::Line;
+    if matches!((a.carrier(), b.carrier()), (Line(_), Line(_))) {
+        return Ok(());
+    }
+    let lever = match (span_lever(a), span_lever(b)) {
+        (Some(x), Some(y)) => x.max(y),
+        (Some(x), None) | (None, Some(x)) => x,
+        (None, None) => return Ok(()),
+    };
+    if geom::lever_is_read(lever) {
+        Ok(())
+    } else {
+        Err(MeetFault::Unsettled(Unsettled::KernelLimit))
+    }
+}
+
+/// **A span's lever**, from above, the largest coordinate's: the
+/// magnitudes of the terms its points are summed from over the span,
+/// since the box bounds each coordinate and rounding is per coordinate
+/// ([`read_within_rounding_reach`]). A line `o + d·t`'s is
+/// `|oᵢ| + |dᵢ|·max|t|`, and a conic's is the one its stored numbers state
+/// ([`geom::Curve3::conic_lever`]). `None` on a kind it does not read.
+///
+/// The lever counts both semi-axes, so it narrows what reads at the least
+/// ε a run admits, and at every ε while the box stands in for `R`
+/// ([`geom::lever_is_read`]): a conic whose stored point plus both
+/// semi-axes passes the box refuses, although its coordinates stop
+/// inside it (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
+fn span_lever<T: Decide>(span: &Span<'_, T>) -> Option<T> {
+    let widest = |w: geom_core::Vec3<T>| w.x.max(w.y).max(w.z);
+    let carrier = span.carrier();
+    let (t0, t1) = span.params();
+    if let geom::Curve3::Line(line) = carrier {
+        let far_t = t0.abs().max(t1.abs());
+        let (o, d) = (line.origin - Point3::origin(), line.dir.get());
+        return Some(widest(geom_core::Vec3::new(
+            o.x.abs() + d.x.abs() * far_t,
+            o.y.abs() + d.y.abs() * far_t,
+            o.z.abs() + d.z.abs() * far_t,
+        )));
+    }
+    carrier.conic_lever((t0, t1)).map(widest)
 }
 
 /// [`meet`] for a closed-form arm. The ends come first, so the pose

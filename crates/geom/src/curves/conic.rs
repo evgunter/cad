@@ -356,7 +356,9 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// taken as exact. Every operation is charged its rounding: each sine
     /// or cosine read an ulp, and on an ellipse held on its arc the
     /// half-angle square and the two differences with the anchor's phase
-    /// their own.
+    /// their own. A short chain: each coordinate's bound is at most
+    /// [`geom_core::running::SHORT_CHAIN_ULPS`] unit roundoffs of that
+    /// coordinate's lever (`door_rows::a_conic_point_is_a_short_chain`).
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
     /// **The centre as a bare point**: the frame's origin. Stored where
@@ -645,6 +647,79 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn speed_over(&self, span: (T, T)) -> T {
         (**self).speed_over(span)
     }
+}
+
+impl<T: Decide> Curve3<T> {
+    /// **A conic's lever over `(t0, t1)`, per coordinate**: the
+    /// magnitudes of the terms its points there are summed from, from
+    /// above, read off the numbers it stores. `S` the point it stores and
+    /// `a`, `b` its semi-axes, coordinate `i`:
+    ///
+    /// - held at its centre: `|Sᵢ| + a + b`, every point summed about the
+    ///   centre;
+    /// - held on its arc with its anchor at the seam's own vertex, phase
+    ///   `(1, 0)`, its parameter zero at the anchor: `|Sᵢ| + a·c + b·s`,
+    ///   `c = min(2, θ²/2)` and `s = min(1, |θ|)` bounding `|cos θ − 1|`
+    ///   and `|sin θ|` over the span, `θ` its larger parameter. Its points
+    ///   are summed from the anchor with no cancellation;
+    /// - held on its arc at any other phase: `|Sᵢ| + 2a + 2b`. The offsets
+    ///   from the anchor's phase cancel there, and a point beside the
+    ///   anchor rounds at about `u·a`
+    ///   (`work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`
+    ///   makes the anchor parameter zero at every phase).
+    ///
+    /// Each coordinate of [`Conic::running_point`]'s bound is at most
+    /// [`geom_core::running::SHORT_CHAIN_ULPS`] unit roundoffs of its lever
+    /// at that point (`door_rows::a_conic_point_is_a_short_chain`). `None`
+    /// on a kind that is not a conic.
+    pub fn conic_lever(&self, (t0, t1): (T, T)) -> Option<Vec3<T>> {
+        let two = T::from_f64(2.0);
+        let (stored, a, b, held) = match self {
+            Self::Circle(c) => (c.at.origin(), c.radius.get(), c.radius.get(), &Held::Centre),
+            Self::Ellipse(e) => (e.at.origin(), e.semi_u.get(), e.semi_v.get(), &e.held),
+            _ => return None,
+        };
+        let far_t = t0.abs().max(t1.abs());
+        let (c, s) = match held {
+            Held::Centre => (T::one(), T::one()),
+            Held::Arc { phase: (c0, s0) } => {
+                let exact_zero = |name, x: T| {
+                    geom_core::k_stats::prove(name, Margin::of(x)) == Ok(geom_core::Sign::Zero)
+                };
+                if exact_zero("conic_lever_seam_cos", T::one() - *c0)
+                    && exact_zero("conic_lever_seam_sin", *s0)
+                {
+                    ((far_t.powi(2) / two).min(two), far_t.min(T::one()))
+                } else {
+                    (two, two)
+                }
+            }
+        };
+        let terms = a.abs() * c + b.abs() * s;
+        Some(Vec3::new(
+            stored.x.abs() + terms,
+            stored.y.abs() + terms,
+            stored.z.abs() + terms,
+        ))
+    }
+}
+
+/// **Whether a lever is read** ([`Curve3::conic_lever`], or a line's
+/// `|oᵢ| + |dᵢ|·max|t|`): decided not past the session box
+/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]), on the exact band
+/// (`lever_within_the_box`). The box stands in for the run's rounding
+/// reach `R`, the longest lever over which a short chain's rounding
+/// still fits the headroom: `R` is at least the box for every admitted
+/// run, so a lever within the box is within `R`. It reads the box until
+/// `R` is handed down from where a `Tol` is held
+/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`),
+/// and a lever past the box but within `R` refuses until then.
+pub fn lever_is_read<T: Decide>(lever: T) -> bool {
+    let room = T::from_f64(geom_core::tolerance::SESSION_BOX_EXTENT) - lever;
+    matches!(
+        geom_core::k_stats::prove("lever_within_the_box", Margin::of(room)),
+        Ok(geom_core::Sign::Positive | geom_core::Sign::Zero)
+    )
 }
 
 /// A frame's origin, `u_ref` and `v_ref` entered exactly into running

@@ -4,10 +4,13 @@
 //! refuses contact it verified, never contact it could not rule out: an
 //! arc pair the curve-pair reader cannot settle is left to the embedding
 //! certificate (`work/lathe/self-overlapping-spines-build-and-validate.md`).
+//! One past the band's rounding reach, which no reading of it reads, is
+//! refused ([`LoftError::ClearanceUnread`]).
 
 use geom::Curve3;
-use geom_brep::curve_pair::{self, Hit, MeetKind, Span, SpanEnd};
+use geom_brep::curve_pair::{self, Hit, MeetFault, MeetKind, Span, SpanEnd};
 use geom_brep::ladder::read_identity;
+use geom_brep::roots::Unsettled;
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::{SketchPlane, ValidatedProfile};
 
@@ -159,8 +162,9 @@ const LOFT_RIM_PINNED: &str = "loft_rim_pinned";
 ///
 /// # Errors
 ///
-/// The arms above, [`LoftError::ClearanceUndecided`] and
-/// [`LoftError::ClearanceFault`] from the clearance, and
+/// The arms above, [`LoftError::ClearanceUndecided`],
+/// [`LoftError::ClearanceUnread`] and [`LoftError::ClearanceFault`] from
+/// the clearance, and
 /// [`LoftError::SectionStructure`] for a `places`/`canonical`/`strips`
 /// disagreement or a section count below two, which `build`'s callers
 /// refuse before.
@@ -446,7 +450,9 @@ fn pieces<T: Decide>(
 /// embedding certificate's
 /// (`work/lathe/self-overlapping-spines-build-and-validate.md`). The
 /// reader poses the arcs' whole carriers, so a near-tangency off both
-/// spans is one such pair.
+/// spans is one such pair. An arc pair past the band's rounding reach is
+/// refused instead: neither the reader nor any later reading of the
+/// slab reads it.
 ///
 /// Arcs and lines agree at a shared pinned corner: two arcs leaving it
 /// tangent to each other meet beyond it only where they lie on one
@@ -460,8 +466,9 @@ fn pieces<T: Decide>(
 ///
 /// [`LoftError::SectionsTouch`] naming the first pair that meets;
 /// [`LoftError::ClearanceUndecided`] for a line pair the band cannot
-/// call; [`LoftError::ClearanceFault`] where the reader's readings
-/// contradict each other.
+/// call; [`LoftError::ClearanceUnread`] for an arc pair past the band's
+/// rounding reach; [`LoftError::ClearanceFault`] where the reader's
+/// readings contradict each other.
 fn clearance<T: Decide>(
     strips: &Strips<T>,
     canonical: &[ValidatedProfile<T>],
@@ -510,12 +517,13 @@ fn clearance<T: Decide>(
             } else if x.line() && y.line() {
                 topo::line_segments_overlap(x.ends, y.ends, band).map_err(undecided)?
             } else {
-                arc_pair_meets(x, y, &shared, n, band).map_err(|readings| {
-                    LoftError::ClearanceFault {
+                arc_pair_meets(x, y, &shared, n, band).map_err(|why| match why {
+                    ArcPairUnread::Fault(readings) => LoftError::ClearanceFault {
                         slab,
                         segments,
                         readings,
-                    }
+                    },
+                    ArcPairUnread::Limit => LoftError::ClearanceUnread { slab, segments },
                 })?
             };
             if meets {
@@ -530,6 +538,17 @@ fn clearance<T: Decide>(
     Ok(())
 }
 
+/// Why [`arc_pair_meets`] has no answer.
+enum ArcPairUnread {
+    /// The reader's own readings contradicted each other, or it misread
+    /// a carrier's kind: a kernel fault, named by its readings.
+    Fault(&'static str),
+    /// The pair lies past the band's rounding reach, where the reader
+    /// reads nothing (`curve_pair::read_within_rounding_reach`): no later
+    /// reading of the slab reads it either.
+    Limit,
+}
+
 /// Whether the curve-pair reader verified a meeting of two segments, one
 /// an arc, that is not a pinned corner they share (`shared`) read at an
 /// end of both. A refusal of the reader verifies only the meetings it
@@ -537,15 +556,16 @@ fn clearance<T: Decide>(
 ///
 /// # Errors
 ///
-/// The readings, where the reader's own readings contradicted each other
-/// or it misread a carrier's kind: a kernel fault.
+/// [`ArcPairUnread::Fault`] where the reader's own readings contradicted
+/// each other or it misread a carrier's kind; [`ArcPairUnread::Limit`]
+/// where the pair lies past the band's rounding reach.
 fn arc_pair_meets<T: Decide>(
     x: &Piece<T>,
     y: &Piece<T>,
     shared: &[(usize, usize)],
     n: usize,
     band: Band,
-) -> Result<bool, &'static str> {
+) -> Result<bool, ArcPairUnread> {
     let off_shared = |m: &curve_pair::Meeting<T>| match (m.on_a, m.on_b) {
         (Hit::End(ea), Hit::End(eb)) => {
             let c = x.corner_at(ea, n);
@@ -556,8 +576,11 @@ fn arc_pair_meets<T: Decide>(
     let (a, b) = (Span::new(&x.carrier, x.span), Span::new(&y.carrier, y.span));
     match curve_pair::meet(&a, &b, band) {
         Ok(met) => Ok(met.points.iter().any(off_shared)),
+        Err(refusal) if refusal.fault == MeetFault::Unsettled(Unsettled::KernelLimit) => {
+            Err(ArcPairUnread::Limit)
+        }
         Err(refusal) => match refusal.fault.kind() {
-            MeetKind::Fault { what } => Err(what),
+            MeetKind::Fault { what } => Err(ArcPairUnread::Fault(what)),
             MeetKind::Escalated(_) | MeetKind::Touch(_) | MeetKind::Unread(_) => {
                 Ok(refusal.found.iter().any(off_shared))
             }

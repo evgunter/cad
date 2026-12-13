@@ -8,6 +8,7 @@ priority: P1
 cost: M
 refs: [7553, 7258]
 branch: conic/far-touch
+blocked_on: [a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol]
 ---
 
 
@@ -40,3 +41,12 @@ Ev's ruling on PR 7258 (recorded on the closed `oneround/a-conics-point-is-evalu
 A touch on a centre-held far conic is either placed or refused typed, never dropped to `Apart`. The walk's clearance of a point on the conic is read to its own digits, or the walk refuses where the carrier's points cannot resolve the radius. The line row's `placed` count then reads 0 at far 1e4, 1e5 and 1e6 on seed `0x310ae3910d809302` and fresh seeds at three ε, and the row drops its exception.
 
 - 2026-11-24 (GERM orchestrator) — priority raised to P1. This is a definite wrong answer (`Apart` on a touch within the zero band) against Ev's PR 7258 ruling ("refuses those poses typed and reads nothing wrong"), reproduced at seed `0x310ae3910d809302` on PR 7553's gate.
+
+- 2026-12-13 (`conic/far-touch`, PR 9160, held)
+  - The door is written, on the held PR: `curve_pair::read_within_rounding_reach` and `geom::lever_is_read`.
+  - With the session box standing in for the rounding reach `R`, nine rows that read right at the default ε refuse:
+    - geom-brep: `curve_face::rows::a_vertex_in_the_band_of_a_thin_ellipse_is_on_it`, `curve_pair::meet_rows::crossings_only_the_rounding_separates_are_one_touch`, `curve_pair::order_rows::a_line_beside_a_circle_or_a_line_far_from_the_origin_reads_as_at_it`, `curve_pair::order_rows::the_needle_far_from_the_origin_reads_as_at_it`, `curve_pair::touch_spread_rows::a_closed_forms_touch_is_held_to_its_angles_enclosure`;
+    - step-import: `a_seamless_frustum_wall_stands_at_the_origin::a_seamed_slender_frustum_imports_inside_the_box_with_its_apex_far_past_it`;
+    - sweep: `tcost_k3_certificate::the_exhausting_prism_whose_net_alone_is_past_the_box_refuses_as_a_limit`, and `wire_loft_end_profile_lift::interval::a_section_whose_interval_validation_escalates_refuses_at_the_profile_door` and `…::the_wide_arc_section_decides_and_lofts_at_f64`.
+  - The swap: `lever_is_read` compares against the `R` handed down from where a `Tol` is held, instead of `SESSION_BOX_EXTENT`.
+

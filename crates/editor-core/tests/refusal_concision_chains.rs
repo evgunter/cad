@@ -879,7 +879,8 @@ mod kernel {
             Band, Skin, Euler, SeamStructure, SectionStructure,
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
-            ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
+            ClearanceUndecided, ClearanceUnread, ClearanceFault, FarSectionNotForward,
+            FarStackingEscalated,
             StackingEscalated, NotFinished,
         ];
     }
@@ -3999,6 +4000,13 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 slab: 10,
                 segments: [segment(1, 12), segment(2, 13)],
                 source: diag(),
+            },
+        ),
+        (
+            "ClearanceUnread",
+            E::ClearanceUnread {
+                slab: 10,
+                segments: [segment(1, 12), segment(2, 13)],
             },
         ),
         (
