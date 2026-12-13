@@ -32,6 +32,11 @@ use geom_core::test_support::{lower, upper};
 /// `z = 0` at every knot `j/n` (every schedule parameter `k/8` when `n`
 /// is a multiple of 8), and about `h/2` off it between.
 fn bulged(n: usize, h: f64) -> NurbsCurve3<f64> {
+    bulged_at(n, h, 0.0)
+}
+
+/// [`bulged`], every control point raised `z` up the cylinder's axis.
+fn bulged_at(n: usize, h: f64, z: f64) -> NurbsCurve3<f64> {
     #[allow(clippy::cast_precision_loss)]
     let span = FRAC_PI_2 / n as f64;
     let half = 0.5 * span;
@@ -42,14 +47,18 @@ fn bulged(n: usize, h: f64) -> NurbsCurve3<f64> {
         #[allow(clippy::cast_precision_loss)]
         let a = span * j as f64;
         if j == 0 {
-            ctl.push(Point3::new(a.cos(), a.sin(), 0.0));
+            ctl.push(Point3::new(a.cos(), a.sin(), z));
             w.push(1.0);
         }
         let m = a + half;
-        ctl.push(Point3::new(m.cos() / half.cos(), m.sin() / half.cos(), h));
+        ctl.push(Point3::new(
+            m.cos() / half.cos(),
+            m.sin() / half.cos(),
+            h + z,
+        ));
         w.push(half.cos());
         let b = a + span;
-        ctl.push(Point3::new(b.cos(), b.sin(), 0.0));
+        ctl.push(Point3::new(b.cos(), b.sin(), z));
         w.push(1.0);
         if j + 1 < n {
             #[allow(clippy::cast_precision_loss)]
@@ -834,16 +843,7 @@ fn a_mapped_edges_locus_is_derived_again_where_the_map_moved_it() {
     let carrier = bulged(8, 0.0);
     let edge = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
     let up = 0.25;
-    let moved_net = NurbsCurve3::new(
-        carrier.knots_f64_interim().clone(),
-        carrier
-            .control()
-            .iter()
-            .map(|p| Point3::new(p.x, p.y, p.z + up))
-            .collect(),
-        carrier.weights().to_vec(),
-    )
-    .expect("the raised net");
+    let moved_net = bulged_at(8, 0.0, up);
     let moved_carrier = Curve3::Nurbs(Arc::new(moved_net.clone()));
     let (d0, d1) = moved_net.domain();
     let moved = edge.carried(
