@@ -34,3 +34,31 @@ All three are fresh cloud sessions with no context of earlier forks. They get on
   - Confidence: likely (soundness sure; enclosure likely; valid-body cost likely small).
   - Rejected the framing: y.
   - Proposed changing ratified text: y (a new `[topology.tiers]` sentence, "A change of side", and E7 on the branch).
+- **A** delivered 2026-12-13T13:14Z (1 h 50 min from dispatch; it prototyped on the branch). Verbatim: `embed-routed-crossing-A-first.md`. Served model: `claude-opus-5-5` (Opus 5.5). Tokens, read after its turn ended: input 176, output 55,537, cache read 16,086,057, cache write 172,563, cost USD 5.71.
+  - Answer: the certificate gains a conviction read by sides, not by distance. B's cell holds a point decided more than the band above A's surface and a point decided more than the band below it, joined over A's cell, with both cells decided inside their faces. That is `Crosses` with a point. No stop is added; the budget stays as the backstop.
+  - Measured with an f64 prototype:
+    - the crossing rows end in 0.02–2.6 s;
+    - the dip grid takes 166 s, its shallowest settings at pair depth 45–50;
+    - no valid body is convicted;
+    - the prototype's own cost on the flat cone is 86 s → >900 s, and on the far-corner grid 567 s → >1,700 s (iterative feet). A closed-form side is expected to remove that, but is not measured.
+  - Argument: depth is not what tells a late certifier from a crossing; a change of side is. Each reading is a clear past the band, so nothing in the band is read.
+  - Confidence: likely (soundness sure).
+  - Rejected the framing: y.
+  - Proposed changing ratified text: y (a `[topology.tiers]` paragraph, E7, `Embedding::Crosses`).
+
+## Agreement (2026-12-13T13:17Z)
+
+All three recommend the same final state:
+- the certificate gains a conviction, `Crosses` with a point;
+- it is shown by a change of side, read as two signed distances past the band, with the cells or the crossing point decided inside both trims;
+- no stop on a depth or a count;
+- the pair budget stays as the backstop for what no reading decides (one-sided touches, crossings shallower than the band, free-form carriers until presented);
+- a new `[topology.tiers]` sentence beside "a distance only clears", which stays.
+
+They differ only in points that are not the recommendation, carried to the PR as stated:
+- **Scope.** A says routed pairs only. B says one finding for every pair of cells sharing nothing, since faces sharing only a vertex, and a face against itself, are still convicted by distance. C says routed.
+- **What `Crossing` carries.** A and B: it should say which evidence it carries.
+- **PR 8452's part asks.** B and C: build them as well (near-run, dispatched), for band proximity at a boundary part, which no side change can end.
+- **Cost on valid bodies.** A measured its prototype's iterative cost as large, and expects a closed form to remove it. B measured +33% on the control tongue. C did not measure.
+
+So no reconciliation round is run (rule 5: rounds run when the designers disagree).
