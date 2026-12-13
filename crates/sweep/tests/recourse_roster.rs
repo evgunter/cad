@@ -294,9 +294,9 @@ fn site_census() -> PredicateCensus {
 
 /// **The census reads the closed decision tables as the types do**: the
 /// names the declared `Table` carriers add to the census, with the arms
-/// spelled through a `geom_brep` const ([`GEOM_BREP_ARMS`]), are exactly
+/// spelled through a lower crate's row ([`LOWER_CRATE_ARMS`]), are exactly
 /// the three types' `ALL` predicates, so the coverage row resolves a
-/// reference to one against the table itself or geom-brep's census.
+/// reference to one against the table itself or that crate's census.
 /// Whether `text` ends by offering to tighten below `exact`, the
 /// deciding tolerance `|m|/K`, told as a bound.
 fn offers(text: &str, exact: f64) -> bool {
@@ -325,26 +325,29 @@ fn the_census_reads_the_decision_tables_as_the_types_do() {
         .chain(TubeDecision::ALL.iter().map(|d| d.predicate()))
         .map(str::to_string)
         .collect();
-    let elsewhere: BTreeSet<String> = GEOM_BREP_ARMS.iter().map(|n| (*n).to_string()).collect();
+    let elsewhere: BTreeSet<String> = LOWER_CRATE_ARMS.iter().map(|n| (*n).to_string()).collect();
     assert_eq!(
         read.union(&elsewhere).cloned().collect::<BTreeSet<_>>(),
         want,
-        "a table arm that spells no literal must be one of GEOM_BREP_ARMS"
+        "a table arm that spells no literal must be one of LOWER_CRATE_ARMS"
     );
     assert!(
         read.is_disjoint(&elsewhere),
-        "a GEOM_BREP_ARMS name is spelled as a literal in a table now — drop it from the list"
+        "a LOWER_CRATE_ARMS name is spelled as a literal in a table now — drop it from the list"
     );
 }
 
-/// The blend table's arms that spell a `geom_brep` const rather than a
-/// literal: geom-brep's roster reads those consts as declared carriers,
-/// so the name is in the census union through it, not through this table.
-const GEOM_BREP_ARMS: &[&str] = &[
+/// The blend table's arms that spell a lower crate's row rather than a
+/// literal: `geom_brep`'s consts, which geom-brep's roster reads as
+/// declared carriers, and geom's radius producer row for predicate 3
+/// (`geom::rows::RADIUS_ROWS`, in geom's roster). The name is in the
+/// census union through that crate, not through this table.
+const LOWER_CRATE_ARMS: &[&str] = &[
     geom_brep::DIHEDRAL_SIGN,
     geom_brep::DIHEDRAL_WEDGE,
     geom_brep::MATERIAL_CUSP_SIDE,
     geom_brep::TANGENT_SECOND_ORDER,
+    geom::RadiusMint::BlendSpine.site().row(),
 ];
 
 /// **Decisions that word one question `geom_brep` decides**, under its
