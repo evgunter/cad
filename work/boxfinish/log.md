@@ -4006,3 +4006,15 @@ scalar's impl (Leaf == Finished there) rather than by type. The fold of
 `the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies`.
 
 Closed: `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`.
+
+## 2026-12-13 20:16 UTC: parted-at in review
+
+PR 9198 (head 8b07b4645fd; hosted 49156633737 green) gives E6 its
+`Parted { node, at: PartedAt }`. `at` is the comparison's own parting,
+tagged Choices | Checks, and `drive::difference` stops loud where a
+parted node has no parting. Disclosed deviation: `compare` now parts the
+checks where both walks agree and the records differ, at A1's count.
+
+Review tier: single FULL review on Opus 5.5 (Fable outage; P3 E, read
+and believed except the `compare` deviation, which is a claim). Brief:
+`probe/briefs/review-parted-at.md` @ d7762bab38a.
