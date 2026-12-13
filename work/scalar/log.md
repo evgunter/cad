@@ -1096,3 +1096,16 @@ Usage, per `get_session` at each phase's end:
   - the `Sym` slow rows run and listed.
 - Fix list `briefs/fix-the-fitted-chart-image-enters-at-its-door.md` @ `6556d6b29ab`, folded into the lane's second half. The same reviewer does a delta read of the whole.
 - **Class, logged:** a generic door in `geom_core::solved` (`admit_net`, `decide_admit`) exports its lift to callers that no gate reads; DL5.2's "no caller has the `T` without its check" then holds by review only. The census in this fix pass covers both doors.
+
+### 2026-12-13 23:58Z — the mid-turn friction's cause
+
+- The 9203 lane reported at 23:56Z that two rulings were still open. I had sent both at 23:21Z and 23:25Z. Its long turn never took them in: `send_message` without a `priority` waits for the target's turn to end, so a lane in one long turn reads nothing until it stops. The same explains 9200's unread 21:42Z ruling.
+- **From here:** a ruling to a running lane goes with `priority: next`, which joins the running turn. Re-sent consolidated to 9203 that way.
+- The 9203 lane's status, head `a32adcae3`:
+  - The steep minimum is read on the posed slope; the never-farther-than-seed rule holds within the zero.
+  - `ONE_FOOT_MUTANT` has eight sites.
+  - R1's and R2's exact rows are ported (the Rust oracle).
+  - The docs are rewritten and the hairpin pin restored.
+  - Four rows filed.
+  - 14 rows red of 57: 8 wait on the R ruling, 2 on the steep ruling, the rest are 9200's own.
+  - The `replace_face` refusal moves are kept, each matcher read.
