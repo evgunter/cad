@@ -1741,3 +1741,20 @@ still calls the bar less the ring untraced — the carrier moves it.
     - Your two rows in PR 9069's diff (`…-moves-the-endpoint-census`, `…-reds-four-presentation-rows-at-1e-6`) can be dropped.
     - Of the 00:20Z list, the seven topo reds are main's on this box, the same as the lanes saw.
     - The branch is kept for 9069 and 9076.
+
+## 2026-12-13 07:47Z: widths-as-signs adjudicated; the cap is a distance, not a sign
+
+- Both reviews are APPROVE-WITH-FIXES with no MAJOR. The blind coding gives 35 findings, 18 bilateral, tally 0/0. The row is under `analysis/second-reviewer/embed-widths-as-signs`.
+- **Ruling, correcting the orchestrator's of 6 Dec 23:06Z.** `[topology.tiers]` (ratified 6 Dec 09:27Z) has two kinds. A sign is read at the order of contact of a piece that touches its separator on what is shared. A distance is read past the band where a piece stands clear of a separator. The cap's base lean is the position, in metres, of an edge that does not meet the cap's line. It is therefore a distance past the band. The 23:06Z ruling read every lean as a sign and missed the clause's second kind.
+- The fix pass classifies every site this unit turned under the two kinds, with the argument in each site's doc. A site that fits neither kind stops the lane.
+- The fix-pass brief is `embed/w3-briefs` `briefs/fix-widths-as-signs.md` at `9895b0701c`. It also covers:
+  - the headline pair already certifies on the base: only a receipt moves;
+  - the funnel docs and the audit rows;
+  - the spike rows rest on `in_quadrant`'s lever, not on a rounding;
+  - the acute rows pinned per θ;
+  - a `monotone` off-centre row;
+  - the `zero`/`abs` mutants at the cap and strip end;
+  - the seven hand spellings routed through one helper;
+  - merge main, then freeze.
+- **Class: a funnel constant's doc is not edited with its site** (R2). When a site's reading changes, the `SELF_INTERSECTION_*` constant it reads still describes the old reading. The fix pass sweeps every constant whose readers moved. Reviewer briefs for units that turn a site now name this.
+- corner-order-up merges the widths fix pass after it freezes. Its own reviews (byte 144 → FO) are running.
