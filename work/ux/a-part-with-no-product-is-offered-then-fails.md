@@ -7,6 +7,8 @@ opened: 2026-12-13
 priority: P1
 cost: M
 design: true
+pr: 9149
+branch: ux/ev-part-product
 ---
 
 
@@ -65,7 +67,7 @@ the open document from its own list, drop the ids, and call the node
 
 The failing node is on DOCTAIL/TALLY ground (`crates/editor-core/src/eval/parts.rs`); what the Add part list offers and says is the viewer's (`crates/viewer/src/pane/create.rs:828`).
 
-## Design (the `[ev]` PR)
+## Design (PR 9149)
 
 Weighed by three designers in two reconciliation rounds, who
 converged. The product stays an explicit slot, and the fact that a
