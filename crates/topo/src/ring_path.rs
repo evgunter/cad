@@ -1435,7 +1435,7 @@ impl<T: Decide> Quadric<T> {
         let Some(LoopArc::Conic(conic)) = LoopArc::of(carrier, params) else {
             return Ok(None);
         };
-        let (frame, span) = (conic.conic().frame(), conic.span);
+        let span = conic.span;
         let arc = |own| {
             LoopArc::Conic(ConicArc {
                 own: Some(own),
@@ -1490,7 +1490,7 @@ impl<T: Decide> Quadric<T> {
                     Sign::Zero => return Ok(None),
                 };
                 return Ok(Some(LoopArc::Crest {
-                    circle: geom::Circle::new(frame, circle.radius_size()),
+                    circle: *circle,
                     span,
                     core: (centre, axis, major),
                     own: ArcLoop {

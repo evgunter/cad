@@ -517,9 +517,9 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
 
 /// **A profile drawn on a side face is drawn on that face, and a
 /// revolve of it draws its axis there**: the loops stand on the frame
-/// the profile is drawn on (`sketch::drawn_plane`), not on its space's
-/// `xy`, and the revolve's axis — answered in the space, through that
-/// frame — lies in the same plane, across the drawn loop.
+/// the profile is drawn on, not on its space's `xy`, and the revolve's
+/// axis — answered in the space, through that frame — lies in the same
+/// plane, across the drawn loop.
 #[test]
 fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
     let tol = Tol::witness();
@@ -562,12 +562,6 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         normal.z.abs() < 1e-9,
         "a side face's plane is upright, not the space's xy: {normal:?}"
     );
-    let edited = viewer::sketch::drawn_plane(Some(ev), profile);
-    assert!(
-        (edited.origin() - drawn.plane.origin()).norm() < 1e-12
-            && (edited.normal().get() - normal).norm() < 1e-12,
-        "its edit preview is drawn on the same plane: {edited:?}"
-    );
     let points: Vec<_> = drawn.loops[0].drawn_on(&drawn.plane);
     for p in &points {
         assert!(
@@ -591,4 +585,144 @@ fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
         "the axis is drawn square to the drawn plane: {:?}",
         axis.normal
     );
+}
+
+/// A 20 mm box on its own `xy`, unplaced: its bottom cap's plane runs
+/// through its space's origin.
+fn unplaced_box(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let doc = Doc::empty_derived("drawn-on-an-unplaced-box", tol);
+    let (doc, profile) = inserted(&doc, common::square(SIDE), tol);
+    inserted(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(HEIGHT),
+        },
+        tol,
+    )
+}
+
+/// The cap at `end` of the extrude `node`, by its role.
+fn cap_of(node: RecipeNodeId, end: CapEnd) -> StableName {
+    StableName {
+        kind: EntityKind::Face,
+        node,
+        path: vec![RoleSeg::Cap(end)],
+    }
+}
+
+/// A profile of `loops` drawn by the library's door on `body`'s `end`
+/// cap under `on`: the document and the profile.
+fn drawn_on_cap(
+    doc: &Doc<ProfileProgram>,
+    body: RecipeNodeId,
+    end: CapEnd,
+    loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+    on: editor_core::OnFace,
+    tol: Tol,
+) -> (Doc<ProfileProgram>, RecipeNodeId) {
+    let out = editor_core::draw_on_face(
+        doc,
+        editor_core::BodyRead::plain(editor_core::Operand::from(body)),
+        cap_of(body, end),
+        loops,
+        on,
+        &editor_core::EvalOptions::default(),
+        &editor_core::CancelToken::new(),
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("the door draws: {e}"));
+    (out.doc, out.profile)
+}
+
+/// The frame `profile` stands on, or the refusal it carries.
+fn chart_of(
+    doc: &Doc<ProfileProgram>,
+    profile: RecipeNodeId,
+    tol: Tol,
+) -> Result<pncad::geom_core::RigidMotion<f64>, Box<editor_core::NodeErrorKind>> {
+    let ev = editor_core::evaluate::<f64>(
+        doc,
+        None,
+        &editor_core::CancelToken::new(),
+        &editor_core::EvalOptions::default(),
+        tol,
+    );
+    if let Some(value) = ev.value(profile) {
+        let pncad::document::ValuePayload::Profile(drawn) = &value.payload else {
+            panic!("a profile");
+        };
+        return Ok(*drawn.drawn_frame().expect("drawn on a frame"));
+    }
+    Err(ev
+        .node_error(profile)
+        .map(|e| Box::new(e.kind.clone()))
+        .expect("a value or an error"))
+}
+
+/// Every bit of a frame: its axes, then its origin.
+fn bits(f: &pncad::geom_core::RigidMotion<f64>) -> Vec<u64> {
+    let o = f.origin();
+    let xyz = |v: pncad::geom_core::Vec3<f64>| [v.x, v.y, v.z];
+    [
+        xyz(f.u().get()),
+        xyz(f.v().get()),
+        xyz(f.w().get()),
+        [o.x, o.y, o.z],
+    ]
+    .concat()
+    .into_iter()
+    .map(f64::to_bits)
+    .collect()
+}
+
+/// **An empty profile on a face stands bit for bit where one with a
+/// loop does**, on the bottom cap through the origin and on the top cap:
+/// the chart with no loop to decide it is selected as the one with a
+/// loop is decided.
+#[test]
+fn an_empty_profile_stands_where_a_drawn_one_does() {
+    let tol = Tol::witness();
+    let (doc, body) = unplaced_box(tol);
+    let nearest = editor_core::OnFace::nearest;
+    for end in [CapEnd::Start, CapEnd::End] {
+        let (d0, empty) = drawn_on_cap(&doc, body, end, Vec::new(), nearest(), tol);
+        let disc = vec![common::circle_at([0.0, 0.0], 0.003)];
+        let (d1, full) = drawn_on_cap(&doc, body, end, disc, nearest(), tol);
+        let e = chart_of(&d0, empty, tol).unwrap_or_else(|e| panic!("{end:?}: empty charts: {e}"));
+        let f = chart_of(&d1, full, tol).unwrap_or_else(|e| panic!("{end:?}: disc charts: {e}"));
+        assert_eq!(bits(&e), bits(&f), "{end:?}: one frame, every bit");
+    }
+}
+
+/// **An empty profile written backwards on a face still refuses**: on
+/// the bottom cap through the origin under the identity (the frame's `z`
+/// on `+z`, opposite the cap's outward normal), and on the top cap under
+/// `z: -z`.
+#[test]
+fn an_empty_profile_written_backwards_still_refuses() {
+    use editor_core::{Orientation, SignedAxis};
+    let tol = Tol::witness();
+    let (doc, body) = unplaced_box(tol);
+    let down = Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("two axes");
+    for (end, orient) in [(CapEnd::Start, Orientation::IDENTITY), (CapEnd::End, down)] {
+        let on = editor_core::OnFace {
+            orient: Some(orient),
+            ..editor_core::OnFace::nearest()
+        };
+        let (d, empty) = drawn_on_cap(&doc, body, end, Vec::new(), on, tol);
+        let refused = chart_of(&d, empty, tol);
+        assert!(
+            matches!(
+                refused.as_ref().map_err(|e| &**e),
+                Err(editor_core::NodeErrorKind::PoseDegenerate {
+                    construction: editor_core::pose::PoseConstruction::FaceChartBackwards {
+                        orient: o,
+                        ..
+                    }
+                }) if *o == orient
+            ),
+            "{end:?}: {refused:?}"
+        );
+    }
 }

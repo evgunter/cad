@@ -2410,7 +2410,13 @@ is its preview.
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
   square with its x and y axes and a z leg, a fixed size on screen at
-  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres, and
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres.
+  The frame's one view sizes it (`FramedCamera::view`, the camera the
+  viewport's fold settles on): the drawing, and the lit square of a
+  selected datum through the display the viewport sees through that
+  view (`DisplayView::screen`); a reader with no view draws it at
+  `sketch::DATUM_HALF_UNSEEN`. The pick sizes it against the picking
+  camera (`PickIndex::near`), and
   that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
@@ -2866,12 +2872,15 @@ from the eye dimmed (`pane::viewport::triad`); a scale bar in its
 lower-right spans the longest one, two or five times a power of ten of
 the working unit (`Notation::length`) that fits its room, at the orbit
 target's depth, and says that length (`pane::viewport::scale_bar`). A
-pane too narrow for the bar draws none.
+bar the room leaves shorter than 24 points is not drawn.
 
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's
 chart, a datum (`sketch::drawn_plane`) — and its edit preview stands
-there too.
+there too; a profile drawn on a frame that has no value stands nowhere
+known, and its edit preview is not drawn. The profile-on-a-face form's
+trace is drawn on the plane its profile will stand on, read off that
+profile evaluated with no loop (`session::SketchTrace::plane`).
 
 **A revolve's axis is drawn while the revolve, or a profile it
 revolves, is selected** (`sketch::revolve_axes`): the line its `axis`

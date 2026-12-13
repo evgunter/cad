@@ -537,7 +537,6 @@ impl HeldEdges<'_> {
 pub fn compose(
     index: &PickIndex,
     display: &DisplayView,
-    screen: Option<crate::screen::View>,
     selection: &Selection,
     hover: Option<&Hovered>,
     held: &Held<'_>,
@@ -566,7 +565,7 @@ pub fn compose(
         held: held_segments,
         held_refused,
         held_probed: entity_probed || held.edges.is_some_and(|set| moved(display, set.node)),
-        ..edge_overlay(index, display, screen, selection, hover)
+        ..edge_overlay(index, display, selection, hover)
     };
     (highlight, edges)
 }
@@ -869,7 +868,6 @@ impl EdgeOverlay {
 pub fn edge_overlay(
     index: &PickIndex,
     display: &DisplayView,
-    screen: Option<crate::screen::View>,
     selection: &Selection,
     hover: Option<&Hovered>,
 ) -> EdgeOverlay {
@@ -902,7 +900,7 @@ pub fn edge_overlay(
                 .map(|vertex| vertex_segments(index, display, vertex))
                 .unwrap_or_default(),
         );
-        let outline = profile.map(|node| index.drawn_outline(node, display, screen));
+        let outline = profile.map(|node| index.drawn_outline(node, display));
         for polyline in outline.iter().flat_map(|outline| outline.iter()) {
             // The seam's undrawn count is dropped here as the edge
             // mark's is (`edge_segments`): the profile lane carries the
@@ -1759,7 +1757,7 @@ mod tests {
         let display = DisplayView::none();
         let first = index.unname_edge(drawn[1]);
 
-        let (_, marked) = compose(&index, &display, None, &Selection::None, None, &held(0));
+        let (_, marked) = compose(&index, &display, &Selection::None, None, &held(0));
         assert_eq!(
             marked.held,
             edge_id_segments(&index, &display, drawn[0]),
@@ -1777,7 +1775,7 @@ mod tests {
             "the held edge it cannot name is not dropped silently"
         );
 
-        let (_, elsewhere) = compose(&index, &display, None, &Selection::None, None, &held(7));
+        let (_, elsewhere) = compose(&index, &display, &Selection::None, None, &held(7));
         assert!(elsewhere.held.is_empty());
         assert_eq!(elsewhere.held_refused, None, "the ordinary arm stays quiet");
     }
@@ -1797,17 +1795,12 @@ mod tests {
         let profile = *doc
             .ids()
             .iter()
-            .find(|node| {
-                !index
-                    .drawn_outline(**node, &DisplayView::none(), None)
-                    .is_empty()
-            })
+            .find(|node| !index.drawn_outline(**node, &DisplayView::none()).is_empty())
             .expect("the plate draws a profile");
         let selected = Selection::Node(profile);
-        let committed =
-            super::edge_overlay(&index, &DisplayView::none(), None, &selected, None).selected;
+        let committed = super::edge_overlay(&index, &DisplayView::none(), &selected, None).selected;
         let outline: Vec<Vec<Point3<f64>>> = index
-            .drawn_outline(profile, &DisplayView::none(), None)
+            .drawn_outline(profile, &DisplayView::none())
             .iter()
             .map(|lp| {
                 lp.iter()
@@ -1823,7 +1816,7 @@ mod tests {
             node: profile,
             outline,
         }));
-        let marked = super::edge_overlay(&index, &previewing, None, &selected, None).selected;
+        let marked = super::edge_overlay(&index, &previewing, &selected, None).selected;
         assert!(
             !committed.is_empty(),
             "the control: the committed outline is marked"

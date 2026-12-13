@@ -2,12 +2,13 @@
 id: the-certified-lanes-harmonics-of-a-conic-are-formed-about-its-centre
 kind: issue
 title: The certified lane's harmonics and heights of a conic are formed about its centre
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: H
 parent: one-stored-form-waits-on-the-readers-of-a-conics-centre
 refs: [7510, 7258]
+branch: conic/polynomial
 ---
 
 
