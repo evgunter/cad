@@ -61,19 +61,23 @@
 //! The derive refuses, loudly, every shape it cannot map whole:
 //!
 //! ```compile_fail
-//! // A second type parameter, through which a field reaches the scalar.
+//! // A second type parameter, through which a field could reach the
+//! // scalar unseen; bounded so that the refusal is all that is wrong.
+//! use geom_core::scalar_map::HoldsNoScalar;
 //! #[derive(geom_core::MapScalar)]
-//! struct Held<T: geom_core::Real, P> {
+//! struct Held<T: geom_core::Real, P: HoldsNoScalar> {
 //!     at: T,
 //!     other: P,
 //! }
 //! ```
 //!
 //! ```compile_fail
-//! // A lifetime: a stored record borrows nothing.
+//! // A lifetime: a stored record borrows nothing. The borrowed field
+//! // would otherwise cross, so the refusal is all that is wrong.
 //! #[derive(geom_core::MapScalar)]
 //! struct Held<'a, T: geom_core::Real> {
-//!     at: &'a T,
+//!     at: T,
+//!     flag: &'a bool,
 //! }
 //! ```
 //!
@@ -202,6 +206,7 @@ holds_no_scalar!(
 impl<X: HoldsNoScalar> HoldsNoScalar for Option<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Vec<X> {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Box<X> {}
+impl<X: HoldsNoScalar> HoldsNoScalar for &X {}
 impl<X: HoldsNoScalar> HoldsNoScalar for Arc<X> {}
 impl<X: HoldsNoScalar, const N: usize> HoldsNoScalar for [X; N] {}
 impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
