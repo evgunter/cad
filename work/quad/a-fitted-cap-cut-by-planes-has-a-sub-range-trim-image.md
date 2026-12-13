@@ -59,3 +59,18 @@ split and this refusal, on the widened wall, after it. The fix the
 "Owed" paragraph names serves this producer as well.
 
 Moved from QUADTAIL to QUAD on 2026-11-20, by `git mv`, when QUADTAIL merged into QUAD: QUADTAIL held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one QUAD carries.
+
+## 2026-12-13: the witness's edges are the fit's isos now (lane `embedsmooth/native-iso`)
+
+The offset door now states a plane × spline section that is the
+spline's own level row as that iso (`replace_face` `derive_edge`, over
+`offset_derive::WallSection`). The fitted cap's four edges in
+`encl_curved_loft_shell`'s `a_moved_fitted_cap_stands_its_corners_on_the_held_sides`
+are the fit's interior rows and columns, so the cap's loop is a
+rectangle of coordinate lines: tier 3 passes and the volume holds
+`4 (1 + d)` (the row is re-pinned there). A plane × fit edge that is
+no row of the fit (a fit whose rows are not level in the plane's
+normal) still takes a `General` image over a sub-range, so the lane gap
+this row names is untouched, and it is now **unwitnessed**: the
+row it cited finishes, and no live row reproduces the refusal. Whether
+to close it or find a witness of that shape is QUAD's call.

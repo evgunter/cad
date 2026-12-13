@@ -75,6 +75,12 @@ lists them). Disposition is this program's.
 
 Signed: (BOXFINISH orchestrator)
 
+- 2026-12-06 — `boxfinish/plain-box-lane`: `SymbolicDials` has no
+  `enabled` field and no `off()` any more; its four fields (term and
+  degree budgets, rules, retry ladder) all describe the pair, and every
+  setting of them replays at `Sym<Interval>`. Naming the dials on the
+  facade no longer reaches an expression-off mode.
+
 ## Closed
 
 - 2026-12-05 — `pncad::analysis` carries `SymbolicDials` and `DEFAULT_SYM_MAX_TERMS`/`_MAX_DEGREE`/`_RETRY`; `SymbolicDials::budget` is public, and `chaintol.rs` replays under the named dials (retry ladder included).
