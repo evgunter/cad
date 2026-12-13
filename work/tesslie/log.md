@@ -163,3 +163,12 @@ The four P1 rows and what each gets:
   - The self-slit plate was re-measured: the finish refuses it with `RingMeetsRing`. The lens went to the lost-coverage row. Two stripped-row rows were restored as positive witnesses.
 
   Found on the way: main red on three slow digest pins (`collapsed_rows`, two `d9_mesh_goldens`). The cause is CHORD's PR 9073 (the planar chart frame decided), whose gate never ran those pins. Re-pinned in PR 9103 (merged; the row was filed and closed on CHORD's slate). Evidence: across 65 rows, the 8 that moved hold identical positions and counts and pass check_mesh. The `clevis` audit red was main's own transient red, fixed by 42fc0310e.
+- 2026-12-13 — (TESSLIE orchestrator) **PR 8835 merged: `trig_at` reduces by quarter turns, so the prism-corner union builds at 1e-12.** `main-red-a-cylinder-wall-through-a-prism-corner-union-is-volume-uncomputable-at-1e-12` (P1) is closed.
+
+  Review (dual, two Opus). R1: REQUEST CHANGES, because `section_end_poses`' `JUNCTION_OPEN` poses went red at 1e-12; re-pinned closed in band, and the class was filed on NEARPOINT. R2: APPROVE WITH FIXES. It found that the slanted bores now build, so their pin is lifted, the six-cell probe is narrowed to the glued rod, and the quadrant is read as an integer.
+
+  The R2 sweep turned up two more rows this PR moves: the grazing pierce now builds, and the grazing split pads move in the 8th digit. Both were accepted on my read and noted on their owners' rows. The sweep also found main reds at 1e-12 and 1e-6 that are red with the old trig. Those not already held are filed on GREEN.
+
+  Merged over three inherited slow-set reds, each held:
+  - `section_end_poses`' torus row (`green/main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce`);
+  - `a_vertex_on_a_grazing_plane`'s boolean and `bisector_nodes`' near node (`green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`).

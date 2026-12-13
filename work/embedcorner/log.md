@@ -2332,3 +2332,15 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Whether a face within the band can be certified, and if not what answers the body, has several viable answers. The row is set `design: true`.
   - **The fork:** brief `briefs/design-strip-in-the-band.md` (`f9d01e6a21`). Arm byte 205 gives two designers. The label byte is committed to `analysis/design-fork/a-strip-in-the-band` (`a747519a89`); protocol `01b2fbcb3f`.
   - Dispatched concurrently, 04:27Z: designer A (session_013QoYWUNaJk9UVa1go7Y8ak) and designer B (session_013QoYWYPagE7BsKXGoFYu7d).
+- 2026-12-13 05:00Z — **The strip fork converged after one round, with no `[ev]` PR.** Designers A and B; the record is `analysis/design-fork/a-strip-in-the-band` (`6abb443aa1`).
+  - **The premise was wrong.** The tight rim is a slab exactly K·ε thick, on the band's edge, not a thin-face limit. A probed it: 1.01·Kε certifies in 6 ms.
+  - **Decided** (ratified text applied):
+    1. The strip middle's rise is a sign, via EMBED's filed row with PR 9120.
+    2. A share-nothing face pair's distance is one bracket, refined against the band, and refuses typed when it is in band or stuck on the edge. It lives in the distance walk.
+    3. The witnesses move off the edge.
+  - **Provenance checked.** The `[topology.tiers]` route of face distances to `[tolerance.measure]` came through `[ev]` PR 8452, and the floor exit through `[ev]` PR 5574. So the mechanism is Ev's ratified text and needs no ruling, and per rule 1 the fork is no DESIGN-FORK-LOG row.
+  - **The strip row is parked** on EMBEDWALK's `a-slabs-two-caps-k-eps-apart-…` (the walk's home, `clearance.rs`). EMBEDWALK is told and asked to re-band it.
+  - **Filed:**
+    - P2 `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (A's measured specks);
+    - P3 design `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another`: the one text question, optional, for Ev.
+  - Both designers are archived.

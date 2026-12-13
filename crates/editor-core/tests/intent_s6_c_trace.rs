@@ -312,7 +312,7 @@ fn the_traced_wall_moves_with_the_radius_at_dual_and_interval() {
     let r = scene.doc.var_named("r").expect("the radius");
 
     let seeded = EvalOptions {
-        seed: Some(r),
+        seeding: editor_core::Seeding::one(r),
         ..EvalOptions::default()
     };
     let ev = editor_core::test_support::evaluate_bound::<Dual<f64>>(
