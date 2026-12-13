@@ -8,7 +8,7 @@ This is a FULL review: claims to falsify, and the style lane. The change, in `ge
 - `memories/review-and-dependency-policy.md`, `memories/output-stability-as-justification.md`.
 - `docs/prompts/implementer-discipline.md`: what the author was bound by. `docs/DESIGN.md` `[unrepresentable]`, `[one-way.places]`, `[failure.taxonomy]` (no plain `assert!` in non-test code), and `docs/prompts/designer.md` §3 ("a signature is a claim").
 - `docs/DUAL-DESIGN.md` DL3 and DL5 in full (DL5.3: a dual selects on its value alone).
-- The unit's row, `work/boxfinish/a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual.md`, as it stands on the head: its section "The final state both designers reached" is the specification. Also `work/boxfinish/a-certificates-verdict-selects-what-is-built-at-three-sites.md` and the rows the diff files or appends to (`work/sect/`, `work/green/`, `work/scalar/`).
+- The unit's row, `work/boxfinish/a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual.md`, as it stands on the head: its section "The final state both designers reached" is the specification. Also `work/scalar/a-certificates-verdict-selects-what-is-built-at-three-sites.md` and the rows the diff files or appends to (`work/sect/`, `work/green/`, `work/scalar/`).
 - What the author built to, on `boxfinish/briefs` (fetch the branch): `probe/briefs/bare-fields.md`.
 - `scripts/gates/README.md` and `scripts/gates/bounds-allowlist.sh` (what a compound `Bounds`/`Enclosure` bound owes).
 - The PR's body and thread.
