@@ -200,10 +200,7 @@ fn a_wrong_number_in_the_image_refuses() {
         let bad = Pcurve::FocalSection(FocalImage {
             u0,
             t0,
-            v0,
-            va,
-            vb,
-            vl,
+            second: geom_brep::Channel::Free { c: v0, a: va, b: vb, l: vl },
             beta,
             sense,
         });
@@ -262,10 +259,7 @@ fn the_envelope_covers_an_admitted_slant_error() {
             let moved = Pcurve::FocalSection(FocalImage {
                 u0,
                 t0: vertex,
-                v0,
-                va,
-                vb,
-                vl,
+                second: geom_brep::Channel::Free { c: v0, a: va, b: vb, l: vl },
                 beta,
                 sense,
             });
@@ -438,10 +432,7 @@ fn a_skew_section_near_the_parabola_certifies() {
         let lifted = Pcurve::FocalSection(FocalImage {
             u0: lift(f.u0),
             t0: lift(f.t0),
-            v0: lift(f.v0),
-            va: lift(f.va),
-            vb: lift(f.vb),
-            vl: lift(f.vl),
+            second: geom_brep::Channel::Free { c: lift(f.second.coefficients()[0]), a: lift(f.second.coefficients()[1]), b: lift(f.second.coefficients()[2]), l: lift(f.second.coefficients()[3]) },
             beta: lift(f.beta),
             sense: lift(f.sense),
         });
@@ -809,10 +800,7 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         let lifted = Pcurve::FocalSection(FocalImage {
             u0: lift(at_f64.u0),
             t0: lift(at_f64.t0),
-            v0: lift(at_f64.v0),
-            va: lift(at_f64.va),
-            vb: lift(at_f64.vb),
-            vl: lift(at_f64.vl),
+            second: geom_brep::Channel::Free { c: lift(at_f64.second.coefficients()[0]), a: lift(at_f64.second.coefficients()[1]), b: lift(at_f64.second.coefficients()[2]), l: lift(at_f64.second.coefficients()[3]) },
             beta: lift(at_f64.beta),
             sense: lift(at_f64.sense),
         });

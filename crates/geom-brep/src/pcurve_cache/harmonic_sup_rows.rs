@@ -60,10 +60,7 @@ pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
         }) => Pcurve::FocalSection(FocalImage {
             u0: f(u0),
             t0: f(t0),
-            v0: f(v0),
-            va: f(va),
-            vb: f(vb),
-            vl: f(vl),
+            second: crate::Channel::Free { c: f(v0), a: f(va), b: f(vb), l: f(vl) },
             beta: f(beta),
             sense: f(sense),
         }),
@@ -427,8 +424,8 @@ fn focal_cone_a_drifted_slant_pair_reads_once() {
     };
     let h = 0.7 * zero() * FRAC_1_SQRT_2;
     let stored = Pcurve::FocalSection(FocalImage {
-        va: image.va + h,
-        vb: image.vb + h,
+        va: image.second.coefficients()[1] + h,
+        vb: image.second.coefficients()[2] + h,
         ..image
     });
     certifies("focal cone", &stored, (0.3, 4.0), &carrier, &cone);
@@ -456,8 +453,8 @@ fn focal_torus_a_drifted_meridional_pair_reads_once() {
     };
     let h = 0.8 * zero() * FRAC_1_SQRT_2 / minor;
     let stored = Pcurve::FocalSection(FocalImage {
-        va: image.va + h,
-        vb: image.vb + h,
+        va: image.second.coefficients()[1] + h,
+        vb: image.second.coefficients()[2] + h,
         ..image
     });
     certifies("focal torus", &stored, (0.0, PI), &carrier, &torus);

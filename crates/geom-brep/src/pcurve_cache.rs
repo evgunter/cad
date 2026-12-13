@@ -856,21 +856,13 @@ fn focal_section_azimuth<T: Real>(u0: T, beta: T, sense: T, e: T) -> T {
 /// the azimuth's endpoint hull (it is monotone) and the second
 /// channel's harmonic box.
 fn focal_section_span_box<T: Real>(image: &FocalImage<T>, t0: T, t1: T) -> ChartWindow<T> {
-    let zero = T::zero();
-    let second = harmonic_span_box(
-        Point2::new(zero, image.v0),
-        Vec2::new(zero, image.va),
-        Vec2::new(zero, image.vb),
-        Vec2::new(zero, image.vl),
-        t0,
-        t1,
-    );
+    let second = channel_span(image.second, t0, t1);
     let (ua, ub) = (image.azimuth(t0), image.azimuth(t1));
     ChartWindow {
         u_min: ua.min(ub),
         u_max: ua.max(ub),
-        v_min: second.v_min,
-        v_max: second.v_max,
+        v_min: second.0,
+        v_max: second.1,
     }
 }
 
@@ -882,14 +874,10 @@ pub struct FocalImage<T: Real> {
     pub u0: T,
     /// The carrier parameter at the vertex.
     pub t0: T,
-    /// The second channel's constant term.
-    pub v0: T,
-    /// The second channel's `cos t` coefficient.
-    pub va: T,
-    /// The second channel's `sin t` coefficient.
-    pub vb: T,
-    /// The second channel's `t` coefficient.
-    pub vl: T,
+    /// The second channel, `v(t)`: a cone section's slant, its height
+    /// over `cos α` held as the section is ([`Channel::Along`]); a
+    /// Villarceau circle's tube angle `v0 + vl·t` ([`Channel::Free`]).
+    pub second: Channel<T>,
     /// The signed Kepler parameter, `|β| < 1`.
     pub beta: T,
     /// `+1` when the azimuth runs with the chart frame, `−1` against
@@ -903,8 +891,7 @@ impl<T: Real> FocalImage<T> {
     }
 
     fn second(&self, t: T) -> T {
-        let (s, c) = t.sin_cos();
-        self.v0 + self.va * c + self.vb * s + self.vl * t
+        self.second.at(t)
     }
 }
 
@@ -1171,6 +1158,14 @@ fn coefficient_span<T: Real>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
     (l0.min(l1) + lo, l0.max(l1) + hi)
 }
 
+/// One channel's `(lo, hi)` over `[t0, t1]` ([`channels_span_box`]).
+fn channel_span<T: Real>(ch: Channel<T>, t0: T, t1: T) -> (T, T) {
+    match ch {
+        Channel::Along(f) => f.extent(&geom::curves::boxes::ArcWindow::new(t0, t1)),
+        ch => coefficient_span(ch.stated_coefficients(), t0, t1),
+    }
+}
+
 /// **A harmonic image's span box, channel by channel**: an angle's or a
 /// free channel's [`harmonic_span_box`]'s, and a conic's its height's
 /// least and greatest over the window, read from the point it stores
@@ -1178,11 +1173,7 @@ fn coefficient_span<T: Real>([c, a, b, l]: [T; 4], t0: T, t1: T) -> (T, T) {
 /// crest or trough inside the window as its extremes are, so a
 /// sub-span's box lies inside the span's.
 fn channels_span_box<T: Real>((u, v): (Channel<T>, Channel<T>), t0: T, t1: T) -> ChartWindow<T> {
-    let span = |ch: Channel<T>| match ch {
-        Channel::Along(f) => f.extent(&geom::curves::boxes::ArcWindow::new(t0, t1)),
-        ch => coefficient_span(ch.stated_coefficients(), t0, t1),
-    };
-    let ((u_min, u_max), (v_min, v_max)) = (span(u), span(v));
+    let ((u_min, u_max), (v_min, v_max)) = (channel_span(u, t0, t1), channel_span(v, t0, t1));
     ChartWindow {
         u_min,
         u_max,
@@ -1762,14 +1753,29 @@ impl<T: Real> Pcurve<T> {
             // channels has no image of this form, and nothing hands one
             // to such a row.
             Pcurve::FocalSection(image) => {
-                let p = point(Point2::new(image.u0, image.v0));
-                let second = |x: T| vector(Vec2::new(T::zero(), x)).y;
+                let along = |x: T| vector(Vec2::new(T::zero(), x)).y;
+                let (u0, second) = match image.second {
+                    Channel::Along(f) => {
+                        // `v ↦ k·v + s`, read off the map at `v = 0` and
+                        // its linear part on a unit step.
+                        let p = point(Point2::new(image.u0, T::zero()));
+                        (p.x, Channel::Along(f.scaled(along(T::one())).shifted(p.y)))
+                    }
+                    channel => {
+                        let [c, a, b, l] = channel.stated_coefficients();
+                        let p = point(Point2::new(image.u0, c));
+                        let free = Channel::Free {
+                            c: p.y,
+                            a: along(a),
+                            b: along(b),
+                            l: along(l),
+                        };
+                        (p.x, free)
+                    }
+                };
                 Pcurve::FocalSection(FocalImage {
-                    u0: p.x,
-                    v0: p.y,
-                    va: second(image.va),
-                    vb: second(image.vb),
-                    vl: second(image.vl),
+                    u0,
+                    second,
                     ..*image
                 })
             }
@@ -8789,9 +8795,17 @@ pub(super) fn focal_section_identity<T: Decide>(
     }
     let mut tube_rate = None;
     if let Some(r) = tube {
+        // A tube angle is a free channel `v0 + vl·t`; a conic's height
+        // channel is a cone section's slant, no tube angle.
+        let Some([_, _, _, vl]) = image.second.stated() else {
+            return Err(mismatch(
+                "the stored second channel is a section's slant, so the image is no \
+                 Villarceau circle's",
+            ));
+        };
         let rate = UnitDecided {
-            value: image.vl,
-            residue: image.vl.abs() - T::one(),
+            value: vl,
+            residue: vl.abs() - T::one(),
         };
         match decide(
             "pcurve_focal_section_tube_rate",
@@ -8932,7 +8946,7 @@ fn run_focal_section_checks<T: Decide>(
     // the row's placement is its own pair of terms (`placement_terms`).
     let placement = placement_terms(pcurve, ImageName::Derived, (t0, t1), carrier, surface, band)?;
     let envelope =
-        focal_section_envelope(&image, carrier_form, surface, v_sup, t0.abs().max(t1.abs()))
+        focal_section_envelope(&image, (carrier, carrier_form), surface, v_sup, (t0, t1))
             + placement.0
             + placement.1;
     envelope_verdict(envelope, band, || {
@@ -9015,11 +9029,12 @@ fn run_focal_section_checks<T: Decide>(
 /// span's own miss (`focal-section-envelope-bounds-the-whole-ellipse-not-the-span`).
 fn focal_section_envelope<T: Real>(
     image: &FocalImage<T>,
-    carrier: Harmonic3<T>,
+    (curve, carrier): (&Curve3<T>, Harmonic3<T>),
     surface: &Surface<T>,
     v_sup: T,
-    reach: T,
+    span: (T, T),
 ) -> T {
+    let reach = span.0.abs().max(span.1.abs());
     let one = T::one();
     let ideal = orthonormal_chart(surface);
     let (axis, u_ref) = match ideal {
@@ -9032,10 +9047,7 @@ fn focal_section_envelope<T: Real>(
     let FocalImage {
         u0,
         t0,
-        v0,
-        va,
-        vb,
-        vl,
+        second,
         beta,
         sense,
     } = *image;
@@ -9049,31 +9061,29 @@ fn focal_section_envelope<T: Real>(
     let (st, ct) = t0.sin_cos();
     let e_max = reach + t0.abs();
     let sense_drift = |lever: T| lever * (sense.abs() - one).abs() * (e_max + T::pi() + one);
-    // `H = k + x·cos E + y·sin E + (a·cos t + b·sin t + l·t)`, and the
-    // terms outside `H`.
+    // A cone section reads about its vertex; a Villarceau circle,
+    // `H = k + x·cos E + y·sin E + (a·cos t + b·sin t + l·t)`, about the
+    // torus centre, with the terms outside `H`.
     let (k, x, y, a, b, l, outside) = match ideal {
         Surface::Cone {
             frame, half_angle, ..
         } => {
-            let apex = frame.origin();
             let (sin_a, cos_a) = half_angle.sin_cos();
-            let lever = sin_a * v0;
-            let remainder = sin_a
-                * (harmonic_sup_scalar(va + ecc * v0 * ct, vb + ecc * v0 * st) + vl.abs() * reach);
-            (
-                apex + axis * (cos_a * v0) - d0 * (lever * ecc),
-                d0 * lever,
-                d1 * (lever * root),
-                axis * (cos_a * va),
-                axis * (cos_a * vb),
-                axis * (cos_a * vl),
-                remainder + sense_drift(sin_a * v_sup.max(v0.abs())),
-            )
+            let lever = |a_len: T| (sin_a * v_sup).max(a_len.abs());
+            return focal_cone_vertex_envelope(
+                (curve, second),
+                (frame.origin(), axis, (sin_a, cos_a)),
+                (d0, d1, t0),
+                beta,
+                span,
+                |a_len| sense_drift(lever(a_len)),
+            ) + frame_defect(surface, v_sup);
         }
         Surface::Torus { frame, ring, .. } => {
             let big = ring.major_radius();
             let r = ring.minor_radius();
             let center = frame.origin();
+            let [v0, va, vb, vl] = second.stated_coefficients();
             let v_r = v0 + vl * t0;
             let (sv, cv_r) = v_r.sin_cos();
             let tube_drift = (vl.abs() - one).abs();
@@ -9100,6 +9110,116 @@ fn focal_section_envelope<T: Real>(
         + (l - carrier.l).norm() * reach
         + outside
         + frame_defect(surface, v_sup)
+}
+
+/// **A first-degree trigonometric function's sup over a window** of
+/// half-width `w` about its middle `m`, from the magnitudes of its value,
+/// first and second derivatives at `m` (each with its bound): exactly
+/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`.
+fn first_degree_sup<T: Real>([d0, d1, d2]: [T; 3], w: T) -> T {
+    let half = T::from_f64(0.5);
+    let reach = w.min(T::pi() * half).sin();
+    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
+    d0 + d2 * bend + d1 * reach
+}
+
+/// A free or a conic's channel's value, first and second derivatives at
+/// `t`, each with its bound: a free channel's as its coefficients state
+/// them, a conic's through its polynomial ([`geom::ConicPoly::jet_at`]).
+fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [(T, T); 3] {
+    match ch {
+        Channel::Along(f) => {
+            let j = f.jet_at(t);
+            [
+                (j[0].value, j[0].error),
+                (j[1].value, j[1].error),
+                (j[2].value, j[2].error),
+            ]
+        }
+        ch => {
+            let [c, a, b, l] = ch.stated_coefficients();
+            let (s, k) = t.sin_cos();
+            let z = T::zero();
+            [
+                (c + a * k + b * s + l * t, z),
+                (b * k - a * s + l, z),
+                (z - a * k - b * s, z),
+            ]
+        }
+    }
+}
+
+/// **The focal-section envelope on a cone, read about the vertex**
+/// ([`focal_section_envelope`]'s cone arm). With `E = t − t0`, `v_V` the
+/// slant at the vertex and `A = sin α·v_V/(1 − e)` (the projection's
+/// semi-major times nothing else: `A·(1 − e)` is the vertex's distance
+/// from the axis), the chart's radial factor splits as
+/// `sin α·v(t) = A·(1 − e·cos E) + R(t)`,
+/// `R = sin α·(v(t) − v_V) + A·e·(cos E − 1)`, and Kepler's identities
+/// put `A·(1 − e·cos E)·ρ̂(u(t))` at
+/// `sin α·v_V·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`. So
+/// `Ŝ(P(t)) = H(t) + R(t)·ρ̂(u(t))` with
+/// `H = apex + n̂·cos α·v(t) + sin α·v_V·d0 + A·(cos E − 1)·d0 + A·q·sin E·d1`.
+/// Each world coordinate of `H − C` (`C` read from the point the
+/// carrier stores, [`geom::Position::height`]) and `R` are first-degree
+/// functions of `t`, bounded over the span about its middle
+/// ([`first_degree_sup`]): beside the vertex every term is at the arc's
+/// own scale, however far the section's centre lies. `drift` is the
+/// sense drift at the azimuth's lever `A`.
+fn focal_cone_vertex_envelope<T: Real>(
+    (curve, v): (&Curve3<T>, Channel<T>),
+    (apex, n, (sin_a, cos_a)): (Point3<T>, Vec3<T>, (T, T)),
+    (d0, d1, t0): (Vec3<T>, Vec3<T>, T),
+    beta: T,
+    (s0, s1): (T, T),
+    drift: impl Fn(T) -> T,
+) -> T {
+    let Some(conic) = curve.conic() else {
+        unreachable!("focal_cone_vertex_envelope: a cone's focal image is a section ellipse's")
+    };
+    let one = T::one();
+    let two = T::from_f64(2.0);
+    let half = T::from_f64(0.5);
+    let bb = beta.powi(2);
+    let ecc = (beta + beta) / (one + bb);
+    let root = (one - bb) / (one + bb);
+    // `1 − e = (1 − β)²/(1 + β²)`, with no cancellation near a parabola.
+    let short = (one - beta).powi(2) / (one + bb);
+    let v_v = v.at(t0);
+    let big_a = sin_a * v_v / short;
+    let m = (s0 + s1) * half;
+    let w = (s1 - s0).abs() * half;
+    let phi = m - t0;
+    let (sp, cp) = phi.sin_cos();
+    let bent = T::zero() - two * (phi * half).sin().powi(2);
+    let cos_less_one = [bent, T::zero() - sp, T::zero() - cp];
+    let sin_e = [sp, cp, T::zero() - sp];
+    let vj = channel_jet(v, m);
+    let position = conic.position();
+    let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+    let along = |e: Vec3<T>| {
+        let g = position.height(apex, e).jet_at(m);
+        let (nk, ak, bk) = (n.dot(e) * cos_a, d0.dot(e), d1.dot(e));
+        let d = |i: usize| {
+            let vertex = if i == 0 { sin_a * v_v * ak } else { T::zero() };
+            (nk * vj[i].0 + vertex + big_a * ak * cos_less_one[i] + big_a * root * bk * sin_e[i]
+                - g[i].value)
+                .abs()
+                + nk.abs() * vj[i].1
+                + g[i].error
+        };
+        first_degree_sup([d(0), d(1), d(2)], w)
+    };
+    let coefficients = axes
+        .into_iter()
+        .map(along)
+        .fold(T::zero(), |acc, x| acc + x.powi(2))
+        .sqrt();
+    let rem = |i: usize| {
+        let vertex = if i == 0 { v_v } else { T::zero() };
+        (sin_a * (vj[i].0 - vertex) + big_a * ecc * cos_less_one[i]).abs() + sin_a * vj[i].1
+    };
+    coefficients + first_degree_sup([rem(0), rem(1), rem(2)], w) + drift(big_a)
 }
 
 /// **A spiric image's copies of its carrier's three scalars**, decided
@@ -12902,9 +13022,6 @@ fn derive_class_zero<T: Decide>(
                     ))
                 }
                 Curve3::Ellipse(conic_k) => {
-                    let (center, e_axis, seam) =
-                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
-                    let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The tilted-section class: the exact
                     // [`Pcurve::FocalSection`] image (variant docs for
                     // the derivation). The slant is the axial height
@@ -12922,31 +13039,38 @@ fn derive_class_zero<T: Decide>(
                         unreachable!("an Ellipse carrier has a major frame")
                     };
                     let (e_u, major, minor) = (frame.major_dir, frame.major, frame.minor);
-                    let e_v = e_axis.cross(e_u);
+                    let e_v = conic_k.axis().cross(e_u);
                     let radial = |v: Vec3<T>| v - axis * v.dot(axis);
-                    let w = center - apex;
-                    let h = w.dot(axis);
+                    // The section's height above the apex, from the
+                    // point it stores ([`geom::Position::height`]), and
+                    // its vertex at `t0`, the anchor of a section
+                    // `plane_cone_section` mints.
+                    let height = geom::Conic::position(&conic_k).height(apex, axis);
+                    let w = geom::Conic::point_at(&conic_k, frame.phase) - apex;
                     // The incidence test above decided the ellipse's
-                    // lowest point past the band off the apex's height
-                    // (`z_min = |h| − |(a_z, b_z)|`), so its centre's
-                    // height `h` is definite: an ellipse at the apex
-                    // height refuses there, as reaching past it.
-                    let ns: T = match decide("pcurve_cone_chart_nappe", Margin::of(h), band)
+                    // lowest point past the band off the apex's height,
+                    // so every point's height is definite, its vertex's
+                    // among them: an ellipse at the apex height refuses
+                    // there, as reaching past it.
+                    let ns: T = match decide("pcurve_cone_chart_nappe", Margin::of(height.at(frame.phase)), band)
                         .map(Sign::nonzero)
                     {
                         Ok(Some(side)) => side.unit(),
                         Ok(None) | Err(_) => unreachable!(
                             "cone_conic_incidence decided the ellipse's lowest point past the \
-                             band off the apex's height, so its centre's height is definite"
+                             band off the apex's height, so its vertex's height is definite"
                         ),
                     };
-                    let (r0, ra, rb) = (radial(w), radial(e_u * major), radial(e_v * minor));
+                    let (r_v, ra, rb) = (radial(w), radial(e_u * major), radial(e_v * minor));
                     // Signed eccentricity: positive when the axis (the
-                    // focus, at `−r0` from the projection's centre) is
-                    // on the `t = 0` side. Total arithmetic: a carrier
-                    // that is no section of this cone yields a `β`
-                    // the schedule and envelope refuse in metres.
-                    let ecc = (T::zero() - r0.dot(ra)) / ra.dot(ra);
+                    // focus) is on the vertex's side. The projection's
+                    // centre stands `ra` back from the vertex's radial
+                    // `r_v`, so `e = −(r_v − ra)·ra/|ra|²`, read as
+                    // `1 − r_v·ra/|ra|²` from the vertex, whose radial is
+                    // short beside a far centre. Total arithmetic: a
+                    // carrier that is no section of this cone yields a
+                    // `β` the schedule and envelope refuse in metres.
+                    let ecc = T::one() - r_v.dot(ra) / ra.dot(ra);
                     // On a section `√(1 − ecc²)` is the projection's axis
                     // ratio `|rb|/|ra|` (`ra ⟂ rb`: the major axis lies in
                     // the plane of the cone's axis, `e_v` normal to it),
@@ -12979,13 +13103,12 @@ fn derive_class_zero<T: Decide>(
                     // near a parabola and would turn any off-plane
                     // rounding in the centre by `1/k²`.
                     let start = ra * ns;
+                    // The slant is the height over `cos α`, a polynomial
+                    // along the section about the point it stores.
                     let image = |u0| FocalImage {
                         u0,
                         t0: frame.phase,
-                        v0: h / c_ha,
-                        va: seam.dot(axis) * semi_u / c_ha,
-                        vb: e_axis.cross(seam).dot(axis) * semi_v / c_ha,
-                        vl: T::zero(),
+                        second: Channel::Along(height.divided(c_ha)),
                         beta,
                         sense,
                     };
@@ -14225,10 +14348,12 @@ fn torus_oblique_circle<T: Decide>(
     let image = |u0| FocalImage {
         u0,
         t0,
-        v0,
-        va: T::zero(),
-        vb: T::zero(),
-        vl,
+        second: Channel::Free {
+            c: v0,
+            a: T::zero(),
+            b: T::zero(),
+            l: vl,
+        },
         beta: T::zero() - r / (big + (big.powi(2) - r.powi(2)).sqrt()),
         sense,
     };

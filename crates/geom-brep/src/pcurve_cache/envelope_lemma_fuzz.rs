@@ -2198,10 +2198,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let stored_image = FocalImage {
             u0: jitter(image.u0),
             t0: jitter(image.t0),
-            v0: jitter(image.v0),
-            va: jitter(image.va),
-            vb: jitter(image.vb),
-            vl: jitter(image.vl),
+            second: crate::Channel::Free { c: jitter(image.second.coefficients()[0]), a: jitter(image.second.coefficients()[1]), b: jitter(image.second.coefficients()[2]), l: jitter(image.second.coefficients()[3]) },
             beta: jitter(image.beta),
             sense: jitter(image.sense),
         };
@@ -2237,10 +2234,7 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let lifted_image = FocalImage {
             u0: lift(stored_image.u0),
             t0: lift(stored_image.t0),
-            v0: lift(stored_image.v0),
-            va: lift(stored_image.va),
-            vb: lift(stored_image.vb),
-            vl: lift(stored_image.vl),
+            second: crate::Channel::Free { c: lift(stored_image.second.coefficients()[0]), a: lift(stored_image.second.coefficients()[1]), b: lift(stored_image.second.coefficients()[2]), l: lift(stored_image.second.coefficients()[3]) },
             beta: lift(stored_image.beta),
             sense: lift(stored_image.sense),
         };
@@ -2303,7 +2297,7 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (e, q) = (2.0 * beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
     let d0 = rad(axis, u_ref, image.u0);
     let d1 = axis.cross(d0) * image.sense;
-    let (x, y) = (d0 * big, d1 * (big * q) + axis * (image.vl * minor));
+    let (x, y) = (d0 * big, d1 * (big * q) + axis * (image.second.coefficients()[3] * minor));
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
             Point3::origin() - d0 * (big * e),
@@ -2505,9 +2499,9 @@ mod focal_section_term_rows {
         let d1 = n.cross(d0) * i.sense;
         let bb = i.beta * i.beta;
         let (e, q) = (2.0 * i.beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
-        let v_r = i.v0 + i.vl * i.t0;
+        let v_r = i.second.coefficients()[0] + i.second.coefficients()[3] * i.t0;
         let x = d0 * big + n * (r * v_r.sin());
-        let y = d1 * (big * q) + n * (r * i.vl * v_r.cos());
+        let y = d1 * (big * q) + n * (r * i.second.coefficients()[3] * v_r.cos());
         let (st, ct) = i.t0.sin_cos();
         Harmonic3 {
             c: Point3::origin() - d0 * (big * e),
@@ -2528,10 +2522,7 @@ mod focal_section_term_rows {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0,
-            v0: -t0,
-            va: 0.0,
-            vb: 0.0,
-            vl: 1.0,
+            second: crate::Channel::Free { c: -t0, a: 0.0, b: 0.0, l: 1.0 },
             beta: -r / (big + (big * big - r * r).sqrt()),
             sense: 1.0,
         })
@@ -2563,7 +2554,7 @@ mod focal_section_term_rows {
     fn phase_sine_half() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.v0 += 0.05);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| i.second.coefficients()[0] += 0.05);
         let h = torus_h(&image_of(&p), big, r);
         check("phase_sine_half", &p, &s, h, -1.5, 1.5);
     }
@@ -2573,7 +2564,7 @@ mod focal_section_term_rows {
     fn tube_drift_plus_one() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.vl = 1.0 + 1e-3);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| i.second.coefficients()[3] = 1.0 + 1e-3);
         let h = torus_h(&image_of(&p), big, r);
         check(
             "tube_drift_plus_one",
@@ -2595,8 +2586,8 @@ mod focal_section_term_rows {
         let t0 = image_of(&derived).t0;
         assert!((t0 - 3.0).abs() < 1e-12, "vertex at {t0}");
         let p = with(&derived, |i| {
-            i.vl *= 1.0 + 1e-3;
-            i.v0 = -i.vl * i.t0;
+            i.second.coefficients()[3] *= 1.0 + 1e-3;
+            i.second.coefficients()[0] = -i.second.coefficients()[3] * i.t0;
         });
         check(
             "e_max_reads_t0",
@@ -2645,10 +2636,7 @@ mod focal_section_term_rows {
         let p = Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0,
-            v0,
-            va,
-            vb,
-            vl: 0.0,
+            second: crate::Channel::Free { c: v0, a: va, b: vb, l: 0.0 },
             beta,
             sense: 1.0,
         });
@@ -2683,10 +2671,7 @@ mod focal_section_term_rows {
         let exact = Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0: 0.0,
-            v0,
-            va: -e * v0,
-            vb: 0.0,
-            vl: 0.0,
+            second: crate::Channel::Free { c: v0, a: -e * v0, b: 0.0, l: 0.0 },
             beta,
             sense: 1.0,
         });

@@ -109,10 +109,7 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
         Pcurve::FocalSection(f) => Pcurve::FocalSection(FocalImage {
             u0: c(f.u0),
             t0: c(f.t0),
-            v0: c(f.v0),
-            va: c(f.va),
-            vb: c(f.vb),
-            vl: c(f.vl),
+            second: crate::Channel::Free { c: c(f.second.coefficients()[0]), a: c(f.second.coefficients()[1]), b: c(f.second.coefficients()[2]), l: c(f.second.coefficients()[3]) },
             beta: c(f.beta),
             sense: c(f.sense),
         }),
@@ -1375,10 +1372,10 @@ fn nudged(image: &Pcurve<f64>, which: usize, delta: f64) -> Pcurve<f64> {
         Pcurve::FocalSection(f) => {
             *[
                 &mut f.u0,
-                &mut f.v0,
-                &mut f.va,
-                &mut f.vb,
-                &mut f.vl,
+                &mut f.second.coefficients()[0],
+                &mut f.second.coefficients()[1],
+                &mut f.second.coefficients()[2],
+                &mut f.second.coefficients()[3],
                 &mut f.beta,
                 &mut f.sense,
             ][which % 7] += delta;
@@ -1702,10 +1699,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let at_interval = Pcurve::FocalSection(FocalImage {
         u0: iv(f.u0),
         t0: iv(f.t0),
-        v0: iv(f.v0),
-        va: iv(f.va),
-        vb: iv(f.vb),
-        vl: iv(f.vl),
+        second: crate::Channel::Free { c: iv(f.second.coefficients()[0]), a: iv(f.second.coefficients()[1]), b: iv(f.second.coefficients()[2]), l: iv(f.second.coefficients()[3]) },
         beta: iv(f.beta),
         sense: iv(f.sense),
     });
@@ -1882,10 +1876,7 @@ fn a_closed_forms_structure_read_wrong_ends_as_its_defect() {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0: 0.0,
-            v0: 0.5,
-            va: 0.0,
-            vb: 0.0,
-            vl: 0.0,
+            second: crate::Channel::Free { c: 0.5, a: 0.0, b: 0.0, l: 0.0 },
             beta,
             sense: 1.0,
         })

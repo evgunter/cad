@@ -221,10 +221,7 @@ fn the_rows_certify_at_the_interval_scalar() {
         let image = Pcurve::FocalSection(FocalImage {
             u0: lift(u0),
             t0: lift(t0),
-            v0: lift(v0),
-            va: lift(va),
-            vb: lift(vb),
-            vl: lift(vl),
+            second: geom_brep::Channel::Free { c: lift(v0), a: lift(va), b: lift(vb), l: lift(vl) },
             beta: lift(beta),
             sense: lift(sense),
         });
@@ -660,7 +657,7 @@ fn the_tube_rate_gate_refuses_typed_and_a_swept_tube_is_no_image() {
         panic!("a Villarceau circle images")
     };
     let rate = FocalImage {
-        vl: image.vl * (1.0 + 3.0 * Tol::witness().k() * eps() / MINOR),
+        vl: image.second.coefficients()[3] * (1.0 + 3.0 * Tol::witness().k() * eps() / MINOR),
         ..image
     };
     let got = PcurveCache::certify(

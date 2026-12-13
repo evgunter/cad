@@ -9331,7 +9331,7 @@ impl ChartCurve {
         let unit = |x: Interval| exactly(x, 1.0) || exactly(x, -1.0);
         match &row {
             geom_brep::Pcurve::FocalSection(f) => {
-                let certified = [f.u0, f.t0, f.v0, f.va, f.vb, f.vl, f.beta]
+                let certified = [f.u0, f.t0, f.second.coefficients()[0], f.second.coefficients()[1], f.second.coefficients()[2], f.second.coefficients()[3], f.beta]
                     .iter()
                     .all(|x| x.is_certified());
                 if !(unit(f.sense) && certified && -1.0 < f.beta.lo() && f.beta.hi() < 1.0) {
