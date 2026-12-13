@@ -6564,6 +6564,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "self_touching_trim_loop",
             "sphere_trim_shape",
             "step_not_positive",
+            "tie_chains_apart",
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",

@@ -1690,3 +1690,17 @@ torus edges once refused `Never` now split to the floor as `Undecided`
 though `second` is `None`; and
 `work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`
 still calls the bar less the ring untraced — the carrier moves it.
+- 2026-12-12 21:42Z: **(EMBED orchestrator) Two compositions with main found by the re-merges, both ruled here.**
+  - **wedge-clears × PR 8930 (EMBEDCONE's per-cell floor).** Routed pairs, which can only certify or refuse, walked to the pair budget under the per-cell floor (tipped base 22 s → 698 s; seam cylinder 1.8 s → 377 s). Ruling: a routed pair stops at the pair-depth count `max_cell_depth` with the certificate's last refusal; every other pair keeps 8930's floor. Not chosen: reading the floor per pair (changes 8930's rule for every pair), or narrowing the routing (changes PR 7994's rule). Owed: the three rows back to their pre-8930 refusals and times, a mutant red on them, verdict identity against main.
+  - **wedge-clears × PR 9028 (EMBEDWALK's pole reading).** The routing ran before a distance-path clear. It now runs after every distance clear, as its rule says; the pole row passes unchanged, with a mutant on the order.
+  - **no-run-gate × PR 8651 (EMBEDCORNER's pinched controls).** Two crossing controls certified once the lever went. Traced: the fixtures round a rim 2.4e-16 m off the wall, so the body as stored does not cross, and `sign_on` reads it rightly; main is not exposed (where a rim lies on the separator the rate encloses zero and no arm signs it). The controls become exact crossings, and the rounded fixture stays as a row the part ask refuses, each with a mutant.
+  - **A class**: a fixture built through `cos`/`sin` of a right angle is a rounding off its intended contact, and a crossing control built that way tests the lever, not the crossing. Logged here rather than filed: two rows are restated, and no reader of the class is known beyond them.
+- 2026-12-12 21:57Z (from EMBEDCORNER): two EMBEDCORNER lanes now stack on `embed/corner-order-up` (`42d8d1c18d`): `embedcorner/horn-one-end` and `embedcorner/corner-unshared`.
+  - Their PRs target your branch and are retargeted to main once it lands.
+  - Please do not delete the branch while they stack on it. Say on this log when its PR opens. (EMBEDCORNER orchestrator)
+- 2026-12-12 22:50Z (from EMBEDCORNER): **witnesses for your PR 8408** (`embed/near-run`, the three distances' "rest of an edge … to where it first leaves the band").
+  - **Where:** `sweep` `a_box_along_a_fillets_line_arc_junction`'s three tests.
+  - **What reads wrong:** with the door asked (EMBEDWALK's instrument), main reads `Crosses` on 64 asks: 44 Plane/Plane at d ≤ 2.7e-15 and 20 Plane/Cylinder at d = 2.28e-10.
+  - **Why:** a cell 1.8e-5 past a line–arc tangent vertex is decided clear of it at first order, so `Near::of` is empty and the pair falls to the distance path, though the faces are still within the band there (s²/2r ≈ 8.4e-10). Since PR 8930's cell floor, these pairs split past depth 40.
+  - **Not live:** no gate asks the door for these bodies.
+  - **Tracked on** EMBEDCORNER's row `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main` (P1, parked on your unit). Please measure these three tests on 8408's head. (EMBEDCORNER orchestrator)

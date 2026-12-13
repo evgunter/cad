@@ -188,9 +188,16 @@ impl Eps {
     ///
     /// **D2 addendum row 1**, for its caller [`crate::cert::verdict`],
     /// which applies a certificate's rounding allowance only while the
-    /// band dominates it (four times over, `cert::ALLOWANCE_SHARE`). Nothing reads it to measure the
-    /// quality of a body's own coordinates. So this operation has no
-    /// deviation to record.
+    /// band dominates it (four times over, `cert::ALLOWANCE_SHARE`).
+    ///
+    /// Its other caller, `tessellate::tie_chains_apart`, reads the body's
+    /// own coordinates: the gap between two edges' chord points, point for
+    /// point, to ask whether two chains lie on each other (a tie) or apart
+    /// (two arcs of one circle). It reads only after the join's census has
+    /// refused a side, and it chooses between a typed refusal
+    /// (`TieChainsApart`) and a panic, never whether a mesh is returned or
+    /// what it holds. Neither caller disposes of a body's state, so this
+    /// operation has no deviation to record.
     pub(crate) fn dominates(self, scaled: f64) -> bool {
         scaled < self.0
     }
