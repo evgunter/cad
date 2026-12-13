@@ -541,11 +541,14 @@ pub(crate) enum Facts<T: Real> {
     /// Every endpoint fact [`Arc2::register_endpoints`] states is a
     /// theorem of the reals at every value of the construction's
     /// inputs, the arc's builder carries the proof in its doc comment,
-    /// and `radials` are the unit radials at its start and end the
-    /// proof built the ends from: the centre plus the stored radius
-    /// along each is the vertex it points at ([`Arc2::on_radial`]). The
-    /// chain registers the endpoint and radial facts at its close, on
-    /// the vertices it closed with.
+    /// and `radials` are the unit radials at its start and end, each
+    /// the construction's own unit at that end turned (no root, no
+    /// mint): the centre plus the stored radius along each is, over the
+    /// reals, the vertex it points at ([`Arc2::on_radial`]). Where the
+    /// centre is spelled from that vertex the difference is the zero
+    /// form; at a line×line fillet's start it closes through the
+    /// registered tangency. The chain registers the endpoint and radial
+    /// facts at its close, on the vertices it closed with.
     Registered {
         /// The unit radials at the arc's start and end.
         radials: [UnitVec2<T>; 2],

@@ -4584,8 +4584,10 @@ fn one_corner<T: Real>(at: Point2<T>, radius: T, reason: CornerReason) -> PathEr
 /// ([`line_line_fillet_trims`]'s half-angle identity), or from its first
 /// arm on the centre's split (`arc_fillet`'s, a fillet sweeping under a
 /// half turn) — with `facts` held as [`fillet_facts`] derives: the
-/// line×line fillet's carrying the radials its legs' directors give,
-/// an arc-carrier fillet's minted ([`crate::Facts::minted`]), its
+/// line×line fillet's carrying the radials its legs' directors give
+/// (its tangent points are the corner moved along those directors, and
+/// its centre the end moved along the arrival's normal), an
+/// arc-carrier fillet's minted ([`crate::Facts::minted`]), its
 /// tangent points being projections whose spoke it does not keep.
 fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts<T>) -> BuiltArc<T> {
     BuiltArc::new(
@@ -5158,22 +5160,29 @@ impl<T: Decide> Core<T> {
         // (3) the `.to(Start)` seam gate ran first.
         // (4) the shared line×line closed form, anchored: head = the
         // ray's origin, next = the arrival's anchor.
-        let mut trims =
-            line_line_fillet_trims(pending.origin, corner, arr_pos, pending.radius, sgn, band)
-                .map_err(|e| {
-                    if let TrimRefusal::DoesNotFit { tangents, .. } = e {
-                        self.fit_answered(bound_at, || {
-                            program::FilletFit::Overrun(vec![program::Overrun::new(
-                                corner,
-                                tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * pending.radius),
-                                pending.radius,
-                                tangents,
-                                sense,
-                            )])
-                        });
-                    }
-                    map_fillet_err(e, corner, pending.radius, exact_fit_reach(band))
-                })?;
+        let mut trims = line_line_fillet_trims(
+            pending.origin,
+            corner,
+            arr_pos,
+            [pending.dir, arr_ang],
+            pending.radius,
+            sgn,
+            band,
+        )
+        .map_err(|e| {
+            if let TrimRefusal::DoesNotFit { tangents, .. } = e {
+                self.fit_answered(bound_at, || {
+                    program::FilletFit::Overrun(vec![program::Overrun::new(
+                        corner,
+                        tangents[1] + Vec2::new(-u2.y, u2.x) * (sgn * pending.radius),
+                        pending.radius,
+                        tangents,
+                        sense,
+                    )])
+                });
+            }
+            map_fillet_err(e, corner, pending.radius, exact_fit_reach(band))
+        })?;
         // A straight carrier pair derives ONE corner and its
         // construction admits one candidate, so the fit signs are this
         // resolution's whole discrete content.

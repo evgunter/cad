@@ -293,11 +293,7 @@ fn sym_identity(rules: SymRules) -> Vec<(String, usize, usize, bool, String)> {
                     let zero = [miss.x, miss.y]
                         .into_iter()
                         .all(|c| c.sign_within(band).map(|d| d.sign).ok() == Some(Sign::Zero));
-                    let form = geom_core::sym::report::render_of(miss.x.node())
-                        .unwrap_or_default()
-                        .chars()
-                        .take(60)
-                        .collect();
+                    let form = geom_core::sym::report::render_of(miss.x.node()).unwrap_or_default();
                     rows.push((name.clone(), k, which, zero, form));
                 }
             }
@@ -308,11 +304,24 @@ fn sym_identity(rules: SymRules) -> Vec<(String, usize, usize, bool, String)> {
 
 /// **A recorded radial's identity decides `Zero` at `Sym<Interval>`**
 /// over a box on the first side's anchor and the radius, with the shipped
-/// rules (its registration included); and the radial at the end a centre
-/// is spelled from is the zero form with no registration read. A
-/// fillet's START radial is not asserted to be the zero form: its
-/// tangent point is spelled from the corner and the leg's chord over its
-/// length, and the difference closes through the registered tangency.
+/// rules (its registration included). The radial at the end a centre is
+/// spelled from is the zero form with no registration read: a fillet's
+/// centre is its end `t2` moved along the arrival's normal, and a swept
+/// leg's two ends are its centre moved along the turned departure. A
+/// fillet's START radial is not the zero form, and takes no root: its
+/// tangent point is the corner moved back along the incoming leg's held
+/// director by the setback, on the incoming ray by its algebra, and the
+/// difference closes through the registered tangency (the setback's
+/// `tan(φ/2)` is a `select` between two quotients). Spelling `t1` as
+/// the centre moved back along the incoming normal makes this form `0`
+/// too, but takes `t1` off the incoming ray's algebra, and the stored
+/// form's joint check between the run in and the arc then escalates
+/// over the box (the boxed rounded square of `recorded_directions`
+/// refuses, `PathFilletJointTurn`).
+///
+/// The forms are read through the renderer (`render_of`), the one
+/// public reader of a node's structure: `sqrt` is its spelling of the
+/// root (`geom_core::sym`'s `SymOp::Sqrt`).
 ///
 /// Red under: the two radials swapped; the turn sense dropped at the
 /// fillet (every clockwise and reflex corner); a radial left unturned;
@@ -329,16 +338,19 @@ fn a_recorded_radial_points_at_its_own_vertex_at_the_symbolic_scalar() {
     for (name, k, which, zero, form) in rows {
         assert!(
             zero,
-            "{name}: segment {k} radial {which} is not Zero: {form}"
+            "{name}: segment {k} radial {which} is not Zero: {}",
+            form.chars().take(60).collect::<String>()
         );
-        // The end a centre is spelled from needs no registration: a
-        // fillet's centre is its end `t2` moved along the arrival's
-        // normal, and a swept leg's two ends are its centre moved along
-        // the turned departure, so the difference is the zero form.
         if which == 1 || name.starts_with("swept leg") {
             assert_eq!(
                 form, "0",
                 "{name}: segment {k} radial {which} is not the zero form"
+            );
+        } else {
+            assert!(
+                !form.contains("sqrt"),
+                "{name}: segment {k}'s start radial takes a root: {}",
+                form.chars().take(60).collect::<String>()
             );
         }
     }
