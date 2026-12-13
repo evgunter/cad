@@ -60,6 +60,6 @@ What moved:
 
 After round 1 the three agree on everything except one point, where positions crossed: the checks' part holds every turned check on the shared stretch (A, C) or the first check difference only (B). A smaller difference: whether `Parted` also carries the standing (A) or not (B, C).
 
-## Round 2 (dispatched 2026-12-13T01:14Z)
+## Round 2 (dispatched 2026-12-13T01:07Z)
 
 Each designer is shown the other two round-1 replies (by file, labelled) and `probe/briefs/fork-turn/round-2.md` (same commit), which states the one point and asks each for its `For Ev` section as it stands now.
