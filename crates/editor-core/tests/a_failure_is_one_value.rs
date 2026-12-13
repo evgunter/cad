@@ -210,3 +210,206 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
         "the cusp is declared before the step that reverses: {failure:?}"
     );
 }
+
+// ===== review probes (PR 9168 reviewer, uncommitted) =====
+
+fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
+    let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
+    for p in &points[1..] {
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point([mm(p[0]), mm(p[1])])));
+    }
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    LoopProgram::Chain(steps)
+}
+
+fn prism(loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
+    let (doc, profile) = mint(
+        &ProfileDoc::empty(DocumentId::derive("review-probe"), Tol::witness()),
+        Node::Profile(ProfileProgram {
+            loops: vec![loop_],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, extrude) = mint(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: mm(10.0),
+        },
+    );
+    let ev = eval(&doc);
+    let laterals = editor_core::all_edges(&ev, extrude)
+        .into_iter()
+        .filter(|name| format!("{name:?}").contains("LateralEdge"))
+        .collect();
+    (doc, extrude, laterals)
+}
+
+/// What a blend at `size` mm on `edges` says, and whether the stated
+/// bound holds: `(headline, bound_mm, verdict just under the bound)`.
+fn probe(
+    base: &ProfileDoc,
+    extrude: RecipeNodeId,
+    edges: Vec<editor_core::StableName>,
+    size: f64,
+    chamfer: bool,
+) -> String {
+    let make = |s: f64| {
+        if chamfer {
+            Node::chamfer(extrude, mm(s), edges.clone())
+        } else {
+            Node::fillet(extrude, mm(s), edges.clone())
+        }
+    };
+    let (doc, node) = mint(base, make(size));
+    let ev = eval(&doc);
+    let Some(NodeResult::Failed(error)) = ev.nodes.get(&node) else {
+        return format!("size {size}: builds");
+    };
+    let failure = error.failure(&doc, Speaker::of(&doc));
+    let notation = failure.notation(Notation::DEFAULT);
+    let mut out = format!(
+        "size {size}: LINE[{}] WHY[{:?}] LEVERS[{:?}]",
+        failure.line(Notation::DEFAULT),
+        failure.account(Notation::DEFAULT).map(|a| a.to_string()),
+        failure.levers.iter().map(FailureLever::words).collect::<Vec<_>>()
+    );
+    if let Some(FailureLever::Slot { under: Some(under), .. }) = failure.levers.first() {
+        let told = geom_core::Tell::told_in(under, notation).to_string();
+        let bound: f64 = told.trim_end_matches(" mm").parse().unwrap_or(f64::NAN);
+        for frac in [0.999, 0.98] {
+            let (d2, n2) = mint(base, make(bound * frac));
+            let ev2 = eval(&d2);
+            let verdict = match ev2.nodes.get(&n2) {
+                Some(NodeResult::Ok(_)) => "BUILDS".to_owned(),
+                Some(NodeResult::Failed(e)) => {
+                    format!("FAILS: {}", e.failure(&d2, Speaker::of(&d2)).line(Notation::DEFAULT))
+                }
+                other => format!("{other:?}"),
+            };
+            out.push_str(&format!("\n      BOUND {told}; at {:.4} -> {verdict}", bound * frac));
+        }
+    }
+    out
+}
+
+#[test]
+fn review_probe_bounds_on_the_plate() {
+    let (doc, extrude, laterals) = prism(LoopProgram::Rectangle {
+        centre: [mm(40.0), mm(25.0)],
+        width: mm(80.0),
+        height: mm(50.0),
+    });
+    for chamfer in [false, true] {
+        for size in [50.0, 50.5, 60.0, 79.0, 81.0, 90.0, 200.0] {
+            println!(
+                "PLATE chamfer={chamfer} {}",
+                probe(&doc, extrude, vec![laterals[0].clone()], size, chamfer)
+            );
+        }
+    }
+    // two edges at one face's two ends
+    for i in 1..laterals.len() {
+        println!(
+            "PLATE two edges 0,{i} r=30: {}",
+            probe(&doc, extrude, vec![laterals[0].clone(), laterals[i].clone()], 30.0, false)
+        );
+        println!(
+            "PLATE two edges 0,{i} r=45: {}",
+            probe(&doc, extrude, vec![laterals[0].clone(), laterals[i].clone()], 45.0, false)
+        );
+    }
+}
+
+#[test]
+fn review_probe_bounds_on_a_parallelogram() {
+    // 80 and 50 sides, 60 and 120 degree corners.
+    let (doc, extrude, laterals) = prism(chain(&[
+        [0.0, 0.0],
+        [80.0, 0.0],
+        [105.0, 43.301_270_189],
+        [25.0, 43.301_270_189],
+    ]));
+    for (i, edge) in laterals.iter().enumerate() {
+        for chamfer in [false, true] {
+            for size in [20.0, 30.0, 40.0, 60.0, 100.0, 150.0] {
+                println!(
+                    "PARA edge {i} chamfer={chamfer} {}",
+                    probe(&doc, extrude, vec![edge.clone()], size, chamfer)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn review_probe_other_failures_words() {
+    // extrude distance 0, written in mm
+    let (doc, profile) = mint(
+        &ProfileDoc::empty(DocumentId::derive("review-probe-2"), Tol::witness()),
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Rectangle {
+                centre: [mm(40.0), mm(25.0)],
+                width: mm(80.0),
+                height: mm(50.0),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, extrude) = mint(
+        &doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: mm(0.0),
+        },
+    );
+    let ev = eval(&doc);
+    let f = failed(&ev, extrude).failure(&doc, Speaker::of(&doc));
+    println!("EXTRUDE0 LINE[{}] levers {:?}", f.line(Notation::DEFAULT), f.levers);
+    // cusp: the whole value
+    let (doc, profile) = mint(
+        &ProfileDoc::empty(DocumentId::derive("failure-cusp"), Tol::witness()),
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At([mm(0.0), mm(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(10.0), mm(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([mm(5.0), mm(5.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let ev = eval(&doc);
+    let e = failed(&ev, profile);
+    let f = e.failure(&doc, Speaker::of(&doc));
+    println!(
+        "CUSP LINE[{}] WHY[{:?}] levers {:?} site {:?} SPOKEN[{}]",
+        f.line(Notation::DEFAULT),
+        f.account(Notation::DEFAULT).map(|a| a.to_string()),
+        f.levers,
+        e.kind.site(),
+        e.spoken(&doc, &ev)
+    );
+}
+
+/// REVIEW (fails at 76cf6b9f72): a size just under the stated bound
+/// passes the clearance decision. On the parallelogram's obtuse corner
+/// both walls fail and the bound is the first failing pair's.
+#[test]
+fn review_a_size_just_under_the_stated_bound_passes() {
+    let (doc, extrude, laterals) = prism(chain(&[
+        [0.0, 0.0],
+        [80.0, 0.0],
+        [105.0, 43.301_270_189],
+        [25.0, 43.301_270_189],
+    ]));
+    for chamfer in [false, true] {
+        let said = probe(&doc, extrude, vec![laterals[1].clone()], 150.0, chamfer);
+        assert!(said.contains("BOUND"), "the premise: a bound is stated: {said}");
+        assert!(!said.contains("FAILS"), "just under the stated bound still fails: {said}");
+    }
+}
