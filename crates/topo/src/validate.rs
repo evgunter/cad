@@ -12045,9 +12045,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
                         structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                         || validate_geometric_certified(&body, tol),
                     )
-                    .map(|(certificate, facts, handed)| {
-                        (certificate.into_parts(), facts, handed)
-                    })
+                    .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
                 })?;
                 // The census below finds every overlap, each coincidence
                 // tier 3 handed on among them, and reports an unrecorded
