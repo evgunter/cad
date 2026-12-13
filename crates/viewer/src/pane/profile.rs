@@ -40,9 +40,10 @@ impl ViewerBehavior<'_> {
     ///
     /// **Each argument's field is its slot's field** ([`HeldArgs`]):
     /// the slot row's field over the argument as the draft holds it,
-    /// and for a kept step the slot row's own doors beside it — the
-    /// unit, `range?`, the name — so the node has no second set
-    /// of rows for its arguments. An argument an expression drives is
+    /// in its unit, and for a kept step the slot's own doors — the
+    /// unit, the range, the name — in the step's handle menu and on a
+    /// right-click of the field, so the node has no second set of rows
+    /// for its arguments. An argument an expression drives is
     /// held as that expression, its number the reading, locked; text
     /// typed into any field is an expression the draft holds.
     ///
@@ -1205,7 +1206,7 @@ pub(crate) fn step_rows_ui(
         if focusing {
             rows.focus = None;
         }
-        let mut first = None;
+        let (mut first, mut verb_menu) = (None, None);
         let row = ui.horizontal_wrapped(|ui| {
             let handle = ui
                 .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
@@ -1287,6 +1288,7 @@ pub(crate) fn step_rows_ui(
                         });
                     }
                 });
+            verb_menu = Some(combo.response.id);
             if let Some(verb) = verb {
                 combo.response.on_hover_text(sketch::verb_hover(verb));
             }
@@ -1312,7 +1314,9 @@ pub(crate) fn step_rows_ui(
         let row = row.response;
         if focusing {
             row.scroll_to_me(Some(egui::Align::Center));
-            if let Some(field) = first {
+            // A step with no number (a close onto the start) holds the
+            // keyboard at its verb.
+            if let Some(field) = first.or(verb_menu) {
                 ui.memory_mut(|memory| memory.request_focus(field));
             }
         }

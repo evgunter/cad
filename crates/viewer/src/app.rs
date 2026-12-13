@@ -16362,6 +16362,84 @@ mod properties_pane_tests {
         (driven, profile)
     }
 
+    /// **A click on a side of the profile being edited opens that
+    /// side's step**: the rectangle path's bottom, right and left sides
+    /// are its steps 1, 2 and 4 (the last the close), and each click
+    /// puts the keyboard in a field of that step's row — the row the
+    /// editor then lights, and the picture with it. Each step's number
+    /// is drawn at the vertex it ends on; and a pointer over a row
+    /// lights that row's step.
+    #[test]
+    fn a_click_on_a_side_of_the_edited_profile_opens_its_step() {
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile {
+                loops: vec![crate::test_support::rectangle_loop(
+                    [0.010, 0.010],
+                    0.040,
+                    0.020,
+                )],
+            },
+        ]);
+        driven.quiet();
+        assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+        for (world, step) in [
+            ([0.030, 0.010, 0.0], 1),
+            ([0.050, 0.020, 0.0], 2),
+            ([0.010, 0.020, 0.0], 4),
+        ] {
+            driven.click_at(window_pos_of(&driven, world));
+            driven.quiet();
+            assert_eq!(
+                driven.app.session.selection(),
+                &Selection::Node(profile),
+                "the click keeps the profile selected"
+            );
+            assert_eq!(
+                driven.app.drafts.step_lit,
+                Some((0, step)),
+                "a click on {world:?} holds step {step}'s row"
+            );
+        }
+        let painted = driven.quiet();
+        for (corner, number) in [
+            ([0.050, 0.010, 0.0], "1"),
+            ([0.050, 0.030, 0.0], "2"),
+            ([0.010, 0.030, 0.0], "3"),
+        ] {
+            let at = window_pos_of(&driven, corner);
+            assert!(
+                painted
+                    .iter()
+                    .any(|(run, rect)| run == number && rect.center().distance(at) < 24.0),
+                "step {number} is numbered at {corner:?}"
+            );
+        }
+        // Off the fields, a pointer over a row lights its step.
+        driven.ctx.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+        let painted = driven.quiet();
+        let row = painted
+            .iter()
+            .filter(|(run, _)| run == crate::sketch::verb_phrase(pncad::profile::Verb::LineTo))
+            .nth(2)
+            .map(|(_, rect)| rect.center())
+            .expect("the third `line to` row is painted");
+        driven.hovered(row);
+        assert_eq!(
+            driven.app.drafts.step_lit,
+            Some((0, 3)),
+            "the hovered row's step"
+        );
+    }
+
     /// **A lone profile is picked by its drawn outline**, by a real
     /// pointer click — and only there: a click off the line, outside
     /// the loop or inside it, picks nothing, since a profile has no

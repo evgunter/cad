@@ -1806,6 +1806,57 @@ fn preview_replayed(
     })
 }
 
+/// **Which authored step drew each leg** of each loop as [`drawn`]
+/// draws it: per loop, one step index per leg, in the order
+/// [`PreviewLoop::vertices`] walks them (leg `k` runs from vertex `k` to
+/// the next). Read off the replay's own record of the step that owns
+/// each piece (`ReplayStructure::pieces`), so a fillet's arc and the
+/// sides it trims are their own step's legs, and a circle's two halves
+/// are both its one step's.
+///
+/// A loop that closes is read from its replay; a chain the author has
+/// not closed from its replay under the provisional close, whose own
+/// leg belongs to no step and is dropped, as [`drawn`] draws none.
+/// `None` for a loop that does neither (a refused chain), whose drawn
+/// prefix this does not map.
+pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> {
+    let Ok(resolved) = written_steps(loops, tol) else {
+        return vec![None; loops.len()];
+    };
+    resolved
+        .iter()
+        .zip(loops)
+        .map(|(steps, written)| {
+            // The resolver writes each step as one step; a count that
+            // differs is a step this map cannot name.
+            if steps.len() != written.len() {
+                return None;
+            }
+            let structure = match replay_recording(steps, tol) {
+                Ok((_, structure)) => structure,
+                Err(_) => replay_provisionally_closed(steps, tol).ok()?.structure,
+            };
+            Some(
+                structure
+                    .pieces
+                    .iter()
+                    .map(|piece| piece.step)
+                    .filter(|&step| step < steps.len())
+                    .collect(),
+            )
+        })
+        .collect()
+}
+
+/// **The step a point of a drawn loop is on**: the leg holding the
+/// polyline segment that starts at point `segment` of `drawn`
+/// ([`PreviewLoop::points`]), read through `legs` ([`leg_steps`]).
+#[must_use]
+pub fn step_of_segment(drawn: &PreviewLoop, legs: &[usize], segment: usize) -> Option<usize> {
+    let leg = drawn.vertices.iter().rposition(|&at| at <= segment)?;
+    legs.get(leg).copied()
+}
+
 /// **`steps` replayed under the provisional close** — the straight
 /// leg to the start this module appends to draw a chain that does not
 /// close, and never records — and the replay's record of which step
@@ -3693,6 +3744,59 @@ mod tests {
     /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
     /// off the leg before and runs as long, and the fourth, landing on
     /// the start, closes on it: the loop previews whole and valid.
+    /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
+    /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
+    /// which draws none); the same chain left open draws only its
+    /// authored legs, steps 1 and 2; a circle's two halves are both its
+    /// one step; and a point on an arc's flattening is on the arc's
+    /// step ([`super::step_of_segment`]), not on the next leg's.
+    #[test]
+    fn each_drawn_leg_is_the_step_that_drew_it() {
+        let tol = Tol::witness();
+        let open = test_support::two_legs(0.0, 0.0);
+        let circle = Step::Circle {
+            centre: Point2::new(0.0, 0.0),
+            radius: 0.01,
+        };
+        let arc = vec![
+            Step::At(Point2::new(0.0, 0.0)),
+            Step::ArcTo(ArcData::Bulge {
+                target: Target::Point(Point2::new(0.02, 0.0)),
+                b: 0.5,
+            }),
+            Step::LineTo(Target::Start),
+        ];
+        let loops = vec![test_support::square_path(), open, vec![circle], arc.clone()];
+        let legs = super::leg_steps(&loops, tol);
+        assert_eq!(
+            legs,
+            vec![
+                Some(vec![1, 2, 3, 4]),
+                Some(vec![1, 2]),
+                Some(vec![0, 0]),
+                Some(vec![1, 2]),
+            ],
+        );
+        let drawn = previewed(vec![arc]).expect("the arc and its chord draw");
+        let lp = &drawn.loops[0];
+        let arc_legs = legs[3].as_deref().expect("mapped");
+        assert!(
+            lp.vertices[1] > 1,
+            "the arc is flattened into several segments"
+        );
+        for segment in 0..lp.vertices[1] {
+            assert_eq!(
+                super::step_of_segment(lp, arc_legs, segment),
+                Some(1),
+                "{segment}"
+            );
+        }
+        assert_eq!(
+            super::step_of_segment(lp, arc_legs, lp.vertices[1]),
+            Some(2)
+        );
+    }
+
     /// **Every verb has its own phrase, and it is neither the method
     /// name nor the variant identifier** — over `Verb::ALL`, so a verb
     /// the table gains arrives checked (the match itself makes it
