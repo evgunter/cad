@@ -1225,9 +1225,11 @@ fn tilted_section_anchor<T: Decide>(
     let one = T::one();
     let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
     let held = one - c.abs() * T::from_f64(0.5);
-    // `ξ − cos θ₀`: zero, exactly, where `ξ` is not held.
-    let excess = xi.unit_sign() * (xi.abs() - held).max(T::zero());
-    let c0 = xi - excess;
+    // `cos θ₀`: `ξ` itself unheld, the hold's own value held (exact, so
+    // an enclosure of `ξ` does not reach it twice); `ξ − cos θ₀` is zero,
+    // exactly, where `ξ` is not held.
+    let c0 = (xi.abs() - held).select_le_zero(xi, xi.unit_sign() * held);
+    let excess = xi - c0;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
     let rho = w * c0 + v * s0;
     let s = r * wn * excess / c;

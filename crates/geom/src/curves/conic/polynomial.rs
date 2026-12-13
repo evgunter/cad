@@ -33,7 +33,7 @@ use geom_core::{Decide, Point3, Real, Rounded, UnitVec3, Vec3};
 
 use super::{
     CREST_ROW, Held, Turn, anchored_roots, centred_roots, crest_roots, offset_crests, offset_extent,
-    offsets, running_offsets, running_sin_cos,
+    anomaly_offsets, running_anomaly_offsets, running_sin_cos,
 };
 use crate::azimuth::Azimuth;
 use crate::curves::boxes::ArcWindow;
@@ -249,7 +249,10 @@ impl<T: Real> Position<T> {
     /// as `S + (u·cos + v·sin)·r`, the same point to its rounding).
     #[must_use]
     pub fn point_at(&self, theta: T) -> Point3<T> {
-        let (k, s) = kappa_sigma(self.held, theta);
+        let (k, s) = match self.held {
+            Held::Centre => kappa_sigma(self.held, theta),
+            Held::Arc { phase } => super::offsets(theta, phase),
+        };
         let (a, b) = self.semi;
         self.at + (self.u * (a * k) + self.v * (b * s))
     }
@@ -267,7 +270,7 @@ fn kappa_sigma<T: Real>(held: Held<T>, theta: T) -> (T, T) {
             let (s, c) = theta.sin_cos();
             (c, s)
         }
-        Held::Arc { phase } => offsets(theta, phase),
+        Held::Arc { phase } => anomaly_offsets(theta, phase),
     }
 }
 
@@ -277,7 +280,7 @@ fn kappa_sigma_jets<T: Real>(held: Held<T>, theta: T) -> ([Rounded<T>; 4], [Roun
     let (s, c) = running_sin_cos(theta);
     let (k0, s0) = match held {
         Held::Centre => (c, s),
-        Held::Arc { phase } => running_offsets(theta, phase),
+        Held::Arc { phase } => running_anomaly_offsets(theta, phase),
     };
     ([k0, -s, -c, s], [s0, c, -s, -c])
 }

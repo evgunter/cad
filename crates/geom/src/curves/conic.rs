@@ -219,16 +219,6 @@ enum Held<T: Real> {
     },
 }
 
-/// **The Newton steps [`Conic::param_in`] takes from the radial read to
-/// the foot on an ellipse held on its arc.** The radial read misses the
-/// foot by `e₀`, at most the point's distance across the arc times the
-/// axes' ratio, and each step squares the miss relative to the arc's
-/// bend (`e_{k+1} ≈ κ·e_k²`), so three leave `e₀·(κ·e₀)⁷`: below the
-/// coordinates' own rounding wherever `κ·e₀` is under about `2⁻⁸`, and
-/// `2⁻⁸` of `e₀` even at `κ·e₀ = ½`. A step at the foot is zero to its
-/// rounding, so a fourth moves nothing.
-const FOOT_STEPS: usize = 3;
-
 /// **The one turn by a placement's stored anomaly `θ₀`**: the identity
 /// about a centre; about an anchor, the rotation by `θ₀` whose
 /// `(cos θ₀, sin θ₀)` the placement stores. Every reading that relates
@@ -886,6 +876,38 @@ fn offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
     (-k, l)
 }
 
+/// **A [`ConicPoly`]'s two functions about an anchor at the anomaly
+/// `phase`, at the anomaly `θ`**: `(cos θ − cos θ₀, sin θ − sin θ₀)`, the
+/// first read as `−(2·sin²(θ/2) − (1 − cos θ₀))`. The polynomial's
+/// general-phase arms (its roots, crests and extents about an anchor)
+/// read their variable as the anomaly; a conic's own position is always
+/// written at `phase = (1, 0)` ([`Position`]), where this is [`offsets`]
+/// to the bit and `θ` is the parameter from the anchor.
+fn anomaly_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (T, T) {
+    let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
+    let (s, _) = theta.sin_cos();
+    (-(T::from_f64(2.0) * sh.powi(2) - (T::one() - c0)), s - s0)
+}
+
+/// [`anomaly_offsets`] in running arithmetic: each sine charged an ulp,
+/// the square its rounding, the halving, the doubling and the negation
+/// exact, and each difference with the stored phase its rounding where
+/// it has one (none at `(1, 0)`, where both subtract an exact zero).
+fn running_anomaly_offsets<T: Real>(theta: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
+    let (sh, _) = (theta * T::from_f64(0.5)).sin_cos();
+    let (s, _) = theta.sin_cos();
+    let doubled = transcendental(sh).square().doubled();
+    let gap = Rounded::exact(T::one()) - Rounded::exact(c0);
+    let less = |x: Rounded<T>, k: Rounded<T>| {
+        let charged = x - k;
+        Rounded {
+            value: charged.value,
+            error: k.value.abs().select_le_zero(x.error, charged.error),
+        }
+    };
+    (-less(doubled, gap), less(transcendental(s), Rounded::exact(s0)))
+}
+
 /// **`(sin, cos)` of an arc-held ellipse's eccentric anomaly at the
 /// parameter `t`**, `θ₀ + t` with `(cos θ₀, sin θ₀)` the unit pair
 /// `phase`, by the angle sum: `t`'s own `(sin, cos)` to the bit at
@@ -927,13 +949,13 @@ fn running_offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) 
 /// `window`**, `(cos θ₀, sin θ₀)` the unit pair `phase`: an arc-held
 /// conic's harmonic along a direction, less its anchor's height.
 ///
-/// An end reads through [`offsets`], as the point there does. A crest
+/// An end reads through [`anomaly_offsets`], as the polynomial does. A crest
 /// stands `A − k` over the anchor and a trough `A + k` under it,
 /// `A = √(p² + q²)` and `k = p·cos θ₀ + q·sin θ₀` ([`over_anchor`]).
 fn offset_extent<T: Real>(window: &ArcWindow<T>, p: T, q: T, phase: (T, T)) -> (T, T) {
     let (t0, t1) = window.span();
     let end = |t: T| {
-        let (ku, kv) = offsets(t, phase);
+        let (ku, kv) = anomaly_offsets(t, phase);
         p * ku + q * kv
     };
     let (r0, r1) = (end(t0), end(t1));
@@ -1052,15 +1074,17 @@ fn centred_level<T: Real>((u, v): (T, T), (a, b): (T, T)) -> (T, (T, T)) {
 
 /// **[`Conic::level_at`] from an anchor at the anomaly `(c₀, s₀)`**,
 /// `(du, dv)` the foreign point's unit offsets from it: `F` formed as
-/// `2(c₀·du + s₀·dv) + (du² + dv²) + (c₀² + s₀² − 1)`, the last zero for
-/// a stored phase, with no cancellation beside the anchor.
+/// `2(c₀·du + s₀·dv) + (du² + dv²)`, with no cancellation beside the
+/// anchor. The curve the stored numbers state is the unit coordinates'
+/// circle through the anchor, of radius `|(c₀, s₀)|`, which is one only
+/// to the pair's rounding, so its level is `X² + Y² − (c₀² + s₀²)` and no
+/// term of the pair's norm defect enters it (at a general phase that
+/// defect is a rounding of one, `u·b` of level).
 fn anchored_level<T: Real>((du, dv): (T, T), (c0, s0): (T, T), (a, b): (T, T)) -> (T, (T, T)) {
     let two = T::from_f64(2.0);
     let (u, v) = (c0 + du, s0 + dv);
     (
-        two * (c0 * du + s0 * dv)
-            + (du.powi(2) + dv.powi(2))
-            + (c0.powi(2) + s0.powi(2) - T::one()),
+        two * (c0 * du + s0 * dv) + (du.powi(2) + dv.powi(2)),
         (two * u / a, two * v / b),
     )
 }
@@ -2120,18 +2144,19 @@ impl<T: Real> Conic<T> for Ellipse<T> {
     }
 
     /// About a centre, the trait's read. About an anchor, the foot of
-    /// `p`'s perpendicular on the conic: the radial read
-    /// ([`Self::azimuth`]) refined by Newton steps on
-    /// `g(t) = (p − P(t))·P′(t)`, `p − P(t)` formed about the anchor as
-    /// `(p − A) − (U·κ(t) + V·σ(t))`. The radial read carries a point's
-    /// distance across the arc along it, scaled by up to the axes' ratio;
-    /// the foot does not, so a vertex a rounding off the conic reads back
-    /// the parameter whose point is that rounding from it, however thin
-    /// the conic and wherever the part sits. A step is taken only where
-    /// `p` stands within half the radius of curvature of `P(t)`
-    /// (`(p − P)·P″ ≤ |P′|²/2`), where the foot is the one the radial read
-    /// is beside, and each step the read is posed to take is taken
-    /// ([`FOOT_STEPS`]).
+    /// `p`'s perpendicular on the conic, to second order: the radial read
+    /// `φ` ([`Self::azimuth`]) moved by
+    /// `−(F/2)·(a² − b²)·sin φ·cos φ / |P′(φ)|²` in the principal anomaly,
+    /// `F` the conic's level at `p` ([`Self::level_at`], formed about the
+    /// anchor with no cancellation). The radial read carries `p`'s
+    /// distance across the arc, `δ`, along it by up to `δ·a/b`, and that
+    /// step is the first-order part of the move to the foot. What is left
+    /// is of the order of that miss times `δ·a/b²`, under the
+    /// coordinates' own rounding wherever the conic is resolved at all.
+    /// So a vertex a rounding off the conic reads back the parameter
+    /// whose point is that rounding from it, however thin the conic and
+    /// wherever the part sits, and no read about the moved parameter is
+    /// repeated, so an enclosure is not widened by its own dependency.
     fn param_in(&self, p: Point3<T>, (t0, t1): (T, T)) -> T
     where
         T: Decide,
@@ -2139,23 +2164,13 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         let t = self.azimuth(p).near(crate::mid_param(t0, t1));
         match self.held {
             Held::Centre => t,
-            Held::Arc { phase } => {
-                let (u, v) = (self.at.u_ref(), self.at.v_ref());
+            Held::Arc { .. } => {
                 let (a, b) = (self.semi_u.get(), self.semi_v.get());
-                let w0 = p - self.at.origin();
+                let (level, _) = self.level_at(p);
+                let ((sin, cos), _) = self.basis(t);
+                let speed2 = (a * sin).powi(2) + (b * cos).powi(2);
                 let half = T::from_f64(0.5);
-                (0..FOOT_STEPS).fold(t, |t, _| {
-                    let (ku, kv) = offsets(t, phase);
-                    let w = w0 - (u * (a * ku) + v * (b * kv));
-                    let d1 = self.derivative_at(t);
-                    let d2 = self.second_derivative_at(t);
-                    let speed2 = d1.dot(d1);
-                    let bend = w.dot(d2);
-                    let den = speed2 - bend;
-                    // Off the foot's basin the step is zero.
-                    let step = (bend - speed2 * half).select_le_zero(w.dot(d1) / den, T::zero());
-                    t + step
-                })
+                t - level * half * ((a - b) * (a + b)) * (sin * cos) / speed2
             }
         }
     }

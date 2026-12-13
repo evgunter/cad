@@ -81,22 +81,25 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
             let rev_if = |e: Ellipse<f64>| if rev { e.reversed() } else { e };
             let irev_if = |e: Ellipse<Interval>| if rev { e.reversed() } else { e };
             let sizes = (geom_core::Size::fixture(a), geom_core::Size::fixture(b));
-            let isizes = (geom_core::Size::fixture(iv(a)), geom_core::Size::fixture(iv(b)));
             let (e, ie) = match seam {
                 None => (
                     Ellipse::anchored(anchor, axis, toward, sizes.0, sizes.1),
-                    Ellipse::anchored(ipt(anchor), ivec(axis), ivec(toward), isizes.0, isizes.1),
+                    Ellipse::anchored(
+                        ipt(anchor),
+                        ivec(axis),
+                        ivec(toward),
+                        geom_core::Size::fixture(iv(a)),
+                        geom_core::Size::fixture(iv(b)),
+                    ),
                 ),
                 Some(t) => {
+                    // The Interval ellipse is the f64 one's stored numbers
+                    // lifted, so both state one curve.
                     let (s0, c0) = t.sin_cos();
-                    (
-                        Ellipse::anchored_at(crate::Frame::new(anchor, axis, toward), sizes, (c0, s0)),
-                        Ellipse::anchored_at(
-                            crate::Frame::new(ipt(anchor), ivec(axis), ivec(toward)),
-                            isizes,
-                            (iv(c0), iv(s0)),
-                        ),
-                    )
+                    let e =
+                        Ellipse::anchored_at(crate::Frame::new(anchor, axis, toward), sizes, (c0, s0));
+                    let lifted = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
+                    (e, *lifted.as_ellipse().expect("an ellipse lifts to an ellipse"))
                 }
             };
             let (e, ie) = (rev_if(e), irev_if(ie));
@@ -111,6 +114,19 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
                     "#{i} a {a:e} b {b:e} seam {seam:?} rev {rev} window [{lo}, {hi}] anchor {anchor:?}"
                 ),
             }
+        })
+        .collect()
+}
+
+/// Each sample with the running bound on its own rounding
+/// ([`Conic::running_point`]), the Euclidean length of its coordinates'.
+fn samples_owned(c: &Case, n: usize) -> Vec<(Point3<f64>, f64)> {
+    let len = (c.hi - c.lo).clamp(-TAU, TAU);
+    (0..=n)
+        .map(|k| {
+            let t = c.lo + len * (k as f64) / (n as f64);
+            let own = c.e.running_point(t).map(|r| r.error);
+            (c.e.point_at(t), (own[0].powi(2) + own[1].powi(2) + own[2].powi(2)).sqrt())
         })
         .collect()
 }
@@ -231,7 +247,8 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             .cover_over(ParamWindow::new(iv(c.lo), iv(c.hi)))
             .unwrap();
         let (mid, radius) = cover.ball();
-        let pts = samples(&c, 200);
+        let owned = samples_owned(&c, 200);
+        let pts: Vec<Point3<f64>> = owned.iter().map(|&(p, _)| p).collect();
         let sites = [
             Site::Point(
                 pts[rng.below(pts.len())]
@@ -290,15 +307,22 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
                 worst_at[i] = format!("{} miss {miss:e}", c.what);
             }
         };
-        for &p in &pts {
-            note(0, (p - centre).norm() - spread - Bounds::hi(radius));
+        // Each miss less the sample's own rounding: the enclosure holds
+        // the stored curve, and the sample stands off it by that. The f64
+        // evaluator also reads `v_ref = axis × u_ref` as computed, where
+        // the lifted ellipse encloses the exact cross, a few `u` off: up
+        // to `2u·b` of each point's minor offset, at most `2b`.
+        let cross = 2.0 * f64::EPSILON * c.e.semi_axes().1.abs();
+        for &(p, own) in &owned {
+            let own = own + cross;
+            note(0, (p - centre).norm() - spread - Bounds::hi(radius) - own);
             for (d, s) in dirs.iter().zip(sups) {
-                note(1, (p - Point3::origin()).dot(*d) - Bounds::hi(s));
+                note(1, (p - Point3::origin()).dot(*d) - Bounds::hi(s) - own);
             }
             for (s, (near, far)) in sites.iter().zip(ranges) {
                 let d = dist(s, p);
-                note(2, Bounds::lo(near) - d);
-                note(3, d - Bounds::hi(far));
+                note(2, Bounds::lo(near) - d - own);
+                note(3, d - Bounds::hi(far) - own);
             }
         }
     }

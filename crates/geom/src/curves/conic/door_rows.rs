@@ -193,8 +193,11 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
         for phi in [1e-9, -4e-7] {
             let want = (beside(&e, phi) - o).dot(n);
             let got = e.height_along(o, n).at(phi);
+            // The pair turned off a vertex rounds at `u` of the semi-axis,
+            // read `|φ|` along: `u` of the chord from the anchor.
+            let chord = (beside(&e, phi) - s).norm();
             assert!(
-                (got - want).abs() <= 1e-14,
+                (got - want).abs() <= 1e-14 + 4.0 * f64::EPSILON * chord,
                 "φ {phi:e}: height {got:e}, want {want:e}"
             );
         }
