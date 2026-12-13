@@ -187,10 +187,12 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     }
     let v = driven(0.4, 256);
     for l in v.refused() {
+        // A leaf that parts with no decision turned is `Parted`, so every
+        // `FlipCrossing` names a turn.
         if let editor_core::drive::RefusalReason::FlipCrossing { flipped } = &l.reason {
             let (lo, hi) = span(&l.box_);
             assert!(
-                flipped.verdicts.is_empty() || hi > before,
+                hi > before,
                 "[{lo}, {hi}] is refused naming a turn before the real change: {flipped:?}"
             );
         }

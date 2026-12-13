@@ -37,8 +37,9 @@ fn table() -> Arc<DriveMemo> {
 /// Read at [`RETRY_TERMS`]: with the normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) nothing of
 /// the pad retries at the drive's default budget; at 64 terms its forms
-/// outgrow the budget and its drive retries 22 decisions (measured, the
-/// test profile).
+/// outgrow the budget. Below `3e4·ε` the read door certifies the pad
+/// whole at its root box; at `3e4·ε` the three-leaf drive splits into two
+/// leaves and retries 24 decisions (measured, the test profile).
 fn retrying(scale: f64, tol: Tol) -> ProfileDoc {
     crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0
 }
@@ -53,13 +54,13 @@ fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
-/// The bracket where an eight-leaf drive splits it, `2e3·ε`: with the
+/// The bracket where an eight-leaf drive splits it, `1e4·ε`: with the
 /// normal form in lowest terms
-/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
-/// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
-/// to split (measured: two certified leaves at `2e3`, the test profile).
+/// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) and the read
+/// door the drive certifies it whole at its root box up to `3e3·ε`
+/// (measured: eight certified leaves at `1e4`, the test profile).
 fn bracket_split(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(2.0e3 * tol.eps(), tol).0
+    crate::m10_7_r2_probes_interval::bracket(1.0e4 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
@@ -119,7 +120,7 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
     let tol = Tol::witness();
     // The pad's leaves are the costliest here, so three of them.
     for (label, doc, (max_leaves, terms)) in [
-        ("retrying", retrying(1.0e4, tol), (3, RETRY_TERMS)),
+        ("retrying", retrying(3.0e4, tol), (3, RETRY_TERMS)),
         (
             "registering",
             registering(tol),

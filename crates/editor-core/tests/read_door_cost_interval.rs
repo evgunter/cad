@@ -170,7 +170,7 @@ fn read_door_cut_change() {
 #[ignore = "instrument: prints the retrying pad's leaves by scale"]
 fn read_door_retrying_scales() {
     let tol = Tol::witness();
-    for scale in [1.0e4, 2.0e4, 3.0e4, 5.0e4, 7.0e4, 9.0e4] {
+    for scale in [3.0e3, 5.0e3, 7.0e3, 1.0e4, 1.2e4, 1.5e4, 2.0e4, 3.0e4] {
         let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0;
         let mut config = DriveConfig {
             max_leaves: 3,
