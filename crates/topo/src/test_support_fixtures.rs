@@ -2365,6 +2365,49 @@ pub fn kill_under_a_null_strut(
     (body, face, null, toward_tip, listing)
 }
 
+/// **Each solid of `body` as its shells**, in arena order: the pieces a
+/// sort left, which a dual's build and its base's are compared on.
+#[must_use]
+pub fn pieces<T: geom_core::Decide>(body: &Body<T>) -> Vec<Vec<crate::entity::ShellKey>> {
+    body.solids().map(|(_, s)| s.shells.clone()).collect()
+}
+
+/// **A dual's body copied out stores what its plain build's copy
+/// stores** (`copy_out::stored_differences` of the two copies), else
+/// panics naming `what` and the fields that differ.
+///
+/// # Panics
+///
+/// Where either copy refuses or the copies differ.
+pub fn assert_copies_alike<T: crate::props::AtRestPolicy>(
+    what: &str,
+    dual: &Body<T>,
+    plain: &Body<T::Value>,
+    tol: Tol,
+) where
+    T::Value: crate::props::AtRestPolicy,
+{
+    let copy = crate::copy_out::copied_out(dual, tol)
+        .unwrap_or_else(|e| panic!("{what}: the dual body copies out: {e:?}"));
+    let own = crate::copy_out::copied_out(plain, tol)
+        .unwrap_or_else(|e| panic!("{what}: the plain body copies out: {e:?}"));
+    let differ = crate::copy_out::stored_differences(&copy, &own);
+    assert!(
+        differ.is_empty(),
+        "{what}: the dual's copy stores the plain build's: {differ:?}"
+    );
+}
+
+/// **A needle's width at `tol`**: ten and a half ε, just past the band's
+/// `Kε`, so a brick `1 × w × w` builds and no face of it is wide enough to
+/// offer an aimed ray (the side reader's needle rows); its role is its
+/// volume's sign. The rows that read a dual's role at its base on a
+/// needle size it here.
+#[must_use]
+pub fn needle_width(tol: Tol) -> f64 {
+    10.5 * tol.eps()
+}
+
 /// **A wall trimmed obliquely, its rim one closed ellipse on one seam
 /// vertex**: the unit cylinder about `z` cut by the plane through the
 /// origin of normal `(−sin φ, 0, cos φ)`. The rim's centre is the origin,

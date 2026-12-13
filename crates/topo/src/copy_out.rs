@@ -57,7 +57,7 @@ use crate::props::AtRestPolicy;
 
 /// **Why a body did not copy out**: a record its base scalar does not
 /// certify, or a link the source does not resolve.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum CopyOutError {
     /// An edge's spec, refused by the base's edge door.
     Edge {

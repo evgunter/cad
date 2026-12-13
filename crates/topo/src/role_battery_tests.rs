@@ -430,7 +430,7 @@ fn a_duals_structural_door_reads_a_needle_as_its_base() {
         test_utils::vacuity::stood_down("eps is not 1e-9", "the dual's needle read");
         return;
     }
-    let w = 10.5 * tol.eps();
+    let w = crate::test_support_fixtures::needle_width(tol);
     let needle = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol);
     assert_eq!(
         crate::validate::validate_geometric_structural(&needle, tol),
@@ -469,12 +469,13 @@ fn a_dual_reads_the_far_anchored_slab() {
     }
 }
 
-/// **A dual's sign over a poisoned volume is poisoned, not open**: a
-/// cube whose every plane's origin is NaN, measured at a dual under the
-/// sign predicate, refuses as poisoned (no enclosure decides a NaN),
-/// where an open sign would stop in the band or for want of rounds.
+/// **A dual's sign over a poisoned body refuses on its copy, not as
+/// open**: a cube whose every plane's origin is NaN, measured at a dual
+/// under the sign predicate, is read at the base on the body copied out,
+/// which the base refuses on an edge of a NaN plane; an open sign would
+/// stop in the band or for want of rounds.
 #[test]
-fn a_duals_poisoned_sign_refuses_as_poisoned() {
+fn a_duals_poisoned_sign_refuses_on_its_copy() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let nan = <Dual64 as geom_core::Real>::from_f64(f64::NAN);
@@ -489,8 +490,8 @@ fn a_duals_poisoned_sign_refuses_as_poisoned() {
         crate::test_support::gate_sign::<Dual64>().within(crate::test_support::pinned_budget());
     let read = crate::props::measure_to(&cube, &faces, band, tol, question).map(|(stop, _)| stop);
     assert!(
-        matches!(read, Err(MassPropsError::Poisoned { .. })),
-        "a NaN volume's sign is poisoned: {read:?}"
+        matches!(read, Err(MassPropsError::BaseUncopied { .. })),
+        "a NaN body's sign refuses on its copy: {read:?}"
     );
 }
 
@@ -508,7 +509,7 @@ fn the_certificate_is_open_where_the_sum_decides() {
         return;
     }
     let band = Band::linear(tol).unwrap();
-    let r = 10.5 * tol.eps();
+    let r = crate::test_support_fixtures::needle_width(tol);
     let turn = geom_core::test_support::rigid(
         &geom_core::Affine3::rotation_about_axis(
             Point3::new(0.0, 0.0, 0.0),

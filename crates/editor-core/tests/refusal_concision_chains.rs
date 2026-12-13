@@ -6806,7 +6806,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     if (tol.eps() - 1e-9).abs() < 1e-15 {
         use geom_core::Dual64;
         use topo::AtRestPolicy as _;
-        let w = 10.5 * tol.eps();
+        let w = topo::test_support::needle_width(tol);
         // Turned off the axes: every aimed ray at the cavity meets a wedge
         // (a face it passes within the band of two edges of), where along
         // the axes a ray aimed at the cavity's end reads it.

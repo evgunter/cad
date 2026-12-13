@@ -473,11 +473,6 @@ fn refused_as_two_outer_shells(what: &str, body: &topo::Body<f64>) {
     );
 }
 
-/// Every solid's shells, in arena order.
-fn pieces_at<T: geom_core::Decide>(body: &Body<T>) -> Vec<Vec<topo::ShellKey>> {
-    body.solids().map(|(_, s)| s.shells.clone()).collect()
-}
-
 /// This file's islands built at any scalar: an island in a cavity, a
 /// hollow operand's island landing as the void of its island's solid,
 /// and two islanded voids, each the result body.
@@ -525,24 +520,17 @@ fn islands_at<T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy>() -
 
 /// **The islands sort at a dual as at `f64`**: each result's solids hold
 /// the shells `f64`'s do, and its body copied out to `f64` stores what
-/// the plain build's copy stores.
+/// the plain build's copy stores. Rays read every shell here, so no role
+/// is read at the dual's base: a differential of the sort, not of the
+/// base reading.
 #[test]
 fn the_islands_sort_at_a_dual_as_at_f64() {
+    use topo::test_support::{assert_copies_alike, pieces};
     let plain = islands_at::<f64>();
     let dual = islands_at::<geom_core::Dual64>();
     for (i, (d, p)) in dual.iter().zip(&plain).enumerate() {
-        assert!(
-            pieces_at(p).len() > 1,
-            "island {i}: f64 sorts it into pieces"
-        );
-        assert_eq!(pieces_at(d), pieces_at(p), "island {i}: the dual's pieces");
-        let differ = topo::copy_out::stored_differences(
-            &topo::copy_out::copied_out(d, tol()).expect("the dual body copies out"),
-            &topo::copy_out::copied_out(p, tol()).expect("the plain body copies out"),
-        );
-        assert!(
-            differ.is_empty(),
-            "island {i}: the copies differ: {differ:?}"
-        );
+        assert!(pieces(p).len() > 1, "island {i}: f64 sorts it into pieces");
+        assert_eq!(pieces(d), pieces(p), "island {i}: the dual's pieces");
+        assert_copies_alike(&format!("island {i}"), d, p, tol());
     }
 }

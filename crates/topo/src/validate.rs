@@ -4319,6 +4319,13 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
+        // The dual stored a record its base does not certify, which no
+        // build at the base makes.
+        M::BaseUncopied { .. } => reading(
+            "its copy at its base scalar, where a dual reads its volume's sign, is refused",
+            DEFECT.into(),
+            Err(Aborts),
+        ),
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),

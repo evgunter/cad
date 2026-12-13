@@ -525,9 +525,10 @@ mod tests {
 
     /// The two cubes of the rows below beside a third whose every plane's
     /// origin is NaN, at a dual: no aimed ray reads it, and the dual reads
-    /// its volume's sign off the walk's sums, which the NaN poisons (a
-    /// certifying scalar reads it off the cube's corners, which hold no
-    /// NaN); `two` keeps both cubes, else only the first.
+    /// its volume's sign at its base on the body copied out, which the
+    /// base refuses (an edge on a NaN plane does not certify; a certifying
+    /// scalar reads the sign off the cube's corners, which hold no NaN);
+    /// `two` keeps both cubes, else only the first.
     fn beside_a_poisoned_cube(two: bool) -> Body<geom_core::Dual64> {
         use geom_core::Real as _;
         let tol = Tol::witness();
@@ -555,12 +556,12 @@ mod tests {
         body
     }
 
-    /// **A role read over a poisoned volume is the kernel's, never a
-    /// loosening**: beside two cubes, a third whose every plane's origin
-    /// is NaN, so its volume cannot be read. Its sign is read off its
-    /// enclosure alone, which no tolerance reads otherwise, and a NaN is
-    /// no rounding a measurement limit covers, so no tolerance is offered
-    /// and the ending is the kernel's.
+    /// **A role read over a poisoned body is the kernel's or the file's,
+    /// never a loosening**: beside two cubes, a third whose every plane's
+    /// origin is NaN. At a dual its sign is read at the base on the body
+    /// copied out, and the base refuses the copy on an edge of a NaN
+    /// plane: a NaN is no rounding a measurement limit covers, so no
+    /// tolerance is offered and the ending is the kernel's or the file's.
     #[test]
     fn a_poisoned_role_beside_two_pieces_offers_no_tolerance() {
         let mut body = beside_a_poisoned_cube(true);
@@ -575,12 +576,14 @@ mod tests {
             text,
             format!(
                 "whether a shell of the body bounds material or a cavity could not be decided, \
-                 so the piece it belongs to is unknown: the sign of a shell's volume cannot be \
-                 read: its volume could not be read (NaN or a refused enclosure). \
+                 so the piece it belongs to is unknown: a dual reads a volume's sign at its base \
+                 scalar, on the body copied out, and the base refused the copy: an edge: the \
+                 residual against one of the edge's surfaces at sample 0 escalated: margin is \
+                 invalid (NaN or a refused enclosure) against the ambiguity band (1e-9, 1e-8). \
                  {}",
-                geom_core::KERNEL_DEFECT_ENDING
+                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
-            "the kernel's, with no tolerance offered"
+            "the kernel's or the file's, with no tolerance offered"
         );
         assert_eq!(body.solids().count(), 1, "nothing moved");
     }

@@ -269,6 +269,13 @@ pub enum MassPropsError {
     /// A face's outer loop is a lone vertex: the face has no outline,
     /// so no region to measure ([`crate::NoOutline`]).
     NoOutline(crate::NoOutline),
+    /// The body's copy at its base scalar, which a dual reads a volume's
+    /// sign on, is refused ([`AtRestPolicy::roles_at_base`]): at a dual no
+    /// copy is no role.
+    BaseUncopied {
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
     /// An edge is M3 null-edge scaffolding (no carrier by type — see
     /// `crate::null`): the body is mid-surgery, and mass properties are
     /// defined on at-rest bodies only (tier 2 refuses null entities).
@@ -357,6 +364,35 @@ impl MassPropsError {
                 "the body's structure is incomplete ({what}). {}",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING
             ),
+            Self::BaseUncopied { source } => {
+                use crate::copy_out::CopyOutError as E;
+                use geom_brep::recourse::{at_rest, read_at};
+                let head = "a dual reads a volume's sign at its base scalar, on the body copied \
+                            out, and the base refused the copy";
+                match &**source {
+                    E::Edge { error, .. } => {
+                        write!(f, "{head}: an edge: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Row { error, .. } => {
+                        write!(f, "{head}: a chart row: {}", read_at(error, at_rest(at)))
+                    }
+                    E::Approx { error, .. } => write!(
+                        f,
+                        "{head}: an approximating surface: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::ApproxUnfitted { .. } => write!(
+                        f,
+                        "{head}: an approximating surface the base fits no offset of. {}",
+                        geom_core::NOT_YET_ENDING
+                    ),
+                    E::Unlinked { what } => write!(
+                        f,
+                        "{head}: {what} does not resolve. {}",
+                        geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    ),
+                }
+            }
             Self::NoOutline(_) => write!(
                 f,
                 "a face's outline is a single vertex, so the face bounds no region to \
@@ -1292,10 +1328,6 @@ pub struct SignCertificate<'b, T: AtRestPolicy> {
     /// What the question the certificate is walked under may spend, and
     /// has spent ([`Self::ask`]).
     spend: Spend,
-    /// The budget that question was asked under, which a reading of the
-    /// same faces at another scalar asks again
-    /// ([`AtRestPolicy::role_walk_at_base`]).
-    asked: Budget,
 }
 
 impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
@@ -1361,7 +1393,6 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             quad,
             runs,
             spend: Spend::default(),
-            asked: Budget::KERNEL,
         }
     }
 
@@ -1380,12 +1411,11 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
     /// # Errors
     ///
     /// [`MassPropsError::Budget`] where the budget is under one reading.
-    fn ask(&mut self, asked: Budget) -> Result<(), MassPropsError> {
-        let budget = asked
+    fn ask(&mut self, budget: Budget) -> Result<(), MassPropsError> {
+        let budget = budget
             .of_reading(self.reading())
             .map_err(|readings| MassPropsError::Budget { readings })?;
         self.spend = Spend { budget, spent: 0 };
-        self.asked = asked;
         Ok(())
     }
 
@@ -2424,7 +2454,6 @@ impl<T: AtRestPolicy> fmt::Debug for SignCertificate<'_, T> {
             tol: _,
             quad: _,
             spend: _,
-            asked: _,
             runs,
         } = self;
         let VolumeEnclosure {
@@ -2554,7 +2583,6 @@ impl<'b, T: AtRestPolicy> SignCertificate<'b, T> {
             quad,
             runs,
             spend: _,
-            asked: _,
         } = self;
         KeptSign {
             band,
@@ -7188,6 +7216,9 @@ pub(crate) fn shell_volume_role<T: AtRestPolicy>(
     quad: Option<T::QuadLane>,
 ) -> Result<ShellRole, ShellClassifyError> {
     let faces = body.get_shell(shell).map_or(&[][..], |s| &s.faces[..]);
+    if let Some(role) = role_at_base(body, faces, band, tol, crate::validate::PLUS_V_SIGN) {
+        return shell_role_of_walk(shell, role);
+    }
     let mut certificate = SignCertificate::at_round_zero(
         body,
         faces,
@@ -7207,10 +7238,18 @@ fn shell_volume_role_of<T: AtRestPolicy>(
     shell: ShellKey,
     certificate: &mut SignCertificate<'_, T>,
 ) -> Result<ShellRole, ShellClassifyError> {
-    let props = |source| ShellClassifyError::Props { shell, source };
     let Some(role) = role_walk_set(&mut [certificate], crate::validate::PLUS_V_SIGN).pop() else {
         unreachable!("a role walk over one member reads one role")
     };
+    shell_role_of_walk(shell, role)
+}
+
+/// A role walk's answer for `shell`, as a shell's role or its refusal.
+fn shell_role_of_walk(
+    shell: ShellKey,
+    role: Result<ShellRole, RoleWalkRefusal>,
+) -> Result<ShellRole, ShellClassifyError> {
+    let props = |source| ShellClassifyError::Props { shell, source };
     match role {
         Ok(role) => Ok(role),
         Err(RoleWalkRefusal::Refused(source)) => Err(props(source)),
@@ -7331,9 +7370,20 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     members: &mut [&mut SignCertificate<'b, T>],
     names: SignNames,
 ) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
-    if let Some(read) = T::role_walk_at_base(members, names) {
-        return read;
+    match members_at_base(members, names) {
+        Some(read) => read,
+        None => own_role_walk_set(members, names),
     }
+}
+
+/// [`role_walk_set`] at the members' own scalar, never at its base: the
+/// walk of their sums, certified through the scalar's own lane. Its
+/// callers are [`role_walk_set`], and the rows that ask whether a dual's
+/// own walk would decide a body its base reads.
+pub(crate) fn own_role_walk_set<'b, T: AtRestPolicy>(
+    members: &mut [&mut SignCertificate<'b, T>],
+    names: SignNames,
+) -> Vec<Result<ShellRole, RoleWalkRefusal>> {
     let n = members.len();
     let mut read: Vec<Option<Result<ShellRole, RoleWalkRefusal>>> = (0..n).map(|_| None).collect();
     let mut last: Vec<Option<(RoleUnread, Option<SignLimit>)>> = vec![None; n];
@@ -7394,29 +7444,106 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
         .collect()
 }
 
-/// **The roles of `members` read at the base of their scalar** (the
-/// dual arm of [`AtRestPolicy::role_walk_at_base`]): their one body
-/// copied out ([`crate::copy_out::copied_out`]), each member's faces read
-/// again there from round 0, at its band and tolerance under the budget
-/// it was asked, through the base's quadrature lane, and walked as a set.
-/// Each member's role or refusal is the base's; nothing of the base's
-/// certificates is kept. `None` where the base refuses the copy, and the
-/// members' own walk stands.
+/// **The roles of `selections` read at the base of a dual** (the dual
+/// arm of [`AtRestPolicy::roles_at_base`]): `body` copied out
+/// ([`crate::copy_out::copied_out`]), each selection's faces read there
+/// from round 0 through the base's quadrature lane under the kernel's
+/// budget, and walked as one set, so each role or refusal is the base's
+/// and nothing of the base's certificates is kept. Where the base
+/// refuses the copy, every selection refuses with the copy's reason
+/// ([`MassPropsError::BaseUncopied`]): at a dual no copy is no role.
 ///
-/// A base refusal here is held by no row: no body is known whose copy the
-/// base accepts and whose walk it refuses (`f64` signs every needle, tiny
-/// cube and needle with any subset of its faces' senses flipped that was
-/// tried, and a body it cannot sign, a pending or NaN surface, does not
-/// copy out).
-fn base_role_walk<T>(
-    members: &[&mut SignCertificate<'_, T>],
+/// Every selection reads the whole body's copy, so each role read at a
+/// dual re-certifies every edge and chart row of its body for one sign;
+/// nothing memoises the copy across a Boolean's selections. The switch
+/// (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`)
+/// removes that: one copy per finish, read by the base's own passes.
+///
+/// A base refusal of the walk itself is held by no row: no body is known
+/// whose copy the base accepts and whose walk it refuses (`f64` signs
+/// every needle, tiny cube and needle with any subset of its faces'
+/// senses flipped that was tried, and a body it cannot sign, a pending or
+/// NaN surface, does not copy out).
+fn base_roles<T>(
+    body: &Body<T>,
+    selections: &[&[FaceKey]],
+    band: Band,
+    tol: Tol,
     names: SignNames,
-) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>>
+) -> Vec<Result<ShellRole, RoleWalkRefusal>>
 where
     T: AtRestPolicy,
     T::Value: AtRestPolicy,
 {
+    let base = match crate::copy_out::copied_out(body, tol) {
+        Ok(base) => base,
+        Err(source) => {
+            return selections
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::BaseUncopied {
+                        source: Box::new(source.clone()),
+                    }))
+                })
+                .collect();
+        }
+    };
+    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = selections
+        .iter()
+        .map(|faces| {
+            SignCertificate::at_round_zero(
+                &base,
+                faces,
+                band,
+                tol,
+                <T::Value as AtRestPolicy>::quad_lane(),
+                FaceWalk::Mapped,
+                Budget::KERNEL,
+            )
+        })
+        .collect();
+    let walked = {
+        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
+            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
+        role_walk_set(&mut walking, names)
+    };
+    let mut walked = walked.into_iter();
+    rebuilt
+        .into_iter()
+        .map(|member| match member {
+            Ok(_) => {
+                let Some(role) = walked.next() else {
+                    unreachable!("a sign walk reads every member it is handed")
+                };
+                role
+            }
+            Err(source) => Err(RoleWalkRefusal::Refused(source)),
+        })
+        .collect()
+}
+
+/// [`AtRestPolicy::roles_at_base`] of certificates already read: their
+/// one body and their faces. `None` where their scalar reads its own.
+/// Members on two bodies refuse [`MassPropsError::Corrupt`], every one:
+/// the base reads one body's copy.
+fn members_at_base<T: AtRestPolicy>(
+    members: &[&mut SignCertificate<'_, T>],
+    names: SignNames,
+) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
     let first = members.first()?;
+    let faces: Vec<Vec<FaceKey>> = members
+        .iter()
+        .map(|m| m.runs.iter().map(|run| run.face).collect())
+        .collect();
+    let selections: Vec<&[FaceKey]> = faces.iter().map(Vec::as_slice).collect();
+    let crate::lane_seal::BaseRoles(read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        first.body,
+        &selections,
+        first.band,
+        first.tol,
+        names,
+    )?;
     if members.iter().any(|m| !core::ptr::eq(m.body, first.body)) {
         return Some(
             members
@@ -7429,42 +7556,33 @@ where
                 .collect(),
         );
     }
-    let base = crate::copy_out::copied_out(first.body, first.tol).ok()?;
-    let mut rebuilt: Vec<Result<SignCertificate<'_, T::Value>, MassPropsError>> = members
-        .iter()
-        .map(|m| {
-            let faces: Vec<FaceKey> = m.runs.iter().map(|run| run.face).collect();
-            SignCertificate::at_round_zero(
-                &base,
-                &faces,
-                m.band,
-                m.tol,
-                <T::Value as AtRestPolicy>::quad_lane(),
-                FaceWalk::Mapped,
-                m.asked,
-            )
-        })
-        .collect();
-    let walked = {
-        let mut walking: Vec<&mut SignCertificate<'_, T::Value>> =
-            rebuilt.iter_mut().filter_map(|r| r.as_mut().ok()).collect();
-        role_walk_set(&mut walking, names)
+    Some(read)
+}
+
+/// **The role of `faces`, read before any round of it at `body`'s
+/// scalar** where that scalar reads its roles at its base
+/// ([`AtRestPolicy::roles_at_base`]), so a face the scalar's own round 0
+/// refuses does not stand between a dual and its base's read. `None`
+/// where the scalar reads its own.
+pub(crate) fn role_at_base<T: AtRestPolicy>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    band: Band,
+    tol: Tol,
+    names: SignNames,
+) -> Option<Result<ShellRole, RoleWalkRefusal>> {
+    let crate::lane_seal::BaseRoles(mut read) = T::roles_at_base(
+        crate::lane_seal::Token(()),
+        body,
+        &[faces],
+        band,
+        tol,
+        names,
+    )?;
+    let (Some(role), true) = (read.pop(), read.is_empty()) else {
+        unreachable!("the base reads one role per selection it is handed")
     };
-    let mut walked = walked.into_iter();
-    Some(
-        rebuilt
-            .into_iter()
-            .map(|member| match member {
-                Ok(_) => {
-                    let Some(role) = walked.next() else {
-                        unreachable!("a sign walk reads every member it is handed")
-                    };
-                    role
-                }
-                Err(source) => Err(RoleWalkRefusal::Refused(source)),
-            })
-            .collect(),
-    )
+    Some(role)
 }
 
 /// The refusal of a shell whose bracket `[lo, hi]` classified to neither
@@ -8503,22 +8621,30 @@ pub trait AtRestPolicy:
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
 
-    /// **A role walk's members read at this scalar's base**, every role
-    /// walk's one entry ([`role_walk_set`], which every role read and so
-    /// every caller reaches): `None` where the scalar's own walk is its
-    /// base's. At a dual, whose lane holds no values, a role is always its
-    /// base's: the members' body is copied out and walked there through
-    /// the base's lane (`base_role_walk`), a selection resting on
-    /// certifying arithmetic at the value scalar (geom-core README, DL5.3).
-    /// A body whose copy the base refuses keeps its own walk's reading.
-    /// Members on two bodies are a kernel defect and refuse
-    /// `MassPropsError::Corrupt`.
-    #[allow(private_interfaces)]
-    fn role_walk_at_base(
-        members: &[&mut SignCertificate<'_, Self>],
+    /// **The roles of `selections` of `body` read at this scalar's
+    /// base**, one per selection in their order: `None` where the
+    /// scalar's own role read is its base's. At a dual, whose lane holds
+    /// no values, a role is its base's read and never its own: `body` is
+    /// copied out and the selections walked there through the base's lane
+    /// (`base_roles`), a selection resting on certifying arithmetic at the
+    /// value scalar (geom-core README, DL5.3); where the base refuses the
+    /// copy, every selection refuses [`MassPropsError::BaseUncopied`].
+    /// Sealed by its token, so the crate's role reader is its one caller:
+    /// a shell's volume ([`shell_volume_role`]) and point containment's
+    /// side at infinity ask it before any round is read at the dual, and
+    /// a walk of certificates already read ([`role_walk_set`]: check 7, a
+    /// shell classification, a certificate's continuation) asks it with
+    /// their faces.
+    #[doc(hidden)]
+    fn roles_at_base(
+        seal: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
         names: SignNames,
-    ) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
-        let _ = (members, names);
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        let _ = (seal, body, selections, band, tol, names);
         None
     }
 
@@ -9732,12 +9858,17 @@ where
         None
     }
 
-    #[allow(private_interfaces)]
-    fn role_walk_at_base(
-        members: &[&mut SignCertificate<'_, Self>],
+    fn roles_at_base(
+        _: crate::lane_seal::Token,
+        body: &Body<Self>,
+        selections: &[&[FaceKey]],
+        band: Band,
+        tol: Tol,
         names: SignNames,
-    ) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
-        base_role_walk(members, names)
+    ) -> Option<crate::lane_seal::BaseRoles> {
+        Some(crate::lane_seal::BaseRoles(base_roles(
+            body, selections, band, tol, names,
+        )))
     }
 
     type RegionLane = geom_core::NoLane;

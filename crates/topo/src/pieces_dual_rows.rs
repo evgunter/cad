@@ -1,13 +1,16 @@
 //! **A dual reads the roles its base reads**
-//! ([`crate::props::AtRestPolicy::role_walk_at_base`]): a shell no aimed
-//! ray reads takes its role off the sign of its volume, which a dual's
-//! lane does not certify, so the dual reads it at its base on the body
-//! copied out. Each row is a dual's build or sort held against the same
-//! at `f64`.
+//! ([`crate::props::AtRestPolicy::roles_at_base`]): a shell no aimed ray
+//! reads takes its role off the sign of its volume, which a dual's lane
+//! does not certify, so the dual reads it at its base on the body copied
+//! out, before any round of it at the dual; where the base refuses the
+//! copy, the role refuses with the copy's reason. Each row is a dual's
+//! build, sort or role read held against the same at its base.
 //!
 //! Red with the dual's base reading gone (the trait's default `None`):
 //! the needle stays under the brick's solid, the split's two needles stay
-//! one solid, and the union with a needle refuses.
+//! one solid, the union with a needle refuses, the ellipse-trimmed wall
+//! refuses at the dual's own round 0, and the copy-refused bodies sort
+//! or refuse otherwise than with the copy's reason.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,10 +18,10 @@ use geom_core::{Band, Decide, Dual64, Tol};
 
 use crate::FinishedBody as _;
 use crate::body::Body;
-use crate::entity::ShellKey;
+use crate::copy_out::CopyOutError;
 use crate::pieces::{PieceSortError, sort_into_pieces};
-use crate::props::AtRestPolicy;
-use crate::test_support_fixtures::brick;
+use crate::props::{AtRestPolicy, MassPropsError, ShellClassifyError};
+use crate::test_support_fixtures::{assert_copies_alike, brick, pieces};
 
 type Range = (f64, f64);
 
@@ -30,11 +33,8 @@ fn band() -> Band {
     Band::linear(tol()).unwrap()
 }
 
-/// A brick `(1, w, w)` long, `w` ten and a half ε across: no face is
-/// wide enough to offer an aimed ray, so its role is its volume's sign
-/// (`tests/shell_role_reader.rs`, the needle rows).
 fn needle_width() -> f64 {
-    10.5 * tol().eps()
+    crate::test_support_fixtures::needle_width(tol())
 }
 
 /// Every brick of `boxes` filed under one solid, then `extra`.
@@ -54,22 +54,20 @@ fn sort<T: Decide + AtRestPolicy>(body: &mut Body<T>) -> Result<(), PieceSortErr
     sort_into_pieces(body, band(), tol(), T::quad_lane(), None)
 }
 
-/// Each solid's shells, in arena order.
-fn pieces<T: Decide>(body: &Body<T>) -> Vec<Vec<ShellKey>> {
-    body.solids().map(|(_, s)| s.shells.clone()).collect()
-}
-
-/// Whether some shell of `body`, its shells filed under one solid, is
-/// one no aimed ray reads, so its role is its volume's sign, which a dual
-/// reads only at its base. At an ε where every shell's rays read, the row
-/// stands down loudly: its pieces agree without the base's reading.
-fn no_ray_reads(body: &Body<Dual64>) {
+/// Whether `body`, its shells filed under one solid, holds a shell that
+/// only its base reads: no aimed ray reads it, and the dual's own walk of
+/// its volume ([`crate::props::own_role_walk_set`]) decides no role. At
+/// an ε where none does, the row stands down loudly: its answers agree
+/// without the base's reading (at ε 1e-6 the dual's own sums decide a
+/// needle [`needle_width`] across).
+fn base_reads_a_shell<T: Decide + AtRestPolicy>(body: &Body<T>) {
+    use crate::props::{Budget, FaceWalk, SignCertificate, own_role_walk_set};
     use crate::side_reader::{SideUnread, side_at_infinity};
     use crate::solid_contain::{SolidContainment, SolidFaces};
     let mut merged = body.clone();
     merged.merge_all_solids().unwrap();
-    let unread = |shell| {
-        matches!(
+    let base_only = |shell| {
+        let no_ray = matches!(
             side_at_infinity(
                 &merged,
                 &SolidFaces::of_shell(&merged, shell),
@@ -77,18 +75,34 @@ fn no_ray_reads(body: &Body<Dual64>) {
                 || { Err::<SolidContainment, ()>(()) }
             ),
             Ok(Err(SideUnread::Fallback { .. }))
+        );
+        let faces = &merged.get_shell(shell).unwrap().faces;
+        let own_decides = SignCertificate::at_round_zero(
+            &merged,
+            faces,
+            band(),
+            tol(),
+            None,
+            FaceWalk::Mapped,
+            Budget::KERNEL,
         )
+        .is_ok_and(|mut c| {
+            own_role_walk_set(&mut [&mut c], crate::validate::PLUS_V_SIGN)
+                .pop()
+                .is_some_and(|r| r.is_ok())
+        });
+        no_ray && !own_decides
     };
-    if !merged.shells().any(|(shell, _)| unread(shell)) {
+    if !merged.shells().any(|(shell, _)| base_only(shell)) {
         test_utils::vacuity::stood_down(
-            "every needle's rays read its role at this ε",
-            "the row is a witness only where a role is its volume's sign",
+            "every shell's rays or the dual's own sums read its role at this ε",
+            "the row is a witness only where a role is its base's alone",
         );
     }
 }
 
-/// **A needle beside a brick is a piece of its own at a dual too**: no
-/// aimed ray reads the needle, and the dual's sort files it under a
+/// **A needle beside a brick is a piece of its own at a dual too**, the
+/// needle's role read at the base, and the dual's sort files it under a
 /// solid of its own exactly as `f64`'s does.
 #[test]
 fn a_needle_beside_a_brick_sorts_at_a_dual_as_at_f64() {
@@ -99,53 +113,17 @@ fn a_needle_beside_a_brick_sorts_at_a_dual_as_at_f64() {
     ];
     let mut plain = one_solid::<f64>(&boxes, None);
     let mut dual = one_solid::<Dual64>(&boxes, None);
-    no_ray_reads(&dual);
+    base_reads_a_shell(&dual);
     sort(&mut plain).expect("f64 reads every role");
     sort(&mut dual).expect("the dual reads every role at its base");
     assert_eq!(pieces(&plain).len(), 2, "f64: the needle is a piece");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
 }
 
-/// The two cubes of `pieces::tests` beside a third whose every surface
-/// is pending: no face of it offers an aim, and its volume refuses on
-/// its first face at every scalar.
-fn beside_a_pending_cube<T: Decide + AtRestPolicy>() -> Body<T> {
-    let mut pending = brick::<T>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol());
-    for surface in pending.surfaces.values_mut() {
-        *surface = crate::SurfaceSlot::Pending;
-    }
-    one_solid(
-        &[
-            [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
-            [(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)],
-        ],
-        Some(pending),
-    )
-}
-
-/// **A shell `f64` cannot read refuses at a dual with `f64`'s finding**:
-/// the pending cube beside two cubes refuses `RoleUnread` at both
-/// scalars with one refusal, and nothing moves. Its body does not copy
-/// out (an edge on a pending surface), so the dual's own refusal stands.
-#[test]
-fn a_shell_f64_cannot_read_refuses_at_a_dual_with_its_finding() {
-    let mut plain = beside_a_pending_cube::<f64>();
-    let mut dual = beside_a_pending_cube::<Dual64>();
-    let third = plain.shells().nth(2).unwrap().0;
-    let unread = |e: PieceSortError| match e {
-        PieceSortError::RoleUnread { shell, source } => (shell, source),
-        other => panic!("refuses as an unread role: {other:?}"),
-    };
-    let theirs = unread(sort(&mut plain).expect_err("f64 cannot read the third shell"));
-    let ours = unread(sort(&mut dual).expect_err("nor can the dual"));
-    assert_eq!(theirs.0, third, "f64 names the pending shell");
-    assert_eq!(ours, theirs, "the dual's refusal is f64's");
-    assert_eq!(dual.solids().count(), 1, "nothing moved at the dual");
-}
-
-/// A U, `brick ∖ notch`, whose two prongs are `w` thick, split by the
-/// plane `w` below its top: the side above is two needles, each a piece
-/// of its own. `None` where the U or the split refuses.
+/// A U, `brick ∖ notch`, whose two prongs are a needle's width thick,
+/// split by the plane that width below its top: the side above is two
+/// needles, each a piece of its own. `None` where the U or the split
+/// refuses.
 fn needles_above_a_split<T: Decide + geom_core::Bounds + AtRestPolicy>() -> Option<Body<T>> {
     let w = needle_width();
     let rest = |b: Body<T>| crate::finish(crate::Built::of(b), tol()).unwrap();
@@ -179,16 +157,10 @@ fn a_split_leaving_two_needles_copies_out_to_the_plain_builds_pieces() {
         return;
     };
     let dual = needles_above_a_split::<Dual64>().expect("the dual builds what f64 builds");
-    no_ray_reads(&dual);
+    base_reads_a_shell(&dual);
     assert_eq!(pieces(&plain).len(), 2, "f64: two needles, two pieces");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
-    let copy = crate::copy_out::copied_out(&dual, tol()).expect("the dual body copies out");
-    let own = crate::copy_out::copied_out(&plain, tol()).expect("the plain body copies out");
-    let differ = crate::copy_out::stored_differences(&copy, &own);
-    assert!(
-        differ.is_empty(),
-        "the copy stores the plain build's: {differ:?}"
-    );
+    assert_copies_alike("the split's needles", &dual, &plain, tol());
 }
 
 /// `far brick ∪ needle`, both at rest: two pieces, the needle's side read
@@ -204,32 +176,23 @@ fn far_brick_and_needle<T: Decide + geom_core::Bounds + AtRestPolicy>() -> Body<
     }
 }
 
-/// **A union with a needle builds at a dual as at `f64`**: two pieces,
-/// and the dual body copied out stores what the plain build's copy
-/// stores.
+/// **A union with a needle builds at a dual as at `f64`**: point
+/// containment reads the needle's side at the base, so the union holds
+/// two pieces, and the dual body copied out stores what the plain
+/// build's copy stores.
 #[test]
 fn a_union_with_a_needle_builds_at_a_dual_as_at_f64() {
     let plain = far_brick_and_needle::<f64>();
     let dual = far_brick_and_needle::<Dual64>();
-    no_ray_reads(&dual);
+    base_reads_a_shell(&dual);
     assert_eq!(pieces(&plain).len(), 2, "f64: two pieces");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
-    let differ = crate::copy_out::stored_differences(
-        &crate::copy_out::copied_out(&dual, tol()).expect("the dual body copies out"),
-        &crate::copy_out::copied_out(&plain, tol()).expect("the plain body copies out"),
-    );
-    assert!(
-        differ.is_empty(),
-        "the copy stores the plain build's: {differ:?}"
-    );
+    assert_copies_alike("the union", &dual, &plain, tol());
 }
 
 /// **A needle beside a brick, and a union with a needle, at
 /// `Dual<Interval>` as at `Interval`**: the dual's pieces are its base's
-/// at the enclosure scalar too. Red with the dual's base reading gone, at
-/// ε 1e-9 and 1e-12: the needle stays under the brick's solid and the
-/// union refuses. At ε 1e-6 the dual's own sums decide a needle this
-/// wide, and the row holds without the base's reading.
+/// at the enclosure scalar too.
 #[test]
 fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
     use geom_core::{DualInterval, Interval};
@@ -240,6 +203,7 @@ fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
     ];
     let mut plain = one_solid::<Interval>(&boxes, None);
     let mut dual = one_solid::<DualInterval>(&boxes, None);
+    base_reads_a_shell(&dual);
     sort(&mut plain).expect("Interval reads every role");
     sort(&mut dual).expect("the dual reads every role at its base");
     assert_eq!(pieces(&plain).len(), 2, "Interval: the needle is a piece");
@@ -248,6 +212,139 @@ fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
     let dual = far_brick_and_needle::<DualInterval>();
     assert_eq!(pieces(&plain).len(), 2, "Interval: two pieces");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's union");
+}
+
+/// **A face the dual's own round 0 refuses is read at the base**: the
+/// ellipse-trimmed cylinder wall's curved face has no closed form, so a
+/// dual's round 0 refuses it (`NotIsoRectangle`), and the base reads it
+/// through its quadrature lane. The dual's volume role is `f64`'s through
+/// its lane, refusal and all (the face carries no pcurve cache, which the
+/// lane needs). Red with the dual's base reading gone or the base read
+/// with no lane (`NotIsoRectangle`), and with a base refusal read as a
+/// role.
+#[test]
+fn a_face_the_duals_round_zero_refuses_is_read_at_the_base() {
+    for phi in [0.2, 0.4, 0.8] {
+        let (plain, face, _) = crate::test_support_fixtures::oblique_rim_wall_in::<f64>(phi);
+        let (dual, _, _) = crate::test_support_fixtures::oblique_rim_wall_in::<Dual64>(phi);
+        let shell = plain.get_face(face).unwrap().shell;
+        let theirs =
+            crate::props::shell_volume_role(&plain, shell, band(), tol(), f64::quad_lane());
+        let ours = crate::props::shell_volume_role(&dual, shell, band(), tol(), None);
+        assert_eq!(ours, theirs, "φ {phi}: the dual's volume role is f64's");
+        assert!(
+            matches!(
+                ours,
+                Err(ShellClassifyError::Props {
+                    source: MassPropsError::Face {
+                        source: geom_brep::props::PropsError::QuadratureUnsupported { .. },
+                        ..
+                    },
+                    ..
+                })
+            ),
+            "φ {phi}: read through the quadrature: {ours:?}"
+        );
+    }
+}
+
+/// A pending cube: every surface pending, so no face of it offers an aim,
+/// its volume refuses at `f64`, and no edge on it certifies at the base,
+/// so its body does not copy out.
+fn pending_cube<T: Decide + AtRestPolicy>() -> Body<T> {
+    let mut pending = brick::<T>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol());
+    for surface in pending.surfaces.values_mut() {
+        *surface = crate::SurfaceSlot::Pending;
+    }
+    pending
+}
+
+/// Whether `e` is `shell`'s role refused on a copy an edge stopped, the
+/// rays' corner, where one was set aside, beside it.
+fn refused_on_the_copy(shell: crate::ShellKey, e: &ShellClassifyError) -> bool {
+    match e {
+        ShellClassifyError::Corner {
+            shell: s, volume, ..
+        } => *s == shell && refused_on_the_copy(shell, volume),
+        ShellClassifyError::Props {
+            shell: s,
+            source: MassPropsError::BaseUncopied { source },
+        } => *s == shell && matches!(**source, CopyOutError::Edge { .. }),
+        _ => false,
+    }
+}
+
+/// **At a dual no copy is no role**: a needle beside a brick under one
+/// solid, and a pending cube as a solid of its own. `f64` reads the
+/// needle `Outer` and sorts three solids; the dual cannot copy the body
+/// out, so the needle's role, which only its base reads, refuses with the
+/// copy's reason. Beside one decided `Outer` the sort then moves nothing
+/// (the residue it leaves to check 10 at the at-rest gate, which a dual's
+/// finish runs at its base once it copies out).
+#[test]
+fn a_role_refuses_with_the_copys_reason_where_the_base_refuses_the_copy() {
+    fn body<T: Decide + AtRestPolicy>() -> Body<T> {
+        let w = needle_width();
+        let mut body = one_solid::<T>(
+            &[
+                [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+                [(3.0, 4.0), (0.0, w), (0.0, w)],
+            ],
+            None,
+        );
+        crate::graft_disjoint_all_keyed(&mut body, &pending_cube()).unwrap();
+        body
+    }
+    let mut plain = body::<f64>();
+    let mut dual = body::<Dual64>();
+    let needle = plain.shells().nth(1).unwrap().0;
+    assert_eq!(
+        crate::props::shell_role(&plain, needle, band(), tol(), f64::quad_lane()),
+        Ok(crate::ShellRole::Outer),
+        "f64 reads the needle"
+    );
+    let ours = crate::props::shell_role(&dual, needle, band(), tol(), None);
+    assert!(
+        ours.as_ref().is_err_and(|e| refused_on_the_copy(needle, e)),
+        "the dual refuses the needle on its copy: {ours:?}"
+    );
+    sort(&mut plain).expect("f64 reads every role it needs");
+    assert_eq!(pieces(&plain).len(), 3, "f64: three solids");
+    sort(&mut dual).expect("beside one decided Outer the sort moves nothing");
+    assert_eq!(pieces(&dual).len(), 2, "nothing moved at the dual");
+}
+
+/// **A shell `f64` cannot read refuses at a dual with the copy's
+/// reason**: a pending cube filed beside two cubes under one solid
+/// refuses `RoleUnread` at both scalars, at `f64` on its pending face and
+/// at the dual on the copy that face stops, and nothing moves.
+#[test]
+fn a_shell_f64_cannot_read_refuses_at_a_dual_with_the_copys_reason() {
+    let cubes = [
+        [(0.0, 1.0), (0.0, 1.0), (0.0, 1.0)],
+        [(3.0, 4.0), (0.0, 1.0), (0.0, 1.0)],
+    ];
+    let mut plain = one_solid::<f64>(&cubes, Some(pending_cube()));
+    let mut dual = one_solid::<Dual64>(&cubes, Some(pending_cube()));
+    let third = plain.shells().nth(2).unwrap().0;
+    match sort(&mut plain) {
+        Err(PieceSortError::RoleUnread {
+            shell,
+            source:
+                ShellClassifyError::Props {
+                    source: MassPropsError::PendingFace { .. },
+                    ..
+                },
+        }) if shell == third => {}
+        other => panic!("f64 refuses the pending shell on its face: {other:?}"),
+    }
+    match sort(&mut dual) {
+        Err(PieceSortError::RoleUnread { shell, source }) if shell == third => {
+            assert!(refused_on_the_copy(third, &source), "{source:?}");
+        }
+        other => panic!("the dual refuses the pending shell on its copy: {other:?}"),
+    }
+    assert_eq!(dual.solids().count(), 1, "nothing moved at the dual");
 }
 
 /// A brick and an inside-out needle, each a solid of its own.
@@ -293,9 +390,7 @@ fn a_set_of_solids_reads_each_its_own_role_at_a_dual() {
 /// the second off the first body's faces.
 #[test]
 fn members_on_two_bodies_refuse_at_a_dual() {
-    use crate::props::{
-        Budget, FaceWalk, MassPropsError, RoleWalkRefusal, SignCertificate, role_walk_set,
-    };
+    use crate::props::{Budget, FaceWalk, RoleWalkRefusal, SignCertificate, role_walk_set};
     let a = brick::<Dual64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
     let b = brick::<Dual64>((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol());
     let round_zero = |body| {

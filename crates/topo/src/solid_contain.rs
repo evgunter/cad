@@ -5011,18 +5011,18 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
         )
     };
     let refused = |e| volume_refusal(e, faces[0], measure, degenerate);
-    let (role, _) = crate::props::role_walk(
-        body,
-        faces,
-        band,
-        tol,
-        lane,
-        crate::props::SignNames {
-            walk: AT_INFINITY,
-            certified: AT_INFINITY_ENCLOSURE,
-        },
-    )
-    .map_err(refused)?;
+    let names = crate::props::SignNames {
+        walk: AT_INFINITY,
+        certified: AT_INFINITY_ENCLOSURE,
+    };
+    let role = match crate::props::role_at_base(body, faces, band, tol, names) {
+        Some(role) => role,
+        None => {
+            crate::props::role_walk(body, faces, band, tol, lane, names)
+                .map_err(refused)?
+                .0
+        }
+    };
     let role = role.map_err(|refusal| match refusal {
         crate::props::RoleWalkRefusal::Refused(source) => refused(source),
         // A sign left open by a limit of the measurement is the capability
@@ -5061,6 +5061,7 @@ fn volume_refusal(
     measure: Measure,
     degenerate_in_closed_form: impl Fn(FaceKey) -> bool,
 ) -> PointInSolidError {
+    use crate::copy_out::CopyOutError;
     use crate::props::MassPropsError as M;
     use geom_brep::props::PropsError as P;
     match e {
@@ -5077,6 +5078,9 @@ fn volume_refusal(
         M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
+        M::BaseUncopied { source } if matches!(*source, CopyOutError::Unlinked { .. }) => {
+            PointInSolidError::CorruptFace { face: first }
+        }
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }
@@ -5086,7 +5090,8 @@ fn volume_refusal(
         | M::Budget { .. }
         | M::EmptyContains
         | M::Poisoned { .. }
-        | M::Undecided { .. } => PointInSolidError::VolumeUncertified,
+        | M::Undecided { .. }
+        | M::BaseUncopied { .. } => PointInSolidError::VolumeUncertified,
     }
 }
 
