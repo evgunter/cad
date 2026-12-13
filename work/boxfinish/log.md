@@ -2623,3 +2623,63 @@ decision reads; believing it takes running it). Frozen head
 - From my read of the diff, sent to the lane: a plain `assert!` in
   `Census::door_closed` (non-test code); and what a census holds at a
   node served from the store.
+
+## 2026-12-13 01:33 UTC: the map's delta reads approve; a closing pass; designers on the scalar crossing
+
+**PR 8523 (the map): both delta reads APPROVE on `e8b43955a5b`**
+(01:26Z, 01:27Z; one also read `4cc574df47`, which the lane pushed
+after its report: the derive crate enters the locks of the roots
+outside the workspace, and its three `=` pins become floors). Every
+item of the adjudicated union is confirmed or soundly deferred. What
+the two reads left, none blocking, went to the lane as ONE closing
+pass at 01:30Z, tests and text only:
+
+- the stated-image hand-off has no row and no issue; both reads say a
+  row is buildable at f64 on a plane × spline rim. Build it within
+  forty minutes or file it (P2, M);
+- two compile-fail pins the fix pass minted cannot fail for their
+  stated reason (below);
+- the rows' `Debug` comparison leaves out an edge curve's `reading`
+  and `locus`; three sentences; the PR body describes a head that is
+  gone;
+- the endpoint census's red (`topo/src/injective.rs` reads 366 against
+  a pin of 364) is main's: confirm it on main's tree and file it on
+  GREEN if no row names it.
+
+Then the experiment row as the PR's last commit, and the merge.
+
+- **Decision (mine): the closing pass before the merge, not after.**
+  The alternative is merging the approved head now and landing the
+  rows in a follow-up. The pass is under an hour, the two lanes
+  stacked on the map (storing door, piece sort) have its head already
+  and lose nothing but when their PRs open, and the experiment row has
+  to be the unit's last commit.
+- **Class: a `compile_fail` pin on a derive's refusal passes on any
+  error.** A derive's `compile_error!` has no error code, so its pin
+  is a bare `compile_fail`, and a fixture with a second thing wrong
+  with it (an unbounded parameter, a field with no map) stays green
+  with the refusal deleted. Two of seven pins here were that. The
+  repair is a fixture whose only defect is the refused one, checked
+  once by deleting the refusal. Where else: every bare `compile_fail`
+  beside a proc-macro (`rg -n 'compile_fail$' crates/*/src`).
+- The storing door merged the map's head (`f7a2011c8b`, no conflict,
+  nothing forced in its code, 179 of 180 touched rows green, the one
+  red the census row above). It opens its PR when PR 8523 is on main.
+
+**Designers dispatched on how a record moves between scalars
+(01:32Z).** The map's fix pass filed
+`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`
+(P1, design): the inherent `map_scalar` on each geometry family, the
+value view's `OverScalar::map`, and the copy-out's
+`MapScalar::crossed_to` disagree on what crosses with a record (an
+approximating surface's certificate is carried by the first and
+dropped by the third). Two designers, concurrently, the problem only;
+brief `designer-scalar-crossing.md` on `boxfinish/briefs` at
+`a1a27d7cc0b`; the draw is on `analysis/design-fork/scalar-crossing`.
+
+- **Decision (mine): weigh it now, on the PR's branch, not after the
+  merge.** The three sites do not change in the closing pass, and the
+  storing door, the piece sort and the switch all build on whichever
+  door stands.
+- The question reaches SCALAR's ground (`geom`'s `scalar_lift`, the
+  value view); note left on its log.
