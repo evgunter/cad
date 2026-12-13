@@ -2,12 +2,14 @@
 id: the-centre-is-a-datum-with-a-closed-list-of-callers
 kind: unit
 title: the centre is a datum: the Centre type, its two gated doors, and its closed list of callers (reporters and datum mints)
-status: dispatched
+status: closed
+closed: 2026-12-13
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: conic/centre
 refs: [a-circles-centre-is-read-as-a-datum-under-the-conic-gate, 7523]
+pr: 9143
 ---
 
 
