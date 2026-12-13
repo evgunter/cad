@@ -63,3 +63,5 @@
 - Usage, round 3 (harness token count): A 172,359; B 349,636 (cumulative, 98,953 ms for the turn); C 124,021 (503,566 ms for the turn).
 
 **Time correction (2026-12-13, about 10:58Z).** The round-1 B and C, round-2 and round-3 times above were first written as agent-estimated clock times, 4–20 minutes ahead of the real clock. They are now the transcript's timestamps.
+
+**Protocol hash correction (2026-12-13 20:20Z).** The protocol was recorded as `5b24fb5b1` (`git log -1 -- docs/DESIGN-FORK-PROTOCOL.md` in a shallow checkout). That commit is the shallow clone's graft: a render commit that reads as adding every file. The protocol's text there is identical to `01b2fbcb3f`, the hash other rows of that date name, so the row now names `01b2fbcb3f`.
