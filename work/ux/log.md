@@ -360,3 +360,9 @@ The two designers swapped places on where to ask about the datum. That is a ques
 Fork-log row 9154 is in the three-designer table, beside 9149. Expect an adjacent-insert conflict in DESIGN-FORK-LOG.md when the second of them merges; keep both rows.
 
 The relay row (a circle between two cornered sections, with its coincidence decision) is still to be filed. A side-rows lane (`ux/side-rows`) is filing the designers' off-question findings.
+
+**Review tiers (2026-12-13).**
+- PR 9151 (`ux/inspector`): FULL, on Opus. It is a large Properties restructure that adds a create bar and a Variables pane and removes three tests. Believing it takes more than reading it, and the user asked for Opus reviews.
+- PR 9146 (`ux/chrome-tail`): STYLE, on Opus. These are four small chrome rows. The Escape latch and the typed name's lifetime are checked as claims.
+
+Both reviews started while CI ran, on the heads at dispatch; a delta review follows if a head moves materially.
