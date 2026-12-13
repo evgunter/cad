@@ -3352,7 +3352,9 @@ mod tests {
 
     /// **The drive and the resolver read one comparison**: a block whose
     /// choices agree and one check turned, one whose check turned before a
-    /// choice did, and one that failed after a choice turned. The drive
+    /// choice did, one whose check turned after a choice did (past the
+    /// branch's first difference, so not read), and one that failed after
+    /// a choice turned. The drive
     /// names the branch's turn and then the checks', the resolver the
     /// branch's alone, so where a choice turned both name that choice and
     /// a turned check is the drive's alone.
@@ -3387,6 +3389,14 @@ mod tests {
             .find(|(_, v)| v.role == Role::Choice)
             .map(|(k, _)| k)
             .expect("the block decides a choice after its first check");
+        let later_check = theirs
+            .verdicts
+            .iter()
+            .enumerate()
+            .skip(choice + 1)
+            .find(|(_, v)| v.role == Role::Check)
+            .map(|(k, _)| k)
+            .expect("the block decides a check after its first choice");
         let turned = |at: &[usize]| {
             let mut ours = theirs.verdicts.to_vec();
             for &k in at {
@@ -3429,6 +3439,12 @@ mod tests {
                 built(turned(&[check, later_choice])),
                 vec![turn(Role::Choice, later_choice), turn(Role::Check, check)],
                 Some(flip_of(&theirs.verdicts[later_choice])),
+            ),
+            (
+                "a check turned after a choice: past the branch, nothing is read",
+                built(turned(&[choice, later_check])),
+                vec![turn(Role::Choice, choice)],
+                Some(flip_of(&theirs.verdicts[choice])),
             ),
             (
                 "a failure after a turned choice",
