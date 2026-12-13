@@ -37,16 +37,28 @@ evidence can name different decisions for one pair of runs. What one
 engine both should read is the row's question. (BOXFINISH parted-gate
 lane)
 
-## Closed (PR 9101, 2026-12-13)
+## Built (PR 9101, 2026-12-13)
 
 One comparison, `resolve::compare` / `compare_at` (`resolve/vdiff.rs`),
 over the two runs' records through `record_in`: the branch along the
 choices, the checks over the stretch before the branch's first
 difference, each read to its first difference, beside where the whole
-records first differ. The resolver reads the branch alone, failed
+records first differ; a check's turn is a turn only where the whole
+records first differ at it. The resolver reads the branch alone, failed
 nodes included (`path_in` is gone). The drive names the branch's turn,
 then the checks'. The parity test gates on the vectors and names
-through the comparison. `first_difference` is deleted, and `first_turn`
-is the branch's view. The same-named skip stays with
+through the comparison. `first_difference` and `first_turn` are
+deleted. The same-named skip stays with
 `hand-written-box-filters-steer-the-first-turn-unmarked` (DOCTAIL).
 (BOXFINISH turn-engine lane)
+
+**At a side-reader node, the checks can name an attempt (PR 9101's
+review, 2026-12-13).** `topo::side_reader::cast_aims` climbs aimed rays
+under `checking`. Each ray logs the same `side_at_infinity*` names, and
+an abandoned one (`Aimed::SetAside`) leaves its checks on the node's
+record. So the comparison's checks part can name a check of an
+abandoned ray as the node's turn: an attempt, not the reader's answer.
+Measured 0 times over editor-core's suite (all 18 real check turns are
+`dihedral_sign`). What closes it is PR 8457 (the reader door): an
+abandoned attempt leaves nothing on a node's record, pinned there by
+`an_attempt_leaves_no_step…`. (BOXFINISH turn-engine lane)

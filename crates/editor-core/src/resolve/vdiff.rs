@@ -69,7 +69,8 @@
 //! # The two derived forms, in one module
 //!
 //! A node's verdict log is the substrate, and this module holds BOTH
-//! shapes derived from it: the first-turn reading above ([`FlipSet`])
+//! shapes derived from it: the comparison above ([`Comparison`], read
+//! by [`FlipSet`])
 //! and the ordered STRICT form at the foot of this file
 //! ([`VerdictVector`], keyed by [`VerdictVectorKey`]). They answer
 //! different questions and neither subsumes the other —
@@ -114,7 +115,8 @@ use super::derivation_nodes;
 /// [`VerdictVector::key`], not derived from this enum's shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RunStatus {
-    /// Evaluated (has a verdict log): to a value, or once per member.
+    /// Evaluated: to a value, or once per member. (A failed node has a
+    /// record too, read by `record_in`; this tag is its standing.)
     Ok,
     /// Failed typed.
     Failed,
@@ -125,9 +127,11 @@ pub enum RunStatus {
     Absent,
 }
 
-/// **A node's flip**: the first choice its two runs take differently,
-/// where they part on one predicate's sign ([`Comparison::branch`]). The
-/// pillar's recorded change site, N5's `PredicateFlip` payload.
+/// **One decision two runs answered with the other sign**: the
+/// predicate and the two signs, where one part of a [`Comparison`] turned
+/// ([`FirstTurn::Turned`]). The branch's is a node's flip, the pillar's
+/// recorded change site and N5's `PredicateFlip` payload; the checks'
+/// names a check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct VerdictFlip {
     /// The predicate that turned (k_stats static name).
@@ -198,8 +202,9 @@ impl Path<'_> {
     }
 }
 
-/// **How two runs part along one role's steps** (one part of a
-/// [`Comparison`]): read to the first difference and no further.
+/// **How two runs compare along one part's steps** (the branch or the
+/// checks of a [`Comparison`]): read to the first difference and no
+/// further, and named for the turn it looks for first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FirstTurn {
     /// The steps agree throughout.
@@ -212,11 +217,12 @@ pub enum FirstTurn {
     Parted(Parting),
 }
 
-/// **Where two runs' paths part without a turn**, each at its `step`:
-/// the index, from zero, of the first difference along the steps both
-/// runs walked alike (their choices and their choices' candidates, in
-/// the order each met them), which is the same index in both runs
-/// because every step before it is equal.
+/// **Where two runs part without a turn**, along one part of a
+/// [`Comparison`], each at its `step`: the index, from zero, of the first
+/// difference along that part's steps (the branch: the choices and their
+/// candidates; the checks: the checks and their candidates before the
+/// branch's first difference), in the order each run met them, which is
+/// the same index in both runs because every step before it is equal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parting {
     /// One pruning query handed on different candidates, or one marked
@@ -229,9 +235,10 @@ pub enum Parting {
         /// The step it parted at.
         step: usize,
     },
-    /// The two steps differ otherwise: two predicates, a choice against
-    /// a mark, or marks of two different sites. Something the log does
-    /// not state steered the runs apart.
+    /// The two steps differ otherwise: two predicates, a decision
+    /// against a mark, marks of two different sites, or a check's turn
+    /// behind an earlier difference of the whole records ([`compare`]).
+    /// Something the log does not state steered the runs apart.
     Step {
         /// The step they parted at.
         step: usize,
@@ -254,7 +261,8 @@ impl Parting {
 }
 
 impl FirstTurn {
-    /// The flip, where the paths turned.
+    /// The decision that turned, where this part turned: a choice in the
+    /// branch, a check in the checks.
     #[must_use]
     pub fn flip(self) -> Option<VerdictFlip> {
         match self {
@@ -573,9 +581,11 @@ fn sign_ix(s: Sign) -> usize {
 /// measures them), and the candidate marks are not scalar-independent
 /// either (an Interval run's boxes cover its whole parameter box, so its
 /// pruning queries can hand on candidates an f64 run at one point of
-/// that box prunes). Such runs part rather than turn
-/// ([`FirstTurn::Parted`]); a mixed diff that finds a flip found one on
-/// one path.
+/// that box prunes). Such runs mostly part rather than turn
+/// ([`FirstTurn::Parted`]), but not always: where one run skips a
+/// same-named decision the other makes, the two can meet that predicate
+/// at one step with two signs and read as a turn though no question was
+/// answered otherwise (the same row; a marked filter is the repair).
 ///
 /// **It keeps only the branch's turns** ([`NodeComparison::flip`]): a
 /// check is never why a name vanished. A node whose branch parts records
@@ -901,7 +911,7 @@ pub struct VerdictRow {
 /// candidates the f64 witness prunes, then decide nothing about them),
 /// and hashing marks would refuse leaves that decided exactly what the
 /// witness decided. The marks are the naming reading's: they keep the
-/// first turn from naming a flip between two different candidates, which
+/// comparison from naming a turn between two different candidates, which
 /// a gate that compares whole logs never does.
 ///
 /// **Not the persisted shape.** [`VerdictSummary`] is: it is the one

@@ -276,9 +276,16 @@ fn a_candidate_handed_to_another_role_is_two_entries() {
             vec![candidate(0, MarkItem::Candidate(0), Role::Choice)],
         ),
     );
-    let first = c.first.expect("the records differ");
-    assert_eq!(first.step, 0);
-    assert_ne!(first.old, first.new, "the entries say what differed");
+    assert_eq!(
+        c.first.map(|f| f.step),
+        Some(0),
+        "the records differ at once"
+    );
+    assert!(
+        c.first.is_some_and(|f| f.old != f.new),
+        "the entries say what differed: {:?}",
+        c.first
+    );
 }
 
 /// **A check's turn is named only where the records agree up to it**:

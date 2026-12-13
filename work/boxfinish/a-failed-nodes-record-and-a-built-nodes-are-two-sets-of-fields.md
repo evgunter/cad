@@ -52,3 +52,6 @@ test). A failure names its branch's turn in the resolver now. What
 still reads a log through `NodeResult::verdicts()` and so sees a failed
 node as empty: `vdiff::verdict_summary` and `VerdictVector::of`.
 (BOXFINISH turn-engine lane)
+A node that failed in both runs can carry a flip in `FlipSet` (its two
+partial records turned), while `VerdictVector` and `diff_summaries` see
+two equal empty rows; no current reader reads both.

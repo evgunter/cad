@@ -67,7 +67,7 @@
 //! failure of the analysis — it is the finding. Where a decision was
 //! answered with the other definite sign it refuses
 //! [`RefusalReason::FlipCrossing`], the decision NAMED by
-//! `resolve::vdiff`'s readings of the two records (no-flips v1: no
+//! `resolve::vdiff`'s comparison of the two records (no-flips v1: no
 //! branch enumeration, no analysis of the far side); [`FlipEvidence`]
 //! carries the argument. Where the records differ and no decision
 //! turned it refuses [`RefusalReason::Parted`], at once.
@@ -592,7 +592,9 @@ impl FlipEvidence {
         }
     }
 
-    /// The decisions that turned, in evaluation order: never none.
+    /// The decisions that turned: never none. Nodes in evaluation
+    /// order; within a node, its branch's turned choice, then its checks'
+    /// turn, whichever came first in its record.
     pub fn turns(&self) -> impl Iterator<Item = &Turn> {
         core::iter::once(&self.first).chain(&self.more)
     }
@@ -674,10 +676,14 @@ pub enum RefusalReason {
         /// Where its records first differ, counted along the whole record,
         /// every decision and every candidate handed on
         /// ([`crate::resolve::FirstDifference`]), not along the branch the
-        /// resolver's `Diagnosis::Parted` counts its step on; the
-        /// record's length where the records are equal and the node's
-        /// standing is not; 0 where one run holds no record of it.
-        /// `difference` is the one construction site.
+        /// resolver's `Diagnosis::Parted` counts its step on. `difference`
+        /// is the one construction site. Its two other arms, the record's
+        /// length where the records are equal and the standings are not,
+        /// and 0 where one run holds no record, are reached by no leaf
+        /// today: a leaf that gets here holds no failed or poisoned node
+        /// (`classify_replay`'s failure arm returns or names a turn first)
+        /// and the witness holds no unusable one, so both standings are
+        /// `Ok` and both records exist.
         step: usize,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
