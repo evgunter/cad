@@ -34,3 +34,14 @@ puts to its owner (a design question in that queue). Nothing here is
 built; this row is where the census's reading over a box is recorded.
 Not measured: `Sym<Interval>`'s census on the same document.
 (gather-carries lane)
+
+- 2026-12-13 — `boxfinish/plain-box-lane` (PR 8496): plain `Interval`
+  no longer binds a box of width, so this reading cannot be built at
+  that scalar. **At `Sym<Interval>` it reads the same**: over the
+  joint's box, in a session at the shipped dials, the census holds only
+  undecided findings in both places. In one place, 55 `CensusEscalated`
+  and 7 `CensusUndecidable { reason: MayOverlap }`; 6 cm apart, 7
+  `CensusEscalated`, on `pm_census_ee_parallel` (e.g. `[0, 0.0308]`),
+  `curve_carrier_gap` and `curve_pair_pose_tilt`. The row is re-cut
+  there:
+  `a_gather_carries_its_finished_members::at_the_pair_the_census_between_carried_members_reads_undecided_in_one_place_and_apart`.
