@@ -402,3 +402,31 @@
 - 2026-12-13, 10:15Z — (CONIC orchestrator) **Quarter-turn sat in a hosted-CI poll loop for 50 minutes despite two "do not wait" messages; interrupted.**
   - Quarter-turn (PR 9138) polled `gate ok` in 590 s foreground loops from 09:27Z to 10:12Z. Its head 8ab4a8083b is green on every job. It was interrupted and told to report now.
   - **Class.** A lane's foreground CI poll absorbs the orchestrator's "report now" message, which joins only at a tool boundary and arrives behind a 10-minute loop. The briefs say not to wait on hosted CI, and lanes still do it once their own work is done. An interrupt is the remedy that works.
+- 2026-12-13, 10:15Z — (CONIC orchestrator) **Quarter-turn (PR 9138) reported; single FULL review dispatched (Fable).**
+  - **Head 8ab4a8083b. Every hosted job is green.**
+  - **Built.** `Ellipse::seamed_across` seams each section's arcs at an end of one axis, decided by the ellipse alone: the stored seam for an arc-held ellipse, the minor axis for a centre-held one. `chord_arc` reads it, so any two arcs of one section are one statement or an exact half turn apart.
+  - **The tie.** The half turn ties π/8 off the other axis's vertices. A tie on the vertices refused an Interval straddle row: a site on a vertex hulled both ends of the window. The π/8 is the lane's chosen constant, stated as such in the PR body. The review is asked whether a ratified rule should own it instead.
+  - **Moved.**
+    - In the cap-cut scan, quarter-apart pairs go 58 → 0.
+    - The pencil cut toward a ruling now SPLITS at Interval, where it refused. The cause is untraced, and the review traces it.
+    - The centre-held resolution cost goes from 0.555 to about 0.75 u·a.
+  - **Not run by the lane:** clippy with `--force-warn disallowed_methods`, and the census with `CARGO_INCREMENTAL=0`. The review runs both.
+  - **Tier: single FULL (Fable),** per the unit row: it changes how a section's arcs are stated, and every reader of those arcs consumes that. Reviewer session_013mPGJ5A2t8LN3Q49vFxmL9. The implementer is archived after its branch was verified.
+- 2026-12-13, 10:30Z — (CONIC orchestrator) **Poly-torus 1b ruled: a wall stored 1e9 m off is past reach; the reader that decided Off there is the defect.**
+  - **The facts, measured by the lane.**
+    - The refusal kind did not move because of `height`'s flat charge. At Interval the carrier net reads only the first degrees' values.
+    - On both trees the pose's noise meter refuses. Then the within-band reader runs. On base it hit its own `KernelLimit` (bound 3.59e-7, width 4.29e-6). On head the tighter wall-frame net (rounding 4.05e-6 → 3.81e-6) lets it decide Off (margin 9.1e-8), so the pose returns the meter's refusal instead.
+    - In exact rationals the rim's centre is 7.26e-8 m off the wall's stored axis line, because the wall's origin is fl(centre − axis·1e9). But at 1e9 m the stored frame's polar factor (|w|²−1 = 1.9e-16) moves that line by about 1e-7 m.
+  - **Ruled: the pin stands.** On or off at that lever is a reading of a convention, not of the stored numbers: 1e9 m is past R (5.07e6 m at 1e-9). Base refused only by luck.
+    - The limit goes at the decision, not in the net. The within-band reader refuses with `KernelLimit` when it reads a surface's stored frame over a lever L ≥ R, with L per coordinate and R through the band's `Tolerance::rounding_reach`, as far-touch's 09:30Z ruling does for `curve_pair`.
+    - An in-reach twin row (1e3 m, and just under R) guards against over-refusal. Other unguarded curve_face readers are filed P2.
+  - **Seam.** The curve_face reach door and far-touch's Band→Tolerance door are one rule in two places. Whichever lands second converts.
+  - **1a fixed (2381a9dafc).** `range_over_turn`/`derivative_bound` charged `rounding_charge(terms)` beside `noise()`. That is PR 9150's code, so the polynomial lane takes the fix in 9150 itself, under its dual review's claim 6.
+  - **Class.** A tighter enclosure turns a refusal that was right by accident into a decision past reach. Every reader that decides over a surface's stored frame at a lever needs the reach check stated, not inherited from a loose bound.
+  - **Incident.** The poly-torus container restarted on `conic/polynomial`. Two local commits landed there and were moved back; nothing was pushed to polynomial.
+- 2026-12-13, 10:33Z — (CONIC orchestrator) **Maps (PR 9139) merged; its merge with main resolved two gate-count conflicts by hand.**
+  - `gate ok` was green on 6bc8af0160, apart from the final roll-up, which was still queued.
+  - The state-sync's merge of main conflicted in `conic-centre-reads.counts` and `system-libm-scopes.counts`. Maps lowered `curve_pair/on_surface.rs`, and level-jet (merged 09:58Z) lowered `curve_pair/pose.rs`. Each side edited only its own file, so the resolution keeps both lowered counts.
+  - The libm, centre-reads and bare-rounding gates were OK on the resolved tree. State-sync is 7b36104407, merge fc26168d2e.
+  - The four-mints row's fired blocker (maps) is pruned. It still waits on anchor, chart-image and polynomial.
+  - **Quarter-turn's review should know:** maps owned the retirement of `seamed_near`/`seamed_toward`, and those doors are still on main with no production caller once 9138 lands. Whichever of quarter-turn's fix pass and a follow-up row is cheaper removes them.
