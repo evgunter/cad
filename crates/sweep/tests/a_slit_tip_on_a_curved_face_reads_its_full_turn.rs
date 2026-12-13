@@ -560,3 +560,102 @@ fn a_full_height_slit_in_a_full_bore_meshes() {
     )
     .expect("the mesh holds the body's volume");
 }
+
+/// The slit block with its trench closed above `z = 3` as well: the
+/// lower tool holds the V over `z ∈ [3, 6]` too, so the keel runs
+/// `(1, 0, 2)`–`(1, 0, 3)` on the bore's ruling, two coincident line
+/// edges between one vertex pair with the bore's two faces either side.
+fn keel_closed_at_both_ends() -> AtRestBody<f64> {
+    let v = [(1.0, 0.0), (3.0, -1.0), (3.0, 1.0)];
+    let block = finished(
+        "the grooved block",
+        extruded(
+            SketchPlane::xy(),
+            vec![bulge_loop(vec![
+                (Point2::new(0.0, -2.0), 0.0),
+                (Point2::new(4.0, -2.0), 0.0),
+                (Point2::new(4.0, 2.0), 0.0),
+                (Point2::new(0.0, 2.0), 0.0),
+                (Point2::new(0.0, 1.0), -1.0),
+                (Point2::new(0.0, -1.0), 0.0),
+            ])],
+            4.0,
+            tol(),
+        ),
+        tol(),
+    );
+    let upper = prism(
+        &[
+            (1.0, 0.0),
+            (3.0, 1.0),
+            (3.0, -5.0),
+            (5.0, -5.0),
+            (5.0, 5.0),
+            (-5.0, 5.0),
+            (-5.0, 0.0),
+        ],
+        -1.0,
+        6.0,
+    );
+    let lower = body_of(
+        union(
+            &body_of(
+                union(
+                    &prism(
+                        &[
+                            (1.0, 0.0),
+                            (-5.0, 0.0),
+                            (-5.0, -5.0),
+                            (3.0, -5.0),
+                            (3.0, -1.0),
+                        ],
+                        -1.0,
+                        6.0,
+                    ),
+                    &prism(&v, -1.0, 3.0),
+                    tol(),
+                ),
+                "the lower tool below",
+            ),
+            &prism(&v, 3.0, 3.0),
+            tol(),
+        ),
+        "the lower tool",
+    );
+    body_of(
+        union(
+            &body_of(intersect(&block, &upper, tol()), "the upper side"),
+            &body_of(intersect(&block, &lower, tol()), "the lower side"),
+            tol(),
+        ),
+        "the two sides",
+    )
+}
+
+/// **A keel closed at both ends meshes as two edges.** The keel's two
+/// coincident line edges between one vertex pair each chord to their own
+/// ids, so the mesh holds no edge of four triangles: `check_mesh` passes
+/// and the mesh's volume is the body's to the chordal tolerance.
+#[test]
+fn a_keel_closed_at_both_ends_on_the_bore_meshes_as_two_edges() {
+    let body = keel_closed_at_both_ends();
+    let want = 4.0 * section().0 - TRENCH.0;
+    holds("the closed keel", &body, want);
+    for delta in [0.1, 5e-3] {
+        let mesh = mesh::tessellate(&body, delta, tol())
+            .unwrap_or_else(|e| panic!("δ {delta}: tessellate: {e:?}"));
+        assert_eq!(
+            mesh::validate::check_mesh(&mesh),
+            Ok(()),
+            "δ {delta}: the mesh of the solid"
+        );
+        let v = mesh::validate::signed_volume(&mesh);
+        // The bore's wall is the only curved face, its chords inside the
+        // bore, within δ of it over its area (at most π·1·4): the mesh
+        // gains at most that.
+        assert!(
+            v >= want - 1e-9 && v - want <= delta * PI * 4.0,
+            "δ {delta}: mesh volume {v} against {want}"
+        );
+    }
+}

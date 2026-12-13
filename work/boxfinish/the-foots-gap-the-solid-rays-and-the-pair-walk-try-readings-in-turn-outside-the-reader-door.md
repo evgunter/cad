@@ -94,9 +94,12 @@ main without the prototype. (BOXFINISH orchestrator)
 The reader door's unit
 (`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`)
 pins every production catch of an undecided outcome outside the door
-(`scripts/gates/reader-door-catches.sh`). These sites are registered
-against this row, by file and function, in
-`scripts/gates/reader-door-catches.counts`:
+(`scripts/gates/reader-door-catches.sh`). These sites are held
+against this row: a cast or an unanswered question by its site's
+`// reader_door:` marker naming this row, a named item (`detached`,
+`unlogged`, `check_unlogged`) by its site's
+`#[expect(clippy::disallowed_methods, reason = …)]` naming it, a
+ladder by `any-climb-pins`:
 
 - The point-in-solid rays: `ray_walk::walk` (a `RayFault::InBand`
   read as a kept rung, and its `Answering::Any` ladder),
@@ -117,8 +120,8 @@ against this row, by file and function, in
   is measured to part a leaf; each is the door's shape.
 
 **The crossing walk answers over its own in-band readings** (measured
-by the reader door's unit; its sites are pinned by the census's
-`nested` lines). A ray that passes in band of an edge or a vertex
+by the reader door's unit; its sites carry `// reader_door:` markers
+naming this row). A ray that passes in band of an edge or a vertex
 records the escalation (`side_at_infinity_edge`, `_edge_span`,
 `_vertex` under the aimed rows; the point-in-solid rows likewise) and
 is then read as meeting the edge, half a crossing per face
@@ -169,13 +172,15 @@ F31: no outcome is a reading, and the door now hands neither on),
 `side_at_infinity_edge` 10, `spline_face_line_winding` 5,
 `curve_carrier_clear` 4, `spline_face_past_the_band` 1; in topo the
 needle's `side_at_infinity_vertex` and `_edge`. The sites that catch
-the readings that remain are pinned in
-`scripts/gates/reader-door-catches.counts` (`nested`): `solid_contain`
+the readings that remain carry `// reader_door:` markers naming this
+row: `solid_contain`
 `edge_meets` (2) and `vertex` (1), `solid_contain::curved_edges`
 `passes` and `fold`, `geom::curves::on_carrier` `walk_kept` (2),
 `curve_face::line_patch` `within`, `curve_face::spline_face`
 `isolate`. (`line_patch::row_parity`'s winding reaches its catch
-through a closure, which the census does not read.)
+through a closure, which the census does not read.) Which logged
+catches run inside an attempt is a measurement, not a shape: a new one
+shows only as a rise in its file's count against the merge base.
 
 **The design question this row now holds**: whether such an attempt
 has not answered (the walk's in-band readings read as decided where
@@ -183,3 +188,84 @@ they are wholly in band, first), or (B) stands and E6's sentence is
 re-worded, or something else. On the tilted cut it is the whole of the
 leaf-count difference (2 and 4 leaves against 4 and 8).
 (BOXFINISH reader-door lane)
+
+## Another reader of this shape: the pose router (pose-rate, PR 8458, 2026-12-06)
+
+Beside the three this row's title names, `curve_pair/pose.rs` `route`
+(two lines, and a line against a conic's plane) reads the parallel
+margin (`curve_pair_pose_parallel`), then the projections' gap
+(`curve_pair_pose_gap`), then the tilt (`curve_pair_pose_tilt`).
+- It acts only on a Positive parallel reading. Every other outcome goes
+  on to the gap and the tilt.
+- So a parallel reading in band leaves its escalation on the node even
+  where the gap or the tilt then decides the route.
+- Any continuous margin crosses the band at some angle when the offset
+  is zero, so no pad removes this.
+
+It is readings tried in turn in E6's sense. Under the door's rule as it
+stands on `boxfinish/reader-door` (an attempt that answers keeps its
+escalations; an abandoned attempt leaves nothing), the parallel and gap
+attempts abandoned where the tilt answers leave nothing, which is
+exactly the remainder below. Two things keep it from going through
+`read_in_turn` as that stands:
+- the door answers a `Sign`, while the router's answer is a four-way
+  route (Crossing and Level carry a candidate), so it needs an answer
+  recorded whole;
+- the tilt has to be the last attempt.
+
+**Measured** on PR 8458's head (the sharp-rate form), `--profile ci`
+fast sets. These are the parallel escalations `route` leaves, by caller
+and by what decided the route after.
+- The two-conic plane screen now records under its own name,
+  `curve_pair_pose_plane_apart`, so these counts are `route`'s alone.
+- Main's form left 725, 338 and 640 in the same suites.
+
+| suite | two lines | line and plane | decided later: Crossing / Apart / Level | refused anyway |
+|---|---|---|---|---|
+| `geom-brep` | 653 | 29 | 491 / 15 / 13 | 163 |
+| `topo` | 197 | 68 | 166 / 21 / 2 | 76 |
+| `editor-core` | 20 | 0 | 0 | 20 (the two `asm_r2b_assembly` in-band rows, by design) |
+
+- Angles: mostly under 3° (near-parallel pairs whose offset is in band;
+  627 of `geom-brep`'s are `curve_face::window_fuzz`).
+- 3°–30°, the in-band zone of a meeting pair (`−2·rate·e`).
+- 5 at about 90°: pairs whose offset is itself 2–3 `E`.
+- In all, 708 of the 967 were decided by a later read of the router.
+
+### N-1: a pair meeting at an end of its overlap (pose-rate review, 2026-12-12)
+
+For any two coplanar lines whose crossing sits at an end of the
+overlap, the offset at the overlap's middle is exactly `s·L/2`. So the
+parallel margin is exactly `−rate·(ρ + 2e)`, whatever `L`. Every corner
+and every tee (a span leaving another's interior at its start) reads in
+band between 2.9° and 29.9°, and leaves a parallel escalation on the
+log. Main's `1/c` slack read them Negative with a clean log. Measured,
+unit spans, the same at `f64`, `Interval`, `Sym<Interval>`, `Dual<f64>`
+and `Dual<Interval>`:
+
+| angle | corner (two spans leaving one point) | tee (from the other's interior) | main, both |
+|---|---|---|---|
+| 1°, 2°, 2.8° | Zero | Zero | Negative |
+| 3°, 5°, 10°, 15°, 20°, 25°, 29.5° | **in band (escalation)** | **in band** | Negative |
+| 30°, 31°, 45°, 60° | Negative | Negative | Negative |
+
+The pose is Generic on both trees throughout: the tilt decides the
+crossing after.
+
+**In the suites** (per-call differential, PR 8458's head against main's
+form, `--profile ci`):
+- The head logs a parallel escalation where main logged none in 6
+  `route` calls in `geom-brep`, 75 in `topo` and 0 in `editor-core`.
+- A later read of the router decides all 81: Crossing 76, Apart 5.
+- The reverse (main escalated, the head does not) is 11, 170 and 582.
+
+**Why not fixed inside the pose unit.**
+- The margin of a pair that meets at an end of its overlap is a
+  function of the pad alone, so any continuous pad leaves some band of
+  angles in band.
+- A second, cheaper read of `offset − rate·L/2` first would decide
+  these pairs Zero, but it adds its own band, between `z` and `E`, for
+  steep near-miss pairs that the head now reads Negative cleanly. That
+  trades escalations rather than removing them.
+- This row's fix removes it: the router's parallel and gap attempts are
+  abandoned where the tilt answers, so they leave nothing.

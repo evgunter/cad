@@ -13,7 +13,9 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 ///
 /// Contract for a closed input body: the value is **the mesh of a
 /// solid** — it carries triangles, every [`FacePatch`] carries some,
-/// and the triangle set is a closed, consistently wound 2-manifold.
+/// and every edge of the triangle set is a side of exactly two triangles
+/// traversing it in opposite directions: closed and consistently wound
+/// at every edge, with no claim about the fan at a vertex.
 /// Closure comes by construction: patches of adjacent faces share the
 /// same position indices along their common boundary polylines.
 /// Emptiness is part of the contract rather than a consequence of it —
@@ -315,6 +317,23 @@ pub enum TessellateError {
         /// The face whose chorded loops do not bound it.
         face: FaceKey,
     },
+    /// A planar face's outer loop encloses no area the run's band
+    /// decides, so it has no Newell normal to chart the face by
+    /// (`planar::chart_frame`): its width — twice its area over its
+    /// farthest reach from its first point — is not decided positive
+    /// ([`geom_core::OrthoAxis::U`]: a sliver narrower than the
+    /// tolerance, a lamina whose walk returns along itself, a loop
+    /// chorded onto one line, or every point at one place). Under
+    /// [`geom_core::OrthoAxis::V`] the farthest point has no decided
+    /// reach off that normal. `error` is the direction door's fact,
+    /// carried whole. `tessellate` does not re-validate tier 3, so a
+    /// body tier 3 refuses can reach it.
+    OuterLoopEnclosesNoArea {
+        /// The face whose outer loop encloses no area.
+        face: FaceKey,
+        /// Which axis refused, and the direction door's reason.
+        error: geom_core::OrthonormalizeError,
+    },
     /// The run's tolerance cannot form props' linear decision band —
     /// K·ε overflows. A configuration failure of the run rather than a
     /// statement about the body (the twin of
@@ -325,9 +344,10 @@ pub enum TessellateError {
     /// `f64::MAX` (`CAD_TOLERANCE_EPS`), and then on EVERY body, the
     /// empty one included, because the band is minted once at
     /// operation entry (its documented calling convention) rather
-    /// than on the first curved face. Minting lazily would let an
-    /// all-planar body mesh under an ε no predicate could decide with,
-    /// and make the refusal depend on face order; a run configured
+    /// than at the first face that decides against it. Minting lazily
+    /// would let a body with no face (the empty one) mesh under an ε no
+    /// predicate could decide with, and make the refusal depend on face
+    /// order; a run configured
     /// past `f64` is refused before it meshes anything, uniformly.
     /// Kept as a typed arm because `Band::linear` is fallible by
     /// contract and `Tol` promises only a finite positive ε.
@@ -354,6 +374,20 @@ pub enum TessellateError {
     TrimLoopOrientation {
         /// The face whose trim polygon was refused.
         face: FaceKey,
+    },
+    /// A face holds both edges of a tie (`[mesh.ties]`: a ring or a slit
+    /// of the face) whose chord chains lie on each other within ε without
+    /// being one chain bitwise, and the join's census finds a side there
+    /// that is not two triangles wound oppositely. The face reads which
+    /// edge a triangle side lies on from where the chains fall, so a
+    /// triangle can take the other edge's ids. Chording a tie's two edges
+    /// alike is not yet built; until it is, this is refused rather than
+    /// returned as a mesh `check_mesh` refuses.
+    TieChainsApart {
+        /// The face holding both edges.
+        face: FaceKey,
+        /// The tie's two edges.
+        edges: [EdgeKey; 2],
     },
     /// A trimmed face's triangle is wound against the face in 3-D: its
     /// normal points into the surface it stands for. The CDT runs in
@@ -656,6 +690,14 @@ impl TessellateError {
                  the boundary bounds: the boundary crosses itself at the point, \
                  or a ring touches the face's outer loop there",
             ),
+            Self::OuterLoopEnclosesNoArea { error, .. } => write!(
+                f,
+                "tessellate: a planar face's outer loop encloses no area the run's \
+                 tolerance decides, or the whole face lies within the tolerance of its \
+                 first point, so there is no frame to chart it by: it is narrower than \
+                 the tolerance, returns along itself, has its chord points on one line \
+                 or at one place, or is smaller than the tolerance — {error}",
+            ),
             Self::Band { error } => write!(
                 f,
                 "tessellate: the run's tolerance cannot form the decision band \
@@ -670,6 +712,12 @@ impl TessellateError {
                  the other way, or a loop's signed area reads neither way, so it has \
                  no orientation at all; a body whose loops agree with their faces \
                  does not reach this, so it is a defect of the body's loops",
+            ),
+            Self::TieChainsApart { .. } => f.write_str(
+                "tessellate: a face holds both edges of a tie whose chord chains lie \
+                 on each other without being one chain bitwise, and its triangles \
+                 there do not pair up with its neighbours' — the tie's edges are not \
+                 yet chorded alike, so the mesh is refused rather than returned open",
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \
