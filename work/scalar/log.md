@@ -896,3 +896,20 @@ Usage, per `get_session` at each phase's end:
   - Since that head, the branch gained only that slow-set entry, the GREEN row and a clean merge of main.
   - The state-sync rode the PR. `the-edge-joins-iso-reading-records-the-incidence-reads-measured-margin` is closed.
 - The lane `session_013mPGJ4pa7Cg1RN9vDQx9D9` is archived. Its usage at archive, Opus 5.5: 100,538 output tokens, $15.58.
+
+### 2026-12-13 21:46Z — 9200 item 1: a span-end window carries the root it found
+
+- **The 9200 lane's diagnosis.**
+  - A corner root that lies ε to Kε from the carrier's end is refused. The composite does not cause this, and neither does a sign read: the composite finds and closes the crossing.
+  - The refusal comes from the table's W3 end rule (`cross::place` / `Span::place_root`). The chord to the span end falls in the band's gap, so the root becomes a window and the found root is dropped.
+  - Measured on a segment against the plane x = −kε:
+    - refused at k = 1.5 to 10;
+    - placed at the end at k = 0.5;
+    - placed inside at k ≥ 11.
+- **Ruled (mine, within the unit; no ratified text moves): the window carries the found root.**
+  - The payload is the proposal `decide_admit` admits, with its enclosure, and only on a span-end chord escalation over exactly one found root.
+  - The window's kind does not change, and no existing reader's answer moves. The lane lists every reader of the kind with "unchanged".
+  - The corner admits the root through the door and decides it at the admitted value.
+- **Rejected alternative:** a second public exit from the table, returning walked roots before placement. It would add a second way out beside the door, the shape DL5.2 closes.
+- **Class, logged:** a refusal that drops a value its search proved loses it for every reader whose question differs from the refusal's. No other instance is known; the 9200 lane's reader list is the sweep.
+- 9147's lane is told, since `place` is on its ground.
