@@ -490,6 +490,24 @@ pub fn body_of<T: Decide + topo::AtRestPolicy>(ev: &Evaluation<T>, id: RecipeNod
     }
 }
 
+/// **The finished body node `id` holds, with its records**, in its own
+/// coordinates: for a reader of what is frame-free (its volume, its
+/// entity counts), which a body re-finished without its records cannot
+/// stand for.
+pub fn finished_of<T: Decide + topo::AtRestPolicy>(
+    ev: &Evaluation<T>,
+    id: RecipeNodeId,
+) -> std::sync::Arc<T::Finished> {
+    let held = match &ev.value(id).expect("node evaluated to a value").payload {
+        ValuePayload::Body(b) | ValuePayload::Boolean(BooleanValue::Body { body: b, .. }) => {
+            b.holding()
+        }
+        other => panic!("expected a single body, got {}", other.kind_name()),
+    };
+    held.finished(geom_core::Tol::witness())
+        .unwrap_or_else(|e| panic!("the node's body is finished: {e:?}"))
+}
+
 /// The single body a read holds: its output's body
 /// ([`Evaluation::read_body`] at 0), a split's port that half, a
 /// family's member 0, where it stands in its space.

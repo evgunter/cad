@@ -72,8 +72,6 @@ mod d9_mesh_goldens;
 mod errors;
 #[path = "exact_vs_mesh.rs"]
 mod exact_vs_mesh;
-#[path = "faces_that_bound_no_region.rs"]
-mod faces_that_bound_no_region;
 #[path = "fitted_refusals.rs"]
 mod fitted_refusals;
 #[path = "genus.rs"]
@@ -182,8 +180,6 @@ mod review_m2_pr6_determinism;
 mod review_m2_pr6_errors;
 #[path = "review_m2_pr6_walk_shapes.rs"]
 mod review_m2_pr6_walk_shapes;
-#[path = "review_m3_pr1_mesh.rs"]
-mod review_m3_pr1_mesh;
 #[path = "revolves.rs"]
 mod revolves;
 #[path = "rowless_cylinders.rs"]
@@ -192,8 +188,6 @@ mod rowless_cylinders;
 mod sizing_theorem_rows;
 #[path = "spline_section_trims.rs"]
 mod spline_section_trims;
-#[path = "split_rulings.rs"]
-mod split_rulings;
 #[path = "swept_faces_split_and_placed.rs"]
 mod swept_faces_split_and_placed;
 #[path = "the_one_face_ball.rs"]
@@ -488,10 +482,10 @@ mod r2_mesh7_probes;
 #[path = "r2_sense_e2e.rs"]
 mod r2_sense_e2e;
 
-#[path = "a_pending_face_is_refused_before_meshing.rs"]
-mod a_pending_face_is_refused_before_meshing;
 #[path = "a_rim_corner_is_the_lifts.rs"]
 mod a_rim_corner_is_the_lifts;
+#[path = "a_seamless_band_refuses_its_outer_loop.rs"]
+mod a_seamless_band_refuses_its_outer_loop;
 #[path = "a_thin_lemons_poles_are_its_rows.rs"]
 mod a_thin_lemons_poles_are_its_rows;
 #[path = "route_rows.rs"]

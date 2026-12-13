@@ -257,7 +257,12 @@ fn the_boolean_gate_refuses_an_approx_operand_by_kind() {
 fn the_approx_face_tessellates_through_the_delegate_path() {
     let (body, faces) = prism_with_approx_walls(0.05, MINT_TARGET);
     let face = faces[0];
-    let mesh = mesh::tessellate(&body, 0.05, Tol::witness()).expect("an Approx-faced body meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect("an Approx-faced body meshes");
     let patch = mesh
         .patches
         .iter()

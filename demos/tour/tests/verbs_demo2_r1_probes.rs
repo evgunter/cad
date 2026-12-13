@@ -58,7 +58,12 @@ fn p1_mesh_pin_reds_on_a_one_sided_sizing_change() {
     .expect("solid tube");
     let outer_bits = 0.5f64.to_bits();
     let counts = |body: &Body<f64>, delta: f64| -> Vec<usize> {
-        let mesh = pncad::mesh::tessellate(body, delta, tol).expect("tessellates");
+        let mesh = pncad::mesh::tessellate(
+            &demo_tour::booleans::at_rest(body, pncad::geom_core::Tol::witness()),
+            delta,
+            tol,
+        )
+        .expect("tessellates");
         body.faces()
             .filter(|(fk, _)| {
                 matches!(
