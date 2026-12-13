@@ -1404,8 +1404,8 @@ fn side_surface<T: Decide>(
     }
     let surface = match segs[j].chord.kind.get() {
         // A line wall's origin is the middle of the wall, from the
-        // construction alone: the placed start, half the segment's own
-        // length along its frame-turned direction, and half the sweep.
+        // construction alone: the placed start, half the side's recorded
+        // length along its frame-turned director, and half the sweep.
         // It is where the four corners' centroid stood when the wall was
         // fitted to them, to rounding, and where a reader of a face's
         // point expects it; nothing is fitted or read back.

@@ -420,10 +420,11 @@ impl<T: Real> Traversed<T> {
     /// `centre + radius·end` with the run's own centre and radius misses
     /// the stored last endpoint by up to the cosurface margin. A pair of
     /// different kinds is no run: the cosurface verdict never joins
-    /// one. A line run's carried director is its first member's, not the
-    /// run's chord `a_first → b_last` the doors read: the cosurface
-    /// verdict admits a near-collinear pair within the band, so the two
-    /// can differ by about margin/ℓ.
+    /// one. A line run's carried director is its first member's and its
+    /// length the members' summed: the cosurface verdict admits a
+    /// near-collinear pair within the band, so the director can differ
+    /// from the run's chord `a_first → b_last` by about margin/ℓ, and the
+    /// end it reaches from the stored last endpoint by about the margin.
     pub(crate) fn continued(self, next: Self) -> Self {
         Self(match (self.0, next.0) {
             (SegmentKind::Line { stride }, SegmentKind::Line { stride: more }) => {
@@ -797,8 +798,8 @@ fn register_placed_carrier_ends<T: Real>(
 /// lamina, the translated one for an extrude's swept copy, the turned
 /// [`Placing`] for a revolve's. `q_from` is the placed start vertex,
 /// where the carrier starts; its direction is the placement turning
-/// [`sketch_direction`], and a line's span is the sketch chord's
-/// length, which a rigid placement keeps. `tol` is the run's ε,
+/// [`sketch_direction`], and a line's span is its recorded length,
+/// which a rigid placement keeps. `tol` is the run's ε,
 /// carried through to the rigidity the arc arm states at its carrier's
 /// two ends ([`register_placed_carrier_ends`]) and used for nothing
 /// else here.

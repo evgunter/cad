@@ -589,7 +589,12 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   full turn is ONE segment at ONE vertex (|Δθ| = 2π), so a closed
   carrier is one edge. A segment also records the unit directions its
   construction made, a line's director and an arc's radial at each
-  end (see `ConstructedSegment`). The verb that drew the segment
+  end (see `ConstructedSegment`). A line records its director and its
+  length, minted together so that its start plus its length along its
+  director is its end as a formula (`Stride`): the exact axis and the
+  other component signed by the axis's sense, the chord's unit and norm
+  from one read, or the length a verb stated beside the direction it
+  drew along. The verb that drew the segment
   records them: a construction that has the direction holds it
   exactly, and a hop between two
   points is given its director by the one mint, which that hop's
@@ -599,9 +604,9 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   reading of the other component; the chord over its length
   otherwise). A table carries none, and has its minted the same way,
   once at validate. Each is a `geom_core::UnitVec2`, a unit by the
-  maker that made it. A door that needs a direction reads it here, and
-  the mint is the one place that divides the difference of two
-  vertices by its length. The
+  maker that made it. A door that needs a direction or a line's extent
+  reads it here, and the mint is the one place that divides the
+  difference of two vertices by its length. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those
