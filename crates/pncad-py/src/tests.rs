@@ -6204,6 +6204,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         values: &[
             "count_param",
             "seed_on_non_free_var",
+            "slot_unrepresentable",
             "tangent_unrepresentable",
             "unknown_param",
         ],
@@ -6554,11 +6555,9 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "certificate_exceeded",
             "chorded_loops_do_not_bound_face",
             "domain_unread",
-            "empty_loop",
             "folded_triangle",
             "invalid_chordal_tolerance",
             "missing_entity",
-            "null_scaffold_edge",
             "outer_loop_encloses_no_area",
             "pinch_wedge",
             "resolution_overflow",
@@ -6573,7 +6572,6 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "unresolved_winding",
             "unsupported_curve",
             "unsupported_nurbs_face",
-            "unsupported_surface",
         ],
         delegates: &[],
     },
@@ -6927,10 +6925,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     ("edge_edge_point", 2),
     ("empty", 2),
     ("empty_boolean", 2),
-    // Shared by coincidence: the profile validator's word for a loop
-    // authored with no vertex, and the tessellator's for a body face's
-    // lone-vertex (scaffolding) loop.
-    ("empty_loop", 2),
     // One fact: the extrude, the revolve and the loft or path sweep each
     // refuse a profile with no loops at their own door;
     // `an_empty_profile_is_one_word_at_every_sweep` pins them.
@@ -7008,7 +7002,6 @@ const SHARED_TAG_WORDS: &[(&str, usize)] = &[
     // A coincidence: a path leaving its plane, and a pose read off a
     // face that is not a plane.
     ("not_planar", 2),
-    ("null_scaffold_edge", 2),
     // A coincidence: a coincidence record's relation of a point lying
     // on a carrier, and a sketch piece lying on the carrier it would
     // cross (`trace_step_fault_tag`).
