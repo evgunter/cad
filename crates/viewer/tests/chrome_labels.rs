@@ -197,6 +197,86 @@ mod chrome {
         assert!(passing.is_empty(), "these pass: {passing:?}");
     }
 
+    /// REVIEW (9146 delta 3), claim 8: Microsoft's reserved device
+    /// names, in any ASCII case, with and without an extension; and
+    /// the 255-byte bound counted in UTF-8 bytes with `.pncad`.
+    #[test]
+    fn reserved_names_and_the_byte_bound() {
+        use viewer::session::{FILE_NAME_BYTES, RESERVED_FILE_NAMES};
+        let microsoft = [
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM0",
+            "COM1",
+            "COM2",
+            "COM3",
+            "COM4",
+            "COM5",
+            "COM6",
+            "COM7",
+            "COM8",
+            "COM9",
+            "COM\u{b9}",
+            "COM\u{b2}",
+            "COM\u{b3}",
+            "LPT0",
+            "LPT1",
+            "LPT2",
+            "LPT3",
+            "LPT4",
+            "LPT5",
+            "LPT6",
+            "LPT7",
+            "LPT8",
+            "LPT9",
+            "LPT\u{b9}",
+            "LPT\u{b2}",
+            "LPT\u{b3}",
+        ];
+        let mut ours = RESERVED_FILE_NAMES.to_vec();
+        let mut theirs = microsoft.to_vec();
+        ours.sort_unstable();
+        theirs.sort_unstable();
+        assert_eq!(ours, theirs);
+        for name in microsoft {
+            for spelled in [
+                name.to_owned(),
+                name.to_ascii_lowercase(),
+                format!("{}.pncad", name.to_ascii_lowercase()),
+                format!("{name}.tar.gz"),
+            ] {
+                assert!(
+                    matches!(
+                        Refusal::new_document_name(&spelled),
+                        Err(Refusal::NotAFileName(FileNameFault::Reserved))
+                    ),
+                    "{spelled:?}"
+                );
+            }
+        }
+        assert_eq!(FILE_NAME_BYTES, 255);
+        // 'é' is two bytes: 124 of them and one 'a' is 249 bytes, and
+        // with ".pncad" exactly 255.
+        let at_bound = format!("a{}", "\u{e9}".repeat(124));
+        assert_eq!(at_bound.len(), 249);
+        assert!(Refusal::new_document_name(&at_bound).is_ok());
+        let over = format!("ab{}", "\u{e9}".repeat(124));
+        assert!(matches!(
+            Refusal::new_document_name(&over),
+            Err(Refusal::NotAFileName(FileNameFault::TooLong))
+        ));
+        // Typed with the extension, it is counted once.
+        let with_ext = format!("{at_bound}.pncad");
+        assert!(
+            Refusal::new_document_name(&with_ext).is_ok(),
+            "counted once"
+        );
+        let over_ext = format!("{over}.pncad");
+        assert!(Refusal::new_document_name(&over_ext).is_err());
+    }
+
     #[test]
     fn the_starting_layout_stacks_the_graph_over_properties() {
         let tree = initial_layout();

@@ -3233,6 +3233,39 @@ mod tests {
         }
     }
 
+    /// REVIEW (9146 delta 3), claim 6: the brief's three plants, and
+    /// the nested shapes the tree spells, read at the extents.
+    #[test]
+    fn planted_cfgs_are_classified_at_the_extents() {
+        let cases: &[(&str, bool)] = &[
+            ("any(test, feature = \"app\")", false),
+            ("all(test, feature = \"x\")", true),
+            ("not(test)", false),
+            (
+                "all(any(test, feature = \"test-support\"), not(target_family = \"wasm\"))",
+                true,
+            ),
+            (
+                "any(debug_assertions, test, feature = \"test-support\")",
+                false,
+            ),
+            (
+                "any(feature = \"sym-profile-testing\", feature = \"sym-revalue-testing\")",
+                true,
+            ),
+            ("feature = \"sweep-testing\"", true),
+            ("all(shared_generics, not(test))", false),
+            ("any(all(test, unix), feature = \"test-support\")", true),
+            ("any(all(unix, not(test)), test)", false),
+            ("all()", false),
+        ];
+        for (predicate, test_only) in cases {
+            let text = format!("#[cfg({predicate})]\nfn planted() {{ x(); }}\n");
+            let extents = super::test_only_extents(&text);
+            assert_eq!(!extents.is_empty(), *test_only, "{predicate}");
+        }
+    }
+
     /// The extents follow the rule: an `any(test, feature = "app")`
     /// item is production code.
     #[test]
