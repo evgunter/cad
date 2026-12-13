@@ -144,3 +144,95 @@
   - **Style.** S2, S3, S5 and S8 fixed.
   - **NOTE-8, the census's production rule.** It counts a twice-compiled `cfg(test)` module as production when rustc does not dedup, i.e. on incremental builds: 55 local vs 52 hosted with `CARGO_INCREMENTAL=0`. Hosted lint is green. The `ciw` row filed on conic/polynomial is re-worded with this cause, at P3; the claim that every topo PR reds lint was wrong.
   - **Class (S4), now written down here:** "a mint and a decision in one function" carries two reads. The decision keeps its owed pin, whatever door the mint uses.
+- 2026-12-13, 08:43Z — (CONIC orchestrator) **Far-touch's door, superseded at 08:47Z below: the reach is per placement and local; the pair reads the lesser; line pairs stay out.**
+  The door as first ruled read each curve's whole-carrier far reach against R. Built at 050c426011, it refused 8 rows that main answers right:
+  - six `curve_pair::arc_held_rows` and `two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64` (a = 1e9, anchored by the origin);
+  - the line pair 1e4 m out at ε 1e-12.
+  An arc-held conic rounds at u·(|anchor| + |P − anchor|), not u·a. That is what the ratified placement ("a construction whose centre runs off … holds the arc") is for, so a whole-carrier length is wrong for it.
+  Ruled:
+  - The door gates pairs with a conic. Line–line pairs keep main's arm, which reads under its listed `one_line` charge.
+  - The reach is per placement and position-dependent: centre-held |c| + 2s everywhere; a line |o| + |d||t|; arc-held |anchor| + the span's reach from it. The pair reads the lesser position part plus both fixed parts.
+  - That `min` is shipped only with a written argument covering both decision kinds: two evaluated points read against each other, and the walk's coarse-piece pruning, where the mid can be far from q. A counterexample search must find zero wrong.
+  Built pieces kept:
+  - `read_within_rounding_reach` at `meet` and `pose`;
+  - R at the band's ε and K;
+  - `geom::POINT_CHAIN_ULPS = 12` beside `running_point` (measured worst 9.3), with its guard row;
+  - `prove("curve_pair_rounding_reach")` → `KernelLimit`;
+  - all six production callers handle it typed.
+- 2026-12-13, 08:47Z — (CONIC orchestrator) **Far-touch's door, settled: per-span reach, the pair reads the max; the arc-held arm per span only at the seam phase until anchor lands.**
+  The lane showed the pair-`min` fails for the walk's coarse-piece pruning. The pruning margin `gap(mid, q) − reach − radius` carries the mid's rounding C·u·(|anchor| + |q − anchor| + reach + radius). The speed bound's slack covers the `reach` term only where κ_min·reach > √(6Cu) ≈ 9e-8. On a skinny arc-held (1e9, 3.3e4) ellipse, pieces to ~2.7e6 m are uncovered, at 3.6e-9 m, which is past the headroom at ε 1e-12. So `min` was not shipped.
+  It also measured on main that an arc-held point beside its own anchor is at its own digits only at the seam phase. With a = 1e9, `running_point`'s bound at the anchor is 1.6e-16 m at (1, 0), 3.1e-7 m at (0, ±1) and 1.3e-6 m at (−1, 0): the offset `cos θ − cos θ₀` cancels at u·a. `conic/anchor` (PR 9159) is what fixes it.
+  Ruled, (i) now:
+  - The reach is per span and per placement; the pair reads the max.
+  - The arc-held arm reads per span (|anchor| + min(|P(t0) − anchor| + speed_hi·|t1 − t0|, 2s)) only at the seam phase, read through what `Curve3::data()` already exposes. Elsewhere it reads the whole carrier.
+  - Rows moving from a right answer to a typed refusal are re-baselined, with the measured reason and PR 9159 named as what lifts them.
+  - Whichever of 9160 and 9159 lands second removes the seam-phase condition. Both lanes are told.
+  Class, now written down here: main's "right" answers on arc-held conics off the seam phase near their anchor are read at u·a rounding, past the band at small ε, so they are right by luck, not by bound.
+- 2026-12-13, 08:50Z — (CONIC orchestrator) **Centre's (PR 9143) fix pass in at 610ffa9a27; delta read dispatched.**
+  All nine items were fixed except one, argued: `depth_gap` `read_under` stays on its gated read, owed by the arc-cover/depth-gap row, since its depths are decided on.
+  - The deciding halves of `path_parity`'s crest arm, `reauthor` and `planes_through`'s sphere are back on gated reads with "decision … owed" reasons. Reads pins went back up: ring_path 13, offset_axial 8.
+  - The datum pin now ratchets against the merge base in the gate's own script, with selftest cases.
+  - A STEP row pins an arc-held ellipse's written placement against main's output.
+  - A new P3 row: `gated-reads-that-take-only-a-stored-direction-and-centres-restated-without-a-door`.
+  - Final datum pins: writer 1, join 3, offset_axial 1, readback 2, section 1.
+  The delta read goes to the same reviewer.
+- 2026-12-13, 08:52Z — (CONIC orchestrator) **A lane's "unpushed_work: false" is not proof of a push.**
+  The centre lane reported head 610ffa9a27 with `unpushed_work: false`. The orchestrator archived it, which releases its container. The delta reviewer then found that neither 610ffa9a nor the lane's main merge b988b6a2 is on the remote: `conic/centre` is still 3e27cfc299.
+  The lane is unarchived to push, or to redo the fix pass from its transcript if the container was reclaimed.
+  The rule from here: before archiving a lane, the orchestrator checks that `git ls-remote origin refs/heads/<branch>` carries the reported head. Briefs ask lanes to quote `ls-remote`'s sha in their report.
+- 2026-12-13, 08:54Z — (CONIC orchestrator) **Level-jet's (PR 9141) fix pass in at 5083a966; poly-torus (PR 9167) reported.**
+  **Level-jet.** All nine items were fixed except S2, argued: the touch-spread row's verdict is its point.
+  - M1: the measured bounds are stated, and sizes are read through `rounding_reach`.
+  - The double-double guard row (≤4 / ≤7.25 / ≤0.25 u·L) and exact answer counts (990/1,024, 512/512) are added.
+  - N1 is fixed with `rho_charge` on `side`'s ρ, so the review sweep goes 12 below truth → 0. `pose.rs`'s bare-rounding pin rises 5→6, re-pose: the bound's own accounting.
+  - P2 row filed: `the-level-of-one-conic-along-another-is-a-second-degree-two-reading-beside-conicpoly`.
+  - `work/conic/plan.md:38`'s 6e-16 describes the edge certificate's measured limit, not R, and is left.
+  The delta read goes to the same reviewer.
+  **Poly-torus**, PR 9167 (base conic/polynomial), head 5a505f8c0:
+  - **What it moved.** The torus family is on a degree-4 `ConicPoly`. `TrigPoly`, `Terms::Harmonics`, `LadderForm::Harmonics` and `ConicTorusHarmonics` are gone from production. `carrier_net` and `spline_face` read the position. Centre-read pins: implicit 5→1, carrier_net 1→0, spline_face 1→0.
+  - **Measured against exact rationals.** On f64, 96 arc-held poses go from `Exhausted` to the right answer, with 0 wrong on either tree. On Interval, 96 change refusal kind to `Escalated`.
+  - **Two concerns sent back before the review.** The centre-held jet bound is 25× looser: find the dominant term, and fix it if it counts a rounding twice. `ellipse_torus`'s "never an escalation" doc is false on base too.
+  - **The five circle reads.** They take (a) with the decision wording; the lane had missed the 08:21Z correction.
+- 2026-12-13, 08:55Z — (CONIC orchestrator) **Poly-torus (PR 9167) frozen at d025ac3e72; single FULL review dispatched.**
+  Tier: single, FULL (Fable 5.2), as dispatched. The torus family's form, jet, ladder and net are re-posed on the polynomial.
+  The centre-held jet bound's looseness (~32u·a at a = 1e6) is traced to `Position::height`'s flat 8u-per-coefficient charge in PR 9150's code. The lane filed it as `the-torus-jets-centre-held-bound-carries-the-heights-flat-charge` (P3). It is also added to 9150's review claims (claim 10): first degree in running arithmetic, as the second degree already is.
+- 2026-12-13, 08:58Z — (CONIC orchestrator) **Three-doors (PR 9157) adjudicated: the banded gap is stated uncharged, and the charge stays visible at its listed site.**
+  **Review 9157** (FULL, single, at f1446bfe73): NOT-MERGEABLE-AS-IS on one MAJOR. 37f48b3fe was not reviewed and gets a delta read after the fix pass.
+  - **The doors are sound against oracles.** `same_locus`: 7,264 pairs against a Fraction oracle, 0 disagreements. `locus_gap`: 13,200 pairs at 60 digits, beating main's chain by up to 588× on arc-held pairs.
+  - **MAJOR-1.** `ring_path::misses_in_plane` read `locus_gap`, which carries `rounding_charge(2r+g)` ≈ 3.55e-15·r. So the arc's own circle refuses from r = 1e6 at ε 1e-9 and from 1e3 at 1e-12, inside admitted runs, where main answered `Ok(true)` truly. No row held it: mutant M6 passes all 59 `ring_path` rows.
+  - **Ruled.** `misses_in_plane` asks the exact door (`same_locus`) first. `Conic::locus_gap` returns the reading uncharged (geom states numbers), and `pose.rs`'s `one_curve_gap` keeps its listed charge, so the bare-rounding site stays visible in `pose.rs` rather than inside a trait method. Inside admission no site charges.
+  - **The fix pass also covers:**
+    - the reviewer rows (MINOR-1, M8; the `ring_path` rows);
+    - a two-sided gap row (MINOR-2, M5);
+    - the sphere's decision wording (from 9143);
+    - one `restatements` and one derived-centre spelling;
+    - an opaque `Debug` and no root export for `Statement`;
+    - docs (NOTE-2, NOTE-6, doc rot);
+    - anchor seam sentences (NOTE-5).
+  - **Classes, written down here:**
+    - a charge placed inside a geom reading reaches deciders the bare-rounding gate cannot see;
+    - `read ≥ truth` rows over charged bounds are monotone in the wrong direction and cannot see a reading that grows (look next at `pose.rs`'s `held_bound_rows`).
+  - **Q1 (two opaque statements of one conic).** `Statement` sits beside `Position`, and `locus_gap` is a fourth comparison the three-doors text does not list. To be reconciled when both 9150 and 9157 have landed; it goes to the same P2 row as `Level` (`the-level-of-one-conic-along-another-is-a-second-degree-two-reading-beside-conicpoly`) or a sibling, filed at merge.
+  **Poly-torus** pushed 7728c6441, which does (a). It is still working on the 25× centre-held jet bound and `ellipse_torus`'s doc before its review.
+  **Centre**, 08:54Z: the lane confirms 610ffa9a was never pushed. Its worker restarted and the commit is gone, so it is redoing the fix pass and will report the head `ls-remote` shows. PR 9143's body is ahead of its code until then.
+- 2026-12-13, 09:00Z — (CONIC orchestrator) **Far-touch (PR 9160) frozen at c9142e7332; single FULL review dispatched.**
+  The head was confirmed with `ls-remote` before the lane was archived. Tier: single, FULL (Fable 5.2). The door is a typed refusal under the ratified rounding statement, so one review that runs mutants on its edge is enough.
+  - **The door.** `curve_pair::read_within_rounding_reach` runs first in `meet` and `pose::pose`; line–line pairs are out of it. The reach is per span, and the pair reads the farther span. The short arc-held reach applies at the seam phase only, until PR 9159.
+  - **`POINT_CHAIN_ULPS` raised to 16.** The seam-phase length measured 12.3, past the old 12. The figure is measured, not proved, as `SHORT_CHAIN_ULPS` is.
+  - **Rows.** No row moved from a right answer to a refusal. The probe reads 0 wrong over 120 cells (sizes 1e6–1e9, three holdings, three ε). The three charge rows are dropped; the sibling row is P1 on the branch.
+  - **The review's claims:**
+    - the door is enough for both decision kinds;
+    - the span reaches bound every evaluated point;
+    - a hunt for a point rounding past 16u·L;
+    - mutants on the boundary row;
+    - the callers handle the refusal;
+    - the net diff charges nothing.
+- 2026-12-13, 09:02Z — (CONIC orchestrator) **Maps (PR 9139) fix pass in at 29301b0cd2; delta read dispatched.**
+  All nine items were fixed except one filed and two argued.
+  - **Filed, not converted: `rim_trim_circles`.** Its circles are minted on the band's frames, not the rim's, so converting it is not small. It goes on `a-sphere-cut-and-a-ring-paths-floor-still-restate-a-conic-off-its-frame`.
+  - **Argued:**
+    - No homothety-underflow row: `Circle::homothety` now takes the `Size` that `moved_radius` decided, so the door forms no radius.
+    - `offset_axial::latitude_circle` keeps `centred_at(foot)`: the foot is the corner solve's new datum, and a translation would add a read of the old centre.
+  - **`Rim::center` and `validate::arc_centre`** carry the decision wording. Their deciding callers are listed one per line on `a-circles-centre-is-read-as-a-datum-under-the-conic-gate`.
+  - **The push.** The lane first reported 29301b0 before its push had gone through, then corrected itself. The `ls-remote` check caught nothing this time, because the correction came first.
+  The delta read goes to the same reviewer, unarchived.
