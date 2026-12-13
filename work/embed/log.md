@@ -1807,3 +1807,10 @@ still calls the bar less the ring untraced — the carrier moves it.
   - (b2) a row-level budget hides that cost.
 
   The lane measures, changing nothing: what refused each crossing quickly before, and whether the routed walk can refuse by proof, i.e. a crossing read as a sign, with no distance. If it can, cheaply, a routed pair refuses at its first proved crossing. If not, the question goes to the designers as the cost row's (d).
+- 2026-12-13 11:08Z: **no-run-gate's stop clears.** `part_distance.rs` is near-run's file; no-run-gate had it only as of `966048e69c` (6 Dec). Merging near-run's head `7698d5dab5`, with its placement, its carrier floors and its plane part, into no-run-gate:
+  - 0 ask stops; the worst clearing read is 127 cuts against the old 27,737;
+  - all 14 keys present certify as on main;
+  - the seven `Crosses → Sliver` rows go green with no restatement.
+
+  Two rows newly certify (the narrow sector, the cone cut 1e-6 past a graze). They are re-pinned with a validity argument. (A), the box bound, is not needed. (B), the witness count, is replaced in near-run before its freeze by a best-first search stopped at the band, since a count deciding a verdict is what that unit removes.
+  - **Class: a lane diagnosing a stale copy of another unit's file.** A stacked branch's diagnosis is made after merging the current head of each unit beneath it, not on the commit it last merged.
