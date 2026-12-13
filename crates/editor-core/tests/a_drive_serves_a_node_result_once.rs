@@ -53,13 +53,15 @@ fn bracket(tol: Tol) -> ProfileDoc {
     crate::m10_7_r2_probes_interval::bracket(1.0e3 * tol.eps(), tol).0
 }
 
-/// The bracket where an eight-leaf drive splits it, `2e3·ε`: with the
+/// The bracket where an eight-leaf drive splits it, `5e3·ε`: with the
 /// normal form in lowest terms
 /// (`work/sym/the-mitres-feet-distance-freezes-at-sym.md`) the drive
 /// certifies [`bracket`]'s `1e3·ε` whole at its root box, where it used
-/// to split (measured: two certified leaves at `2e3`, the test profile).
+/// to split, and with its line×line fillets recording their radials it
+/// certifies `2e3·ε` and `3e3·ε` whole too (measured: one certified
+/// leaf at `2e3` and `3e3`, two at `5e3`, the test profile).
 fn bracket_split(tol: Tol) -> ProfileDoc {
-    crate::m10_7_r2_probes_interval::bracket(2.0e3 * tol.eps(), tol).0
+    crate::m10_7_r2_probes_interval::bracket(5.0e3 * tol.eps(), tol).0
 }
 
 /// A document whose constructors register identities, with two
