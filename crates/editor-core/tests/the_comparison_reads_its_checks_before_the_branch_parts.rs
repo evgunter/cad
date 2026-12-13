@@ -313,7 +313,8 @@ fn a_check_that_changed_sides_of_a_choice_parts() {
 /// The checks part there, at the checks the two share before it, so a
 /// difference always parts or turns in one walk.
 ///
-/// Red with the checks left agreeing where only the interleaving differs.
+/// Red with the checks left agreeing where only the interleaving differs,
+/// and with the move read as a step that differs.
 #[test]
 fn a_check_that_moved_against_the_choices_parts_the_checks() {
     let c = compared(
@@ -322,10 +323,10 @@ fn a_check_that_moved_against_the_choices_parts_the_checks() {
     );
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.first.map(|f| f.step), Some(0));
-    assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 0 }));
+    assert_eq!(c.checks, FirstTurn::Parted(Parting::Moved { step: 0 }));
     assert_eq!(
         c.parted(),
-        Some(editor_core::resolve::PartedAt::Checks(Parting::Step {
+        Some(editor_core::resolve::PartedAt::Checks(Parting::Moved {
             step: 0
         }))
     );
@@ -366,7 +367,7 @@ fn a_check_that_moved_parts_at_the_checks_it_follows_not_the_record_step() {
     assert_eq!(c.first.map(|f| f.step), Some(2));
     assert_eq!(
         c.parted(),
-        Some(editor_core::resolve::PartedAt::Checks(Parting::Step {
+        Some(editor_core::resolve::PartedAt::Checks(Parting::Moved {
             step: 1
         }))
     );

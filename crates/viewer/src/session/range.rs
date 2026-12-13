@@ -430,27 +430,29 @@ impl Say for Reason<'_> {
                     out.write_str("the proof could not decide this ground")
                 }
                 RefusalReason::Parted { node, at } => {
+                    let walk = match at {
+                        PartedAt::Choices(_) => "choices",
+                        PartedAt::Checks(_) => "checks",
+                    };
                     out.node(by.node(*node))?;
-                    out.write_str(match at {
-                        PartedAt::Choices(_) => {
-                            " takes another path here than at the current value"
-                        }
-                        PartedAt::Checks(_) => {
-                            " checks other things here than at the current value"
-                        }
-                    })?;
                     match at.parting() {
-                        Parting::Mark { site, .. } => {
-                            write!(
-                                out,
-                                ", where the search for {} found other candidates",
-                                site.words
-                            )?;
+                        Parting::Mark { site, .. } => write!(
+                            out,
+                            "'s {walk} part here from the current value's where the search for \
+                             {} found other candidates",
+                            site.words
+                        )?,
+                        Parting::Step { .. } => {
+                            write!(out, "'s {walk} part here from the current value's")?;
                         }
-                        Parting::Step { .. } => {}
-                        Parting::Ended { .. } => {
-                            out.write_str(", one run's record ending where the other goes on")?;
-                        }
+                        Parting::Ended { .. } => write!(
+                            out,
+                            "'s {walk} run out here in one run where the other's go on"
+                        )?,
+                        Parting::Moved { .. } => out.write_str(
+                            " checks the same things here as at the current value, one of \
+                             them in another place against its choices",
+                        )?,
                     }
                     out.write_str(", with no decision answered the other way")
                 }
@@ -803,8 +805,8 @@ mod tests {
                 at: PartedAt::Choices(Parting::Step { step: 3 })
             })),
             format!(
-                "{} takes another path here than at the current value, with no decision \
-                 answered the other way",
+                "{}'s choices part here from the current value's, with no decision answered \
+                 the other way",
                 editor_core::sentence!(Speaker::of(&doc).node(node))
             ),
             "a parting names its node as the document speaks it, and the walk that parted"
@@ -815,11 +817,43 @@ mod tests {
                 at: PartedAt::Checks(Parting::Ended { step: 2 })
             })),
             format!(
-                "{} checks other things here than at the current value, one run's record \
-                 ending where the other goes on, with no decision answered the other way",
+                "{}'s checks run out here in one run where the other's go on, with no \
+                 decision answered the other way",
                 editor_core::sentence!(Speaker::of(&doc).node(node))
             ),
-            "a parting of the checks, where one record ends"
+            "a walk that runs out, not a record"
+        );
+        let query = pncad::geom_core::k_stats::QuerySite::new(
+            "hand_query",
+            "the faces whose boxes meet a face's",
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Mark {
+                    site: query.site(),
+                    step: 0
+                })
+            })),
+            format!(
+                "{}'s choices part here from the current value's where the search for the \
+                 faces whose boxes meet a face's found other candidates, with no decision \
+                 answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a mark names the query in its own words"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Checks(Parting::Moved { step: 1 })
+            })),
+            format!(
+                "{} checks the same things here as at the current value, one of them in \
+                 another place against its choices, with no decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a moved check is the same checks in another order"
         );
     }
 }

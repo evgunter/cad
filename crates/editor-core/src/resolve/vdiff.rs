@@ -223,7 +223,9 @@ pub enum FirstTurn {
 /// difference along that part's steps (the branch: the choices and their
 /// candidates; the checks: the checks and their candidates before the
 /// branch's first difference), in the order each run met them, which is
-/// the same index in both runs because every step before it is equal.
+/// the same index in both runs because every step before it is equal;
+/// or, for [`Parting::Moved`], the walk's steps all equal and one of them
+/// standing elsewhere against the other walk's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Parting {
     /// One pruning query handed on different candidates, or one marked
@@ -244,9 +246,19 @@ pub enum Parting {
         /// The step they parted at.
         step: usize,
     },
-    /// One path ends at `step` and the other walks on.
+    /// One run's steps of this walk run out at `step` and the other's go
+    /// on (the record itself may go on with the other walk's steps).
     Ended {
-        /// The shorter path's length.
+        /// The shorter walk's length.
+        step: usize,
+    },
+    /// Every step of the walk agrees, and the records still differ: the
+    /// checks are the same, in the same order, but one of them stands
+    /// elsewhere against the choices (answered before a choice in one run
+    /// and after it in the other). Read along the checks only
+    /// ([`compare`]).
+    Moved {
+        /// The checks the two records share before they differ.
         step: usize,
     },
 }
@@ -256,7 +268,10 @@ impl Parting {
     #[must_use]
     pub fn step(self) -> usize {
         match self {
-            Self::Mark { step, .. } | Self::Step { step } | Self::Ended { step } => step,
+            Self::Mark { step, .. }
+            | Self::Step { step }
+            | Self::Ended { step }
+            | Self::Moved { step } => step,
         }
     }
 }
@@ -283,16 +298,25 @@ impl PartedAt {
 }
 
 impl Comparison {
-    /// **Where the records part, where nothing turned**: the branch's
-    /// parting, else the checks'; `None` where either turned or the two
-    /// records are equal.
+    /// **Whether a decision turned**, in either part: the one test of it
+    /// the readers share.
+    #[must_use]
+    pub fn turned(&self) -> bool {
+        self.branch.flip().is_some() || self.checks.flip().is_some()
+    }
+
+    /// **Where the records part, where nothing turned**
+    /// ([`Self::turned`]): the branch's parting, else the checks'; `None`
+    /// where a decision turned or the two records are equal.
     #[must_use]
     pub fn parted(&self) -> Option<PartedAt> {
+        if self.turned() {
+            return None;
+        }
         match (self.branch, self.checks) {
-            (FirstTurn::Turned(_), _) | (_, FirstTurn::Turned(_)) => None,
             (FirstTurn::Parted(p), _) => Some(PartedAt::Choices(p)),
-            (FirstTurn::Agree, FirstTurn::Parted(p)) => Some(PartedAt::Checks(p)),
-            (FirstTurn::Agree, FirstTurn::Agree) => None,
+            (_, FirstTurn::Parted(p)) => Some(PartedAt::Checks(p)),
+            _ => None,
         }
     }
 }
@@ -316,7 +340,9 @@ impl FirstTurn {
             Self::Parted(Parting::Mark { site, step }) => Some((site, step)),
             Self::Agree
             | Self::Turned(_)
-            | Self::Parted(Parting::Step { .. } | Parting::Ended { .. }) => None,
+            | Self::Parted(Parting::Step { .. } | Parting::Ended { .. } | Parting::Moved { .. }) => {
+                None
+            }
         }
     }
 }
@@ -377,8 +403,8 @@ pub struct FirstDifference {
 /// runs did not take alike, so it may answer another question, and the
 /// checks part there instead. Where both walks agree and the records do
 /// not, a check stands elsewhere against the choices, and the checks
-/// part at it ([`Parting::Step`], at the count of checks the two records
-/// share before they differ). So records that differ always part or turn
+/// part as moved ([`Parting::Moved`], at the count of checks the two
+/// records share before they differ). So records that differ always part or turn
 /// in one walk: [`Comparison::parted`] names it where none turned.
 #[must_use]
 pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
@@ -420,7 +446,7 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
         // Both walks agree and the records do not: a check stands
         // elsewhere against the choices. The checks part at it.
         (FirstTurn::Agree, _) if branch == FirstTurn::Agree => match first {
-            Some(f) => FirstTurn::Parted(Parting::Step {
+            Some(f) => FirstTurn::Parted(Parting::Moved {
                 step: old[..f.step]
                     .iter()
                     .filter(|e| e.role() == Role::Check)

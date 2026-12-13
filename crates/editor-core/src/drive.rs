@@ -2311,11 +2311,11 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
         if a != b {
             standings.insert(node, (a, b));
         }
-        let turned = turns_at(node, &compared);
-        if turned.is_empty() {
+        if compared.records.as_ref().is_some_and(Comparison::turned) {
+            turns.extend(turns_at(node, &compared));
+        } else {
             parted.get_or_insert((node, compared));
         }
-        turns.extend(turned);
     }
     turns.extend(structure.into_iter().map(Turn::Structure));
     turns.sort_by_key(|t| leaf.order.iter().position(|&n| n == t.node()));
@@ -2331,12 +2331,9 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
              certifies before it is read as a difference"
         )
     };
-    // A leaf gets here past `classify_replay`'s failure arm, which has
-    // returned on, bisected at, or named as a turn every failed node (and
-    // a poisoned node has a failed ancestor), and the witness builds every
-    // node (`does_not_build`). So both runs built this node, and records
-    // whose rows differ with the same standing part in one walk
-    // (`compare`). Anything else is a kernel defect.
+    // Both runs built a node that gets here (`classify_replay`'s failure
+    // arm and `does_not_build`), and records that differ part in one walk
+    // (`compare`): anything else is a kernel defect.
     let Some(at) = compared.records.as_ref().and_then(Comparison::parted) else {
         unreachable!(
             "a parted node is built by both runs and its records part in one walk: {node:?} \
@@ -2686,6 +2683,7 @@ fn render_reason(r: &RefusalReason) -> String {
                 Parting::Mark { site, .. } => format!("mark:{}", site.name),
                 Parting::Step { .. } => "step".to_owned(),
                 Parting::Ended { .. } => "ended".to_owned(),
+                Parting::Moved { .. } => "moved".to_owned(),
             };
             format!(
                 "parted {} {walk} {how} step={}",
@@ -3543,8 +3541,9 @@ mod tests {
     /// block decides another predicate at its first choice that has a
     /// check or a candidate before it, so the step along every decision and
     /// candidate and the step along the choices alone are two numbers. The
-    /// drive names the choices, at the second: the number the resolver's
-    /// parting rung reads off the same comparison's branch.
+    /// drive names the choices, at the second. (That the resolver reads
+    /// the same number is `a_parted_mark_names_its_query`'s: the resolver
+    /// reports a parting only at a mark.)
     ///
     /// Red with the drive's step counted along the whole record.
     #[test]
@@ -3582,13 +3581,6 @@ mod tests {
             ),
             "the step along the choices, {q}, not the whole record's {p}: {}",
             printed(&verdict)
-        );
-        assert_eq!(
-            compare_at(&witness, &leaf, slab.block)
-                .records
-                .map(|r| r.branch),
-            Some(crate::resolve::FirstTurn::Parted(Parting::Step { step: q })),
-            "the resolver's walk reads the same number"
         );
     }
 
@@ -3686,6 +3678,64 @@ mod tests {
             certifying_vector(&slab.doc, &leaf),
         );
         let _ = difference(&leaf, &witness, &ours, &theirs, Vec::new());
+    }
+
+    /// **A parting at a mark names its query, and the resolver reads the
+    /// same step**: witness and leaf each hand on one candidate of a
+    /// planted query to the block's choices before its first decision,
+    /// another in each, and the leaf decides another predicate at its last
+    /// decision, so the certifying vectors differ. The choices part first,
+    /// at the mark: the drive renders the query, and the resolver's parting
+    /// rung (`Comparison::branch`'s `mark()`) reads the same site and step.
+    ///
+    /// Red with a mark's query left out of the rendering, or the choices'
+    /// mark read as another kind of parting. (The whole record and the
+    /// choices count this mark alike, at 0; `a_parted_step_counts_along_its_walk`
+    /// holds the two walks apart.)
+    #[test]
+    fn a_parted_mark_names_its_query() {
+        use geom_core::k_stats::{Mark, MarkItem, QuerySite};
+        const QUERY: QuerySite = QuerySite::new("planted_query", "the planted candidates");
+        let (slab, analyzed, mut witness, mut leaf) = slab_and_a_leaf();
+        let plant = |record: &mut NodeValue<f64>, item| {
+            let mut marks = record.marks.to_vec();
+            marks.insert(
+                0,
+                Mark {
+                    before: 0,
+                    site: QUERY.site(),
+                    item,
+                    role: Role::Choice,
+                },
+            );
+            record.marks = Arc::new(marks);
+        };
+        plant(
+            block_record(&mut witness, slab.block),
+            MarkItem::Candidate(0),
+        );
+        let block = block_record(&mut leaf, slab.block);
+        plant(block, MarkItem::End);
+        let mut ours = block.verdicts.to_vec();
+        let last = ours.len() - 1;
+        ours[last].predicate = "planted_other_question";
+        block.verdicts = Arc::new(ours);
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert_eq!(
+            printed(&verdict),
+            format!(
+                "parted {} choices mark:planted_query step=0",
+                slab.block.full()
+            ),
+            "the choices part at the planted query"
+        );
+        assert_eq!(
+            compare_at(&witness, &leaf, slab.block)
+                .records
+                .and_then(|r| r.branch.mark()),
+            Some((QUERY.site(), 0)),
+            "the resolver's parting rung reads the same query and step"
+        );
     }
 
     /// **A failed assertion is not settled by a turn**: the certifying
