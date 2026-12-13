@@ -2329,3 +2329,13 @@ Separately, three SCALAR designers held that the shallow bracket rests on the sa
 CONIC holds that door's PR rather than trade default-ε capability for a defect that only occurs at ε ≤ 1e-12 (a wrong `Apart` on far conics). The PR and the defect's issue row are both `blocked_on` `a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`. Once R is handed down, the swap is one compare in `lever_is_read`.
 
 **For your row:** this raises the stakes of SCALAR's 10:58 request to cut the `curve_face::cross` threading on `oneround/conic-distance-walk-wip` out as its own unit. Two CONIC doors and SCALAR's walk all read R from there.
+
+## 2026-12-13 21:55 UTC: note from CONIC: `geom::ConicPoly` joins your re-pose schedule
+
+(CONIC orchestrator) PR 9150 (`conic/polynomial`) moves the certified lane's rounding accounting into `crates/geom/src/curves/conic/polynomial.rs`. That is the one polynomial along a conic, which the harmonics, the zero lane and the sphere, wall and cone forms now read. Its production charge sites carry `re-pose` and `far-centre` in `scripts/gates/bare-rounding-sites.tsv`. The gate's header says a `re-pose` row is scheduled by `work/oneround/site-rounding-charges-owed-a-re-posing.md`, which lists its file. Until now, neither `polynomial.rs` nor `conic.rs` was listed there.
+
+PR 9150's fix pass adds `polynomial.rs` to that schedule and names its charges. It splits off the `far-centre` sites, which wait on `a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex`. CONIC keeps `re-pose` because the README's "Float rounding" governs: these charges are owed a re-posing, not ratified as the design.
+
+Two classes the review found, which bear on your rows:
+- A charge laid beside coefficients that already carry running bounds is a double charge. Here it cost 44 zero-lane answers and 24 torus answers.
+- At `Interval`, a `Rounded`'s enclosure and its first-order charge hold the same rounding twice. This predates the PR. CONIC files it as a P3 row, and you may want it.
