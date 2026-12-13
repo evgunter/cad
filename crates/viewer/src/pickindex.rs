@@ -2698,15 +2698,14 @@ impl PickIndex {
     /// outline as `display` shows it ([`DisplayView::outline`]: none
     /// where it is hidden, under its space's frame where that is
     /// moved). What the pick measures a cursor against and what the
-    /// profile marks light. A datum's is sized against `screen`
-    /// ([`crate::sketch::ShownDatum::sized`]), and is empty without one.
+    /// profile marks light. A datum's is sized as `display` is seen
+    /// ([`DisplayView::screen`], [`crate::sketch::ShownDatum::sized`]).
     pub fn drawn_outline<'a>(
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
-        screen: Option<crate::screen::View>,
     ) -> Cow<'a, [Vec<Point3<f64>>]> {
-        self.drawings_of(node, display, screen)
+        self.drawings_of(node, display)
             .into_iter()
             .next()
             .unwrap_or(Cow::Borrowed(&[][..]))
@@ -2720,9 +2719,8 @@ impl PickIndex {
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
-        screen: Option<crate::screen::View>,
     ) -> Vec<Cow<'a, [Vec<Point3<f64>>]>> {
-        self.drawn_outlines(display, screen)
+        self.drawn_outlines(display, display.screen)
             .into_iter()
             .filter(|(drawn, _, _)| *drawn == node)
             .map(|(_, _, loops)| loops)
@@ -2733,7 +2731,7 @@ impl PickIndex {
     /// ([`PickIndex::drawn_outline`]): the committed ones in document
     /// order, the previewed node's in its committed one's place, or
     /// last where the index holds no committed outline of it. A datum's
-    /// is sized against `screen`, and drawn nowhere without one.
+    /// is sized against `screen` ([`crate::sketch::ShownDatum::sized`]).
     fn drawn_outlines<'a>(
         &'a self,
         display: &'a DisplayView,
@@ -2747,7 +2745,7 @@ impl PickIndex {
             .iter()
             .filter_map(|outline| {
                 if let Some(datum) = &outline.datum {
-                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen)?;
+                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen);
                     return Some((outline.node, true, Cow::Owned(sized)));
                 }
                 let loops = match &display.previewed_profile {

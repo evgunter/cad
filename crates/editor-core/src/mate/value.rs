@@ -1889,10 +1889,11 @@ impl<T: SolveScalar> FaceChart<T> {
     ///
     /// [`crate::pose::PoseConstruction::FaceChartBackwards`] within the
     /// band about the least turn's pole, naming the orientation to write;
-    /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for a
-    /// carried body with no reach, an arm past the format's reach, or a
-    /// lever past the run's rounding reach under every orientation; a
-    /// direction the band cannot mint; a motion's overflow.
+    /// [`crate::pose::PoseConstruction::FaceChartUnleverable`] for what
+    /// it carries reaching no finite bound, an arm past the format's
+    /// reach, or a lever past the run's rounding reach under every
+    /// orientation; a direction the band cannot mint; a motion's
+    /// overflow.
     pub(crate) fn mint(
         self,
         reach: Result<f64, super::LeverRefusal>,
