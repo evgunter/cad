@@ -1477,9 +1477,9 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     .ok_or_else(|| MeetRefusal::Reach {
                         door: match m.place {
                             crate::curve_face::Place::Proposed(found) => found.door(),
-                            crate::curve_face::Place::Solved { .. } => unreachable!(
-                                "a root in closed form is read at its one parameter"
-                            ),
+                            crate::curve_face::Place::Solved { .. } => {
+                                unreachable!("a root in closed form is read at its one parameter")
+                            }
                         },
                     })?,
                 };

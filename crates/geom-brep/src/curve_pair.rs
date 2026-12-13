@@ -1095,6 +1095,8 @@ mod parallel_margin_rows;
 #[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod section_side_rows;
+#[cfg(test)]
 mod span_rows;
 #[cfg(test)]
 mod touch_spread_rows;
