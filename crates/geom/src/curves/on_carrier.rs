@@ -576,7 +576,10 @@ impl<T: Decide> Curve3<T> {
             // at a point scalar, a window of a whole turn at an enclosure)
             // a parameter is chosen and the gap read there, at every
             // scalar. What is lost is the claim: `Foot::nearest` is `None`.
-            if self.azimuth(q).is_some_and(|a| !geom_core::structure_nonzero(a.length())) {
+            if self
+                .azimuth(q)
+                .is_some_and(|a| !geom_core::structure_nonzero(a.length()))
+            {
                 return Foot {
                     chosen: true,
                     ..self.foot_at(q, at_a_point(seed))

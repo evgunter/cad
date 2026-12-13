@@ -641,7 +641,12 @@ mod tests {
         let at = |z| Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(z, z));
         let offset = nearest_offset(axis, at(5.0), at(7.0)).expect("an axis depth");
         let depth = offset.norm();
-        for (a, b, c, e) in [(-d, 0.0, d, d), (d, -d, -d, 0.0), (0.0, d, 0.0, -d), (d, d, d, d)] {
+        for (a, b, c, e) in [
+            (-d, 0.0, d, d),
+            (d, -d, -d, 0.0),
+            (0.0, d, 0.0, -d),
+            (d, d, d, d),
+        ] {
             let member = nearest_offset(z_axis(), p(0.25 + a, b, 5.0), p(0.25 + c, e, 7.0))
                 .expect("an axis depth")
                 .norm();
@@ -650,12 +655,20 @@ mod tests {
                 "the member ({a}, {b}, {c}, {e}) at depth {member} lies in {depth:?}"
             );
         }
-        let (unit, record) = geom_core::k_stats::detached(|| {
-            geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band())
-        });
+        let (unit, record) =
+            geom_core::k_stats::detached(|| geom_core::UnitVec3::new(offset, DEPTH_TOWARD, band()));
         assert!(unit.is_ok(), "the offset reads as a direction: {unit:?}");
-        let logged: Vec<_> = record.recorded().verdicts.iter().map(|v| (v.predicate, v.sign)).collect();
-        assert_eq!(logged, vec![(DEPTH_TOWARD, Sign::Positive)], "toward is logged");
+        let logged: Vec<_> = record
+            .recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect();
+        assert_eq!(
+            logged,
+            vec![(DEPTH_TOWARD, Sign::Positive)],
+            "toward is logged"
+        );
     }
 
     /// **A torus face's tube reads its core at its minor radius, and a

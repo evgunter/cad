@@ -932,20 +932,33 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let centre = Point3::new(0.0, 0.0, 1.0);
     let logged = |rec: &geom_core::k_stats::Detached| -> Vec<_> {
-        rec.recorded().verdicts.iter().map(|v| (v.predicate, v.sign)).collect()
+        rec.recorded()
+            .verdicts
+            .iter()
+            .map(|v| (v.predicate, v.sign))
+            .collect()
     };
     let (point, at_f64) = detached(|| c.on_carrier(centre, 0.3, band()));
     let (enclosed, at_box) =
         detached(|| ci.on_carrier(boxed(centre, 0.0), Interval::from_f64(0.3), band()));
     assert_eq!(name(point), "off", "the centre is off the circle at f64");
-    assert_eq!(name(enclosed), "off", "the centre is off the circle at Interval");
+    assert_eq!(
+        name(enclosed),
+        "off",
+        "the centre is off the circle at Interval"
+    );
     assert_eq!(logged(&at_f64), logged(&at_box), "the two lanes log alike");
     assert!(
-        logged(&at_f64).iter().any(|(p, _)| *p == "curve_carrier_gap"),
+        logged(&at_f64)
+            .iter()
+            .any(|(p, _)| *p == "curve_carrier_gap"),
         "the gap is logged: {:?}",
         logged(&at_f64)
     );
-    assert!(c.foot(centre, 0.3).nearest().is_none(), "no nearest claim at f64");
+    assert!(
+        c.foot(centre, 0.3).nearest().is_none(),
+        "no nearest claim at f64"
+    );
     let r = 1e-3;
     let foot = ci.foot(boxed(centre, r), Interval::from_f64(0.3));
     assert!(foot.nearest().is_none(), "no nearest claim over a wide box");

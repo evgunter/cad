@@ -544,8 +544,15 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
     );
     let centre = Point3::new(p(0.0), p(0.0), p(1.0));
     let foot = c.foot(centre, p(4.0 * PI / 3.0));
-    assert!(foot.nearest().is_none(), "an axis point's foot claims no nearest parameter");
-    assert_eq!(foot.seed().0, 4.0 * PI / 3.0, "an axis point's foot is its seed");
+    assert!(
+        foot.nearest().is_none(),
+        "an axis point's foot claims no nearest parameter"
+    );
+    assert_eq!(
+        foot.seed().0,
+        4.0 * PI / 3.0,
+        "an axis point's foot is its seed"
+    );
     for (t0, t1) in [(2.0 * PI / 3.0, 4.0 * PI / 3.0), (PI, 5.0 * PI / 3.0)] {
         let span = Span::new(&c, (p(t0), p(t1)));
         let mid = 0.5 * (t0 + t1);

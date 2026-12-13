@@ -32,17 +32,17 @@ use geom_core::Tol;
 
 use crate::corpus::{self, CorpusDoc};
 
-/// The open row the logging pairs at one point belong to, traced or
-/// not.
-const TWO_LANES: &str =
-    "work/boxfinish/the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same.md";
-
-/// The row that holds the cup's point replay parting from its witness.
-const CUP: &str = "work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md";
+/// The row that holds the shell's cavity gate, asked at the box lane
+/// alone.
+const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
 /// The row that holds the box lane's Fillet refused at the mint where
 /// the witness builds it.
 const SPINE: &str = "work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md";
+
+/// The row that holds the narrow phase's axis set read by a key that
+/// rounding moves.
+const AXIS_KEY: &str = "work/boxes/the-narrow-phases-axis-key-drops-duplicate-normals-by-exact-bracket-so-the-lanes-read-different-axis-sets.md";
 
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
@@ -172,16 +172,16 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", TWO_LANES,
+        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", AXIS_KEY,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
-        "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CUP,
+        "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
     ));
     vessel: corpus::vessel::document() => Some((
-        "props_sphere_circle_on:Zero:Choice", "session_box_reach:Positive:Choice", TWO_LANES,
+        "props_sphere_circle_on:Zero:Choice", "session_box_reach:Positive:Choice", CAVITY,
     ));
 }
 

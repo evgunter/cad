@@ -367,12 +367,28 @@ mod tests {
         let (lo, hi) = (Interval::zero(), Interval::tau());
         assert!(hi.hi() > hi.lo(), "the end is an enclosure");
         for x in [Interval::from_f64(hi.lo()), Interval::from_f64(7.0)] {
-            assert_eq!(bits(held_in(x, (lo, hi))), bits(hi), "onto or past the end, at {x:?}");
-            assert_eq!(bits(held_in(x, (hi, lo))), bits(hi), "ends either way about, at {x:?}");
+            assert_eq!(
+                bits(held_in(x, (lo, hi))),
+                bits(hi),
+                "onto or past the end, at {x:?}"
+            );
+            assert_eq!(
+                bits(held_in(x, (hi, lo))),
+                bits(hi),
+                "ends either way about, at {x:?}"
+            );
         }
-        assert_eq!(bits(held_in(Interval::from_f64(-1.0), (lo, hi))), bits(lo), "below the run");
+        assert_eq!(
+            bits(held_in(Interval::from_f64(-1.0), (lo, hi))),
+            bits(lo),
+            "below the run"
+        );
         let inside = Interval::from_f64(3.0);
-        assert_eq!(bits(held_in(inside, (lo, hi))), bits(inside), "inside the run");
+        assert_eq!(
+            bits(held_in(inside, (lo, hi))),
+            bits(inside),
+            "inside the run"
+        );
         for x in [-1.0, 0.0, 3.0, std::f64::consts::TAU, 7.0] {
             assert_eq!(
                 held_in(x, (0.0, std::f64::consts::TAU)).to_bits(),

@@ -1758,9 +1758,21 @@ mod order_rows {
             (out, record.recorded().verdicts.len())
         };
         let tie = Interval::from_bounds(0.25, 0.25 + 1e-16);
-        assert_eq!(logged(&|| below(0.25_f64, 0.25)), (false, 0), "a tie at f64");
-        assert_eq!(logged(&|| below(tie, tie)), (false, 0), "a straddle at Interval");
-        assert_eq!(logged(&|| below(0.25_f64, 0.5)), (true, 0), "an order at f64");
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.25)),
+            (false, 0),
+            "a tie at f64"
+        );
+        assert_eq!(
+            logged(&|| below(tie, tie)),
+            (false, 0),
+            "a straddle at Interval"
+        );
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.5)),
+            (true, 0),
+            "an order at f64"
+        );
         assert_eq!(
             logged(&|| below(tie, Interval::from_bounds(0.5, 0.5))),
             (true, 0),
