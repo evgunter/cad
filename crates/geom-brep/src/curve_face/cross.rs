@@ -123,7 +123,7 @@ pub enum Place<T: Real> {
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+#[derive(Clone, Copy, Debug)]
 pub struct Along<T> {
     arc: T,
     lever: Option<T>,
@@ -159,7 +159,7 @@ impl<T: Real> Along<T> {
 /// search minted it. The storing door ([`super::StoresCrossing`]) reads
 /// the variant its searched door mints and no other, and the reach a
 /// reader is handed is this one's ([`Proposal::along`]).
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Held<T> {
     /// The ring composite's bracket, with the reach its walk states: the
     /// stretch on which a point reads ON about the crossing.
@@ -169,6 +169,24 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
+}
+
+/// **A dual's proof on its value channel**, for the storing door's dual
+/// side alone ([`Proposal::on_value_channel`]).
+impl<B: Real> Held<geom_core::Dual<B>>
+where
+    geom_core::Dual<B>: Real<Value = B>,
+{
+    fn on_value_channel(&self) -> Held<B> {
+        let v = |x: geom_core::Dual<B>| x.without_tangent();
+        match self {
+            Self::Stretch((lo, hi), along) => {
+                Held::Stretch((v(*lo), v(*hi)), along.on_value_channel())
+            }
+            Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
+            Self::Advance(region) => Held::Advance(region.on_value_channel()),
+        }
+    }
 }
 
 impl<T: Real> Held<T> {
@@ -190,6 +208,21 @@ impl<T: Real> Held<T> {
                 let (lo, hi) = advance.ends();
                 Along::whole(hi - lo, (lo, hi))
             }
+        }
+    }
+}
+
+/// A dual's reach on its value channel ([`Proposal::on_value_channel`]).
+impl<B: Real> Along<geom_core::Dual<B>>
+where
+    geom_core::Dual<B>: Real<Value = B>,
+{
+    fn on_value_channel(&self) -> Along<B> {
+        let Self { arc, lever, over } = self;
+        Along {
+            arc: arc.without_tangent(),
+            lever: lever.map(|l| l.without_tangent()),
+            over: (over.0.without_tangent(), over.1.without_tangent()),
         }
     }
 }
@@ -278,8 +311,10 @@ impl<T: geom_core::Bounds> Along<T> {
 ///
 /// What it means at each scalar: at `f64` the candidate is an end, or
 /// the middle, of a bracket about a sign change of the residual; at
-/// `Interval`, one candidate for the whole family; at a dual, the base
-/// build's candidate and bracket, bit for bit, with no tangent.
+/// `Interval`, one candidate for the whole family; at a dual, its own
+/// search's, which decides on the value channel and so closes on the
+/// base search's candidate and bracket, bit for bit; a reader is handed
+/// them with no tangent.
 ///
 /// The bracket is what its search proved holds the crossing ([`Held`]),
 /// and no parameter outside it is stored for this root
@@ -344,7 +379,7 @@ impl<T: geom_core::Bounds> Along<T> {
 ///     place.decide(|t, _| (t - at).sign_within(band).is_ok_and(|d| d.sign.is_positive()))
 /// }
 /// ```
-#[derive(Clone, Copy, geom_core::MapScalar)]
+#[derive(Clone, Copy)]
 pub struct Proposal<T: Real> {
     /// The search's iterate as it was computed at `T`: its value is the
     /// candidate, and at a dual its tangent is the bracket's, which no
@@ -387,6 +422,58 @@ fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
         p.y.without_tangent(),
         p.z.without_tangent(),
     )
+}
+
+/// **A dual's proposal on its value channel**: the storing door's dual
+/// side hands it to the base's side (`curve_face::store`). It holds what
+/// the base's own search proposes, bit for bit: the dual's search decides
+/// on the value channel, whose arithmetic is the base's, so it closes on
+/// the base search's candidate, bracket and point, and the proof its
+/// bracket carries is the one the base search earns. It is private to this
+/// crate and exists from a dual to its base alone: no other scalar's
+/// proposal crosses, by a map or otherwise, so a proposal at a scalar is
+/// that scalar's search's or this view's.
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Proposal;
+/// fn bracketed(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     geom_core::scalar_map::mapped(p, &geom_core::lift::Bracket)
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_brep::curve_face::Proposal;
+/// fn embedded(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     geom_core::scalar_map::mapped(p, &geom_core::lift::Embed)
+/// }
+/// ```
+///
+/// ```compile_fail,E0624
+/// use geom_brep::curve_face::Proposal;
+/// fn viewed(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
+///     p.on_value_channel()
+/// }
+/// ```
+impl<B: Real> Proposal<geom_core::Dual<B>>
+where
+    geom_core::Dual<B>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Proposal<B> {
+        let Self {
+            t,
+            held,
+            point,
+            door,
+            rect,
+        } = self;
+        Proposal {
+            t: t.without_tangent(),
+            held: held.on_value_channel(),
+            point: value_point(*point),
+            door: *door,
+            rect: *rect,
+        }
+    }
 }
 
 impl<T: Real> Proposal<T> {

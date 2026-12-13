@@ -739,11 +739,29 @@ pub fn half_angle_roots_past<T: Decide>(
 /// own proof, which a reader of the bracket cannot make again, so a
 /// bracket is never a pair of numbers a caller states. What a reader can
 /// read again is the residual's sign at its two ends.
-#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+#[derive(Clone, Copy, Debug)]
 pub struct Bisected<T> {
     lo: T,
     hi: T,
     speed_hi: T,
+}
+
+/// **A dual's bracket on its value channel**, for the storing door's
+/// dual side alone: the bracket the base's own walk closes on, as the
+/// dual's walk decided on the value channel (`curve_face::store`). It
+/// exists from a dual to its base and nowhere else.
+impl<B: Real> Bisected<geom_core::Dual<B>>
+where
+    geom_core::Dual<B>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Bisected<B> {
+        let Self { lo, hi, speed_hi } = self;
+        Bisected {
+            lo: lo.without_tangent(),
+            hi: hi.without_tangent(),
+            speed_hi: speed_hi.without_tangent(),
+        }
+    }
 }
 
 impl<T: Real> Bisected<T> {

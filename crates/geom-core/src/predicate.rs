@@ -1516,7 +1516,7 @@ impl Margin<f64> {
 /// pair moves no margin's bits). A surface's pair of rates is two
 /// values, not a type: nothing here folds `u` and `v` together.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, crate::MapScalar)]
+#[derive(Debug, Clone, Copy)]
 pub struct SupSpeed<T>(T);
 
 /// A certified **lower** bound on a speed — metres per parameter unit.
@@ -1529,7 +1529,7 @@ pub struct SupSpeed<T>(T);
 /// radius, an ellipse's minor semi-axis) is an inf bound by being
 /// exact, and is minted through this door.
 #[repr(transparent)]
-#[derive(Debug, Clone, Copy, crate::MapScalar)]
+#[derive(Debug, Clone, Copy)]
 pub struct InfSpeed<T>(T);
 
 impl<T: crate::real::Real> SupSpeed<T> {

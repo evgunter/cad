@@ -451,7 +451,7 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             "{lean:?}: the candidate is stored as it was proposed"
         );
         assert!(off(t) <= band().zero(), "{lean:?}: stored {} off", off(t));
-        let Candidates::Within(reach) = bounded.candidates() else {
+        let Candidates::Within(reach) = bounded else {
             panic!("{lean:?}: a searched crossing is stored with its reach: {bounded:?}");
         };
         assert!(
@@ -841,7 +841,7 @@ fn on_the_plane<T: crate::ScalarLanes + StoresCrossing>()
             .stored(&span, &plane, band())
             .map(|stored| {
                 let (t, _, bounded) = stored.into_parts();
-                (t, bounded.candidates())
+                (t, bounded)
             })
     }
 }
@@ -851,7 +851,11 @@ fn on_the_plane<T: crate::ScalarLanes + StoresCrossing>()
 /// it at `f64`, `Dual64`, `Interval` and `Dual<Interval>`, and the root
 /// the `f64` search finds is stored at each, a dual's value the base's
 /// bit for bit with the base's reach. Red with a dual side that keeps the candidate
-/// without the base's check: the planted one is stored there.
+/// without the base's check: the planted one is stored there. Planted
+/// `10⁻³` off, the plant cannot see a looser band; the reach equality
+/// beside it does (its `across` is the band's zero), and
+/// [`a_dual_answers_every_planted_candidate_as_its_base_does`] plants in
+/// the band's gap and just past it.
 #[test]
 fn a_dual_refuses_a_planted_candidate_where_its_base_refuses() {
     use geom_core::solved::Unadmitted;
@@ -938,7 +942,7 @@ fn a_dual_keeps_the_reach_its_base_admits_with() {
         let span = Span::new(&carrier, (lift(0.5), lift(1.0)));
         Place::Proposed(found)
             .stored(&span, &surface, band())
-            .map(|s| s.into_parts().2.candidates())
+            .map(|s| s.into_parts().2)
     };
     let plain = |arc: f64| {
         let along = super::Along::stated(arc, Some(2.0), (0.5, 1.0));
@@ -946,7 +950,7 @@ fn a_dual_keeps_the_reach_its_base_admits_with() {
         let found = Proposal::stated_within(&carrier, base, along);
         Place::Proposed(found)
             .stored(&Span::new(&carrier, (0.5, 1.0)), &plane, band())
-            .map(|s| s.into_parts().2.candidates())
+            .map(|s| s.into_parts().2)
     };
     let lift = |x: f64| Dual64::constant(x);
     let (kept, admitted) = (at(3e-9, &lift).unwrap(), plain(3e-9).unwrap());
@@ -1086,7 +1090,7 @@ fn answer<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
                 "stored {:016x}..{:016x} {:?}",
                 t.lo().to_bits(),
                 t.hi().to_bits(),
-                bounded.candidates()
+                bounded
             )
         }
         Err(why) => format!("refused {why:?}"),

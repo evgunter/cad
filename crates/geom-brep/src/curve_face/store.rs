@@ -28,8 +28,9 @@
 //!     on, which the bisection closed on there, at an enclosure scalar the
 //!     least and greatest parameter the members' roots lie between. That
 //!     the bracket holds one root is the walk's proof (the piece is
-//!     monotone), which the bracket's type carries. The reach is the
-//!     carrier's length over the bracket;
+//!     monotone), which the bracket's type carries and the door does
+//!     not read again. The reach is the carrier's length over the
+//!     bracket;
 //!   - **a line's crossing of a spline chart**: a parameter inside the
 //!     line's parameters the crossing's region spans
 //!     ([`super::line_patch::Advance`]), whose point is within the
@@ -39,11 +40,20 @@
 //!
 //!   A parameter outside the bracket is no candidate of the root, however
 //!   its point reads ([`StoreRefusal::OutsideBracket`]).
-//! - **at a dual**, the proposal, the span and the surface are handed
-//!   on the value channel (`geom_core::scalar_map`, the
-//!   `geom_core::lift::ValueChannel` lift) to the base scalar's own side,
-//!   which admits or refuses exactly as a build at the base would. The
-//!   admitted value's bits are kept with the reach the base states, and
+//! - **at a dual**, the proposal, the carrier and the surface are handed
+//!   on the value channel to the base scalar's own side, which admits or
+//!   refuses exactly as a build at the base would: the carrier and the
+//!   surface by their value views (`geom::Curve3::value_view`,
+//!   `geom::Surface::value_view`), the proposal by the one view a dual's
+//!   proposal has (`Proposal::on_value_channel`, private to this crate,
+//!   from a dual to its base and nowhere else). That view holds what the
+//!   base's own search proposes: a dual's search decides on the value
+//!   channel, whose arithmetic is the base's bit for bit, so it closes on
+//!   the base search's candidate, bracket and point, and the proof its
+//!   bracket carries is the one the base search earns. No other scalar's
+//!   proposal crosses: a proposal is held at a scalar only by that
+//!   scalar's search or by this view. The admitted value's bits are kept
+//!   with the reach the base states, and
 //!   the tangent is the one the equation the root solves determines: with
 //!   `F(t, p)` the surface's residual along the carrier,
 //!   `dt/dp = −(∂F/∂p)/F′(t)`, read at the admitted value. `∂F/∂p` is
@@ -52,7 +62,7 @@
 //!   carrier's derivative, on the value channel.
 //!
 //! The stored parameter leaves the door beside what bounds its other
-//! candidates ([`Stored`], [`Bounded`]), at every scalar: a reader that
+//! candidates ([`Stored`], [`Candidates`]), at every scalar: a reader that
 //! decides where the crossing stands (inside a face's trim, or on its
 //! boundary) decides for every candidate within the reach
 //! (`geom-core` README, DL5.2).
@@ -61,9 +71,7 @@
 //!   ([`StoreRefusal::NotBuilt`]): a line against a spline chart at a
 //!   dual, whose tangent is `−J⁻¹·∂R/∂p` over the chart's cell.
 
-use geom::Surface;
-use geom_core::lift::ValueChannel;
-use geom_core::scalar_map::{MapScalar, Mapping};
+use geom::{Curve3, Surface};
 use geom_core::solved::{Reach, Unadmitted};
 use geom_core::{Band, Decide, Dual, Interval, Point3, Sym};
 
@@ -181,69 +189,53 @@ pub(crate) mod sealed {
 ///   unknown and claims nothing (DL5.2).
 /// - `Probe`, under its feature: `f64`'s, whose every decision it makes
 ///   and records.
-/// - `Dual<f64>`, `Dual<Interval>`: the base scalar's admitted value, bit
-///   for bit, carrying the tangent of the equation the root solves; the
+/// - `Dual<f64>`: the base scalar's admitted value, bit for bit, carrying
+///   the tangent of the equation the root solves at it, `−F_p/F′`; the
 ///   reach is the base's, so it bounds the value channel's candidates and
 ///   says nothing of the tangent.
+/// - `Dual<Interval>`: the base's one number for the family, bit for bit,
+///   carrying `−F_p/F′` read over the family at that one number: an
+///   enclosure of each member's `−F_p/F′` there, not of the derivative of
+///   any member's own root, which lies elsewhere. The reach is the base's,
+///   as at `Dual<f64>`.
 ///
 /// A dual of a `Sym` is no scalar (`Dual` takes a base with kink
 /// Jacobians, which `Sym` is not), and a dual's side is bounded by its
 /// base's (`B: StoresCrossing`), so no other scalar stores a crossing.
 pub trait StoresCrossing: Decide + sealed::Sealed {
-    /// The stored parameter of `found`, a root `span`'s searched door
-    /// proposed against `surface`, and what bounds its other candidates
-    /// ([`Bounded`]), which [`Place::stored`] hands back beside it.
+    /// The stored parameter of `found`, a root a searched door proposed
+    /// on `carrier` against `surface`, and what bounds its other
+    /// candidates ([`Candidates`]), which [`Place::stored`] hands back
+    /// beside it.
     ///
     /// # Errors
     ///
     /// [`StoreRefusal`], as its variants say.
     fn store(
         found: &Proposal<Self>,
-        span: &Span<'_, Self>,
+        carrier: &Curve3<Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<(Self, Bounded), StoreRefusal>;
+    ) -> Result<(Self, Candidates), StoreRefusal>;
 }
 
 /// **What bounds a stored crossing's other candidates, as its door left
-/// it** ([`StoresCrossing::store`]). A reader reads it as
-/// [`Self::candidates`].
-#[derive(Clone, Copy, Debug)]
-pub enum Bounded {
-    /// A root in closed form: the model's own parameter, and no candidate
-    /// among others.
-    Model,
-    /// A searched root a check admitted: every candidate that check
-    /// admits has its point within this reach
-    /// (`geom_core::solved::decide_admit`).
-    Admitted(Reach),
-}
-
-/// **A stored crossing's other candidates, for a reader that decides
-/// where it stands** ([`Bounded::candidates`]).
+/// it** ([`StoresCrossing::store`]), for a reader that decides where it
+/// stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Candidates {
-    /// None: the model's own parameter, read at the band.
+    /// None: a root in closed form, the model's own parameter, read at
+    /// the band.
     Model,
-    /// Every candidate's point lies within this reach of the stored one's.
+    /// A searched root a check admitted: every candidate that check admits
+    /// has its point within this reach of the stored one's
+    /// (`geom_core::solved::decide_admit`).
     Within(Reach),
-}
-
-impl Bounded {
-    /// **What a reader decides against**: an admitted root's reach is its
-    /// door's, at every scalar.
-    #[must_use]
-    pub const fn candidates(self) -> Candidates {
-        match self {
-            Self::Model => Candidates::Model,
-            Self::Admitted(reach) => Candidates::Within(reach),
-        }
-    }
 }
 
 /// **A crossing as a body stores it** ([`Place::stored`]): the parameter,
 /// the carrier's point there, and what bounds its other candidates
-/// ([`Bounded`]). The three are handed out together
+/// ([`Candidates`]). The three are handed out together
 /// ([`Self::into_parts`]); a reader that decides where the crossing
 /// stands reads the third, and one that drops it says at its site why
 /// its answer does not turn on it.
@@ -251,7 +243,7 @@ impl Bounded {
 pub struct Stored<T: geom_core::Real> {
     t: T,
     point: Point3<T>,
-    bounded: Bounded,
+    candidates: Candidates,
     /// The parameters that hold every candidate, where the searched door
     /// stated them.
     over: Option<(T, T)>,
@@ -264,14 +256,14 @@ impl<T: geom_core::Real> Stored<T> {
         Self {
             t,
             point,
-            bounded: Bounded::Model,
+            candidates: Candidates::Model,
             over: None,
         }
     }
 
     /// The parameter, its point, and what bounds its other candidates.
-    pub fn into_parts(self) -> (T, Point3<T>, Bounded) {
-        (self.t, self.point, self.bounded)
+    pub fn into_parts(self) -> (T, Point3<T>, Candidates) {
+        (self.t, self.point, self.candidates)
     }
 }
 
@@ -305,11 +297,11 @@ impl<T: StoresCrossing> Place<T> {
         match self {
             Self::Solved { t, point } => Ok(Stored::solved(*t, *point)),
             Self::Proposed(found) => {
-                let (t, bounded) = T::store(found, span, surface, band)?;
+                let (t, candidates) = T::store(found, span.carrier(), surface, band)?;
                 Ok(Stored {
                     t,
                     point: span.carrier().eval(t),
-                    bounded,
+                    candidates,
                     over: Some(found.along().over()),
                 })
             }
@@ -323,11 +315,11 @@ macro_rules! admits {
         impl StoresCrossing for $scalar {
             fn store(
                 found: &Proposal<Self>,
-                span: &Span<'_, Self>,
+                carrier: &Curve3<Self>,
                 surface: &Surface<Self>,
                 band: Band,
-            ) -> Result<(Self, Bounded), StoreRefusal> {
-                crate::NurbsLane::<Self>::admit_stored(found, span, surface, band)
+            ) -> Result<(Self, Candidates), StoreRefusal> {
+                crate::NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
             }
         }
     )*};
@@ -350,52 +342,50 @@ where
     /// sign, is the enclosure's.
     fn store(
         found: &Proposal<Self>,
-        span: &Span<'_, Self>,
+        carrier: &Curve3<Self>,
         surface: &Surface<Self>,
         band: Band,
-    ) -> Result<(Self, Bounded), StoreRefusal> {
-        let by = &mut Mapping::new(&ValueChannel);
-        let on_surface = surface.value_view();
-        let found_v = found.map_scalar(by);
-        span.mapped(by, |on_span, _| {
-            let (value, bounded) = B::store(&found_v, on_span, &on_surface, band)?;
-            let on_carrier = on_span.carrier();
-            match found.door() {
-                Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
-                    // `F` at the value held fixed: its tangent is `∂F/∂p`.
-                    let held = crate::implicit_residual(
-                        surface,
-                        span.carrier().eval(Self::constant(value)),
-                    );
-                    let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
-                        .dot(on_carrier.deriv(value));
-                    // A slope that is zero, or whose enclosure straddles
-                    // zero, bounds no tangent: refused typed rather than
-                    // divided by. It is metres per parameter unit, no
-                    // length the run's band could be held against, so it
-                    // is decided as a sign under the enclosure's own band.
-                    match geom_core::k_stats::decide(
-                        "curve_face_lift_slope",
-                        geom_core::Margin::sign_of(slope),
-                        Band::enclosure_sign(),
-                    ) {
-                        Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
-                            Ok((Self::new(value, -(held.deriv / slope)), bounded))
-                        }
-                        Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
-                        Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
+    ) -> Result<(Self, Candidates), StoreRefusal> {
+        let (on_carrier, on_surface) = (carrier.value_view(), surface.value_view());
+        let (value, candidates) =
+            B::store(&found.on_value_channel(), &on_carrier, &on_surface, band)?;
+        match found.door() {
+            Door::SplineComposite | Door::ConicQuadric | Door::ConicTorus => {
+                // `F` at the value held fixed: its tangent is `∂F/∂p`.
+                let held = crate::implicit_residual(surface, carrier.eval(Self::constant(value)));
+                let slope = crate::implicit_gradient(&on_surface, on_carrier.eval(value))
+                    .dot(on_carrier.deriv(value));
+                // A slope that is zero, or whose enclosure straddles zero,
+                // bounds no tangent: refused typed rather than divided by.
+                // It is metres per parameter unit, no length the run's band
+                // could be held against, so it is decided as a sign under
+                // the enclosure's own band.
+                match geom_core::k_stats::decide(
+                    "curve_face_lift_slope",
+                    geom_core::Margin::sign_of(slope),
+                    Band::enclosure_sign(),
+                ) {
+                    Ok(geom_core::Sign::Positive | geom_core::Sign::Negative) => {
+                        Ok((Self::new(value, -(held.deriv / slope)), candidates))
                     }
+                    Ok(geom_core::Sign::Zero) => Err(StoreRefusal::FlatSlope(None)),
+                    Err(diag) => Err(StoreRefusal::FlatSlope(Some(diag))),
                 }
-                door @ Door::SplineFace => Err(StoreRefusal::NotBuilt {
-                    door,
-                    scalar: <Self as geom_core::Real>::NAME,
-                }),
-                Door::PlaneCrossing
-                | Door::LineRoots
-                | Door::SpiricPlane
-                | Door::Spiric
-                | Door::Sheet => Err(StoreRefusal::Desync),
             }
-        })
+            // Reached only once the base admitted, so a base refusal is the
+            // answer here and masks this one.
+            door @ Door::SplineFace => Err(StoreRefusal::NotBuilt {
+                door,
+                scalar: <Self as geom_core::Real>::NAME,
+            }),
+            // A kernel defect: the base refuses these doors' proposals
+            // first, so a base that admitted one has read a proposal its
+            // searched door does not make.
+            Door::PlaneCrossing
+            | Door::LineRoots
+            | Door::SpiricPlane
+            | Door::Spiric
+            | Door::Sheet => Err(StoreRefusal::Desync),
+        }
     }
 }
