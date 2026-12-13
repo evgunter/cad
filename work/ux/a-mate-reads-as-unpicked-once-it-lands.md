@@ -2,10 +2,11 @@
 id: a-mate-reads-as-unpicked-once-it-lands
 kind: issue
 title: a mate that has landed reads 'none picked' in Place, new picks open a second mate, and striking out the first removed the second
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: ux/mate-picks
 ---
 
 

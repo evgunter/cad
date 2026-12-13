@@ -1,10 +1,10 @@
 ---
 id: a-profile-cannot-be-re-seated-on-a-datum
 kind: issue
-title: a profile cannot be put on a datum once made: Draw on… seats faces only, and a free profile has no frame to re-pick
+title: a part cannot be built on a datum: no profile can be started on one, nor an existing profile put on one
 status: dispatched
 opened: 2026-12-13
-priority: P1
+priority: P0
 cost: M
 refs: [the-revolve-axis-is-not-drawn, new-plane-ignores-the-picked-face]
 branch: ux/draw-on-datum
@@ -79,3 +79,12 @@ datum-based part cannot be authored at all until it lands; by the
 bands (Ev, 2026-12-10) that reads as P0, and the row should also cover
 the creation path (`New profile on a face…` accepting a datum, or
 `New profile` drawing on a selected datum).
+
+## Re-banded P0 (2026-12-13)
+
+Drive 2 found no way to start a profile on a datum either, so a
+datum-based part cannot be authored at all: P0 by the bands ("something
+the GUI cannot author at all"). The row now covers the creation path
+too. The one seat that takes a face to draw on (`FaceRole::DrawnOn`)
+learns to take a datum. The profile-on-a-face form then accepts a
+picked or selected datum. The **Draw on…** re-pick does too.
