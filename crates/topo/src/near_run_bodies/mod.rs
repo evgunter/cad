@@ -10,7 +10,8 @@ mod at_interval;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod cap_rows {
     use crate::clearance::{AsksOf as _, CellBudget, EngineRefusal};
-    use geom_core::{Band, Tol};
+    use geom::Frame;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     /// The two asks of the sphere cap `h` deep below its rim
     /// ([`crate::test_support_fixtures::sphere_cap`]) and its rim's
@@ -18,8 +19,13 @@ mod cap_rows {
     /// disc shares, so the cap has no part beside the disc and only the
     /// wholeness ask reads it.
     fn asks(h: f64) -> Option<EngineRefusal> {
+        asks_in(h, Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()))
+    }
+
+    /// [`asks`] with the cap's sphere charted by `frame`.
+    fn asks_in(h: f64, frame: Frame<f64>) -> Option<EngineRefusal> {
         let tol = Tol::witness();
-        let (body, cap) = crate::test_support_fixtures::sphere_cap(h - 1.0, tol);
+        let (body, cap) = crate::test_support_fixtures::sphere_cap_framed(h - 1.0, frame, tol);
         let disc = body
             .faces()
             .map(|(k, _)| k)
@@ -53,5 +59,27 @@ mod cap_rows {
             ),
             "the cap half a band deep: {thin:?}"
         );
+    }
+
+    /// **A thin cap across its sphere chart's seam is found past the band
+    /// from its disc**: the cap a hundred-thousandth and a millionth deep,
+    /// its middle on the seam at the chart's equator (the sphere charted
+    /// about `+y` from `−z`), so its window runs the whole turn of
+    /// longitude while the cap spans a few thousandths of it. Its
+    /// boundary, the rim, lies on the disc; only a station of a cell
+    /// decided inside can clear, and a cell is decided inside only once
+    /// it is narrower than the cap. Seven halvings each way of the window
+    /// leave cells a hundred and twenty-eighth of a turn wide, wider than
+    /// the cap. Red where the search stops at a count of halvings rather
+    /// than at the band's scale.
+    #[test]
+    fn a_thin_cap_across_its_charts_seam_is_found_past_the_band_from_its_disc() {
+        for h in [1e-5, 1e-6] {
+            let read = asks_in(
+                h,
+                Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z()),
+            );
+            assert!(read.is_none(), "the cap {h} deep across the seam: {read:?}");
+        }
     }
 }
