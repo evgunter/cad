@@ -18,8 +18,8 @@ governs how the gaps get treated:
 > library — never quietly work around it, and never contort the demo
 > to hide it.
 
-**Result: 47 of the 53 tour stops are authorable through Python
-today** — 35 outright, and 12 more only with a caveat the row states:
+**Result: 48 of the 54 tour stops are authorable through Python
+today** — 35 outright, and 13 more only with a caveat the row states:
 each re-authors by hand what the scene says structurally. 6 are
 blocked, each by a missing door.
 
@@ -280,7 +280,7 @@ resolves in the gap list below, and each gap there points onward to
 the LIB residual register (LIB's log, recoverable by `docs/doc-ledger/lib-leaves-the-tracker.md`; "LIB residual register",
 category B) and to any design doc or register item that owns it. The
 `gap` column is the row's *primary* blocker — the most fundamental
-missing door — so the ids partition the 8 NO rows exactly; secondary
+missing door — so the ids partition the 6 NO rows exactly; secondary
 blockers stay named in the last column.
 
 The rows are in TOUR ORDER: `walk_tour` in `demos/tour/src/lib.rs` is
@@ -347,8 +347,9 @@ this page grades BODIES against the bound surface.
 | 49 | `impeller6` | YES\* | G8 | every door the scene needs is bound and named: `FreeVar.count` declares the parameter, `Doc.parse_formula` reads the step string VERBATIM (`360 deg / scalar(blades)` — the grammar's one Count→Scalar promotion lives in the parser, so no binding has to carry it), `Node.circular_pattern(doc, k, blade, space, (on, to), count=…, slide=…)` rings the blade about an axis read off geometry (`PoseDef.axis`) and stands it up the axis by its slide, and `Node.placed_union` says the whole blade family as ONE node whose value is an ordinary body a `Node.boolean` consumes. So the scene's own claim — that the COUNT slot and the STEP slot read the SAME parameter, and one `set_var_value` moves both while the blades still close the circle — is sayable through the surface, relation and all. The star is rows 41–43's and exactly theirs: no Python row executes the placed-union-into-a-base fusion yet |
 | 50 | `impeller8` | YES\* | G8 | same |
 | 51 | `impeller12` | YES\* | G8 | same |
-| 52 | `bench60` | YES\* | — | the bench of row 44 after one `DocEdit.set_var_value` on `swing`, to 60°: the same job |
-| 53 | `bench90` | YES\* | — | the same, at 90° |
+| 52 | `clevis` | YES\* | — | every door the scene needs is bound and named: the foot is `Node.polygon` → `Node.extrude`; the ear is a PATHS outline whose top is `.tangent().tangent_arc_to(...)` back to `Start`, through `Node.profile`; the two flush seats are `Doc.place(body, doc.space(foot), Placed.unmated(values))`, slides on the foot's own axes; the start cap is `Evaluation.select(foot, Selector.of(NamePat.of_kind(EntityKind.Face).seg(SegPat.tag(SegTag.Cap).side(CapEnd.Start))))`, read as a plane by `PoseDef.plane(foot, cap)` (a constructor the Rust scene lacks: its GAP comment spells the read as an operand tree); and the image is `Node.mirror(half, plane)`, then `Node.union` and `Node.subtract`. What the star marks is row 41's sense: no Python row executes the clevis. **Where the evidence is**: `crates/pncad-py/tests/test_mirror.py` executes the same construction on an L-plate — a body mirrored across a plane read off one of its own faces, the image's volume equal to the source's, and the body unioned with its image to twice the volume — so the mirror door is executed, but not on this scene's half, its oracle `V = 2.5 + 13π/256`, or its vertex-for-vertex symmetry check |
+| 53 | `bench60` | YES\* | — | the bench of row 44 after one `DocEdit.set_var_value` on `swing`, to 60°: the same job |
+| 54 | `bench90` | YES\* | — | the same, at 90° |
 
 **YES** = the exact body is reproducible with the bound surface.
 **YES\*** = the exact body is reproducible, but only by hand-authoring
@@ -493,8 +494,8 @@ when `Node.sweep` and `Node.path` were bound: rows 15 and 20 sweep
 along planar spines and flipped, and what G2 holds now is the spine no
 planar path carries.
 G8 blocks none and still degrades six, which is what makes six of
-the twelve starred rows YES\* rather than YES (41, 42, 43 and 49, 50,
-51 — the other six, 18, 44, 47, 48, 52 and 53, carry `—` and are
+the thirteen starred rows YES\* rather than YES (41, 42, 43 and 49, 50,
+51 — the other seven, 18, 44, 47, 48, 52, 53 and 54, carry `—` and are
 starred for their own reasons) — they carry G8 in the gap
 column as the cause of the star, not as a blocker: LIB-PYPU narrowed
 what G8 IS without moving a mark, because the half it closed was never
@@ -504,7 +505,7 @@ measuring rather than by narrowing the gap: the flat-pack is authored
 THROUGH the scene's own node now, and what the star had stood for is a
 reading. It rose to six with `impeller`, which is a scene arriving
 rather than the gap moving.
-Authorable = 33 outright + 12 YES\* = 45, and 45 + 8 = 53.
+Authorable = 35 outright + 13 YES\* = 48, and 48 + 6 = 54.
 
 The rows are the record and the tallies are derived. That used to be a
 promise in prose, and it was broken three times: two of this list's

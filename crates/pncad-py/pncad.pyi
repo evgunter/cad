@@ -547,12 +547,11 @@ class TessellateError(PncadError):
     """The tessellator refused a body.
 
     `variant` is the refusing arm's tag —
-    `invalid_chordal_tolerance`, `unsupported_surface`,
-    `unsupported_nurbs_face`, `unsupported_curve`,
-    `null_scaffold_edge`, `domain_unread`, `empty_loop`,
-    `missing_entity`, `resolution_overflow`, `step_not_positive`,
-    `certificate_exceeded`, `rounding_unresolved`, `triangulation`,
-    `self_touching_trim_loop` or `unresolved_winding`.
+    `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
+    `rounding_unresolved`, `triangulation`, `self_touching_trim_loop`
+    or `unresolved_winding`.
 
     The offending face or edge is an arena KEY and does not cross, so
     what a caller reads beside the tag is the arm's NUMBERS, always
@@ -3525,13 +3524,13 @@ class NotDecided:
     def reason(self) -> str:
         """Why the side is undecided at its frontier: `"unfinished"`
         (the search still had work here when it stopped), `"stalled"`
-        (halvings past the proof's last move decided nothing),
-        `"flip_unfounded"` (the replay refused as a flip that names
-        nothing, or at the current value: never a difference), or the
+        (halvings past the proof's last move decided nothing), or the
         driver's own reason for the frontier interval: `"budget"`,
         `"sliver_terminal"`, `"reads_no_variable"` (the deciding node
-        does not read the field, so no halving settles it),
-        `"bifurcation"` or `"infeasible"`."""
+        does not read the field, so no halving settles it), `"parted"`
+        (the replay's decisions part from the current build's with none
+        answered the other way), `"flip_crossing"` (a flip at the current
+        value: never a difference), `"bifurcation"` or `"infeasible"`."""
     @property
     def replays(self) -> Optional[int]:
         """The replays the search had taken, for `"unfinished"`: budget

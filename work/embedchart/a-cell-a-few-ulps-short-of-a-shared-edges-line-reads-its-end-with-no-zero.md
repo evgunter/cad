@@ -2,8 +2,7 @@
 id: a-cell-a-few-ulps-short-of-a-shared-edges-line-reads-its-end-with-no-zero
 kind: issue
 title: A cell a few ulps short of the line a shared edge lies on, cut by a clip through the edge's end, is presented with no zero: the end lies at the rectangle's corner and no zero names it
-status: parked
-blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
+status: open
 opened: 2026-12-05
 priority: P1
 cost: M
@@ -120,3 +119,7 @@ filed on EMBED's slate:
 `work/embed/a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier.md`.
 Once that lands, this row's zero (and whether it needs the two-sided
 reading) is re-measured.
+
+## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
+
+Its witness, `germ_plane_torus_chord::a_box_edge_piercing_a_one_face_torus_builds_its_true_body`, is embedded on bare main `c92f4d1355` without the torus carrier (which separator answers there is untraced), so this row no longer moves with PR 8652. Re-read whether the finding still has a body that reaches it.

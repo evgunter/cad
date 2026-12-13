@@ -1284,6 +1284,7 @@ the value). The names that reach the funnel through them today:
 | `bool_germ_plane_normal` | `crates/topo/src/boolean/join.rs`'s const, decided at the germ-plane read | yes — every germ pair with a plane side that a curved-capable boolean joins |
 | `unit_direction_arm` | `geom-core`'s const, decided by `UnitVec3::levered` on the arm before the levered length | yes — once beside every `bool_germ_plane_normal` and `props_torus_axis` sample |
 | `fixture_split_normal` | `crates/topo/src/test_support_fixtures.rs`'s `split_plane`, a const the fixtures own | no — a test-owned name, as `fixture_frame_axis` |
+| `tess_chart_frame` | `crates/mesh/src/planar.rs`'s `CHART_FRAME`, decided by `RigidMotion::gram_schmidt` on a planar face's outer loop: its width (Newell sum over farthest reach), then the far point's residual off the normal | no — the sweep runs no mesh lane (`demos/tour/src/probe.rs`) |
 
 **Roster change (MSOLVE-8, 2026-09-20): one mate-solve name RESPELLED,
 one added, two test-owned.** `mate_axes_parallel` was a bare `decide`
@@ -1439,6 +1440,17 @@ comparands anything else reads. The first `k-lint` sweep after the
 merge is what reads the new distribution, as the maintenance note above
 says for every roster change.
 
+**Roster change (CHORD, 2026-12-13): one name added.** The planar
+tessellation lane's chart frame (`mesh`'s `planar::chart_frame`) is
+minted by `RigidMotion::gram_schmidt` under `tess_chart_frame`, two
+decisions per plane face per run: the outer loop's width (its Newell
+sum over its farthest reach from its first point, a length), then the
+far point's residual off the normal. Positive on every face wider than
+the band; a sliver, a lamina, a chorded-flat loop or a face within the
+band of its first point refuses (`TessellateError::OuterLoopEnclosesNoArea`). A memo hit records
+neither. Not in the sweep's corpus: the sweep runs no mesh lane. Its
+samples are pinned by `crates/mesh/tests/route_rows.rs`'s K streams.
+
 **Why no per-predicate margin data in this snapshot.** The recording
 mechanism is the `Probe` scalar: per-predicate CSVs require running a
 corpus end-to-end at `T = Probe` with `CAD_K_REPORT_OUT` set, one
@@ -1461,6 +1473,7 @@ near-band-definite classes and the counterfactual-K table — no per-K
 reruns needed). The natural trigger remains the one Finding 4 named:
 refusal-path and near-coincidence statistics want an adversarial
 corpus, whose first real instance is D7 import adoption.
+
 
 ## M4 addendum — the Band 4 + demo-scene telemetry run (2026-07-26, M4 PR 8b)
 
@@ -3919,6 +3932,13 @@ recorded at that row.
   - `work/inside/a-lily-wall-ray-reads-the-torus-quartic-disc-in-band-at-1e-6.md`;
   - `work/germ/a-lily-wall-conic-quadric-sub-clearance-of-3-microns-is-in-band-at-1e-6.md`;
   - `work/splice/a-lily-wall-tangent-sector-order2-margin-of-8-microns-escalates-at-1e-6.md`.
+
+(2026-12-06, PR 8458: `curve_pair_pose_parallel` is now
+`offset − rate·(L/2 + ρ + 2e)`, with `rate = s` for two lines, so where
+the geometric term is zero it records `−2·rate·Kε`. Square corners
+record `−2Kε`; the twins at `Kε` become `2Kε`; `0.342·Kε` becomes
+`0.684·Kε`, still in band. Conic pairs' plane screen records under
+`curve_pair_pose_plane_apart`. The table above is of `9fe94da35`.)
 
   The definite rows under 4e-5 are the stale floor of
   `work/instr/k-lints-definite-floor-is-read-off-a-retired-predicate.md`.
