@@ -40,6 +40,10 @@ in one of two ways.
    - `s` is a lower bound, over the bracket, on the crossing's sine
      `|F′| / |C′|`: the residual's slope over the curve's speed, read from
      below. If `s` is not proved positive, the crossing is shallow.
+   - If CONIC's PR 9160 has merged by the time you build, share its `L`
+     helper (`span_reach`'s magnitude) rather than writing a second one.
+     Share `L` only, never 9160's `R` read off a band. If it has not
+     merged, write the helper and say so in the report.
    - Compare `L ÷ s` against **the session box** (`SESSION_BOX_EXTENT`). The
      box stands in for `R`, which is sound because every admitted run has
      `R ≥ box`. Put the comparison in one named place, with a doc line saying
@@ -55,6 +59,14 @@ in one of two ways.
    the band moves outward until its sign is decided. Its length, about
    `2Kε ÷ s`, is the root's reach. The walk closes the bracket on the
    **residual**, never on the torus form.
+   - **The residual's slope is decided of one sign across the bracket**
+     (the walk's own slope verdict), so the bracket holds one meeting. A
+     sign change alone shows an odd count of roots, not one. Where the
+     slope is not decided, the walk does not place the root (`Stretch`).
+   - **One tier, wherever `L ÷ s` passes the box**, including where `L`
+     itself does. There is no separate rule for `L` past the box. The ends
+     are signs read on `L`, so they rest on a weaker premise than any read
+     of the place, which is read on `L ÷ s`.
 4. **`Bracket` records which reading closed it** (adjacent float, or decided
    past the band), so `changes_sign` in `certify.rs` re-reads the ends the
    same way.
@@ -81,9 +93,13 @@ in one of two ways.
 
 ## Measure before landing (numbers in the PR body)
 
-- **(a) The PR 7140 count.** On the suite at ε 1e-9 and at 1e-12: how many
-  crossings the box interim sends to the shallow side, and what box plus
-  band newly refuses against main. Name each new refusal's test.
+- **(a) The PR 7140 count.** On the suite at ε 1e-6, 1e-9 and 1e-12, and on
+  the demo tour, count how many crossings the box interim sends to the
+  shallow side, and list what box plus band newly refuses against main.
+  Name each new refusal's test. **If an existing test row moves, report it
+  to the orchestrator before re-baselining it.** The box is a stand-in for
+  `R`, so a refusal there may be one that `R` would not make, and whether
+  to re-baseline or hold the shallow side is the orchestrator's call.
 - **(b) The band bracket against the exact oracle** on the designer brief's
   six fixtures. The fixtures are in R1's rows
   (`scalar/review-composite-r1`, `crates/geom-brep/src/curve_face/composite/r1_probe_rows.rs`)
