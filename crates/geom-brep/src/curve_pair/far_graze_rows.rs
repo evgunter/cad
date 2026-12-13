@@ -277,7 +277,7 @@ fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere() {
     );
 }
 
-/// **A line touching a far conic held on its arc is placed or refused,
+/// **A line touching a far conic held on its arc is refused typed,
 /// never read `Apart`**: two poses of [`line_graze`], their draws as
 /// recorded (`CAD_FUZZ_SEED=0x1 CAD_FUZZ_EFFORT=20`, far 1e5 and 1e6),
 /// whose exact belly lies within the band's zero. Each was read `Apart`
@@ -334,56 +334,50 @@ fn a_line_touching_a_far_arc_held_conic_is_not_read_apart() {
             pose.touches(band),
             "far {far:e}: the recorded pose is no touch"
         );
-        assert_ne!(
+        assert_eq!(
             pose.read(band),
-            Reading::Definite(false),
-            "far {far:e}: a touch read Apart"
+            Reading::Limit,
+            "far {far:e}: a touch past the reach is not refused typed"
         );
     }
 }
 
-/// The farthest reach the band reads a pair at
-/// ([`super::read_within_rounding_reach`]): `SHORT_CHAIN_ULPS·R` over
-/// `2·(POINT_CHAIN_ULPS + 2)`, `R` the band's rounding reach.
-fn readable_reach(band: Band) -> f64 {
-    let reach = geom_core::Tolerance {
-        eps: band.zero(),
-        k: band.k(),
-    }
-    .rounding_reach();
-    geom_core::running::SHORT_CHAIN_ULPS * reach / (2.0 * (geom::POINT_CHAIN_ULPS + 2.0))
+/// The typed refusal at the kernel's limit, through `meet` or `pose`.
+fn limit<T>(got: &Result<T, super::MeetRefusal<f64>>) -> bool {
+    matches!(got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::KernelLimit))
 }
 
-/// **A conic just inside the band's readable reach is read, and one just
-/// past it is refused typed** ([`super::read_within_rounding_reach`]),
-/// through `meet` and `pose` alike: an ellipse held at its centre, of
-/// semi-axes `s` and `s/3`, its centre `s` along `x`, so its far reach is
-/// `3s`; and a line in its plane along `y`, a metre outside its major
-/// vertex, which it is apart from. At `3s` a tenth inside the reach it
-/// reads `Apart`, with no meeting; a tenth past it, it is refused at the
-/// kernel's limit. At ε 1e-9 and 1e-6.
+/// **A pair is read inside the band's rounding reach and refused typed
+/// past it** ([`super::read_within_rounding_reach`]), through `meet` and
+/// `pose` alike, the edge read off [`Band::rounding_reach`] and the
+/// fixture as built. A circle of radius 1 held at its centre `(x, 0, 0)`
+/// in `z = 0`, whose lever is `x` plus its two radii, and a line in its
+/// plane along `y` half a metre outside it, whose lever `x + 1.5` is the
+/// lesser: at a lever a tenth inside the reach the pair reads `Apart`, a
+/// tenth past it, it refuses. And a line along `y` through the origin
+/// against that circle past the reach: the pair's lever is the farther
+/// span's, so it refuses too. At the least ε a run admits, 1e-9 and
+/// 1e-6.
 #[test]
-fn a_conic_is_read_inside_the_bands_reach_and_refused_past_it() {
-    for eps in [1e-9, 1e-6] {
+fn a_pair_is_read_inside_the_bands_reach_and_refused_past_it() {
+    let along_y = || geom::stated_direction(Vec3::unit_y());
+    for eps in [geom_core::tolerance::EPS_MIN, 1e-9, 1e-6] {
         let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         for (scale, inside) in [(0.9, true), (1.1, false)] {
-            let s = scale * readable_reach(band) / 3.0;
-            let conic = Curve3::Ellipse(geom::Ellipse::new(
-                geom::Frame::new(Point3::new(s, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-                geom_core::Size::fixture(s),
-                geom_core::Size::fixture(s / 3.0),
-            ));
-            let line = Curve3::line(
-                Point3::new(2.0 * s + 1.0, 0.0, 0.0),
-                geom::stated_direction(Vec3::unit_y()),
+            let x = scale * band.rounding_reach() - 2.0;
+            let circle = Curve3::circle(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::unit_z(),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
             );
+            let beside = Curve3::line(Point3::new(x + 1.5, 0.0, 0.0), along_y());
             let (a, b) = (
-                Span::new(&line, (-10.0, 10.0)),
-                Span::new(&conic, (0.0, TAU)),
+                Span::new(&beside, (-1.0, 1.0)),
+                Span::new(&circle, (0.0, TAU)),
             );
-            let posed = pose(&a, &b, band);
-            let met = super::meet(&a, &b, band);
-            let what = format!("ε {eps:e}, far reach {scale} of the readable");
+            let what = format!("ε {eps:e}, lever {scale} of the reach");
+            let (posed, met) = (pose(&a, &b, band), super::meet(&a, &b, band));
             if inside {
                 assert!(matches!(posed, Ok(Pose::Apart)), "{what}: posed {posed:?}");
                 assert!(
@@ -400,12 +394,57 @@ fn a_conic_is_read_inside_the_bands_reach_and_refused_past_it() {
                     ),
                     "{what}: posed {posed:?}"
                 );
-                assert!(
-                    matches!(&met, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::KernelLimit)),
-                    "{what}: met {met:?}"
-                );
+                assert!(limit(&met), "{what}: met {met:?}");
+                let near = Curve3::line(Point3::origin(), along_y());
+                let met = super::meet(&Span::new(&near, (-1.0, 1.0)), &b, band);
+                assert!(limit(&met), "{what}, a line at the origin: met {met:?}");
             }
         }
+    }
+}
+
+/// **A pair inside the box reads at the least ε a run admits**, as it
+/// did before the door: two circles of radius 100 held at their centres
+/// `(600, 0, 0)` and `(600, 150, 0)` in `z = 0`, and a line along `x`
+/// through the first's centre, each pair meeting at two points; and two
+/// circles of radius 30 near the box's corner, at `(900, 900, 0)` and
+/// `(900, 930, 0)`, meeting at two points.
+#[test]
+fn a_pair_inside_the_box_reads_at_the_least_eps() {
+    let band = Band::linear_at(geom_core::Tol::witness(), geom_core::tolerance::EPS_MIN).unwrap();
+    let circle = |x: f64, y: f64, r: f64| {
+        Curve3::circle(
+            Point3::new(x, y, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        )
+    };
+    let (first, second) = (circle(600.0, 0.0, 100.0), circle(600.0, 150.0, 100.0));
+    let line = Curve3::line(
+        Point3::new(450.0, 0.0, 0.0),
+        geom::stated_direction(Vec3::unit_x()),
+    );
+    let (corner, beside) = (circle(900.0, 900.0, 30.0), circle(900.0, 930.0, 30.0));
+    let turn = |c| Span::new(c, (0.0, TAU));
+    for (what, a, b) in [
+        ("the two circles", turn(&first), turn(&second)),
+        (
+            "the line through the first",
+            Span::new(&line, (0.0, 300.0)),
+            turn(&first),
+        ),
+        (
+            "the two circles at the corner",
+            turn(&corner),
+            turn(&beside),
+        ),
+    ] {
+        let met = super::meet(&a, &b, band);
+        assert!(
+            met.as_ref().is_ok_and(|m| m.points.len() == 2),
+            "{what}: {met:?}"
+        );
     }
 }
 
@@ -497,8 +536,16 @@ fn door_probe(
         };
         let pose = line_graze(&mut draw, far, !matches!(holding, Holding::Centre), band);
         let span = if short {
+            // The crest's parameter: the graze's angle about the centre,
+            // which an arc-held conic counts from its anchor's phase.
+            let (c0, s0) = pose.graze.stored.phase;
+            let t = theta + s0.atan2(c0);
+            let off = (pose.graze.conic.eval(t) - pose.graze.crest).norm();
+            assert!(
+                off < 1e-6 * far,
+                "the crest's parameter misread: {off:e} m off"
+            );
             let half = 20.0 / (far / 3.0);
-            let t = pose.graze.conic.foot(pose.graze.crest, theta).seed();
             (t - half, t + half)
         } else {
             (0.0, TAU)

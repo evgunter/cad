@@ -471,19 +471,29 @@ fn a_straddling_slope_encloses_every_members_roots() {
     assert!(missed.is_empty(), "not enclosed:\n{}", missed.join("\n"));
 }
 
-/// **The point evaluator's chain is within its stated ulps**
-/// ([`super::POINT_CHAIN_ULPS`]): [`Conic::running_point`]'s bound, as a
-/// norm, over `|stored| + 2·s` in unit roundoffs, at a grid of parameters
-/// over a turn either side of zero. An ellipse of semi-axes `r` and
-/// `r/3` with its centre `r` off the origin, and a circle of radius `r`
-/// likewise, at `r` from 1 m to 1e9 m in six directions, held at the
-/// centre and on the arc with the seam turned under the anchor to eight
-/// phases. Held on the arc at the seam's own vertex, phase `(1, 0)`, the
-/// point is summed from the anchor with no cancellation, and its bound is
-/// read over `|anchor| + |P − anchor|` instead: the length
-/// `curve_pair::read_within_rounding_reach` reads that placement by.
+/// **A conic's point is a short chain**: each coordinate of
+/// [`Conic::running_point`]'s bound is at most
+/// [`geom_core::running::SHORT_CHAIN_ULPS`] unit roundoffs of that
+/// coordinate's lever, the magnitudes of the terms it is summed from, `S`
+/// the stored point and `a`, `b` the semi-axes:
+///
+/// - held at the centre: `|Sᵢ| + a + b`;
+/// - held on the arc at the seam's own vertex, phase `(1, 0)`:
+///   `|Sᵢ| + a·min(2, θ²/2) + b·min(1, |θ|)`, the bounds on
+///   `|cos θ − 1|` and `|sin θ|` over the span `[−|θ|, |θ|]`;
+/// - held on the arc at any other phase: `|Sᵢ| + 2a + 2b`.
+///
+/// That is the premise `curve_pair::read_within_rounding_reach` reads a
+/// conic's lever against the band's rounding reach by. A grid of sizes
+/// 1 m to 1e9 m, centres `r` off the origin in six directions, both
+/// placements, eight seam turns, and anchors far from and at the origin.
+/// Measured: 600k random readings (orientations, sizes 1 m to 1e9 m,
+/// anchors at the origin, in the box and far, every seam turn) read the
+/// bound at most 9.83 unit roundoffs of this lever. Against the earlier
+/// whole-conic length, a 60-digit hunt over 480k points read the bound at
+/// most 12.57 and the actual error at most 4.51.
 #[test]
-fn the_point_evaluators_chain_is_within_its_stated_ulps() {
+fn a_conic_point_is_a_short_chain() {
     let dirs = [
         Vec3::new(1.0, 0.0, 0.0),
         Vec3::new(0.0, -1.0, 0.0),
@@ -492,7 +502,14 @@ fn the_point_evaluators_chain_is_within_its_stated_ulps() {
         Vec3::new(2.0, 2.0, 1.0) / 3.0,
         Vec3::new(1.0, -2.0, 2.0) / 3.0,
     ];
+    let abs = |p: Point3<f64>| [p.x.abs(), p.y.abs(), p.z.abs()];
     let mut worst: f64 = 0.0;
+    let mut read = |k: &dyn Conic<f64>, theta: f64, stored: Point3<f64>, terms: f64| {
+        let (p, s) = (k.running_point(theta), abs(stored));
+        for i in 0..3 {
+            worst = worst.max(p[i].error / (0.5 * f64::EPSILON * (s[i] + terms)));
+        }
+    };
     for r in [1.0, 1e3, 1e6, 1e9] {
         for (i, &d) in dirs.iter().enumerate() {
             let n = dirs[(i + 1) % dirs.len()].cross(d).normalize();
@@ -502,47 +519,39 @@ fn the_point_evaluators_chain_is_within_its_stated_ulps() {
                 geom_core::Size::fixture(r),
                 geom_core::Size::fixture(r / 3.0),
             );
-            let mut conics: Vec<Curve3<f64>> = vec![
-                Curve3::Ellipse(Ellipse::new(Frame::new(centre, n, u), a, b)),
-                Curve3::circle(centre, n, a, u),
-            ];
-            for at in [centre + u * r, Point3::new(1.3, -0.7, 0.4)] {
+            let thetas = (-64..=64).map(|j| f64::from(j) * 0.11);
+            let held = Ellipse::new(Frame::new(centre, n, u), a, b);
+            let Curve3::Circle(circle) = Curve3::circle(centre, n, a, u) else {
+                unreachable!("a circle")
+            };
+            for t in thetas.clone() {
+                read(&held, t, centre, r + r / 3.0);
+                read(&circle, t, centre, 2.0 * r);
+            }
+            for at in [
+                centre + u * r,
+                Point3::new(1.3, -0.7, 0.4),
+                Point3::origin(),
+            ] {
                 let seam = Ellipse::anchored(at, n, u, a, b);
-                for j in -64..=64 {
-                    let t = f64::from(j) * 0.11;
-                    let p = seam.running_point(t);
-                    let bound = p.iter().map(|x| x.error.powi(2)).sum::<f64>().sqrt();
-                    let anchor = seam.at.origin() - Point3::origin();
-                    let reach = anchor.norm() + (seam.point_at(t) - seam.at.origin()).norm();
-                    worst = worst.max(bound / (0.5 * f64::EPSILON * reach));
+                for t in thetas.clone() {
+                    let (c, s) = ((t * t / 2.0).min(2.0), t.abs().min(1.0));
+                    read(&seam, t, at, r * c + r / 3.0 * s);
                 }
-            }
-            for k in 0..8 {
-                let turn = f64::from(k) * FRAC_PI_2 / 2.0 + 0.1;
-                conics.push(Curve3::Ellipse(
-                    Ellipse::anchored(centre + u * r, n, u, a, b)
-                        .seamed_toward(turn.cos(), turn.sin()),
-                ));
-            }
-            for conic in &conics {
-                let (k, at): (&dyn Conic<f64>, Point3<f64>) = match conic {
-                    Curve3::Circle(c) => (c, c.at.origin()),
-                    Curve3::Ellipse(e) => (e, e.at.origin()),
-                    _ => unreachable!("a conic"),
-                };
-                let reach = (at - Point3::origin()).norm() + 2.0 * k.speed_hi();
-                for j in -64..=64 {
-                    let p = k.running_point(f64::from(j) * 0.11);
-                    let bound = p.iter().map(|x| x.error.powi(2)).sum::<f64>().sqrt();
-                    worst = worst.max(bound / (0.5 * f64::EPSILON * reach));
+                for k in 1..8 {
+                    let turn = f64::from(k) * FRAC_PI_2 / 2.0;
+                    let turned = seam.seamed_toward(turn.cos(), turn.sin());
+                    for t in thetas.clone() {
+                        read(&turned, t, at, 2.0 * (r + r / 3.0));
+                    }
                 }
             }
         }
     }
-    println!("the evaluator's chain, worst in unit roundoffs of the far reach: {worst}");
+    println!("a conic point's bound, worst in unit roundoffs of its coordinate's lever: {worst}");
     assert!(
-        worst <= super::POINT_CHAIN_ULPS,
-        "running_point's bound reaches {worst} unit roundoffs of the far reach, past {}",
-        super::POINT_CHAIN_ULPS
+        worst <= geom_core::running::SHORT_CHAIN_ULPS,
+        "running_point's bound reaches {worst} unit roundoffs of a coordinate's lever, past {}",
+        geom_core::running::SHORT_CHAIN_ULPS
     );
 }
