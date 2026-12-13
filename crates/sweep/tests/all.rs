@@ -104,6 +104,8 @@ mod a_cut_by_a_curved_seat_refuses_its_material;
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
+#[path = "a_dual_body_copies_out_to_its_plain_build.rs"]
+mod a_dual_body_copies_out_to_its_plain_build;
 #[path = "a_face_across_a_wavy_corner.rs"]
 mod a_face_across_a_wavy_corner;
 #[path = "a_face_moved_off_its_edges_ends_as_their_incidence_read_at_rest.rs"]
@@ -474,6 +476,8 @@ mod review_5956_r2_probes;
 mod review_approx_through_a_motion;
 #[path = "review_arm_vs_reach_probes.rs"]
 mod review_arm_vs_reach_probes;
+#[path = "review_copy_out_1.rs"]
+mod review_copy_out_1;
 #[path = "review_r2_vv_probes.rs"]
 mod review_r2_vv_probes;
 #[path = "review_sixx_r2_probes.rs"]
@@ -875,6 +879,8 @@ mod review_cleave_wrongarc;
 mod review_closed_chain_junctions_r2_probes;
 #[path = "review_contact_edge_must_carry_r2_probes.rs"]
 mod review_contact_edge_must_carry_r2_probes;
+#[path = "review_copy_out_differential.rs"]
+mod review_copy_out_differential;
 #[path = "review_d2_adv_probes.rs"]
 mod review_d2_adv_probes;
 #[path = "review_d2_recourse_at_the_site.rs"]
