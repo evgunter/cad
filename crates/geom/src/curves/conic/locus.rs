@@ -470,6 +470,48 @@ mod tests {
         }
     }
 
+    /// **Two conics are in one plane only where their stored axes are
+    /// one or opposed as numbers** (reviewer row, PR 9157 at `37f48b3fe`;
+    /// [`Conic::same_plane`]): two circles about one point, the second's
+    /// axis leaned `1e-8`, are two planes though the second's stored
+    /// point is at height zero over the first's. Red if the axes are not
+    /// compared (the review's mutant My, which every injective row
+    /// passes: its "an axis a rounding off" case lifts to a bracket and
+    /// reads `None` either way).
+    #[test]
+    fn two_planes_about_one_point_are_two() {
+        let o = Point3::new(1.0, 2.0, 3.0);
+        let c = |n: Vec3<f64>| Circle::new(Frame::new(o, n, Vec3::unit_y()), size(1.0));
+        let (flat, leaned) = (c(Vec3::unit_z()), c(Vec3::new(1e-8, 0.0, 1.0)));
+        assert_eq!(flat.same_plane(&flat), Some(true));
+        assert_eq!(flat.same_plane(&leaned), Some(false));
+        assert_eq!(leaned.same_plane(&flat), Some(false));
+    }
+
+    /// **A stored point off the plane by less than the least `f64` is
+    /// off the plane** (reviewer row, PR 9157 at `37f48b3fe`): the
+    /// height `(s₂ − s₁)·n̂₁` is `5e-324·0.3` in ℝ, no zero, and its
+    /// product underflows to zero with a zero residual
+    /// ([`geom_core::exact::two_product`]'s precondition), so the door
+    /// reads one plane. RED AT THAT HEAD: `same_plane` has no range
+    /// check, where [`Statement::exact`] has one. For the fix pass to
+    /// decide (a `None` there would do).
+    #[test]
+    fn a_height_that_underflows_is_not_read_as_zero() {
+        let f = |x: f64| {
+            Frame::new(
+                Point3::new(x, 0.0, 0.0),
+                Vec3::new(0.3, 0.0, 0.953_939_201_416_945_7),
+                Vec3::unit_y(),
+            )
+        };
+        let (a, b) = (
+            Circle::new(f(0.0), size(1.0)),
+            Circle::new(f(5e-324), size(1.0)),
+        );
+        assert_ne!(a.same_plane(&b), Some(true));
+    }
+
     /// **An enclosure wider than a point decides nothing**: the same
     /// ellipse with a semi-axis widened reads `None` against itself
     /// unwidened, and its point lift reads as its `f64` does.
