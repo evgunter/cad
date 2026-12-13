@@ -2439,6 +2439,131 @@ mod tests {
         );
     }
 
+    /// The swept line sides of the table `[0, w] × [0, 1]`, validated:
+    /// every side's stride is validation's mint (the axis wherever a
+    /// component is proved zero as an expression).
+    fn validated_sides<T: Decide>(w: T) -> Vec<SweptSeg<T>> {
+        let z = T::zero();
+        let lp = profile::test_support::bulge_loop(vec![
+            (Point2::new(z, z), z),
+            (Point2::new(w, z), z),
+            (Point2::new(w, T::one()), z),
+            (Point2::new(z, T::one()), z),
+        ]);
+        let vp = profile::Profile::new(profile::SketchPlane::xy(), vec![lp])
+            .validate(Tol::witness())
+            .expect("the table validates");
+        swept_segments(&vp.loops()[0], false)
+    }
+
+    /// **A placed line's carrier ends at its placed far vertex, read from
+    /// the stride validation minted**, so the carrier and the edge's
+    /// description (whose ends are the two vertices, `SketchSegment::point`
+    /// at `s = 0, 1`) name one line: within rounding at `f64`; at
+    /// `Interval` the difference encloses zero in every component; at
+    /// `Sym<Interval>`, where the width `w` is a parameter and the moving
+    /// sides are axes by the tier's proof, the difference decides `Zero`
+    /// with no rule and no numeric decision. Red when the line arm's span
+    /// loses the axis's sense (the carrier then ends `2·length` short).
+    #[test]
+    fn a_placed_lines_carrier_ends_at_its_far_vertex_from_the_minted_stride() {
+        let tol = Tol::witness();
+        // f64, under a placement that turns off every axis.
+        let axis = geom_core::UnitVec3::new(
+            Vec3::new(0.48, -0.6, 0.64),
+            "test_axis",
+            Band::linear(tol).expect("the witness band"),
+        )
+        .expect("a unit axis");
+        let place = RigidMotion::translation(Vec3::new(12.5, -3.25, 7.0))
+            .and_then(|shift| {
+                shift.compose(RigidMotion::rotation_about_axis(
+                    Point3::origin(),
+                    axis,
+                    0.83,
+                )?)
+            })
+            .expect("a rigid placement");
+        for (k, seg) in validated_sides(1.3).iter().enumerate() {
+            let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
+            let (q_from, q_to) = (to3(seg.a), to3(seg.b));
+            let spec = placed_segment_spec(seg, place, q_from, tol);
+            let Curve3::Line(line) = spec.carrier else {
+                panic!("a line places onto a line carrier");
+            };
+            let scale = q_to.x.abs().max(q_to.y.abs()).max(q_to.z.abs());
+            let miss = (line.at(spec.param_end) - q_to).norm();
+            assert!(
+                miss <= 8.0 * f64::EPSILON * scale,
+                "f64 side {k}: the carrier ends {miss:e} from the placed far vertex"
+            );
+        }
+        // Interval: the box of the difference holds zero.
+        let w = Interval::from_bounds(1.3 - 1e-9, 1.3 + 1e-9);
+        let lit = |x: f64| Interval::from_f64(x);
+        let place = RigidMotion::<Interval>::translation(Vec3::new(lit(2.0), lit(3.0), lit(5.0)))
+            .expect("a translation");
+        for (k, seg) in validated_sides(w).iter().enumerate() {
+            let to3 = |p: Point2<Interval>| place.transform_point(Point3::new(p.x, p.y, lit(0.0)));
+            let (q_from, q_to) = (to3(seg.a), to3(seg.b));
+            let spec = placed_segment_spec(seg, place, q_from, tol);
+            let Curve3::Line(line) = spec.carrier else {
+                panic!("a line places onto a line carrier");
+            };
+            let end = line.at(spec.param_end);
+            for (axis, d) in [
+                ("x", end.x - q_to.x),
+                ("y", end.y - q_to.y),
+                ("z", end.z - q_to.z),
+            ] {
+                assert!(
+                    d.lo() <= 0.0 && 0.0 <= d.hi(),
+                    "Interval side {k}: the carrier's end encloses the far vertex in {axis}: {d:?}"
+                );
+            }
+        }
+        // Sym<Interval>, plain tier: a formula on the axis arm.
+        let band = Band::linear(tol).expect("the witness band");
+        let ((signs, numeric), _) =
+            with_session_rules(budget(), geom_core::SymRules::none(), || {
+                type S = Sym<Interval>;
+                let w = S::param(
+                    ParamSymbol::new(test_utils::symbol_id("w")),
+                    Interval::from_bounds(1.3 - 1e-9, 1.3 + 1e-9),
+                );
+                let place = quarter_turn_placement([2.0, 3.0, 5.0]);
+                let lit = |x: f64| <S as Real>::from_f64(x);
+                let sides = validated_sides(w);
+                let before = session_counts().expect("a session").numeric;
+                let signs = sides
+                    .iter()
+                    .map(|seg| {
+                        let to3 =
+                            |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
+                        let (q_from, q_to) = (to3(seg.a), to3(seg.b));
+                        let spec = placed_segment_spec(seg, place, q_from, tol);
+                        let Curve3::Line(line) = spec.carrier else {
+                            panic!("a line places onto a line carrier");
+                        };
+                        let end = line.at(spec.param_end);
+                        let sign = |m: S| m.sign_within(band).map(|d| d.sign).ok();
+                        [
+                            sign(end.x - q_to.x),
+                            sign(end.y - q_to.y),
+                            sign(end.z - q_to.z),
+                        ]
+                    })
+                    .collect::<Vec<_>>();
+                let numeric = session_counts().expect("a session").numeric - before;
+                (signs, numeric)
+            });
+        assert!(
+            signs.iter().all(|s| *s == [Some(Sign::Zero); 3]),
+            "Sym: every side's carrier ends at its far vertex: {signs:?}"
+        );
+        assert_eq!(numeric, 0, "Sym: the ends decide with no numeric decision");
+    }
+
     fn budget() -> SymBudget {
         SymBudget {
             max_terms: 4096,
