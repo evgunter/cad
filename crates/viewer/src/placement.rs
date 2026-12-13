@@ -819,8 +819,7 @@ pub enum MateSideDraft {
         /// offset taken off ([`read_offset`]), and that offset: what the
         /// side is written over once its offset changes.
         unslid: Option<Unslid>,
-        /// What the side reads, by its pose's own structure
-        /// ([`WrittenReads::of`]).
+        /// What the side reads, by its pose's own structure.
         reads: WrittenReads,
     },
     /// **What its seats hold**, in [`MateSeat::of`]'s order: a pick, or
@@ -904,13 +903,10 @@ impl SeatReads {
                 (None, written) => of(&written),
             },
             Operand::Node(node) | Operand::Output { node, .. } => Self::Node(*node),
+            // A selection as written reads its body by variable.
             Operand::Select { body, names } => {
                 let drawn = on.or_else(|| match &body.read {
-                    Operand::Var(var) => doc
-                        .defined_by(*var)
-                        .map(|(node, port)| DrawnBody::new(node, u32::from(port))),
-                    Operand::Node(node) => Some(DrawnBody::new(*node, 0)),
-                    Operand::Output { node, port } => Some(DrawnBody::new(*node, u32::from(*port))),
+                    Operand::Var(var) => crate::world::read_body(doc, *var),
                     _ => None,
                 });
                 Self::Entities(names.clone(), drawn)
@@ -938,27 +934,23 @@ impl SeatReads {
         }
     }
 
-    /// **What the panel says the read reads**, in the chrome's plain
-    /// words ([`crate::tree::said`]): an entity as a pick of it is said
-    /// ([`crate::tree::PickedName`]), a node and a variable by the
-    /// speaker, a built pose by what it is built of.
+    /// **What the panel says the read reads**, as plain text
+    /// ([`crate::tree::said`]): a selection's entities as
+    /// [`crate::tree::selection_said`] says them (as picks where the body
+    /// is known), a node and a variable by the speaker, a built pose by
+    /// what it is built of, a built part in parentheses.
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> String {
         match self {
-            Self::Entities(names, on) => names
-                .iter()
-                .map(|name| match on {
-                    Some(on) => crate::tree::said(
-                        &Said(&crate::tree::PickedName::new(name, *on), by).sentence(),
-                    ),
-                    None => crate::tree::said(&pncad::document::sentence!(by.name(name))),
-                })
-                .collect::<Vec<_>>()
-                .join(" and "),
+            Self::Entities(names, on) => crate::tree::selection_said(names, *on, by),
             Self::Node(node) => crate::tree::said(&pncad::document::sentence!(by.node(*node))),
             Self::Var(var) => crate::tree::said(&by.read(*var)),
             Self::Built(built, parts) => {
-                let part = |at: usize| parts.get(at).map_or_else(String::new, |p| p.said(by));
+                let part = |at: usize| match parts.get(at) {
+                    Some(built @ Self::Built(..)) => format!("({})", built.said(by)),
+                    Some(part) => part.said(by),
+                    None => String::new(),
+                };
                 match built {
                     Built::Through => format!("the frame through {} and {}", part(0), part(1)),
                     Built::Meet => format!("the line {} and {} meet in", part(0), part(1)),
@@ -973,32 +965,31 @@ impl SeatReads {
 }
 
 impl WrittenReads {
-    /// **What `side` of a mate of `kind` reads, as written in `doc`**:
-    /// the side with the editor's offset (`unslid`, a `to`'s) and its
-    /// sense's plain flip taken off; then, where that is the editor's own
-    /// form for `kind`, each seat's read, else the side whole. A side
-    /// whose mate keeps its flip on `on` cannot be re-seated a seat at a
-    /// time (a seat picked again is read under the row's sense, which the
-    /// editor writes on `to`), so with `turned_on` (an `on` the bundle
-    /// wrote turned over) both sides are read whole. `on` is the draft's own copy, where
-    /// the side is the copy's.
-    fn of(
+    /// **A side as written, read whole**: its flip and any slide but the
+    /// editor's offset said with it.
+    fn whole(doc: &Doc<ProfileProgram>, read: &Operand, on: Option<DrawnBody>) -> Self {
+        Self::Whole(SeatReads::of(doc, read, on))
+    }
+
+    /// **A side as written, read seat by seat**: `side` with the
+    /// editor's offset already taken off and, for a kind whose sense is a
+    /// flip on a side, that plain flip taken off too, is one seat's read
+    /// for a one-seat kind, and a frame's two where it is a plain
+    /// `Through`; any other form is read whole.
+    fn seats(
         doc: &Doc<ProfileProgram>,
         kind: VarKind,
         side: &RoleRead<Operand>,
-        unslid: Option<&RoleRead<Operand>>,
-        turned_on: bool,
         on: Option<DrawnBody>,
     ) -> Self {
-        let written = unslid.map_or_else(|| written_side(doc, &side.read), |u| u.read.clone());
-        let plain = match &written {
+        let unturned = match &side.read {
             Operand::Pose(def) if !holds_sense(kind) => match &**def {
                 pose::PoseDef::Flip {
                     pose: RoleRead { read, role: None },
                 } => written_side(doc, read),
-                _ => written,
+                _ => side.read.clone(),
             },
-            _ => written,
+            _ => side.read.clone(),
         };
         let seat = |read: &RoleRead<Operand>| {
             let read = RoleRead {
@@ -1008,26 +999,22 @@ impl WrittenReads {
             let reads = SeatReads::of(doc, &read.read, on);
             (read, reads)
         };
-        let seats = match (MateSeat::of(kind), &plain) {
-            _ if turned_on => None,
-            ([MateSeat::Axis, MateSeat::Point], Operand::Pose(def)) => match &**def {
-                pose::PoseDef::Through { axis, point } if side.role.is_none() => {
-                    Some(vec![seat(axis), seat(point)])
-                }
+        let through = |read: &Operand| match (side.role, read) {
+            (None, Operand::Pose(def)) => match &**def {
+                pose::PoseDef::Through { axis, point } => Some(vec![seat(axis), seat(point)]),
                 _ => None,
             },
-            ([_], _) if !matches!(plain, Operand::Node(_) | Operand::Output { .. }) => {
-                Some(vec![seat(&RoleRead {
-                    read: plain.clone(),
-                    role: side.role,
-                })])
-            }
             _ => None,
         };
-        match seats {
-            Some(seats) => Self::Seats(seats),
-            None => Self::Whole(SeatReads::of(doc, &plain, on)),
-        }
+        let split = match MateSeat::of(kind) {
+            [_] => Some(vec![seat(&RoleRead {
+                read: unturned,
+                role: side.role,
+            })]),
+            [_, _] => through(&unturned),
+            _ => None,
+        };
+        split.map_or_else(|| Self::whole(doc, &side.read, on), Self::Seats)
     }
 }
 
@@ -1232,15 +1219,19 @@ impl MateRow {
             None => on_turned != turned_as_written(&mate.to),
         };
         let kind = read.unwrap_or(VarKind::Plane);
+        // A mate whose `on` the bundle wrote turned over is read whole on
+        // both sides: a seat picked again is read under the row's sense,
+        // which the editor writes on `to`, so neither side splits.
         let reads = |side: &RoleRead<Operand>, unslid: Option<&Unslid>, on| {
-            WrittenReads::of(
-                doc,
-                kind,
-                side,
-                unslid.map(|(unslid, _)| unslid),
-                on_turned,
-                on,
-            )
+            let side = RoleRead {
+                read: unslid.map_or_else(|| written_side(doc, &side.read), |(u, _)| u.read.clone()),
+                role: side.role,
+            };
+            if on_turned {
+                WrittenReads::whole(doc, &side.read, on)
+            } else {
+                WrittenReads::seats(doc, kind, &side, on)
+            }
         };
         let unslid = read.and_then(offset_role).map(|role| {
             let to = RoleRead {
@@ -2022,11 +2013,13 @@ impl core::fmt::Display for PlacementEvent {
 pub struct ProposedMate {
     /// The mate as the bundle writes it.
     pub mate: Mate<Formula>,
-    /// The `on` seats' entities, read off the copy's shapes; empty for a
-    /// side as the bundle wrote it.
+    /// The `on` seats' picked entities, read off the copy's shapes: one
+    /// per seat a pick holds, none for a seat or a side as the bundle
+    /// wrote it, or a datum.
     pub on: Vec<SitedRef>,
-    /// The `to` seats' entities, read where they were picked; empty for
-    /// a side as the bundle wrote it.
+    /// The `to` seats' picked entities, read where they were picked: one
+    /// per seat a pick holds, none for a seat or a side as the bundle
+    /// wrote it, or a datum.
     pub to: Vec<SitedRef>,
 }
 
