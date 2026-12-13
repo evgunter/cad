@@ -7,6 +7,8 @@ opened: 2026-12-13
 priority: P1
 cost: H
 design: true
+branch: ux/ev-loft-circle
+pr: 9154
 ---
 
 
@@ -65,7 +67,7 @@ fixed 10 mm section step.
 
 The kernel half (`crates/sweep/src/skin.rs`) is CARVEREST/INLANE/LATHE ground.
 
-## Design
+## Design (PR 9154)
 
 Weighed by three designers in four rounds, and converged. The decision document is the `[ev]` PR's body.
 
