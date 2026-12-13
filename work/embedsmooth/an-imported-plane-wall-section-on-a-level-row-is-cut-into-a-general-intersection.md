@@ -2,11 +2,12 @@
 id: an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection
 kind: issue
 title: An imported plane × spline-wall section that level_row answers with the wall's own iso is labelled Description::Intersection and cut at its ends, so its row is minted General and the C-prism's reflex inner corner has no reading
-status: review
+status: closed
 opened: 2026-12-10
 priority: P0
 branch: embedsmooth/iso-mint
 pr: 8898
+closed: 2026-12-12
 ---
 
 
