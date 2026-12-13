@@ -3015,13 +3015,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         // The sign change the search closed on, read again at the
-        // enclosure's two ends: the residual it bisected, at the carrier's
+        // bracket's two ends: the residual it bisected, at the carrier's
         // point, on the sign alone. The proof is the enclosure's mint's,
-        // and so is its re-reading: the door reads only the ends.
-        let changes_sign = |row, held: &dyn Encloses| {
-            let (lo, hi) = held.over();
+        // and so is its re-reading: it reads the ends the search closed
+        // on, not the door's hull of them.
+        let changes_sign = |row, ends: (T, T)| {
+            let (lo, hi) = crate::curve_face::ascending(ends);
             let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-            match geom_core::k_stats::prove(row, geom_core::Margin::sign_of(side(lo) * side(hi))) {
+            match geom_core::k_stats::prove(
+                row,
+                geom_core::Margin::sign_of(side(lo.lo()) * side(hi.hi())),
+            ) {
                 Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => Ok(()),
                 Ok(geom_core::Sign::Positive) => Err(StoreRefusal::Unbracketed(None)),
                 Err(diag) => Err(StoreRefusal::Unbracketed(Some(diag))),
@@ -3045,12 +3049,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // face are the stored check's, named for the door.
             (Door::SplineComposite, Held::Composite(bracket)) => {
                 if bracket.crosses() {
-                    changes_sign("spline_composite_stored_root_bracket", bracket)?;
+                    changes_sign("spline_composite_stored_root_bracket", bracket.ends())?;
                 }
                 on_residual("spline_composite_root_on", bracket)
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(bracket)) => {
-                changes_sign("conic_stored_root_bracket", bracket)?;
+                changes_sign("conic_stored_root_bracket", bracket.ends())?;
                 on_residual("conic_stored_root_on", bracket)
             }
             (Door::SplineFace, Held::Advance(advance)) => {
