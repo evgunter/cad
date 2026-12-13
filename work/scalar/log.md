@@ -855,3 +855,23 @@ Usage, per `get_session` at each phase's end:
   - **Adjudicated, all taken** (`briefs/fix-a-pick-decides-what-is-built.md`, `scalar/briefs` `9cd0debbd0`); the fix pass merges main (PR 9108) first. Sent to the unarchived implementer `session_013mPGJ3j6fdtEn3ALsYN2ST`.
   - **The class (F1, the review's Q4):** a fix that turns a fallback into a refusal must sweep the callers that swallow refusals (`.ok()?`, `.ok().flatten()`), or it re-mints the silent drop one call up. The fix pass sweeps `topo`, `geom-brep` and `sweep` for it.
 - **9136:** the slab row (`each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage`) is red on a clean main `7fb38a8d7` on the same three cells, word for word; the lane filed `work/green/main-red-an-arc-verbs-slab-over-a-box-reaches-three-other-stages.md` (P3). The kernel job's red on `fcc970848` is a timing bar, not a test: `a_revolved_circles_latitude_over_a_centre_box_is_exact` costs 0.63 s against the 0.25 s bar a row in an edited file is held to. The lane times it at main and head, and adds it to the slow set if main is as slow.
+
+### 2026-12-13 21:43Z — 9200 (the door takes the enclosure): review NOT-MERGEABLE-AS-IS, fix pass sent
+- **Review:** SINGLE FULL, Fable 5.2, at frozen head `d46e362660`. Rows on `scalar/review-door-takes-the-enclosure` @ `25279e426b`, three, all red at the head.
+- **The door half held:** mutants A and B go red at every door site, and each mint's constructor is private and reached only from its search (`Isolated` is a Krawczyk proof of existence and uniqueness).
+- **Two MAJORs, both in the corner half, both demonstrated:**
+  - a transverse root within about 11ε of the carrier's end is now answered `Short`. The composite leaves an end window there, and `plane_spline_root` reads it as the end's own reading. The reviewer's end-to-end `twisted_loft(0.3)` cap offset inward by 0.5ε to 8ε refuses where the base built; at ε 1e-6 that is a 2 to 11 µm offset.
+  - a spline carrier's pose is always `Isolated`, so an edge lying in the moved plane comes back as one whole-domain window and is rooted at its end, where the base refused it `Unsupported`.
+- **MINORs:**
+  - the composite mint's `length()` is unpinned: a halving mutant stays green;
+  - `corner_apart` without the reach is sound today but not once 9147's shallow bracket lands. Taken as a fix now, not a P1 row, because 9147 merges first;
+  - the roster is evaded by a renamed import or a macro, and reads only `crates/*/src`;
+  - the level-row sibling in `offset_derive.rs` still stores an `f64` bisect root with no door;
+  - kernel-fault kinds are counted as "decided" by step-import and passed over by `corner_of_root`.
+- **Notes:**
+  - an end's zero-length bracket does not enclose the root the walk proved (within the band's zero by arc);
+  - `f64` lengths round to nearest;
+  - `CornerVerdict::Ssi` was not dead, and user-facing text changed.
+- **Adjudicated, all taken** (`briefs/fix-the-door-takes-the-enclosure.md`, `scalar/briefs` `6414b0dcfd`). Finding 1 comes to me as a diagnosis first: its cause may be the composite's end reading (9147's), which 9147's F1 build changes, and its end sign may be read against the band where "Float rounding" reads it against the rounding reach.
+- **The class (finding 2):** a door that answers a refusal window by where it touches the domain must tell a window that covers the carrier from one at an end. A pose arm that cannot run hides that.
+- **Re-review:** the fix head gets a delta re-review by the same reviewer (two MAJORs on a SINGLE tier), whose session is kept open for it.
