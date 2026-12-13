@@ -2232,3 +2232,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - `line_overlap`'s symmetry is checked.
   - **Filed by the fix pass:** the test-gap class (about 307 sites re-finish a side bare) goes on heldrecords. It is a CLASS: a re-finished side drops its records silently.
   - **Argued down:** the census on the merge with main is main's red (PR 8898), and PR 9056 re-pins it.
+
+- 2026-12-13 00:20Z — **Corner unshared (PR 9076, against `embed/corner-order-up`): frozen `0897c2c449`.** Single FULL review dispatched on Fable (session_013QoYWXCfL6RB2nx8L7SPXW, brief `briefs/review-corner-unshared.md`, `51fa02f9bd`).
+  - **No verdict moves:** none of 1,371 asks across four witnesses changes, in two head runs.
+  - **The new readings are reached:** about 6,500 Ok line reads per inflection ask, and 452 on `join2_r1`.
+  - Forms 2/3 are presented but still not parted (`Departure@vertex`). The 20 Plane/Cylinder `Crosses` are unchanged; they are PR 8408's.
+  - **Rows:**
+    - row 1 (the distance path) is closed on the stacked branch: its witnesses refuse on neither side;
+    - filed: EMBEDCHART's curved-chart sibling;
+    - pruned: a fired trigger on EMBEDWALK's inflection-Budget row.
+  - **Mutants without a red row:** M6 (the plane lens at every share) and M7 (`Point(XLo)`). The review is asked to build them.
+  - **Coupling with PR 9069 (horn):** both edit `present_plane_corner`. 9076 gates the lens branch to `OnShared::Read`, and 9069 adds the tie-driven horn there. The review is asked for the seam and a safe merge order. The second of the two to merge into EMBED's branch merges the first and reconciles.
