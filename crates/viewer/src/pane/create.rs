@@ -171,15 +171,28 @@ pub(crate) fn boolean_family_picks(
         .into_iter()
         .map(|(i, family)| {
             let members = crate::world::members_of(doc, family).unwrap_or_default();
-            (i, boolean_pick_called(tool, i), members, tool.widens(i))
+            MemberRow {
+                pick: i,
+                called: boolean_pick_called(tool, i),
+                members,
+                widens: tool.widens(i),
+            }
         })
         .collect()
 }
 
-/// **One member row's matter**: the pick's index, what the row calls it,
-/// the family's members by their index values, and whether the row
-/// offers "every member" back ([`crate::combine::BooleanTool::widens`]).
-pub(crate) type MemberRow = (usize, String, Vec<Vec<i64>>, bool);
+/// **One member row's matter.**
+pub(crate) struct MemberRow {
+    /// The pick's index in the tool.
+    pub(crate) pick: usize,
+    /// What the row calls the pick.
+    pub(crate) called: String,
+    /// The family's members, by their index values.
+    pub(crate) members: Vec<Vec<i64>>,
+    /// Whether the row offers "every member" back
+    /// ([`crate::combine::BooleanTool::widens`]).
+    pub(crate) widens: bool,
+}
 
 /// **What a member row's click chose**: the pick, and one member by its
 /// index values, or every member (`None`).
@@ -197,39 +210,47 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// indices a read of each spells (`[1]`): one button per member up to
 /// [`MEMBER_BUTTONS`], else the member's number among `members` (from
 /// zero, held in the row's own memory) and a button reading it; and
-/// where the row widens ([`MemberRow`]), an [`EVERY_MEMBER`] button
-/// first. The answer is the pick and what a click chose, which it then
-/// reads.
+/// where the row widens ([`MemberRow::widens`]), an [`EVERY_MEMBER`]
+/// button LAST, after every control that was there before it: it
+/// arrives on the frame after a member is clicked, so ahead of them it
+/// would slide the button just clicked from under the pointer. The
+/// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
     waiting: impl IntoIterator<Item = MemberRow>,
 ) -> Option<MemberChoice> {
     let mut chosen = None;
-    for (i, said, members, widens) in waiting {
+    for MemberRow {
+        pick,
+        called,
+        members,
+        widens,
+    } in waiting
+    {
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{said}: read member"));
-            if widens && ui.button(EVERY_MEMBER).clicked() {
-                chosen = Some((i, None));
-            }
+            ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
-                for at in members {
-                    if ui.button(crate::seats::member_said(&at)).clicked() {
-                        chosen = Some((i, Some(at)));
+                for at in &members {
+                    if ui.button(crate::seats::member_said(at)).clicked() {
+                        chosen = Some((pick, Some(at.clone())));
                     }
                 }
-                return;
+            } else {
+                let id = ui.id().with(("member row", pick));
+                let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
+                ui.add(count_field(&mut position).range(0..=members.len() - 1));
+                ui.data_mut(|d| d.insert_temp(id, position));
+                ui.label(format!("of {}", members.len()));
+                if let Some(at) = members.get(position)
+                    && ui
+                        .button(format!("read {}", crate::seats::member_said(at)))
+                        .clicked()
+                {
+                    chosen = Some((pick, Some(at.clone())));
+                }
             }
-            let id = ui.id().with(("member row", i));
-            let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
-            ui.add(count_field(&mut position).range(0..=members.len() - 1));
-            ui.data_mut(|d| d.insert_temp(id, position));
-            ui.label(format!("of {}", members.len()));
-            if let Some(at) = members.get(position)
-                && ui
-                    .button(format!("read {}", crate::seats::member_said(at)))
-                    .clicked()
-            {
-                chosen = Some((i, Some(at.clone())));
+            if widens && ui.button(EVERY_MEMBER).clicked() {
+                chosen = Some((pick, None));
             }
         });
     }
@@ -2156,14 +2177,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(pick, half);
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
-        match member_rows(ui, waiting) {
-            Some((pick, Some(at))) => self.tools.choose_member(pick, at),
-            Some((pick, None)) => {
-                if let Some(open) = self.tools.boolean_mut() {
-                    open.choose_every_member(pick);
-                }
-            }
-            None => {}
+        if let Some((pick, at)) = member_rows(ui, waiting) {
+            self.tools.choose_members(pick, at);
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -2995,6 +3010,42 @@ mod tests {
             }
         });
         assert_eq!(chosen, Some((0, None)), "{drawn}");
+    }
+
+    /// **A member clicked stays under the pointer**: the click narrows
+    /// the read, so the row gains [`super::EVERY_MEMBER`] on the next
+    /// frame, and that button arrives after the member buttons, which
+    /// keep their places.
+    #[test]
+    fn a_member_clicked_does_not_move_from_under_the_pointer() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-still", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            3,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let mut painted_every = false;
+        let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
+            let waiting = super::boolean_family_picks(&tool, &doc);
+            painted_every |= waiting.iter().any(|row| row.widens);
+            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+                tool.choose_members(pick, at);
+            }
+        });
+        assert!(
+            painted_every,
+            "the click narrowed the read, so the row widens"
+        );
+        assert_eq!(clicked, before, "on the frame clicked");
+        assert_eq!(
+            after, before,
+            "and on the frame after, with every member offered"
+        );
     }
 
     /// The part form paints the index field with its numbering
