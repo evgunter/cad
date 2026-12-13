@@ -7,6 +7,7 @@ crates/editor-core/src/mate/value.rs	prod	1	pose
 crates/editor-core/src/mate/value.rs	test	2	oracle
 crates/editor-core/src/placement.rs	test	1	oracle
 crates/editor-core/src/range.rs	test	1	oracle
+crates/editor-core/tests/a_driven_leaf_holds_its_members_wall_normals.rs	test	1	oracle
 crates/editor-core/tests/asm2a_instantiate.rs	test	2	oracle
 crates/editor-core/tests/intent_s2_c_world.rs	test	1	oracle
 crates/editor-core/tests/intent_s3_a_poses.rs	test	3	oracle
