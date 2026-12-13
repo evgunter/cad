@@ -3819,3 +3819,53 @@ Closed: `two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`.
 Next on this ground: `a-parted-leaf-says-what-parted` (P3, E; E6 signed
 in PR 9088), dispatched to the same lane as an easy follow-up this
 sitting's context makes cheap.
+
+## 2026-12-13 19:32 UTC: gather-taker-census closes
+
+PR 9192 lands. A `⊔`'s census is decided once: by its gate at the box
+scalars, for every reader of the value, and by its door's finish at
+`f64`, `Probe` and a dual. `topo::CensusedLeaf` (`Finished` |
+`AtItsGate`) and `Decided::Finished`'s `Arc<T::Finished>` carry the two
+guards that were `unreachable!` by type.
+
+Review tier: single FULL review, then a delta read, both Opus 5.5
+during the Fable outage. I read the last fix list myself at 4972fc422d;
+hosted run 49151674717 was green at step level.
+
+Residual, not scheduled because it costs nothing today:
+`CensusedLeaf::Finished` holds `leaf: Arc<T::Leaf>` and
+`body: Arc<T::Finished>`, one allocation by construction in each
+scalar's impl (Leaf == Finished there) rather than by type. The fold of
+`leaf_completed` stays open on
+`the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies`.
+
+Closed: `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`.
+
+## 2026-12-13 21:00 UTC: bare-fields closes
+
+PR 9108 lands. At a dual, a chart row's certificate and an edge's locus
+are held as `T::Carries<…>`, empty by type. Every row door goes through
+`PcurveCache::through_the_door`, which at a dual runs the door's checks
+on the value channel, refuses where the base refuses, and drops the
+record (DL3, as ruled at review).
+
+Review tier: a single FULL review and two delta reads, all Opus 5.5
+during the Fable outage. The last fix moved the locus row onto
+`EdgeCurve::stored_differences` itself. I read that delta at 1d79eaf204;
+hosted run 49159502023 is green except the slow-set fan-mev row, main's
+red.
+
+At close-out:
+- The allowlist entry's prose (review n5) now names the five row doors
+  `RowAtRest::run` dispatches on.
+- `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
+  is marked `design: true`. Whether the dual's edge door runs checks 3–6
+  or a finish repeats them depends on the ratified edge-door split (PR
+  5689), so designers weigh it.
+
+Filed, the class line from the review's F1:
+`hand-written-debug-impls-omit-stored-fields-so-a-comparison-by-debug-is-blind-to-them`
+(P3). A hand `Debug` used as an equality instrument sees only what its
+author chose to print.
+
+Closed: `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`.
