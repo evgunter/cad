@@ -447,6 +447,7 @@ mod tests {
 /// a plane's frame `v` alone, which a frame's `Debug` does not print, are
 /// not equal. Red under a comparison by `Debug`.
 #[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
 mod compared_by_numbers {
     use super::*;
 
