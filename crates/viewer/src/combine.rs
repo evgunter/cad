@@ -60,8 +60,10 @@ use pncad::document::{SpokenVar, VarId, VarKind};
 /// role.
 ///
 /// **A family picked whole at a member or a tool seat (a `Bodies`) is
-/// every member**, and the panel says so ([`crate::seats::pick_said`]).
-/// A viewport pick on a drawn copy reads that member (`xs[i]`).
+/// every member**, and the panel says so ([`crate::seats::pick_said`]),
+/// whether the family was picked in the graph or on one drawn member;
+/// the panel's member row narrows it to one (`xs[i]`). A viewport pick
+/// on a drawn copy at the body kept reads that member.
 ///
 /// **Changing the operation re-seats what is held**, in pick order: a
 /// member list becomes the subtraction's body kept and its tools, and
@@ -251,10 +253,11 @@ impl BooleanTool {
     }
 
     /// [`Self::pick`] of the output `body` a viewport pick hit: a
-    /// split's half is read by its port and a family's member by its
-    /// index values. A split picked in the graph waits for its half
-    /// ([`Self::choose_half`]); a family picked there is read whole
-    /// until one member is chosen ([`Self::choose_member`]). A
+    /// split's half is read by its port, and a family's member, at the
+    /// body kept, by its index values. A split picked in the graph waits
+    /// for its half ([`Self::choose_half`]); a family picked there, or
+    /// picked anywhere at a member or a tool, is read whole until one
+    /// member is chosen ([`Self::choose_member`]). A
     /// subtraction's pick fills the body kept while it is open, and
     /// appends a tool after.
     pub fn pick_at(&mut self, doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: Option<u32>) {

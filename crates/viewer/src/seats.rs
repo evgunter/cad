@@ -594,8 +594,15 @@ impl Port {
     /// the seat reads it as (`read`, [`crate::world::seat_read`]): its
     /// output ([`Output::of_pick`]), and at a seat reading one member a family
     /// nothing reads along a seen path ([`crate::world::is_seen`]) reads
-    /// the member drawn where a viewport pick hit (`body`,
-    /// [`crate::world::seat_member`]), or for a graph pick every member.
+    /// every member at a list seat ([`Seat::takes_every`]), however it
+    /// was picked, until the panel's member row chooses one; at a
+    /// one-body seat it reads the member drawn where a viewport pick hit
+    /// (`body`, [`crate::world::seat_member`]), or for a graph pick every
+    /// member. A list seat takes a family whole (D10 `[repetition]`), so a
+    /// click on one drawn member of it is a click on the family: reading
+    /// the one member clicked would cut one hole of a row and leave the
+    /// rest standing, silently. This is the one place a pick's members are
+    /// decided, for a graph pick and a viewport pick alike.
     /// A family something copies, a `⊔` reads or the product reads is
     /// read whole: those readers read it whole, and a member read leaves
     /// them drawing the family beside the result — what a member read
@@ -613,11 +620,13 @@ impl Port {
         let reads_one = seat.reads_member()
             && admits(doc, node, NodeKindWanted::Instances)
             && !crate::world::is_seen(doc, node);
-        let members = if reads_one {
+        let members = if !reads_one {
+            Members::Plain
+        } else if seat.takes_every() {
+            Members::Every
+        } else {
             body.and_then(|body| crate::world::seat_member(doc, picked, body))
                 .map_or(Members::Every, |(_, at)| Members::One(at))
-        } else {
-            Members::Plain
         };
         Self { output, members }
     }

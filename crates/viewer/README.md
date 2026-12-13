@@ -2698,11 +2698,15 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
+indices (`pattern[1]`), for a viewport pick on that drawn member at a
+one-body seat. A list seat (a member, a subtract's tool) takes a family
+whole (`[repetition]`), so any pick of a family there, in the graph or
+on one drawn member in the viewport, reads the family whole until the
+panel's member row chooses one: a click on one pin of a row cuts the
+row, never one hole of it silently. The seat's kind decides this in one
+place (`seats::Port::at_seat`). A graph pick of a family names the node,
+and at a one-body seat (a subtract's kept body) offers "each member",
+which writes a binder the graph shows. A member read keeps its
 output, so a pick of a drawn half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's

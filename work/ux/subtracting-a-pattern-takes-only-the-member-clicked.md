@@ -38,3 +38,17 @@ What a click on a pattern's member seats in the Boolean tool: the
 member, the pattern, or a choice offered. Weighed with the
 `a-row-of-holes-lights-the-checks` fork, whose designers raised the
 same seat; the answer may be a door fix rather than a fork.
+
+## Design
+
+Answered by the holes fork's designers (`[ev]` PR 9153, decision 4),
+as a fix given for information rather than a question: **in a list
+seat (a union's or an intersect's member, a subtract's tool), a pick
+on a drawn pattern member reads the family whole**, as a graph pick
+already does, until the panel's member row chooses one member. A
+one-body seat (a subtract's kept body, a split's target, a mirror's
+body) keeps reading the member clicked. The held-picks line says which
+read it holds (`Pattern 1, every member` against `Pattern 1[1]`).
+Built in `seats::Port::at_seat`, the one place a pick's members are
+decided; the rule is stated in `crates/viewer/README.md`, "Each operand
+is the body read the pick reached".

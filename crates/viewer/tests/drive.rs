@@ -510,3 +510,118 @@ mod missed_pick_bounds {
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
+
+/// **A row of holes cut with an unfused pattern, as an author makes it**
+/// (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`,
+/// drive 2): a plate, a pin, a `Pattern` of the pin with `fused` off,
+/// and the Boolean tool with the plate as the body kept and one pin
+/// clicked in the viewport as the body removed. The tool seat is a
+/// list seat, so the click reads the pattern whole and the subtract
+/// cuts every member that meets the plate.
+#[cfg(feature = "app")]
+mod pattern_member_pick {
+    use crate::common;
+    use pncad::document::Node;
+    use viewer::app::drive::Driver;
+
+    /// A click in the viewport at its fractions `(fx, fy)`.
+    fn vclick(driver: &mut Driver, fx: f32, fy: f32) {
+        let at = driver.in_viewport(fx, fy).expect("the viewport");
+        driver
+            .click_at(at, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("clicked");
+        driver.settle().expect("settles");
+    }
+
+    /// Click the window at `(x, y)`, select all, type `value` and enter.
+    fn field(driver: &mut Driver, (x, y): (f32, f32), value: &str) {
+        driver
+            .click_at(
+                egui::pos2(x, y),
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("clicked");
+        driver
+            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .expect("select all");
+        driver.type_text(value).expect("typed");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("entered");
+        driver.settle().expect("settles");
+    }
+
+    fn click(driver: &mut Driver, label: &str) {
+        driver
+            .click(label, 0)
+            .unwrap_or_else(|e| panic!("{label}: {e:?}\n{}", driver.dump()));
+        driver.settle().expect("settles");
+    }
+
+    #[test]
+    fn a_pin_of_an_unfused_pattern_clicked_as_the_body_removed_cuts_every_member() {
+        let tol = pncad::tolerance::witness();
+        let mut driver = Driver::start(
+            common::tempdir("drive-pattern-member-pick").join("prefs.toml"),
+            tol,
+        )
+        .expect("the app starts");
+        click(&mut driver, "Add feature");
+        click(&mut driver, "New profile");
+        click(&mut driver, "Add rectangle loop");
+        click(&mut driver, "Extrude*");
+        click(&mut driver, "New profile");
+        click(&mut driver, "Add circle loop");
+        field(&mut driver, (1212.0, 729.0), "1 mm");
+        field(&mut driver, (1000.0, 729.0), "-3 mm");
+        click(&mut driver, "Extrude*");
+        field(&mut driver, (1012.0, 633.0), "10 mm");
+        click(&mut driver, "Combine bodies");
+        click(&mut driver, "Pattern tool…");
+        vclick(&mut driver, 0.385, 0.405);
+        click(&mut driver, "Commit pattern");
+        click(&mut driver, "Boolean tool…");
+        click(&mut driver, "subtract");
+        vclick(&mut driver, 0.357, 0.762);
+        vclick(&mut driver, 0.466, 0.465);
+        assert!(
+            driver.dump().contains(", every member"),
+            "the pin clicked reads the pattern whole: {}",
+            driver.dump()
+        );
+        click(&mut driver, "Commit boolean");
+
+        let doc = driver.session().committed_doc().clone();
+        let ids = doc.ids().to_vec();
+        let (cut, tool) = ids
+            .iter()
+            .find_map(|&id| match doc.node(id) {
+                Some(Node::Subtract { tool, .. }) => Some((id, tool.clone())),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("a subtract landed: {}", driver.dump()));
+        let tool = format!("{tool:?}");
+        assert!(
+            !tool.contains("Index"),
+            "the tool reads no one member: {tool}"
+        );
+        let eval = driver.session().evaluation().expect("landed");
+        let plate = ids
+            .iter()
+            .copied()
+            .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .expect("the plate");
+        let removed = viewer::test_support::evaluated_volume(eval, plate, tol)
+            - viewer::test_support::evaluated_volume(eval, cut, tol);
+        // Pins of radius 1 mm through the 3 mm plate at x = −3, 0 and
+        // 3 mm; the fourth, at 6 mm, grazes the plate's side wall.
+        let hole = core::f64::consts::PI * 1e-3 * 1e-3 * 3e-3;
+        assert!(
+            ((removed / hole) - 3.0).abs() < 1e-3,
+            "three holes, not one: {} holes' worth removed",
+            removed / hole
+        );
+    }
+}
