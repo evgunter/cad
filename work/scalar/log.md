@@ -691,3 +691,7 @@ Usage, per `get_session` at each phase's end:
 - PR 9176 at `c6a70a192`, stacked on 9147 at `4c9c76dfd`. `keep` reads every candidate's side. Differing sides or `Stretch` refuse the new `MeetRefusal::Reach`. `region.rs` blocks the path on the edge.
 - Its two findings against 9147 match the pair's. f64 near parameter 0: 209 f64 readings in four topo rows are now refused. It filed a P1 row, which 9147's fix-pass item 2 resolves, and the lane closes it in 9176 after the base merge if the readings land again. Interval `Stretch`: a P2 row, left open.
 - Review: SINGLE FULL on Fable 5.2 (`session_013mPGJ5Z8SfFqC2RvciYhJf`), brief `briefs/review-a-legs-section-side-reads-every-candidate.md` @ `17409144f1`, on the frozen head `c6a70a1925`. It is dispatched before the base settles, for latency: the unit's code reads `decide_each`'s contract, not the walk. The reviewer is told what 9147's fix pass changes and to flag anything in 9176 that depends on it.
+
+### 2026-12-13 10:27Z — 9145 merged
+
+- Merged at `abc9c4335` without waiting for the re-run (Ev's merge-judgement rule). The head `4c1d3b357` was green. Since then the branch gained only the fix pass, which touched test modules and row text, the state-sync, and main merged in with a resolved `log.md` conflict. The hosted run on `d894e02f1` was still queued. When it lands I read it: a red that is the PR's own is a red main.
