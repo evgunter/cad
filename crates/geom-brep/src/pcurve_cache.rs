@@ -12023,6 +12023,7 @@ fn net_bound_refusal<T: Decide>(
         R::NoOffsetBound { .. } => unshown(f64::MAX),
         R::CarrierEnclosure(_) => spline_incidence::unreadable(band),
         R::NoTubeEnclosure { .. }
+        | R::PastReach { .. }
         | R::TubeStraddles { .. }
         | R::TubeNotOneArc { .. }
         | R::Unsupported { .. }
