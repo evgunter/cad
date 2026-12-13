@@ -1049,3 +1049,12 @@ Usage, per `get_session` at each phase's end:
   - `level_row` is recorded owed, not routed.
 - **Item 1 was not built: the lane never saw my 21:42Z ruling** (option (a): a span-end window over exactly one found root carries it as the proposal `decide_admit` admits). The lane said it was waiting on an answer, so the ruling was re-sent verbatim at 23:01Z.
 - **Friction, class:** a message sent to a lane mid-turn can go unread with `delivered` status. From here, a ruling I send mid-turn asks for a one-line acknowledgement.
+
+### 2026-12-13 23:10Z — 9147 F1: the five moved rows ruled
+
+- The F1 build (slope posed; the term majorant in `piece_rows`) stopped at its (a) condition: five existing rows move on shallow fixtures, the same five at all three ε. Counts (steep / shallow / slope unposed → `Stretch`): 2470 / 13 / 72 at 1e-9; 2437 / 19 / 72 at 1e-6; 2432 / 19 / 72 at 1e-12. The 72 `Stretch` answers fall in two rows that stay green. No new refusal kind. Five of the six designer fixtures place with the exact root inside the stored bracket; the 1 km cylinder at sine 1e-5 refuses (`Unsettled(Reach)`).
+- **Rulings, mine:**
+  - Accepted: (1) a root within the band of the span end is the end's meeting; (3) a stored value bounded by its band bracket; (4) inverted to "every ON point is inside the bracket".
+  - (2) accepted: the fixture moves and `cross.rs` is left alone. The PR body owes the production argument for its `unreachable!`.
+  - (5) held: an `Interval` bracket widened from under 1e-8 m to 2.0e-5 m. The pose is for rounded signs (`f64`, a dual's value channel); `Interval` keeps its proved bracket unless the lane shows a soundness reason.
+- The lane is asked to acknowledge the ruling (the 23:02Z friction).
