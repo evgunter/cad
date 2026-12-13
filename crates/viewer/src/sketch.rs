@@ -2850,12 +2850,12 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
 
 #[cfg(test)]
 thread_local! {
-    /// REVIEWER 4 (9161 round 3, claim 5): calls of
+    /// calls of
     /// [`replayable_prefix`] on this thread, read by the perf test.
-    pub(crate) static REVIEWER4_PREFIX_REPLAYS: core::cell::Cell<usize> =
+    pub(crate) static PREFIX_REPLAYS: core::cell::Cell<usize> =
         const { core::cell::Cell::new(0) };
-    /// REVIEWER 4: calls of [`tip_state_at`] on this thread.
-    pub(crate) static REVIEWER4_TIP_REPLAYS: core::cell::Cell<usize> =
+    /// calls of [`tip_state_at`] on this thread.
+    pub(crate) static TIP_REPLAYS: core::cell::Cell<usize> =
         const { core::cell::Cell::new(0) };
 }
 
@@ -2868,7 +2868,7 @@ thread_local! {
 #[must_use]
 pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
     #[cfg(test)]
-    REVIEWER4_PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
+    PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
     let Err(error) = replay(steps, tol) else {
         return steps.len();
     };
@@ -2978,7 +2978,7 @@ pub fn verb_follows(verb: Verb) -> String {
 /// [`TipState::Closed`].
 pub fn tip_state_at(steps: &[Step<f64>], at: usize, tol: Tol) -> Option<TipState> {
     #[cfg(test)]
-    REVIEWER4_TIP_REPLAYS.with(|count| count.set(count.get() + 1));
+    TIP_REPLAYS.with(|count| count.set(count.get() + 1));
     let prefix = &steps[..at];
     // Each step is lifted ALONE, so what is asked is only whether its
     // literals are numbers — a complete-loop verb inside a chain is
@@ -5572,7 +5572,7 @@ mod tests {
         );
     }
 
-    /// **REVIEWER 4 (9161 round 3, claim 6): every mapped leg lies on
+    /// **every mapped leg lies on
     /// its own step's geometry**, on a closed loop, an unfinished chain,
     /// a pending fillet, and each way a refused chain's prefix is drawn
     /// (under the provisional close, closed then gone on, closed on its
@@ -5583,7 +5583,7 @@ mod tests {
     /// leg is an arc off its chord. A loop with no map clicks to no
     /// step and numbers none.
     #[test]
-    fn reviewer4_every_mapped_leg_lies_on_its_own_steps_geometry() {
+    fn every_mapped_leg_lies_on_its_own_steps_geometry() {
         let p = Point2::new;
         let at = Step::At(p(0.0, 0.0));
         let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));

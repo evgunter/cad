@@ -17288,7 +17288,7 @@ mod properties_pane_tests {
         )
     }
 
-    /// **REVIEWER 4 (9161 round 3, claim 4): a row shown as written
+    /// **a row shown as written
     /// that holds a slot offers that slot's doors.** The profile runs
     /// `start at`, a heading, `line to` the point along it whose x is
     /// 10 mm (`at_x`, a step the editor holds as written: it lowers
@@ -17296,7 +17296,7 @@ mod properties_pane_tests {
     /// doors though its x is a slot of the document with a unit, a
     /// name and a range; row 3's, a plain leg, asks its doors.
     #[test]
-    fn reviewer4_a_row_shown_as_written_offers_the_doors_of_its_slot() {
+    fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
