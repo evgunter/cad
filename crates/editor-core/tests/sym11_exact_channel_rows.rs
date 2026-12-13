@@ -73,8 +73,10 @@ use crate::m10_9_pins_interval::measured_studies;
 /// the link 785 → 805 and the pad 1455 → 1471, their frozen ceilings
 /// 1501 → 656 and 127 → 59. **The bracket went the other way**, 1329 →
 /// 1310 with 53 → 374 frozen: theorems gone numeric and forms newly
-/// frozen, which is what these columns exist to red on: its fillet's
-/// radials were minted through a root where its construction held them.
+/// frozen, which is what these columns exist to red on. It was pinned
+/// where it was measured and owed an account
+/// (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`,
+/// whose dated note gives the reading below).
 ///
 /// The link's frozen column rose first with the tangent certificate's
 /// witness read through C2's limb 2 and its touch read as one signed
@@ -111,15 +113,16 @@ use crate::m10_9_pins_interval::measured_studies;
 /// scaffold decisions go numeric (853). Without the fold the link
 /// freezes 721.
 ///
-/// A line×line fillet records the radials its centre is built by, its
-/// legs' directors turned: the bracket proves 1398 and freezes 12, the
-/// same at ε 1e-6, 1e-9 and 1e-12.
+/// A line×line fillet builds its tangent points and records its radials
+/// from its legs' held unit directors, with no root and no sign atom:
+/// the bracket proves 1399 and freezes 4, and the pad proves 1572 and
+/// freezes 22, the same at ε 1e-6, 1e-9 and 1e-12.
 const PAST_THE_CEILING: [(&str, Option<&str>, u64, u64); 5] = [
     ("two_hole_plate", None, 951, 36),
     ("r1_annulus", None, 511, 36),
     ("r2_link", None, 833, 670),
-    ("r2_filleted_bracket", None, 1398, 12),
-    ("r2_rounded_pad", None, 1527, 59),
+    ("r2_filleted_bracket", None, 1399, 4),
+    ("r2_rounded_pad", None, 1572, 22),
 ];
 
 /// The scale, in multiples of ε, a document with no measured refusal

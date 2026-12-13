@@ -147,13 +147,13 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // Bounded by `arc_span`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
-            // The fillet records the radials its centre is built by, its
-            // legs' directors turned, and spells its setback with the
-            // corner's decided turn as a literal sign, so its endpoint
-            // margins close without the door; with the normal form in
-            // lowest terms (`sym/lowterms`) the door discharges 27 of the
-            // bracket's decisions, at every ε row.
-            door: Door::Buys(27),
+            // Door shut the bracket reads the shipped receipt: its
+            // line×line fillets build their tangent points and radials from
+            // the legs' held directors, and spell the setback with the
+            // corner's decided turn as a literal sign, so every decision the
+            // registry could discharge is a theorem of the tier's own
+            // algebra in lowest terms (`sym/lowterms`).
+            door: Door::Idle,
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {

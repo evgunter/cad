@@ -416,9 +416,9 @@ fn sym_9_what_each_retry_recovers() {
 /// ladder retries.
 const LADDER_TERMS: usize = 64;
 
-/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (13 of
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (5 of
 /// them retried).
-const LADDER_THEOREMS: u64 = 1535;
+const LADDER_THEOREMS: u64 = 1542;
 
 #[test]
 fn sym_9_the_drive_writes_the_ladders_receipt() {
@@ -498,10 +498,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // another change), 18 of them retried; 1489 -> 1517 with the normal
     // form in lowest terms (the mitre item, `sym/lowterms`), and none
     // through the ladder (`retried` 0: the leaf no longer needs one), so
-    // the row reads the leaf at [`LADDER_TERMS`], where it proves 1510,
-    // 11 of them through the ladder (hosted run 48722099660); 1510 -> 1535,
-    // 13 through the ladder, with the pad's fillets recording the radials
-    // their centres are built by.
+    // the row reads the leaf at [`LADDER_TERMS`]. There it proves 1542,
+    // 5 of them through the ladder: the pad's line×line fillets record
+    // the radials their tangent points are built by.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
@@ -530,37 +529,61 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     );
 }
 
-/// **The rule-G rung closes the bracket's fillet margins past a freeze.**
-/// R2's filleted bracket at `1e1·ε`, its whole-box leaf replayed at
-/// [`LADDER_TERMS`] (at the drive's default, in lowest terms, nothing of
-/// it freezes for a rung to take) with no ladder, with the ladder's
-/// rule-G attempt alone, with its rule-A attempt alone, and with the
-/// shipped ladder. The rule-G attempt closes two
-/// `carrier_matches_mapped_source` decisions and nothing else; the
-/// rule-A attempt closes nothing here; the shipped ladder closes what the rule-G
-/// attempt does. Each decision the rung closes is one the first attempt
-/// left numeric with a node FROZEN on its walk: the ladder takes it back
-/// by getting past the freeze, not by a registered fact.
+/// The ladder's rule-G attempt alone, and its rule-A attempt alone.
+fn rungs() -> [SymRetry; 2] {
+    [0, 1].map(|keep: usize| {
+        let mut r = SymRetry::kept_atom();
+        r.without[1 - keep] = None;
+        r
+    })
+}
+
+/// Per predicate, the decisions `run` proves that `none` leaves numeric.
+fn gained(none: &[DecisionShape], run: &[DecisionShape]) -> BTreeMap<&'static str, u64> {
+    assert_eq!(
+        run.len(),
+        none.len(),
+        "every setting takes the same decisions"
+    );
+    let mut by = BTreeMap::new();
+    for (a, b) in none.iter().zip(run) {
+        assert_eq!(a.predicate, b.predicate, "the decisions in one order");
+        if a.outcome != ShapeOutcome::Symbolic && b.outcome == ShapeOutcome::Symbolic {
+            *by.entry(b.predicate).or_default() += 1;
+        }
+    }
+    by
+}
+
+/// **The rule-G rung closes the pad's decisions past a freeze.** The
+/// pad of [`sym_9_the_drive_writes_the_ladders_receipt`], its
+/// whole-box leaf replayed at [`LADDER_TERMS`] with no ladder, with the
+/// ladder's rule-G attempt alone, with its rule-A attempt alone, and
+/// with the shipped ladder. The rule-G attempt closes the decisions
+/// pinned here and the rule-A attempt nothing; the shipped ladder closes
+/// what the rule-G attempt does. Each decision the rung closes is one
+/// the first attempt left numeric with a node FROZEN on its walk: the
+/// ladder takes it back by getting past the freeze, not by a
+/// registered fact. At the drive's default budget no rung closes
+/// anything on the pad or the bracket
+/// ([`sym_9_the_brackets_leaf_needs_no_rung`]), so the rung has its row
+/// at this budget.
 ///
 /// Mutant: a rule-G attempt whose rules are the first attempt's is the
 /// same attempt and is not walked ([`SymRetry::attempts`]), so it closes
 /// nothing and the first assertion is red.
 #[test]
-fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
+fn sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions() {
     let tol = Tol::witness();
-    let doc = crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0;
+    let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(1.0e1 * tol.eps(), tol).0;
     let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
     geom_core::sym::report::explain_depth(40);
     let ladder_budget = SymBudget {
         max_terms: LADDER_TERMS,
         ..budget()
     };
-    let only = |keep: usize| {
-        let mut r = SymRetry::kept_atom();
-        r.without[1 - keep] = None;
-        r
-    };
-    let settings = [SymRetry::none(), only(0), only(1), SymRetry::kept_atom()];
+    let [rule_g, rule_a] = rungs();
+    let settings = [SymRetry::none(), rule_g, rule_a, SymRetry::kept_atom()];
     let [none, rule_g, rule_a, shipped] =
         settings.map(|retry| replay_at(&doc, &root, retry, true, ladder_budget, tol).0);
     let closed = |run: &[DecisionShape]| -> Vec<bool> {
@@ -568,36 +591,21 @@ fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
             .map(|s| s.outcome == ShapeOutcome::Symbolic)
             .collect()
     };
-    let gained = |run: &[DecisionShape]| -> BTreeMap<&'static str, u64> {
-        assert_eq!(
-            run.len(),
-            none.len(),
-            "every setting takes the same decisions"
-        );
-        let mut by = BTreeMap::new();
-        for (a, b) in none.iter().zip(run) {
-            assert_eq!(a.predicate, b.predicate, "the decisions in one order");
-            if a.outcome != ShapeOutcome::Symbolic && b.outcome == ShapeOutcome::Symbolic {
-                *by.entry(b.predicate).or_default() += 1;
-            }
-        }
-        by
-    };
     println!(
         "PROBE rule_g {:?} rule_a {:?} shipped {:?}",
-        gained(&rule_g),
-        gained(&rule_a),
-        gained(&shipped)
+        gained(&none, &rule_g),
+        gained(&none, &rule_a),
+        gained(&none, &shipped)
     );
     assert_eq!(
-        gained(&rule_g),
-        BTreeMap::from([("carrier_matches_mapped_source", 2)]),
-        "what the rule-G attempt closes on the bracket's leaf"
+        gained(&none, &rule_g),
+        BTreeMap::from(PAD_RULE_G_CLOSES),
+        "what the rule-G attempt closes on the pad's leaf"
     );
     assert!(
-        gained(&rule_a).is_empty(),
-        "the rule-A attempt closes nothing on the bracket: {:?}",
-        gained(&rule_a)
+        gained(&none, &rule_a).is_empty(),
+        "the rule-A attempt closes nothing on the pad: {:?}",
+        gained(&none, &rule_a)
     );
     assert_eq!(
         closed(&shipped),
@@ -615,3 +623,47 @@ fn sym_9_the_rule_g_rung_closes_the_brackets_frozen_fillet_margins() {
         }
     }
 }
+
+/// What the rule-G attempt closes on the pad's leaf at [`LADDER_TERMS`].
+const PAD_RULE_G_CLOSES: [(&str, u64); 2] = [("arc_span", 1), ("carrier_matches_mapped_source", 4)];
+
+/// **The bracket's leaf needs no rung.** R2's filleted bracket at
+/// `1e1·ε`, its whole-box leaf replayed with no ladder, with each rung
+/// alone, and with the shipped ladder, at the drive's default budget and
+/// at [`LADDER_TERMS`]: every setting reads the same counts, pinned. Its
+/// line×line fillets record the radials their tangent points are built
+/// by, so no fillet margin freezes for a rung to take back; what it
+/// freezes (the `frozen` column) is in decisions no rung closes.
+#[test]
+fn sym_9_the_brackets_leaf_needs_no_rung() {
+    let tol = Tol::witness();
+    let doc = crate::m10_7_r2_probes_interval::bracket(1.0e1 * tol.eps(), tol).0;
+    let root = ParamBox::of(&analyzed_box(&doc, &AnalysisPolicy::default()));
+    let [rule_g, rule_a] = rungs();
+    for (terms, want) in BRACKET_LEAF {
+        let at = SymBudget {
+            max_terms: terms,
+            ..budget()
+        };
+        for retry in [SymRetry::none(), rule_g, rule_a, SymRetry::kept_atom()] {
+            let counts = replay_at(&doc, &root, retry, false, at, tol).1;
+            assert_eq!(
+                [
+                    counts.symbolic,
+                    counts.numeric,
+                    counts.retried,
+                    counts.frozen
+                ],
+                want,
+                "the bracket's leaf at {terms} terms under {retry:?}"
+            );
+        }
+    }
+}
+
+/// The bracket's leaf at the drive's default budget and at
+/// [`LADDER_TERMS`]: `[symbolic, numeric, retried, frozen]`.
+const BRACKET_LEAF: [(usize, [u64; 4]); 2] = [
+    (DEFAULT_SYM_MAX_TERMS, [1399, 1557, 0, 4]),
+    (LADDER_TERMS, [1397, 1559, 0, 20]),
+];
