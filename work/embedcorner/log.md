@@ -2256,3 +2256,19 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 
 - 2026-12-13 00:45Z — **Strip middle (PR 9056): frozen `2d27a15e6d`, `gate ok` green.** The bracket is re-pinned as Embedded in every pose, and the PR body explains the census (8898's +2 and this PR's +2). Single FULL review dispatched on Fable: session_013QoYWUsA1NkSZCAaJKFGwL, brief `briefs/review-strip-middle.md` (`6f33760428`).
   - **The friction holds.** The slow-set job took 59 min 41 s; every other job was done in 22 min. Filed on CIW's slate as `ciw/a-one-line-pin-change-in-a-slow-heavy-test-file-runs-the-whole-files-slow-set-for-an-hour` (P2, M).
+
+- 2026-12-13 01:10Z — **PR 9076 (corner unshared): review in, APPROVE-WITH-FIXES.** 0 MAJOR, 5 MINOR, 5 NOTE.
+  - **What the reviewer confirmed:**
+    - `join2_r1`, re-run on base and head, is identical ask for ask;
+    - "presented, not parted" is what the fork expected;
+    - the seam with 9069 merges clean in either order. A tied horn at a vertex shared alone takes 9069's side and 9076's `Through` zero, each once. The second to merge owes a row for the pair.
+  - **The fix pass is with the lane:** `briefs/fix-corner-unshared.md` (`cafd40e09a`).
+    - pin M6, M7 and M11;
+    - build the unit's step 1 as written (the edge the other bends onto), which the lane had narrowed to the straight wall unscheduled, or stop if it needs a new decision;
+    - break down the refused line reads (1,280 refused against 82 read with nothing shared on the inflection ruling);
+    - fix the stale docs;
+    - fail loud on `Both`/`Run`;
+    - fold the four `c.on`-chosen sites and the duplicated predicates.
+  - **CLASS (the reviewer's style finding):** the corner reading is chosen by what the pair shares in four places after the PR. That is the shape this unit's sweep set out to close.
+  - Reviewer session archived (Fable 5.2: 86,171 output tokens, 48 min).
+- **PR 9069 (horn): fix pass accepted** at `24d826e313`. Its `gate ok` is red only on the base's four 1e-6 rows, which is accepted for a stacked PR. It waits for EMBED's unit to land, then retargets to main.
