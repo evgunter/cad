@@ -24,6 +24,16 @@
 //! and the held scroll are given back: what the person is not pointing
 //! at lays out as it would with no hold.
 //!
+//! **Adding a block.** Wrap what can arrive, leave or change height in
+//! [`block`], under a key that names that block on every frame it is
+//! drawn and no other: a constant for a part drawn once (`"status"`),
+//! the node, slot, loop or row it belongs to for one drawn per item
+//! (`("refused", node, slot)`). Never the `Ui`'s id, which shifts when
+//! something arrives above it. Draw the block every frame, empty when
+//! it has nothing to say, so its arrival is a height change of a block
+//! the hold already knows. A block drawn inside another counts with the
+//! outer one. Draw it after [`reserved`] and before [`settle`].
+//!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
