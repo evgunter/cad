@@ -3614,3 +3614,80 @@ conflict notice; hosted gate green on that head. It is merging main.
 - **Class (review finding):** a sentence about "the flip" that assumes a choice, now that a check can be what turned; the author sweeps `eval/mod.rs` and the resolver's diagnosis docs and reports the hit list.
 - **The side-reader finding** (the checks part can name an abandoned ray's check as the turn; 0 times in the suite) closes with PR 8457, on whose head an abandoned attempt leaves nothing on a node's record; the unit's row says so.
 - **Reader door, PR 8457:** fix pass reported 05:57Z at `99822c24301`, every item taken (B2 in part and E2 fixed differently); B3's trace: both the base and the head bisect a leaf whose volume refuses in band after no ray answered, so no regression, by reading. One identical delta read to both reviewers, 05:59Z (`probe/briefs/review-reader-door-delta.md`).
+
+## 2026-12-13 16:17 UTC: Ev's model change; Fable out until 12-19; 9088 and 9095 land; the queue re-dispatched
+
+- **Ev, in chat (~16:00Z): "you can continue with reviews on opus unless
+  it's for something especially tricky, and likewise for designers (ie
+  dual opus designers for questions that don't seem especially tricky)".
+  Then: "fable usage is out so [we] have to hold those until the reset in
+  6 days".** The Fable limit resets 2026-12-19 15:00 UTC (as the harness
+  reports it on the stopped sessions). How I apply it:
+  - **Single reviews and delta reads: Opus 5.5.** Applies to bare-fields,
+    lane-partings, turn-engine, fillet-radials, spine-mint and
+    gather-taker-census. A delta read whose reviewer was on Fable goes to a
+    fresh Opus session briefed with the review report, the fix list and the
+    author's report.
+  - **Dual tier ("especially tricky" by its own definition): held until the
+    reset** (SECOND-REVIEWER-PROTOCOL rule 12, Ev's answer "hold"). No draws
+    are taken during the outage. The four held units are listed below.
+  - **Designers:** two Opus for a fork that is not especially tricky. No
+    fork is dispatched now. Whether such a fork is a design-fork experiment
+    row goes to Ev in the memory/protocol `[ev]` PR.
+- **Sessions stopped at the Fable limit:** the lane-partings reviewer
+  (mid-review, no report) and the reader door's R1 (mid delta read).
+  Neither result exists; nothing is recovered from them.
+- **Held until 2026-12-19 15:00Z (dual pairs):**
+  - reader door PR 8457: R2's delta read is in, APPROVE-WITH-FIXES; R1
+    re-reads after the reset; then ONE fix list off both;
+  - line-pair PR 9083: fix pass done at `90f2e6df84`; the identical delta
+    goes to both;
+  - read door PR 8459: fix pass done at `413532daaa`, all green; identical
+    delta;
+  - two-doors PR 9104: report in at `ca802b407f`; the concurrent pair, with
+    its byte drawn at dispatch after the reset.
+  Each lane is told to push nothing.
+- **Ev approved PR 9088 ("sounds good!") and PR 9095 ("sounds good!").**
+  Both carry their second commit (decision, mapping, tokens) and are merged.
+  - 9095's row `an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support`
+    is now open (P1, H).
+  - 9088's `a-parted-leaf-says-what-parted` is dispatched after PR 9101
+    lands, carrying the logged `Parted.step` / `Comparison.length` facts.
+  - The five designers are archived. PR 9097 is still at Ev.
+- **Dispatched on Opus 5.5, 16:07–16:16Z:**
+  - bare-fields PR 9108, single FULL review at `44bf3aeddc` (tier: single
+    FULL as logged at dispatch; model per Ev today);
+  - lane-partings PR 9112, single FULL review afresh at `fe455a386e4`. The
+    head moved past the old freeze (an ovoid row, a main merge, the
+    re-pin), all named in the re-dispatch;
+  - turn-engine PR 9101, delta read `4d42488e6eb..0e4d01e0a42`;
+  - fillet-radials PR 9119, delta read `77ccf97e79b..24aa4a3fbc8`;
+  - spine-mint PR 9140, single FULL review at `7b2f083bf9` (tier: single
+    FULL, the follow-up of a reviewed unit).
+- **Anchor-place PR 9047:** the second review (Opus 5.5) is APPROVE-WITH-FIXES
+  with no MAJOR. ONE fix list sent 16:05Z. A CLASS is ruled to a row there:
+  a fn-scoped `#[expect]`, and `--all-features` never compiling a
+  `cfg(not(feature))` arm, hide a listed method's call from the gating
+  clippy pass, for every listed path and not only libm. Also two rows:
+  - the class fix costs every PR about 2 min of lint (job 15.1 min, the
+    first over 15);
+  - `conic_centre_census.py`'s hand-grown exclusion list.
+- **Gather-taker-census:** the opening note is ruled. A ⊔'s census is part
+  of its gate: asked once per value, each taker relogs the held record, and
+  a verdict read logs nothing. The repair is approved as priced (M). The
+  second finding (plain Interval keeps `pair_edge_face`'s attempts) is filed
+  on the census owner's slate by the lane.
+- **Plain-box PR 8496:** my read of the merge that resolved main's new
+  fillet row (its Interval half deleted, since plain Interval refuses a span
+  of width at the axis door on this branch). Accepted. The author merges main
+  once more, then I close.
+- **Lane-partings answers:**
+  - the gather row is outside its sweep, by reading;
+  - the tour row runs 281 s hosted, so no timing row;
+  - its duplicate GREEN row folds once line-pair's row of the same red
+    lands;
+  - the unit row closed, which I accept.
+- **Piece-sort PR 9127** (against `oneround/certified-role`): the closing
+  list is taken. It waits on ONEROUND's PR 9016, untouched since 12-12 02:27Z.
+- **For Ev:** branches `boxfinish/pose-rate-hold` and
+  `boxfinish/line-pair-probe-{12,d,main}` need deleting by someone who can.
