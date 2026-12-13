@@ -31,7 +31,23 @@ dropped). The others are the per-cell floor, which is the code:
 | `a_base_tipped_through_a_cut_cones_wall_never_reads_embedded` | 43.3 s, `Uncertified{Departure}` | 644 s, `Budget{Pairs}` | 1,022 s | 631 s |
 | `a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds` | 12.0 s | 347 s | 352 s | 340 s |
 | `the_carvetail_fold_is_refused_at_its_seam_and_never_holds` | 7.3 s | 9.2 s | 4.0 s (`SecondOrder` at the seam, not the budget) | 9.2 s |
+| topo `the_mitre_folded_back_through_the_wall_is_refused_at_its_ellipse` (pinned `Uncertified { wall, band, Edge(ellipse), Departure }`; not re-pinned) | 9.85 s | 707 s, `Budget{Pairs}` band × wall, 65,533 splits (`-j 3`); fails its pin | | |
 | `a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` (main's row) | 559 s, `Uncertified{Departure}` | 2,407 s, `Budget{Pairs}` as on main (main: 2,568 s) | | |
+
+**This unit's own crossing rows pay it too** (`topo tongue_rows::at_{f64,interval}::rows::`, the embedding-row identity run on `b014f389d8`, default ε, `-j 3`; the earlier figure is the same row with the stop at 40):
+`a_face_through_its_neighbours_inside_is_refused` (the fast-set guard)
+0.2 → 26.5 / 27.2 s; `the_control_tongue_is_never_told_it_crosses`
+1.0 → 101 s; `a_dip_through_…` 12 → 653 / 672 s; `a_face_through_its_neighbour_past_…`
+9 → 759 / 784 s; `a_far_corner_back_within_the_band_…` 0.7 → 567 s.
+
+**What refused them quickly before** (traced on `aeb2a1c5f1`, the stop
+at 40): the pair-depth stop, typed `Uncertified { …, Departure }` from
+the certificate's last split, with no witness. The fast-set guard
+refused A × B at depth 40 on cells about 2 to 4 mm across at the
+crossing, metres past their shared edge, after 2,541 splits. The tipped
+base refused base × wall at depth 40 after about 16,500 splits. No
+reading on the routed path convicts a crossing: the certificate's
+`Outcome` is `Certified | Split | Refuse | Cusp`.
 
 **Why no stop is kept.** A stop at pair depth 40 refused PR 9056's body
 row (`topo a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer`).
