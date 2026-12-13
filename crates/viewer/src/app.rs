@@ -2196,8 +2196,8 @@ impl ViewerApp {
     /// Save As… cannot disagree about where they start and neither can
     /// forget to remember where it ended. It opens where
     /// [`frame::dialog_dir`] says, with `Path::is_dir` as the witness
-    /// that a candidate still exists; offers a saved document's own
-    /// file name to Save As…; and remembers the directory of the path
+    /// that a candidate still exists; offers Save As… the file name
+    /// [`save_as_file_name`] gives; and remembers the directory of the path
     /// it returns ([`Self::remember_dir`]). A THIN veneer over
     /// `SessionOp::Open` and `SessionOp::Save`: everything it does is
     /// choose a `Path`.
@@ -2270,6 +2270,15 @@ impl ViewerApp {
     /// Option<frame::Message>` it lends them.
     fn apply_status(&mut self, verdict: RankedVerdict) {
         frame::apply(&mut self.status, verdict);
+    }
+
+    /// **Every floating window, closed** — what an Escape nothing
+    /// else took does. The one list of them: a floating window added
+    /// to the chrome is added here.
+    fn close_floating_windows(&mut self) {
+        self.checks_shown = false;
+        self.controls_shown = false;
+        self.part_chooser = None;
     }
 
     /// **The advisory-check findings, in a window a reader can keep
@@ -2424,6 +2433,7 @@ impl ViewerApp {
         egui::Window::new(CONTROLS)
             .open(&mut open)
             .constrain_to(room)
+            .vscroll(true)
             .resizable(false)
             .show(ctx, |ui| {
                 egui::Grid::new("viewer_controls_guide")
@@ -3047,10 +3057,12 @@ impl eframe::App for ViewerApp {
         // same frame) is the change the person made first: Undo, Redo or
         // Save act on the document with it.
         let mut toolbar_ops: Vec<SessionOp> = Vec::new();
-        // An Escape pressed into a text field is the field's: egui has
-        // already taken the focus off it by now, so what is read is
-        // whether one held the keyboard when the frame before ended.
-        let escaped = ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && !self.typing;
+        // Who egui gives this frame's first Escape to, read before
+        // anything draws (egui has already let go of a focused field by
+        // now, so the field is the one that held the keyboard when the
+        // frame before ended). The rest of the frame's Escape readers
+        // are this crate's, and each consumes what it takes.
+        let escape_claimed = self.typing || escape_held_by_egui(ui.ctx());
         let toolbar = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
             self.toolbar_ui(ui, &mut toolbar_ops, &mut chosen);
         });
@@ -3204,6 +3216,7 @@ impl eframe::App for ViewerApp {
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
+                    floating_room: below_toolbar,
                     profile_previews: &profile_previews,
                     profile_constructions: &profile_constructions,
                     profile_drawn: &mut profile_drawn,
@@ -3229,9 +3242,10 @@ impl eframe::App for ViewerApp {
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
-        if escaped {
-            self.checks_shown = false;
-            self.controls_shown = false;
+        // After the panes and the viewport: an Escape one of them took
+        // is gone from the input by now.
+        if unclaimed_escape(ui.ctx(), escape_claimed) {
+            self.close_floating_windows();
         }
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
@@ -3403,6 +3417,8 @@ pub(crate) struct ViewerBehavior<'a> {
     pub(crate) tools: &'a mut Tools,
     /// The `Add part…` chooser, if open.
     pub(crate) part_chooser: &'a mut Option<PartChooser>,
+    /// Where a floating window may sit ([`floating_window_room`]).
+    pub(crate) floating_room: egui::Rect,
     /// What each door of the profile editor's loops would draw, taken
     /// once for the frame: the panel says what it refuses and the
     /// viewport draws what it replayed, from ONE reading.
@@ -3589,7 +3605,6 @@ fn answers_a_save_choice(op: &SessionOp) -> bool {
 /// A name typed without the extension gains it, since the Linux
 /// dialogs return what was typed (`rfd`'s GTK and portal backends
 /// append nothing).
-#[cfg(not(target_family = "wasm"))]
 fn with_doc_extension(path: std::path::PathBuf) -> std::path::PathBuf {
     use pncad::workspace::DOC_EXTENSION;
     if path.extension().is_some_and(|ext| ext == DOC_EXTENSION) {
@@ -3608,7 +3623,7 @@ enum FileDialog {
     /// Open…: pick an existing document.
     Open,
     /// Save As…: choose where the document goes, offered its current
-    /// file name when it has one.
+    /// file name, or the name New… gave it ([`save_as_file_name`]).
     SaveAs,
 }
 
@@ -3677,19 +3692,39 @@ pub fn document_name(path: Option<&std::path::Path>, typed: Option<&str>) -> Str
 }
 
 /// **The file name Save As… offers**: the saved file's own, or, for a
-/// document New… named and nothing has saved yet, that name with the
-/// document extension. `None` offers nothing; a file name that is not
-/// UTF-8 is not offered, since the dialog takes text.
+/// document New… named that has no file yet, that name as a document
+/// file ([`with_doc_extension`], so `bracket.pncad` is offered as
+/// itself). `None` offers nothing; a file name that is not UTF-8 is not
+/// offered, since the dialog takes text.
 pub fn save_as_file_name(path: Option<&std::path::Path>, typed: Option<&str>) -> Option<String> {
-    match path {
-        Some(path) => path.file_name()?.to_str().map(str::to_owned),
-        None => typed.map(|name| format!("{name}.{}", pncad::workspace::DOC_EXTENSION)),
-    }
+    let file = match path {
+        Some(path) => path.to_path_buf(),
+        None => with_doc_extension(typed?.into()),
+    };
+    file.file_name()?.to_str().map(str::to_owned)
 }
 
 /// The palette picker's label: what it chooses, then the choice.
 fn theme_label(theme: &Theme) -> String {
     format!("Theme: {}", theme.name)
+}
+
+/// **Whether egui itself takes this frame's first Escape**, read
+/// before anything draws: an open popup or menu closes on it, and a
+/// held pointer button means a drag the Escape abandons.
+fn escape_held_by_egui(ctx: &egui::Context) -> bool {
+    egui::Popup::is_any_open(ctx) || ctx.input(|input| input.pointer.any_down())
+}
+
+/// **Whether an Escape is left for the floating windows**, consuming
+/// every press still in the input: one press is egui's when it
+/// `claimed` one ([`escape_held_by_egui`], a field typed into), and
+/// every Escape this crate reads elsewhere has been consumed by its
+/// reader ([`crate::widgets::take_escape`]) before this is asked.
+fn unclaimed_escape(ctx: &egui::Context, claimed: bool) -> bool {
+    let presses = ctx
+        .input_mut(|input| input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    presses > usize::from(claimed)
 }
 
 /// **Where the floating windows may sit**: the window's content below

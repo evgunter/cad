@@ -5,7 +5,8 @@ cargo run -p viewer --features app -- [document.pncad]
 ```
 
 With no path it opens on an empty untitled document, what **New…**
-gives. The optional path is opened at startup through the same typed `Open`
+gives — except that New… names it, and the toolbar shows that name
+until a save gives the document a file. The optional path is opened at startup through the same typed `Open`
 operation the dialog feeds — and it is the only way to open a document
 on a system with no file-chooser backend (below).
 
@@ -745,7 +746,9 @@ door writes anything, and the reset re-checks nothing — a check there
 could only fire with the session already half-replaced. `path` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both.
+`Open` sets both, `NewDocument` clears both. The third is `typed_name`,
+the name New… was given, which stands in for the file until there is
+one: `NewDocument` sets it, `Open` (and a save) clears it.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a

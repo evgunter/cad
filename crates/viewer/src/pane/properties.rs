@@ -1034,12 +1034,12 @@ impl ViewerBehavior<'_> {
         // value the document holds: in the field, or with nothing
         // focused once Enter has left it.
         if draft.is_some()
-            && ui.input(|input| input.key_pressed(egui::Key::Escape))
             && ui.memory(|memory| {
                 memory
                     .focused()
                     .is_none_or(|id| field.as_ref().is_some_and(|field| field.id == id))
             })
+            && crate::widgets::take_escape(ui.ctx())
         {
             self.drafts.expr_target = None;
             self.drafts.expr_text.clear();

@@ -2,11 +2,12 @@
 id: a-new-documents-typed-name-is-kept-nowhere
 kind: issue
 title: a new document's typed name is kept nowhere once its id stops deriving from it
-status: open
+status: closed
 opened: 2026-10-31
+closed: 2026-12-13
+pr: 9146
 priority: P3
 cost: E
-design: true
 refs: [new-document-derives-its-id-from-the-typed-name]
 ---
 
@@ -35,10 +36,15 @@ Style review of PR 6145: `DocSession::new_document` validates the
 name with `Refusal::new_document_name` and then discards it, so the
 trim that function performs feeds nothing past the form's op.
 
-## Answered by ux/chrome-tail (PR 9146)
+## Answer: keep the name (PR 9146)
 
-The name is kept: `DocSession::typed_name` holds the trimmed name
-New… was given until an open replaces the document, the toolbar shows
-it while the document has no file (`app::document_name`), and Save As…
-offers it as the file name (`app::save_as_file_name`). The UX row
+The UX orchestrator decided **keep**: it is an easy-to-reverse GUI
+choice, which Ev's PR 8205 rule says to pick and build rather than ask
+(`work/ux/log.md`, the entry on 9146's report). PR 9146 builds it:
+`DocSession::typed_name` holds the trimmed name New… was given while
+the document has no file, and a save or an open clears it. The toolbar
+shows it (`app::document_name`), and Save As… offers it as the file
+name (`app::save_as_file_name`). A name that is not one file name (it
+holds a `/` or `\`) is refused at the form with
+`Refusal::NotAFileName`, as a blank one is with `EmptyName`. The UX row
 `work/ux/a-new-documents-name-is-not-shown` asked for the same.

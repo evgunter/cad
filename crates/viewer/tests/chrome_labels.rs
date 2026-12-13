@@ -24,6 +24,7 @@ mod chrome {
     use std::path::Path;
 
     use viewer::app::{Pane, document_name, initial_layout, model_stack, save_as_file_name};
+    use viewer::session::Refusal;
 
     #[test]
     fn the_toolbar_names_the_open_document_not_the_program() {
@@ -64,6 +65,30 @@ mod chrome {
             "a saved document offers its own file"
         );
         assert_eq!(save_as_file_name(None, None), None, "nothing to offer");
+        assert_eq!(
+            save_as_file_name(None, Some(&format!("bracket.{extension}"))),
+            Some(format!("bracket.{extension}")),
+            "a name typed with the extension is offered as itself"
+        );
+    }
+
+    /// **A name New… cannot offer as one file is refused at the form**,
+    /// with its reason, the way a blank one is.
+    #[test]
+    fn a_name_that_is_not_one_file_name_is_refused_at_new() {
+        for typed in ["a/b", "a\\b"] {
+            assert!(
+                matches!(
+                    Refusal::new_document_name(typed),
+                    Err(Refusal::NotAFileName)
+                ),
+                "{typed:?} names a path, not a file"
+            );
+        }
+        assert!(
+            matches!(Refusal::new_document_name(" plate "), Ok("plate")),
+            "a file name passes, trimmed"
+        );
     }
 
     #[test]

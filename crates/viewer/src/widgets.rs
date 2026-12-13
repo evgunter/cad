@@ -1004,9 +1004,7 @@ pub(crate) fn drag_gesture_ops<Value, Op>(
         ops.push(preview(value));
     }
     if widget.drag_stopped() {
-        let escaped = widget
-            .ctx
-            .input(|input| input.key_pressed(egui::Key::Escape));
+        let escaped = take_escape(&widget.ctx);
         ops.push(if escaped { cancel } else { commit });
         return true;
     }
@@ -1071,6 +1069,14 @@ pub(crate) struct FieldShowing {
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
     /// what the field shows, which is egui's own seed.
     pub(crate) source: Option<String>,
+}
+
+/// **Take this frame's Escape**, if one was pressed: answers whether
+/// it was, and consumes it, so the floating windows (which close on an
+/// Escape nothing else took) do not act on it too. Every reader of
+/// Escape in this crate reads it through here.
+pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a

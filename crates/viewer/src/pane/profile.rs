@@ -118,8 +118,8 @@ impl ViewerBehavior<'_> {
         // Escape with no field keeping the keyboard puts back what the
         // draft holds where refused text stood, as a slot row's does.
         if news.standing.is_some()
-            && ui.input(|input| input.key_pressed(egui::Key::Escape))
             && ui.memory(|memory| memory.focused().is_none())
+            && crate::widgets::take_escape(ui.ctx())
         {
             news.standing = None;
         }

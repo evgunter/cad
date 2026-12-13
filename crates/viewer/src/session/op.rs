@@ -642,7 +642,8 @@ pub enum SessionOp {
     /// The id is a fresh random one
     /// ([`pncad::workspace::random_document_id`]), never derived from
     /// the name, so two documents created under one name are two parts
-    /// to every store. A blank name refuses [`Refusal::EmptyName`];
+    /// to every store. A blank name refuses [`Refusal::EmptyName`],
+    /// and one holding a path separator [`Refusal::NotAFileName`];
     /// an OS entropy source that refuses answers
     /// [`Refusal::Workspace`] carrying
     /// `WorkspaceError::RandomnessUnavailable`. Either refusal leaves

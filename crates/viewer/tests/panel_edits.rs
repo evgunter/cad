@@ -738,6 +738,7 @@ test_utils::f6_variants! {
         OfferIsNamed,
         ConstantRefused,
         EmptyName,
+        NotAFileName,
         WrongNodeKind,
         PickedMember,
         NotABodyRead,

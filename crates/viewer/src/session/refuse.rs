@@ -355,6 +355,10 @@ pub enum Refusal {
     },
     /// The New door was asked for a blank name.
     EmptyName,
+    /// The New door was asked for a name that is not one file name — it
+    /// holds a path separator — so it cannot be offered as the file the
+    /// document is saved to.
+    NotAFileName,
     /// A creation op named a node that is not the kind its seat
     /// requires — absent, or of another kind. Refusing here keeps
     /// "that is not a profile/axis" a fact stated at the door rather
@@ -734,6 +738,7 @@ impl Refusal {
             unspoken @ (Self::NoSuchVariable(_)
             | Self::NotABodyRead { .. }
             | Self::EmptyName
+            | Self::NotAFileName
             | Self::Dimension(_)
             | Self::Frame(_)
             | Self::Parse(_)
@@ -766,6 +771,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
+            | Self::NotAFileName
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -827,6 +833,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
+            | Self::NotAFileName
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -971,6 +978,8 @@ impl Refusal {
         let name = typed.trim();
         if name.is_empty() {
             Err(Self::EmptyName)
+        } else if name.contains(['/', '\\']) {
+            Err(Self::NotAFileName)
         } else {
             Ok(name)
         }
@@ -1191,6 +1200,10 @@ impl Refusal {
                  the offer without giving it another"
             ),
             Self::EmptyName => say!(out, "a new document needs a name"),
+            Self::NotAFileName => say!(
+                out,
+                "a document's name is the name of one file, so it cannot hold a / or a \\"
+            ),
             Self::WrongNodeKind {
                 node: held,
                 wanted,

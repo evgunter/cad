@@ -524,9 +524,9 @@ pub struct DocSession {
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
     path: Option<PathBuf>,
-    /// The name typed at **New…** for the document it made, until an
-    /// open replaces that document; [`Self::path`] outranks it once
-    /// the document is saved.
+    /// The name typed at **New…** for the document it made, while that
+    /// document has no file: a save or an open clears it, so it and
+    /// [`Self::path`] are never both set.
     typed_name: Option<String>,
     /// Layer-3 display state — hide and free-move — with its one home
     /// here (the seam-friction inventory rule). Never persisted; reset
@@ -1878,8 +1878,8 @@ impl DocSession {
         self.path.as_deref()
     }
 
-    /// The name typed at **New…** for this document, trimmed, if New…
-    /// made it.
+    /// The name typed at **New…** for this document, trimmed, while it
+    /// has no file ([`Self::path`] is `None` whenever this is `Some`).
     pub fn typed_name(&self) -> Option<&str> {
         self.typed_name.as_deref()
     }
@@ -4039,10 +4039,11 @@ impl DocSession {
     /// **The session is now backed by `path`.** The directory rule
     /// follows the file: a save into another folder rebinds the
     /// resolver to it and re-evaluates, since a reference that failed
-    /// may resolve there (the memo serves the rest). Answers whether it
-    /// did.
+    /// may resolve there (the memo serves the rest), and the name typed
+    /// at New… gives way to the file's. Answers whether it rebound.
     fn bind_file(&mut self, path: &Path) -> bool {
         self.path = Some(path.to_path_buf());
+        self.typed_name = None;
         let dir = docio::file_dir(path);
         let rebinds = self.resolver.as_deref().map(DirResolver::dir) != Some(dir.as_path());
         if rebinds {
@@ -4054,13 +4055,15 @@ impl DocSession {
 
     /// Replace the session with a fresh empty document under a fresh
     /// random id — the [`SessionOp::NewDocument`] semantics (that arm's
-    /// docs say what is cleared). Both refusals, a blank name and
-    /// unavailable randomness, come before anything is replaced.
+    /// docs say what is cleared). Every refusal — a blank name, a name
+    /// that is not one file name, unavailable randomness — comes before
+    /// anything is replaced.
     ///
     /// The same two doors as [`DocSession::open`] — a new history and
     /// [`DocSession::clear_for_new_document`] — with the file-shaped
     /// fields going the other way: no path and no resolver, because
-    /// nothing backs this document until it is saved.
+    /// nothing backs this document until it is saved — only the name it
+    /// was given, kept as [`DocSession::typed_name`] until then.
     fn new_document(&mut self, name: &str) -> OpOutcome {
         let name = match Refusal::new_document_name(name) {
             Ok(name) => name.to_owned(),

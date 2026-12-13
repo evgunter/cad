@@ -598,4 +598,304 @@ mod document_name_and_checks_window {
             driver.dump()
         );
     }
+
+    /// The plate fixture, driven in a 1280×800 window, its first
+    /// face picked so Properties shows the feature's `distance` row,
+    /// and the Checks window open.
+    fn plate_with_checks_open(label: &str) -> Driver {
+        let tol = pncad::tolerance::witness();
+        let (plate, _) = viewer::scene::plate_with_hole(tol).expect("the plate authors");
+        let mut driver =
+            Driver::start_on(common::tempdir(label).join("prefs.toml"), tol, Some(plate))
+                .expect("the app starts");
+        driver.resize(egui::vec2(1280.0, 800.0));
+        driver.settle().expect("settles");
+        // Beside the plate's central hole, on its material.
+        let body = driver.in_viewport(0.35, 0.5).expect("the viewport");
+        driver
+            .click_at(body, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
+            .expect("picked");
+        driver.settle().expect("settles");
+        open_checks(&mut driver);
+        driver
+    }
+
+    fn open_checks(driver: &mut Driver) {
+        let badge = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("checks:"))
+            .unwrap_or_else(|| panic!("the checks badge: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&badge, 0).expect("the badge opens it");
+        driver.settle().expect("settles");
+        assert!(driver.shows("Checks"), "the premise: {}", driver.dump());
+    }
+
+    /// Where the `distance` row's value is drawn: just past its `=`.
+    fn distance_value(driver: &Driver) -> egui::Pos2 {
+        let label = landed(driver, "distance");
+        let equals = driver
+            .screen()
+            .iter()
+            .find(|landed| {
+                landed.text.trim() == "="
+                    && landed.allocated.left() > label.right()
+                    && (landed.allocated.center().y - label.center().y).abs() < 2.0
+            })
+            .unwrap_or_else(|| panic!("the distance row's `=`: {}", driver.dump()))
+            .allocated;
+        egui::pos2(equals.right() + 6.0, equals.center().y)
+    }
+
+    fn key(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    fn button(at: egui::Pos2, button: egui::PointerButton, pressed: bool) -> egui::Event {
+        egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// **An Escape something else takes is not the windows'.** Each
+    /// row below is one taker; the Checks window must survive each.
+    ///
+    /// (a) An open menu: the theme picker's.
+    #[test]
+    fn escape_closing_a_menu_leaves_checks_open() {
+        let mut driver = started_empty("escape-menu");
+        open_checks(&mut driver);
+        let theme = driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text.starts_with("Theme: "))
+            .unwrap_or_else(|| panic!("the theme picker: {}", driver.dump()))
+            .text
+            .clone();
+        driver.click(&theme, 0).expect("the menu opens");
+        driver.settle().expect("settles");
+        let other = viewer::theme::Theme::ALL[1].name;
+        assert!(driver.shows(other), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows(other),
+            "Escape closes the menu: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and only the menu: {}",
+            driver.dump()
+        );
+    }
+
+    /// (b) Refused text standing in a field after Enter: Escape puts
+    /// back the value held.
+    #[test]
+    fn escape_putting_back_refused_text_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-refused-text");
+        let value = distance_value(&driver);
+        driver
+            .click_at(
+                value,
+                egui::PointerButton::Primary,
+                egui::Modifiers::NONE,
+                1,
+            )
+            .expect("the field");
+        driver.type_text("3 furlongs").expect("typed");
+        driver
+            .key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("Enter");
+        driver.settle().expect("settles");
+        assert!(driver.shows("3 furlongs"), "the premise: {}", driver.dump());
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("3 furlongs"),
+            "Escape puts back the value held: {}",
+            driver.dump()
+        );
+        assert!(
+            driver.shows("Checks"),
+            "and leaves the window open: {}",
+            driver.dump()
+        );
+    }
+
+    /// (c) A value drag, abandoned.
+    #[test]
+    fn escape_abandoning_a_value_drag_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-value-drag");
+        let from = distance_value(&driver);
+        let to = from + egui::vec2(64.0, 0.0);
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Primary, true)]);
+        for step in 1..=6 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 6.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Primary, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "the Escape that abandoned the drag closed nothing else: {}",
+            driver.dump()
+        );
+    }
+
+    /// (d) An orbit, a middle drag in the viewport.
+    #[test]
+    fn escape_during_an_orbit_leaves_checks_open() {
+        let mut driver = plate_with_checks_open("escape-orbit");
+        let from = driver.in_viewport(0.6, 0.6).expect("the viewport");
+        let to = driver.in_viewport(0.7, 0.6).expect("the viewport");
+        driver.move_to(from);
+        driver.step(vec![button(from, egui::PointerButton::Middle, true)]);
+        for step in 1..=4 {
+            driver.step(vec![egui::Event::PointerMoved(
+                from.lerp(to, step as f32 / 4.0),
+            )]);
+        }
+        driver.step(vec![key(egui::Key::Escape, true)]);
+        driver.step(vec![key(egui::Key::Escape, false)]);
+        driver.step(vec![button(to, egui::PointerButton::Middle, false)]);
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "an Escape under a held button is the drag's: {}",
+            driver.dump()
+        );
+    }
+
+    /// **Two Escapes in one frame with a field focused**: the field
+    /// takes the first, and the second closes the windows.
+    #[test]
+    fn a_second_escape_in_the_frame_a_field_took_one_closes_the_windows() {
+        let mut driver = started_empty("escape-twice");
+        open_checks(&mut driver);
+        driver.click("Find a node", 0).expect("the search field");
+        driver.step(vec![
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+            key(egui::Key::Escape, true),
+            key(egui::Key::Escape, false),
+        ]);
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Checks"),
+            "the second Escape is the windows': {}",
+            driver.dump()
+        );
+    }
+
+    /// **Escape closes every floating window**: the Controls guide and
+    /// the Add part chooser with the Checks window.
+    #[test]
+    fn escape_closes_every_floating_window() {
+        let mut driver = started_empty("escape-every-window");
+        open_checks(&mut driver);
+        driver.click("Controls", 0).expect("the guide opens");
+        driver
+            .click("Assemble parts", 0)
+            .expect("the section opens");
+        driver.settle().expect("settles");
+        driver.click("Add part…", 0).expect("the chooser opens");
+        driver.settle().expect("settles");
+        for title in ["Checks", "Controls", "Add part"] {
+            assert!(
+                driver.shows(title),
+                "the premise, {title}: {}",
+                driver.dump()
+            );
+        }
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        for title in ["Checks", "Add part"] {
+            assert!(!driver.shows(title), "{title} closed: {}", driver.dump());
+        }
+        // The guide's title is also the toolbar button that opens it.
+        assert_eq!(
+            driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text == "Controls")
+                .count(),
+            1,
+            "the guide closed, its button stays: {}",
+            driver.dump()
+        );
+    }
+
+    /// **The theme picker says what it picks**, on its face and on
+    /// hover, so it does not read as one more status badge.
+    #[test]
+    fn the_theme_picker_is_labelled_as_one() {
+        let mut driver = started_empty("theme-label");
+        let face = format!("Theme: {}", viewer::theme::Theme::ALL[0].name);
+        assert!(driver.shows(&face), "{}", driver.dump());
+        driver.hover(&face, 0).expect("hovered");
+        assert!(driver.shows("choose the colour theme"), "{}", driver.dump());
+    }
+
+    /// **Every Escape this crate reads goes through `take_escape`**,
+    /// which consumes it: the floating windows close on an Escape left
+    /// in the input after the panes have drawn, so a reader that only
+    /// LOOKS at the key would leave it there and close them too.
+    ///
+    /// The pattern is `key_pressed(` naming Escape; a reader that walks
+    /// the raw events or asks `key_down` is not matched.
+    #[test]
+    fn no_escape_reader_leaves_the_key_for_the_windows() {
+        fn sources(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
+            for entry in std::fs::read_dir(dir).expect("the source tree reads") {
+                let path = entry.expect("an entry").path();
+                if path.is_dir() {
+                    sources(&path, into);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    into.push(path);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        sources(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        assert!(files.len() > 10, "the premise: the crate's sources");
+        let peeking: Vec<_> = files
+            .iter()
+            .filter(|path| {
+                let text = std::fs::read_to_string(path).expect("a source file reads");
+                let code = test_utils::source::code_only(&text).replace(char::is_whitespace, "");
+                code.contains("key_pressed(egui::Key::Escape)")
+                    || code.contains("key_pressed(Key::Escape)")
+            })
+            .collect();
+        assert!(
+            peeking.is_empty(),
+            "read Escape with `widgets::take_escape`, not `key_pressed`: {peeking:?}"
+        );
+    }
 }
