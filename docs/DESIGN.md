@@ -1055,6 +1055,20 @@ tiers".
     beside what the cells share, and past the band where it stands a
     piece clear of a separator.
 
+  **A pair of cells shown to cross.** The proof can also show that two
+  cells cross. One cell holds two points decided more than the band
+  from the other face's surface, on opposite sides of it, joined by a
+  path in the cell that is decided inside its own face; and every
+  point where that path can meet that surface is decided inside the
+  other face's trim, off what the two cells share. The two sides are
+  distances decided past the band, with their signs, and the rest are
+  placements in the faces; nothing inside the band is read, and no
+  length or count decides it. The body is told that it crosses, and
+  where. A pair neither certified nor shown to cross is split. Where
+  neither resolves, the walk's budgets refuse it: between faces that
+  meet, a touch from one side away from both faces' boundaries never
+  resolves, and nor does a crossing no deeper than the band.
+
   **A side, and the order it is read at.** Where that proof parts two
   pieces, it shows a *side*. A piece of a face or of an edge touches a
   *separator* only on what is shared. Elsewhere it lies strictly to
