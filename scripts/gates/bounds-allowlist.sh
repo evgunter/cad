@@ -1097,11 +1097,13 @@ BOUNDS_ALLOWLIST=(
   # C2 as ratified on PR 5652 (limbs 1 and 2 owed by every carrier)
   # adds `limb2_offset_sup`, limb 2's one reader for every carrier
   # (a closed form through its enclosing net), at that limb's bound.
-  # 14 -> 15: `RowAtRest`, the stored row's certification at rest as a
-  # certify half. Its `run` restates the clause the trait declares
+  # 14 -> 15: `RowAtRest`, a chart row's certification as a certify
+  # half. Its `run` restates the clause the trait declares
   # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
-  # bracket: it hands its arguments to `PcurveCache::recertify` with the
-  # fitted door.
+  # bracket: it dispatches on the row door (`RowDoor`: a stored row at
+  # rest, the closed-form door, the stated image's door, `restated`, and
+  # a held record kept by a move) and hands each its arguments, through
+  # `PcurveCache::through_the_door`.
   'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
