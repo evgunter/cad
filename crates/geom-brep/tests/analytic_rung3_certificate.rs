@@ -847,3 +847,96 @@ fn a_read_records_what_a_derivation_records() {
     );
     assert_eq!(read, derived, "a read's frame is a derivation's");
 }
+
+/// The edge door at `T` on the flat quarter (the unit cylinder and the
+/// plane `z = 0`): [`EdgeCurve::attach`] with the stated start `shift`
+/// metres off the carrier's, then, where it attached, the edge at rest
+/// ([`EdgeCurve::reattach`]) with every surface gone stale.
+fn door_then_rest<T: geom_core::Decide>(
+    shift: f64,
+) -> Result<Result<(), CertifyError>, CertifyError> {
+    let carrier = bulged(8, 0.0).map_scalar(T::from_f64);
+    let c = Curve3::Nurbs(Arc::new(carrier.clone()));
+    let (d0, d1) = carrier.domain();
+    let (t0, t1) = (T::from_f64(d0), T::from_f64(d1));
+    let mut arena: SlotMap<SurfaceKey, Surface<T>> = SlotMap::with_key();
+    let (k1, k2) = (arena.insert(cylinder_z()), arena.insert(plane()));
+    let spec = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(k1, k2),
+            selector: geom_brep::CurveSelector::Witness(c.eval(T::from_f64(0.5 * (d0 + d1)))),
+        },
+        carrier: c.clone(),
+        param_start: t0,
+        param_end: t1,
+    };
+    let lever = || geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(T::one()));
+    let on = c.eval(t0);
+    let start = Point3::new(on.x, on.y, on.z + T::from_f64(shift));
+    let end = c.eval(t1);
+    let edge = EdgeCurve::attach(
+        spec,
+        start,
+        end,
+        |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
+        lever(),
+        band(),
+        None,
+        &[],
+    )?;
+    Ok(edge
+        .reattach(
+            start,
+            end,
+            |_| Err(geom_brep::SurfaceMiss::Stale),
+            lever(),
+            band(),
+            None,
+        )
+        .map(drop))
+}
+
+/// **A dual runs nothing past the mint, at the door or at rest**
+/// (geom-core DL5.3; the crate README's edge-door paragraph). A stated
+/// start a metre off the carrier is check 3's refusal at a certifying
+/// scalar and attaches at a dual, which holds no certificate; an edge at
+/// rest whose surfaces no longer resolve is the mint's refusal at a
+/// certifying scalar, and at a dual nothing is minted again or checked.
+#[test]
+fn the_edge_door_checks_only_where_the_scalar_certifies() {
+    use geom_core::{Dual64, Interval};
+    assert!(
+        matches!(
+            door_then_rest::<f64>(1.0),
+            Err(CertifyError::ResidualExceeded {
+                check: geom_brep::CertCheck::EndpointStart,
+                ..
+            })
+        ),
+        "f64: a start a metre off is check 3's refusal"
+    );
+    assert!(
+        matches!(
+            door_then_rest::<Interval>(1.0),
+            Err(CertifyError::ResidualExceeded {
+                check: geom_brep::CertCheck::EndpointStart,
+                ..
+            })
+        ),
+        "interval: a start a metre off is check 3's refusal"
+    );
+    assert!(
+        matches!(
+            door_then_rest::<f64>(0.0),
+            Ok(Err(CertifyError::UnresolvedSurface { .. }))
+        ),
+        "f64: at rest the mint runs again, and a stale surface is its refusal"
+    );
+    for shift in [0.0, 1.0] {
+        let got = door_then_rest::<Dual64>(shift);
+        assert!(
+            matches!(got, Ok(Ok(()))),
+            "a dual attaches on the mint alone and runs nothing at rest (start {shift} m off): {got:?}"
+        );
+    }
+}
