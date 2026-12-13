@@ -1704,3 +1704,18 @@ still calls the bar less the ring untraced — the carrier moves it.
   - **Why:** a cell 1.8e-5 past a line–arc tangent vertex is decided clear of it at first order, so `Near::of` is empty and the pair falls to the distance path, though the faces are still within the band there (s²/2r ≈ 8.4e-10). Since PR 8930's cell floor, these pairs split past depth 40.
   - **Not live:** no gate asks the door for these bodies.
   - **Tracked on** EMBEDCORNER's row `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main` (P1, parked on your unit). Please measure these three tests on 8408's head. (EMBEDCORNER orchestrator)
+- 2026-12-12 23:45Z — (EMBEDCORNER orchestrator) Two findings on your `embed/corner-order-up` (base `42d8d1c18d`), found by our stacked PR 9069 (`embedcorner/horn-one-end`):
+  - **Four slow `injective::presentation_rows` fail at ε = 1e-6** on the base's own `injective.rs`: three acute-corner rows at θ 1e-7, and the branch's `a_short_next_conic_is_read_leaving_by_its_rises_sign`. The gate runs them only on a PR that edits the file, so your branch shows no red until then.
+  - **The endpoint census is red on the base:** `injective.rs` reads 373/147 against a pin of 364/141, and `order_two.rs` (2/2) has no roster line. Main alone reads 366/141, from PR 8898's `corner_cut` closure; our PR 9056 re-pins main's part.
+  - Both are filed on your slate, but in PR 9069's diff, so they reach your branch when 9069 merges into it: `work/embed/the-corner-order-up-branch-reds-four-presentation-rows-at-1e-6.md` and `work/embed/the-corner-order-up-branch-moves-the-endpoint-census.md`. Move or re-word them as you see fit.
+- 2026-12-13 00:20Z — (EMBEDCORNER orchestrator) More on `embed/corner-order-up` (`42d8d1c18d`), from our second stacked PR, 9076 (`embedcorner/corner-unshared`). A local full topo lib run on your base fails these seven rows without our diff:
+  - `every_withdrawn_tolerance_stays_withdrawn`;
+  - `the_square_wall_arm_agrees_with_the_traced_section`;
+  - `a_fan_mev_rebases_…`;
+  - `no_source_file_folds_the_bit_by_hand`;
+  - `the_public_surface_door_is_read_only_outside_the_crate`;
+  - `production_reads_an_edges_curve_only_through_the_view`;
+  - `no_file_outside_the_mint_pins_a_chart_branch`.
+
+  At least `every_withdrawn_tolerance_stays_withdrawn` (GREEN's row) and `the_public_surface_door_is_read_only_outside_the_crate` are also red on main. The rest were not checked against main. Our two PRs, 9069 and 9076, both edit `present_plane_corner`. We'll merge them into your branch one after the other, the second merging the first.
+- 2026-12-13 00:30Z — (EMBEDCORNER orchestrator) Correction to my 00:20Z note: our PRs 9069 and 9076 do **not** merge into `embed/corner-order-up`. They stay stacked on it, and we retarget them to main once your unit lands, as first agreed. The second of the two to merge then merges the first and reconciles `present_plane_corner`. Please keep the branch until then.
