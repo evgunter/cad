@@ -274,13 +274,14 @@ fn refused_on_the_copy(shell: crate::ShellKey, e: &ShellClassifyError) -> bool {
     }
 }
 
-/// **At a dual no copy is no role**: a needle beside a brick under one
-/// solid, and a pending cube as a solid of its own. `f64` reads the
-/// needle `Outer` and sorts three solids; the dual cannot copy the body
-/// out, so the needle's role, which only its base reads, refuses with the
-/// copy's reason. Beside one decided `Outer` the sort then moves nothing
-/// (the residue it leaves to check 10 at the at-rest gate, which a dual's
-/// finish runs at its base once it copies out).
+/// **At a dual no copy is no role, and no sort**: a needle beside a
+/// brick under one solid, and a pending cube as a solid of its own.
+/// `f64` reads the needle `Outer` and sorts three solids; the dual cannot
+/// copy the body out, so the needle's role, which only its base reads,
+/// refuses with the copy's reason, and so does the sort, though one
+/// decided `Outer` stands beside it. Red with the sort's refusal of a
+/// copy-refused role gone (it moves nothing and answers `Ok`), and with a
+/// refused copy read as `Outer`.
 #[test]
 fn a_role_refuses_with_the_copys_reason_where_the_base_refuses_the_copy() {
     fn body<T: Decide + AtRestPolicy>() -> Body<T> {
@@ -310,7 +311,12 @@ fn a_role_refuses_with_the_copys_reason_where_the_base_refuses_the_copy() {
     );
     sort(&mut plain).expect("f64 reads every role it needs");
     assert_eq!(pieces(&plain).len(), 3, "f64: three solids");
-    sort(&mut dual).expect("beside one decided Outer the sort moves nothing");
+    match sort(&mut dual) {
+        Err(PieceSortError::RoleUnread { shell, source }) if shell == needle => {
+            assert!(refused_on_the_copy(needle, &source), "{source:?}");
+        }
+        other => panic!("the dual's sort refuses with the copy's reason: {other:?}"),
+    }
     assert_eq!(pieces(&dual).len(), 2, "nothing moved at the dual");
 }
 
@@ -383,16 +389,26 @@ fn a_set_of_solids_reads_each_its_own_role_at_a_dual() {
     );
 }
 
-/// **Members on two bodies refuse at a dual**: the base reading copies
-/// one body out, so a set spanning two is refused whole
-/// (`MassPropsError::Corrupt`) rather than read on the first member's
-/// copy. Red with the identity check gone: both members read `Outer`,
-/// the second off the first body's faces.
+/// **Members on two bodies refuse at a dual, before any copy or walk**:
+/// the base reading copies one body out, so a set spanning two is
+/// refused whole (`MassPropsError::Corrupt`) rather than read on the
+/// first member's copy. The second body's face keys are not the first's,
+/// so a walk of them on the first body's copy would reach faces it does
+/// not hold. Red with the identity check gone or made after the walk.
 #[test]
 fn members_on_two_bodies_refuse_at_a_dual() {
     use crate::props::{Budget, FaceWalk, RoleWalkRefusal, SignCertificate, role_walk_set};
     let a = brick::<Dual64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol());
-    let b = brick::<Dual64>((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol());
+    let b = crate::test_support_fixtures::brick_with_fresh_keys::<Dual64>(
+        (3.0, 4.0),
+        (0.0, 1.0),
+        (0.0, 1.0),
+        tol(),
+    );
+    assert!(
+        b.faces().all(|(k, _)| a.get_face(k).is_none()),
+        "the second body's face keys are not the first's"
+    );
     let round_zero = |body| {
         let faces: Vec<crate::FaceKey> = Body::faces(body).map(|(k, _)| k).collect();
         SignCertificate::at_round_zero(
@@ -418,4 +434,61 @@ fn members_on_two_bodies_refuse_at_a_dual() {
             "{role:?}"
         );
     }
+}
+
+/// A needle a solid of its own, beside a pending cube a solid of its own:
+/// the needle's side is its base's alone, and the body does not copy out.
+fn a_needle_beside_a_pending_cube() -> Body<Dual64> {
+    let w = needle_width();
+    let mut body = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol());
+    crate::graft_disjoint_all_keyed(&mut body, &pending_cube()).unwrap();
+    body
+}
+
+/// **A refused copy reads as the copy's own refusal, one reading**: the
+/// validator's reading of `BaseUncopied` is the base door's reading of
+/// the record it refused (here an edge on a pending surface), not a
+/// defect of its own. Red with every refused copy read as a defect.
+#[test]
+fn a_refused_copy_reads_as_the_refusal_of_its_record() {
+    let body = a_needle_beside_a_pending_cube();
+    let Err(source) = crate::copy_out::copied_out(&body, tol()) else {
+        panic!("the pending cube's body does not copy out")
+    };
+    let CopyOutError::Edge { error, .. } = &source else {
+        panic!("an edge on a pending surface refuses the copy: {source:?}")
+    };
+    let read = crate::validate::classify_mass_props(&MassPropsError::BaseUncopied {
+        source: Box::new(source.clone()),
+    });
+    let (why, recourse, _) = crate::validate::classify_certify(error);
+    assert_eq!(read.why, why, "the edge door's reason");
+    assert_eq!(read.recourse, recourse, "the edge door's recourse");
+    assert_ne!(
+        read.recourse,
+        geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
+        "a pending surface is a placeholder, not a defect"
+    );
+}
+
+/// **Point containment at a dual refuses a refused copy as such**: a
+/// point off a needle whose side only its base reads, on a body the base
+/// will not copy, refuses `BaseUncopied` with the copy's reason, never
+/// `VolumeUncertified` (whose words say the solid is fine). Red with the
+/// refused copy flattened into `VolumeUncertified`.
+#[test]
+fn point_containment_at_a_dual_refuses_a_refused_copy_as_such() {
+    use crate::solid_contain::PointInSolidError;
+    let body = a_needle_beside_a_pending_cube();
+    let needle = body.solids().next().unwrap().0;
+    let far = geom_core::Point3::new(0.5, 5.0, 5.0).map(<Dual64 as geom_core::Real>::from_f64);
+    let read = crate::solid_contain::point_in_solid_of(&body, needle, far, band(), tol());
+    assert!(
+        matches!(
+            &read,
+            Err(PointInSolidError::BaseUncopied { source, .. })
+                if matches!(**source, CopyOutError::Edge { .. })
+        ),
+        "{read:?}"
+    );
 }

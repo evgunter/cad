@@ -6882,6 +6882,22 @@ impl fmt::Display for ShellClassifyPayload<'_> {
 }
 
 impl ShellClassifyError {
+    /// The copy's refusal, where this role was refused because the base
+    /// refused the body's copy (a dual's role, [`AtRestPolicy::roles_at_base`]),
+    /// the rays' corner beside it or not.
+    pub(crate) fn base_uncopied(&self) -> Option<&crate::copy_out::CopyOutError> {
+        match self {
+            Self::Props {
+                source: MassPropsError::BaseUncopied { source },
+                ..
+            } => Some(source),
+            Self::Corner { volume, .. } => volume.base_uncopied(),
+            _ => None,
+        }
+    }
+}
+
+impl ShellClassifyError {
     /// The refusal's data, with no key, label or ending.
     #[must_use]
     pub fn payload(&self) -> ShellClassifyPayload<'_> {
@@ -7539,13 +7555,29 @@ where
 
 /// [`AtRestPolicy::roles_at_base`] of certificates already read: their
 /// one body and their faces. `None` where their scalar reads its own.
-/// Members on two bodies refuse [`MassPropsError::Corrupt`], every one:
-/// the base reads one body's copy.
+/// Members on two bodies refuse [`MassPropsError::Corrupt`], every one,
+/// before any copy or walk: the base reads one body's copy, and another
+/// body's face keys need not name faces of it.
 fn members_at_base<T: AtRestPolicy>(
     members: &[&mut SignCertificate<'_, T>],
     names: SignNames,
 ) -> Option<Vec<Result<ShellRole, RoleWalkRefusal>>> {
+    if !T::reads_roles_at_base(crate::lane_seal::Token(())) {
+        return None;
+    }
     let first = members.first()?;
+    if members.iter().any(|m| !core::ptr::eq(m.body, first.body)) {
+        return Some(
+            members
+                .iter()
+                .map(|_| {
+                    Err(RoleWalkRefusal::Refused(MassPropsError::Corrupt {
+                        what: "a role walk's members on two bodies",
+                    }))
+                })
+                .collect(),
+        );
+    }
     let faces: Vec<Vec<FaceKey>> = members
         .iter()
         .map(|m| m.runs.iter().map(|run| run.face).collect())
@@ -7559,18 +7591,6 @@ fn members_at_base<T: AtRestPolicy>(
         first.tol,
         names,
     )?;
-    if members.iter().any(|m| !core::ptr::eq(m.body, first.body)) {
-        return Some(
-            members
-                .iter()
-                .map(|_| {
-                    Err(RoleWalkRefusal::Refused(MassPropsError::Corrupt {
-                        what: "a role walk's members on two bodies",
-                    }))
-                })
-                .collect(),
-        );
-    }
     Some(read)
 }
 
@@ -8635,6 +8655,15 @@ pub trait AtRestPolicy:
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
+
+    /// Whether this scalar reads its roles at its base
+    /// ([`Self::roles_at_base`] answers `Some`), asked before a set of
+    /// certificates is handed over, so their bodies are checked first.
+    #[doc(hidden)]
+    fn reads_roles_at_base(seal: crate::lane_seal::Token) -> bool {
+        let _ = seal;
+        false
+    }
 
     /// **The roles of `selections` of `body` read at this scalar's
     /// base**, one per selection in their order: `None` where the
@@ -9871,6 +9900,10 @@ where
 
     fn quad_lane() -> Option<Self::QuadLane> {
         None
+    }
+
+    fn reads_roles_at_base(_: crate::lane_seal::Token) -> bool {
+        true
     }
 
     fn roles_at_base(

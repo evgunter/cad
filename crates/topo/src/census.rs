@@ -8238,7 +8238,9 @@ impl Undecided {
                 Self::WitnessGrazed
             }
             E::ZeroVolumeBody => Self::ZeroVolume,
-            E::VolumeUncertified => Self::VolumeUncertified,
+            // A dual reads its side at its base, and a refused copy leaves
+            // the side's volume unread there.
+            E::VolumeUncertified | E::BaseUncopied { .. } => Self::VolumeUncertified,
             E::KindUnsupported { .. }
             | E::PartialSphereFace { .. }
             | E::PartialConeFace { .. }

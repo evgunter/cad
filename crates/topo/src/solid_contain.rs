@@ -349,6 +349,16 @@ pub enum PointInSolidError {
         /// The face.
         face: FaceKey,
     },
+    /// The at-infinity side is read at a dual's base on the body copied
+    /// out, and the base refused the copy
+    /// ([`crate::props::MassPropsError::BaseUncopied`]): at a dual no copy
+    /// is no side.
+    BaseUncopied {
+        /// The selection's first face.
+        face: FaceKey,
+        /// Why the base refused the copy.
+        source: Box<crate::copy_out::CopyOutError>,
+    },
     /// The at-infinity side could be read neither off the sign of the
     /// body's signed volume, which the props lane did not certify, nor
     /// off a ray aimed at one of its planar faces.
@@ -608,6 +618,10 @@ impl PointInSolidError {
             Self::PendingFace { .. } => {
                 "a face of the instance has no surface yet, so its material cannot be probed"
             }
+            Self::BaseUncopied { .. } => {
+                "the instance's at-infinity side is read at its base scalar on its copy, \
+                 which the base refused"
+            }
             Self::VolumeUncertified => {
                 "the instance's at-infinity side could not be read — the sign of its \
                  signed volume is uncertified, and no ray aimed at a flat face of it \
@@ -718,6 +732,13 @@ impl PointInSolidError {
                 f,
                 "cannot tell what is inside the solid: one of its faces has no surface \
                  yet. Recourse: describe every face's surface first"
+            ),
+            Self::BaseUncopied { source, .. } => write!(
+                f,
+                "cannot tell what is inside the solid: {}",
+                crate::props::MassPropsError::BaseUncopied {
+                    source: source.clone()
+                }
             ),
             Self::VolumeUncertified => write!(
                 f,
@@ -5061,7 +5082,6 @@ fn volume_refusal(
     measure: Measure,
     degenerate_in_closed_form: impl Fn(FaceKey) -> bool,
 ) -> PointInSolidError {
-    use crate::copy_out::CopyOutError;
     use crate::props::MassPropsError as M;
     use geom_brep::props::PropsError as P;
     match e {
@@ -5078,12 +5098,10 @@ fn volume_refusal(
         M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
-        M::BaseUncopied { source } if matches!(*source, CopyOutError::OrphanCurve { .. }) => {
-            PointInSolidError::CorruptFace { face: first }
-        }
-        M::BaseUncopied { source } if let CopyOutError::RowOnPendingFace { face, .. } = *source => {
-            PointInSolidError::PendingFace { face }
-        }
+        M::BaseUncopied { source } => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),
         M::Band { .. }
@@ -5093,8 +5111,7 @@ fn volume_refusal(
         | M::Budget { .. }
         | M::EmptyContains
         | M::Poisoned { .. }
-        | M::Undecided { .. }
-        | M::BaseUncopied { .. } => PointInSolidError::VolumeUncertified,
+        | M::Undecided { .. } => PointInSolidError::VolumeUncertified,
     }
 }
 

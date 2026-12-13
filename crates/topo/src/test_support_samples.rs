@@ -324,6 +324,12 @@ fn point_in_solid_errors() -> Vec<crate::solid_contain::PointInSolidError> {
         })),
         S::CorruptFace { face },
         S::PendingFace { face },
+        S::BaseUncopied {
+            face,
+            source: Box::new(crate::copy_out::CopyOutError::OrphanCurve {
+                curve: crate::geometry::CurveKey::default(),
+            }),
+        },
         S::KindUnsupported {
             face,
             kind: geom::SurfaceKind::Nurbs,

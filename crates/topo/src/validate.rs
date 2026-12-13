@@ -3681,7 +3681,7 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
-fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
+pub(crate) fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -4319,13 +4319,41 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             Err(Aborts),
         ),
         M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
-        // The dual stored a record its base does not certify, which no
-        // build at the base makes.
-        M::BaseUncopied { .. } => reading(
-            "its copy at its base scalar, where a dual reads its volume's sign, is refused",
-            DEFECT.into(),
-            Err(Aborts),
-        ),
+        // A dual reads its volume's sign at its base on the body copied
+        // out; the copy is refused by the base's door for one record, so
+        // the reading is that door's refusal of the record, as the base
+        // reads it. A dual mints its edges without certifying them, so an
+        // edge its base finds ill-conditioned at this ε is the base's
+        // escalation here, not a defect.
+        M::BaseUncopied { source } => {
+            use crate::copy_out::CopyOutError as C;
+            let (why, recourse, standing) = match &**source {
+                C::Edge { error, .. } => classify_certify(error),
+                C::Row { half_edge, error } => {
+                    classify_pcurve(&crate::pcurves::PcurveMintError::Certify {
+                        half_edge: *half_edge,
+                        error: error.clone(),
+                    })
+                }
+                C::RowCarrier { error, .. } => classify_pcurve(error),
+                C::Approx { error, .. } => classify_offset_fit(error),
+                C::ApproxUnfitted { .. } => (
+                    "the base scalar fits no offset of an approximating surface",
+                    NOT_YET_ENDING.into(),
+                    Ok(Refusal::Limit),
+                ),
+                C::Band(error) => (classify_band(error), TOLERANCE.into(), Err(Aborts)),
+                C::OrphanCurve { .. } => {
+                    ("its structure is incomplete", DEFECT.into(), Err(Aborts))
+                }
+                C::RowOnPendingFace { .. } => (
+                    geom_brep::PENDING_SURFACE,
+                    crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+                    Err(Aborts),
+                ),
+            };
+            reading(why, recourse, standing)
+        }
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
@@ -4664,6 +4692,12 @@ pub(crate) fn classify_point_in_solid(
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
             Err(Aborts),
         ),
+        S::BaseUncopied { source, .. } => {
+            let read = classify_mass_props(&crate::props::MassPropsError::BaseUncopied {
+                source: source.clone(),
+            });
+            (read.why.into(), read.recourse, read.standing)
+        }
         S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
             (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit))

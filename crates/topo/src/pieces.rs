@@ -16,6 +16,9 @@
 //! moves nothing: beside at most one decided `Outer` it cannot make a
 //! second piece, and check 10 refuses it at the at-rest gate the
 //! caller runs next, where its scalar runs one (`ShellRoleUndecided`).
+//! A role refused because the base refused the body's copy (a dual's)
+//! refuses the sort wherever it stands ([`PieceSortError::RoleUnread`]):
+//! no gate at a dual reads a role.
 //!
 //! What a role is at each scalar the sort admits:
 //!
@@ -259,6 +262,13 @@ fn pieces_of<T: Decide + crate::props::AtRestPolicy>(
         .flatten()
         .filter(|r| r.role == ShellRole::Outer)
         .count();
+    // A role refused for want of the body's copy at the base refuses here,
+    // wherever it stands: no gate at this scalar reads a role.
+    if let Some(Err(refused)) = read.iter().find(|r| {
+        matches!(r, Err(PieceSortError::RoleUnread { source, .. }) if source.base_uncopied().is_some())
+    }) {
+        return Err(refused.clone());
+    }
     // At most one decided `Outer`: nothing moves, and a role left unread
     // here is refused by check 10 at the at-rest gate the caller runs
     // next, where its scalar runs one (`ShellRoleUndecided`).
@@ -589,15 +599,33 @@ mod tests {
     }
 
     /// **An undecided shell beside one decided `Outer` stays under its
-    /// solid** (the residue the sort leaves by design): the poisoned cube
-    /// beside one cube is a second piece that no reader can name, and the
-    /// sort moves nothing; check 10 refuses it at the at-rest gate.
+    /// solid** (the residue the sort leaves by design): at `f64`, a cube
+    /// whose surfaces are all pending, beside one cube, is a second piece
+    /// no reader can name, and the sort moves nothing; check 10 refuses it
+    /// at the at-rest gate. At a dual the same place refuses: its role is
+    /// refused for want of the body's copy at the base, which no gate at a
+    /// dual reads (the poisoned cube's copy refuses on its NaN planes).
     #[test]
     fn an_unread_shell_beside_one_piece_stays_under_its_solid() {
-        let mut body = beside_a_poisoned_cube(false);
+        let tol = Tol::witness();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let mut pending = brick::<f64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol);
+        for surface in pending.surfaces.values_mut() {
+            *surface = crate::SurfaceSlot::Pending;
+        }
+        crate::graft_disjoint_all_keyed(&mut body, &pending).unwrap();
+        body.merge_all_solids().unwrap();
         let before: Vec<_> = body.shells().map(|(k, _)| k).collect();
         sort_at(&mut body).expect("silent beside one decided Outer");
         assert_eq!(filed_with(&body, before[1]), before, "nothing moved");
+        let mut dual = beside_a_poisoned_cube(false);
+        let poisoned = dual.shells().nth(1).unwrap().0;
+        match sort_at(&mut dual) {
+            Err(PieceSortError::RoleUnread { shell, source })
+                if shell == poisoned && source.base_uncopied().is_some() => {}
+            other => panic!("the dual refuses on the copy: {other:?}"),
+        }
+        assert_eq!(dual.solids().count(), 1, "nothing moved at the dual");
     }
 
     /// The solid holding `shell` after the sort, and its shells.

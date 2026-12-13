@@ -32,6 +32,8 @@ No finish does: a dual's finish is tier 2. But the four doors are public at `Dua
 - topo, `role_battery_tests`: `a_duals_structural_door_reads_a_needle_as_its_base`, `a_dual_reads_the_far_anchored_slab`, `a_duals_volume_roles_are_its_bases_on_the_battery`, and `a_duals_poisoned_sign_refuses_on_its_copy` (a structural certificate's measure at a dual);
 - `topo/examples/lane2_e2e.rs`.
 
+**What a reader of the decision log sees there** (measured by the unit's reviewer): through the public `validate_geometric_structural` on a 10.5ε needle, `f64` logs 823 choices and 502 checks, `Dual64` 835 and 502. `editor-core::resolve::vdiff` (`Path::steps`, `first_turn`) reads only `Role::Choice`, so a path comparison across the two scalars that includes this door sees 12 choices `f64` does not make. The evaluator is not affected: the sort's and containment's role reads sit inside `side_at_infinity`'s check scope.
+
 Any bound that excludes a dual stops these compiling, so the switch re-states or deletes each.
 
 ## How it closes
