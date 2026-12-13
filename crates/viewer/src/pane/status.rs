@@ -952,8 +952,8 @@ mod tests {
             other => panic!("the premise: a clearance's verdict: {other:?}"),
         };
         assert!(
-            reason.contains("the interval lane"),
-            "the premise: the kernel's words name the lane that answers: {reason}"
+            reason.contains("certify it at Sym<Interval>"),
+            "the premise: the kernel's words name the scalar that answers: {reason}"
         );
         let row = fixture.row(fixture.clearance);
         let Some(Readout::Clearance(cleared)) = &row.readout else {
