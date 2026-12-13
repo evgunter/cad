@@ -29,3 +29,12 @@
   - All three hold that the rounding-reach pose decides a crossing's root before its bracket is read as real numbers, by ratified "Float rounding". The steep side is PR 9147's bracket as built.
   - All three hold that PR 9147 must not merge without the pose (not only sequencing), that the plumbing is ONEROUND's ruled hand-down of R from where a `Tol` is held, shared with its parked row, and that the P3 wording row is replaced.
   - They split three ways on the shallow side: A refuses as the tangent pose (B's and C's alternative); B places with a bracket decided at the band; C places with a bracket proved at `Interval` (A's defensible alternative). B and C each propose a new "Float rounding" sentence; A proposes a clarifying one.
+
+## Round 2
+
+- Dispatched about 10:48Z to all three, the same message but for which file is "yours": `briefs/fork-f64-root/round-2.md` @ `fb3e28dfb` on `scalar/briefs`, with the three first reports beside it (labels only). Each agent is resumed with its own context (SendMessage). Asked:
+  - what moved, on the shallow side: B's band-decided signs on a long residual chain; C's `Interval` inside an f64 run; and what A's refusal refuses that main answers;
+  - one lever `L`, from where the residual's numbers are formed;
+  - what 9147 lands with in the meantime, and whether that is sequencing;
+  - the plumbing, and CONIC 9160's band-derived R;
+  - what is Ev's to rule.
