@@ -60,3 +60,8 @@
 | B | `session_013QoYWUd4hBVX1exHgZDJ93` | `claude-opus-5-5` | `claude-opus-5-5` | 62,498 | 8,100,810 | 156,814 | 640 | $4.13 |
 
 Mapping for the row's second commit: **A = Fable 5.2, B = Opus 5.5** (bytes 253, 97).
+
+## The two measurements (in 2026-12-13T02:48Z, from the reader door's implementer)
+
+- Tilted cut, ±0.025 and ±0.05, on `546ce4252a6` (escalations do not read the role, so `653fe28eb39` reads the same): every kept escalation beside an answering attempt is kind (b), a reading the answer never uses, four per answer from one edge the ray passes, all straddling, none terminal. Dropping them certifies at width 0.025 (2 and 4 leaves against 4 and 8).
+- Needle: not reached. Both fixtures stop before a side read over a box (the profile's `chord_side` bisects to the leaf budget; the other's witness does not build). Both designers' prediction (`SliverTerminal` on a kept terminal in-band escalation) is untested; no measurement contradicts either report, so nothing is handed back to them. Recorded on the unit rows on PR 9097's branch.
