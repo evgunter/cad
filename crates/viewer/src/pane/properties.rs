@@ -779,17 +779,18 @@ impl ViewerBehavior<'_> {
             self.session.space_evaluation(),
             node,
         ) {
+            // A node with no value has its failure said at the top of
+            // this pane, which is all there is to say of it: no probe
+            // is drawn and no words of its own are added under it.
+            Err(crate::display::AdmissionFault::NoSpace { .. }) => {}
             Err(fault) => {
                 // The typed ineligibility, shown where the control
                 // would be — the same sentence the op would refuse
                 // with. Advisory for every fault that reaches here: a
                 // body in the world (the document working as written),
                 // a picture not known yet (an evaluation still on its
-                // way), a space no drawn body is in, neither of which
-                // asks anything of the reader, or a node the evaluation
-                // refused, whose failure its status at the top of this
-                // pane already says — here it only says why there is no
-                // probe.
+                // way), or a space no drawn body is in, none of which
+                // asks anything of the reader.
                 crate::widgets::message_toned(ui, fault.to_string(), &self.theme, Tone::Advisory);
                 // The recourse the sentence names, where it is one: a
                 // copy placed into the world is given a space of its
@@ -1369,6 +1370,22 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
+        // The bound the node's failure states for this slot, said once
+        // more beside the field its lever opens.
+        if let Some(bound) = self
+            .session
+            .current()
+            .and_then(|current| current.node(node))
+            .map(|ran| crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn)
+            .into_iter()
+            .flatten()
+            .find(|offer| {
+                matches!(offer, crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot, .. }) if *slot == row.slot)
+            })
+            .and_then(|offer| offer.bound(*self.notation))
+        {
+            crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
+        }
         self.slot_readings_ui(ui, node, row);
         self.name_field_ui(ui, node, row.slot);
     }

@@ -1527,15 +1527,17 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
 }
 
 /// **A node's failure is put into words by one drawer**: the status
-/// section at the top of the Properties pane (GUI-DESIGN G4, G6).
+/// section at the top of the Properties pane draws it whole, and the
+/// viewport draws its headline and offers at its site (GUI-DESIGN G4,
+/// G6), both from the one failure value.
 ///
 /// A source census over the production code under `crates/viewer/src`
 /// of every way to reach a node's failure: destructuring a
 /// `RowStatus::Failed` (its words, carried refusals and site), and the
 /// kernel's error itself (`NodeResult::Failed`, `node_error`,
 /// `own_error`). Each file's count is admitted with what it does with
-/// what it reads, and only `pane/status.rs` draws it; a second drawer
-/// is a new site here. What it cannot see: a failure reached through a
+/// what it reads, and only `pane/status.rs` and the viewport's callout
+/// draw it; a third drawer is a new site here. What it cannot see: a failure reached through a
 /// helper in another crate, and an error's words carried in a value
 /// that names none of these (a `Sentence` handed on already spoken).
 /// `pane::status`' `a_failure_is_said_once_in_its_status` draws a failed
@@ -1572,6 +1574,12 @@ fn a_failures_words_have_one_drawer() {
             "pane/status.rs",
             2,
             "the one drawer: the failure's words, carried refusals and site, and its badge",
+        ),
+        (
+            "pane/viewport.rs",
+            1,
+            "`failure_callouts` draws the failure value's headline and the row's offers at the \
+             site (GUI-DESIGN G6), never words of its own",
         ),
         (
             "props.rs",
@@ -1622,7 +1630,7 @@ fn a_failures_words_have_one_drawer() {
     assert_eq!(
         found, admitted,
         "every production read of a node's failure is admitted by file, and only the \
-         status section draws its words. Sites: {sites:#?}"
+         status section and the viewport's callout draw it. Sites: {sites:#?}"
     );
 
     let calls = |word: &str| -> Vec<String> {

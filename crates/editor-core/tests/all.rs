@@ -75,6 +75,8 @@ mod a_dual_corpus_copies_out_to_its_plain_build;
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
+#[path = "a_failure_is_one_value.rs"]
+mod a_failure_is_one_value;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]

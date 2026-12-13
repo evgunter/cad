@@ -151,7 +151,7 @@ pub const THIS_DOCUMENT: &str = "this document";
 
 /// A node's status, as its row reads it: a glyph on its recipe graph
 /// box, all of it in the node's status section (`crate::pane::status`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
@@ -161,6 +161,9 @@ pub enum RowStatus {
         /// `NodeError::spoken` over the rows' document, its nodes
         /// mentioned there.
         message: Sentence,
+        /// **The failure as one value** (`NodeError::failure`): what the
+        /// Properties pane and the viewport's callout draw, in parts.
+        failure: Box<pncad::document::Failure>,
         /// **The refusals `message` points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
@@ -1325,7 +1328,17 @@ pub fn carried_lines(
 pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
     kind.site()
         .iter()
-        .map(|entry| pncad::document::spoken_by(&SiteLine(entry), doc))
+        .map(|entry| {
+            // A name says the node that made it; the operand that node's
+            // output is said again only where it is another node's.
+            let said_by_its_name = match (&entry.on, &entry.cited) {
+                (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
+                    doc.operation_of(at.read) == Some(name.node)
+                }
+                _ => false,
+            };
+            pncad::document::spoken_by(&SiteLine(entry, said_by_its_name), doc)
+        })
         .collect()
 }
 
@@ -1342,8 +1355,9 @@ pub struct SiteSaid {
     pub unlit: Option<&'static str>,
 }
 
-/// One site entry, said ([`site_lines`]).
-struct SiteLine<'e>(&'e pncad::document::SiteEntry);
+/// One site entry, said ([`site_lines`]), and whether its name already
+/// says the operand it is on.
+struct SiteLine<'e>(&'e pncad::document::SiteEntry, bool);
 
 impl Say for SiteLine<'_> {
     fn say(&self, f: &mut pncad::document::Sentence, by: Speaker<'_>) -> core::fmt::Result {
@@ -1364,6 +1378,7 @@ impl Say for SiteLine<'_> {
             }
         }
         match entry.on {
+            SiteOn::Operand(_) if self.1 => {}
             SiteOn::Operand(at) => say!(f, ", on ", by.read(at.read))?,
             SiteOn::Accumulated { before } => say!(
                 f,
@@ -1448,6 +1463,7 @@ fn status_of(
         },
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             message: error.spoken(doc, evaluation),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
             site: site_lines(doc, &error.kind)
                 .into_iter()

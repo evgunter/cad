@@ -639,14 +639,23 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
         }
         other => panic!("expected a failure, got {other:?}"),
     };
+    let viewer::tree::RowStatus::Failed {
+        message,
+        failure,
+        carried,
+        site,
+    } = &failed.status
+    else {
+        panic!("expected a failure, got {:?}", failed.status);
+    };
     assert_eq!(
-        failed.status,
-        viewer::tree::RowStatus::Failed {
-            message: expected.clone(),
-            carried: Vec::new(),
-            site: Vec::new(),
-        },
+        (message, carried.is_empty(), site.is_empty()),
+        (&expected, true, true),
         "the badge is NodeError's own Display, not a sentence the panel wrote"
+    );
+    assert_eq!(
+        failure.line, expected,
+        "the failure value's line is the same sentence the badge says"
     );
 
     let poisoned = common::row_of(&rows, downstream);

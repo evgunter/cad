@@ -3286,6 +3286,10 @@ fn strip_clearance<T: Decide + Bounds>(
         };
         let (low_d, high_d) = (along(d.get()), -along(-d.get()));
         let across = -along(-m);
+        let size = opens
+            .iter()
+            .find(|o| o.edge() == chord.edge)
+            .and_then(|o| super::battery::scaling_size(o.link().arm, &o.link().blend.record));
         for &edge in &boundary {
             if opens.iter().any(|op| op.edge() == edge)
                 || edge_touches(body, edge, chord.from)
@@ -3317,7 +3321,14 @@ fn strip_clearance<T: Decide + Bounds>(
                 .max(-hi_m)
                 .max(lo_d - high_d)
                 .max(low_d - hi_d);
-            face_clearance_margin(face, margin, margin + across, false, band)?;
+            // Under `size · lo_m / across` the first term is positive, so
+            // the margin is, whatever the other three read.
+            let fits_under = size
+                .filter(|_| lo_m.lo() > 0.0 && across.lo() > 0.0)
+                .map(|size| {
+                    geom_core::Told::at_most(&(size * lo_m / across), geom_core::Dimension::Length)
+                });
+            face_clearance_margin(face, margin, margin + across, fits_under, false, band)?;
         }
     }
     Ok(())

@@ -272,6 +272,13 @@ pub(crate) fn sentence_drawn(
         .iter()
         .map(|run| match run {
             Run::Words(words) => (words.clone(), None),
+            // A surface that chose a notation told the sentence in it
+            // before drawing it (`Sentence::told_in`); a told run left
+            // reads as its canonical telling, as the sentence's text does.
+            Run::Told(told) => (
+                told.in_notation(pncad::geom_core::Notation::CANONICAL),
+                None,
+            ),
             Run::Mention(mention) => (
                 match mention.mentioned() {
                     Mentioned::Node(node) => crate::tree::spelled(node),
@@ -5697,6 +5704,7 @@ pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    notation: crate::props::Notation,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     let mut taken = None;
@@ -5713,6 +5721,13 @@ pub(crate) fn offer_controls(
                         Offer::Lead(lead) => Taken::Lead(lead.clone()),
                         Offer::Unoffered(_) => unreachable!("words have no control"),
                     });
+                }
+                if let Some(bound) = offer.bound(notation) {
+                    ui.label(crate::app::voiced(
+                        egui::RichText::new(bound).strong(),
+                        theme,
+                        crate::frame::Tone::Actionable,
+                    ));
                 }
             }
         });

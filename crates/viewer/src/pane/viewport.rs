@@ -1715,6 +1715,160 @@ impl ViewerBehavior<'_> {
             },
         ));
         paint_bearings(ui, rect, self.camera, pixels_per_point, *self.notation);
+        self.stand_in_captions(ui, rect);
+        self.failure_callouts(ui, rect, viewport, pixels_per_point);
+    }
+
+    /// **What each stand-in is standing in for, said on the picture**:
+    /// "showing Extrude 1 in place of Fillet 1" along the viewport's
+    /// foot, one line per pair, so the tint a stand-in wears is
+    /// explained where it is seen ([`PickIndex::stand_in_pairs`]).
+    fn stand_in_captions(&self, ui: &mut egui::Ui, rect: egui::Rect) {
+        let Some(index) = self.index else {
+            return;
+        };
+        let doc = self.session.doc();
+        let pairs = index.stand_in_pairs();
+        for (row, (stand_in, reader)) in pairs.into_iter().enumerate() {
+            let said = format!(
+                "showing {} in place of {}",
+                crate::tree::spelled(&doc.spoken(stand_in)),
+                crate::tree::spelled(&doc.spoken(reader))
+            );
+            egui::Area::new(ui.id().with(("stand-in caption", row)))
+                .order(egui::Order::Foreground)
+                .fixed_pos(rect.center_bottom() - egui::vec2(0.0, 64.0 + 22.0 * row as f32))
+                .pivot(egui::Align2::CENTER_BOTTOM)
+                .constrain_to(rect)
+                .interactable(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.label(egui::RichText::new(said).italics());
+                    });
+                });
+        }
+    }
+
+    /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
+    /// naming the failed node, its headline in the failure's notation
+    /// and its levers' controls, on a leader to the centre of the face
+    /// its site lights ([`crate::marks::SiteMark::anchors`]); a failure
+    /// whose site lights nothing, or that stands out of view, docks at
+    /// the viewport's top edge. Every word is the failure value's
+    /// (`tree::RowStatus::Failed::failure`) and its offers the row's.
+    fn failure_callouts(
+        &mut self,
+        ui: &mut egui::Ui,
+        rect: egui::Rect,
+        viewport: ViewportSize,
+        pixels_per_point: f64,
+    ) {
+        let Some((doc, run)) = self.session.landed_pair() else {
+            return;
+        };
+        let failed = crate::tree::failed_rows(doc, run);
+        let aspect = viewport.aspect();
+        let mut docked = 0_usize;
+        for node in failed {
+            let Some(row) = self.session.node_row(node) else {
+                continue;
+            };
+            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
+                continue;
+            };
+            let site = self
+                .site
+                .anchors
+                .get(&node)
+                .and_then(|&[x, y, z]| {
+                    let centre = pncad::geom_core::Point3::new(x, y, z);
+                    let ndc = self.camera.project(centre, aspect?).ok()??;
+                    viewport.cursor_of([ndc[0], ndc[1]])
+                })
+                .map(|px| {
+                    egui::pos2(
+                        rect.min.x + (px[0] / pixels_per_point) as f32,
+                        rect.min.y + (px[1] / pixels_per_point) as f32,
+                    )
+                })
+                .filter(|at| rect.contains(*at));
+            let at = match site {
+                Some(on) => {
+                    let above = egui::pos2(on.x, (on.y - 140.0).max(rect.top() + 8.0));
+                    let painter = ui.painter_at(rect);
+                    let ink = crate::app::chrome(self.theme.site.tint);
+                    painter.line_segment([above, on], egui::Stroke::new(1.5, ink));
+                    painter.circle_filled(on, 4.0, ink);
+                    (above, egui::Align2::CENTER_BOTTOM)
+                }
+                None => {
+                    docked += 1;
+                    (
+                        egui::pos2(
+                            rect.left() + 12.0,
+                            rect.top() + 12.0 + 90.0 * (docked - 1) as f32,
+                        ),
+                        egui::Align2::LEFT_TOP,
+                    )
+                }
+            };
+            let notation = *self.notation;
+            let theme = self.theme;
+            let response = egui::Area::new(ui.id().with(("failure callout", node)))
+                .order(egui::Order::Foreground)
+                .fixed_pos(at.0)
+                .pivot(at.1)
+                .constrain_to(rect)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style())
+                        .stroke(egui::Stroke::new(1.5, crate::app::chrome(theme.site.tint)))
+                        .show(ui, |ui| {
+                            ui.set_max_width(420.0);
+                            let title = pncad::document::sentence!(
+                                pncad::document::Speaker::of(doc).node(node),
+                                " failed"
+                            );
+                            let followed = crate::widgets::sentence(
+                                ui,
+                                &title,
+                                doc,
+                                Some((&theme, crate::frame::Tone::Actionable)),
+                            );
+                            let followed = crate::widgets::sentence(
+                                ui,
+                                &failure.headline(notation),
+                                doc,
+                                None,
+                            )
+                            .or(followed);
+                            let taken =
+                                crate::widgets::offer_controls(ui, &row.offers, &theme, notation);
+                            (followed, taken)
+                        })
+                        .inner
+                });
+            let (followed, taken) = response.inner;
+            if let Some(followed) = followed {
+                self.ops.push(crate::session::SessionOp::Follow(followed));
+            }
+            match taken {
+                Some(crate::widgets::Taken::Op(op)) => self.offered.push(op),
+                Some(crate::widgets::Taken::Lead(lead)) => {
+                    // A lead opens a field on the failed node's own rows,
+                    // so the node is selected first.
+                    self.ops.push(crate::session::SessionOp::Follow(
+                        crate::session::Selection::Node(node),
+                    ));
+                    if let Some(notice) =
+                        self.drafts
+                            .take_lead(lead, self.tools, self.session.committed_doc())
+                    {
+                        self.notices.push(notice);
+                    }
+                }
+                None => {}
+            }
+        }
     }
 
     /// **The selected revolve's axis, or the axes of the revolves that

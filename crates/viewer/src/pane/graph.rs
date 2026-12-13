@@ -878,6 +878,10 @@ mod tests {
     fn failed() -> RowStatus {
         RowStatus::Failed {
             message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         }
@@ -996,6 +1000,10 @@ mod tests {
         let failed = rows.next().expect("the profile");
         failed.status = RowStatus::Failed {
             message: FAILURE.into(),
+            failure: Box::new(pncad::document::Failure::said(
+                pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                FAILURE.into(),
+            )),
             carried: Vec::new(),
             site: Vec::new(),
         };

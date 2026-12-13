@@ -1973,6 +1973,23 @@ pub const UNREADABLE_FILE_MARGIN_NOTE: &str = concat!(
     crate::to_the_files_writer!()
 );
 
+/// **A decision's story** (DESIGN `[tolerance.recourse]` (i)), written
+/// once per decision in the kernel that decides it: the *headline*, one
+/// line in the decision's lever comparing things the person made; the
+/// *account*, the mechanism, beside it; and the *levers*, the closed
+/// set of things the person can change, first the one the headline is
+/// in, as data each door spells for itself. Its numbers are told
+/// quantities, said in whatever notation the reader's door chooses.
+#[derive(Clone, Debug)]
+pub struct Story<L> {
+    /// The one line.
+    pub headline: crate::told::Sentence,
+    /// The mechanism.
+    pub account: crate::told::Sentence,
+    /// What can be changed, the headline's lever first.
+    pub levers: Vec<L>,
+}
+
 /// **The recourse, labelled**: `Recourse: {action}`, the one spelling
 /// of the label a refusal's way through opens with.
 #[derive(Clone, Copy, Debug)]

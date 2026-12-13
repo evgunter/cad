@@ -261,6 +261,7 @@ fn standing_controls(
     ui: &mut egui::Ui,
     slot: &mut Option<Standing>,
     theme: &Theme,
+    notation: crate::props::Notation,
     offered: &mut Vec<SessionOp>,
 ) {
     let Some(standing) = slot.as_ref() else {
@@ -269,7 +270,8 @@ fn standing_controls(
     ui.separator();
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
-    if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(ui, &offers, theme)
+    if let Some(crate::widgets::Taken::Op(op)) =
+        crate::widgets::offer_controls(ui, &offers, theme, notation)
     {
         offered.push(op);
     }
@@ -2343,9 +2345,12 @@ impl ViewerApp {
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
-                            if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme)
-                            {
+                            if let Some(offer) = crate::widgets::offer_controls(
+                                ui,
+                                &row.offers,
+                                &self.theme,
+                                self.session.notation(),
+                            ) {
                                 taken = Some(offer);
                             }
                             for (label, select) in row.cells {
@@ -2829,9 +2834,12 @@ impl ViewerApp {
                 .and_then(|current| current.gather_refusal())
             {
                 let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
+                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
+                    ui,
+                    &offers,
+                    &self.theme,
+                    self.session.notation(),
+                ) {
                     self.offered.push(op);
                 }
             }
@@ -2873,9 +2881,12 @@ impl ViewerApp {
                 // `widgets::message`.
                 crate::widgets::message(ui, CANCELED_LINE);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
+                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
+                    ui,
+                    &offers,
+                    &self.theme,
+                    self.session.notation(),
+                ) {
                     ops.push(op);
                 }
                 if indexing {
@@ -2909,8 +2920,20 @@ impl ViewerApp {
         }
         // The choices a refused save or offer left standing, each
         // until it is answered or dismissed.
-        standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
-        standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
+        standing_controls(
+            ui,
+            &mut self.standing_save,
+            &self.theme,
+            self.session.notation(),
+            &mut self.offered,
+        );
+        standing_controls(
+            ui,
+            &mut self.standing_offer,
+            &self.theme,
+            self.session.notation(),
+            &mut self.offered,
+        );
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.
@@ -9901,6 +9924,58 @@ mod properties_pane_tests {
         assert!(
             !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
             "a failed node offers no product door: {painted:?}"
+        );
+    }
+
+    /// **A failure is drawn at its site** (GUI-DESIGN G6): a fillet of
+    /// one of the plate's vertical edges wider than the plate refuses at
+    /// the clearance screen, and the viewport draws, on the picture, the
+    /// node that failed, the decision's headline in the radius's terms
+    /// with the radius lever and the size that fits, and the caption
+    /// naming the stand-in drawn in its place. Red if any is missing, or
+    /// if the headline is painted in words the failure value does not
+    /// hold.
+    #[test]
+    fn a_failure_is_drawn_at_its_site_with_its_lever_and_its_stand_in_captioned() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let lateral = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .find(|name| format!("{name:?}").contains("LateralEdge"))
+                .expect("the plate has a vertical edge")
+        };
+        driven.perform(SessionOp::AddFillet {
+            target: extrude(),
+            radius: crate::test_support::len(10.0),
+            selection: vec![lateral],
+        });
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        driven.settle();
+        let painted = driven.quiet();
+        let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
+        let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
+            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            other => panic!("the premise: the oversized fillet fails, got {other:?}"),
+        };
+        let headline = failure.headline(driven.app.session.notation()).to_string();
+        assert!(
+            headline.contains("setback does not fit across this face"),
+            "the premise: the clearance screen refuses: {headline}"
+        );
+        assert!(
+            said(&headline),
+            "the callout paints the failure value's headline: {painted:?}"
+        );
+        assert!(
+            said(" failed") && said("radius…") && said("under "),
+            "the callout names the node, offers the radius lead and states the size that fits: \
+             {painted:?}"
+        );
+        assert!(
+            said("showing ") && said(" in place of "),
+            "the stand-in drawn for the fillet is captioned: {painted:?}"
         );
     }
 
