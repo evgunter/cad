@@ -189,7 +189,7 @@ pub use curves::{
     SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain, conic_period, crest_roots,
     ellipse_level_clearance, level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
     spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
-    spiric_window_rate_bounds,
+    spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset, plane_offset_rounded};
