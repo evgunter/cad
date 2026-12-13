@@ -1193,23 +1193,20 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
 /// eccentric anomaly from the major direction `u_major` as its
 /// `(cos θ₀, sin θ₀)`.
 ///
-/// The section's point at the anomaly `θ` stands on the wall at
-/// `r·(cos θ·ŵ + sin θ·v̂)` across the axis, `v̂ = n × û` the minor
-/// direction and `ŵ = sign(c)·v̂ × a` the unit across both, and its height
-/// over the plane at `f`'s level is `(f − q)·n + r·cos θ·(ŵ·n)`: level
-/// with `f` where `cos θ = ξ = −(f − q)·n / (r·(ŵ·n))`, read at the
-/// pivot's own scale with no division by the tilt. `cos θ₀` is `ξ` held to
-/// `±(1 − |c|/2)`: near a major vertex `sin θ₀` is the root of a
-/// difference with one, whose enclosure would widen to its square root,
-/// and held so it is at least `√(|c|/2)`. Of the two points the one at
-/// `sin θ₀ ≥ 0` is taken (the other stands within `2r`). Where `ξ` is held,
-/// the anchor steps along its ruling to the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`,
-/// at most `r/2` where the pivot is level with the section, and zero
-/// where `ξ` is not held. So the anchor stands on the wall and on the
-/// plane to the rounding of `f`, `r` and the pivot's height, its pair is
-/// its anomaly on the frame minted from `u_major` by construction, and
-/// it stands within half a radius of the pivot's level wherever the
-/// section reaches that level.
+/// Level with `f`, the section's anomaly has `cos θ = ξ =
+/// −(f − q)·n / (r·(ŵ·n))` (`v̂ = n × û` the minor direction,
+/// `ŵ = sign(c)·v̂ × a`), read at the pivot's scale: `ξ` divides by
+/// `ŵ·n`, of order one, not by the tilt `c`. `cos θ₀` is `ξ` held to
+/// `±(1 − |c|/2)`, so `sin θ₀ ≥ √(|c|/2)` and no root of a difference
+/// with one widens its enclosure; of the two points, `sin θ₀ ≥ 0`.
+/// Where `ξ` is held the anchor steps along its ruling to the plane by
+/// `r·(ŵ·n)·(ξ − cos θ₀)/c`, which does divide by the tilt (at most
+/// `r/2`, exactly zero unheld; at `Interval` it carries `ξ`'s width
+/// `1/|c|` times along the axis,
+/// `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`).
+/// The anchor stands on the wall and the plane to the rounding of `f`,
+/// `r` and the pivot's height, and its pair is its anomaly on the frame
+/// minted from `u_major` by construction.
 fn tilted_section_anchor<T: Decide>(
     pc: &PlaneCylinder<T>,
     reach: &Reach<T>,

@@ -17,7 +17,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use crate::exact_q::Q;
-use geom::{CurveDatum, DatumValue};
+use geom::{Conic as _, CurveDatum, DatumValue};
 use geom_core::{Point3, Size, Vec3};
 
 type Q3 = [Q; 3];
@@ -111,8 +111,9 @@ fn worst(carrier: &geom::Curve3<f64>, anchor: Point3<f64>) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// Minted at a vertex and at general anomalies, as minted, seamed near
-/// a quarter turn on, and with the principal frame turned a quarter:
+/// Minted at a vertex and at general anomalies, as minted and with the
+/// principal frame turned a quarter (a re-seam returns an ellipse held
+/// on its arc as it is):
 /// every point within 0.9 rad of the anchor holds to a few roundings of
 /// its own size and its chord from the anchor, at semi-axes from 1 to
 /// 1e6. Red where the parameter carries the anchor's anomaly, which
@@ -125,7 +126,7 @@ fn a_point_near_the_anchor_holds_at_the_arcs_scale() {
     let mut table = Vec::new();
     for a in [1.0, 1e2, 1e4, 1e6] {
         let semi = (Size::fixture(a), Size::fixture(0.37 * a));
-        let mut row = [0.0_f64; 3];
+        let mut row = [0.0_f64; 2];
         for theta0 in [0.0, 0.45, 0.927_295_218_001_612_2, 1.85, -2.6] {
             let (s0, c0) = f64::sin_cos(theta0);
             let minted =
@@ -133,7 +134,6 @@ fn a_point_near_the_anchor_holds_at_the_arcs_scale() {
             let e = *minted.as_ellipse().unwrap();
             let carriers = [
                 minted.clone(),
-                minted.seamed_near(1.4).unwrap(),
                 geom::Curve3::Ellipse(e.quarter_turned_where(1.0)),
             ];
             for (slot, c) in row.iter_mut().zip(&carriers) {
@@ -142,13 +142,62 @@ fn a_point_near_the_anchor_holds_at_the_arcs_scale() {
         }
         table.push((a, row));
     }
-    println!("a, worst miss in u·(|p| + |p − A|): minted, seamed near 1.4, turned a quarter");
+    println!("a, worst miss in u·(|p| + |p − A|): minted, turned a quarter");
     for (a, row) in &table {
         println!("{a:e}: {row:.3?}");
     }
     for (a, row) in table {
-        for (what, w) in ["minted", "seamed", "turned"].into_iter().zip(row) {
+        for (what, w) in ["minted", "turned"].into_iter().zip(row) {
             assert!(w <= 4.0, "a {a:e}, {what}: a miss of {w} u·(|p| + |p − A|)");
         }
     }
 }
+
+/// **The anchor's mirror resolves at the semi-axis's scale, and no
+/// coarser.** About `t = −2θ₀`, where `cos(θ₀ + t) = cos θ₀`, the first
+/// offset is the difference of two terms as long as the semi-axis, so a
+/// point there holds only to `u·a`, as about a centre: the parameter's
+/// own limit. On thin and fat ellipses (`b/a` `1e-3`, `0.37`) at phases
+/// `0.45`, `0.93` and `−0.3`, points within `1e-3` of the mirror miss the
+/// exact locus by at most `2·u·a` (`0.35 u·a` measured at `b/a = 1e-3`,
+/// `θ₀ = 0.45`), well inside the resolution charged there
+/// (`32·summand_reach`, `summand_reach` at most `4 + b/a` there, so
+/// `u·a·(128 + τ)`). Red if the mirror's points or its charge grow.
+#[test]
+fn the_anchors_mirror_resolves_at_the_semi_axiss_scale() {
+    let u = geom_core::UNIT_ROUNDOFF;
+    let anchor = Point3::new(3.5, -1.0, 2.0);
+    let (n, toward) = (Vec3::new(2.0, 2.0, 1.0), Vec3::new(1.0, -2.0, 2.0));
+    let mut worst_seen = 0.0_f64;
+    for a in [1.0, 1e3, 1e6] {
+        for ratio in [1e-3, 0.37] {
+            let semi = (Size::fixture(a), Size::fixture(ratio * a));
+            for theta0 in [0.45, 0.927_295_218_001_612_2, -0.3] {
+                let (s0, c0) = f64::sin_cos(theta0);
+                let held =
+                    geom::Curve3::ellipse_anchored_at(anchor, n, toward, semi, (c0, s0)).unwrap();
+                let mirror = -2.0 * theta0;
+                for dt in [0.0, 1e-9, -1e-6, 1e-3, -1e-3] {
+                    let p = held.eval(mirror + dt);
+                    let off = miss(&held, p) / (u * a);
+                    worst_seen = worst_seen.max(off);
+                    assert!(
+                        off <= 2.0,
+                        "a {a:e} b/a {ratio} θ₀ {theta0}: the mirror misses by {off} u·a"
+                    );
+                }
+                let reach = held
+                    .conic()
+                    .unwrap()
+                    .summand_reach((mirror - 1e-3, mirror + 1e-3));
+                assert!(
+                    reach <= 4.0 + ratio,
+                    "a {a:e} b/a {ratio} θ₀ {theta0}: the mirror's terms reach {reach} of the \
+                     semi-axis"
+                );
+            }
+        }
+    }
+    println!("the mirror's worst miss: {worst_seen:.3} u·a");
+}
+

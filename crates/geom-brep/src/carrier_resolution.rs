@@ -13,7 +13,14 @@
 //! only to about `u·A`, however close to the origin the arc lies; one
 //! held on that arc sums a point from its anchor by offsets as long as
 //! the arc between them, and resolves it at that scale. Read so, the
-//! resolution is the same wherever the part sits.
+//! resolution is the same wherever the part sits. A point read back to
+//! its parameter on one held on its arc is read at the foot of its
+//! perpendicular ([`geom::Conic::param_in`]), so its distance across the
+//! arc is not carried along it; on one held at its centre the read is
+//! radial, and carries that distance along the arc scaled by the axes'
+//! ratio, which the semi-axes' term holds only within `64·speed_lo` of
+//! the origin
+//! (`work/conic/a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution.md`).
 
 use geom::Curve3;
 use geom_core::SpanLocate;
@@ -40,24 +47,11 @@ use geom::carrier_speed::speed_hi;
 ///   power of two that keeps that tenfold margin, not a derived count.
 const RESOLUTION_ROUNDINGS: f64 = 32.0;
 
-/// The roundings [`resolution`] charges a point's coordinates read back
-/// to its parameter, per unit of [`geom::Conic::readback_length`]: the
-/// vertex an end is pinned to stands off the carrier by its own
-/// construction's rounding, a few units of `u` at its coordinates, which
-/// the read back carries along the arc. Fitted as
-/// [`RESOLUTION_ROUNDINGS`] is: the near-axial cylinder sections of
-/// `sweep`'s `section_end_poses` miss their end vertices by up to `1.3`
-/// of `u·|P|·speed_hi/speed_lo`, and 8 is the smallest power of two that
-/// holds that four times over.
-const READBACK_ROUNDINGS: f64 = 8.0;
-
 /// **`carrier`'s resolution over `t0 ..= t1`** (metres): the
 /// [`RESOLUTION_ROUNDINGS`] roundings of the terms its points are
 /// summed from — a conic's semi-axes, twice its [`speed_hi`] at most,
 /// and an ellipse held on its arc its offsets from the anchor and the
-/// anchor's own ([`geom::Conic::summand_reach`]), with the rounding of a
-/// point's coordinates read back to its parameter
-/// ([`geom::Conic::readback_length`]); a line's reach
+/// anchor's own ([`geom::Conic::summand_reach`]); a line's reach
 /// `|dir|·τ` — and one of the parameter, `u·τ` times
 /// [`speed_hi`], `τ` the window's larger end in magnitude. `None` for a
 /// kind with no honest bound here: a spiric, whose radial root loses
@@ -67,18 +61,10 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     let speed = speed_hi(carrier)?;
     let tau = t0.abs().max(t1.abs());
     // `speed_hi` answers a line and the conics alone.
-    let (reach, readback) = match carrier.conic() {
-        Some(conic) => (
-            conic.summand_reach((t0, t1)),
-            conic.readback_length((t0, t1)),
-        ),
-        None => (tau, T::zero()),
-    };
-    let u = T::from_f64(UNIT_ROUNDOFF);
-    Some(
-        u * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau)
-            + u * T::from_f64(READBACK_ROUNDINGS) * readback,
-    )
+    let reach = carrier
+        .conic()
+        .map_or(tau, |conic| conic.summand_reach((t0, t1)));
+    Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
 }
 
 #[cfg(test)]
@@ -213,7 +199,10 @@ mod tests {
     }
 
     /// Each carrier at parameters about its nearest principal vertex,
-    /// as the join seams a chord's, and across a wide arc.
+    /// as the join seams a chord's, and about six points of its whole
+    /// turn as it is stored: an ellipse held on its arc, which no re-seam
+    /// moves, is read over the whole held section, its anchor's mirror
+    /// included.
     fn sweep(carrier: &Curve3<f64>, surfaces: [&Surface<f64>; 2]) -> f64 {
         let mut worst = 0.0_f64;
         for theta in [0.0, 0.4, 1.3, 2.2, 3.0, -1.0] {
@@ -222,6 +211,7 @@ mod tests {
                 .unwrap_or_else(|| carrier.clone());
             for dt in [-0.5, -0.05, -1e-4, 0.0, 1e-4, 0.05, 0.5] {
                 worst = worst.max(held(&seamed, dt, surfaces));
+                worst = worst.max(held(carrier, theta + dt, surfaces));
             }
         }
         worst
@@ -530,11 +520,32 @@ mod tests {
         }
     }
 
-    /// **The resolution is the same wherever the part sits.** A carrier
-    /// moved across the model reads the same bound, and a far centre is
-    /// charged its distance from the arc.
+    /// **The resolution is the same wherever the part sits.** A circle
+    /// and an ellipse held on its arc (`θ₀ = 0.45`, semi-axes `1e4` and
+    /// `1`), each moved across the model, read the same bound, and a far
+    /// centre is charged its distance from the arc. Red if a held
+    /// carrier's bound reads the anchor's distance from the origin.
     #[test]
     fn the_resolution_reads_the_window_not_the_origin() {
+        let (s0, c0) = 0.45_f64.sin_cos();
+        let held = |x0: f64| {
+            Curve3::ellipse_anchored_at(
+                Point3::new(x0, -0.5 * x0, 0.25 * x0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+                (geom_core::Size::fixture(1e4), geom_core::Size::fixture(1.0)),
+                (c0, s0),
+            )
+            .unwrap()
+        };
+        let held_at_origin = resolution(&held(0.0), -1e-3, 1e-3).unwrap();
+        for x0 in [1.0, 30.0, 1e3, 3e4] {
+            assert_eq!(
+                resolution(&held(x0), -1e-3, 1e-3).unwrap(),
+                held_at_origin,
+                "held, x0 {x0}"
+            );
+        }
         let circle = |x0: f64| {
             Curve3::circle(
                 Point3::new(x0, 0.0, 0.0),
@@ -565,4 +576,136 @@ mod tests {
         };
         assert_eq!(resolution(&spiric, 0.0, 1.0), None);
     }
+
+    /// **A held carrier's read back resolves wherever the part sits.**
+    /// Semi-axes `(x, 1)` at `x` = `1e4`, `3e4` and `1e6`, held at
+    /// `θ₀ = 0.45` with the anchor at the origin and `1`, `10` and `100`
+    /// m off it, over a window `±1e-6` about the anchor at the band's
+    /// `ε/K = 1e-10`: a point stood off the arc by `4u·|P|` across it (the
+    /// coordinates' own rounding, which every margin carries) reads back
+    /// ([`geom::Conic::param_in`]) to a parameter whose point misses it
+    /// by no more than that offset and the resolution, and the
+    /// resolution is within `ε/K` at every pose. The same arc held at its
+    /// centre resolves only at `x = 1e4` (`7.2e-11`); the held one
+    /// resolves at all twelve (`3.6e-15` to `1.1e-14`). Red if the read
+    /// back is radial, which carries the offset along the arc `x` times
+    /// over (`1e-12` at `x = 1e4` and 100 m), and if the resolution
+    /// charges the part's distance from the origin.
+    #[test]
+    fn a_held_carriers_read_back_resolves_wherever_the_part_sits() {
+        let (s0, c0) = 0.45_f64.sin_cos();
+        let eps_over_k = 1e-10;
+        let u = UNIT_ROUNDOFF;
+        let mut centre_resolved = 0;
+        for x in [1e4, 3e4, 1e6] {
+            for at in [
+                Point3::origin(),
+                Point3::new(0.0, 1.0, 0.0),
+                Point3::new(10.0, 0.0, 0.0),
+                Point3::new(0.0, 60.0, 80.0),
+            ] {
+                let sizes = (geom_core::Size::fixture(x), geom_core::Size::fixture(1.0));
+                let held =
+                    Curve3::ellipse_anchored_at(at, Vec3::unit_z(), Vec3::unit_x(), sizes, (c0, s0))
+                        .unwrap();
+                let k = held.conic().unwrap();
+                let rho = resolution(&held, -1e-6, 1e-6).unwrap();
+                assert!(rho <= eps_over_k, "x {x:e} at {at:?}: held ρ {rho:e}");
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the oracle's centre-held twin of the same arc, minted at the held one's derived centre"
+                )]
+                let centre = Curve3::ellipse(k.center(), Vec3::unit_z(), sizes.0, sizes.1, Vec3::unit_x())
+                    .unwrap();
+                let rho_c = resolution(&centre, 0.45 - 1e-6, 0.45 + 1e-6).unwrap();
+                centre_resolved += usize::from(rho_c <= eps_over_k);
+                for t in [-1e-6, 0.0, 3e-7, 1e-6] {
+                    let p = k.point_at(t);
+                    let tangent = k.derivative_at(t).normalize();
+                    let across = Vec3::unit_z().cross(tangent);
+                    let off = 4.0 * u * (p - Point3::origin()).norm().max(1.0);
+                    let vertex = p + across * off;
+                    let back = k.param_in(vertex, (-1e-6, 1e-6));
+                    let miss = k.point_at(back).distance(vertex);
+                    assert!(
+                        miss <= 2.0 * off + rho,
+                        "x {x:e} at {at:?} t {t:e}: the read back misses by {miss:e}, past the \
+                         offset {off:e} and ρ {rho:e}"
+                    );
+                }
+            }
+        }
+        assert_eq!(centre_resolved, 4, "the centre-held twin resolves at x = 1e4 alone");
+    }
+
+    /// **A cylinder's tilted section resolves its anchor's branch
+    /// wherever the part sits, and its mirror at the semi-axis's scale.**
+    /// A unit cylinder about `z` through `(x0, x0/2, 0)` cut by the plane
+    /// `x + tilt·z = x0 + 0.3`, at the reviewed poses `(x0, tilt)`
+    /// `(0, 1e-4)`, `(10, 1e-4)`, `(100, 1e-3)` and `(1000, 1e-3)`, ε 1e-9,
+    /// `K = 10`. The section's points at height `0.5` on its two in-box
+    /// branches (`y ≷ 0`) are read back ([`geom::Conic::param_in`]) and
+    /// the resolution taken over `±1e-3` about each. On the anchor's
+    /// branch the resolution is within `ε/K` at every pose, where the
+    /// part's distance from the origin once reached `1e-9`. The mirror,
+    /// `t ≈ −2θ₀`, sums its point from terms up to twice the semi-axis
+    /// (`summand_reach` 4, the centre form's 2): `u·a·(128 + τ)`, read
+    /// here in `u·a`, so at `a = 1e4` it is past `ε/K` where the centre
+    /// form's `u·a·(64 + τ)` is not. Red if the mirror's charge grows,
+    /// and if either branch's read back misses the section's point by
+    /// more than its resolution and the coordinates' `4u·|p|`.
+    #[test]
+    fn a_tilted_cylinder_section_resolves_its_anchor_branch_off_the_origin() {
+        let eps_over_k = 1e-10;
+        let u = UNIT_ROUNDOFF;
+        for (x0, tilt) in [(0.0, 1e-4), (10.0, 1e-4), (100.0, 1e-3), (1e3, 1e-3)] {
+            let o = Point3::new(x0, 0.5 * x0, 0.0);
+            let cyl = Surface::Cylinder {
+                frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+            };
+            let cut = Surface::Plane {
+                frame: geom::Frame::new(
+                    o + Vec3::new(0.3, 0.0, 0.0),
+                    Vec3::new(1.0, 0.0, tilt).normalize(),
+                    Vec3::unit_y(),
+                ),
+            };
+            let reach = Reach::fixture(o + Vec3::new(0.3, 0.2, 0.5), 1.0);
+            let Ok(PlaneCylinderSection::TiltedEllipse(c)) =
+                plane_cylinder_section(&cut, &cyl, &reach, band())
+            else {
+                panic!("x0 {x0} tilt {tilt:e}: not a tilted ellipse");
+            };
+            let e = c.conic().unwrap();
+            let a = e.speed_hi();
+            for side in [1.0, -1.0] {
+                let x = 0.3 - 0.5 * tilt;
+                let p = o + Vec3::new(x, side * (1.0 - x * x).sqrt(), 0.5);
+                let t = e.param_in(p, (0.0, 0.0));
+                let rho = resolution(&c, t - 1e-3, t + 1e-3).unwrap();
+                let miss = e.point_at(t).distance(p);
+                let allowance = 4.0 * u * (p - Point3::origin()).norm();
+                assert!(
+                    miss <= rho + allowance,
+                    "x0 {x0} tilt {tilt:e} side {side}: the read back misses by {miss:e}, ρ \
+                     {rho:e}"
+                );
+                if side > 0.0 {
+                    assert!(
+                        rho <= eps_over_k,
+                        "x0 {x0} tilt {tilt:e}: the anchor's branch reads ρ {rho:e}"
+                    );
+                } else {
+                    let tau = t.abs() + 1e-3;
+                    assert!(
+                        rho <= u * a * (128.0 + tau) * (1.0 + 1e-3),
+                        "x0 {x0} tilt {tilt:e}: the mirror reads ρ {:.1} u·a",
+                        rho / (u * a)
+                    );
+                }
+            }
+        }
+    }
 }
+

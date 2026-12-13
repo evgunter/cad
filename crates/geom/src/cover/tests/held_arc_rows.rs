@@ -51,6 +51,8 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
         Some(PI),
         Some(-FRAC_PI_2),
         Some(2.3),
+        Some(0.45),
+        Some(-2.6),
     ];
     (0..n)
         .map(|i| {
@@ -73,16 +75,31 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
             } else {
                 (start, start + len)
             };
-            let turn = |e: Ellipse<f64>| {
-                let e = seam.map_or(e, |t| e.seamed_near(t));
-                if rev { e.reversed() } else { e }
+            // An anchor at a vertex, or at the general phase `seam`
+            // (the anchor's anomaly from `toward`), each its parameter's
+            // zero.
+            let rev_if = |e: Ellipse<f64>| if rev { e.reversed() } else { e };
+            let irev_if = |e: Ellipse<Interval>| if rev { e.reversed() } else { e };
+            let sizes = (geom_core::Size::fixture(a), geom_core::Size::fixture(b));
+            let isizes = (geom_core::Size::fixture(iv(a)), geom_core::Size::fixture(iv(b)));
+            let (e, ie) = match seam {
+                None => (
+                    Ellipse::anchored(anchor, axis, toward, sizes.0, sizes.1),
+                    Ellipse::anchored(ipt(anchor), ivec(axis), ivec(toward), isizes.0, isizes.1),
+                ),
+                Some(t) => {
+                    let (s0, c0) = t.sin_cos();
+                    (
+                        Ellipse::anchored_at(crate::Frame::new(anchor, axis, toward), sizes, (c0, s0)),
+                        Ellipse::anchored_at(
+                            crate::Frame::new(ipt(anchor), ivec(axis), ivec(toward)),
+                            isizes,
+                            (iv(c0), iv(s0)),
+                        ),
+                    )
+                }
             };
-            let iturn = |e: Ellipse<Interval>| {
-                let e = seam.map_or(e, |t| e.seamed_near(iv(t)));
-                if rev { e.reversed() } else { e }
-            };
-            let e = turn(Ellipse::anchored(anchor, axis, toward, geom_core::Size::fixture(a), geom_core::Size::fixture(b)));
-            let ie = iturn(Ellipse::anchored(ipt(anchor), ivec(axis), ivec(toward), geom_core::Size::fixture(iv(a)), geom_core::Size::fixture(iv(b))));
+            let (e, ie) = (rev_if(e), irev_if(ie));
             Case {
                 e,
                 ie,

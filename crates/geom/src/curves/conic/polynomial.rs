@@ -1,11 +1,14 @@
 //! **A conic's position, and the one polynomial along a conic.**
 //!
 //! A conic states where it is as one opaque [`Position`],
-//! `P(θ) = S + U·κ(θ) + V·σ(θ)`: `S` the point it stores, `U` and `V` its
-//! semi-axis vectors, `κ` and `σ` the placement's two functions of the
-//! parameter (`cos θ`, `sin θ` about a centre; `cos θ − cos θ₀`,
-//! `sin θ − sin θ₀` about a point of the arc, the first formed as
-//! `−(2·sin²(θ/2) − (1 − cos θ₀))` so nothing cancels at the anchor).
+//! `P(t) = S + U·κ(t) + V·σ(t)`: `S` the point it stores, `U` and `V` its
+//! conjugate semi-diameters there, and `κ`, `σ` the placement's two
+//! functions of the parameter: `cos t`, `sin t` about a centre, `U` and
+//! `V` its semi-axis vectors; `cos t − 1` (formed as `−2·sin²(t/2)`, so
+//! nothing cancels at the anchor) and `sin t` about a point of the arc,
+//! `U` and `V` the semi-axis vectors turned by the anchor's anomaly
+//! ([`super::Turn::back`]), so every polynomial about an anchor is
+//! written in the parameter from it whatever its phase.
 //! No reader sees `S`, the phase or the placement.
 //!
 //! A reader builds a [`ConicPoly`] from it: a polynomial in `(κ, σ)` of
@@ -48,7 +51,8 @@ type Grid<X> = [[X; MAX_DEGREE + 1]; MAX_DEGREE + 1];
 pub struct Position<T: Real> {
     /// `S`, the stored point.
     at: Point3<T>,
-    /// The unit seam and `axis × seam`, as the evaluator reads them.
+    /// The principal directions `û` and `axis × û`, as the evaluator
+    /// reads them; turned by [`Self::turn`] where a polynomial is formed.
     u: Vec3<T>,
     v: Vec3<T>,
     /// The unit plane normal.
@@ -66,7 +70,8 @@ impl<T: Real> core::fmt::Debug for Position<T> {
 
 impl<T: Real> Position<T> {
     /// The position of a conic stored at `at` (`held` names which point
-    /// that is) with unit seam `u`, `v = axis × u` and semi-axes `semi`.
+    /// that is) with principal directions `u`, `v = axis × u` and
+    /// semi-axes `semi`.
     pub(super) fn new(
         at: Point3<T>,
         (u, v, axis): (Vec3<T>, Vec3<T>, Vec3<T>),

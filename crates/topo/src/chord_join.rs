@@ -1516,9 +1516,12 @@ pub(crate) struct SectionConic<T: Real> {
 }
 
 impl<T: Decide> SectionConic<T> {
-    /// The eccentric anomaly of a point on the conic, in `(−π, π]`.
+    /// The parameter of a point on the conic within half a turn of zero
+    /// ([`geom::Conic::param_in`]): on an ellipse held on its arc, the
+    /// foot of its perpendicular, so a vertex reads back the point its
+    /// own rounding off the conic.
     pub(crate) fn param(&self, p: Point3<T>) -> T {
-        self.conic().azimuth(p).near(T::zero())
+        self.conic().param_in(p, (T::zero(), T::zero()))
     }
 }
 
@@ -2107,8 +2110,10 @@ fn oriented_arc<T: Decide>(
 /// about the section's normal or against it: [`oriented_arc`] on a
 /// conic seamed at the principal vertex nearest the arc's middle
 /// ([`SectionConic::seamed_near`]), so its window is a short signed span
-/// about the seam; a whole turn is seamed nearest its site. An oval is
-/// taken as it stands, in the torus's minor angle.
+/// about the seam; a whole turn is seamed nearest its site. An ellipse
+/// held on its arc keeps its parameter's zero at its anchor, which no
+/// re-seam moves, and its window is read about that. An oval is taken
+/// as it stands, in the torus's minor angle.
 fn chord_arc<T: Decide>(
     curve: SectionCurve<T>,
     face: FaceKey,

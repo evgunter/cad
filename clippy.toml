@@ -26,7 +26,16 @@ ignore-interior-mutability = ["editor_core::names::role::NameRef"]
 # (`#[expect(clippy::disallowed_methods, reason = "...")]`).
 # `scripts/gates/conic-centre-reads.sh` holds the wiring.
 disallowed-methods = [
-    { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, u_ref, v_ref)" },
+    { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, plane_basis, semi_diameters)" },
+    # The centre form's transitional doors: a reader that states the conic
+    # about its centre in its principal frame turns a parameter or a
+    # harmonic into that statement through them. With `plane_basis` and
+    # `semi_axes` they state the centre form, so they are counted with the
+    # centre's reads, and leave with them
+    # (`work/conic/the-centre-forms-transitional-doors-leave-with-the-frame.md`).
+    { path = "geom::Conic::principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
+    { path = "geom::Conic::running_principal_anomaly", reason = "the centre form's anomaly at a parameter: read where the conic is through its position (semi_diameters, height_along, along)" },
+    { path = "geom::Conic::harmonic_in_parameter", reason = "a harmonic stated about the centre in the principal frame: form it from the conic's position (semi_diameters, height_along, along)" },
     { path = "geom::Conic::center", reason = "a conic's centre: read where the conic is through its readings" },
     { path = "geom::Circle::frame", reason = "a circle's centre frame: read where the circle is through its readings" },
     { path = "geom::Ellipse::frame", reason = "an ellipse's centre frame, derived where it is held on its arc: read where it is through its readings" },

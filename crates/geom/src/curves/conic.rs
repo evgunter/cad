@@ -204,13 +204,24 @@ enum Held<T: Real> {
     /// At the anchor, a point of the arc.
     Arc {
         /// `(cos θ₀, sin θ₀)` of the anchor's eccentric anomaly from
-        /// `u_ref`: `(1, 0)` as minted, and one of `(±1, 0)`, `(0, ±1)`
-        /// wherever the seam's turns were decided. A re-seam turns
-        /// `u_ref` and this pair by one exact permutation and leaves the
-        /// anchor where it is.
+        /// `u_ref`, a unit pair: `(1, 0)` at a vertex anchor, any phase on
+        /// one minted at a general point ([`Ellipse::anchored_at`]). A
+        /// quarter or half turn of the principal frame turns `u_ref` and
+        /// this pair by one exact permutation and leaves the anchor and
+        /// the parameter where they are.
         phase: (T, T),
     },
 }
+
+/// **The Newton steps [`Conic::param_in`] takes from the radial read to
+/// the foot on an ellipse held on its arc.** The radial read misses the
+/// foot by `e₀`, at most the point's distance across the arc times the
+/// axes' ratio, and each step squares the miss relative to the arc's
+/// bend (`e_{k+1} ≈ κ·e_k²`), so three leave `e₀·(κ·e₀)⁷`: below the
+/// coordinates' own rounding wherever `κ·e₀` is under about `2⁻⁸`, and
+/// `2⁻⁸` of `e₀` even at `κ·e₀ = ½`. A step at the foot is zero to its
+/// rounding, so a fourth moves nothing.
+const FOOT_STEPS: usize = 3;
 
 /// **The one turn by a placement's stored anomaly `θ₀`**: the identity
 /// about a centre; about an anchor, the rotation by `θ₀` whose
@@ -680,20 +691,6 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         cs
     }
 
-    /// **How far a point's coordinates' rounding moves the conic's point
-    /// at the parameter read back from it** (metres per unit roundoff),
-    /// over `(t0, t1)`: a point a rounding off the conic across its arc
-    /// is read ([`Self::azimuth`]) in the conic's unit coordinates, where
-    /// the smaller semi-axis's direction is the faster, and the point at
-    /// the parameter read stands up to `speed_hi / speed_lo` times that
-    /// rounding along the arc. About an anchor, `|P|·speed_hi / speed_lo`
-    /// at the window's middle. About a centre, zero: the semi-axes' term
-    /// of [`Self::summand_reach`] is charged instead, which holds it
-    /// wherever the point lies within `64·speed_lo` of the origin.
-    fn readback_length(&self, _window: (T, T)) -> T {
-        T::zero()
-    }
-
     /// **The length of the terms a point over `(t0, t1)` is summed
     /// from, per unit of [`Self::speed_hi`]**: about a centre the
     /// semi-axes, `2`; about an anchor the offsets from it, each at most
@@ -833,9 +830,6 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn summand_reach(&self, window: (T, T)) -> T {
         (**self).summand_reach(window)
     }
-    fn readback_length(&self, window: (T, T)) -> T {
-        (**self).readback_length(window)
-    }
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
         (**self).running_principal_anomaly(t)
     }
@@ -871,8 +865,13 @@ type RunningFrame<T> = ([Rounded<T>; 3], [Rounded<T>; 3], [Rounded<T>; 3]);
 /// parameter from it: `(cos(θ₀ + t) − cos θ₀, sin(θ₀ + t) − sin θ₀)`,
 /// read as `(−(cos θ₀·2·sin²(t/2) + sin θ₀·sin t),
 /// cos θ₀·sin t − sin θ₀·2·sin²(t/2))`. Each term is of the size of
-/// `t` or its square, so nothing cancels beside the anchor at any phase;
-/// at `phase = (1, 0)` they are `(−2·sin²(t/2), sin t)` to the bit.
+/// `t` or its square, so beside the anchor, `|t|` under twice the
+/// anomaly's distance from the nearest vertex, nothing cancels. The first
+/// cancels where `cos(θ₀ + t) = cos θ₀`, at `t = −2θ₀`, the anchor's
+/// mirror across the principal axis (and the second at `t = π − 2θ₀`):
+/// there the point is summed from terms as long as the semi-axis, and
+/// resolves at its scale, as about a centre. At `phase = (1, 0)` they
+/// are `(−2·sin²(t/2), sin t)` to the bit.
 fn offsets<T: Real>(t: T, (c0, s0): (T, T)) -> (T, T) {
     let (sh, _) = (t * T::from_f64(0.5)).sin_cos();
     let (s, _) = t.sin_cos();
@@ -1826,7 +1825,8 @@ impl<T: Real> Ellipse<T> {
     }
 
     /// **The same ellipse seamed at the principal vertex nearest the
-    /// eccentric anomaly `theta`.** See [`Self::seamed_toward`].
+    /// eccentric anomaly `theta`**, or one held on its arc as it is. See
+    /// [`Self::seamed_toward`].
     #[must_use]
     pub fn seamed_near(&self, theta: T) -> Self {
         let (sin, cos) = theta.sin_cos();
@@ -1912,16 +1912,6 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn principal_anomaly(&self, t: T) -> (T, T) {
         self.basis(t).0
-    }
-
-    fn readback_length(&self, (t0, t1): (T, T)) -> T {
-        match self.held {
-            Held::Centre => T::zero(),
-            Held::Arc { .. } => {
-                let p = self.point_at(crate::mid_param(t0, t1)) - Point3::origin();
-                p.norm() * self.speed_hi() / self.speed_lo()
-            }
-        }
     }
 
     fn summand_reach(&self, (t0, t1): (T, T)) -> T {
@@ -2067,6 +2057,47 @@ impl<T: Real> Conic<T> for Ellipse<T> {
                 let (_, across) = turn.back((wu * b, wv * a));
                 let (along, _) = turn.back((x * b, y * a));
                 Azimuth::of(across, along)
+            }
+        }
+    }
+
+    /// About a centre, the trait's read. About an anchor, the foot of
+    /// `p`'s perpendicular on the conic: the radial read
+    /// ([`Self::azimuth`]) refined by Newton steps on
+    /// `g(t) = (p − P(t))·P′(t)`, `p − P(t)` formed about the anchor as
+    /// `(p − A) − (U·κ(t) + V·σ(t))`. The radial read carries a point's
+    /// distance across the arc along it, scaled by up to the axes' ratio;
+    /// the foot does not, so a vertex a rounding off the conic reads back
+    /// the parameter whose point is that rounding from it, however thin
+    /// the conic and wherever the part sits. A step is taken only where
+    /// `p` stands within half the radius of curvature of `P(t)`
+    /// (`(p − P)·P″ ≤ |P′|²/2`), where the foot is the one the radial read
+    /// is beside, and each step the read is posed to take is taken
+    /// ([`FOOT_STEPS`]).
+    fn param_in(&self, p: Point3<T>, (t0, t1): (T, T)) -> T
+    where
+        T: Decide,
+    {
+        let t = self.azimuth(p).near(crate::mid_param(t0, t1));
+        match self.held {
+            Held::Centre => t,
+            Held::Arc { phase } => {
+                let (u, v) = (self.at.u_ref(), self.at.v_ref());
+                let (a, b) = (self.semi_u.get(), self.semi_v.get());
+                let w0 = p - self.at.origin();
+                let half = T::from_f64(0.5);
+                (0..FOOT_STEPS).fold(t, |t, _| {
+                    let (ku, kv) = offsets(t, phase);
+                    let w = w0 - (u * (a * ku) + v * (b * kv));
+                    let d1 = self.derivative_at(t);
+                    let d2 = self.second_derivative_at(t);
+                    let speed2 = d1.dot(d1);
+                    let bend = w.dot(d2);
+                    let den = speed2 - bend;
+                    // Off the foot's basin the step is zero.
+                    let step = (bend - speed2 * half).select_le_zero(w.dot(d1) / den, T::zero());
+                    t + step
+                })
             }
         }
     }
@@ -2282,21 +2313,23 @@ mod tests {
         }
     }
 
-    /// **The arc-held chain's bound holds each charge it names.** At the
-    /// seam's own vertex the first offset is `−2·sin²(θ/2)` and its bound
-    /// is three terms: the half-angle sine's ulp carried through the
-    /// square (`8u·sh²`), the square's own rounding (`2u·sh²` once
-    /// doubled), and the charges of its product with `cos θ₀` and the sum
-    /// with `sin θ₀·sin θ` (at least `u·2sh²`; both are exact there, and
-    /// the charges are kept). The second offset's is the sine's ulp and
-    /// its product's charge.
-    /// `mul_add` reads the square's rounding exactly, and the charge held
-    /// for it covers that reading. Red where the square's rounding is
-    /// uncharged, where either sine's ulp is, and where a difference's
-    /// charge is dropped.
+    /// **The arc-held chain's bound holds each charge it names, and no
+    /// charge for an exact product.** At the seam's own vertex the first
+    /// offset is `−2·sin²(θ/2)` and its bound is the half-angle sine's ulp
+    /// carried through the square (`8u·sh²`) and the square's own rounding
+    /// (`2u·sh²` once doubled); its product with `cos θ₀ = 1` and its sum
+    /// with `sin θ₀·sin θ = 0` are exact and charged nothing
+    /// ([`super::Turn`]). The second offset's is the sine's ulp alone.
+    /// Off a vertex, at `(0.6, 0.8)`, each product and sum is charged its
+    /// rounding. `mul_add` reads the square's rounding exactly, and the
+    /// charge held for it covers that reading. Red where the square's
+    /// rounding is uncharged, where either sine's ulp is, where a vertex
+    /// phase's exact products are charged, and where a general phase's
+    /// products or sums are not.
     #[test]
     fn the_arc_held_offsets_bound_holds_each_charge_it_names() {
         let u = geom_core::UNIT_ROUNDOFF;
+        let near = |got: f64, want: f64| (got - want).abs() <= 8.0 * u * want;
         let mut inexact = 0;
         for i in 1..=600 {
             let theta = -3.1 + 0.0103 * f64::from(i);
@@ -2304,11 +2337,10 @@ mod tests {
             let (sh, s) = ((0.5 * theta).sin(), theta.sin());
             let sines_share = 2.0 * (2.0 * sh.abs() * (2.0 * u * sh.abs()));
             let squares = 2.0 * (u * sh * sh);
-            let differences = u * (2.0 * sh * sh);
             assert!(
-                first.error >= (sines_share + squares + differences) * (1.0 - 8.0 * u),
-                "θ {theta}: the first offset's bound {:e} holds the sine's share \
-                 {sines_share:e}, the square's {squares:e} and the phase's {differences:e}",
+                near(first.error, sines_share + squares),
+                "θ {theta}: the first offset's bound {:e} is the sine's share \
+                 {sines_share:e} and the square's {squares:e}, its exact products uncharged",
                 first.error
             );
             let rounding = sh.mul_add(sh, -(sh * sh)).abs();
@@ -2317,10 +2349,26 @@ mod tests {
                 "θ {theta}: the square's charge covers its rounding"
             );
             assert!(
-                second.error >= (2.0 * u * s.abs() + u * s.abs()) * (1.0 - 8.0 * u),
-                "θ {theta}: the second offset's bound {:e} holds the sine's ulp and its \
-                 product's charge",
+                near(second.error, 2.0 * u * s.abs()),
+                "θ {theta}: the second offset's bound {:e} is the sine's ulp alone",
                 second.error
+            );
+            let (c0, s0) = (0.6, 0.8);
+            let (g1, g2) = super::running_offsets(theta, (c0, s0));
+            let d = 2.0 * sh * sh;
+            let (dk, sk) = ((c0 * d).abs(), (s0 * s).abs());
+            let carried = c0 * (sines_share + squares) + s0 * (2.0 * u * s.abs());
+            assert!(
+                g1.error >= (carried + u * (dk + sk + g1.value.abs())) * (1.0 - 8.0 * u),
+                "θ {theta}: off a vertex the first offset's bound {:e} charges its products \
+                 and sum",
+                g1.error
+            );
+            assert!(
+                g2.error >= (u * ((c0 * s).abs() + (s0 * d).abs() + g2.value.abs())) * (1.0 - 8.0 * u),
+                "θ {theta}: off a vertex the second offset's bound {:e} charges its products \
+                 and difference",
+                g2.error
             );
             inexact += usize::from(rounding > 0.0);
         }
@@ -3227,7 +3275,6 @@ mod tests {
                 let e = Ellipse::anchored_at(frame, semi, phase);
                 for (what, k) in [
                     ("as minted", e),
-                    ("seamed near 1.4", e.seamed_near(1.4)),
                     ("turned a quarter", e.quarter_turned_where(1.0)),
                 ] {
                     // The step's own curvature term, `a·d²/2`, is under 1e-13.

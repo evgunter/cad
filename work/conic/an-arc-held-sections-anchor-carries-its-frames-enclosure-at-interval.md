@@ -28,3 +28,20 @@ anchor's own width (the turned azimuth's pair at `Interval`, the join's
 period arithmetic, or `Azimuth::near`'s own enclosure), and whether an
 anchor formed without the frame (on the ruling through the pivot, its
 across-axis offset read from the wall's own frame) narrows it.
+
+## Where the hold engages, the step divides by the tilt
+
+The frame's enclosure is not the only width. `tilted_section_anchor`
+reads `ξ` at the pivot's own scale with no division by the tilt, but
+where `ξ` is held to `±(1 − |c|/2)` the anchor steps along its ruling to
+the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`, which divides by `c`. At
+`Interval` that step carries `ξ`'s whole width scaled by `1/|c|`, so the
+held anchor's box runs `r·w_ξ/|c|` along the axis (both reviews of PR
+9159, r1 n2 and r2 MINOR-2; r2's `cyl.rs`, r = 1, `ξ` beside ±1):
+`1e-14` wide unheld, held `5e-12` at `c = 1e-3`, `4.7e-10` at
+`c = 1e-5`, `4.5e-8` at `c = 1e-7`, and with the pivot past the section
+(`ξ = 1.3`, `−2`) at `c = 1e-7`, `1.0e-2` and `3.3e-2` m. The phase is
+then `6e-7` wide at a tilt of `1e-5` against `2e-9` unheld (r1). The
+enclosures are sound (no midpoint off a surface past its width), and the
+base's far centre was comparably wide (`u·r/c²`, by estimate); it is a
+cost of the `Interval` lane, which the f64 lane does not pay.
