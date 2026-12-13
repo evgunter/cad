@@ -6731,6 +6731,20 @@ fn a_lens_walled_cap_holds_against_its_walls_at_its_tip_at_both_scalars() {
 /// graph separator bisects the two faces' headings about the seam; two
 /// cells offset along it, at this seam's dihedral (about 51°), read
 /// opposite sides of it. Every seam holds, well under the depth budget.
+///
+/// **What the two scalars share.** Each seam holds at both, nothing
+/// refused, on the same number of certified cells; `f64` discharges no
+/// more cells than `Interval`, and may discharge fewer. The seams are
+/// spline edges, and `planes_through`'s spline arm
+/// (`(Curve3::Nurbs(net), _) => spline_plane(net)`, main 7adcfa85a9)
+/// offers a seam's plane only on a net whose control points are each one
+/// value and decided coplanar exactly: the `f64` body's net is, the
+/// `Interval` body's is held as enclosures and reads no plane. The
+/// first order signs a piece pair off that plane alone, with no band, so
+/// at `f64` one cell of seam 5–6 (depth 6) certifies on it where at
+/// `Interval` it splits, and its children certify a level down: 92
+/// discharged against 95, as measured. Interval reads less there, which
+/// costs splits and never a verdict.
 #[test]
 fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
     fn twisted<T: Scalar>() -> Body<T> {
@@ -6782,11 +6796,20 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
         seams,
         "one topology at both scalars"
     );
-    assert_eq!(
+    let (at_interval, at_f64) = (
         holds("the twisted loft at Interval", &interval, &seams),
         holds("the twisted loft", &float, &seams),
-        "every seam reads one receipt at both scalars"
     );
+    for (seam, ((i, _), (f, _))) in seams.iter().zip(at_interval.iter().zip(&at_f64)) {
+        assert_eq!(
+            f.certified, i.certified,
+            "{seam:?}: one certified count at both scalars"
+        );
+        assert!(
+            f.discharged <= i.discharged,
+            "{seam:?}: f64 discharges no more than Interval: {f:?} against {i:?}"
+        );
+    }
 }
 
 /// **The half-turn helix's caps hold against its walls, at both
