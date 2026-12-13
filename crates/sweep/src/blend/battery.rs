@@ -76,7 +76,7 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, Regulated, RollingBall,
-    Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated, chamfer_feet,
+    RegularSpine, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated, chamfer_feet,
     chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
     plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
@@ -304,7 +304,6 @@ impl<T: Decide> Link<T, Regulated<T>> {
         self.try_map_blend(|blend| {
             blend.mint().map_err(|miss| match miss {
                 Unminted::Size(refusal) => refused_at(at)(refusal),
-                Unminted::Ball(_) => invariant_broken(at, super::arms::BALL_PAST_THE_BAND),
                 Unminted::HalfAngle(_) => {
                     invariant_broken(at, super::arms::FRUSTUM_OFF_ITS_EIGHTH_TURN)
                 }
@@ -403,12 +402,9 @@ pub(crate) fn regulated<T: Decide>(
             chain.try_map(|link| {
                 let edge = link.edge;
                 link.try_map_blend(|record| {
-                    let why = if rolling_ball {
-                        record.regulated(band).map_err(Ok)
-                    } else {
-                        record.ruled(band).map_err(Err)
-                    };
-                    why.map_err(|why| NotRegulated { edge, band, why })
+                    record
+                        .regulated_or_ruled(rolling_ball, band)
+                        .map_err(|why| NotRegulated { edge, band, why })
                 })
             })
         })
@@ -772,9 +768,9 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 /// Returns, on a circular spine whose margin and ring half both decide
 /// `Positive`, the token a torus's ring is minted from
 /// ([`geom::RingTorus::of_regular_spine`]), and nothing on a straight
-/// one. This door decides predicate 3 on bare numbers; the battery
-/// decides it on each link's own record ([`ArmRecord::regulated`]), with
-/// the same decisions and the same refusals ([`NotRegulated::refusal`]).
+/// one. This door asks it of bare numbers and the battery of each
+/// link's own record ([`ArmRecord::regulated`]); both are
+/// [`super::arms::regular_spine`], told by [`NotRegulated::refusal`].
 pub fn spine_regularity<T: Decide + Bounds>(
     spine: Spine<T>,
     radius: Size<T>,
@@ -788,18 +784,9 @@ pub fn spine_regularity<T: Decide + Bounds>(
         }
         .refusal()
     };
-    match spine {
-        Spine::Straight => super::arms::straight_spine(radius, band)
-            .map(|()| None)
-            .map_err(refused),
-        Spine::Circle(s) => geom::SpineRegular::regular_as(
-            BlendDecision::SpineRegularity.predicate(),
-            s,
-            radius,
-            band,
-        )
-        .map(Some)
-        .map_err(|miss| refused(Unregulated::Spine { miss, ball: radius })),
+    match super::arms::regular_spine(spine, radius, band).map_err(refused)? {
+        RegularSpine::Straight(_) => Ok(None),
+        RegularSpine::Circle(ring) => Ok(Some(ring)),
     }
 }
 

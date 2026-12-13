@@ -432,7 +432,7 @@ impl BlendDecision {
             Self::Size => "fillet3_size",
             Self::RadiusHeadroom => "fillet3_radius_headroom",
             Self::FaceClearance => "fillet3_face_clearance",
-            Self::SpineRegularity => "fillet3_spine_regularity",
+            Self::SpineRegularity => geom::RadiusMint::BlendSpine.site().row(),
             Self::ChainG1 => "fillet3_chain_g1",
             Self::ChainArm => "fillet3_chain_arm",
             Self::ConvexitySign => geom_brep::DIHEDRAL_SIGN,

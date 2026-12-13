@@ -2828,24 +2828,18 @@ pub fn minted_arm<E: core::fmt::Debug>(
 }
 
 /// **`record` as predicate 3 decides it on `band`**
-/// ([`ArmRecord::regulated`]): a rolling ball's band asked
-/// [`crate::blend::battery::spine_regularity`] on its own spine and ball,
-/// any other band asked nothing.
+/// ([`ArmRecord::regulated_or_ruled`]): a rolling ball's band regulated,
+/// any other ruled.
 ///
 /// # Panics
 ///
 /// Where predicate 3 refuses the spine.
 #[must_use]
 pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regulated<f64> {
-    if record.band.ball().is_some() {
-        record
-            .regulated(band)
-            .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e:?}"))
-    } else {
-        record
-            .ruled(band)
-            .unwrap_or_else(|e| panic!("a chamfer's band is ruled, got {e:?}"))
-    }
+    let rolling_ball = record.band.ball().is_some();
+    record
+        .regulated_or_ruled(rolling_ball, band)
+        .unwrap_or_else(|e| panic!("predicate 3 regulates the record, got {e:?}"))
 }
 
 /// **[`minted_arm`] as a method**: a bare arm's record minted as the

@@ -104,21 +104,71 @@ fn a_torus_is_decided_where_it_is_regulated_and_the_mint_decides_nothing() {
     assert!(at_mint.escalations.is_empty());
 }
 
+/// **A cylinder's radius is decided once, where the record is
+/// regulated, and the mint states the radius that decision holds.**
+/// Regulating a cylinder record logs predicate 3's row alone; minting it
+/// logs nothing, and the minted cylinder's radius is the record's, bit
+/// for bit.
+///
+/// Mutant: `Regulated::mint` stating the cylinder through a radius mint
+/// of its own (`Radius::of_size` on the held size, under the
+/// convention's row on the run's band) logs that decision at the mint:
+/// red here.
+#[test]
+fn a_cylinder_is_decided_where_it_is_regulated_and_the_mint_decides_nothing() {
+    let record = straight(0.05);
+    let BandRecord::Cylinder { radius: ball, .. } = record.band else {
+        panic!("a plane–plane edge's band is a cylinder");
+    };
+    let frame = Bracket::open();
+    let regulated = record
+        .regulated(band())
+        .expect("a ball past the band regulates");
+    let decided = frame.finish();
+    assert_eq!(
+        decided
+            .verdicts
+            .iter()
+            .map(|v| v.predicate)
+            .collect::<Vec<_>>(),
+        [P3],
+        "regulating a cylinder decides its radius under predicate 3's row"
+    );
+
+    let frame = Bracket::open();
+    let minted = regulated.mint().expect("its radius mints it");
+    let at_mint = frame.finish();
+    let Surface::Cylinder { radius, .. } = minted.surface else {
+        panic!("a straight link's band is a cylinder");
+    };
+    assert_eq!(
+        radius.get().to_bits(),
+        ball.get().to_bits(),
+        "the minted radius is the record's"
+    );
+    assert_eq!(
+        at_mint.verdicts,
+        [],
+        "the mint states the decided radius without a further decision"
+    );
+    assert!(at_mint.escalations.is_empty());
+}
+
 /// **Each constructor takes its own bands and no others.** A rolling
 /// ball's band is not ruled ([`RollingBall`]), and a chamfer's band is
 /// asked no predicate 3 ([`Unregulated::NoBall`], with nothing decided).
 ///
-/// Mutant: `ArmRecord::ruled` taking a cylinder (stating it as
-/// `RegularBand::Cylinder`) reds the second assertion: a fillet's
-/// straight link then regulates with predicate 3 never asked.
+/// Mutant: `ArmRecord::ruled` taking a torus (stating it as
+/// `RegularBand::Strip` on its frame) reds the first assertion: a
+/// fillet's circular link then passes with predicate 3 never asked.
 #[test]
 fn a_ruled_band_has_no_ball_and_a_balls_band_is_not_ruled() {
     assert!(
-        matches!(pip(0.02).ruled(band()), Err(RollingBall)),
+        matches!(pip(0.02).ruled(), Err(RollingBall)),
         "a torus is not ruled"
     );
     assert!(
-        matches!(straight(0.05).ruled(band()), Err(RollingBall)),
+        matches!(straight(0.05).ruled(), Err(RollingBall)),
         "a cylinder is not ruled"
     );
     let record = strip();
@@ -133,7 +183,7 @@ fn a_ruled_band_has_no_ball_and_a_balls_band_is_not_ruled() {
         decided.verdicts.is_empty() && decided.escalations.is_empty(),
         "and nothing is decided on it"
     );
-    assert!(strip().ruled(band()).is_ok(), "a strip is ruled");
+    assert!(strip().ruled().is_ok(), "a strip is ruled");
 }
 
 /// **A straight spine's predicate 3 is decided once, on the record's own
@@ -189,18 +239,18 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
     );
 }
 
-/// **A regulated arm is minted on the band it was decided on.** The mint
-/// takes no band (the `compile_fail` example on
-/// `sweep::blend::arms::Regulated`), so a token decided on one band
-/// cannot be minted on another. A torus record whose ring half `s − r`
-/// lies inside the run's band is refused there; regulated on the least
-/// band it is decided regular and minted on that band. A cylinder whose
-/// radius lies inside the run's band, regulated on the least band, is
-/// minted there too: on the run's band its radius would not be decided
-/// positive.
+/// **A regulated arm is minted from what was decided on its band.** The
+/// mint takes no band (the `compile_fail` example on
+/// `sweep::blend::arms::Regulated`): it states what the constructor
+/// decided. A torus record whose ring half `s − r` lies inside the run's
+/// band is refused there; regulated on the least band it is decided
+/// regular and minted. A cylinder whose radius lies inside the run's
+/// band, regulated on the least band, is minted too: on the run's band
+/// its radius would not be decided positive.
 ///
-/// Mutant: `Regulated::mint` stating a cylinder on any band but the one
-/// it holds (the run's) reds the cylinder's mint.
+/// Mutant: `Regulated::mint` deciding a cylinder's radius again on the
+/// run's band (`Radius::of_size` under the convention's row on
+/// `Band::linear(Tol::witness())`) reds the cylinder's mint.
 #[test]
 fn a_regulated_arm_is_minted_on_the_band_it_was_decided_on() {
     let run = band();
@@ -238,10 +288,9 @@ fn a_regulated_arm_is_minted_on_the_band_it_was_decided_on() {
 /// chains, each a cylinder about a straight spine, and the battery's
 /// trail holds the predicate's row twelve times.
 ///
-/// Mutant: `ArmRecord::regulated` stating a cylinder without its
-/// straight decision leaves every other row of the blend suites green:
-/// the cylinder's own mint decides the same radius under its own row,
-/// so the body is the same and only this trail tells.
+/// Mutant: predicate 3's straight arm (`regular_spine`) minting the
+/// radius under the convention's row (`RadiusMint::Convention`) in
+/// place of predicate 3's builds the same body: only this trail tells.
 #[test]
 fn the_battery_decides_predicate_3_once_on_each_straight_link() {
     let body: topo::Body<f64> = sweep::test_support::block(1.0, 1.0, 1.0, Tol::witness());
