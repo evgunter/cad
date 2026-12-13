@@ -1071,6 +1071,10 @@ pub(crate) struct FieldShowing {
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
     /// what the field shows, which is egui's own seed.
     pub(crate) source: Option<String>,
+    /// **The unit said after the number**, where the field carries its
+    /// unit rather than a picker beside it: the symbol of `writing`'s
+    /// unit. Not said over a fixed `text`, which spells its own.
+    pub(crate) unit: Option<&'static str>,
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -1327,7 +1331,14 @@ pub(crate) fn value_field_ops<Op>(
         number,
         text: fixed,
         source,
+        unit,
     } = showing;
+    // The number as the field spells it: its formatter's text, and its
+    // unit after it where the field carries one.
+    let spelled = |text: String| match unit {
+        Some(unit) => format!("{text} {unit}"),
+        None => text,
+    };
     let (over, mut number) = match number {
         Ok(over) => (over, over.shown()),
         // No number for the field to hold, so no field is built. It
@@ -1384,7 +1395,7 @@ pub(crate) fn value_field_ops<Op>(
     };
     // What the field will draw in the value's place: its fixed text,
     // or its number as the formatter spells it.
-    let value = fixed.clone().unwrap_or_else(|| over.text(number));
+    let value = fixed.clone().unwrap_or_else(|| spelled(over.text(number)));
     let room = field_room(ui, &said, &value, kind);
     let FieldHead {
         head: (head, shortened),
@@ -1410,7 +1421,7 @@ pub(crate) fn value_field_ops<Op>(
             // leaves this field on `egui`'s default parser, not on
             // `number_field`'s.
             .custom_formatter(|value, _| {
-                let text = fixed.clone().unwrap_or_else(|| over.text(value));
+                let text = fixed.clone().unwrap_or_else(|| spelled(over.text(value)));
                 rendered.replace(text.clone());
                 text
             })
@@ -2238,6 +2249,176 @@ pub(crate) fn pick_unit(
                 }
             }
         });
+    picked
+}
+
+/// What the button that opens a value's doors says.
+pub(crate) const DOORS: &str = "⋯";
+
+/// What the doors button says on hover.
+const DOORS_HOVER: &str =
+    "name its variable, prove its range, pick its unit (or right-click the field)";
+
+/// What a slot's naming door says.
+pub(crate) const NAME_DOOR: &str = "name…";
+
+/// What a slot's range door says, and while its run proves.
+pub(crate) const RANGE_DOOR: &str = "range…";
+/// What the range door says while its run is proving: a click starts it
+/// again.
+pub(crate) const RANGE_RESTART: &str = "restart range";
+
+/// What the unit door's submenu says.
+pub(crate) const UNIT_DOOR: &str = "unit";
+
+/// **The doors of one value row** — what its `⋯` menu offers
+/// ([`doors_menu`]): the unit its literal components are written in,
+/// and each component's naming and range doors.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ValueDoors {
+    /// The unit door, where the value's dimension has units to choose
+    /// between.
+    pub(crate) unit: Option<UnitDoor>,
+    /// Each component's doors, tagged (`x`, `y`, `z`, or a field's
+    /// name); one untagged entry for a scalar.
+    pub(crate) slots: Vec<(String, SlotDoors)>,
+}
+
+/// **The unit door**: the units on offer, the one the writable
+/// components agree on, why a pick writes nothing (every component
+/// refuses one), and what a pick skips.
+#[derive(Clone, Debug)]
+pub(crate) struct UnitDoor {
+    /// The units to choose between.
+    pub(crate) options: Vec<UnitDef>,
+    /// The unit shown, where the writable components agree on one.
+    pub(crate) shown: Option<UnitDef>,
+    /// Why no pick writes anything, where none does.
+    pub(crate) refused: Option<String>,
+    /// What a pick writes and skips, where it skips some.
+    pub(crate) skips: Option<String>,
+}
+
+/// **One component's doors**: naming its variable, where that has no
+/// name, and proving its range.
+#[derive(Clone, Debug)]
+pub(crate) struct SlotDoors {
+    /// Whether the variable it reads has no name, so naming is a door.
+    pub(crate) name: bool,
+    /// The range door: `Err` with why the run refuses, else whether a
+    /// run is proving (the door then restarts it).
+    pub(crate) range: Result<bool, String>,
+}
+
+/// What a click in a [`doors_menu`] picked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DoorPicked {
+    /// Open the naming field for the `n`th component's variable.
+    Name(usize),
+    /// Start the `n`th component's range run.
+    Range(usize),
+    /// Write the value in this unit.
+    Unit(UnitDef),
+}
+
+/// **A value's doors, behind `⋯`**: the button beside its field opens
+/// the menu, and so does a right-click on the `field` itself; both draw
+/// the same [`ValueDoors`], and a click in either answers what it
+/// picked and closes it. `salt` tells two rows' menus apart.
+///
+/// A door that is not offered is not drawn; one that is refused is
+/// drawn disabled with why on its hover.
+pub(crate) fn doors_menu(
+    ui: &mut egui::Ui,
+    salt: impl core::hash::Hash + core::fmt::Debug,
+    field: Option<&egui::Response>,
+    doors: &ValueDoors,
+) -> Option<DoorPicked> {
+    let mut picked = None;
+    let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
+    let button = button.inner;
+    let _ = button.response.on_hover_text(DOORS_HOVER);
+    if let Some(inner) = button.inner.flatten() {
+        picked = Some(inner);
+    }
+    if let Some(field) = field {
+        picked = picked.or(doors_context(field, doors));
+    }
+    picked
+}
+
+/// **A value's doors, opened by a right-click on its `field` alone** —
+/// the half of [`doors_menu`] a field with no `⋯` of its own has.
+pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
+    let mut picked = None;
+    let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
+    picked
+}
+
+/// **The width a [`doors_menu`]'s `⋯` takes on its row**, the spacing
+/// before it included.
+pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let text = ui.fonts_mut(|fonts| {
+        fonts
+            .layout_no_wrap(DOORS.to_owned(), font, egui::Color32::PLACEHOLDER)
+            .size()
+            .x
+    });
+    ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
+}
+
+/// **What a [`doors_menu`] lists**: the unit door, then each
+/// component's naming and range doors, under its tag where it has one.
+fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
+    let mut picked = None;
+    if let Some(unit) = &doors.unit {
+        let menu = ui.add_enabled_ui(unit.refused.is_none(), |ui| {
+            ui.menu_button(UNIT_DOOR, |ui| {
+                let mut chosen = None;
+                for &option in &unit.options {
+                    let selected = unit.shown == Some(option);
+                    if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
+                        chosen = Some(option);
+                    }
+                }
+                chosen
+            })
+        });
+        let response = menu.inner.response.clone();
+        match (&unit.refused, &unit.skips) {
+            (Some(why), _) => {
+                let _ = response.on_disabled_hover_text(why);
+            }
+            (None, Some(skips)) => {
+                let _ = response.on_hover_text(skips);
+            }
+            (None, None) => {}
+        }
+        if let Some(option) = menu.inner.inner.flatten() {
+            picked = Some(DoorPicked::Unit(option));
+        }
+    }
+    for (i, (tag, slot)) in doors.slots.iter().enumerate() {
+        if !tag.is_empty() {
+            ui.separator();
+            ui.weak(tag.as_str());
+        }
+        if slot.name && ui.button(NAME_DOOR).clicked() {
+            picked = Some(DoorPicked::Name(i));
+        }
+        let label = match slot.range {
+            Ok(true) => RANGE_RESTART,
+            _ => RANGE_DOOR,
+        };
+        let refused = slot.range.as_ref().err().map(String::as_str);
+        if gated_button(ui, egui::Button::new(label), refused, None) {
+            picked = Some(DoorPicked::Range(i));
+        }
+    }
+    if picked.is_some() {
+        ui.close();
+    }
     picked
 }
 

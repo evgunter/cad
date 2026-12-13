@@ -24,9 +24,9 @@ use crate::theme::Theme;
 use crate::tools::ToolKind;
 use crate::tree::PickedName;
 use crate::widgets::{
-    CANCEL, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH, commit_row,
-    delete_button, form_door, free_move_gesture, pick_unit, unit_choices, value_field_ops,
-    value_gesture, vec3_row_ops,
+    CANCEL, DoorPicked, FieldRoom, FieldShowing, FieldVocabulary, ProbeOps, UNIT_PICKER_WIDTH,
+    commit_row, delete_button, form_door, free_move_gesture, pick_unit, unit_choices,
+    value_field_ops, value_gesture, vec3_row_ops,
 };
 
 /// What the door that opens the add-variable form says.
@@ -954,44 +954,49 @@ impl ViewerBehavior<'_> {
             SlotGroup::Scalar(row) => {
                 ui.horizontal(|ui| {
                     ui.label(row.label.as_str());
-                    // The field is all the row holds besides its picker
+                    // The field is all the row holds besides its doors
                     // and its words, so an expression has the rest.
-                    let mut after = vec![row.dimension.to_string()];
+                    let mut after = Vec::new();
                     if row.structural {
                         after.push("structural".to_owned());
                     }
-                    let picker = self.unit_picker_width(ui, node, core::slice::from_ref(row));
-                    let room = left_after(ui, &after) - picker;
-                    self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
-                    self.slot_unit_ui(ui, node, core::slice::from_ref(row));
-                    ui.weak(row.dimension.to_string());
+                    let room = left_after(ui, &after) - crate::widgets::doors_width(ui);
+                    let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
+                    self.slot_doors_ui(ui, node, row, field.as_ref(), true);
                     if row.structural {
                         ui.weak("structural");
                     }
                 });
                 self.edit_doors_ui(ui, [row]);
                 self.slot_notes_ui(ui, node, row);
-                ui.horizontal(|ui| {
-                    self.range_button(ui, node, row, "range?");
-                    self.name_button(ui, node, row, "name…");
-                    self.offer_doors(ui, node, &[(row, "")]);
-                });
+                self.offer_line_ui(ui, node, &[(row, "")]);
             }
             SlotGroup::Vector { family, rows } => {
+                let tagged: Vec<(&SlotRow, &str)> = rows
+                    .iter()
+                    .zip(Axis3::ALL)
+                    .map(|(row, axis)| (row, axis.label()))
+                    .collect();
                 ui.horizontal(|ui| {
                     ui.label(family.label());
+                    let mut fields = Vec::new();
                     for (axis, row) in Axis3::ALL.iter().zip(rows.iter()) {
                         ui.weak(axis.label());
-                        self.slot_value_ui(ui, node, row, FieldRoom::Number);
+                        let field = self.slot_value_ui(ui, node, row, FieldRoom::Number);
+                        // A right-click on a component opens that
+                        // component's own doors.
+                        if let Some(field) = &field {
+                            fields.push((row, field.clone()));
+                        }
                     }
-                    // ONE picker for the vector: the components of a
+                    // ONE doors menu for the vector: the components of a
                     // point that are written at all are written in one
-                    // unit, or the user is being told something they
-                    // did not mean to say. The picker reports a
-                    // disagreement rather than hiding it, and skips a
-                    // computed component out loud (`slot_unit_ui`).
-                    self.slot_unit_ui(ui, node, rows.as_slice());
-                    ui.weak(family.dimension().to_string());
+                    // unit, and its unit door reports a disagreement or
+                    // a computed component rather than hiding it.
+                    self.value_doors_ui(ui, node, &tagged, None, true);
+                    for (row, field) in fields {
+                        self.slot_context_doors(node, row, &field);
+                    }
                 });
                 self.edit_doors_ui(ui, rows.iter());
                 // The notes stay PER COMPONENT: a reading and a range
@@ -999,18 +1004,35 @@ impl ViewerBehavior<'_> {
                 for row in rows.iter() {
                     self.slot_notes_ui(ui, node, row);
                 }
-                let tagged: Vec<(&SlotRow, &str)> = rows
-                    .iter()
-                    .zip(Axis3::ALL)
-                    .map(|(row, axis)| (row, axis.label()))
-                    .collect();
-                ui.horizontal(|ui| {
-                    self.tagged_doors(ui, node, &tagged, SlotDoor::Range);
-                    self.offer_doors(ui, node, &tagged);
-                });
-                ui.horizontal(|ui| self.tagged_doors(ui, node, &tagged, SlotDoor::Name));
+                self.offer_line_ui(ui, node, &tagged);
             }
         }
+    }
+
+    /// **A component's right-click doors**: the doors menu of its one
+    /// slot, opened from its field alone (the vector's `⋯` is the whole
+    /// value's). Its doors are only read while it is opening or open.
+    fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
+        if !field.secondary_clicked() && !field.context_menu_opened() {
+            return;
+        }
+        let rows = [(row, "")];
+        let (doors, writable) = self.value_doors(node, &rows, true);
+        let picked = crate::widgets::doors_context(field, &doors);
+        self.door_picked(node, &rows, &writable, picked);
+    }
+
+    /// **The offer a typed value earns, on a line of its own** under
+    /// its row, drawn only while something is offered
+    /// ([`Self::offer_doors`]).
+    fn offer_line_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[(&SlotRow, &str)]) {
+        if rows
+            .iter()
+            .all(|(row, _)| self.session.offered(node, row.slot).is_empty())
+        {
+            return;
+        }
+        ui.horizontal(|ui| self.offer_doors(ui, node, rows));
     }
 
     /// **The one value field: a number AND an expression.**
@@ -1043,7 +1065,7 @@ impl ViewerBehavior<'_> {
         node: RecipeNodeId,
         row: &SlotRow,
         room: FieldRoom,
-    ) {
+    ) -> Option<egui::Response> {
         let draft = (self.drafts.expr_target == Some((node, row.slot)))
             .then_some(self.drafts.expr_text.as_str());
         // **The panel's value field, both doors and the gesture** —
@@ -1057,6 +1079,7 @@ impl ViewerBehavior<'_> {
             ui,
             FieldShowing {
                 room,
+                unit: unit_in_field(row, *self.notation),
                 ..slot_showing(row, None, draft, *self.notation)
             },
             value_gesture(ValueGestureName::Slot {
@@ -1085,10 +1108,11 @@ impl ViewerBehavior<'_> {
         // over ([`crate::drafts::Drafts::slot_focus`]).
         if self.drafts.slot_focus == Some((node, row.slot)) {
             self.drafts.slot_focus = None;
-            if let Some(field) = field {
+            if let Some(field) = &field {
                 field.request_focus();
             }
         }
+        field
     }
 
     /// **The doors under a row of a profile editor's held fields**
@@ -1358,16 +1382,6 @@ impl ViewerBehavior<'_> {
             common,
             label,
         })
-    }
-
-    /// **The width [`Self::slot_unit_ui`] takes for `rows`** on `ui`'s
-    /// line, its spacing included: egui's combo box is its label, its
-    /// icon and their spacing, at least [`UNIT_PICKER_WIDTH`], inside
-    /// the button padding (`egui::containers::combo_box`). Nothing
-    /// where it draws nothing.
-    fn unit_picker_width(&self, ui: &egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) -> f32 {
-        self.unit_picker(node, rows)
-            .map_or(0.0, |picker| combo_width(ui, picker.label))
     }
 
     /// The doors to the variables `rows` read ([`edit_doors`]), one
@@ -1652,6 +1666,150 @@ impl ViewerBehavior<'_> {
         };
         if range_control(ui, label, refused.as_ref(), restarts) {
             self.ops.push(SessionOp::ProveRange { target });
+        }
+    }
+
+    /// **One slot's doors menu** ([`crate::widgets::doors_menu`]): its
+    /// `⋯`, which a right-click on its `field` also opens, offering its
+    /// unit, its range run and, where its variable has no name and
+    /// `naming` holds, naming it. What a door opens is drawn under the
+    /// row by [`Self::slot_notes_ui`].
+    pub(crate) fn slot_doors_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        field: Option<&egui::Response>,
+        naming: bool,
+    ) {
+        self.value_doors_ui(ui, node, &[(row, "")], field, naming);
+    }
+
+    /// **A value row's doors menu**: [`Self::slot_doors_ui`] over the
+    /// components of one value, each tagged, under one unit door that
+    /// writes every literal component.
+    pub(crate) fn value_doors_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        field: Option<&egui::Response>,
+        naming: bool,
+    ) {
+        let Some((first, _)) = rows.first() else {
+            return;
+        };
+        let (doors, writable) = self.value_doors(node, rows, naming);
+        let salt = ("doors", node.0, format!("{:?}", first.slot));
+        let picked = crate::widgets::doors_menu(ui, salt, field, &doors);
+        self.door_picked(node, rows, &writable, picked);
+    }
+
+    /// **What a value's doors offer** ([`Self::value_doors_ui`]), and
+    /// the components a unit pick writes.
+    fn value_doors(
+        &self,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        naming: bool,
+    ) -> (crate::widgets::ValueDoors, Vec<SlotId>) {
+        let owned: Vec<SlotRow> = rows.iter().map(|(row, _)| (*row).clone()).collect();
+        let picker = self.unit_picker(node, &owned);
+        let writable: Vec<SlotId> = picker
+            .as_ref()
+            .map(|picker| picker.writable.iter().map(|(row, _)| row.slot).collect())
+            .unwrap_or_default();
+        let unit = picker.map(|picker| {
+            let refusals: Vec<String> = picker
+                .refused
+                .iter()
+                .map(|(_, refusal)| crate::shown(refusal))
+                .collect();
+            let refusals = refusals.join("\n");
+            let written: Vec<String> = picker
+                .writable
+                .iter()
+                .map(|(row, _)| row.label.clone())
+                .collect();
+            let skipped: Vec<String> = picker
+                .refused
+                .iter()
+                .map(|(row, _)| row.label.clone())
+                .collect();
+            crate::widgets::UnitDoor {
+                options: picker.options,
+                shown: picker.common,
+                refused: picker.writable.is_empty().then(|| refusals.clone()),
+                skips: (!picker.writable.is_empty() && !picker.refused.is_empty()).then(|| {
+                    format!(
+                        "a pick writes {} and skips {}:\n{refusals}",
+                        written.join(", "),
+                        skipped.join(", "),
+                    )
+                }),
+            }
+        });
+        let slots = rows
+            .iter()
+            .map(|(row, tag)| {
+                let target = RangeTarget::Slot {
+                    node,
+                    slot: row.slot,
+                };
+                let range = match self.session.range_refusal(&target) {
+                    Some(refusal) => Err(crate::shown(&refusal)),
+                    None => Ok(self.proving(&target)),
+                };
+                let doors = crate::widgets::SlotDoors {
+                    name: naming && self.unnamed(node, row).is_some(),
+                    range,
+                };
+                ((*tag).to_owned(), doors)
+            })
+            .collect();
+        (crate::widgets::ValueDoors { unit, slots }, writable)
+    }
+
+    /// **What a door picked in a value's doors menu does**: naming opens
+    /// the naming field under the row, a range starts its run, and a
+    /// unit is written into every `writable` component.
+    fn door_picked(
+        &mut self,
+        node: RecipeNodeId,
+        rows: &[(&SlotRow, &str)],
+        writable: &[SlotId],
+        picked: Option<DoorPicked>,
+    ) {
+        match picked {
+            Some(DoorPicked::Name(i)) => {
+                if let Some((row, _)) = rows.get(i)
+                    && let Some(var) = self.unnamed(node, row)
+                {
+                    self.drafts.name_draft = Some(NameDraft {
+                        node,
+                        slot: row.slot,
+                        var,
+                        share: false,
+                        text: String::new(),
+                    });
+                }
+            }
+            Some(DoorPicked::Range(i)) => {
+                if let Some((row, _)) = rows.get(i) {
+                    self.ops.push(SessionOp::ProveRange {
+                        target: RangeTarget::Slot {
+                            node,
+                            slot: row.slot,
+                        },
+                    });
+                }
+            }
+            Some(DoorPicked::Unit(unit)) => {
+                for &slot in writable {
+                    self.ops.push(SessionOp::SetSlotUnit { node, slot, unit });
+                }
+            }
+            None => {}
         }
     }
 
@@ -1974,7 +2132,18 @@ pub(crate) fn slot_showing(
         number,
         text,
         source,
+        unit: None,
     }
+}
+
+/// **The unit a slot's field says after its number**: the unit it is
+/// written in, where its dimension has units to choose between — the
+/// one its doors' unit door picks.
+fn unit_in_field(row: &SlotRow, notation: Notation) -> Option<&'static str> {
+    if unit_choices(row.dimension).is_empty() {
+        return None;
+    }
+    props::rendering_unit(row.dimension, row.unit, notation).map(|unit| unit.symbol())
 }
 
 /// **The width a row leaves its field** — what is left of `ui`'s line
@@ -2086,6 +2255,7 @@ pub(crate) fn variable_showing(row: &VariableRow, notation: Notation) -> FieldSh
         number: props::shown_value(writing.unit, row.value.as_f64()),
         text: None,
         source: None,
+        unit: None,
     }
 }
 
@@ -2117,6 +2287,7 @@ pub(crate) fn defined_showing(row: &props::DefinedRow, notation: Notation) -> Fi
         ),
         text: Some(said.value),
         source: Some(row.definition.formula.clone()),
+        unit: None,
     }
 }
 /// **The two doors a variable's field has**: a bare number is a
