@@ -889,3 +889,18 @@ test, and a refactor that can be read and believed, with one wording
 change at the clearance seat. One rename was asked for: the new
 `tree::selection_said` shares a name with `DocSession::selection_said`,
 which means something else.
+
+## 2026-12-13: 9163 round 2, delta review
+
+Round 2 is at 22b42b9428:
+- the written loops move into a side table, `Evaluation::written`,
+  so `NodeError` is main's again;
+- an unresolved loop is lit at its anchor;
+- the re-resolve is detached;
+- the site is a 3 pt band under the picks;
+- `drawn_plane` and `NoSpace` read the stand-in;
+- there is one stop rule and one cross drawer;
+- the free-move limit is filed (`a-failed-free-profile-cannot-be-free-moved`).
+
+The delta review runs here on Opus at the same tier. It tests the
+lane's four claims, then mutates each previous fix back.
