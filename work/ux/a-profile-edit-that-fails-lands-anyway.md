@@ -52,3 +52,12 @@ Notes for the unit:
 Not in this row: dragging a variable through an invalid range (drive
 it first, then file it); the placement editor's own hold, which
 predates `[recipe.doors]` (`placement-hold-predates-the-door-rule`).
+
+## Approved (Ev, PR 9035, 2026-12-13)
+
+Ev approved the revision ("sounds great!", 15:08Z): D3 alone. A
+failed profile draws the loops it wrote, its failing place lit and the
+failure's message at it. D1 (holding a failing edit as a draft) and D2
+(the draft's lifetime) are withdrawn. An edit the door takes lands as
+its own undo step, under `[recipe.doors]` (PR 7075). D3 is being built
+on `ux/failed-profile-loops` (PR 9163).
