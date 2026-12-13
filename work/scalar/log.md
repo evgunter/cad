@@ -516,6 +516,10 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 
 **2026-12-13 01:33 UTC, note from BOXFINISH: designers are weighing how a record moves between scalars.** (BOXFINISH orchestrator) PR 8523 adds a third spelling of a scalar crossing (`geom_core::scalar_map::MapScalar::crossed_to`, the body copy-out's map) beside the inherent `map_scalar` on each geometry family (`crates/geom/src/scalar_lift.rs`) and the value view's `OverScalar::map`, and the three disagree on what crosses with a record (an approximating surface's certificate is carried by the first, dropped by the third). The row is BOXFINISH's (`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`, P1, design; it arrives with PR 8523), and two designers were dispatched on it at 01:32Z. The designers were pointed at this slate's `unitvec3-map-scalar-takes-any-closure…`, `a-value-view-door-may-return-a-number…`, `the-value-view-audit-left-four-reader-chains-untraced` and `f64-data-left-lifted-when-the-built-at-t-unit-closed` as evidence. Whatever is recommended is posted here before anything on this ground is built.
 
+### 2026-12-13 10:58Z — 9136 state-synced
+
+- The fix pass at `9a2c67f05` did all six items, and the first held without its stop condition. The cylinder's cross-section family is read on its axial class gate (`Axial::{Tilted, Section, Dropped}`). A circle tilted within the band refuses, and one tilted past it reads no family; the new row covers tilts from 1e-7 to 3e-5. The README's and `IsoReading`'s "the cylinder's cross-section records nothing" sentences are gone. `MarginDiag::worst_of` is the fold's one home.
+- I read the delta; there is no second review, since the fix list is the review's own. The change moves a classification, so 9136 merges on a green hosted gate, not on my read alone. Its row is closed in this commit.
 **2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
 - Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
 - The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
@@ -544,3 +548,46 @@ The stop's remainder moves to `a-frame-squared-from-stated-points-at-a-dual-is-n
 Usage, per `get_session` at each phase's end:
 - implementation and fix pass, one session: 35,505 output tokens, $3.98 (implementation alone, read at its archive: 13,343 output tokens, $1.72);
 - review: 37,452 output tokens, $3.59.
+
+**2026-12-13 10:58Z, F1: where a searched root stands at `f64`. The designers agree, `[ev]` PR 9181 is open, and PR 9147 builds the interim.**
+- **The finding.** One review in PR 9147's pair raised F1 (MAJOR) against the PR's claim 2. At `f64`, the walk's adjacent-float bracket is read as real numbers. On shallow crossings an exact-rational oracle put the model's root outside the stored bracket:
+  - 55.9 bands for a 1 km cylinder at sine 1e-3, ε 1e-12;
+  - 5.18 bands for a 100 × 0.1 torus at sine 1e-3, ε 1e-12;
+  - 5.4 bands for a 1 km cylinder or sphere at sine 1e-5, the default ε.
+  The P3 row filed on 9147's branch, `dl5-2s-proved-enclosure-at-f64-is-the-real-number-readings`, read DL5.2 as the real-number reading. It is replaced, not ratified.
+- **The design fork.** Three designers weighed it over three rounds (protocol `5b24fb5b13`; the draw and every round are on `analysis/design-fork/scalar-searched-root-f64`). They agree on these points:
+  - each crossing is posed first, on its lever L ÷ s against the rounding reach R (geom-core README, "Float rounding", PR 6964);
+  - a steep crossing takes 9147's adjacent-float bracket;
+  - a shallow root is placed, not refused, in a bracket whose ends are the residual's signs decided past the band, with the slope of one sign across it;
+  - the session box stands in for R until ONEROUND threads `Tol` to the walk;
+  - no chain-count factor, and no fallback to main's lever reach.
+- **Sequencing (mine).** Where L itself passes the box, the walk still takes the band bracket, with no third tier. One designer refused there and one kept main's reach. The bracket's ends are signs read on L, a weaker premise than any read of the place, which is read on L ÷ s. A refusal would pre-empt ONEROUND's `what-the-admission-floor-covers` fork.
+- **To Ev, PR 9181:**
+  - a "Float rounding" sentence;
+  - a DL5.2 clause;
+  - whether an `f64` run may read `Interval` to prove a shallow bracket (the same question as #9001).
+  PR 9147 does not wait on it.
+- **The build.** The brief for 9147's lane is `briefs/f1-build-the-composite-places-a-shallow-root.md` @ `9f6641a4ce` on `scalar/briefs`. Before landing, the lane measures three things:
+  - what the box plus the band newly refuses against main, at ε 1e-6, 1e-9 and 1e-12 and on the tour (PR 7140);
+  - the band bracket against R1's oracle on the six fixtures;
+  - whether `spline_composite_slope` can be misread past R.
+  A moved row comes to me before it is re-baselined.
+- **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
+
+### 2026-12-13 22:35Z — 9142 (the edge door folds into the certify bridge): fix pass 2 in; state-sync
+
+- Fix pass 2 at `dc3c095d58`: the second review's A–D and style items taken, its row ported; main merged with PR 9108, keeping this PR's shape (under it a dual holds no edge certificate, so `HeldLocus`, `certify_carrying`, `locus_certificate`, `EdgeCurve::uncertified` and `TangentTransport::uncertified` go); `d789b14355`'s lint red (a row read knots through the interim accessor) fixed; `work/green/` row filed for main's seat4/7/8 digest pins.
+- Row `the-edge-door-folds-into-the-certify-bridge` closed. BOXFINISH's design row on what a dual's edge door owes checks 3–6 stays open; this PR's interim gap is recorded there and on the PR body.
+- The experiment row rides this commit.
+### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
+
+- **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
+- **Fix pass** at `464285a305` (main merged in). Its moves: an undecided nappe escalates as main did, now pinned by an enumeration row; the arm's entries are owed at every scalar (the gate counts 121 owed, up from 119); dual rows reach the germs and the charge; `geom::Line::without_tangent` is the one home for a line on the value channel.
+- **Hosted CI on that head.** Kernel, lint, corrupt input, mesh, tools and closure are green. `gate ok` is red only through the slow set's two main reds, both open GREEN rows:
+  - `every_withdrawn_tolerance_stays_withdrawn` (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+  - `no_source_file_folds_the_bit_by_hand` (`main-red-face-normals-hand-fold-census-names-step-imports-one-record`).
+- **Behaviour moved, at f64 too:** a spline face at a cone apex now always reaches `CurvedBooleanUnsupported`, where main could raise `VertexNearConeAxis` first. Every reader of `VertexNearConeAxis` is on a plane or analytic face, and those still hand their datum.
+- **Filed:** `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2) and `four-spellings-of-an-aggregate-on-the-value-channel` (P3).
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
+  - review, Fable 5.2: 69,247 output tokens, $15.73.

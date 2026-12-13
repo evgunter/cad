@@ -2354,9 +2354,13 @@ is its preview.
   keeps it as a draft over the document, shows the door's refusal, and
   commits the draft whole on the first later change that makes it pass.
   So an unclosed chain is a draft that waits, never a document state,
-  and nothing waits on an Apply button. **Undo takes back the editor's
-  changes one at a time**, a pending one as surely as one that landed
-  (`ProfileEdit::take_back`): a change the door has not taken is the
+  and nothing waits on an Apply button. The door judges only what no
+  values make valid (DESIGN `[recipe.doors]`), so a circle typed
+  across the outline before its radius lands, and the profile shows
+  its failure (a failed profile stands in as its loops, below) until
+  a later change clears it, in whichever order the values are typed.
+  **Undo takes back the editor's changes one at a time**, a pending
+  one as surely as one that landed (`ProfileEdit::take_back`): a change the door has not taken is the
   draft's to undo, and the reload after the history undoes a landed
   one reopens the draft as it stood before it (`ProfileEdit::resume`),
   so a chain written one row at a time unwinds one row at a time
@@ -2774,6 +2778,11 @@ not draw is said, never dropped. When the failure is fixed the
 stand-ins are intermediate again, with nothing stored. Show and hide in the View pane are display state on top of it,
 and never enter the model. The product stays the slot the document
 writes.
+
+A failed profile stands in the same way, as the loops it writes: they
+are drawn where the document puts them, in the stand-in mark, as far as
+they got where a step itself failed, with the failing place lit and the
+failure's callout at it. Clicking them selects the profile.
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

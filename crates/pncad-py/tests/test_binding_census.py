@@ -1652,6 +1652,9 @@ BOUND_AS = {
     # the LANE decides.
     "ParamBoxError": "EvaluationError.kind",
     "SeedError": "EvaluationError.kind",
+    # `ParamBoxError::AxisUnbound`'s reason, crossing inside that tag
+    # (`axis_unrepresentable` or `axis_needs_session`).
+    "SpanRefusal": "EvaluationError.kind",
     # --- the certified range's doors and the two enums its answer
     # reads as words. The search itself, its field, its seed and its
     # answer types cross name for name (`src/py/range.rs`).
