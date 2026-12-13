@@ -726,9 +726,7 @@ fn cleared(
     // as the body it places ([`crate::world::copy_source`]), the
     // part the author picked.
     let seat = |var: pncad::document::VarId| match doc.selection(var) {
-        Some(selection) if !selection.names.is_empty() => {
-            selection_said(&selection.names, None, by)
-        }
+        Some(selection) if !selection.names.is_empty() => entities_said(&selection.names, None, by),
         _ => crate::tree::said(&pncad::document::sentence!(
             by.read(
                 doc.defined_by(var)
@@ -957,7 +955,7 @@ pub fn feature_of(name: &StableName) -> RecipeNodeId {
 /// **The entities of a selection, said as plain text**: each as a pick
 /// of it on `on` is said ([`PickedName`]) where the body it reads is
 /// known, else by its name alone; several joined with `and`.
-pub fn selection_said(names: &[StableName], on: Option<DrawnBody>, by: Speaker<'_>) -> String {
+pub fn entities_said(names: &[StableName], on: Option<DrawnBody>, by: Speaker<'_>) -> String {
     names
         .iter()
         .map(|name| match on {

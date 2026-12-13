@@ -936,13 +936,13 @@ impl SeatReads {
 
     /// **What the panel says the read reads**, as plain text
     /// ([`crate::tree::said`]): a selection's entities as
-    /// [`crate::tree::selection_said`] says them (as picks where the body
+    /// [`crate::tree::entities_said`] says them (as picks where the body
     /// is known), a node and a variable by the speaker, a built pose by
     /// what it is built of, a built part in parentheses.
     #[must_use]
     pub fn said(&self, by: Speaker<'_>) -> String {
         match self {
-            Self::Entities(names, on) => crate::tree::selection_said(names, *on, by),
+            Self::Entities(names, on) => crate::tree::entities_said(names, *on, by),
             Self::Node(node) => crate::tree::said(&pncad::document::sentence!(by.node(*node))),
             Self::Var(var) => crate::tree::said(&by.read(*var)),
             Self::Built(built, parts) => {
