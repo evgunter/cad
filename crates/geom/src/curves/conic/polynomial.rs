@@ -850,12 +850,11 @@ impl<T: Real> ConicPoly<T> {
 
     /// **[`Self::extremes`] with a first-order bound on each**: the
     /// bounds of the three coefficients they are read from (the pair's at
-    /// the offsets' sups), and the reading's own rounding. About a centre
-    /// that is the swing's and the sum's, in running arithmetic. About an
-    /// anchor it is [`offset_crests`]' few operations, a short chain's
-    /// charge of the swing at the phase's reach, the distance of the
-    /// phase from unit (its crest form holds exactly of a unit phase),
-    /// and the sum's rounding.
+    /// the offsets' sups), and the reading's own rounding, in running
+    /// arithmetic: about a centre the swing's and the sum's, about an
+    /// anchor [`offset_crests`]' own operations, the distance of the
+    /// phase from unit (its crest form holds exactly of a unit phase) and
+    /// the sum's.
     #[must_use]
     pub fn extremes_rounded(&self) -> (Rounded<T>, Rounded<T>) {
         let [h, p, q] = self.first_rounded();
@@ -866,12 +865,11 @@ impl<T: Real> ConicPoly<T> {
             }
             Held::Arc { phase: (c0, s0) } => {
                 let (ks, ss) = turn_sups(self.held);
-                let (trough, crest) = offset_crests(p.value, q.value, (c0, s0));
+                let (trough, crest) = offset_crests_rounded(p.value, q.value, (c0, s0));
                 let swing = self.swing();
                 let unit = Rounded::exact(T::one()) - exact(c0).square() - exact(s0).square();
-                let ops = rounding_charge(swing * (ks + ss - T::one())) + swing * unit.magnitude();
-                let inputs = p.error * ks + q.error * ss;
-                let offset = |x: T| exact(x).with_charge(inputs + ops);
+                let inputs = p.error * ks + q.error * ss + swing * unit.magnitude();
+                let offset = |x: Rounded<T>| x.with_charge(inputs);
                 (h + offset(trough), h + offset(crest))
             }
         }
@@ -950,6 +948,33 @@ impl<T: Decide> ConicPoly<T> {
             Held::Arc { phase } => anchored_roots(h - level, p, q, phase),
         }
     }
+}
+
+/// [`offset_crests`] in running arithmetic, `p` and `q` and the phase
+/// exact: each value its own bit for bit, each bound its operations'.
+fn offset_crests_rounded<T: Real>(p: T, q: T, (c0, s0): (T, T)) -> (Rounded<T>, Rounded<T>) {
+    let (p, q, c0, s0) = (exact(p), exact(q), exact(c0), exact(s0));
+    let amp = p.hypot(q);
+    let k = p * c0 + q * s0;
+    let cross = p * s0 - q * c0;
+    let over = |k: Rounded<T>| {
+        let sum = amp + k;
+        let den = sum.value.max(T::from_f64(f64::MIN_POSITIVE));
+        let num = cross.square();
+        let ratio = num.value / den;
+        let ratio = Rounded {
+            value: ratio,
+            error: (num.error + ratio.abs() * sum.error) / den
+                + T::from_f64(geom_core::UNIT_ROUNDOFF) * ratio.abs(),
+        };
+        let pick = Rounded::select_le_zero(k.value, amp - k, ratio);
+        let cap = amp + k.abs();
+        Rounded {
+            value: pick.value.min(cap.value),
+            error: pick.error.max(cap.error),
+        }
+    };
+    (-over(-k), over(k))
 }
 
 #[cfg(test)]
