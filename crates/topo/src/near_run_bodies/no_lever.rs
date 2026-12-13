@@ -129,53 +129,44 @@ fn wall_over_a_rim(pose: Pose) -> Built {
 }
 
 /// **A rim lying a rounding off another face, met at a vertex alone,
-/// is refused by the asks, naming it.** [`wall_over_a_rim`], as built
-/// and in every pose of [`poses`]: the pair `A`, `B` refuses as a part
-/// of `B` within the band of `A`, the part `Q2` or an edge out of it,
-/// and the whole body refuses the same way. The asks are asked before
-/// any cell of the pair is read, so they name the part first. Red where
-/// the asks are not asked: the walk then reads the pair `Crosses`, two
-/// stations about `1.1e-10` apart, naming no part.
+/// reads the walk's crossing in the band.** [`wall_over_a_rim`], as
+/// built and in every pose of [`poses`]: the asks find the part `Q2` or
+/// an edge out of it within the band of `A` and hold that refusal, and
+/// the walk, which outranks a held part with a crossing it verifies,
+/// reads the pair `A`, `B` `Crosses`, two stations about `1.1e-10` apart;
+/// the whole body reads a crossing of `A` under the band too, with `B`
+/// or, mirrored, with the face beside `A` across its edge from `O`
+/// (`1.8e-15` apart), whichever pair the walk reaches first. That
+/// separation is under ε,
+/// a coincidence by the band, so the body is rejected whichever reading
+/// answers (Ev, PR 7319): never `Embedded`. Pinned to the crossing
+/// between `A` and `B`, under the band, so a move of the precedence is
+/// seen. Red where the asks or the walk are not asked: the pair is then
+/// `Embedded`.
 #[test]
-fn a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name() {
+fn a_rim_lying_a_rounding_off_another_face_reads_the_walks_crossing_in_the_band() {
     for pose in poses() {
         let what = format!("the wall over a rim, {}, at {SCALAR}", pose.name);
         let built = wall_over_a_rim(pose);
-        let body = &built.body;
-        let q2 = (pose.map)(floor_at(90.0, 3.0));
-        let at_q2 = |v: VertexKey| {
-            let (p, q) = (
-                body.get_point(body.get_vertex(v).unwrap().point).unwrap(),
-                pt(q2),
-            );
-            // The point as stored is the corner as stated, to the bit.
-            format!("{p:?}") == format!("{q:?}")
+        let (a, b) = (built.faces["A"], built.faces["B"]);
+        let crosses_a_b = |verdict: &Embedding| match verdict {
+            Embedding::Crosses(c) => {
+                (c.faces == (a, b) || c.faces == (b, a)) && c.distance < band()
+            }
+            _ => false,
         };
-        let names_q2 = |verdict: &Embedding| match verdict {
-            Embedding::Refused(EngineRefusal::Sliver {
-                near: Some(part), ..
-            }) if part.length.1 < band() => match part.stranger {
-                crate::clearance::StrangerPart::Vertex(v) => at_q2(v),
-                crate::clearance::StrangerPart::Edge(e) => {
-                    let e = body.get_edge(e).unwrap();
-                    [e.he_plus, e.he_minus]
-                        .iter()
-                        .any(|&h| at_q2(body.get_half_edge(h).unwrap().start))
-                }
-            },
+        let crosses_a = |verdict: &Embedding| match verdict {
+            Embedding::Crosses(c) => (c.faces.0 == a || c.faces.1 == a) && c.distance < band(),
             _ => false,
         };
         let (pair, whole) = read_pair(&what, &built, ["A", "B"]);
         assert!(
-            names_q2(&pair),
-            "{what}: A, B refuse naming Q2 or an edge out of it: {pair:?}"
+            crosses_a_b(&pair),
+            "{what}: A, B read Crosses under the band: {pair:?}"
         );
         assert!(
-            matches!(
-                whole,
-                Embedding::Refused(EngineRefusal::Sliver { near: Some(_), .. })
-            ),
-            "{what}: the body refuses by the asks: {whole:?}"
+            crosses_a(&whole),
+            "{what}: the body reads a crossing of A under the band: {whole:?}"
         );
     }
 }
