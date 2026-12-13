@@ -1218,3 +1218,26 @@ Class findings:
   State no number, or meter it.
 - **A second rounding helper, minted to dodge the first one's grid,
   reads noise in every other unit.** Extend the home instead.
+
+## 2026-12-13: 9163 round 3 — orchestrator's read
+
+Round 3 is at 1d1de88357. The round-2 delta reviewer's tests
+(1a16abf1a5) are merged and green. I read the lane's commit whole and
+accept it:
+- `StandIn::points` is now read by all three of the drawing's readers:
+  the pick (as a segment of no length), the fit and the free-move box.
+- The lit cross takes the chain's heading. The preview's cross gives
+  way at the same world point, compared at 1e-12 m, where both come
+  from one 2-D point.
+- `MemberRefused` carries the member's `written` loops.
+- One `sketch::framed` composition replaces the two.
+- The docs and the PR body are true now.
+
+I accept the lane's reasoning that the startup fit predates the PR
+(the owed fit is spent on the sample box, and adding geometry never
+refits). It is not filed.
+
+What remains: the hosted gate on 1d1de88357, and 9168's final head.
+9168 is in round 2, and 9163 merges it once it is final, then
+re-gates. The lane was asked whether it closes 9168's deferral row
+`a-profile-failure-cites-no-site`.
