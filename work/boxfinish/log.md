@@ -1970,3 +1970,488 @@ Standing files re-read in full after a compaction (22:15Z).
 
 **PR 8472 merged at `a8b282678f`** (merge commit `4cae94116c5`), on its reviewer's delta read of what the merge of main re-wrote: APPROVE. Read, not built: all 20 emission sites paired against main's, each with main's `PieceRole`, no director recorded where main recorded none or dropped where main recorded one; open chains hold one `ConstructedSegment` in `Stored` and `Leg`, and no direction is held apart from a segment anywhere in the tree; none of the review's findings re-opens; the `large_enum_variant` allow's reason is true. Not verified by the reviewer: the author's 233-line dump against the new merge base. Hosted run on the head: every job green.
 - `a-constructed-loop-keeps-its-directions-beside-its-segments` closed. Its trigger fired for `a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners` (P1, H), which is **open and dispatchable**; the track's load is over budget by it (a report, not a lint failure). It is the next dispatch; the fillet lane, which stacks on this ground, has the merged tip.
+
+## 2026-12-12 22:29 UTC: the line pair dispatched
+
+**`a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners` dispatched** (implementer on Opus 5.5, `session_013QoYWU9herRmwEqp6oz9Qt`, branch `boxfinish/line-pair` cut from main at the constructed loop's merge; brief `probe/briefs/line-pair.md` @ `3b987656658` on `boxfinish/briefs`). The final state is the one its designers agreed on 2026-11-24 (the row's "Weighed"): a line records its director and its signed length as one value, and every reader reads the pair and none the two points. Letter H, **tier DUAL, a concurrent pair**, as the row has said since 2026-11-24: it changes what every line stores and what every door reads. No draw until the first review's dispatch.
+- The brief restates the final state against today's types (`UnitVec2` directors since PR 8364, `ConstructedSegment::Line { director }` and main's open chains since PR 8472) and has the lane re-take the row's measurements, all of which predate four landed units.
+- Coupling: the fillet-radials lane works in `profile`'s path layer on an unmerged branch; both lanes are told.
+
+## 2026-12-12 22:32 UTC: one-walk merged (PR 8456)
+
+**PR 8456 merged at `c571395197`** (merge commit `c895856c295`), on its reviewer's last read: APPROVE, no finding. What the merge of main forced was re-checked: `run_op` still takes the reads and no results; `stand_in` takes the entry found and the three stand readers go through it (the census row is red with a `NodeResult::Ok` match put back); `NodeValue::family` is still opaque; `View::with_replaced` is unchanged from the approved head. The `ReadCycle` guard is the right spelling (DEMONSTRATED: a second copy of the loop golden at another path makes the tracked-document walk panic naming it). The shared view in `quieting` reads the same entries. Run on the head: editor-core's fast set, 3,327 green, and 15 named rows. Not re-run on this head: six behaviour mutants, on code untouched since the approved head by the reviewer's reading. The unit's row was closed in the PR. The parted-gate lane is told (one conflict, a test module in `eval/wire.rs`).
+
+## 2026-12-12 22:34 UTC: the line pair's opening note ruled
+
+**Accepted:** `profile::Stride<T>` (a `UnitVec2` director and a length, private fields, one crate-private constructor called by the mint and by verbs that state a side by direction and length); `SegmentKind::Line { stride }`; `ConstructedSegment::Line { stride: Option<Stride> }` as main's shape, with a row holding that no validated line lacks one and that a recorded one is kept, not re-minted.
+- **Split, decided by me (sequencing, the agreed final state unchanged):** the edge's description is geom-brep's `SketchSegment::Line { a, b }`, a lerp read by topo, step-import and the skin; moving it is outside profile and sweep. In this unit the edge's carrier reads the pair; the description half is its own P1 row, filed by the lane now on its owner's slate with the readers that derive a direction or an extent from the two points. Alternative not taken: move the description in this unit (the designers' sentence taken literally); rejected because it widens an H unit across two more crates and nothing in the description's readers blocks the sweep doors' half. Until that row lands, "none reads the two points" is true of the profile and sweep readers only.
+- Owed in the report: a split edge's endpoint authority before and after, a row holding the carrier's end against the stored end at each scalar, and how many lines mint on the axis arm against the quotient arm over the tour and the corpus.
+
+## 2026-12-12 22:41 UTC: the reader door's pair dispatched; the map's interface moved
+
+**Reader door (PR 8457 @ `653fe28eb3`): the concurrent pair dispatched 22:41Z** on the post-main head (hosted green; one conflict in the merge, the slow-set filter). The draw and the pair's sessions are on `analysis/second-reviewer/boxfinish-reader-door`. The PR thread was re-read before briefing: one comment, the closure workflow's bot notice. What moved with main, by the lane's account and handed to both reviewers as a claim: main put the rays through the selection ball's centre inside `aimed_ray`, under the door; the census counts moved with main's edits only; mutant M1 now leaves the tilted-cut pin green where it turned it red on the first cut's door, and the lane has not separated the door's rule from main's rays as the cause. Both reviewers are asked to separate it, and to say what this head does with the parted gate's tilted cut with a pocket. The read-door lane has the head for its merge gate (the tilted cut whole at ±0.05 and ±0.1).
+
+**Body scalar map (PR 8523), first fix commit `f256ff27b9d`:** the trait's method is `MapScalar::crossed_to(&self, lift: &dyn Lift)`, `Mapping` is gone, and the derive bounds every field that names no scalar by `HoldsNoScalar` and refuses a second type parameter or a lifetime. The storing-door and piece-sort lanes are told and adapt once, on the final head.
+
+## 2026-12-12 23:14 UTC: gather-records' opening note ruled; the brief's premise corrected
+
+The gather-records lane (`boxfinish/gather-records`, on gather-carries)
+sent its opening note. Accepted: nothing keyed or stored moves; through
+an instance the gather reads the instance node's record by the door's
+`over`, and `parts_sym` is not read a second time; a copy under a
+motion has its source door's record unchanged; the refused gather's
+record is more than a small change (`ProductError`'s four post-decision
+arms are matched at 35 sites, a carrier would touch 174 call sites, and
+a refused census is re-run at each ask), so it becomes its own row,
+filed by the lane.
+
+**My brief's premise was wrong, and the lane found it.** I wrote "each
+`Source` has the record of the value it came from", believing a
+gather's sources come from several values. Every door's sources come
+from one value, so every `Source` of one gather would hold the same
+record. Ruled: one record per gather unless a gather with sources from
+more than one value exists (then it is named, and owes the per-source
+field and a real order row); the order row I asked for goes, and
+replay-twice equality is pinned in its place. Also asked, to be
+answered in the report by the final state: whether `Census` can be
+built whole with its door's record when the scope closes, rather than
+hold a `OnceLock` the evaluator writes later behind an `unreachable!`.
+
+Measurement so far (the lane's, unfinished): no gather runs inside a
+session anywhere in editor-core's fast set (575 rows over the 96
+session-using modules); seven in the slow rows read so far, all at the
+plain door, with identical counts whether the gather reads its sources'
+records or not. If zero holds over the whole slow set and the tour, and
+no witness document can be built, that is a finding about the row's
+premise and leads the report.
+
+The first of the dual-slots unit's two reviews is in; nothing is done
+with it until the second is.
+
+## 2026-12-12 23:21 UTC: pose-rate merged (PR 8458)
+
+Merged at `1e9bcd0c24` on my own read of the fix pass's delta (two
+commits over the reviewed head plus a clean merge of main): `route`
+takes the tilt alone and reads its rate as `tilt.abs()`, so the two
+callers can no longer pass a rate that is not the tilt's magnitude; the
+threshold row's self-fixing count is deleted; the rounding charge's
+claim site says why no fixture can catch its removal (it outgrows the
+pad's spare only beyond about 270 m of coordinates); one spelling of
+the margin. Hosted: kernel fast set 2,729, both eps rows, lint, mesh
+and the closure run (13,606) green; `gate ok` red on the slow set's two
+reds, both red on main and both filed (the window oracle's pinned-red
+row on GREEN, the roster's `WALL_FRAME` on CIW).
+
+**N-1 is taken and not fixed, and its row carries it.** A pair of
+coplanar lines meeting at an end of their overlap (every corner, every
+tee) has a parallel margin that is a function of the pad alone, so
+between 2.9° and 29.9° it reads in band and leaves an escalation where
+main read Negative; a later read of the router decides every one (81
+calls in the suites; the reverse, where main escalated and the head
+does not, is 763). The table and counts are on
+`the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`,
+whose fix (abandoned attempts leave nothing) removes it.
+
+The lane's instrument note is worth keeping: a differential whose
+"main" mode re-derives main's input (it passed `s/c` as the tilt)
+reported eight answer changes that were the instrument's; the earlier
+form, with main's rate passed separately, found none.
+
+## 2026-12-12 23:35 UTC: piece-sort's review adjudicated; spine-token's review re-dispatched
+
+**Piece-sort** (`boxfinish/piece-sort` at `49fadfa8a62`, single FULL
+review): APPROVE-WITH-FIXES, no MAJOR, and no wrong role found (the
+battery's 68, 52 and 56 shells at the three ε read the plain build's
+role; `Dual<Interval>` agrees with `Interval`). The reviewer's rows are
+on `boxfinish/review-piece-sort` at `c7242a5408`. One fix list went to
+the lane. What it turns on:
+
+- **The arm's claim is false on two paths.** A dual's own round zero
+  runs before the arm, so a shell with a face the closed form refuses
+  (an ellipse-trimmed cylinder wall) never reaches the base, where f64
+  reads it through the quadrature. And a refused copy falls through
+  silently to the dual's own walk, which answers differently from f64
+  on a raw-door body (three solids at f64, two at `Dual<f64>`, `Ok`
+  both). I had accepted "a body whose copy the base refuses keeps its
+  own reading's refusal" believing that reading refuses; it does not.
+  Ruled: at a dual the role is read at the base whether or not the
+  dual's round zero stands, and no copy means no role, refused typed
+  with the copy's reason.
+- **The rows were not witnesses at ε 1e-6**, though the report said so:
+  with the arm deleted all 37 pass there, because the dual's own sums
+  decide the needle. The stand-down asked only whether a ray reads.
+- **The differential cited as evidence never reaches the arm**: the
+  corpus copy-out rows and the hollow island make no arm call.
+- Two mutants survive every row (the budget dropped, the base lane
+  absent); the field behind the first may be inert and then goes.
+- Cost, measured by the reviewer: six copies per Boolean, five of one
+  operand; a needle union builds in 17–18 ms against 11.4 ms. Stated at
+  the site and on the switch's parked row, which removes it.
+
+**Classes.** (1) *A stand-down condition is the whole negation of what
+the row witnesses*: a row for an arm that acts when A and B stands down
+unless both hold, or it passes green with the arm deleted wherever only
+A does. Delete the arm at every ε row before calling a row its witness.
+(2) *A differential is evidence for an arm only with the arm's call
+count beside it*: three suites named as the unit's evidence made zero
+calls. (3) *"Falls back to its own reading's refusal" is a claim that
+the fallback refuses*: check that it does on the body that takes it;
+here it answered.
+
+**Spine-token** (PR 8474): the lane merged main, re-made the box row
+(plain `Interval` now builds over the 1e-11 box; `Sym` refuses later,
+logged) and froze `02c71e1250` with the hosted run green. Its 12-06
+reviewer was lost to the outage, so a fresh single FULL review is out
+on that head, told to read what the merge forced as part of the unit.
+
+The map's branch lacks `scalar-map-derive` in the two demo roots' lock
+files (found by piece-sort's reviewer); its lane was told.
+
+## 2026-12-12 23:53 UTC: dual slots' two reviews adjudicated (PR 8532)
+
+Both reviews of `a581ae02` are in: one APPROVE-WITH-FIXES, one
+NOT-MERGEABLE-AS-IS on a single red row with a one-line fix. Neither
+found a wrong value, tangent, key or refusal: one slot is byte-identical
+to the merge base on two independent differentials (an interval base
+included), and slot i of a four-slot build equals its one-slot build
+over 505 builds. The adjudicated union went to the lane as one fix
+message; the reviewers' rows are on `boxfinish/review-dual-slots-1`
+(`96d15772d8`) and `-2` (`414d459de9`).
+
+- **The blocker**: `certified_endpoint_census` is red on the head
+  (`interval.rs` reads 59 endpoints against a pin of 58): the new
+  `Interval::copysign_kink` reads an endpoint a third time. The row is
+  in the slow set and the diff does not spell it, so `gate ok` was
+  green over it.
+- **A selection that reads tangents, older than the unit.**
+  `SolveScalar::zero_everywhere` at a dual reads every slot, and
+  `mate::turn::aligned`, `across` and the `identity` shortcut decide
+  with it. So a K-slot build can pick another construction than the
+  one-slot build of the same parameter, depending on what the parameter
+  is chunked with, and the unit's "slot i is the one-slot build, for
+  every operation" is false through that site by construction. The
+  one-slot impl already read its one tangent, which makes a seeded
+  build select differently from the plain build, against the geom-core
+  README's DL5.3 ("a selection … a dual takes it on its value alone")
+  and DL1. Ruled: the unit scopes its claim and says the site decides;
+  the lane files the site as a P1 row on the mate's owner; nothing
+  changes there in this PR. The copy-out falsifier (a dual build's copy
+  is the plain build) is where it would first show.
+- Rows: several mutants survived the author's rows and are pinned by
+  the reviewers' (a kink settled on slot 0 only, a positional tangent
+  read in `stackup`, three formula sites and the stored crossing's
+  dt/dp reading slot 0); the evaluator rows ran one count at one base.
+- The type: `Tangent`'s impls admit a dual over a dual and over `Sym`,
+  which have no sentence; `Kink` has arms `f64` cannot make, one
+  answered by a NaN.
+- Text, and the cost figures that chose the compiled counts, which
+  live only in the PR body.
+
+**Classes.** (1) *A census row that pins a count per source file is
+not selected by a diff that edits that file*: the gate selects slow
+rows by name and by test file, so a third endpoint read went green.
+The lane files it on the gate's owner; until it is fixed, a lane that
+edits a file a census pins runs that crate's census and roster rows
+itself. (2) *A site listed as "a formula written once over the slots"
+may be a decision*: a boolean folded over every slot is a selection,
+and DL5.3 says what a dual does with one. Ask of each listed site
+whether its result is a number or a choice.
+
+## 2026-12-12 23:58 UTC: storing door's and plain-box's reviews adjudicated; check-in
+
+**Storing door** (`boxfinish/storing-door` at `4d3bc80bc3b`; dual tier,
+sequential): APPROVE-WITH-FIXES, no MAJOR, so by the protocol's
+sequential rule it is the unit's only review. The reviewer could not
+make a dual store what its base refuses, keep a reach or value the base
+did not give, or get a derivative to the admit. Rows on
+`boxfinish/review-storing-door` at `b78e57779f`. One fix list. Ruled:
+
+- **The proof types do not cross by the map.** With `MapScalar` derived
+  on `Proposal`, `Held`, `Along`, `Bisected` and `Advance`, any crate can
+  take a proposal to another scalar by any sealed lift and the door
+  stores it: an f64 search's proposal mapped to `Interval` is stored
+  with a reach (1.593e-9) no `Interval` search stated (its own:
+  2.164e-9). No production caller does it. Final state: none of the
+  five implements the map; the door's one crossing is a private view
+  from a dual to its base. The argument that is true is the one the
+  reviewer demonstrated, that the dual search proposes the base
+  search's candidate, bracket and point bit for bit; the three
+  sentences offered in its place were true-and-beside-the-point, true
+  of one of three proofs, and false.
+- **The admit reads a carrier, so it is handed one**: `Span::mapped`
+  mapped six fields nothing reads, and two certified speed bounds
+  gained the map only to feed it. Both go.
+- The record row is green under every mutant but a moved value: it
+  witnesses that the call ran. It is to compare the stored tangent and
+  reach, or the row it closed re-opens for what a document cannot see.
+
+**Plain-box** (PR 8496 at `1e485c72ea`; single FULL): APPROVE-WITH-FIXES,
+no MAJOR; every row said to pin the fence is red under its mutant. Rows
+and one filed row on `boxfinish/review-plain-box` at `bc3a27f87a`. One
+fix list. What it turns on:
+
+- **The retired mode is reachable by another door.** `Sym<Interval>`
+  with no session installed, over a box of width, through the public
+  `evaluate`, equals plain `Interval` node for node on 13 documents:
+  outside a session the structural question answers nothing, so no
+  decision reads an expression. Every production door installs a
+  session, and it predates the unit. The lane corrects the body ("no
+  build can re-run plain `Interval` over a box" is false; the reviewer
+  pushed the guard said to be impossible) and files it at P1: a named
+  span of width binds only inside a session, or has no spelling.
+- The body's "no verdict, refusal or drive text differed" is false of
+  two documents: the pair refuses a profile replay one step earlier
+  with an empty escalation log where plain `Interval` logged the
+  cause. Main's, filed by the reviewer.
+- "Rules off" is a zero budget and nothing else; the two other
+  ingredients its docs name are inert.
+- Six sentences the change made false in files it edits; a class of
+  re-cut rows whose width was the retired lane's floor, kept with the
+  reason deleted.
+
+**Classes.** (1) *A derive on a proof-bearing type is a door for every
+lift* (second instance; the map's review found the first on the
+derive, this one on its users): a type whose value is evidence gets its
+crossings written, one per direction that has an argument. (2) *A mode
+retired at one door is retired when no door reaches it*: after closing
+a mode, ask what the mode IS (here: decisions made without an
+expression over a width) and search for every state that is that, not
+for the constructor that was removed. (3) *A row that is red only when
+the value moves witnesses the call, not the guarantee.*
+
+**Check-in (23:55Z).** Every lane alive. The read door's push went
+through (`2214484da1` on the remote); asked whether that is the head
+to review. Anchor-place (PR 9047) was parked on a probe three hours
+into a run on a superseded head while its gate had concluded (red on
+the slow set only); told to read the reds, drop the probe and report.
+
+## 2026-12-13 00:39 UTC: parted gate merged (PR 8455)
+
+Merged at `e24942d32e` (merge commit `d455d5381b`) on the reviewer's
+APPROVE of the fix pass's delta, the hosted gate green on that head.
+The reviewer ran the one mutant that mattered and read the rest.
+
+- **My question about a failed assertion found a defect.** On the
+  reviewed head the failure arm settled any failed node with a turned
+  record, and the certifying vector drops assertion rows, so a leaf
+  whose only difference was a failed assertion with a turned record
+  certified where main bisects. Fixed: the arm settles only a node the
+  vector holds. DEMONSTRATED by the reviewer: with the guard removed
+  the new row goes red printing `certified`.
+- The tilted cut with a pocket runs in the slow set with its class
+  counts (16 certified, 32 parted, 16 budget; containment false). Its
+  three named causes (the Boolean's glue-pair query handing on other
+  candidates over the leaf box at two subtracts; an extra point-in-solid
+  advance at one) are in the test's header and asserted by nothing:
+  another cause parting the same 32 leaves stays green.
+- A refusal's verdicts and marks are compared by both debug checks; a
+  family's refusal carries its members' records.
+- One behaviour change by the shared opening: the parity door refuses
+  `NothingVaries` for a box with no axis, where it replayed. No corpus
+  document has one.
+- A fix-pass commit (`d0bfc8b387`) cut a block from `drive.rs` and does
+  not build; the next restores it, character for character by the
+  reviewer's diff. Both are in history before the green head.
+
+Filed from the delta read:
+`a-familys-refusal-carries-its-members-decisions-and-not-their-escalations`
+(P3) and
+`the-failure-arms-guard-spells-the-certifying-vectors-predicate-a-second-time`
+(P4). Filed by the lane:
+`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`
+(P1). VERDICT has rows parked on this PR; noted on its log.
+
+**Class.** *"Can X happen?" asked of a lane gets a trace, and the trace
+is the review.* The assertion defect was found because the fix list
+asked for a trace of one path rather than a fix; three reads of the
+diff had passed it.
+
+## 2026-12-13 00:45 UTC: two rows the parted gate opened are dispatched
+
+Both were waiting on PR 8455 and are P1, so they go out now rather
+than behind the lanes in flight. Briefs: `probe/briefs/turn-engine.md`
+and `probe/briefs/lane-partings.md` (briefs `2bb198a838`).
+Implementers on Opus 5.5.
+
+- **`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`**
+  on `boxfinish/turn-engine`. Tier: single FULL review on Fable 5.2:
+  it changes what a certificate's evidence and the resolver's
+  diagnosis name, and believing that takes more than reading it. The
+  lane sends an opening note saying what a turn is for each kind of
+  difference and whether either narrower reading is needed; if more
+  than one final state is defensible it stops there and the question
+  goes to designers.
+- **`the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same`**
+  on `boxfinish/lane-partings`. Tier: single FULL review on Fable 5.2,
+  for the same reason (a repair changes what one lane logs). Step 1 is
+  a trace of every pinned parting to its cause BY RUNNING (the row's
+  earlier traces were read); the lane then waits for my answer on each
+  repair, since which lane's logging is right is a decision about what
+  the record means and several sites are other programs' ground.
+
+The two share the parity test: the engine lane owns how it reads a
+difference, the partings lane owns its pins.
+
+Alternative not taken: holding both until the one-build units land, to
+keep the slate short. Nothing in either reads the one-build work, and
+the track's load does not change by dispatching them.
+
+## 2026-12-13 00:51 UTC: the turn engine's opening note; its question is with three designers
+
+The lane's note (session `session_013QoYWWtxDrwYu17Zg7THs3`, base main
+`ee132aa551`) lays out what each of the three readings names today,
+case by case, and stops at one question: where a check turns and a
+choice turns later, the drive names the check and the resolver the
+choice, and the lane sees three single-answer states it could build.
+
+- **Ruled, mine:** a failed node's record is read by every consumer
+  (`path_in` folds into `record_in`); the parity test's GATE stays
+  vector inequality, as E6 states it, and only the naming of its first
+  difference goes through the engine (marks are not the same at every
+  scalar and the certificate omits them); a same-named skip cannot be
+  told from a turn by what a record holds, so nothing is built for it
+  and what it would need goes on the partings row.
+- **Built now, whatever the answer:** one walk that returns everything
+  it saw up to the first choice turn, with today's readings as named
+  views over it, and an instrument counting the cases over
+  editor-core's suites.
+- **To designers** (`docs/DESIGN-FORK-PROTOCOL.md`; three, labelled A,
+  B, C; the statement is `probe/briefs/fork-turn/statement.md`, briefs
+  `4cc231a8ad3`, and holds the problem only): what the tree should hold
+  as the answer to "what turned at this node between two runs", and
+  what the drive's evidence and the resolver's diagnosis should each
+  say when a check and a choice both turn, when only a check does, when
+  a mark differs, and when a node failed. Sent rather than ruled
+  because the states differ in what a user is told (the reason given
+  for a vanished name is a resolver diagnosis, on DOCTAIL's ground) and
+  E6's clause names "that decision" without saying which of two. The
+  row carries `design: true` until it is answered. It goes to Ev only
+  if the designers split or their answer changes ratified text.
+
+## 2026-12-13 00:57 UTC: the read door's report on its post-main head; its pair is out, with two open problems disclosed
+
+PR 8459, head `2214484da1` (main `6de718b296` merged), frozen. The
+pair lost to the outage is re-dispatched as its protocol asks, on the
+same brief (`probe/briefs/review-read-door.md`, briefs `625bea6dac3`)
+with one identical set of overrides in the dispatch message: the new
+head and merge base, what the merge forced, the fix below, and the two
+open problems. Reviewers `session_013QoYWUAzna9VxCDTp3dnyq` and
+`session_013QoYWXWLDPd1dgmhPNebQi`, about three hours.
+
+- **Fixed by the lane (the question probe 6 sent it, pin 1):** the
+  door's midpoint was ½(lo+hi), which overflows at the literal
+  `f64::MAX` under a `min`, so a first-order read declined. Now
+  `lo + ½(hi−lo)`, with a row. The same defect had shut the door on
+  the plate at ±0.1 under new main.
+- **Open, the unit's, untraced: the door's answer differs by build.**
+  Three node-store rows are red on the hosted slow set: built jointly
+  with geom-core the door certifies the retrying pad whole at the
+  root; built alone the same head takes three leaves, as main does.
+  An answer that depends on which crates are built together is a
+  determinism defect whatever the document.
+- **Open, untraced: the merge gate's row is not met.** With the reader
+  door (`653fe28eb3`) merged in and both doors open, the tilted cut
+  parts at the root at ±0.05 and in both halves at ±0.1; with this
+  door shut it is whole. Since PR 8455 such a leaf is `Parted` or a
+  panic, so it is re-measured on current main.
+- Cost against main: at most 1.03× a leaf; the cut at ±0.025 goes from
+  4 certified leaves to 1.
+- The lane reports its halved-remainder mutant is no longer red (a
+  dropped remainder is). With the reviewers as a claim.
+
+**Decision (mine): review and trace in parallel.** The alternative was
+to hold the pair until both problems are traced. The pair's bulk is
+whether the first-order enclosure holds every member at every
+operation, which neither problem's fix is likely to move, and the unit
+has waited a week; the cost is a delta read of whatever the traces
+change. The lane traces on a side branch (`boxfinish/read-door-trace`)
+so the PR's head stays frozen, and its fixes join the fix pass.
+
+## 2026-12-13 01:07 UTC: the turn fork's two rounds; piece-sort's fix pass in; one of the reader door's pair in
+
+**The fork on what turned at a node** (row
+`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`).
+Three designers, labelled A, B, C; first reports in by 00:58Z, round 1
+by 01:02Z, round 2 out 01:07Z. Statement, reports and both rounds'
+questions: `probe/briefs/fork-turn/` on `boxfinish/briefs` at
+`5fb27b3e228`.
+
+- **Agreed after round 1** (each checked the others' claims against
+  the tree):
+  - One comparison of a node's two records, in `resolve/vdiff.rs`, in
+    three parts: each run's standing; the branch (the first difference
+    along the choices and the candidates their queries handed on,
+    today's `first_turn`); the checks, read over the stretch before
+    the branch's first difference. A failed node's record is read as
+    it stands (`record_in`), and `path_in` goes.
+  - The resolver reads the branch only. The drive names the choice
+    first where a check and a later choice both turn (today it names
+    the check alone). The parity test certifies on equal vectors and
+    names a difference through the same comparison.
+  - Marks stay out of the certificate. One report had proposed
+    comparing them and withdrew it after checking its own example:
+    the blend's marked threshold tests (`sweep::blend::reach::sure`,
+    `sure_below`, `fine`) answer by box width, so comparing them would
+    refuse leaves whose build is the same.
+  - The same-named skip is repaired at the filter that skips without a
+    mark (DOCTAIL's open row
+    `hand-written-box-filters-steer-the-first-turn-unmarked`), not by
+    a subject on each decision.
+  - `Parted { node, step }` should say what parted: `step` has three
+    documented meanings today. That is the one ratified line that
+    changes (E6's signature block, through `[ev]` PR 7700), so it goes
+    to Ev, separately from the rest. The no-flips clause stays word
+    for word.
+- **Still open, round 2:** whether the checks' part holds every check
+  answered with the other sign on the shared stretch, or the first
+  check difference only. Positions crossed here in round 1.
+- **Interim ruling to the lane (01:01Z):** build the agreed ground,
+  keep the checks' part able to hold either answer, leave
+  `Parted { node, step }` as it is until Ev answers. Also asked of
+  it: rewrite `diff_verdicts`' doc where it says a node logs the same
+  passes at every scalar, which is false; say what
+  `VerdictVector::of` gives a failed node; count how often a check
+  turns before a choice at one node.
+
+**Class, for whoever builds on the certificate:** a test recorded only
+as a mark is assumed not to change what is built when every decision
+is equal. No designer found a counterexample, and none searched the
+whole tree; the blend's three-way readings (`surgery::strip_reading`,
+`settle`) are where to look. If one exists, the repair is to log that
+test as a choice. Filed when the fork closes, with the fork's other
+residue.
+
+**Piece-sort: the fix pass reported (01:02Z), head `bdbf1299d8`.**
+Every item taken; the delta read went to the reviewer at 01:07Z.
+
+- The role is read at the base before any round at the dual
+  (`AtRestPolicy::roles_at_base`), with a row on the reviewer's
+  ellipse wall that is red under three mutants.
+- A refused copy is a typed refusal with the copy's reason
+  (`MassPropsError::BaseUncopied`), not a role.
+- **Left open and said:** through the sort itself the refused-copy
+  needle still returns 2 solids against f64's 3. The sort moves
+  nothing beside one decided Outer and leaves the refusal to check 10
+  at the gate, which a dual's finish does not run until the switch.
+  The row pins both. The reviewer is asked whether that is a sound
+  place to leave it; if it stands it is a claim on the switch
+  (`delete-the-box-scalar-sweep-leaf-switch`).
+- Measured: a role read at `Dual64` logs 1464 verdicts against f64's
+  504. The extra 960 are the copy's edge certifications, logged as
+  checks inside a role read and as choices outside that scope; the
+  whole sort's choices are identical (96 each).
+- Filed on ONEROUND:
+  `a-volume-predicate-at-a-dual-settles-on-the-walks-own-enclosure`.
+- Not run: demos clippy, pncad-py's Python suite, hosted CI (no PR
+  until the map and PR 9016 are on main).
+
+**Class, for the switch and the turn engine:** a dual's run logs the
+base copy's certifications, so its decision record is longer than its
+base's row for row, and the role those rows are logged under depends
+on the scope they are read in. Anything that compares a dual run's
+record with its base's (`resolve/vdiff.rs` hashes check rows too)
+meets this.
+
+**Reader door (PR 8457):** one of the pair's two reports is in
+(00:56Z); the other is due about 02:00Z. Nothing goes to the
+implementer until both are in and coded.
