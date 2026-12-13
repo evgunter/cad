@@ -2,10 +2,11 @@
 id: a-named-span-of-width-at-the-pair-binds-with-no-session-installed
 kind: issue
 title: A named span of width binds at Sym<Interval> with no symbolic session installed, so a document is still evaluated over a box of width with no expression read
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxfinish/named-span
 ---
 
 (Filed 2026-12-13 by BOXFINISH's plain-box lane, PR 8496, on its
