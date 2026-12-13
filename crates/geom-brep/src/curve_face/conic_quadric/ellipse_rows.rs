@@ -425,7 +425,7 @@ fn the_first_harmonic_arm_places_its_roots_along_the_arc() {
         }
     }
     assert!(
-        certified >= 5,
+        certified > 5,
         "the sweep certifies its deep crossings: {certified}"
     );
 }
