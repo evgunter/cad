@@ -104,24 +104,75 @@ impl<T: Real> Position<T> {
 
     /// **The conic's height along `n` from `o`**, `(P(θ) − o)·n`, of
     /// degree one: the stored point's height ([`crate::plane_offset`])
-    /// plus [`Self::along`]'s pair. `n` need not be unit; the frame is
-    /// read as square.
+    /// plus [`Self::along`]'s pair, bit for bit. `n` need not be unit.
+    ///
+    /// Each coefficient's bound is that of its own formula: the same
+    /// formula in running arithmetic (`geom_core::running`), its bound
+    /// and its distance from the plain value. [`Self::along`] reads the
+    /// frame as square, where the curve the stored numbers state has the
+    /// pair `(a·(u·n), b·(v·n))`; the two differ by exactly
+    /// `a·((u·n)(|â|² − 1) − (u·â)(â·n))` (and `v`'s likewise), which is
+    /// charged as measured, so the bound holds of the stated curve on any
+    /// admitted frame.
     #[must_use]
     pub fn height(&self, o: Point3<T>, n: Vec3<T>) -> ConicPoly<T> {
         let (p, q) = self.along(n);
         let (a, b) = self.semi;
+        let (rp, rq) = self.along_rounded(n);
+        let skew = self.skew_along(n);
+        let h = crate::frame::plane_offset(o, n, self.at);
+        let rh = crate::frame::plane_offset_rounded(o, n, self.at);
+        let off = |plain: T, run: Rounded<T>| {
+            exact(plain).with_charge(run.error + (plain - run.value).abs())
+        };
         let reach = n.norm();
+        let d = self.at - o;
+        let products = (d.x * n.x).abs() + (d.y * n.y).abs() + (d.z * n.z).abs();
         let mut c = ConicPoly::zero(self.held);
-        c.set(
-            0,
-            0,
-            crate::frame::plane_offset(o, n, self.at),
-            (self.at - o).norm() * reach,
-        );
-        c.set(1, 0, p, a.abs() * reach);
-        c.set(0, 1, q, b.abs() * reach);
+        c.c[0][0] = off(h, rh);
+        c.c[1][0] = off(p, rp).with_charge(a.abs() * skew.0);
+        c.c[0][1] = off(q, rq).with_charge(b.abs() * skew.1);
+        c.mag[0][0] = products;
+        c.mag[1][0] = a.abs() * reach;
+        c.mag[0][1] = b.abs() * reach;
         c.degree = 1;
         c
+    }
+
+    /// [`Self::along`] in running arithmetic, its inputs exact.
+    fn along_rounded(&self, n: Vec3<T>) -> (Rounded<T>, Rounded<T>) {
+        use geom_core::running::{cross, dot, exact_vec};
+        let (a, b) = self.semi;
+        let ax = exact_vec(self.axis);
+        let nr = exact_vec(n);
+        let len = dot(nr, nr).sqrt();
+        let across = |m: [Rounded<T>; 3]| cross(cross(ax, m), ax);
+        let facing = across(core::array::from_fn(|i| nr[i] - ax[i] * len));
+        let away = across(core::array::from_fn(|i| nr[i] + ax[i] * len));
+        let key = self.axis.dot(n);
+        let d: [Rounded<T>; 3] =
+            core::array::from_fn(|i| Rounded::select_le_zero(key, away[i], facing[i]));
+        (
+            dot(exact_vec(self.u), d) * exact(a),
+            dot(exact_vec(self.v), d) * exact(b),
+        )
+    }
+
+    /// **How far the square frame's pair stands from the stated one**, per
+    /// unit semi-axis: bounds on `|(u·n)(|â|² − 1) − (u·â)(â·n)|` and on
+    /// `v`'s, each term read at the scalar with its own dots' rounding
+    /// (four units of their products) added, so a frame square to its
+    /// rounding is charged only that.
+    fn skew_along(&self, n: Vec3<T>) -> (T, T) {
+        let unit = T::from_f64(4.0 * geom_core::UNIT_ROUNDOFF);
+        let mag =
+            |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
+        let dot_hi = |x: Vec3<T>, y: Vec3<T>| x.dot(y).abs() + unit * mag(x, y);
+        let ax = self.axis;
+        let defect = (ax.dot(ax) - T::one()).abs() + unit * mag(ax, ax);
+        let along = dot_hi(ax, n);
+        let one = |w: Vec3<T>| dot_hi(w, n) * defect + dot_hi(w, ax) * along;
+        (one(self.u), one(self.v))
     }
 
     /// **The squared distance from `o`, or from the axis through `o`
@@ -312,13 +363,6 @@ impl<T: Real> ConicPoly<T> {
             degree: 0,
             held,
         }
-    }
-
-    /// A coefficient formed from stored numbers by a short chain at the
-    /// magnitude `mag`, charged that chain's rounding.
-    fn set(&mut self, i: usize, j: usize, value: T, mag: T) {
-        self.c[i][j] = exact(value).with_charge(rounding_charge(mag));
-        self.mag[i][j] = mag;
     }
 
     /// The degree, at most [`MAX_DEGREE`].
@@ -571,14 +615,21 @@ impl<T: Real> ConicPoly<T> {
     }
 
     /// **A bound on the distance of the computed `F` from the exact one
-    /// at any angle**: the coefficients' bounds at their monomials' sups,
-    /// and the evaluation's rounding charged against [`Self::terms`].
+    /// at any angle**: the coefficients' bounds at their monomials' sups
+    /// (each carries its own formation), and an evaluation's rounding
+    /// charged against the coefficients' values at those sups.
     #[must_use]
     pub fn noise(&self) -> T {
         let (ks, ss) = turn_sups(self.held);
-        monomials(self.degree).fold(rounding_charge(self.terms()), |acc, (i, j)| {
-            acc + self.c[i][j].error * ks.powi(i as i32) * ss.powi(j as i32)
-        })
+        let (errors, values) =
+            monomials(self.degree).fold((T::zero(), T::zero()), |(e, v), (i, j)| {
+                let sup = ks.powi(i as i32) * ss.powi(j as i32);
+                (
+                    e + self.c[i][j].error * sup,
+                    v + self.c[i][j].value.abs() * sup,
+                )
+            });
+        errors + rounding_charge(values)
     }
 
     /// **The polynomial's harmonics**: `F = Σₖ cos[k]·cos kθ + sin[k]·sin kθ`,
@@ -616,7 +667,7 @@ impl<T: Real> ConicPoly<T> {
 
     /// The harmonics' amplitudes `Aₖ = |(cos[k], sin[k])|`, `k ≥ 1`, and
     /// the constant.
-    fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
+    pub(super) fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
         let (cos, sin) = self.harmonics();
         let amp = core::array::from_fn(|k| {
             if k == 0 {
@@ -630,13 +681,14 @@ impl<T: Real> ConicPoly<T> {
 
     /// **The `(lo, hi)` of the exact `F` over the whole turn**: the
     /// constant less and plus every harmonic's amplitude, widened by
-    /// [`Self::noise`] and by the expansion's own rounding, charged at the
-    /// coefficients' magnitudes.
+    /// [`Self::noise`], whose chain charge covers the expansion's own
+    /// rounding (halvings and sums of the coefficients at their
+    /// magnitudes).
     #[must_use]
     pub fn range_over_turn(&self) -> (T, T) {
         let (c0, amp) = self.amplitudes();
         let swing = amp.iter().fold(T::zero(), |acc, &a| acc + a);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         (c0 - swing - slack, c0 + swing + slack)
     }
 
@@ -648,7 +700,7 @@ impl<T: Real> ConicPoly<T> {
     pub fn derivative_bound(&self, n: usize) -> T {
         let (c0, amp) = self.amplitudes();
         let order = i32::try_from(n.min(4)).unwrap_or(4);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()
@@ -696,11 +748,13 @@ impl<T: Real> ConicPoly<T> {
         // amplitude `amp`; about an anchor it is bounded term by term. The
         // bounds of its coefficients the first degree does not carry
         // (`c₂₀ − c₀₂` and `c₁₁`) are charged with it.
-        let errors = (c(2, 0).error + c(0, 2).error) * half * (ks.powi(2) + ss.powi(2))
-            + c(1, 1).error * ks * ss;
+        // `|κ² − σ²|` reaches the larger square's sup, not their mean
+        // (`(ks² + ss²)/2` holds only of `|κσ|`).
+        let wider = ks.powi(2).max(ss.powi(2));
+        let errors = (c(2, 0).error + c(0, 2).error) * half * wider + c(1, 1).error * ks * ss;
         let rest = match self.held {
             Held::Centre => amp,
-            Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
+            Held::Arc { .. } => a.abs() * wider + b.abs() * ks * ss,
         } + errors;
         (first, amp, rest)
     }
