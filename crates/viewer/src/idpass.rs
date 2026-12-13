@@ -297,7 +297,7 @@ impl Say for IdAnswer {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for IdAnswer {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -391,7 +391,7 @@ impl Say for Disagreement {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for Disagreement {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -422,9 +422,7 @@ fn cursor_notice(news: &impl Say, landed: (&Doc<ProfileProgram>, &Evaluation<f64
     let (doc, evaluation) = landed;
     Message::new(
         Subject::Cursor,
-        Said(news, Speaker::of(doc).within(evaluation))
-            .sentence()
-            .to_string(),
+        crate::tree::said(&Said(news, Speaker::of(doc).within(evaluation)).sentence()),
         Retold::Again,
     )
 }
@@ -475,7 +473,7 @@ impl Say for IdNews {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for IdNews {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 

@@ -334,7 +334,9 @@ impl core::fmt::Display for AdmissionFault {
                 write!(
                     f,
                     "{space} is not a space of the document",
-                    space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                    space = crate::tree::said(
+                        &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                    )
                 )
             }
             Self::NotDrawn { node } => write!(
@@ -376,7 +378,9 @@ impl core::fmt::Display for AdmissionFault {
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
                  moves with {into} now",
                 node = crate::tree::spelled(node),
-                into = pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                into = crate::tree::said(
+                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                )
             ),
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
@@ -388,20 +392,26 @@ impl core::fmt::Display for AdmissionFault {
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
                  that free-move is gone. A free-move of {node} moves the space it is in now",
                 node = crate::tree::spelled(node),
-                into = pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                into = crate::tree::said(
+                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                )
             ),
             Self::NoSuchSpace { node, space } => write!(
                 f,
                 "{node} was free-moved in {space}, which is not in the document, so that \
                  free-move is gone",
-                space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence(),
+                space = crate::tree::said(
+                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                ),
                 node = crate::tree::spelled(node)
             ),
             Self::NotShown { node, space } => write!(
                 f,
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
                  read by an operation and drawn there — so there is no picture of it to move",
-                space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence(),
+                space = crate::tree::said(
+                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                ),
                 node = crate::tree::spelled(node)
             ),
         }
@@ -941,9 +951,13 @@ impl Unheld {
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
                 into: into.map(|into| {
-                    pncad::document::Said(&doc.spoken_space(into), pncad::document::Speaker::TAG)
-                        .sentence()
-                        .to_string()
+                    crate::tree::said(
+                        &pncad::document::Said(
+                            &doc.spoken_space(into),
+                            pncad::document::Speaker::TAG,
+                        )
+                        .sentence(),
+                    )
                 }),
             },
         }
@@ -1378,6 +1392,14 @@ pub struct DisplayView {
     /// them** ([`DisplayView::placing`]). `None` from
     /// [`DisplayState::view`], which knows no editor.
     pub previewed_placement: Option<PreviewedPlacement>,
+    /// **The view the picture is seen through**, which sizes what is
+    /// drawn at a size on screen rather than in the document (a datum:
+    /// [`crate::sketch::ShownDatum::sized`]): set by the viewport each
+    /// frame once its camera settles ([`DisplayView::seen_through`]).
+    /// `None` from [`DisplayState::view`], which knows no camera, and
+    /// for a reader with none: what is sized on screen is then drawn at
+    /// a stated size in metres ([`crate::sketch::DATUM_HALF_UNSEEN`]).
+    pub screen: Option<crate::screen::View>,
 }
 
 /// **The copies drawn where the placement editor's draft stands them**,
@@ -1458,6 +1480,12 @@ impl DisplayView {
             previewed_profile: profile,
             ..self
         }
+    }
+
+    /// This view seen through `screen` ([`DisplayView::screen`]).
+    #[must_use]
+    pub fn seen_through(self, screen: Option<crate::screen::View>) -> Self {
+        Self { screen, ..self }
     }
 
     /// This view with the copies drawn where the placement editor's
@@ -2070,6 +2098,7 @@ impl DisplayState {
             hidden_spaces: self.hidden_spaces.clone(),
             previewed_profile: None,
             previewed_placement: None,
+            screen: None,
         }
     }
 
@@ -2120,12 +2149,13 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = pncad::document::Said(
-                            &doc.spoken_space(space),
-                            pncad::document::Speaker::TAG,
-                        )
-                        .sentence()
-                        .to_string();
+                        let said = crate::tree::said(
+                            &pncad::document::Said(
+                                &doc.spoken_space(space),
+                                pncad::document::Speaker::TAG,
+                            )
+                            .sentence(),
+                        );
                         let witness_said = crate::tree::spelled(&doc.spoken(witness));
                         (
                             SavedKey::Space {

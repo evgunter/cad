@@ -298,6 +298,8 @@ fn held_field(
 struct HeldArgs<'d, 'o> {
     slots: Option<&'d mut (dyn SlotDoors + 'o)>,
     node: RecipeNodeId,
+    /// The loop's index in the draft.
+    index: usize,
     notation: Notation,
     theme: Theme,
     /// Per held row, each argument's row as the draft holds it.
@@ -308,7 +310,7 @@ struct HeldArgs<'d, 'o> {
     /// The refused text standing in a field of this loop: its row, its
     /// argument, the text, and why it is refused now (`None` once the
     /// document admits it — a variable it names declared since).
-    standing: Option<(usize, StepArg, String, Option<String>)>,
+    standing: Option<(usize, StepArg, String, Option<crate::session::Refusal>)>,
     /// The committed slot fields drawn in the row being drawn, with
     /// their names.
     drawn: Vec<(usize, SlotRow, String)>,
@@ -382,9 +384,28 @@ impl ArgDoors for HeldArgs<'_, '_> {
     }
 
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
-        if let Some((_, _, _, Some(why))) = self.standing.as_ref().filter(|(at, ..)| *at == row) {
-            crate::widgets::message_toned(ui, why.clone(), &self.theme, frame::Tone::Actionable);
-        }
+        // Said once, here, under the row: the committed slot's doors
+        // below say no refusal of their own.
+        let said = self
+            .standing
+            .as_ref()
+            .filter(|(at, ..)| *at == row)
+            .and_then(|(_, arg, _, why)| {
+                let why = why.as_ref()?;
+                let dimension = self
+                    .rows
+                    .get(row)
+                    .and_then(|args| args.iter().find(|(each, _)| each == arg))
+                    .map_or(pncad::document::Dimension::Length, |(_, held)| {
+                        held.dimension
+                    });
+                Some(refusal_words(why, dimension))
+            });
+        super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
+            if let Some(said) = said {
+                crate::widgets::message_toned(ui, said, &self.theme, frame::Tone::Actionable);
+            }
+        });
         let rows: Vec<(SlotRow, String)> = self
             .drawn
             .drain(..)
@@ -399,19 +420,33 @@ impl ArgDoors for HeldArgs<'_, '_> {
     }
 }
 
+/// **Why a held field's text is refused**, in the words a slot row's
+/// field says it in: a parse refusal as [`super::properties::refused_words`]
+/// puts it for `dimension`, any other as the refusal's sentence.
+fn refusal_words(
+    refusal: &crate::session::Refusal,
+    dimension: pncad::document::Dimension,
+) -> String {
+    match refusal {
+        crate::session::Refusal::Parse(error) => super::properties::refused_words(
+            &crate::session::ParseRefusal(error.clone()),
+            dimension,
+        ),
+        other => crate::shown(other),
+    }
+}
+
 /// **What a held row says of its fields' units** where no picker can
-/// re-write them: the one unit they share, else each field's, in field
-/// order. Nothing for fields with no unit.
+/// re-write them: the one unit they share, else the word the unit
+/// picker says of fields that disagree ([`super::properties::MIXED`]),
+/// so a row reads the same pending and landed. Nothing for fields with
+/// no unit.
 fn held_units(units: &[UnitDef]) -> Option<String> {
     let (first, rest) = units.split_first()?;
     Some(if rest.iter().all(|unit| unit == first) {
         first.symbol().to_owned()
     } else {
-        units
-            .iter()
-            .map(|unit| unit.symbol())
-            .collect::<Vec<_>>()
-            .join(", ")
+        super::properties::MIXED.to_owned()
     })
 }
 
@@ -506,6 +541,15 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
+    // Each circle and rectangle loop the rows hold, as an outline: what a
+    // new loop keeps clear of when the preview drew nothing.
+    let shapes: Vec<Vec<[f64; 2]>> = views
+        .iter()
+        .filter_map(|steps| match steps.as_slice() {
+            [Ok(step)] => shape_outline(step),
+            _ => None,
+        })
+        .collect();
     let last_circle =
         views
             .iter()
@@ -565,15 +609,14 @@ pub(crate) fn edit_door_ui(
             };
             let at = (usize::try_from(loop_).ok()?, usize::try_from(step).ok()?);
             (at.0 == index).then(|| {
-                let why = ProfileEdit::judge_text(at, arg, text, landed)
-                    .err()
-                    .map(|refusal| crate::shown(&refusal));
+                let why = ProfileEdit::judge_text(at, arg, text, landed).err();
                 (at.1, arg, text.clone(), why)
             })
         });
         let mut args = HeldArgs {
             slots: slots.as_deref_mut(),
             node,
+            index,
             notation,
             theme,
             rows: held_rows,
@@ -617,13 +660,17 @@ pub(crate) fn edit_door_ui(
         if let Some(row) = held {
             news.edited = edit.ids().get(index).and_then(|ids| *ids.get(row)?);
         }
-        if unclosed(preview, index)
-            && let Some((row, closed)) = closing_row(&shown)
-            && ui
-                .button(format!("Close loop {index} at its start"))
-                .on_hover_text(CLOSE_HOVER)
-                .clicked()
-        {
+        let close = super::hold::block(ui, ("close", node, index), |ui| {
+            unclosed(preview, index)
+                .then(|| closing_row(&shown))
+                .flatten()
+                .filter(|_| {
+                    ui.button(format!("Close loop {index} at its start"))
+                        .on_hover_text(CLOSE_HOVER)
+                        .clicked()
+                })
+        });
+        if let Some((row, closed)) = close {
             rows.push((
                 index,
                 RowEdit::Replace {
@@ -692,7 +739,24 @@ pub(crate) fn edit_door_ui(
         .into_iter()
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
-        .chain(added.map(|kind| new_loop(kind, edit, last_circle, preview, (notation, landed))))
+        .chain(added.and_then(|kind| {
+            let drawn = placed_among(ui, node, preview, &shapes);
+            let change = new_loop(kind, edit, last_circle, &drawn, (notation, landed));
+            if change.is_none() {
+                news.notices.push(frame::Message::new(
+                    frame::Subject::Document,
+                    format!(
+                        "there is no room inside the outline for a new {} loop",
+                        ShapeKind::ALL
+                            .iter()
+                            .find(|(each, _)| *each == kind)
+                            .map_or("", |(_, label)| label)
+                    ),
+                    frame::Retold::Again,
+                ));
+            }
+            change
+        }))
         .collect();
     // **Each change is its own offer, in the order it was made.** The
     // draft goes to the document's edit door once it settles (no drag
@@ -731,54 +795,114 @@ pub(crate) fn edit_door_ui(
             .iter()
             .map(|fault| frame::tool_news(&FormKind::EditProfile.refuses(fault))),
     );
-    if edit.runs_from_the_pen() {
-        crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
-    }
-    preview_verdict(ui, theme, notation, preview);
-    if let Some(refusal) = edit.pen_order() {
-        let sentence = format!("{PENDING} the step order — {refusal}");
-        crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
-    }
-    if let Some(sentence) = drivers_hold(edit, landed) {
-        crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
-    }
-    // The door's refusal of a chain for not closing is the preview's
-    // own news, said again in the lattice's words: only that one is
-    // left to the preview while it says so.
-    if let Some(refusal) = edit
-        .pending()
-        .filter(|refusal| !(is_unclosed(refusal) && says_unfinished(preview)))
-    {
-        let sentence = format!("{PENDING} {refusal}");
-        crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
-    }
-    if discard_control(ui, edit.discardable() && formed.is_none()) {
+    super::hold::block(ui, ("verdict", node), |ui| {
+        if edit.runs_from_the_pen() {
+            crate::widgets::message_toned(ui, PEN_UNDRAWN, &theme, frame::Tone::Advisory);
+        }
+        preview_verdict(ui, theme, notation, preview);
+        if let Some(refusal) = edit.pen_order() {
+            let sentence = format!("{PENDING} the step order — {refusal}");
+            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
+        }
+        if let Some(sentence) = drivers_hold(edit, landed) {
+            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
+        }
+        // The door's refusal of a chain for not closing is the
+        // preview's own news, said again in the lattice's words: only
+        // that one is left to the preview while it says so.
+        if let Some(refusal) = edit
+            .pending()
+            .filter(|refusal| !(is_unclosed(refusal) && says_unfinished(preview)))
+        {
+            let sentence = format!("{PENDING} {refusal}");
+            crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
+        }
+    });
+    if discard_control(ui, edit.discardable()) {
         edit.revert();
         news.standing = None;
     }
     formed
 }
 
+/// **What a loop added to the profile is placed among**: the loops the
+/// preview drew; while it draws none (a loop not closed yet, a step it
+/// refuses), the loops the last preview that drew drew, kept per
+/// profile in `ui`'s memory, and the circle and rectangle loops the
+/// rows hold (`shapes`), so a new loop placed then is clear of both.
+fn placed_among(
+    ui: &egui::Ui,
+    node: RecipeNodeId,
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    shapes: &[Vec<[f64; 2]>],
+) -> Vec<Vec<[f64; 2]>> {
+    let id = egui::Id::new("profile_last_drawn").with(node);
+    match preview {
+        Some(Ok(drawn)) => {
+            let drawn: Vec<Vec<[f64; 2]>> =
+                drawn.loops.iter().map(|each| each.points.clone()).collect();
+            ui.data_mut(|data| data.insert_temp(id, drawn.clone()));
+            drawn
+        }
+        _ => ui
+            .data(|data| data.get_temp::<Vec<Vec<[f64; 2]>>>(id))
+            .unwrap_or_default()
+            .into_iter()
+            .chain(shapes.iter().cloned())
+            .collect(),
+    }
+}
+
+/// **A circle's or a rectangle's outline**, as a closed polyline.
+fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
+    const SIDES: u32 = 64;
+    match *step {
+        Step::Circle { centre, radius } => {
+            let turn = pncad::geom_core::period::Period::<f64>::angle().length();
+            Some(
+                (0..SIDES)
+                    .map(|i| {
+                        let t = f64::from(i) * turn / f64::from(SIDES);
+                        let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
+                        [centre.x + radius * cos, centre.y + radius * sin]
+                    })
+                    .collect(),
+            )
+        }
+        Step::Rectangle {
+            centre,
+            width,
+            height,
+        } => {
+            let [dx, dy] = [0.5 * width, 0.5 * height];
+            Some(vec![
+                [centre.x - dx, centre.y - dy],
+                [centre.x + dx, centre.y - dy],
+                [centre.x + dx, centre.y + dy],
+                [centre.x - dx, centre.y + dy],
+            ])
+        }
+        _ => None,
+    }
+}
+
 /// **The loop `Add … loop` appends** ([`crate::drafts::template_steps`]):
-/// placed among the loops the preview drew, sized as the last circle the
+/// placed among `drawn` ([`placed_among`]), sized as the last circle the
 /// draft holds (`like`: its loop, and its radius at plain numbers), its
-/// numbers round in the length unit the author writes the profile in. A circle that takes that
-/// circle's radius reads the named variable its radius reads, where it
-/// reads one in `landed`.
+/// numbers round in the length unit the author writes the profile in. A
+/// circle that takes that circle's radius reads the named variable its
+/// radius reads, where it reads one in `landed`. `None` where there is
+/// no room for it.
 fn new_loop(
     kind: ShapeKind,
     edit: &ProfileEdit,
     like: Option<(usize, f64)>,
-    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    drawn: &[Vec<[f64; 2]>],
     (notation, landed): (
         Notation,
         &pncad::document::Doc<pncad::document::ProfileProgram>,
     ),
-) -> Change {
-    let drawn: Vec<Vec<[f64; 2]>> = match preview {
-        Some(Ok(drawn)) => drawn.loops.iter().map(|each| each.points.clone()).collect(),
-        _ => Vec::new(),
-    };
+) -> Option<Change> {
     let unit = edit
         .authored_unit(StepArg::Radius, notation)
         .unwrap_or_else(|| notation.unit_of(pncad::quantity::UnitQuantity::Length))
@@ -786,11 +910,11 @@ fn new_loop(
     let (steps, took) = crate::drafts::template_steps(
         kind,
         crate::drafts::TemplateRoom {
-            drawn: &drawn,
+            drawn,
             like: like.map(|(_, radius)| radius),
             unit,
         },
-    );
+    )?;
     let radius = like.filter(|_| took).and_then(|(at, _)| {
         let (loop_, step) = edit.loaded_at(at).first().copied().flatten()?;
         let var = landed.slot(
@@ -804,7 +928,7 @@ fn new_loop(
         let name = landed.var_name(var)?.clone();
         Some(Formula::named(name, pncad::document::Dimension::Length))
     });
-    Change::AddLoop { steps, radius }
+    Some(Change::AddLoop { steps, radius })
 }
 
 /// **Whether the preview says loop `index` is not closed** — drawn
@@ -1816,7 +1940,7 @@ mod tests {
         );
         let (painted, voices) = drawn(&open);
         assert_eq!(
-            find_opening(&painted, "the chain does not close yet").ink,
+            find_opening(&painted, "loop 0 is not closed").ink,
             Some(voices.weak)
         );
 
@@ -1898,7 +2022,7 @@ mod tests {
         assert!(
             !painted
                 .iter()
-                .any(|landed| landed.text.starts_with("the chain does not close yet")),
+                .any(|landed| landed.text.starts_with("loop 0 is not closed")),
             "{:?}",
             painted.iter().map(|l| &l.text).collect::<Vec<_>>()
         );
@@ -1926,7 +2050,6 @@ mod tests {
         let Ok(open) = path(legs.clone()) else {
             panic!("the legs alone draw")
         };
-        let open_chain = PreviewHold::OpenChain.to_string();
         for state in census {
             let Some(way_in) = ::profile::test_support::way_in(state) else {
                 assert_eq!(state, TipState::Entry, "only the entry has no way in");
@@ -1970,10 +2093,13 @@ mod tests {
                 Some(voices.weak),
                 "{state:?}"
             );
+            // The tip's own refusal holds it, not the open chain's: the
+            // two say one sentence (`sketch::not_closed`), so the hold is
+            // read, not its words.
             assert!(
-                !painted.iter().any(|landed| landed.text == open_chain),
+                matches!(prefix.hold(), Some(PreviewHold::Unfinished(_))),
                 "{state:?}: {:?}",
-                painted.iter().map(|l| &l.text).collect::<Vec<_>>()
+                prefix.hold()
             );
         }
     }
@@ -1989,10 +2115,9 @@ mod tests {
     ///
     /// Red if the preview draws nothing for such a chain, if the
     /// refusal is not painted or is painted loud, or if the open
-    /// chain's sentence is said instead.
+    /// chain holds it instead.
     #[test]
     fn a_close_refused_on_its_geometry_says_its_own_sentence_quietly() {
-        let open_chain = PreviewHold::OpenChain.to_string();
         for fixture in test_support::geometry_refused_closes() {
             let preview = path(fixture.steps.clone());
             let Ok(drawn_legs) = &preview else {
@@ -2017,10 +2142,10 @@ mod tests {
                 fixture.steps
             );
             assert!(
-                !painted.iter().any(|landed| landed.text == open_chain),
+                matches!(drawn_legs.hold(), Some(PreviewHold::Unfinished(_))),
                 "{:?}: {:?}",
                 fixture.steps,
-                painted.iter().map(|l| &l.text).collect::<Vec<_>>()
+                drawn_legs.hold()
             );
         }
     }
@@ -2087,7 +2212,7 @@ mod tests {
         });
         let (painted, voices) = drawn(&planted);
         assert_eq!(
-            find_opening(&painted, "the chain does not close yet").ink,
+            find_opening(&painted, "loop 0 is not closed").ink,
             Some(voices.weak)
         );
         assert!(
