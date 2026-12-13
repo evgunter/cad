@@ -252,6 +252,7 @@ Dispatched in parallel from ff5ac60ca9: `embedsmooth/tie-bar` (bisect and fix th
   - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
   - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
   - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/native-iso`) **The offset door states a plane × wall level-row section as the wall's iso, as the import does** (Ev's 2026-10-16 selector ruling). Native witness first: a tapered arc loft's top cap moved inward 0.25; on main the four moved rims are `Witness` `Intersection`s, and one split at its middle refuses at finish (a stepped trim at QUAD, `dihedral_arm` at the split vertex). `offset_derive`'s section now answers the `level_row` iso with its carrier (`WallSection`), and `replace_face`'s `derive_edge` states it as `Chart` on the wall; a wall's `IsoLine` beside a moved plane is derived rather than transported, so `plan_edge`'s neighbour-chart restatement is gone. The witness finishes; `placed_m7_8_instance` (inward: four isos; outward: `NoBranch` at the section) and `imported_loft_rim_offset` re-pinned. Filed: the boolean's plane × spline lane (P2, the tapered loft minus a brick refuses at `ImageMiss` 1.5e-4 on main), a moved plane on a non-level wall's boundary row (P3), and EXCH's straight-level-row import divergence (P2; opened by this change, main agreed on a witness for straight rows; the ruling sides with the iso).
 
 ## 2026-12-13 — wedge-end closes (9109); two P2s dispatched
 
@@ -303,6 +304,13 @@ Dual review's eight fixes applied: `spline_plane` reads no plane outside the exa
 
 The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
 
+## 2026-12-13 — wedge-zero: re-measured; two NURBS lofts are left, and the fork is set out
+
+(EMBEDSMOOTH lane `embedsmooth/wedge-zero`) Re-measured `the-second-order-arm-certifies-a-declared-wedge-0-edge` on main `f24eb92313`:
+
+- **What moved.** The torus already has a carrier (`3f01d14746`), so the title's "or torus" was stale and the title now says spline. The census door was ported from `embedcorner/second-order-arm-measure` and never committed. Over the row's named `sweep` modules (4132 reads) it finds no `SecondOrder` refusal left on the cylinder/cylinder, ruling or crescent cases. The only three are NURBS lofts at a straight wedge-0 seam: `a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (`Edge(9v1)`) and `a_loft_whose_sections_disagree_…` (`Edge(6v1)`, both orders).
+- **What did not move, and why no fix was built.** Building the arm for these needs a separator choice with real alternatives: a fitted cylinder along a straight seam; a NURBS read as its exact analytic surface; a separator-free parametric second-order reading; or a spline implicit. It is coupled with tier 3 classing spline-beside edges. The row now carries `design: true`, with the options and the evidence for each. The sibling row `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` is pointed at this one, so that the choice is made once for both.
+- **No new rows.** `review_4831_probes` p1, p8 and p10 now read `Crosses` at 8.9e-16. That is TANG's open nested-kiss row, which already holds this evidence.
 ## 2026-12-13 — revolved-plane: the rounded meridian is a design fork (lane revolved-plane)
 
 Lane revolved-plane worked `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and stopped before building, as briefed. No open PR overlaps it: 9167 and 9076/9069 touch `injective.rs`, but not `spline_plane`. Measured on main:

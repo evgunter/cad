@@ -1,0 +1,417 @@
+diff --git a/crates/editor-core/src/drive.rs b/crates/editor-core/src/drive.rs
+index 2de1a6fd2..2139badc5 100644
+--- a/crates/editor-core/src/drive.rs
++++ b/crates/editor-core/src/drive.rs
+@@ -1538,6 +1538,39 @@ pub(crate) fn drive_scheduled(
+     schedule: Schedule,
+     stop: &crate::Stop,
+     tol: Tol,
++) -> Result<ParamBoxVerdict, DriveRefusal> {
++    let out = drive_scheduled_inner(doc, analyzed, config, schedule, stop, tol);
++    crate::eval::pb_drive_diff(config.symbolic, &out, |dials| {
++        let c = DriveConfig {
++            symbolic: dials,
++            ..config.clone()
++        };
++        drive_scheduled_inner(doc, analyzed, &c, schedule, stop, tol)
++    });
++    out
++}
++
++pub(crate) fn pb_off() -> SymbolicDials {
++    SymbolicDials::off()
++}
++
++pub(crate) fn pb_pair_off() -> SymbolicDials {
++    SymbolicDials {
++        enabled: true,
++        max_terms: 0,
++        max_degree: 0,
++        rules: geom_core::SymRules::none(),
++        retry: geom_core::SymRetry::none(),
++    }
++}
++
++fn drive_scheduled_inner(
++    doc: &Doc<ProfileProgram>,
++    analyzed: &AnalyzedBox,
++    config: &DriveConfig,
++    schedule: Schedule,
++    stop: &crate::Stop,
++    tol: Tol,
+ ) -> Result<ParamBoxVerdict, DriveRefusal> {
+     let root = ParamBox::of(analyzed);
+     if root.varying().next().is_none() {
+diff --git a/crates/editor-core/src/eval/mod.rs b/crates/editor-core/src/eval/mod.rs
+index 6de9aac8d..9a68619d7 100644
+--- a/crates/editor-core/src/eval/mod.rs
++++ b/crates/editor-core/src/eval/mod.rs
+@@ -4104,6 +4104,19 @@ pub trait ProfileLane: profile_lane::Sealed {
+     {
+         None
+     }
++
++    /// LOCAL INSTRUMENT (plain-box differential), not for commit.
++    fn pb_diff(
++        _doc: &Doc<ProfileProgram>,
++        _cancel: &CancelToken,
++        _opts: &EvalOptions,
++        _pass_two: PassTwo,
++        _tol: Tol,
++        _ev: &Evaluation<Self>,
++    ) where
++        Self: Decide + topo::AtRestPolicy,
++    {
++    }
+ }
+ 
+ mod profile_lane {
+@@ -4165,7 +4178,33 @@ fn binds_nominal(params: &crate::expr::VarEnv<f64>, nominal: &crate::expr::VarEn
+ #[cfg(feature = "probe")]
+ impl ProfileLane for geom_core::Probe {}
+ 
+-impl ProfileLane for geom_core::Interval {}
++impl ProfileLane for geom_core::Interval {
++    fn pb_diff(
++        doc: &Doc<ProfileProgram>,
++        cancel: &CancelToken,
++        opts: &EvalOptions,
++        pass_two: PassTwo,
++        tol: Tol,
++        ev: &Evaluation<Self>,
++    ) {
++        pb_diff::run(doc, cancel, opts, pass_two, tol, ev, |d, c, o, p, t| {
++            evaluate_at_descent_inner::<geom_core::Sym<geom_core::Interval>>(
++                d,
++                Prior::None,
++                c,
++                o,
++                None,
++                None,
++                p,
++                t,
++            )
++        });
++    }
++}
++
++#[path = "pb_diff.rs"]
++mod pb_diff;
++pub(crate) use pb_diff::drive_diff as pb_drive_diff;
+ 
+ impl<T: geom_core::Real> ProfileLane for geom_core::Sym<T> where geom_core::Sym<T>: geom_core::Real {}
+ 
+@@ -5225,6 +5264,28 @@ fn evaluate_at_descent<T>(
+     pass_two: PassTwo,
+     tol: Tol,
+ ) -> Evaluation<T>
++where
++    T: EvalScalar,
++{
++    let top = reached.is_none() && record.is_none();
++    let ev = evaluate_at_descent_inner(doc, prior, cancel, opts, reached, record, pass_two, tol);
++    if top {
++        T::pb_diff(doc, cancel, opts, pass_two, tol, &ev);
++    }
++    ev
++}
++
++#[allow(clippy::too_many_arguments)]
++fn evaluate_at_descent_inner<T>(
++    doc: &Doc<ProfileProgram>,
++    prior: Prior<'_, T>,
++    cancel: &CancelToken,
++    opts: &EvalOptions,
++    reached: Option<(parts::Reached<T>, &crate::ident::ContentPin)>,
++    record: Option<Result<&RecordBinding, &RecordMispairing>>,
++    pass_two: PassTwo,
++    tol: Tol,
++) -> Evaluation<T>
+ where
+     T: EvalScalar,
+ {
+diff --git a/crates/geom-core/src/sym/question.rs b/crates/geom-core/src/sym/question.rs
+index af2e23322..ed86c2fd3 100644
+--- a/crates/geom-core/src/sym/question.rs
++++ b/crates/geom-core/src/sym/question.rs
+@@ -77,6 +77,10 @@ pub(super) fn asked(id: SymId, budget: SymBudget, retry: SymRetry) -> bool {
+         let Some(installed) = slot.as_mut() else {
+             return false;
+         };
++        // LOCAL INSTRUMENT (plain-box differential), not for commit.
++        if installed.budget.max_terms == 0 && std::env::var_os("PB_QUESTION_OFF").is_some() {
++            return false;
++        }
+         let mut ask = Ask::open(installed, budget, retry);
+         ladder(&mut ask.own, id, Path::Decision).is_some()
+     })
+diff --git a/crates/editor-core/src/eval/pb_diff.rs b/crates/editor-core/src/eval/pb_diff.rs
+new file mode 100644
+index 0000000..8de26ee
+--- /dev/null
++++ b/crates/editor-core/src/eval/pb_diff.rs
+@@ -0,0 +1,264 @@
++//! LOCAL INSTRUMENT (plain-box differential). Not for commit.
++#![allow(clippy::all, clippy::pedantic, missing_docs)]
++use super::{CancelToken, Doc, EvalOptions, Evaluation, PassTwo, ProfileProgram, Tol};
++use std::io::Write as _;
++
++thread_local! {
++    static IN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++fn test_name() -> String {
++    let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with('-')).collect();
++    let exe = std::env::args().next().unwrap_or_default();
++    let exe = exe.rsplit('/').next().unwrap_or("").to_string();
++    format!("{exe}::{}", args.join(","))
++}
++
++fn log(line: &str) {
++    let Some(path) = std::env::var_os("PB_DIFF_LOG") else { return };
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = writeln!(f, "{line}");
++    }
++}
++
++/// `Sym { value: V, node: SymId(n) }` -> `V`; `ContentKey(n)` -> `ContentKey(_)`.
++fn normalize(s: &str) -> String {
++    let mut out = String::with_capacity(s.len());
++    let mut rest = s;
++    loop {
++        let a = rest.find("Sym { value: ");
++        let k = rest.find("ContentKey(");
++        let next = match (a, k) {
++            (None, None) => break,
++            (Some(a), None) => (a, true),
++            (None, Some(k)) => (k, false),
++            (Some(a), Some(k)) => if a < k { (a, true) } else { (k, false) },
++        };
++        let (i, is_sym) = next;
++        out.push_str(&rest[..i]);
++        if is_sym {
++            let body = &rest[i + "Sym { value: ".len()..];
++            // value runs to ", node: SymId(" at depth 0
++            let mut depth = 0i32;
++            let bytes = body.as_bytes();
++            let mut j = 0;
++            let mut end = None;
++            while j < bytes.len() {
++                match bytes[j] {
++                    b'{' | b'(' | b'[' => depth += 1,
++                    b'}' | b')' | b']' => depth -= 1,
++                    b',' if depth == 0 && body[j..].starts_with(", node: SymId(") => {
++                        end = Some(j);
++                        break;
++                    }
++                    _ => {}
++                }
++                j += 1;
++            }
++            let Some(e) = end else {
++                out.push_str("Sym { value: ");
++                rest = body;
++                continue;
++            };
++            out.push_str(&normalize(&body[..e]));
++            let after = &body[e + ", node: SymId(".len()..];
++            let close = after.find(") }").map_or(after.len(), |c| c + 3);
++            rest = &after[close..];
++        } else {
++            let body = &rest[i + "ContentKey(".len()..];
++            let close = body.find(')').map_or(body.len(), |c| c + 1);
++            out.push_str("ContentKey(_)");
++            rest = &body[close..];
++        }
++    }
++    out.push_str(rest);
++    out
++}
++
++/// Masks `pat ... ` up to its balanced close.
++fn mask(s: &str, pat: &str, with: &str) -> String {
++    let mut out = String::with_capacity(s.len());
++    let mut rest = s;
++    while let Some(i) = rest.find(pat) {
++        out.push_str(&rest[..i]);
++        out.push_str(with);
++        let body = &rest[i + pat.len()..];
++        let mut depth = 1i32;
++        let mut j = 0;
++        let b = body.as_bytes();
++        while j < b.len() && depth > 0 {
++            match b[j] {
++                b'{' | b'(' | b'[' => depth += 1,
++                b'}' | b')' | b']' => depth -= 1,
++                _ => {}
++            }
++            j += 1;
++        }
++        rest = &body[j..];
++    }
++    out.push_str(rest);
++    out
++}
++
++fn describe<T: topo::AtRestPolicy + geom_core::Decide + core::fmt::Debug>(
++    ev: &Evaluation<T>,
++) -> Vec<(String, String)> {
++    let mut v = vec![("outcome".to_string(), format!("{:?}", ev.outcome))];
++    v.push(("order".to_string(), format!("{:?}", ev.order)));
++    for id in &ev.order {
++        v.push((format!("{id:?}"), {
++            let n = normalize(&format!("{:?}", ev.nodes.get(id)));
++            let n = mask(&n, "NodeRecord {", "NodeRecord{_}");
++            mask(&n, "NamingKey(", "NamingKey(_)")
++        }));
++    }
++    v
++}
++
++fn context(s: &str, at: usize) -> String {
++    let lo = at.saturating_sub(220);
++    let hi = (at + 220).min(s.len());
++    let lo = (0..=lo).rev().find(|&i| s.is_char_boundary(i)).unwrap_or(0);
++    let hi = (hi..=s.len()).find(|&i| s.is_char_boundary(i)).unwrap_or(s.len());
++    s[lo..hi].replace('\n', " ")
++}
++
++pub(super) fn run(
++    doc: &Doc<ProfileProgram>,
++    cancel: &CancelToken,
++    opts: &EvalOptions,
++    pass_two: PassTwo,
++    tol: Tol,
++    ev: &Evaluation<geom_core::Interval>,
++    pair: impl FnOnce(
++        &Doc<ProfileProgram>,
++        &CancelToken,
++        &EvalOptions,
++        PassTwo,
++        Tol,
++    ) -> Evaluation<geom_core::Sym<geom_core::Interval>>,
++) {
++    if std::env::var_os("PB_DIFF_LOG").is_none() {
++        return;
++    }
++    let Some(b) = opts.param_box.as_ref() else { return };
++    let wide = b.axes().values().any(|a| {
++        let (lo, hi) = a.span();
++        lo.to_bits() != hi.to_bits()
++    });
++    if !wide {
++        return;
++    }
++    if IN.with(|c| c.get()) {
++        return;
++    }
++    let name = test_name();
++    let thread = std::thread::current().name().unwrap_or("?").to_string();
++    if geom_core::sym::session_installed() {
++        log(&format!("SKIP-SESSION\t{name}\t{thread}"));
++        return;
++    }
++    IN.with(|c| c.set(true));
++    let (pev, _) = geom_core::sym::with_session_retry(
++        geom_core::SymBudget::none(),
++        geom_core::SymRules::none(),
++        geom_core::SymRetry::none(),
++        || pair(doc, cancel, opts, pass_two, tol),
++    );
++    IN.with(|c| c.set(false));
++    let a = describe(ev);
++    let p = describe(&pev);
++    let boxs = format!("{:?}", b.axes()).replace('\n', " ");
++    if a.len() != p.len() {
++        log(&format!("DIFF\t{name}\t{thread}\tlen {} vs {}\t{boxs}", a.len(), p.len()));
++        return;
++    }
++    for ((ka, va), (_, vp)) in a.iter().zip(&p) {
++        if va != vp {
++            let at = va.bytes().zip(vp.bytes()).position(|(x, y)| x != y).unwrap_or(va.len().min(vp.len()));
++            log(&format!(
++                "DIFF\t{name}\t{thread}\tnode {ka}\tbox {boxs}\n  PLAIN: {}\n  PAIR : {}",
++                context(va, at),
++                context(vp, at)
++            ));
++            return;
++        }
++    }
++    log(&format!("EQ\t{name}\t{thread}\tnodes {}\tbox {boxs}", a.len() - 2));
++}
++
++thread_local! {
++    static IN_DRIVE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++fn drive_text(
++    v: &Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal>,
++) -> String {
++    match v {
++        Err(e) => normalize(&format!("ERR {e:?}")),
++        Ok(v) => {
++            let ser: String = v
++                .serialize()
++                .lines()
++                .filter(|l| !l.starts_with("decisions "))
++                .map(|l| format!("{l}\n"))
++                .collect();
++            let reasons: Vec<String> = v
++                .refused()
++                .iter()
++                .map(|r| {
++                    let n = normalize(&format!("{:?}", r.reason));
++                    let n = mask(&n, "NodeRecord {", "NodeRecord{_}");
++                    mask(&n, "NamingKey(", "NamingKey(_)")
++                })
++                .collect();
++            format!("{ser}REASONS {}", reasons.join("\n"))
++        }
++    }
++}
++
++pub(crate) fn drive_diff(
++    dials: crate::drive::SymbolicDials,
++    out: &Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal>,
++    again: impl Fn(
++        crate::drive::SymbolicDials,
++    ) -> Result<crate::drive::ParamBoxVerdict, crate::drive::DriveRefusal>,
++) {
++    if std::env::var_os("PB_DIFF_LOG").is_none() || IN_DRIVE.with(|c| c.get()) {
++        return;
++    }
++    let name = test_name();
++    IN_DRIVE.with(|c| c.set(true));
++    let off_dials = crate::drive::pb_off();
++    let pair_dials = crate::drive::pb_pair_off();
++    let t0 = std::time::Instant::now();
++    let off_owned;
++    let off = if dials == off_dials {
++        out
++    } else {
++        off_owned = again(off_dials);
++        &off_owned
++    };
++    let pair_owned;
++    let pair = if dials == pair_dials {
++        out
++    } else {
++        pair_owned = again(pair_dials);
++        &pair_owned
++    };
++    IN_DRIVE.with(|c| c.set(false));
++    let a = drive_text(off);
++    let b = drive_text(pair);
++    let secs = t0.elapsed().as_secs_f64();
++    if a == b {
++        let head = a.lines().next().unwrap_or("").to_string();
++        log(&format!("DRIVE-EQ\t{name}\t{head}\t{secs:.2}s"));
++    } else {
++        let at = a.bytes().zip(b.bytes()).position(|(x, y)| x != y).unwrap_or(a.len().min(b.len()));
++        log(&format!(
++            "DRIVE-DIFF\t{name}\n  OFF : {}\n  PAIR: {}",
++            context(&a, at),
++            context(&b, at)
++        ));
++    }
++}
