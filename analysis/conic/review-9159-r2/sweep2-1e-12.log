@@ -1,0 +1,59 @@
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.81s
+────────────
+ Nextest run ID fd5d6b4f-2dfb-4d98-929f-e80f6783c967 with nextest profile: default
+    Starting 4 tests across 1 binary (4406 tests skipped)
+       START [         ] (1/4) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+
+running 1 test
+test section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.66s
+
+        PASS [   0.679s] (1/4) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+       START [         ] (2/4) sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+
+running 1 test
+test section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.21s
+
+        PASS [   0.226s] (2/4) sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+       START [         ] (3/4) sweep::all section_end_poses::rv_probe_builds_perturbed
+
+running 1 test
+RV eps 1e-12 t 1e-2 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 d+ulp 1.0000000000000002e-12: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000000000002e-12, None, ZeroWord(0))), terminal_sliver: fal
+RV eps 1e-12 t 1e-2 d-ulp 9.999999999999998e-13: BUILDS
+RV eps 1e-12 t 1e-2 -d -1e-12: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-12 t 1e-2 d*(1+1e-12) 1.000000000001e-12: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.000000000001e-12, None, ZeroWord(0))), terminal_sliver: false, 
+RV eps 1e-12 t 1e-2 d*(1-1e-12) 9.99999999999e-13: BUILDS
+RV eps 1e-12 t 1e-2 d*(1-1e-7) 9.999999000000001e-13: BUILDS
+RV eps 1e-12 t 1e-2 d*(1-2e-7) 9.999998e-13: BUILDS
+RV eps 1e-12 t 1e-2 x0 0 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 x0 0 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-12 t 1e-2 x0 1 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 x0 1 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-12 t 1e-2 x0 30 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 x0 30 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-12 t 1e-2 x0 900 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 x0 900 -d: ERR Join(SectionUnresolved { face: FaceKey(4v1), miss: Undecided { check: EndpointEnd, diag: Indeterminate { margin: MarginDiag(Value(1.000002263015937e-12, None, Z
+RV eps 1e-12 t 1e-2 x0 -500 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 x0 -500 -d: ERR Join(SectionUnresolved { face: FaceKey(4v1), miss: Undecided { check: EndpointEnd, diag: Indeterminate { margin: MarginDiag(Value(1.000002263015937e-12, None, Z
+RV eps 1e-12 t 1e-2 z0 0.25 d 1e-12: BUILDS
+RV eps 1e-12 t 1e-2 z0 7 d 1e-12: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.000038899887333e-12, None, ZeroWord(0))), terminal_sliver: false
+test section_end_poses::rv_probe_builds_perturbed ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.69s
+
+        PASS [   0.698s] (3/4) sweep::all section_end_poses::rv_probe_builds_perturbed
+       START [         ] (4/4) sweep::all split_section_rings::plane_section_areas_enclose_the_closed_form_at_interval
+
+running 1 test
+test split_section_rings::plane_section_areas_enclose_the_closed_form_at_interval ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.21s
+
+        PASS [   0.223s] (4/4) sweep::all split_section_rings::plane_section_areas_enclose_the_closed_form_at_interval
+────────────
+     Summary [   1.832s] 4 tests run: 4 passed, 4406 skipped
