@@ -1797,3 +1797,13 @@ still calls the bar less the ring untraced — the carrier moves it.
   - For the two carvetail "reads violated" rows, the crossing proof answers first if the ask order allows it cheaply. If not, they are filed P3.
   - Two rows that newly certify are re-pinned only with an argument that the body is valid.
   - The shallow arch was no kernel panic: its test helper unwrapped a typed sketch refusal.
+- 2026-12-13 10:48Z: **wedge-clears stops under ruling (b).** Head `b014f389d8`: with no routed-pair stop, every crossing setting pays a full pair-budget walk. All rows pass, and verdicts are identical to main apart from the tie bar, red on both. The cost:
+  - the fast-set tongue row goes from 0.2 s to 26 s;
+  - the tongue rows go from 1–12 s to 100–780 s;
+  - the slow set gains about 1 h 15 min.
+
+  It does not land. Neither of the lane's two options is taken:
+  - (b1) paying it costs every crossing body a user makes about 100×;
+  - (b2) a row-level budget hides that cost.
+
+  The lane measures, changing nothing: what refused each crossing quickly before, and whether the routed walk can refuse by proof, i.e. a crossing read as a sign, with no distance. If it can, cheaply, a routed pair refuses at its first proved crossing. If not, the question goes to the designers as the cost row's (d).
