@@ -1320,9 +1320,10 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             candidates,
-            Candidates::Within(reach) if reach.along().to_bits() == (hi - lo).to_bits()
+            Candidates::Within(reach) if hi - lo <= reach.along()
+                && reach.along() <= (hi - lo).next_up()
         ),
-        "stored with its bracket's length for its reach, {}: {candidates:?}",
+        "stored with its bracket's length, rounded outward, for its reach, {}: {candidates:?}",
         hi - lo
     );
     let got = face_crossings(
