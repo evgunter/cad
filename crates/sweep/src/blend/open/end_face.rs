@@ -682,7 +682,7 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
 /// stores: a height ([`geom::Position::height`], read in closed form by
 /// [`geom::ConicPoly::extent`]) or a squared distance
 /// ([`geom::Position::squared_distance`], read by [`conic_range`]).
-fn conic_off_segment<T: Decide + Bounds>(
+fn conic_off_segment<T: Bounds>(
     k: &dyn geom::Conic<T>,
     window: (T, T),
     (carrier, (sa, sb)): Piece<'_, T>,
@@ -712,7 +712,7 @@ struct SegmentReads<T: Real> {
     span: (T, T),
 }
 
-impl<T: Decide + Bounds> SegmentReads<T> {
+impl<T: Bounds> SegmentReads<T> {
     /// The least distance of the conic over `(t0, t1)` from the segment,
     /// from below: a piece whose reach along the line straddles an end
     /// of the span is halved, `depth` times so far, so each half is read
@@ -724,7 +724,7 @@ impl<T: Decide + Bounds> SegmentReads<T> {
         let (before, past) = (lo.lo() < s0.hi(), hi.hi() > s1.lo());
         let meets = hi.hi() >= s0.lo() && lo.lo() <= s1.hi();
         if meets && (before || past) && depth < STRADDLE_DEPTH {
-            let mid = (t0 + t1) * T::from_f64(0.5);
+            let mid = geom::mid_param(t0, t1);
             return self
                 .least((t0, mid), depth + 1)
                 .min(self.least((mid, t1), depth + 1));

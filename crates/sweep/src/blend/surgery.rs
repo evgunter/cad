@@ -2642,9 +2642,7 @@ pub(super) fn conic_pieces<T: Bounds>((ta, tb): (T, T)) -> impl Iterator<Item = 
         if k == count {
             tb
         } else {
-            #[allow(clippy::cast_precision_loss)]
-            let f = T::from_f64(k as f64 / n);
-            ta + (tb - ta) * f
+            T::station(ta, tb, k, count)
         }
     };
     (0..count).map(move |k| (at(k), at(k + 1)))
@@ -2691,7 +2689,7 @@ fn conic_least<T: Bounds>(f: &geom::ConicPoly<T>, window: (T, T), flip: bool) ->
             break;
         }
         let (t0, t1) = piece;
-        let mid = (t0 + t1) * T::from_f64(0.5);
+        let mid = geom::mid_param(t0, t1);
         pieces.swap_remove(at);
         pieces.push(read((t0, mid)));
         pieces.push(read((mid, t1)));
@@ -2711,7 +2709,7 @@ fn conic_least<T: Bounds>(f: &geom::ConicPoly<T>, window: (T, T), flip: bool) ->
 /// ([`geom::ConicPoly::derivative_over`]). Each expansion's least over
 /// the piece bounds it from below, so the greatest of the three does: a
 /// least at an end keeps its digits as one in the middle does.
-fn piece_least<T: Bounds>(f: &geom::ConicPoly<T>, (ta, tb): (T, T), flip: bool) -> (T, T) {
+fn piece_least<T: Real>(f: &geom::ConicPoly<T>, (ta, tb): (T, T), flip: bool) -> (T, T) {
     let (t0, t1) = (ta.min(tb), ta.max(tb));
     let half = T::from_f64(0.5);
     let w = (t1 - t0) * half;
@@ -2733,7 +2731,7 @@ fn piece_least<T: Bounds>(f: &geom::ConicPoly<T>, (ta, tb): (T, T), flip: bool) 
         (bound, v_hi)
     };
     let two = w + w;
-    let middle = about((t0 + t1) * half, w, w);
+    let middle = about(geom::mid_param(t0, t1), w, w);
     let start = about(t0, T::zero(), two);
     let end = about(t1, two, T::zero());
     (

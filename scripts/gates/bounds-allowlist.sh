@@ -1068,7 +1068,12 @@ BOUNDS_ALLOWLIST=(
   # 10 -> 9: `feet_in_order` decides through `classify_reported` and
   # carries its report on the refusal, so it takes `Decide` alone and
   # holds no bound; no bound was added.
-  'crates/sweep/src/blend/open/end_face.rs 9 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  # 9 -> 10: `rounds_apart` is `apart`'s two-conic arm split out, so
+  # `apart`'s segment arm can read the conic's polynomial while two
+  # conics wait on the three-doors door; it reads no bracket itself
+  # (its reads are `piece_distance`'s), and its result is `apart`'s, so
+  # it inherits `apart`'s disposition above and no other.
+  'crates/sweep/src/blend/open/end_face.rs 10 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # junction.rs new at 2: the junction's moves left `surgery.rs`'s
   # mixed rim for their own file when the open band took them too.
   # `split_mate` reads brackets only through `seam_split_param`'s window
