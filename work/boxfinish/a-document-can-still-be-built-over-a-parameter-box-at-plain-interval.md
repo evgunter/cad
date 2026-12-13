@@ -2,12 +2,13 @@
 id: a-document-can-still-be-built-over-a-parameter-box-at-plain-interval
 kind: issue
 title: A document can still be built over a parameter box at plain Interval: the driver's expression-off mode, an axis door that admits width there, and the tests, pins and benches that run on it
-status: review
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: H
 branch: boxfinish/plain-box-lane
 pr: 8496
+closed: 2026-12-13
 ---
 
 
@@ -105,3 +106,9 @@ what a derivative over a box is read at is
 open question. The PR body carries the tables, every test's disposition
 and the sweep.
 
+
+## Closed (2026-12-13): PR 8496
+
+No document is built over a parameter box of width at plain `Interval`. `AxisScalar` for `Interval` and for `Dual<Interval>` binds only a span of no width; the pair keeps the width through `AxisValue`; the driver's expression-off mode is gone. Every test, pin and bench that ran on it is disposed in PR 8496's body.
+- Review: a single FULL review, then one delta read (APPROVE), then the orchestrator's reads of the main merges that followed.
+- Residue filed here: `a-named-span-of-width-at-the-pair-binds-with-no-session-installed`.

@@ -2,10 +2,11 @@
 id: main-red-the-gather-records-368-samples-where-tier-3-prime-records-2439-since-the-carried-gather
 kind: issue
 title: main red (probe): assemble_one_local_battery's gather records 368 samples and tier 3′ 2439 at 4521566e0a, after the carried gather (PR 7723)
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: C
+closed: 2026-12-13
 ---
 
 Filed by BOXFINISH's plain-box lane (PR 8496), which found it red on
@@ -37,3 +38,7 @@ head with it red locally, so the gate does not appear to run it
 
 Closed predecessor of the same row:
 `work/onehome/main-red-the-gather-records-one-sample-tier-3-prime-does-not.md`.
+
+## Closed (2026-12-13): the row's premise, re-cut by PR 9124
+
+The red was the row's premise, not the carry. The gather's 368 samples are exactly tier 3′'s census (60 + 188 + 120). The 2,071 it no longer records are the member's own tier 3, bit for bit what a standalone `topo::finish` of the member records, and all of them are on the evaluation's log. PR 9124 (main `14ce0ea1c14`) re-cut the row to assert that split (`the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once`), and forcing `Arrivals::carries` false reds it.
