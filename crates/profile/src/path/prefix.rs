@@ -272,3 +272,86 @@ fn drew_only_its_leg(prefix: &[Step<f64>], tol: Tol) -> Option<ConstructedLoop<f
     let drew_it = structure.owned(close).count() == 1;
     (fills_only_its_leg && drew_it).then_some(replayed)
 }
+
+#[cfg(test)]
+mod review_prefix_rule {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+
+    use super::drawable_prefix;
+    use crate::path::program::{Step, Target, replay, replay_open};
+    use geom_core::{Point2, Tol};
+
+    fn at(x: f64, y: f64) -> Step<f64> {
+        Step::At(Point2::new(x, y))
+    }
+    fn to(x: f64, y: f64) -> Step<f64> {
+        Step::LineTo(Target::Point(Point2::new(x, y)))
+    }
+
+    /// The legs the pre-fix-pass `wire::written_loops` rule drew for a
+    /// loop refused at `stop`: the longest prefix that replays open.
+    fn old_rule(steps: &[Step<f64>], stop: usize, tol: Tol) -> usize {
+        (1..=stop.min(steps.len()))
+            .rev()
+            .find_map(|end| replay_open(&steps[..end], tol).ok())
+            .map_or(0, |chain| chain.legs().count())
+    }
+
+    /// The legs `drawable_prefix` draws (its provisional close not
+    /// counted).
+    fn new_rule(steps: &[Step<f64>], stop: usize, tol: Tol) -> usize {
+        drawable_prefix(steps, stop, tol).map_or(0, |p| {
+            p.replayed.segments().len() - usize::from(!p.closes)
+        })
+    }
+
+    #[test]
+    fn review_the_moved_prefix_rule_against_the_old_written_loops_rule() {
+        let tol = Tol::witness();
+        let fixtures: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("one leg, then a zero leg", vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 0.0)]),
+            (
+                "two legs, then a zero leg",
+                vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0), to(1.0, 1.0)],
+            ),
+            (
+                "three legs, then a zero leg",
+                vec![
+                    at(0.0, 0.0),
+                    to(1.0, 0.0),
+                    to(1.0, 1.0),
+                    to(0.0, 1.0),
+                    to(0.0, 1.0),
+                ],
+            ),
+            (
+                "back onto the start by a point, then a zero leg",
+                vec![
+                    at(0.0, 0.0),
+                    to(1.0, 0.0),
+                    to(1.0, 1.0),
+                    to(0.0, 0.0),
+                    to(0.0, 0.0),
+                ],
+            ),
+        ];
+        let mut report = Vec::new();
+        for (name, steps) in &fixtures {
+            let stop = match replay(steps, tol) {
+                Ok(_) => panic!("{name}: the fixture replays"),
+                Err(e) => e.raised_at(),
+            };
+            let (old, new) = (old_rule(steps, stop, tol), new_rule(steps, stop, tol));
+            report.push(format!("{name}: refused at {stop}, old {old} legs, new {new} legs"));
+        }
+        println!("{}", report.join("\n"));
+        let differ: Vec<&String> = report
+            .iter()
+            .filter(|line| {
+                let (old, new) = line.split_once(", old ").unwrap().1.split_once(" legs, new ").unwrap();
+                old != new.trim_end_matches(" legs")
+            })
+            .collect();
+        assert!(differ.is_empty(), "the stand-in's prefix rule moved:\n{differ:#?}");
+    }
+}
