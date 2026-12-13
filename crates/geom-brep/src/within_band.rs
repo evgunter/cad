@@ -405,6 +405,20 @@ pub trait ScalarLanes: Decide + crate::lane_seal::Sealed {
         surface: &Surface<Self::Value>,
         band: Band,
     ) -> Result<BandReading, BandRefusal>;
+
+    /// **A spline chart's certified arm at `p` over `reach`, on this
+    /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): a
+    /// bound to decide against (`geom-core` README, DL5.2's bound row),
+    /// held at the value scalar, which carries no tangent.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::ChartArmRefusal`], the lane's own.
+    fn chart_arm(
+        chart: &geom::NurbsSurface<Self::Value>,
+        p: geom_core::Point3<Self::Value>,
+        reach: Self::Value,
+    ) -> Result<Self::Value, crate::ChartArmRefusal>;
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -450,7 +464,7 @@ impl Reader {
 
 /// The scalars whose method is the reader.
 macro_rules! the_reader {
-    ($($scalar:ty),*) => {$(
+    ($($scalar:ty => $embed:expr),*) => {$(
         impl ScalarLanes for $scalar {
             fn within_band(
                 reader: Reader,
@@ -461,17 +475,33 @@ macro_rules! the_reader {
             ) -> Result<BandReading, BandRefusal> {
                 read(carrier, params, surface, reader.locus(), band)
             }
+
+            fn chart_arm(
+                chart: &geom::NurbsSurface<Self>,
+                p: geom_core::Point3<Self>,
+                reach: Self,
+            ) -> Result<Self, crate::ChartArmRefusal> {
+                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
+            }
         }
     )*};
 }
 
-the_reader!(f64, geom_core::Interval);
+the_reader!(f64 => |arm| arm);
+the_reader!(geom_core::Interval =>
+    // from_f64: concrete — the chart's certified arm, an f64 bound read
+    //   at this scalar, which the point embeds exactly
+    geom_core::Interval::from_f64);
 #[cfg(feature = "probe")]
-the_reader!(geom_core::Probe);
+the_reader!(geom_core::Probe => geom_core::Probe);
 
 impl<T: Real> ScalarLanes for geom_core::Sym<T>
 where
-    geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>> + Bounds + CertifiedEnclosure,
+    geom_core::Sym<T>: Decide<Value = geom_core::Sym<T>>
+        + Bounds
+        + CertifiedEnclosure
+        + geom_core::Certifies
+        + geom_core::CertifiedBounds,
 {
     fn within_band(
         reader: Reader,
@@ -481,6 +511,18 @@ where
         band: Band,
     ) -> Result<BandReading, BandRefusal> {
         read(carrier, params, surface, reader.locus(), band)
+    }
+
+    fn chart_arm(
+        chart: &geom::NurbsSurface<Self>,
+        p: geom_core::Point3<Self>,
+        reach: Self,
+    ) -> Result<Self, crate::ChartArmRefusal> {
+        crate::NurbsLane::<Self>::certified()
+            .chart_arm(chart, p, reach)
+            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+            //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
+            .map(<Self as Real>::from_computed)
     }
 }
 
@@ -499,6 +541,14 @@ macro_rules! the_base {
                 band: Band,
             ) -> Result<BandReading, BandRefusal> {
                 <$base as ScalarLanes>::within_band(reader, carrier, params, surface, band)
+            }
+
+            fn chart_arm(
+                chart: &geom::NurbsSurface<$base>,
+                p: geom_core::Point3<$base>,
+                reach: $base,
+            ) -> Result<$base, crate::ChartArmRefusal> {
+                <$base as ScalarLanes>::chart_arm(chart, p, reach)
             }
         }
     )*};

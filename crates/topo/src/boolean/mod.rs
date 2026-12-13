@@ -8210,9 +8210,9 @@ struct Touch<T: Real> {
     /// Its pierce's classes, as first read.
     classes: Vec<(HalfEdgeKey, SideCode)>,
     /// The datum each of them was read against.
-    read_against: Vec<(HalfEdgeKey, vtxfac::PierceDatum<T>)>,
+    read_against: Vec<(HalfEdgeKey, vtxfac::PierceDatum<T::Value>)>,
     /// The pierced face's datum.
-    datum: vtxfac::PierceDatum<T>,
+    datum: vtxfac::PierceDatum<T::Value>,
     /// Whether a sector of its pierce lies in the face's plane.
     flush: bool,
     /// The pierced face.

@@ -3262,14 +3262,18 @@ fn charged_read<T: Decide>(
     reach: BoundSupport<T>,
     other: &BoolSector<T>,
     normal: OutwardNormal<T>,
-    rd: Reading<T>,
+    rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
     let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
-        dir,
-        reach,
-        FaceDatum::of_face(normal, other.bend, lever),
+        dir.map(geom_core::Real::without_tangent),
+        reach.without_tangent(),
+        FaceDatum::of_face(
+            normal.without_tangent(),
+            other.bend.without_tangent(),
+            lever.without_tangent(),
+        ),
         rd,
     )?;
     charge_tie(
@@ -3310,7 +3314,7 @@ pub(super) fn charge_clears<T: Decide>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
-    rd: Reading<T>,
+    rd: Reading<T::Value>,
 ) -> Result<(), BooleanError> {
     let (StarFace::Tangent(normal), Some(_)) = (other.at_vertex, other.carried.as_deref()) else {
         return Ok(());
@@ -3349,7 +3353,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
     let face = other.carried.as_deref().and_then(|c| c.face.as_ref());
     match (edge, face, other.at_vertex) {
         (Some(edge), Some(surface), StarFace::Tangent(normal)) => {
-            departure_code(edge, surface, normal, band)
+            departure_code(edge, surface, normal.without_tangent(), band)
         }
         _ => Ok(None),
     }
@@ -3363,7 +3367,7 @@ pub(super) fn departure_side<T: geom_brep::ScalarLanes>(
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &BoundCurve<T>,
     surface: &geom::Surface<T>,
-    normal: OutwardNormal<T>,
+    normal: OutwardNormal<T::Value>,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
     use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
@@ -3388,7 +3392,11 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     };
     let sense = decide(
         "bool_departure_sense",
-        Margin::of(along.dot(normal.vec())),
+        Margin::of(
+            along
+                .map(geom_core::Real::without_tangent)
+                .dot(normal.vec()),
+        ),
         band,
     )
     .map_err(escalate)?;

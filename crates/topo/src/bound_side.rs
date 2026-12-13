@@ -105,6 +105,29 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> BoundSupport<T> {
+    /// This bound on the value channel
+    /// ([`geom_core::Real::without_tangent`] of every number it holds),
+    /// for a side decided against a face read there.
+    pub(crate) fn without_tangent(self) -> BoundSupport<T::Value> {
+        let v = geom_core::Real::without_tangent;
+        match self {
+            Self::Chord { base, far } => BoundSupport::Chord {
+                base: base.map(v),
+                far: far.map(v),
+            },
+            Self::Extent(l) => BoundSupport::Extent(l.without_tangent()),
+            Self::Conic { extent, bend, arc } => BoundSupport::Conic {
+                extent: extent.without_tangent(),
+                bend: bend.without_tangent(),
+                arc: arc.map(ConicArc::without_tangent),
+            },
+            Self::Bisector { arm, bend } => BoundSupport::Bisector {
+                arm: arm.without_tangent(),
+                bend: bend.map(|b| b.map(v)),
+            },
+        }
+    }
+
     /// The circle of the edge behind the bound, where the bound is a
     /// circular arc's departure; `None` for any other bound.
     pub(crate) fn circle(self) -> Option<geom::Circle<T>> {
@@ -252,6 +275,33 @@ pub(crate) enum FaceBend<T: geom_core::Real> {
     Fitted,
 }
 
+impl<T: geom_core::Real> FaceBend<T> {
+    /// This bend on the value channel
+    /// ([`geom_core::Real::without_tangent`] of every number it holds).
+    pub(crate) fn without_tangent(self) -> FaceBend<T::Value> {
+        let v = geom_core::Real::without_tangent;
+        match self {
+            Self::Plane => FaceBend::Plane,
+            Self::Implicit {
+                gradient,
+                hessian,
+                radius,
+                round,
+            } => FaceBend::Implicit {
+                gradient: gradient.map(v),
+                hessian: Mat3 {
+                    c0: hessian.c0.map(v),
+                    c1: hessian.c1.map(v),
+                    c2: hessian.c2.map(v),
+                },
+                radius: v(radius),
+                round: round.map(crate::link::Round::without_tangent),
+            },
+            Self::Fitted => FaceBend::Fitted,
+        }
+    }
+}
+
 impl<T: Decide> FaceBend<T> {
     /// How a face on `surface` with `Face::sense` `sense` bends at its
     /// point `p`.
@@ -366,6 +416,20 @@ enum ArcConic<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> ConicArc<T> {
+    /// This arc on the value channel.
+    fn without_tangent(self) -> ConicArc<T::Value> {
+        let lift = geom_core::lift::ValueChannel;
+        let frame = |f: &geom::Frame<T>| f.map_scalar(geom_core::Real::without_tangent);
+        ConicArc {
+            conic: match self.conic {
+                ArcConic::Circle(c) => ArcConic::Circle(c.map_scalar(frame, &lift)),
+                ArcConic::Ellipse(e) => ArcConic::Ellipse(e.map_scalar(frame, &lift)),
+            },
+            from: self.from.without_tangent(),
+            to: self.to.without_tangent(),
+        }
+    }
+
     /// The circle the arc walks; `None` for an ellipse's.
     pub(crate) fn circle(&self) -> Option<geom::Circle<T>> {
         match self.conic {
@@ -439,6 +503,15 @@ impl<T: geom_core::Real> FaceDatum<T> {
             reference: ReferenceNormal::of_face_outward(normal),
             bend,
             lever: Some(lever),
+        }
+    }
+
+    /// This datum on the value channel.
+    pub(crate) fn without_tangent(self) -> FaceDatum<T::Value> {
+        FaceDatum {
+            reference: self.reference.without_tangent(),
+            bend: self.bend.without_tangent(),
+            lever: self.lever.map(geom_core::Real::without_tangent),
         }
     }
 
