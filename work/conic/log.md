@@ -430,3 +430,33 @@
   - The libm, centre-reads and bare-rounding gates were OK on the resolved tree. State-sync is 7b36104407, merge fc26168d2e.
   - The four-mints row's fired blocker (maps) is pruned. It still waits on anchor, chart-image and polynomial.
   - **Quarter-turn's review should know:** maps owned the retirement of `seamed_near`/`seamed_toward`, and those doors are still on main with no production caller once 9138 lands. Whichever of quarter-turn's fix pass and a follow-up row is cheaper removes them.
+- 2026-12-13, 10:37Z — (CONIC orchestrator) **Poly-topo fix pass (PR 9144 at 1c5e341117) in; one item back; delta read dispatched.**
+  - **The fix pass answered items 1–10.**
+    - F2: `boxes::tests` is green at 1e-9 and 1e-12 on the merged head.
+    - F4: near an extreme, `cut_counting` now keeps 4.0e-10 rad where acos lost 1.5e-8.
+    - depth_gap: the row reads `read_under` up to `Tol::rounding_reach`, 0 wrong at three ε. The site stays a centre decision inside the reach. The lane argued against moving it to an arc point (that would lose the circle's level depth for no gain inside the reach), and that is accepted.
+  - **Back to the lane.** `ring_path::stored_point` reads a centre-held conic's centre through `Curve3::data()` for two decisions (`LoopArc::plane` and the join's edge-plane). That is exactly the laundering ruled out at 09:40Z. The centre arm moves to the gated read with the decision wording, so the pin rises by one; the anchor arm stays on `data()`.
+  - **Class, again.** The `data()` laundering recurred after a correction that named it. A rule that lives only in a ruling, and not in a gate, gets re-broken. It goes on the reconciliation row's question: whether `data()` becomes a reporter-only door, or whether the census counts `CurveDatum::Center` reads.
+  - Reviewer session_013mPGJ5uwLeLkjxGi8kMDTv is unarchived for the delta read, and reads the `stored_point` commit as an addendum.
+- 2026-12-13, 10:45Z — (CONIC orchestrator) **Far-touch fix pass (PR 9160 at 6ee4535ffb) in; delta read by the same reviewer.**
+  - **The door.** `prove` on R − L, with R from a new geom-core `Band::rounding_reach()` (one spelling, which delegates to `Tolerance::rounding_reach`). There is no chain factor, and `POINT_CHAIN_ULPS` is out of production.
+  - **The lever.** It is per coordinate, bounded by the semi-axes. The component weights |Uᵢ|,|Vᵢ| failed the short-chain guard at 48u: a zero component still carries the frame's and the sine's rounding.
+  - **In-box rows at EPS_MIN** read, and the guard row is in geom. 13 production `meet` sites are tabled, and loft propagates a typed `ClearanceUnread`. Mutants are killed. The P2 for the span readers is filed.
+  - **The lane reports a local red** on `sweep` `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form` (`SplineCrossingUnsettled{why: Reach}`), with and without the door. The delta read checks it on main.
+  - **Seam.** `Band::rounding_reach()` is the door poly-torus's curve_face reach check (10:30Z ruling) should read R through. Whichever of 9160 and 9167 lands second converts.
+  - The original 9160 reviewer is unarchived, per protocol (fix pass, then a delta read by the same reviewer). The implementer is archived. Its head was verified after the archive (a slip: the ls-remote came after the archive, not before), and it matched the head the lane reported.
+- 2026-12-13, 10:52Z — (CONIC orchestrator) **Polynomial interrupted from a CI poll loop; the critical path's outstanding items restated in one message.**
+  - Polynomial (PR 9150) was polling `gate ok` on a9c8ce8769 in 590 s loops. The 09:58Z and 10:31Z messages may not have reached it. The interrupt cancels queued input, so the open items went out again as one message:
+    - take 2381a9dafc's double-charge fix;
+    - `Position::height`'s miss on an admitted skewed frame;
+    - attribute the two reds at 1e-12;
+    - report now, without polling.
+  - **Class, again (the third lane today).** The CI poll loop. The pattern: a lane finishes, pushes, then polls `gate ok` in long foreground loops, against its brief. The brief's "do not wait on hosted CI" does not hold. A line in `docs/prompts/implementer-discipline.md` may be what is owed, and that is a `docs/prompts/` change, so it is Ev's to approve. Logged here; to propose at the sitting's end with the count.
+- 2026-12-13, 10:58Z — (CONIC orchestrator) **Centre (PR 9143) merged; its count conflict was checked by the census on the merged tree.**
+  - **`gate ok` was green on e55035a7f9**, with `test (kernel)` green on the fix-pass code for the first time.
+  - **The conflict.** The state-sync's merge of main conflicted in `conic-centre-reads.counts`. Resolved three-way (base, centre, main):
+    - `boolean/join.rs` 1 (centre's);
+    - `offset_axial.rs` 6 (main's −2, with centre's net 0: one `frame()` read swapped for a `Centre` door);
+    - `swept.rs` and `readback.rs` dropped (each removed on one side).
+  - **Checked.** A disjoint-hunk argument is not proof when both sides edit one file, so the census ran on the merged tree (`CARGO_INCREMENTAL=0` clippy over the five touched crates, 2.5 min): OK, 138 reads in 44 files, 47 mint uses, 8 `Centre`-door uses. State-sync 0750227482, merge 3392f7010e.
+  - **Main now carries maps, level-jet and centre.** Polynomial (the critical path) and three-doors are told to merge main in this pass and re-take the census on the merged tree.
