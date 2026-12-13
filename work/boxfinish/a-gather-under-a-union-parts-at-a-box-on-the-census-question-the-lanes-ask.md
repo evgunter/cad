@@ -2,11 +2,13 @@
 id: a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask
 kind: issue
 title: A ⊔ taken by a union parts at a box leaf: the census at the taker asks a curve-pair chord at the box lane where f64 asks the edge-face residual
-status: open
+status: review
 opened: 2026-12-13
 priority: P1
 cost: M
 refs: [a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker]
+branch: boxfinish/gather-taker-census
+pr: 9192
 ---
 
 
