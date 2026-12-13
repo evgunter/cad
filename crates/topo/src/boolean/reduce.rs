@@ -7558,8 +7558,8 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     } else {
         point_param(y, y_is, edge, &curve, p)?
     };
-    // The edge's certificate holds its turn, which is never over one
-    // ([`geom_brep::CertifiedTurn`]), so the branch about the span's
+    // The edge's turn, which its mint decided, is never over one
+    // ([`geom_brep::SpanTurn`]), so the branch about the span's
     // middle is the one inside it.
     let t = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params()).branch(t);
     split_logged(y, y_is, edge, t, Some(p), by, tol, contacts)
@@ -11113,12 +11113,14 @@ mod junction_end_rows {
     }
 
     fn rim(center: Point3<f64>, radius: f64) -> crate::rim_wedge::Rim<f64> {
-        crate::rim_wedge::Rim::about(
-            center,
-            geom_core::UnitVec3::exact_z(),
+        crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                center,
+                geom_core::UnitVec3::exact_z(),
+                Vec3::new(1.0, 0.0, 0.0),
+            )),
             geom_core::Size::fixture(radius),
-            Vec3::new(1.0, 0.0, 0.0),
-        )
+        ))
     }
 
     /// The pipe's ruling `x = 1` up to the rim, against the bend, its face

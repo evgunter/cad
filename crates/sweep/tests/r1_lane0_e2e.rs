@@ -39,23 +39,6 @@ fn rigid_f64() -> Affine3<f64> {
 /// confirms on the mapped pair at the run's ε.
 #[test]
 fn the_f64_seam_answers_every_public_door() {
-    // Pinned red since PR 4472: at ε = 1e-6 the moved cap's plane × fit
-    // section refuses its tube's one-arc proof undecided
-    // (`work/ssiedge/a-plane-section-along-a-fits-window-edge-proves-no-one-arc`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-6],
-        "the f64 seam",
-        &[
-            "DescriptionUncertified { edge: Keyed(EdgeKey(10v1)), error: PlaneNurbs(TubeNotOneArc { rungs: 15, cause: Undecided(Indeterminate { margin: MarginDiag(Invalid)",
-            "predicate: Some(\"ssi_tube_one_arc\")",
-        ],
-        the_f64_seam_answers_every_public_door_row,
-    );
-}
-
-/// The row [`the_f64_seam_answers_every_public_door`] runs, under its pin.
-fn the_f64_seam_answers_every_public_door_row() {
     let d = 0.05;
     let (body, face) = box_with_approx_cap(d, 1e-9);
     let Ok(Surface::Approx(_)) = body.face_surface(face) else {
@@ -118,30 +101,23 @@ fn the_f64_seam_answers_every_public_door_row() {
 
     // The offset door over the whole body: the mint that produces an
     // `Approx` for a kind not closed under offset. The fitted cap's
-    // edges with the box's side planes derive as their sections, its
-    // corners are the side planes' roots along them, and the body then
-    // refuses at the surface swap's re-certification: each section is
-    // the fit's own window edge, where the plane × NURBS tube proves no
-    // single arc
-    // (`work/ssiedge/a-plane-section-along-a-fits-window-edge-proves-no-one-arc.md`).
-    // That refusal is named so a change to the LANE absence cannot hide
-    // behind it.
-    let recertify_refusal = |e: Option<&topo::ReplaceFaceError<f64>>| {
-        matches!(
-            e,
-            Some(topo::ReplaceFaceError::Op {
-                error: topo::EulerOpError::DescriptionUncertified {
-                    error: geom_brep::CertifyError::PlaneNurbs(
-                        geom_brep::PlaneNurbsRefusal::TubeNotOneArc {
-                            rungs: 20,
-                            cause: geom_brep::ssi::OneArcRefusal::Undecided(why),
-                        }
-                    ),
-                    ..
-                },
-                ..
-            }) if why.predicate == Some("ssi_tube_one_arc")
-        )
+    // edges with the box's side planes derive as their sections, each
+    // the fit's own window edge (its boundary row, which the side plane
+    // holds), stated as the fit's iso; its corners are the side planes'
+    // roots along them, and the body builds.
+    let fit_isos = |b: &topo::Body<f64>, cap| {
+        let key = b.get_face(cap).expect("the cap survives").surface;
+        b.edges()
+            .filter_map(|(_, e)| {
+                b.get_curve_geom(e.curve)
+                    .and_then(topo::CurveGeom::certified)
+            })
+            .filter(|c| {
+                matches!(c.description(), geom_brep::EdgeDescription::Chart(chart)
+                    if chart.surface == key
+                        && matches!(chart.pcurve, geom_brep::Pcurve::IsoLine { .. }))
+            })
+            .count()
     };
     let (mut fresh, cap) = box_with_approx_cap(d, 1e-9);
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
@@ -156,8 +132,9 @@ fn the_f64_seam_answers_every_public_door_row() {
         .expect("the cap takes a NURBS surface");
     let fresh_moved = topo::replace_faces_offset(&mut fresh, &[cap], 0.05, Tol::witness());
     assert!(
-        recertify_refusal(fresh_moved.as_ref().err()),
-        "the `f64` mint must not report the lane's absence: {fresh_moved:?}"
+        fresh_moved.is_ok() && fit_isos(&fresh, cap) == 4,
+        "the `f64` mint builds, each cap edge the fit's iso: {:?}",
+        fresh_moved.as_ref().map(|_| ())
     );
     let (mut single, scap) = box_with_approx_cap(d, 1e-9);
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
@@ -172,8 +149,9 @@ fn the_f64_seam_answers_every_public_door_row() {
         .expect("the cap takes a NURBS surface");
     let single_moved = topo::replace_face_offset(&mut single, scap, 0.05, Tol::witness());
     assert!(
-        recertify_refusal(single_moved.as_ref().err()),
-        "the single-face `f64` mint must not report the lane's absence: {single_moved:?}"
+        single_moved.is_ok() && fit_isos(&single, scap) == 4,
+        "the single-face `f64` mint builds, each cap edge the fit's iso: {:?}",
+        single_moved.as_ref().map(|_| ())
     );
 }
 

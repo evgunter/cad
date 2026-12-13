@@ -439,7 +439,7 @@ class TestTheClearanceRequirement(unittest.TestCase):
                 self.assertEqual(answer.status, "Refused")
                 self.assertIsNone(answer.holds)
                 self.assertEqual(answer.refusal, "needs_certifying_lane")
-                self.assertIn("interval lane", answer.reason)
+                self.assertIn("certify it at Sym<Interval>", answer.reason)
                 # No clearance value exists, and no pair decided it.
                 self.assertIsNone(answer.measured)
                 self.assertIsNone(answer.bound)
