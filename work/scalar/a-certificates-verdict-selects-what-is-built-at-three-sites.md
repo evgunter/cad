@@ -17,3 +17,45 @@ From the design fork ruled on `[ev]` PR 7719 (2026-11-25). DL5.3 now says: "A ce
 - The iso schedule's measured step (`mint.rs` `iso_schedule`, `derive_chart_foot` → `computed_foot`): rows chosen from chart feet only the fitted lane solves; skipped where the lane is absent, so the body then holds a different row or none.
 
 Asks: at each, the choice becomes the pick's own decision in construction code, and the certificate then checks it; a picked construction whose certificate refuses is a finding. Before changing the first: measure how many `f64` arc rims pass the pick and fail the certificate today (they fall back to the general lane now and would refuse). Sweep for others: certify `Err` arms that fall through to another lane, and `certify(..).is_ok()` used as a condition, across `topo`, `geom-brep` and `sweep` (`sweep/src/loft.rs` calls `pick_arc_rim`). The third site's feet are also a stored solved value entered outside the admitting door (`stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door`).
+
+## Measured, 2026-12-13 (implementer lane, base `3220734c9`)
+
+**The count.** A throwaway counter (not committed) logged, per test,
+every place a certificate's refusal was turned into another lane or a
+"no": site 1's `arc_rim` refusal arms, `row_certifies`' `is_ok()`,
+`side_image_of`'s `false`, and `exact_arc_rim`'s fall to the fitted
+path. Run over `topo`, `sweep` and `geom-brep` (13,240 tests, the slow
+set included, release build with debug assertions; 36 tests failed in
+this local run for reasons outside the counter's sites, among them
+source-scope guards that read the counter's own lines) and over the
+`demos/tour` suite and `demos/wild` (see the PR body for those two).
+
+- **Site 1** (an `f64` arc rim the pick shows and the certificate
+  refuses): 6 events at `f64` and 6 at `Interval`, all in one test,
+  `a_circle_no_row_holds_ends_alike_in_every_form`, whose fixture bends
+  the ring's bottom row on purpose: 4 at a bend in band (the general
+  image used to certify; the mint now refuses in band, in the incidence
+  read's lever) and 2 at a bend past the band (refused before and now,
+  off the wall). No everyday body.
+- **Site 2** (`row_certifies`): 5 events, all in
+  `geom-brep/tests/a_shared_row_is_certified_per_wall.rs`, the class's
+  own unit rows. `side_image_of`: none. The boolean's spline pair never
+  met a picked row whose certificate refused.
+- `exact_arc_rim` (not a construction site; see the PR's sweep): 3
+  events, all its own unit rows.
+
+**Site 3.** No change needed, read against the ratified text and the
+designers' amendment. The measured feet are evidence (`FittedLane::
+chart_foot`: "Evidence, not a certificate"), turned into candidate iso
+lines that the probe judges (`probe_pick`): that is the pick. The
+picked candidate is certified downstream (`certify_walked`), and its
+refusal propagates as `PcurveMintError::Certify`, so no certificate's
+verdict selects a row there. A foot that will not converge proposes
+nothing and the schedule goes on (a search's own answer, DL5.2). The
+lane's absence is a dual's alone (`Dual`'s `fitted_lane` is `None`;
+`f64`, `Interval`, `Probe` and `Sym` hold it); there the measured step
+is skipped and the general lane refuses with
+`PcurveCertifyError::FittedLaneUnsupported`, so a dual's body never
+holds a different row, it refuses. Whether that refusal should name
+the measured step rather than the general lane is the only residue,
+and is naming, not construction.
