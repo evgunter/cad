@@ -5625,6 +5625,15 @@ fn chord_director<T: Real>(d: Vec2<T>) -> UnitVec2<T> {
     UnitVec2::normalized(d)
 }
 
+/// **An arc verb's leg, read before it is stored**: its start and end
+/// tangents, the arm its junctions read, and the segment it stores.
+struct ArcVerbLeg<T: Real> {
+    start: UnitVec2<T>,
+    end: UnitVec2<T>,
+    arm: T,
+    leaving: Leaving<T>,
+}
+
 /// **A hop's stride**: the director and length of the line a
 /// point-to-point verb draws along `d`, minted once
 /// ([`seg::mint_stride_or`]) from the chord, its quotient's unit the
@@ -6673,31 +6682,34 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     }
 
     /// The leg's derived tangents, the arm its junctions read, and the
-    /// segment it stores: an arc's tangents are [`chord_tangents`] for
-    /// its stored sweep and its arm the lever on its chord; a leg lowered
-    /// to a line is a hop ([`hop_stride`]), both tangents its director
-    /// and its arm its length.
+    /// segment it stores ([`ArcVerbLeg`]): an arc's tangents are
+    /// [`chord_tangents`] for its stored sweep and its arm the lever on
+    /// its chord; a leg lowered to a line is a hop ([`hop_stride`]), both
+    /// tangents its director and its arm its length.
     fn arc_angles(
         at: Point2<T>,
         target: Point2<T>,
         leg: Option<BuiltArc<T>>,
-    ) -> Result<(UnitVec2<T>, UnitVec2<T>, T, Leaving<T>), PathError<T>> {
+    ) -> Result<ArcVerbLeg<T>, PathError<T>> {
         let d = target - at;
         Ok(match leg {
             Some(built) => {
                 let (start, end) = chord_tangents(d, sweep_of(leg));
-                let arm = leg_arm(carrier_of(leg), d.norm_squared().sqrt());
-                (start, end, arm, Leaving::Arc(built))
+                ArcVerbLeg {
+                    start,
+                    end,
+                    arm: leg_arm(carrier_of(leg), d.norm_squared().sqrt()),
+                    leaving: Leaving::Arc(built),
+                }
             }
             None => {
                 let hop = hop_stride(d)?;
-                let director = hop.director();
-                (
-                    director,
-                    director,
-                    hop.length(),
-                    Leaving::Line { stride: Some(hop) },
-                )
+                ArcVerbLeg {
+                    start: hop.director(),
+                    end: hop.director(),
+                    arm: hop.length(),
+                    leaving: Leaving::Line { stride: Some(hop) },
+                }
             }
         })
     }
@@ -6711,7 +6723,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         order::arc_leg_leaves_no_open_fillet(self.core.pending.is_some(), order::site::ARC_TO)?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, arm, leaving) = Self::arc_angles(at, p, leg)?;
+        let ArcVerbLeg {
+            start: start_t,
+            end: end_t,
+            arm,
+            leaving,
+        } = Self::arc_angles(at, p, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
@@ -6742,7 +6759,12 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         })?;
         let pos = self.tip_pos()?;
         let at = pos.at;
-        let (start_t, end_t, arm, leaving) = Self::arc_angles(at, start_pos, leg)?;
+        let ArcVerbLeg {
+            start: start_t,
+            end: end_t,
+            arm,
+            leaving,
+        } = Self::arc_angles(at, start_pos, leg)?;
         if let Some(inc) = pos.incoming {
             self.core.pend_junction(&inc, start_t, tol)?;
         }
