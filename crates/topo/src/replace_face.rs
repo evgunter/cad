@@ -7399,8 +7399,8 @@ mod from_computed_rows {
     /// A carrier foot enters as a computed value: the lane's foot of a
     /// point the parameter moves along a spline segment at `Sym<f64>`
     /// does not re-value to the parameter `p0` measured, and neither do
-    /// the two decisions its admission reads at its search's places (the
-    /// bracket's sign change and the residual at the candidate).
+    /// the decisions its search and admission read at its places (the
+    /// brackets' sign changes and the residual at the candidate).
     #[test]
     fn a_carrier_foot_enters_as_computed() {
         let found = revalued([-0.25, -0.25 + 1.0e-3], |_, x| {
@@ -7427,7 +7427,7 @@ mod from_computed_rows {
             found,
             Revalued {
                 kept: 0,
-                opaque: 3,
+                opaque: 4,
                 laundered: 0,
             }
         );
