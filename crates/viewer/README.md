@@ -506,12 +506,12 @@ gate's own header states the rest of its blind spots.
 
 ### The drivers
 
-**Two drivers, fourteen modules — and the table counts MODULES.** The
+**Two drivers, fifteen modules — and the table counts MODULES.** The
 rule above ratifies two drivers, `session` and `app`; the app driver is
-split for size across thirteen of the rows below (*The app driver, split for
-size*), so the roster is fourteen rows long. A reader who
+split for size across fourteen of the rows below (*The app driver, split for
+size*), so the roster is fifteen rows long. A reader who
 takes the two as a count over this table meets a contradiction, and the
-count that answers to it is **fourteen**.
+count that answers to it is **fifteen**.
 
 **This table is the roster**, not a summary of one:
 `viewer-module-kinds.sh` reads it, requires every module in it to
@@ -521,7 +521,7 @@ side of that pairing — the modules that declare the kind:
 
     rg --files-with-matches '^//! Module kind: \*\*driver\*\*' crates/viewer/src | wc -l
 
-which prints **14**, one per row below; drop the `| wc -l` and it names
+which prints **15**, one per row below; drop the `| wc -l` and it names
 them. That pairing is exactly what the gate holds the two sides to. So a new module OF the app driver is a row
 here plus its own header; a third DRIVER is an amendment to the rule
 above as well, and neither is a header edit alone.
@@ -541,6 +541,7 @@ above as well, and neither is a header edit alone.
 | `pane::view` | the view pane |
 | `pane::viewport` | the viewport pane |
 | `widgets` | the free helpers over `egui::Ui` the chrome shares — mostly the panes; `widgets::message` is also `app.rs`'s (Where a MESSAGE wraps, below, and the row that holds that roster) |
+| `widgets::escape` | every read of the Escape key: who of egui's takers and this crate's readers claims a frame's Escape, and whether the floating windows get it |
 | `gpu` | the wgpu viewport renderer |
 
 `session` is a driver **and** the parent of six vocabularies, so

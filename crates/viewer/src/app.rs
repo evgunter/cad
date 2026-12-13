@@ -3729,23 +3729,25 @@ fn theme_label(theme: &Theme) -> String {
     format!("Theme: {}", theme.name)
 }
 
-/// **The chrome's floating windows**: the one list that drawing them
-/// (each takes its title from here), closing them on Escape
-/// ([`ViewerApp::close_floating_windows`]) and their tests read.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Floating {
-    /// The advisory checks' findings.
-    Checks,
-    /// The controls guide.
-    Controls,
-    /// The `Add part…` chooser.
-    AddPart,
+crate::vocab::vocabulary! {
+    /// **The chrome's floating windows**: the one list that drawing them
+    /// (each takes its title from here), closing them on Escape
+    /// ([`ViewerApp::close_floating_windows`]) and their tests read.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Floating {
+        /// The advisory checks' findings.
+        Checks,
+        /// The controls guide.
+        Controls,
+        /// The `Add part…` chooser.
+        AddPart,
+    }
+
+    /// Every floating window.
+    pub const ALL;
 }
 
 impl Floating {
-    /// Every floating window.
-    pub const ALL: [Self; 3] = [Self::Checks, Self::Controls, Self::AddPart];
-
     /// The title on the window.
     #[must_use]
     pub fn title(self) -> &'static str {

@@ -23,6 +23,8 @@
 //! abandoned edit would then be written. A taker records a CLAIM for
 //! the frame instead. A frame's Escape is one, however many presses it
 //! holds: any claim takes it.
+//!
+//! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
 use eframe::egui;
 
