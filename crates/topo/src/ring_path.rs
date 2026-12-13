@@ -2317,20 +2317,16 @@ fn segment_misses<T: Decide>(
 ///   inequality, so the reading holds whatever the planes: a parallel
 ///   against its plane's other loop on a torus, a meridian against the
 ///   one across the axis; or
-/// - they are one circle (**`split_ring_path_same_circle`**: the larger
-///   of the centres' distance and each radius's difference; with
-///   [`plane_roots`]' gap in the band, the planes then lie within the
-///   band of each other too) and the arcs are decided disjoint on it:
+/// - they are one circle (**`split_ring_path_same_circle`**: the
+///   conics' bound on how far a point of either lies from the other,
+///   [`geom::Conic::locus_gap`], a tilt out of one plane included) and
+///   the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
 ///   ([`span_readings`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
 ///
 /// `Ok(false)` where neither is decided. The apart and in-span readings
 /// are charged `slack` ([`charge`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn misses_in_plane<T: Decide>(
     p: &CircleArc<T>,
     arc: &ConicArc<T>,
@@ -2341,11 +2337,7 @@ fn misses_in_plane<T: Decide>(
         return Ok(true);
     }
     let conic = arc.conic();
-    let (a, b) = conic.semi_axes();
-    let apart = (p.circle.frame().origin() - conic.frame().origin()).norm();
-    let differ = apart
-        .max((p.circle.radius() - a).abs())
-        .max((p.circle.radius() - b).abs());
+    let differ = geom::Conic::locus_gap(&p.circle, conic);
     if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
         return Ok(false);
     }
