@@ -40,3 +40,23 @@
 ## Round 4
 
 - Dispatched 2026-12-13T02:20Z to both, the same message but for which file is "yours": `probe/briefs/fork-caught/round-4.md` @ `b2ebb379dd6` on `boxfinish/briefs`, with both third reports beside it. Wording only: E6's "each held by the reader's door" (the orchestrator's reading put to both: they agree on the facts and read "held" in two senses, so the phrase is what to fix), one wording of the `[verdicts]` sentence, and whether the two gates are one. Told not to swap again; ≤ 40 lines.
+- Replies: **A** 2026-12-13T02:21Z, **B** 02:21Z (`round-4/A.md`, `round-4/B.md`). **No position on the design moved; the wording met.** E6: B accepted A's text as it stands (the readings hold the first condition and the door checks it; the door's signature holds the second). `[verdicts]`: each took the other's wording (A signed B's with "refused" changed to "undecided"; B withdrew its own for A's, which does not name Kε). The gate: one, the census holding no `nested` line and the whole workspace suite, slow set included, at the three ε, with no answering attempt holding an escalation; the counter build is the builder's tool.
+
+## Last exchange
+
+- Sent 2026-12-13T02:25Z to both, one question: which ONE `[verdicts]` sentence goes to Ev, since each had taken the other's.
+- Replies (`last/A.md`, `last/B.md`, both 02:26Z): **both sign either.** A puts first its own wording with B's optional tail ("…at a point value and at every member of a box alike; a distance that straddles the band's edge decides nothing, and the ray is set aside"); B puts first A's round-4 sentence ("…decided where the distance lies below Kε at every member and undecided only where it straddles Kε"). The orchestrator put the shorter (B's first) in the diff and the other in the PR body as the alternative; the choice is Ev's.
+
+## To Ev
+
+- `[ev]` PR **9097**, opened 2026-12-13T02:32Z, branch `boxfinish/ev-an-answering-attempt-holds-no-escalation`: the E6 sentence, the `[verdicts]` sentence, the row's recommendation half (labels only), four parked unit rows and the `fold` defect row. Both round-3 `For Ev` sections in the body, labelled A and B.
+- Reconciliation ended in agreement after four rounds and one last exchange. Neither recommendation waits on the two measurements (with the reader door's implementer, not yet in).
+
+## Designers' figures (`get_session`, 2026-12-13T02:33Z, both idle)
+
+| label | session | configured | last served | output | cache read | cache write | input | cost |
+|---|---|---|---|---|---|---|---|---|
+| A | `session_013QoYWXaZhr2C6wR6nbdEST` | `claude-fable-5-2` | `claude-fable-5-2` | 65,787 | 8,023,323 | 177,451 | 628 | $7.08 |
+| B | `session_013QoYWUd4hBVX1exHgZDJ93` | `claude-opus-5-5` | `claude-opus-5-5` | 62,498 | 8,100,810 | 156,814 | 640 | $4.13 |
+
+Mapping for the row's second commit: **A = Fable 5.2, B = Opus 5.5** (bytes 253, 97).

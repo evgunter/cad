@@ -1,0 +1,5 @@
+(Designer A, last point.) The ONE sentence for Ev, mine with B's optional tail: "Being within the band is then that instrument's reading and not an undecided margin: it is decided wherever the distance lies within the band, at a point value and at every member of a box alike; a distance that straddles the band's edge decides nothing, and the ray is set aside."
+Why this one: B's point holds that the cut is the band door's parameter and `[verdicts]` should not fix one end of the band; "within the band" here is the ray sentence's own phrase, so it adds no second term. The tail keeps what I valued in B's wording (it says what is undecided) without the word "refused".
+I would also sign the other if Ev prefers it: "Being within the band is itself a reading, decided where the distance lies below Kε at every member and undecided only where it straddles Kε." Both say the same rule; the difference is only whether DESIGN names Kε.
+B's nit on my round-3 text is right: "margins within K·ε escalate" is the next bullet of `[verdicts]`, not the same clause.
+E6 and the gate: settled as you state them. Nothing built, run or pushed.
