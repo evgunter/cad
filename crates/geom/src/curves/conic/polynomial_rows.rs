@@ -1181,3 +1181,131 @@ fn the_extremes_about_an_anchor_hold_the_exact_ones() {
     }
     assert!(moved, "some extreme is off the exact one");
 }
+
+/// **A height's bounded extent holds a trough in a window too small for
+/// the window's own crest test**, which cancels to a few ulps of the
+/// swing: on an arc-held ellipse of semi-axes `11388` and `5989` near
+/// its anchor, the height along the inward normal at `t₀` from a point
+/// `4.3e-9` outside has its trough at `t₀`, and over windows of `1.3·w`,
+/// `w` from `2e-9` to `1e-7`, holding `t₀` off their middle, the
+/// extent's lower end stays at or below the least of the height at 201
+/// parameters and at `t₀`. The window's own test read an end for the
+/// trough on 2096 of these 6000 windows, past it by up to `2e-15`.
+#[test]
+fn a_heights_bounded_extent_holds_a_trough_its_windows_test_cannot_see() {
+    use crate::curves::boxes::ArcWindow;
+    let s = Point3::new(243.867_409_790_033_66, -966.246_928_497_268_3, 0.125);
+    let semi = (
+        geom_core::Size::fixture(11_387.701_322_913_905),
+        geom_core::Size::fixture(5_989.301_555_032_827),
+    );
+    let curve = Curve3::ellipse_anchored(s, Vec3::unit_z(), Vec3::unit_x(), semi).unwrap();
+    let k = curve.conic().unwrap();
+    let position = k.position();
+    for i in 0..2000 {
+        let t0 = -2.5e-6 + f64::from(i) * 1.0e-9;
+        let d = k.derivative_at(t0);
+        let normal = Vec3::new(d.y, -d.x, 0.0).normalize();
+        let height = position.height(k.point_at(t0) + normal * 4.3e-9, -normal);
+        for w in [2.0e-9, 1.0e-8, 1.0e-7] {
+            let (lo, hi) = (t0 - 0.3 * w, t0 + w);
+            let least = (0..=200)
+                .map(|j| height.at(lo + (hi - lo) * f64::from(j) / 200.0))
+                .fold(height.at(t0), f64::min);
+            let (bound, _) = height.extent_rounded(&ArcWindow::new(lo, hi));
+            assert!(
+                bound.lower_end() <= least,
+                "t₀ {t0:e}, w {w:e}: the extent's least {:e} past the height's {least:e}",
+                bound.lower_end()
+            );
+        }
+    }
+}
+
+/// **A height's extent over a window carries the window's own bound,
+/// and it holds the exact height.** Heights of a far arc-held ellipse
+/// (`a = 1e6`, each phase) and a centre-held one, along a direction off
+/// every axis, over windows beside the stored point and across the turn:
+/// the exact height at every sampled parameter (the exact polynomial at
+/// the exact angle) lies within the extent's ends as bounded, and each
+/// end's distance from the exact height there is within its bound (red
+/// where the ends carry no bound, or the crest's chain or an end's own
+/// reading is dropped). Beside an anchor at the seam's own vertex, whose
+/// offsets cancel nothing, the bound is the window's, a thousandth of the
+/// turn's or less (at the other phases an offset cancels to `u` there,
+/// and the ends carry that).
+#[test]
+fn a_heights_extent_carries_its_windows_bound_and_holds_the_exact_height() {
+    use crate::curves::boxes::ArcWindow;
+    let frame = Frame::new(
+        Point3::new(7.0e2, -3.0e2, 2.0e2),
+        Vec3::new(0.3, -0.7, 0.9),
+        Vec3::new(1.0, 0.4, -0.2),
+    );
+    let mut cases = Vec::new();
+    for phase in PHASES {
+        let pos = Position::new(
+            frame.origin(),
+            (frame.u_ref(), frame.v_ref(), frame.axis()),
+            (1e6, 3e5),
+            Held::Arc { phase },
+        );
+        cases.push((pos, Some(geom_core::Real::atan2(phase.1, phase.0))));
+    }
+    let centre = Position::new(
+        frame.origin(),
+        (frame.u_ref(), frame.v_ref(), frame.axis()),
+        (1e3, 3e2),
+        Held::Centre,
+    );
+    cases.push((centre, None));
+    let mut reached = 0.0_f64;
+    for (pos, anchor) in cases {
+        let (o, n) = (
+            pos.at + Vec3::new(0.31, -0.22, 0.17),
+            Vec3::new(0.41, 0.53, -0.74),
+        );
+        let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
+        let theta0 = anchor.unwrap_or(0.3);
+        for (w0, w1) in [
+            (theta0 - 1e-6, theta0 + 3e-6),
+            (theta0 - 0.2, theta0 + 0.5),
+            (-2.0, 2.0),
+            (-3.0, 3.5),
+        ] {
+            let (lo, hi) = h.extent_rounded(&ArcWindow::new(w0, w1));
+            for t in samples((w0, w1)) {
+                let ex = e.jet(t).swap_remove(0);
+                assert!(
+                    q(lo.value).sub(&q(lo.error)).sub(&ex).cmp_f64(0.0).is_le()
+                        && q(hi.value).add(&q(hi.error)).sub(&ex).cmp_f64(0.0).is_ge(),
+                    "{anchor:?} ({w0}, {w1}) θ {t}: the exact {:e} outside [{lo:?}, {hi:?}]",
+                    ex.to_f64_report()
+                );
+            }
+            for (end, t) in [(lo, w0), (lo, w1), (hi, w0), (hi, w1)] {
+                if end.value == h.at(t) {
+                    let ex = e.jet(t).swap_remove(0);
+                    assert!(
+                        within(end.value, &ex, end.error),
+                        "{anchor:?} end at {t}: {end:?}"
+                    );
+                    reached = reached.max(distance(end.value, &ex) / end.error);
+                }
+            }
+            if anchor == Some(0.0) && w1 - w0 < 1e-5 {
+                let (turn, _) = h.extremes_rounded();
+                assert!(
+                    lo.error <= 1e-3 * turn.error,
+                    "{anchor:?}: beside the anchor the bound {:e} is the window's, not the turn's {:e}",
+                    lo.error,
+                    turn.error
+                );
+            }
+        }
+    }
+    assert!(
+        reached > 1e-3,
+        "an end's exact distance reaches its bound's scale ({reached:e})"
+    );
+}

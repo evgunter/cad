@@ -850,40 +850,86 @@ impl<T: Real> ConicPoly<T> {
 
     /// **[`Self::extremes`] with a first-order bound on each**: the
     /// bounds of the three coefficients they are read from (the pair's at
-    /// the offsets' sups), and the reading's own rounding, in running
-    /// arithmetic: about a centre the swing's and the sum's, about an
-    /// anchor [`offset_crests`]' own operations, the distance of the
-    /// phase from unit (its crest form holds exactly of a unit phase) and
-    /// the sum's.
+    /// the offsets' sups over the turn), and the reading's own rounding,
+    /// in running arithmetic: about a centre the swing's and the sum's,
+    /// about an anchor [`offset_crests`]' own operations, the distance of
+    /// the phase from unit (its crest form holds exactly of a unit phase)
+    /// and the sum's.
     #[must_use]
     pub fn extremes_rounded(&self) -> (Rounded<T>, Rounded<T>) {
+        self.extremes_at(turn_sups(self.held))
+    }
+
+    /// [`Self::extremes_rounded`] with the coefficients' bounds read where
+    /// `|κ| ≤ ks` and `|σ| ≤ ss`: a crest the caller knows lies there.
+    fn extremes_at(&self, (ks, ss): (T, T)) -> (Rounded<T>, Rounded<T>) {
         let [h, p, q] = self.first_rounded();
-        match self.held {
+        let inputs = h.error + p.error * ks + q.error * ss;
+        let (h, pv, qv) = (exact(h.value), p.value, q.value);
+        let (lo, hi) = match self.held {
             Held::Centre => {
-                let swing = p.hypot(q);
+                let swing = exact(pv).hypot(exact(qv));
                 (h - swing, h + swing)
             }
             Held::Arc { phase: (c0, s0) } => {
-                let (ks, ss) = turn_sups(self.held);
-                let (trough, crest) = offset_crests_rounded(p.value, q.value, (c0, s0));
-                let swing = self.swing();
+                let (trough, crest) = offset_crests_rounded(pv, qv, (c0, s0));
                 let unit = Rounded::exact(T::one()) - exact(c0).square() - exact(s0).square();
-                let inputs = p.error * ks + q.error * ss + swing * unit.magnitude();
-                let offset = |x: Rounded<T>| x.with_charge(inputs);
-                (h + offset(trough), h + offset(crest))
+                let off = |x: Rounded<T>| x.with_charge(self.swing() * unit.magnitude());
+                (h + off(trough), h + off(crest))
             }
-        }
+        };
+        (lo.with_charge(inputs), hi.with_charge(inputs))
     }
 
-    /// **[`Self::extent`] with a first-order bound on each end**: the
-    /// bound [`Self::extremes_rounded`] states, which holds of every point
-    /// of the turn and so of the window's ends and of a crest inside it.
+    /// **[`Self::extent`] with a first-order bound on each end**, read
+    /// over `window`: the coefficients' bounds at `κ`'s and `σ`'s sups
+    /// over the window, not the turn, so a window beside the stored point
+    /// carries its own small offsets' rounding; an end's own reading
+    /// (the jet's bound there, and [`Self::at`]'s distance from it); a
+    /// crest's own chain ([`Self::extremes_rounded`]'s).
+    ///
+    /// Short of half a turn the window holds at most one crest or trough,
+    /// and holds it where the slope ([`Self::slope`], which no position
+    /// enters) runs from one sign to the other across it; a sign misread
+    /// at an end is a crest at that end, where the end reads it. Wider,
+    /// the window's own test decides ([`ArcWindow::crest_outside`]),
+    /// which cancels to a few ulps of the swing, and is charged what a
+    /// misjudged one costs, an end read for a crest: a short chain's
+    /// charge of the swing.
     #[must_use]
     pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
-        let (lo, hi) = self.extent(window);
-        let (bound, _) = self.extremes_rounded();
-        let bounded = |value: T| exact(value).with_charge(bound.error);
-        (bounded(lo), bounded(hi))
+        let (ta, tb) = window.span();
+        let (t0, t1) = (ta.min(tb), ta.max(tb));
+        let end = |t: T| {
+            let (v, j) = (self.at(t), self.jet_at(t)[0]);
+            exact(v).with_charge(j.error + (v - j.value).abs())
+        };
+        let (r0, r1) = (end(t0), end(t1));
+        let (s0, s1) = (self.slope(t0), self.slope(t1));
+        let sup = |p: T, q: T| {
+            let (lo, hi) = match self.held {
+                Held::Centre => window.extent(T::zero(), p, q),
+                Held::Arc { phase } => offset_extent(window, p, q, phase),
+            };
+            lo.abs().max(hi.abs())
+        };
+        let (trough, crest) =
+            self.extremes_at((sup(T::one(), T::zero()), sup(T::zero(), T::one())));
+        let wider = r0.error.max(r1.error);
+        let ends = (
+            exact(r0.value.min(r1.value)).with_charge(wider),
+            exact(r0.value.max(r1.value)).with_charge(wider),
+        );
+        // Rising into a fall holds the crest; falling into a rise, the trough.
+        let hi = Rounded::select_le_zero((T::zero() - s0).max(s1), crest, ends.1);
+        let lo = Rounded::select_le_zero(s0.max(T::zero() - s1), trough, ends.0);
+        let (wide_lo, wide_hi) = self.extent(window);
+        let all = wider.max(crest.error).max(trough.error) + rounding_charge(self.swing());
+        let wide = (t1 - t0) - T::pi();
+        (
+            Rounded::select_le_zero(wide, lo, exact(wide_lo).with_charge(all)),
+            Rounded::select_le_zero(wide, hi, exact(wide_hi).with_charge(all)),
+        )
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
