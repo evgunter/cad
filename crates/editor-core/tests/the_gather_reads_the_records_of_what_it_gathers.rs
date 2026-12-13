@@ -195,50 +195,38 @@ fn doors(tol: Tol) -> Vec<Door> {
     ]
 }
 
-/// **A product whose sources register reads them, at every door**: the
-/// product's record (`Product::sym`) was built over the registrations
-/// of the value its sources came from, at the plain read, a door's
-/// census and a pick, and through an instance, whose record holds its
-/// part's identities.
+/// **A product whose sources register reads them, at every door, and
+/// one document hands its gather one record.** The product's record
+/// (`Product::sym`) was built over the registrations of the value its
+/// sources came from, at the plain read, a door's census and a pick,
+/// and through an instance, whose record holds its part's identities.
+/// Two replays, each in a session of its own on a table of its own,
+/// leave the same record (`NodeRecord`'s identity is a digest of its
+/// content and of what it was built over, in order).
 ///
 /// Mutants, each red at its own documents: a gather that reads no
 /// record (`product::gather_sources` without its `reads`) at all five;
-/// a plain read whose sources hold an empty record
-/// (`gather_value`'s `sym`) at the two plain reads; a census whose
-/// sources hold one (`census_of`'s) at the two censuses; a pick's
-/// (`gather_pick`'s) at the pick; a door's census never handed its
-/// door's record (`eval::recorded`'s `door_closed`) panics at the two
-/// censuses.
-#[test]
-fn each_door_reads_the_records_of_what_it_gathers() {
-    let tol = Tol::witness();
-    for (label, doc, resolver) in doors(tol) {
-        let product = gather(&doc, resolver, tol);
-        assert!(
-            product.sym.read() > 0,
-            "{label}: the gather read the registrations its sources were built over: {:?}",
-            product.sym
-        );
-    }
-}
-
-/// **One document, one record**: two replays of the census and the
-/// pick, each in a session of its own on a table of its own, hand the
-/// gather the same records, and the product's record is the same
-/// record (`NodeRecord`'s identity is a digest of its content and of
-/// what it was built over, in order).
+/// a plain read whose sources hold an empty record (`gather_value`'s
+/// `sym`) at the two plain reads; a census whose sources hold one
+/// (`census_of`'s) at the two censuses; a pick's (`gather_pick`'s) at
+/// the pick; a door's census never handed its door's record
+/// (`eval::recorded`'s `door_closed`) panics at the two censuses.
 ///
-/// A floor, not an ordering pin: every source of one gather comes from
-/// one value and holds that value's record, so there is one record for
-/// a reordering to move.
+/// The replay half is a floor and not an ordering pin: every source of
+/// one gather comes from one value and holds that value's record, so
+/// there is one record for a reordering to move.
 #[test]
-fn a_document_replayed_twice_hands_its_gather_the_same_records() {
+fn each_door_reads_the_records_of_what_it_gathers_and_a_replay_the_same() {
     let tol = Tol::witness();
     for (label, doc, resolver) in doors(tol) {
         let first = gather(&doc, resolver.clone(), tol);
+        assert!(
+            first.sym.read() > 0,
+            "{label}: the gather read the registrations its sources were built over: {:?}",
+            first.sym
+        );
         let second = gather(&doc, resolver, tol);
-        assert_eq!(first.sym, second.sym, "{label}: one record");
-        assert!(first.sym.read() > 0, "{label}: built over registrations");
+        assert_eq!(first.sym, second.sym, "{label}: one record in two replays");
     }
 }
 
