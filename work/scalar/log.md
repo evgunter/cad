@@ -1035,3 +1035,17 @@ Usage, per `get_session` at each phase's end:
 - Merged at `a2ebf1c9fc` on run 49173050650 at `d1695c608d` (the state-sync, then main merged in after GitHub found a conflict). Every gate job green but the slow set, whose one red is main's (`topo euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_…`, held by `work/green/main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps.md`), annotated on the PR. Closure green.
 - Lane archived. Implementer and fix passes (Opus 5.5): output 176,763, 34.71 USD in all.
 - Downstream: the fitted-chart lane (PR 9209) and BOXFINISH's design row on a dual's edge door now read main with the fold in.
+
+### 2026-12-13 23:02Z — 9200 fix pass items 2–10 in; item 1's ruling re-sent
+
+- Head `1fc1d5ce3d`. Items 2–10 done:
+  - `plane_spline_root` reads windows by kind (a fault never passed over).
+  - The composite's reach is pinned.
+  - The shared along-allowance is `replace_face::gap_within_eps_along`; 9203's fix pass is told to take it.
+  - The `Encloses` roster widened.
+  - `StoreRefusal`'s fault/diag.
+  - Step-import's corner verdicts moved: `Unread`/`Unstored` are no longer "decided", and a fault is an error.
+  - A crossing's reach is one float step larger (outward rounding).
+  - `level_row` is recorded owed, not routed.
+- **Item 1 was not built: the lane never saw my 21:42Z ruling** (option (a): a span-end window over exactly one found root carries it as the proposal `decide_admit` admits). The lane said it was waiting on an answer, so the ruling was re-sent verbatim at 23:01Z.
+- **Friction, class:** a message sent to a lane mid-turn can go unread with `delivered` status. From here, a ruling I send mid-turn asks for a one-line acknowledgement.
