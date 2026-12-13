@@ -1171,16 +1171,22 @@ impl<T: Decide> LoopArc<T> {
     /// per radian: a conic's minor semi-axis, an oval's tube radius),
     /// which levers an in-span reading, and the side of its plane's two
     /// loops its own lies on. `None` for a ruling or a crest. A conic's
-    /// plane is stated through its point at the span's middle, which lies
-    /// in it to that point's own rounding, with its stored axis and seam:
-    /// never through its centre, which an ellipse held on its arc derives
-    /// at its semi-axes' rounding.
+    /// plane stands at the point the conic stores (its centre, or the
+    /// anchor of an ellipse held on its arc), which lies in it exactly,
+    /// with its stored axis and seam. `Conic::plane` is the one home of
+    /// that reading: whichever of it and this lands second reads it there.
     fn plane(&self) -> Option<SectionArc<T>> {
         match self {
             Self::Conic(c) => Some(SectionArc {
                 plane: {
                     let conic = c.conic();
-                    let at = conic.point_at(geom::mid_param(c.span.0, c.span.1));
+                    let stored = |d| match c.carrier.data().named(d) {
+                        Some(geom::DatumValue::Point(p)) => Some(p),
+                        _ => None,
+                    };
+                    let at = stored(geom::CurveDatum::Center)
+                        .or_else(|| stored(geom::CurveDatum::Anchor))
+                        .unwrap_or_else(|| unreachable!("a conic stores its centre or an anchor"));
                     geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                         at,
                         conic.axis_unit(),
@@ -4167,48 +4173,61 @@ mod tests {
         assert!(asked > 1000, "{asked} paths");
     }
 
-    /// **A section arc's plane stands on the arc, not at its derived
-    /// centre** ([`LoopArc::plane`]): an ellipse held on its arc at a
-    /// tilted anchor `S`, semi-axes up to the edge certificate's size
-    /// limit, a short arc beside the anchor. The plane's origin lies off
-    /// the conic's true plane (through `S`, normal to the stored axis) by
-    /// its exact height over it ([`Expansion::difference_dot`]); a point
-    /// of the arc rounds at the arc's scale and the anchor's coordinates,
-    /// the derived centre at the semi-axis's. Red where the plane is read
-    /// from `Conic::frame`: its origin stands 1e-13 m off at `a = 1e4`,
-    /// and 4e-11 m at `1.7e6`, where a point of the arc stands 2e-16 m.
+    /// **A section arc's plane stands at the point its conic stores**
+    /// ([`LoopArc::plane`]), so it is the conic's plane exactly at every
+    /// holding: an ellipse held on its arc (over a span beside the anchor
+    /// and one whose middle is a radian and more from it), the same
+    /// ellipse held at its centre, and a circle, at a tilted placement,
+    /// semi-axes up to the edge certificate's size limit. The oracle is
+    /// the plane's origin's exact height over the plane through the stored
+    /// point normal to the stored axis ([`Expansion::difference_dot`]),
+    /// and the plane's axis against the stored one, bit for bit. Red where
+    /// the plane is read at the derived centre (an arc-held ellipse's
+    /// origin 1e-13 m off at `a = 1e4`, 4e-11 m at `1.7e6`) or at the
+    /// arc's point at the span's middle (a rounding of that point at every
+    /// holding, a circle's 3e-10 m at `1.7e6`).
     #[test]
-    fn a_section_arcs_plane_stands_on_its_arc() {
+    fn a_section_arcs_plane_stands_at_the_point_its_conic_stores() {
         use geom_core::exact::Expansion;
-        let anchor = Point3::new(40.3, -7.1, 3.7);
+        let stored = Point3::new(40.3, -7.1, 3.7);
         let axis = Vec3::new(0.3, -0.7, 0.648_074_069_840_786);
         let toward = Vec3::new(0.7, 0.3, 0.0);
         for a in [1e2, 1e3, 1e4, 1e5, 1e6, 1.7e6] {
-            let carrier = geom::Curve3::ellipse_anchored(
-                anchor,
-                axis,
-                toward,
-                (
-                    geom_core::Size::fixture(a),
-                    geom_core::Size::fixture(0.6 * a),
-                ),
-            )
-            .expect("an ellipse");
-            let n = carrier.conic().expect("a conic").axis();
-            let arc = LoopArc::of(&carrier, (-3.0 / a, 2.0 / a)).expect("a conic arc");
-            let o = arc.plane().expect("a conic arc has a plane").plane.origin();
-            let off = Expansion::difference_dot(
-                [o.x, o.y, o.z],
-                [anchor.x, anchor.y, anchor.z],
-                [n.x, n.y, n.z],
-            )
-            .estimate()
-            .abs();
-            let scale = (anchor - Point3::origin()).norm() + 3.0;
-            assert!(
-                off <= 8.0 * f64::EPSILON * scale,
-                "a = {a:e}: the plane's origin stands {off:e} off the arc's plane"
+            let (semi_u, semi_v) = (
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(0.6 * a),
             );
+            let arc_held = geom::Curve3::ellipse_anchored(stored, axis, toward, (semi_u, semi_v))
+                .expect("an ellipse");
+            let frame = geom::Frame::new(stored, axis, toward);
+            let centre_held = geom::Curve3::Ellipse(geom::Ellipse::new(frame, semi_u, semi_v));
+            let circle = geom::Curve3::Circle(geom::Circle::new(frame, semi_u));
+            let near = (-3.0 / a, 2.0 / a);
+            let far = (1.0, 1.4);
+            for (name, carrier, span) in [
+                ("arc-held, beside its anchor", &arc_held, near),
+                ("arc-held, a radian on", &arc_held, far),
+                ("centre-held", &centre_held, far),
+                ("a circle", &circle, far),
+            ] {
+                let n = carrier.conic().expect("a conic").axis();
+                let arc = LoopArc::of(carrier, span).expect("a conic arc");
+                let plane = arc.plane().expect("a conic arc has a plane").plane;
+                let o = plane.origin();
+                let off = Expansion::difference_dot(
+                    [o.x, o.y, o.z],
+                    [stored.x, stored.y, stored.z],
+                    [n.x, n.y, n.z],
+                )
+                .estimate();
+                assert!(
+                    off == 0.0
+                        && [plane.axis().x, plane.axis().y, plane.axis().z] == [n.x, n.y, n.z],
+                    "a = {a:e}, {name}: the plane's origin stands {off:e} off the conic's plane, \
+                     its axis {:?} against the stored {n:?}",
+                    plane.axis()
+                );
+            }
         }
     }
 }
