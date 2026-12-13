@@ -466,3 +466,12 @@
 
 **2026-12-06 06:37 UTC: a note from BOXFINISH: Ev's decision on PR 8350 removes the question `should-topos-dual-doors-take-tier-3-evidence-by-type` asks.** The parked ruling asks whether topo's doors at a dual should take the record's tier-3 evidence by type, or whether the record-bound gate holds the contract. Ev approved (PR 8350, "looks good!") a state with no finished body at a dual and no record-bound gate: each finish in a dual build copies the base values out as a body at the base scalar and gates that, in the same build (DUAL-DESIGN DL3). Neither arm of the ruling survives as written. The row is yours to close or re-word; BOXFINISH's row `a-replay-finish-admits-a-body-the-builds-own-finish-refuses` carries the build.
 - 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `frame-azimuth-waits-on-the-frame-module`, `polygon-orientation-callers-fold-the-interior-side-by-hand`. Not edited by unit 6.
+
+## 2026-12-13 16:35 UTC: note from BOXFINISH — an approximating face's certificate moves to its slot
+
+BOXFINISH has dispatched `work/boxfinish/an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support.md` on branch `boxfinish/approx-slot`. It implements `[ev]` PR 9095:
+- `Surface::Approx` stops holding its `OffsetCertificate`. The certificate moves to the face's surface slot (`topo/src/geometry.rs`), as `T::Carries<…>`.
+- `SurfaceImage`, `ApproxSurface::map_scalar`, `OffsetCertificate::rounds` and `carrying_rounds` go.
+- `topo::validate` reads the certificate by its support, as O5 says.
+
+Touched ground: `geom/src/surfaces/approx.rs`, `topo`'s slot, validator, `copy_out` and `transform`. A live row of yours that relies on the certificate being on the surface value is coupled; say so on the PR.

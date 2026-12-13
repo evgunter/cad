@@ -35,3 +35,10 @@ the log entry warns move this row's answers). A slow-set row
 Either the row's bounds move back inside the pads, as the log entry
 moved them last time, or the move is the defect; the bisection over
 that range is not done.
+
+2026-12-13 (BOXFINISH's plain-box lane, PR 8496): reproduced alone on
+main at `6de718b296` in a worktree of its own at the CI profile, the
+same text, and in hosted CI's slow-set job on that PR. Besides the two
+outcomes above, the move may be a discharge too eager: a lower bound
+within the escalation band proved at one cell. Reading which is the
+first thing the bisection's commit is asked.
