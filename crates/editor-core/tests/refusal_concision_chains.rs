@@ -4076,17 +4076,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
-                fit: Box::new(sweep::blend::ClearanceFit {
-                    setback_beside_gap: geom_core::Told::computed(
-                        &0.25,
-                        geom_core::Dimension::Length,
-                    )
-                    .beside(&geom_core::Told::computed(
-                        &0.2,
-                        geom_core::Dimension::Length,
-                    )),
-                    fits_under: None,
-                }),
+                fit: None,
                 cross_chain: false,
             },
         ),
@@ -4096,17 +4086,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                 face,
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
-                fit: Box::new(sweep::blend::ClearanceFit {
-                    setback_beside_gap: geom_core::Told::computed(
-                        &0.25,
-                        geom_core::Dimension::Length,
-                    )
-                    .beside(&geom_core::Told::computed(
-                        &0.2,
-                        geom_core::Dimension::Length,
-                    )),
-                    fits_under: None,
-                }),
+                fit: None,
                 cross_chain: true,
             },
         ),

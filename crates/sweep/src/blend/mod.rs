@@ -1731,8 +1731,9 @@ pub enum BlendError {
         /// predicate and no sign; at the interval scalar it is the
         /// enclosure the measurement produced, never one end of it.
         gap: MarginDiag,
-        /// What the headline compares, and the size that would fit.
-        fit: Box<ClearanceFit>,
+        /// The setback against the room, in the blend's own terms, where
+        /// the caller measured them ([`ClearanceFit`]).
+        fit: Option<Box<ClearanceFit>>,
         /// Whether the two setbacks belong to two DIFFERENT requested
         /// chains. When they do the request is SPLITTABLE: the screen
         /// metered both setbacks against the SOURCE face at once, and
@@ -2359,18 +2360,45 @@ impl From<BandError> for BlendError {
     }
 }
 
-/// **The clearance screen's comparison in the blend's own terms**
+/// **The clearance screen's failure in the blend's own terms**
 /// ([`BlendError::FaceClearanceUncertified`]): what the blend takes from
-/// the face beside the room the face has for it, and the size under which
-/// it fits where the decision can state one.
+/// the face beside the room the face has for it, as the caller that
+/// metered it measured them, and the size under which the whole screen
+/// clears where it can state one. A caller whose margin is no such
+/// difference states none of it.
 #[derive(Clone, Debug)]
 pub struct ClearanceFit {
-    /// The setback the gap was compared against, first, beside the gap.
-    pub setback_beside_gap: geom_core::Compared,
-    /// The blend size under which this face clears, where the setback
-    /// scales with the size (a plane–plane link's own support); `None`
-    /// where the decision cannot state one.
+    /// The blend size the request set, where the setback scales with it.
+    pub size: Option<Told>,
+    /// The setback, first, beside the room the face has for it.
+    pub setback_beside_room: geom_core::Compared,
+    /// What the room is measured to.
+    pub room: Room,
+    /// The blend size under which every pair the screen metered clears,
+    /// where every failing pair's setback scales with the size;
+    /// `None` where one does not.
     pub fits_under: Option<Told>,
+}
+
+/// **What a clearance screen's room is measured to** ([`ClearanceFit`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Room {
+    /// Between the two boundary features of the face the screen paired:
+    /// their closest approach, which both their setbacks must fit in.
+    BetweenEdges,
+    /// Across the strip the blend replaces, from the blended edge to
+    /// another edge of the face.
+    ToAnotherEdge,
+}
+
+impl Room {
+    /// The room's words after its length.
+    fn words(self) -> &'static str {
+        match self {
+            Self::BetweenEdges => "between this face's edges",
+            Self::ToAnotherEdge => "to another edge of this face",
+        }
+    }
 }
 
 /// **What a person changes to answer a blend refusal**: the closed set
@@ -2396,47 +2424,83 @@ pub enum BlendLever {
     Split,
 }
 
-/// The clearance screen's headline ([`BlendError::story`]).
+/// The clearance screen's headline ([`BlendError::story`]): what the
+/// person typed first, the setback it makes where that differs.
 #[derive(Debug)]
 struct ClearanceHeadline {
-    fit: geom_core::Compared,
+    fit: ClearanceFit,
     cross_chain: bool,
 }
 
 impl Tell for ClearanceHeadline {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (setback, room) = (self.fit.first(), self.fit.second());
-        if self.cross_chain {
-            write!(
+        let fit = &self.fit;
+        let (setback, room) = (
+            fit.setback_beside_room
+                .first()
+                .told_in(notation)
+                .to_string(),
+            fit.setback_beside_room.second(),
+        );
+        let room = format!("{} {}", room.told_in(notation), fit.room.words());
+        match (&fit.size, self.cross_chain) {
+            (_, true) => write!(
                 f,
-                "the two blends' setbacks, {} together, do not fit across this face, {} wide",
-                setback.told_in(notation),
-                room.told_in(notation)
-            )
-        } else {
-            write!(
-                f,
-                "the {} setback does not fit across this face, {} wide",
-                setback.told_in(notation),
-                room.told_in(notation)
-            )
+                "the two blends' setbacks, {setback} together, do not fit in the {room}"
+            ),
+            (Some(size), false) => {
+                let size = size.told_in(notation).to_string();
+                if size == setback {
+                    write!(f, "a {size} blend does not fit in the {room}")
+                } else {
+                    write!(
+                        f,
+                        "a {size} blend sets back {setback}, more than the {room}"
+                    )
+                }
+            }
+            (None, false) => write!(f, "the {setback} setback does not fit in the {room}"),
         }
     }
 }
 
-/// The clearance screen's account ([`BlendError::story`]).
+/// **The clearance screen's account**: its mechanism, the setback and
+/// the room in its reader's notation where the caller measured them.
+/// The one home of the sentence: the refusal's text and its story both
+/// say it through this.
 #[derive(Debug)]
-struct ClearanceAccount(geom_core::Compared);
+struct ClearanceAccount<'a>(Option<&'a ClearanceFit>);
 
-impl Tell for ClearanceAccount {
+impl Tell for ClearanceAccount<'_> {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "the clearance screen cannot certify that a support face survives: two of its \
-             boundary features are {} apart, nearer than the blend sets back from them; the \
-             screen is conservative by direction",
-            self.0.second().told_in(notation)
-        )
+        match self.0 {
+            Some(fit) => write!(
+                f,
+                "the clearance screen cannot certify that this face survives: the {} the \
+                 blend sets back is more than the {} {}; the screen is conservative by \
+                 direction",
+                fit.setback_beside_room.first().told_in(notation),
+                fit.setback_beside_room.second().told_in(notation),
+                fit.room.words()
+            ),
+            None => f.write_str(UNMEASURED_CLEARANCE),
+        }
+    }
+}
+
+/// The clearance screen's mechanism where its caller measured no setback
+/// against a room ([`ClearanceAccount`]).
+const UNMEASURED_CLEARANCE: &str = "the clearance screen cannot certify that a support face \
+     survives: the material the blend removes reaches a boundary of the face; the screen is \
+     conservative by direction";
+
+/// The account kept for a story, owning its fit.
+#[derive(Debug)]
+struct OwnedAccount(Option<ClearanceFit>);
+
+impl Tell for OwnedAccount {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        ClearanceAccount(self.0.as_ref()).tell(notation, f)
     }
 }
 
@@ -2451,21 +2515,29 @@ impl BlendError {
             Self::FaceClearanceUncertified {
                 fit, cross_chain, ..
             } => Some(geom_core::Story {
-                headline: geom_core::Sentence::new(ClearanceHeadline {
-                    fit: fit.setback_beside_gap,
-                    cross_chain: *cross_chain,
-                }),
-                account: geom_core::Sentence::new(ClearanceAccount(fit.setback_beside_gap)),
+                headline: match fit {
+                    Some(fit) => geom_core::Sentence::new(ClearanceHeadline {
+                        fit: (**fit).clone(),
+                        cross_chain: *cross_chain,
+                    }),
+                    None => geom_core::Sentence::from(
+                        "the material the blend removes reaches a boundary of this face",
+                    ),
+                },
+                account: geom_core::Sentence::new(OwnedAccount(fit.as_deref().cloned())),
+                // Split first where the setbacks are two chains': metered
+                // one after the other, each against the face the other
+                // left, is the lever that answers that case.
                 levers: if *cross_chain {
                     vec![
+                        BlendLever::Split,
                         BlendLever::Size { under: None },
                         BlendLever::Geometry,
-                        BlendLever::Split,
                     ]
                 } else {
                     vec![
                         BlendLever::Size {
-                            under: fit.fits_under.clone(),
+                            under: fit.as_ref().and_then(|fit| fit.fits_under.clone()),
                         },
                         BlendLever::Geometry,
                         BlendLever::Earlier,
@@ -2521,7 +2593,7 @@ impl BlendError {
                 let ending = door.map(|door| {
                     BlendDecision::FaceClearance.recourse_with(lever, margin.arm(), door)
                 });
-                ClearanceAccount(fit.setback_beside_gap).tell(notation, f)?;
+                ClearanceAccount(fit.as_deref()).tell(notation, f)?;
                 match ending {
                     Some(ending) => f.write_str(". ").and_then(|()| f.write_str(&ending)),
                     None => Ok(()),
@@ -3090,22 +3162,26 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
-                fit: Box::new(super::ClearanceFit {
-                    setback_beside_gap: Told::computed(&0.25, Dimension::Length)
+                fit: Some(Box::new(super::ClearanceFit {
+                    size: None,
+                    setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
+                    room: super::Room::BetweenEdges,
                     fits_under: Some(Told::at_most(&0.16, Dimension::Length)),
-                }),
+                })),
                 cross_chain: false,
             },
             BlendError::FaceClearanceUncertified {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
-                fit: Box::new(super::ClearanceFit {
-                    setback_beside_gap: Told::computed(&0.25, Dimension::Length)
+                fit: Some(Box::new(super::ClearanceFit {
+                    size: None,
+                    setback_beside_room: Told::computed(&0.25, Dimension::Length)
                         .beside(&Told::computed(&0.2, Dimension::Length)),
+                    room: super::Room::BetweenEdges,
                     fits_under: None,
-                }),
+                })),
                 cross_chain: true,
             },
             BlendError::FaceClearance {

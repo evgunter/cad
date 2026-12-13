@@ -693,14 +693,14 @@ pub fn face_clearance<T: Decide + Bounds>(
     cross_chain: bool,
     band: Band,
 ) -> Result<(), BlendError> {
-    face_clearance_margin(
-        face,
-        gap - setback_here - setback_there,
-        gap,
-        None,
-        cross_chain,
-        band,
-    )
+    let setback = setback_here + setback_there;
+    let claim = ClearanceClaim {
+        size: None,
+        setback: setback.lo(),
+        room: gap.lo(),
+        room_kind: super::Room::BetweenEdges,
+    };
+    face_clearance_margin(face, gap - setback, gap, Some(claim), cross_chain, band)
 }
 
 /// **The size of a link whose setbacks scale with it**: a plane–plane
@@ -732,7 +732,7 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
     face: FaceKey,
     margin: T,
     gap: T,
-    fits_under: Option<geom_core::Told>,
+    claim: Option<ClearanceClaim>,
     cross_chain: bool,
     band: Band,
 ) -> Result<(), BlendError> {
@@ -747,19 +747,150 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
             face,
             margin: classified(BlendDecision::FaceClearance, margin, band, sign),
             gap: measured(gap),
-            fit: Box::new(super::ClearanceFit {
-                setback_beside_gap: geom_core::Told::computed(
-                    &(gap - margin),
-                    geom_core::Dimension::Length,
-                )
-                .beside(&geom_core::Told::computed(
-                    &gap,
-                    geom_core::Dimension::Length,
-                )),
-                fits_under,
-            }),
+            fit: claim.map(|claim| Box::new(claim.fit())),
             cross_chain,
         }),
+    }
+}
+
+/// **What a clearance pair can say in the blend's own terms**, where
+/// its caller's margin is the room less the setback: the size the
+/// request set where the setback scales with it, the setback, and the
+/// room, each read off its enclosure's low end (a reading for a
+/// sentence, never a decision).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ClearanceClaim {
+    /// The blend size, where the setback is it times a factor of the
+    /// dihedral alone ([`scaling_size`]).
+    pub(crate) size: Option<f64>,
+    /// What the blend takes from the face.
+    pub(crate) setback: f64,
+    /// The room the face has for it.
+    pub(crate) room: f64,
+    /// What the room is measured to.
+    pub(crate) room_kind: super::Room,
+}
+
+impl ClearanceClaim {
+    /// **The size under which this pair clears**: the size scaled by the
+    /// room over the setback, where the setback scales with the size and
+    /// both are positive; `None` otherwise.
+    pub(crate) fn bound(self) -> Option<f64> {
+        let size = self.size?;
+        (self.room > 0.0 && self.setback > 0.0).then(|| size * self.room / self.setback)
+    }
+
+    /// The refusal's fit, its numbers at four significant figures: the
+    /// whole screen's bound is set when the screen ends
+    /// ([`ClearanceScreen::finish`]).
+    fn fit(self) -> super::ClearanceFit {
+        let length =
+            |x: f64| geom_core::Told::computed(&significant(x, 4), geom_core::Dimension::Length);
+        super::ClearanceFit {
+            size: self
+                .size
+                .map(|size| geom_core::Told::given(&size, geom_core::Dimension::Length)),
+            setback_beside_room: length(self.setback).beside(&length(self.room)),
+            room: self.room_kind,
+            fits_under: None,
+        }
+    }
+}
+
+/// `x` to `digits` significant figures, rounded to nearest: a number a
+/// sentence describes, never one it offers.
+fn significant(x: f64, digits: i32) -> f64 {
+    if x == 0.0 || !x.is_finite() {
+        return x;
+    }
+    let scale = 10f64.powi(digits - 1 - x.abs().log10().floor() as i32);
+    (x * scale).round() / scale
+}
+
+/// `x` to three significant figures, rounded toward zero: an offered
+/// bound that stays on the side that passes once it is read back.
+fn significant_below(x: f64) -> f64 {
+    if x <= 0.0 || !x.is_finite() {
+        return x;
+    }
+    let scale = 10f64.powi(2 - x.log10().floor() as i32);
+    (x * scale).floor() / scale
+}
+
+/// **A clearance screen run whole**: every pair is metered, and the
+/// refusal it ends with is the binding pair's, the one whose size bound
+/// is least, with that bound on it, so a size under it clears every
+/// pair the screen metered. Where a failing pair states no bound, or a
+/// refusal of another kind stops the screen before its end, the first
+/// failure is returned with no bound.
+#[derive(Default)]
+pub(crate) struct ClearanceScreen {
+    failed: Vec<(BlendError, Option<f64>)>,
+}
+
+impl ClearanceScreen {
+    /// Meters one pair's `result`, whose own bound is `bound`: a
+    /// clearance failure is kept and the screen goes on; another
+    /// refusal ends it.
+    ///
+    /// # Errors
+    ///
+    /// Another kind of refusal, or, after a kept failure, the first one.
+    pub(crate) fn meter(
+        &mut self,
+        result: Result<(), BlendError>,
+        bound: Option<f64>,
+    ) -> Result<(), BlendError> {
+        match result {
+            Ok(()) => Ok(()),
+            Err(failure @ BlendError::FaceClearanceUncertified { .. }) => {
+                self.failed.push((failure, bound));
+                Ok(())
+            }
+            Err(other) => Err(self.stopped(other)),
+        }
+    }
+
+    /// The refusal a screen stopped on: its first kept failure, unbounded,
+    /// where it kept one, else `other`.
+    pub(crate) fn stopped(&mut self, other: BlendError) -> BlendError {
+        if self.failed.is_empty() {
+            other
+        } else {
+            self.failed.swap_remove(0).0
+        }
+    }
+
+    /// **The screen's answer**: the binding failure, with the least
+    /// bound where every failure states one.
+    ///
+    /// # Errors
+    ///
+    /// The binding failure.
+    pub(crate) fn finish(mut self) -> Result<(), BlendError> {
+        if self.failed.is_empty() {
+            return Ok(());
+        }
+        let bounds: Option<Vec<f64>> = self.failed.iter().map(|(_, bound)| *bound).collect();
+        let Some(bounds) = bounds else {
+            return Err(self.failed.swap_remove(0).0);
+        };
+        let (at, least) =
+            bounds
+                .iter()
+                .copied()
+                .enumerate()
+                .fold((0, f64::INFINITY), |(at, least), (i, b)| {
+                    if b < least { (i, b) } else { (at, least) }
+                });
+        let mut binding = self.failed.swap_remove(at).0;
+        if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut binding {
+            fit.fits_under = Some(geom_core::Told::at_most(
+                &significant_below(least),
+                geom_core::Dimension::Length,
+            ));
+        }
+        Err(binding)
     }
 }
 
@@ -1426,6 +1557,8 @@ fn classify_arm<T: Decide + Bounds>(
         // The frustum's plane trim against the rim (`frustum_arm`), on
         // whichever support is the plane.
         let plane = if sa.kind() == Plane { faces.0 } else { faces.1 };
+        // The rim is no room a setback fits in, so the refusal claims
+        // none.
         let room = |trim: T, rim: T| face_clearance_margin(plane, trim, rim, None, false, band);
         let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
         return match (sa.kind(), sb.kind(), carrier.as_circle()) {
@@ -3312,23 +3445,28 @@ fn consumption_sweep<T: Decide + Bounds>(
     // both setbacks would refuse two arcs flanking a short flat whatever
     // the flat's own length. A turning read near the half turn screens.
     let apart = chain_apart(body, chains)?;
+    let mut screen = ClearanceScreen::default();
     for face in faces {
-        let fa = body.face(face).ok_or_else(|| {
-            unresolved(
-                EntityId::Face(face),
-                "a support face, for its boundary pairs",
-            )
-        })?;
+        let fa = body
+            .face(face)
+            .ok_or_else(|| {
+                unresolved(
+                    EntityId::Face(face),
+                    "a support face, for its boundary pairs",
+                )
+            })
+            .map_err(|e| screen.stopped(e))?;
         let mut boundary: Vec<ScreenedEdge<T>> = Vec::new();
         for (lp, _, _) in fa.loops() {
-            boundary.extend(screened_loop(body, lp)?);
+            boundary.extend(screened_loop(body, lp).map_err(|e| screen.stopped(e))?);
         }
         let rings: Vec<topo::LoopKey> = fa
             .loops()
             .filter(|(_, _, role)| !role.is_outer())
             .map(|(lk, _, _)| lk)
             .collect();
-        let decided = strip_decided(body, chains, face, &rings, band)?;
+        let decided =
+            strip_decided(body, chains, face, &rings, band).map_err(|e| screen.stopped(e))?;
         for i in 0..boundary.len() {
             for j in (i + 1)..boundary.len() {
                 let (ei, pi) = (&boundary[i].0, &boundary[i].2);
@@ -3337,7 +3475,7 @@ fn consumption_sweep<T: Decide + Bounds>(
                 // vertex) — their setbacks are judged by the corner
                 // and G1 predicates, not by this one, so the pair is
                 // skipped exactly when the features share a vertex.
-                if touches(body, *ei, *ej)? {
+                if touches(body, *ei, *ej).map_err(|e| screen.stopped(e))? {
                     continue;
                 }
                 if decided.contains(&(*ei, *ej)) || decided.contains(&(*ej, *ei)) {
@@ -3361,37 +3499,38 @@ fn consumption_sweep<T: Decide + Bounds>(
                     _ => false,
                 };
                 let (here, there) = (look(*ei, face), look(*ej, face));
-                // The request's one size scaled by the gap over the
-                // setbacks the pair sums, where each blended feature's
+                // The request's one size, where each blended feature's
                 // setback scales with it (a feature the request does not
-                // blend sets back nothing): the size under which the pair
-                // clears.
+                // blend sets back nothing); two chains' setbacks are
+                // the split's to answer, not one size's.
                 let size = [*ei, *ej]
                     .into_iter()
                     .filter(|e| chain_ix(*e).is_some())
                     .map(|e| sized.iter().find(|(s, _)| *s == e).map(|(_, size)| *size))
                     .collect::<Option<Vec<T>>>()
-                    .and_then(|sizes| sizes.first().copied());
-                let fits_under = size
-                    .filter(|_| !cross_chain && gap.lo() > 0.0 && (here + there).lo() > 0.0)
-                    .map(|size| {
-                        geom_core::Told::at_most(
-                            &(size * gap / (here + there)),
-                            geom_core::Dimension::Length,
-                        )
-                    });
-                face_clearance_margin(
-                    face,
-                    gap - here - there,
-                    gap,
-                    fits_under,
-                    cross_chain,
-                    band,
+                    .and_then(|sizes| sizes.first().copied())
+                    .filter(|_| !cross_chain);
+                let claim = ClearanceClaim {
+                    size: size.map(|size| size.lo()),
+                    setback: (here + there).hi(),
+                    room: gap.lo(),
+                    room_kind: super::Room::BetweenEdges,
+                };
+                screen.meter(
+                    face_clearance_margin(
+                        face,
+                        gap - here - there,
+                        gap,
+                        Some(claim),
+                        cross_chain,
+                        band,
+                    ),
+                    claim.bound(),
                 )?;
             }
         }
     }
-    Ok(())
+    screen.finish()
 }
 
 /// **The pairs of one chain's links that are not a clearance question**
