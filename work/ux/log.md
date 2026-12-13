@@ -710,3 +710,21 @@ Two class findings:
   builder, the break shows only when the second PR lands, and a CI run
   on a stale merge ref can miss it. Prefer data the struct's readers
   can reach without a new field, or a constructor.
+
+## 2026-12-13: 9155 delta review and its second fix round
+
+The delta review ran at 17f95c202d. It found no MAJOR. F1 (a landed
+frame mate named the vertex at every seat) and F4 (a landed datum mate
+read `to: as written`) are fixed, verified by behaviour; claims 1–7
+held. Its one test is on `ux/mate-picks-reviewer-tests-2` (ec5485ffb)
+and passes at head. It guards the flip and offset a kept-written seat
+goes back under, which none of the lane's tests could catch, as the
+reviewer's mutant showed. The second round sent to the lane:
+- adopt the test;
+- two docs that overstate (`ProposedMate` sites, the README's "a
+  pick's words");
+- three style items: two homes for "say an entity of a selection",
+  including `tree.rs:728`'s `names.first()`, which is F1's heuristic
+  outside placement.rs; a bool parameter; and `format!`-built English;
+- file a row for the pre-existing gap that a written seat is never
+  checked for loss.
