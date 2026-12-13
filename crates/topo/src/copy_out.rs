@@ -303,10 +303,9 @@ fn approx_earned<V: AtRestPolicy>(
     spec: geom::SurfaceSpec<V>,
     tol: Tol,
 ) -> Result<SurfaceSlot<V>, CopyOutError> {
-    use geom_brep::OffsetFitLaneOf;
     let lane = V::offset_fit_lane().ok_or(CopyOutError::ApproxUnfitted { surface })?;
-    SurfaceSlot::certify(spec, |description, fit, window| {
-        lane.remap(description, fit, window, tol)
+    SurfaceSlot::certify_by(spec, |description, fit, window| {
+        geom_brep::OffsetFitLaneOf::remap(lane, description, fit, window, tol)
     })
     .map_err(|error| CopyOutError::Approx { surface, error })
 }

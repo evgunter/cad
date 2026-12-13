@@ -6082,8 +6082,9 @@ mod kind_arm_tests {
             let key = body.get_face(face).unwrap().surface;
             // An approximating face goes on with the certificate its fit derived.
             *body.surfaces.get_mut(key).unwrap() = match surface {
-                Surface::Approx(_) => crate::test_support::stamped_approx_slot::<f64>(
+                Surface::Approx(_) => crate::test_support::stale_approx_slot::<f64>(
                     &crate::fixtures::bowed_offset_fitted(),
+                    geom_core::Tol::witness(),
                 ),
                 plain => crate::SurfaceSlot::plain(plain).unwrap(),
             };

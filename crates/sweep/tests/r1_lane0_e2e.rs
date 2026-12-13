@@ -171,7 +171,8 @@ fn the_interval_seam_refuses_at_every_public_door() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let slot = topo::test_support::stamped_approx_slot::<Interval>(&approx_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Interval>(&approx_f64, geom_core::Tol::witness());
 
     use crate::common::interval::{iv, p2, v3};
 
@@ -316,7 +317,8 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let slot = topo::test_support::stamped_approx_slot::<Probe>(&approx_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Probe>(&approx_f64, geom_core::Tol::witness());
 
     let mut body = topo::Body::<Probe>::new();
     let c = body

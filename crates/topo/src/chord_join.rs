@@ -3049,19 +3049,21 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     u2: VertexKey,
     leave: Departure<T>,
 ) -> Result<Option<SectionChord<T>>, JoinError> {
-    if !matches!(
-        wall,
+    // The divided face is the plane (this is the planar side's lane),
+    // and the arm holds the curved analytic walls: on one of those the
+    // wall's copy in this body is a plain slot.
+    let wall_slot = match wall {
         geom::Surface::Cylinder { .. }
-            | geom::Surface::Sphere { .. }
-            | geom::Surface::Cone { .. }
-            | geom::Surface::Torus { .. }
-    ) {
-        return Err(JoinError::SectionUnarmed {
-            face,
-            divided: geom::SurfaceKind::Plane,
-            wall: wall.kind(),
-        });
+        | geom::Surface::Sphere { .. }
+        | geom::Surface::Cone { .. }
+        | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
+        _ => None,
     }
+    .ok_or(JoinError::SectionUnarmed {
+        face,
+        divided: geom::SurfaceKind::Plane,
+        wall: wall.kind(),
+    })?;
     let plane_s = match body.get_surface(plane_key) {
         Ok(plane_s @ geom::Surface::Plane { .. }) => plane_s.clone(),
         // The two failures are different things and are typed apart: a
@@ -3123,14 +3125,7 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     let wall_aux = match *partner_key {
         Some(k) => k,
         None => {
-            // The wall is analytic, read so above: a plain slot.
-            let slot =
-                crate::SurfaceSlot::plain(wall.clone()).map_err(|_| JoinError::SectionUnarmed {
-                    face,
-                    divided: geom::SurfaceKind::Plane,
-                    wall: wall.kind(),
-                })?;
-            let k = body.add_slot(slot);
+            let k = body.add_slot(wall_slot);
             *partner_key = Some(k);
             k
         }

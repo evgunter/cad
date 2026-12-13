@@ -529,9 +529,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         };
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            Surface::Plane {
+            crate::replace_face::exact_offset_slot(Surface::Plane {
                 frame: carrier_frame.with_origin(carrier_frame.origin() + p.delta),
-            },
+            }),
             &m.faces,
         )?);
     }

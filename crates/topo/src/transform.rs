@@ -1246,10 +1246,8 @@ mod approx_rows {
         let tol = Tol::witness();
         let iso = turned();
         let fitted = crate::fixtures::bowed_offset_fitted();
-        let slot = SurfaceSlot::certify(fitted.spec(), |d, f, w| {
-            geom_brep::certify_minted(d, f, w, tol).map(|c| (c, c.classified))
-        })
-        .expect("the bowed offset certifies");
+        let slot = SurfaceSlot::certify(fitted.spec(), geom_brep::OffsetFitLane::fit(), tol)
+            .expect("the bowed offset certifies");
         assert!(
             matches!(slot.offset(), Some(ApproxRead::Read(..))),
             "a certified slot reads its own"
@@ -1277,6 +1275,25 @@ mod approx_rows {
         geom_brep::recertify_approx(image, tol).expect("the mapped pair certifies at the run's ε");
     }
 
+    /// **A carry by the identity is read** (O5: a bit-identical support
+    /// is read): the slot under the identity keeps its surface, so its
+    /// certificate is read as the source's is. *Breaks if* the carry
+    /// mints a fresh surface where the map left it bit-identical.
+    #[test]
+    fn a_slot_carried_by_the_identity_is_read() {
+        let tol = Tol::witness();
+        let fitted = crate::fixtures::bowed_offset_fitted();
+        let slot = SurfaceSlot::certify(fitted.spec(), geom_brep::OffsetFitLane::fit(), tol)
+            .expect("the bowed offset certifies");
+        let still = slot
+            .carried(&Isometry::Proper(RigidMotion::identity()))
+            .expect("the identity maps every surface");
+        assert!(
+            matches!(still.offset(), Some(ApproxRead::Read(..))),
+            "a carry by the identity reads"
+        );
+    }
+
     /// **The band is part of what the finish reads by** (O5, the PR
     /// 9197 deviation that puts the classification in the support): a
     /// slot certified on its own surface, at the run's target but at a
@@ -1290,15 +1307,13 @@ mod approx_rows {
         let tol = Tol::witness();
         let fitted = crate::fixtures::bowed_offset_fitted();
         let off_band = geom_core::Band::linear_at(tol, 2.0 * tol.eps()).expect("a finite band");
-        let slot = SurfaceSlot::certify(fitted.spec(), |d, f, w| {
-            geom_brep::certify_minted(d, f, w, tol).map(|c| {
-                let mut at = c.classified;
-                at.band = off_band;
-                (c, at)
-            })
+        let slot = SurfaceSlot::forged_for_tests(fitted.spec(), |d, f, w| {
+            let mut at = geom_brep::run_classification(tol)?;
+            at.band = off_band;
+            geom_brep::certify_minted(d, f, w, tol).map(|c| (c, at))
         })
         .expect("the bowed offset certifies");
-        let Some(ApproxRead::Read(_, classified, _)) = slot.offset() else {
+        let Some(ApproxRead::Read(classified, _)) = slot.offset() else {
             panic!("the slot's support is its own surface")
         };
         assert_eq!(

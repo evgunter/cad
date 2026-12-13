@@ -71,7 +71,10 @@ fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
     let created = body
         .mvfs(Point3::new(T::zero(), T::zero(), T::zero()), true)
         .expect("mvfs has no preconditions");
-    let slot = topo::test_support::stamped_approx_slot::<T>(&bowed_offset_fitted());
+    let slot = topo::test_support::stale_approx_slot::<T>(
+        &bowed_offset_fitted(),
+        geom_core::Tol::witness(),
+    );
     body.set_face_surface(created.face, FaceSurface::Slot { slot, sense: true })
         .expect("the seed face takes a fresh surface");
     (body, created.face)

@@ -327,28 +327,26 @@ fn same_net(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>, what: &str) {
     }
 }
 
-/// A slot on parts behind a certifier that just hands back `cert`,
-/// carried once — the planted-claim primitive every corruption row below
-/// uses: a certificate that is not one of the slot's surface, whose
-/// support is not that surface, which is the shape a finish derives on
-/// (O5).
+/// A slot on parts holding `cert` as a stale certificate
+/// (`SurfaceSlot::stale_for_tests`, which forges) — the planted-claim
+/// primitive every corruption row below uses: a certificate that is not
+/// one of the slot's surface, whose support is not that surface, which
+/// is the shape a finish derives on (O5).
 fn plant(
     description: geom::SurfaceDescription<f64>,
     fit: NurbsSurface<f64>,
     window: geom::ApproxWindow,
     cert: geom::OffsetCertificate,
 ) -> topo::SurfaceSlot<f64> {
-    topo::SurfaceSlot::certify(
+    topo::SurfaceSlot::stale_for_tests(
         geom::SurfaceSpec {
             description,
             fit,
             window,
         },
-        |_, _, _| Ok::<_, geom_brep::OffsetFitError>((cert, cert.classified)),
+        cert,
+        geom_brep::run_classification(Tol::witness()).unwrap(),
     )
-    .unwrap()
-    .carried(&topo::Isometry::Proper(geom_core::RigidMotion::identity()))
-    .unwrap()
 }
 
 /// **The end-to-end row, both signs of `d`: an `Approx`-faced body
@@ -765,10 +763,6 @@ fn a_planted_certificate_is_carried_by_the_map() {
         hull_sup: 0.0,
         normal_floor: 0.0,
         curvature_reach: 0.0,
-        classified: geom::OffsetClassification {
-            tolerance: 1.0,
-            band: band(),
-        },
     };
     let planted = plant(
         good.description().clone(),
@@ -801,7 +795,7 @@ fn a_planted_certificate_is_carried_by_the_map() {
 /// fit is derived at `f64` only, and the map derives nothing: it carries
 /// the face's certificate, which bounds a distance the isometry keeps.
 /// The face is an `f64`-certified one read at `Interval` with its
-/// certificate carried (`topo::test_support::stamped_approx_slot`):
+/// certificate carried (`topo::test_support::stale_approx_slot`):
 /// no door of the kernel mints one at a scalar with no fit lane.
 #[test]
 fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
@@ -816,7 +810,8 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
         band(),
     )
     .expect("a planar patch's offset fits");
-    let slot = topo::test_support::stamped_approx_slot::<Interval>(&approx_f64);
+    let slot =
+        topo::test_support::stale_approx_slot::<Interval>(&approx_f64, geom_core::Tol::witness());
 
     use crate::common::interval::{iv, p2, v3};
 

@@ -258,11 +258,13 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, CertifiedOffset, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall,
-    OffsetLimb, approx_offset_surface, approx_offset_surface_at, certify_minted, certify_offset,
-    certify_offset_at, certify_offset_over, certify_offset_over_at, classified_at_run, fit_offset,
-    fit_offset_at, fit_offset_spec, recertify_approx, recertify_approx_at,
+    BestBound, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb,
+    certify_minted, certify_offset, certify_offset_at, certify_offset_over, certify_offset_over_at,
+    classified_at_run, fit_offset, fit_offset_at, fit_offset_spec, recertify_approx,
+    recertify_approx_at, run_classification,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surface_at};
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };

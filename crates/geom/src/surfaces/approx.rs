@@ -110,16 +110,13 @@ pub struct OffsetCertificate {
     /// The collapse meter's certified fold radius on the folding side,
     /// in metres.
     pub curvature_reach: f64,
-    /// What the limbs and meters were classified at: part of the
-    /// certificate's support, since its verdict is a classification
-    /// there.
-    pub classified: OffsetClassification,
 }
 
 /// **Where an [`OffsetCertificate`]'s verdict was decided**: the target
 /// its limbs were classified against and the band its door meters were
-/// decided at. Plain data at every scalar, so a reader compares it with
-/// its own run's without opening the record.
+/// decided at. Part of the certificate's support, held beside it on the
+/// slot as plain data at every scalar, so a reader compares it with its
+/// own run's without opening the record.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct OffsetClassification {
     /// The target, in metres.
@@ -230,6 +227,20 @@ impl<T: Real> ApproxSurface<T> {
     /// The `(u, v)` rectangle a certificate covers.
     pub fn window(&self) -> ApproxWindow {
         self.window
+    }
+
+    /// **Whether `other` is this surface by content**: the description's
+    /// base and distance, the fit and the window, every value one by
+    /// `same`.
+    pub fn same_content(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let (
+            SurfaceDescription::Offset { base: b, d: e },
+            SurfaceDescription::Offset { base: c, d: f },
+        ) = (&self.description, &other.description);
+        self.window == other.window
+            && same(*e, *f)
+            && b.same_content(c, &same)
+            && self.fit.same_content(&other.fit, &same)
     }
 
     /// The spec this surface is made of.

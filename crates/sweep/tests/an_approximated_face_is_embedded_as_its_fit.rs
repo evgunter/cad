@@ -102,9 +102,14 @@ fn loose_cap() -> topo::SurfaceSlot<f64> {
         fit,
         window,
     };
-    let approx = topo::SurfaceSlot::certify(spec, |description, fit, window| {
-        geom_brep::certify_offset_over_at(description, fit, window, 0.02, band())
-            .map(|c| (c, c.classified))
+    // Derived at the chosen target, held as decided there: a finish at
+    // the run's ε does not read it.
+    let at = geom::OffsetClassification {
+        tolerance: 0.02,
+        band: band(),
+    };
+    let approx = topo::SurfaceSlot::forged_for_tests(spec, |description, fit, window| {
+        geom_brep::certify_offset_over_at(description, fit, window, 0.02, band()).map(|c| (c, at))
     })
     .unwrap_or_else(|e| panic!("the fit certifies within 0.02 of its description: {e:?}"));
     let off = approx

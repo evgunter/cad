@@ -249,7 +249,7 @@ pub fn box_with_approx_cap(d: f64, target: f64) -> (Body<f64>, FaceKey) {
             e_at = e.render(geom_brep::recourse::Reading::Build)
         )
     });
-    box_with_spline_cap(fitted(&approx))
+    box_with_spline_cap(fitted(&approx, target))
 }
 
 /// A plain slot on `surface`, which is not an approximating one.
@@ -257,9 +257,22 @@ pub fn plain(surface: Surface<f64>) -> topo::SurfaceSlot<f64> {
     topo::SurfaceSlot::plain(surface).expect("a plain chart")
 }
 
-/// The slot of a fitted offset, holding the certificate its fit derived.
-pub fn fitted(approx: &geom_brep::CertifiedOffset) -> topo::SurfaceSlot<f64> {
-    topo::test_support::stamped_approx_slot(approx)
+/// The slot of a fitted offset, its certificate derived on it at the
+/// `target` it was fitted to (`SurfaceSlot::forged_for_tests`: the
+/// derivation is the kernel's, the target the fixture's), held as
+/// decided there. A finish reads it where the target is the run's ε and
+/// derives it everywhere else.
+pub fn fitted(approx: &geom_brep::CertifiedOffset, target: f64) -> topo::SurfaceSlot<f64> {
+    topo::SurfaceSlot::forged_for_tests(approx.spec(), |d, f, w| {
+        geom_brep::certify_offset_over_at(d, f, w, target, band()).map(|c| {
+            let at = geom::OffsetClassification {
+                tolerance: target,
+                band: band(),
+            };
+            (c, at)
+        })
+    })
+    .expect("the fit certifies at the target it was fitted to")
 }
 
 /// **A box whose top cap wears `chart`, a spline chart of the cap plane
@@ -486,7 +499,7 @@ pub fn try_approx_walls(
             .set_face_surface_unvouched_for_tests(
                 face,
                 FaceSurface::Slot {
-                    slot: fitted(&approx),
+                    slot: fitted(&approx, target),
                     sense: true,
                 },
             )

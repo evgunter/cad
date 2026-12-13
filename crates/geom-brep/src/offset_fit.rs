@@ -193,10 +193,11 @@
 //! witness rule asks for.
 //!
 //! The **production** door takes [`Tol`] — [`fit_offset`],
-//! [`certify_offset`], [`certify_offset_over`],
-//! [`approx_offset_surface`], [`recertify_approx`]. That is the whole
-//! surface the kernel reaches: [`crate::OffsetFitLane`] calls the last
-//! three, and the mint calls down to the first three. A caller has no
+//! [`fit_offset_spec`], [`certify_offset`], [`certify_offset_over`],
+//! [`certify_minted`], [`recertify_approx`], [`run_classification`].
+//! That is the whole surface the kernel reaches: [`crate::OffsetFitLane`]
+//! calls the spec fit, the two certifiers and the re-derivation, and
+//! they call down to the first and third. A caller has no
 //! number to pass, so two callers cannot fit against two epsilons, and
 //! the value is read once (`precision_target`, private — the doors
 //! are the surface).
@@ -1113,7 +1114,6 @@ pub fn fit_offset_at(
         hull_sup: report.hull_sup,
         normal_floor: reg.floor,
         curvature_reach: coll.reach,
-        classified: geom::OffsetClassification { tolerance, band },
     };
     #[allow(clippy::cast_possible_truncation)]
     Ok((
@@ -1304,7 +1304,19 @@ pub fn certify_offset_at(
         hull_sup: report.hull_sup,
         normal_floor: reg.floor,
         curvature_reach: coll.reach,
-        classified: geom::OffsetClassification { tolerance, band },
+    })
+}
+
+/// **Where a derivation at `tol` decides**: the run's target and band,
+/// the classification a certificate derived at `tol` is held with.
+///
+/// # Errors
+///
+/// [`OffsetFitError::Band`] where the run's band does not form.
+pub fn run_classification(tol: Tol) -> Result<geom::OffsetClassification, OffsetFitError> {
+    Ok(geom::OffsetClassification {
+        tolerance: precision_target(tol),
+        band: run_band(tol)?,
     })
 }
 
@@ -1322,8 +1334,8 @@ pub fn classified_at_run(classified: geom::OffsetClassification, tol: Tol) -> bo
 /// **The certifier of an approximating surface's `(description, fit,
 /// window)` triple, and the window rule behind it, one home.** Every
 /// door that certifies an offset fit against a described base goes
-/// through here: the storage mint ([`approx_offset_surface`], whose
-/// certifier closure calls it with the run's witness), the validator's
+/// through here: the storage mint ([`certify_minted`], which calls it
+/// with the run's witness), the validator's
 /// re-derivation ([`recertify_approx`], the same call on a surface's
 /// own triple) and the transform door's remap
 /// ([`crate::OffsetFitLane::remap`], the same call on a mapped triple).
@@ -1417,11 +1429,12 @@ impl core::ops::Deref for FitRecord {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// **A fitted offset with the certificate derived on it**: the
 /// approximating surface ([`approx_offset_surface`]), the certificate
 /// [`certify_minted`] derived on its stored triple, and the rounds its
-/// fit took. A value the fit door hands back to a caller that reads it;
-/// a body holds a certificate only on a face's slot, whose door
+/// fit took: a row's and an instrument's reading, compiled only for
+/// tests. A body holds a certificate only on a face's slot, whose door
 /// certifies the surface itself.
 #[derive(Clone, Debug)]
 pub struct CertifiedOffset {
@@ -1430,6 +1443,7 @@ pub struct CertifiedOffset {
     rounds: u32,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl CertifiedOffset {
     /// The approximating surface.
     pub fn surface(&self) -> &std::sync::Arc<geom::ApproxSurface<f64>> {
@@ -1447,6 +1461,7 @@ impl CertifiedOffset {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl core::ops::Deref for CertifiedOffset {
     type Target = geom::ApproxSurface<f64>;
     fn deref(&self) -> &geom::ApproxSurface<f64> {
@@ -1514,6 +1529,7 @@ fn as_mint_limb<C>(r: Result<C, OffsetFitError>) -> Result<C, OffsetFitError> {
     })
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// **The approximating-surface door**: fit the offset of `base` at
 /// signed distance `d` ([`fit_offset`]) and derive the certificate
 /// on the stored triple ([`certify_minted`]), not carry it out of the
@@ -1542,6 +1558,7 @@ pub fn approx_offset_surface(
     })
 }
 
+#[cfg(any(test, feature = "test-support"))]
 /// [`approx_offset_surface`] against a CHOSEN target rather than the
 /// run's ε — the engine as an instrument (module docs).
 ///

@@ -80,9 +80,11 @@ fn cube_topped(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
     // An approximating top goes on with the certificate its fit derives.
     let spec = match &surface {
         Surface::Approx(approx) => FaceSurface::Slot {
-            slot: topo::SurfaceSlot::certify(approx.spec(), |d, f, w| {
-                geom_brep::certify_minted(d, f, w, Tol::witness()).map(|c| (c, c.classified))
-            })
+            slot: topo::SurfaceSlot::certify(
+                approx.spec(),
+                geom_brep::OffsetFitLane::fit(),
+                Tol::witness(),
+            )
             .expect("the bowed patch's offset certifies"),
             sense: true,
         },

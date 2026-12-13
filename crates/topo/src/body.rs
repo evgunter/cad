@@ -1090,12 +1090,20 @@ impl<T: Real> Body<T> {
     /// state a damaged file or a defective operation reaches at rest.
     ///
     /// Returns `None` if `key` is stale.
+    ///
+    /// # Panics
+    ///
+    /// On an approximating `moved`: it reaches a slot only with a
+    /// certificate ([`SurfaceSlot::certify`], [`SurfaceSlot::carried`]),
+    /// which this door does not take.
     #[cfg(feature = "sweep-testing")]
     #[doc(hidden)]
     #[must_use]
+    #[allow(clippy::panic)]
     pub fn with_surface_moved_for_tests(&self, key: SurfaceKey, moved: Surface<T>) -> Option<Self> {
         let mut out = self.clone();
-        *out.surfaces.get_mut(key)? = SurfaceSlot::plain(moved).ok()?;
+        let slot = SurfaceSlot::plain(moved).unwrap_or_else(|e| panic!("{e}"));
+        *out.surfaces.get_mut(key)? = slot;
         Some(out)
     }
 

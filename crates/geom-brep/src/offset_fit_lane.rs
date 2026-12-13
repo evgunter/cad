@@ -202,14 +202,13 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
     }
 }
 
-/// `derived`, held as `T` holds a record, with its classification.
+/// `derived`, a derivation at `tol`, held as `T` holds a record, with
+/// the classification a derivation at `tol` decides at.
 fn held<T: Real>(
     derived: Result<geom::OffsetCertificate, OffsetFitError>,
+    tol: Tol,
 ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
-    let classified = derived
-        .as_ref()
-        .map(|c| c.classified)
-        .map_err(Clone::clone)?;
+    let classified = crate::offset_fit::run_classification(tol)?;
     Ok((T::certified(Derived(derived))?, classified))
 }
 
@@ -237,7 +236,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         window: geom::ApproxWindow,
         tol: Tol,
     ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
-        held::<T>((self.minted)(description, fit, window, tol))
+        held::<T>((self.minted)(description, fit, window, tol), tol)
     }
 
     /// **The certificate of an offset description's fit, derived on
@@ -262,7 +261,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         window: geom::ApproxWindow,
         tol: Tol,
     ) -> Result<HeldOffsetCertificate<T>, OffsetFitError> {
-        held::<T>((self.certify)(description, fit, window, tol))
+        held::<T>((self.certify)(description, fit, window, tol), tol)
     }
 }
 

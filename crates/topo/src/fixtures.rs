@@ -1473,7 +1473,7 @@ pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
 /// The `mvfs` seed body with [`bowed_offset_approx`] on its one face —
 /// the smallest body whose check-1 walk reaches the offset-fit door. Its
 /// slot is stamped with the `f64` fit's certificate
-/// ([`crate::test_support::stamped_approx_slot`]), so at `T` it is the
+/// ([`crate::test_support::stale_approx_slot`]), so at `T` it is the
 /// body a carry from the `f64` build would hold.
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     let mut body = Body::<T>::new();
@@ -1483,7 +1483,10 @@ pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
     body.set_face_surface(
         created.face,
         crate::euler::FaceSurface::Slot {
-            slot: crate::test_support::stamped_approx_slot::<T>(&bowed_offset_fitted()),
+            slot: crate::test_support::stale_approx_slot::<T>(
+                &bowed_offset_fitted(),
+                geom_core::Tol::witness(),
+            ),
             sense: true,
         },
     )

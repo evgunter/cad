@@ -393,6 +393,22 @@ impl<T: Real> Surface<T> {
             ) => false,
         }
     }
+    /// The approximating surface this is, or `None` for every other
+    /// kind.
+    #[must_use]
+    pub fn approx(&self) -> Option<&Arc<ApproxSurface<T>>> {
+        match self {
+            Self::Approx(a) => Some(a),
+            Self::Plane { .. }
+            | Self::Cylinder { .. }
+            | Self::Cone { .. }
+            | Self::Sphere { .. }
+            | Self::Torus { .. }
+            | Self::Spindle { .. }
+            | Self::Nurbs(_) => None,
+        }
+    }
+
     /// Which variant this surface is.
     ///
     /// **No wildcard arm**: a new [`Surface`] variant is a compile error

@@ -77,12 +77,11 @@ pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
 /// (DESIGN `[surfaces]`, OFFSET-DESIGN O2): the certificate is a fact
 /// the body holds about the face, as an edge's sits on its record. The
 /// slot's cases are private, and three doors put a surface on one:
-/// [`SurfaceSlot::certify`] runs a certifier on a spec,
-/// [`SurfaceSlot::carried`] carries a slot under an isometry, and
+/// [`SurfaceSlot::certify`] runs the kernel's offset-fit certifier on a
+/// spec, [`SurfaceSlot::carried`] carries a slot under an isometry, and
 /// [`SurfaceSlot::plain`] takes any other surface and refuses the
-/// approximating kind. A clone is the carry under the identity. So no
-/// slot holds an approximating surface without a certificate a door
-/// derived or carried:
+/// approximating kind. So no slot holds an approximating surface
+/// without a certificate the kernel derived or a door carried:
 ///
 /// ```compile_fail,E0277
 /// fn slot(s: geom::Surface<f64>) -> topo::SurfaceSlot<f64> {
@@ -96,11 +95,13 @@ pub type HeldOffset<T> = <T as Real>::Carries<OffsetCertificate>;
 /// }
 /// ```
 ///
-/// **The certificate keeps its support** — the surface it was derived
-/// on — and a carry keeps that support while it moves the surface, so
-/// the finish reads the certificate where the slot's surface is that
-/// support and derives it wherever it is not (O5,
-/// [`SurfaceSlot::offset`]).
+/// **The certificate keeps its support**: the surface it was derived
+/// on, and where its verdict was decided. A carry keeps that support
+/// while it moves the surface, and keeps the surface itself where the
+/// map leaves it bit-identical, so a clone or a carry by the identity
+/// is read like the slot it came from, and the finish reads the
+/// certificate where the slot's surface is its support and derives it
+/// wherever not (O5, [`SurfaceSlot::offset`]).
 #[derive(Clone, Debug)]
 pub struct SurfaceSlot<T: Real>(Case<T>);
 
@@ -114,9 +115,7 @@ enum Case<T: Real> {
 
 #[derive(Clone, Debug)]
 struct Certified<T: Real> {
-    /// The slot's approximating surface.
-    image: Arc<ApproxSurface<T>>,
-    /// `Surface::Approx` of `image`, the slot's described surface.
+    /// The slot's surface, a `Surface::Approx`.
     surface: Surface<T>,
     held: HeldOffset<T>,
     /// The surface `held` was derived on.
@@ -140,18 +139,14 @@ impl core::fmt::Display for UncertifiedApprox {
 }
 
 /// **How the finish has an approximating slot's certificate** (O5):
-/// read where the slot's surface is the support the certificate was
-/// derived on, derived where a door moved it.
+/// read where the slot's surface is the surface support the certificate
+/// was derived on, derived where a door moved it.
 #[derive(Debug)]
 pub enum ApproxRead<'a, T: Real> {
-    /// The support is the slot's surface: the certificate the slot
-    /// holds, where its verdict was decided, and that surface, which a
-    /// reader whose run decides elsewhere derives on.
-    Read(
-        &'a HeldOffset<T>,
-        OffsetClassification,
-        &'a ApproxSurface<T>,
-    ),
+    /// The support is the slot's surface: where the certificate's
+    /// verdict was decided, which a reader whose run decides elsewhere
+    /// does not read, and the surface it derives on then.
+    Read(OffsetClassification, &'a ApproxSurface<T>),
     /// The support moved: the surface to derive a certificate on.
     Derive(&'a ApproxSurface<T>),
 }
@@ -183,15 +178,10 @@ impl<T: Real> SurfaceSlot<T> {
         }
     }
 
-    /// **The certifying door**: the approximating surface `spec`
-    /// describes, with the certificate `certifier` derives on its
-    /// triple, held as the scalar holds a record. The certifier's
-    /// refusal propagates verbatim.
-    ///
-    /// # Errors
-    ///
-    /// Whatever `certifier` returns as its error, unchanged.
-    pub fn certify<E>(
+    /// [`SurfaceSlot::certify`] by a certifier the crate names, at a
+    /// scalar a pass holds its lane at: the offset mint's (which names a
+    /// limb's refusal as the mint's) and a copy-out's earning.
+    pub(crate) fn certify_by<E>(
         spec: SurfaceSpec<T>,
         certifier: impl FnOnce(
             &SurfaceDescription<T>,
@@ -202,7 +192,6 @@ impl<T: Real> SurfaceSlot<T> {
         let (held, classified) = certifier(&spec.description, &spec.fit, spec.window)?;
         let support = Arc::new(ApproxSurface::new(spec));
         Ok(Self(Case::Approx(Certified {
-            image: Arc::clone(&support),
             surface: Surface::Approx(Arc::clone(&support)),
             held,
             support,
@@ -210,30 +199,78 @@ impl<T: Real> SurfaceSlot<T> {
         })))
     }
 
+    /// **A test's certifying door, which forges**: the slot holds
+    /// whatever `certifier` returns, as if the kernel had derived it on
+    /// the slot's own surface, so a finish reads it there. A row's way
+    /// to state a certificate derived at a chosen target, or decided at
+    /// another band.
+    ///
+    /// # Errors
+    ///
+    /// Whatever `certifier` returns.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn forged_for_tests<E>(
+        spec: SurfaceSpec<T>,
+        certifier: impl FnOnce(
+            &SurfaceDescription<T>,
+            &NurbsSurface<T>,
+            ApproxWindow,
+        ) -> Result<(HeldOffset<T>, OffsetClassification), E>,
+    ) -> Result<Self, E> {
+        Self::certify_by(spec, certifier)
+    }
+
+    /// **A test's stale certificate, which forges**: a slot on the
+    /// surface `spec` describes, holding `held` with a support that is
+    /// not that surface, as a door that moved the surface would leave
+    /// it, so a finish derives. A row's plant: a certificate that says
+    /// nothing true of the surface it sits beside.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn stale_for_tests(
+        spec: SurfaceSpec<T>,
+        held: HeldOffset<T>,
+        classified: OffsetClassification,
+    ) -> Self {
+        let support = Arc::new(ApproxSurface::new(spec.clone()));
+        Self(Case::Approx(Certified {
+            surface: Surface::Approx(Arc::new(ApproxSurface::new(spec))),
+            held,
+            support,
+            classified,
+        }))
+    }
+
     /// **The carrying door**: this slot under `iso`, its surface mapped
-    /// and its certificate carried with the support it was derived on,
-    /// so the finish derives it again wherever the map moved the
-    /// surface. The carry inherits the record's rounding-scale
-    /// under-claim (`work/`'s
+    /// and its certificate carried with the support it was derived on.
+    /// Where the map leaves the surface bit-identical (the identity) the
+    /// slot keeps its surface, so the finish reads the certificate as it
+    /// would the slot's; wherever the map moved it, the finish derives.
+    /// The carry inherits the record's rounding-scale under-claim
+    /// (`work/`'s
     /// `a-plain-build-carries-certificates-that-claim-less-than-the-record-as-it-stands-earns`).
     ///
     /// # Errors
     ///
     /// The map's refusal ([`crate::transform::map_surface_under`]).
     pub fn carried(&self, iso: &crate::Isometry<T>) -> Result<Self, crate::TransformError> {
-        let image = |s: &Surface<T>| crate::transform::map_surface_under(iso, s);
         Ok(Self(match &self.0 {
             Case::Pending => Case::Pending,
-            Case::Plain(s) => Case::Plain(image(s)?),
-            Case::Approx(c) => Case::Approx({
-                let moved = Arc::new(crate::transform::map_approx_under(iso, &c.image));
-                Certified {
-                    surface: Surface::Approx(Arc::clone(&moved)),
-                    image: moved,
-                    held: c.held.clone(),
-                    support: Arc::clone(&c.support),
-                    classified: c.classified,
-                }
+            Case::Plain(s) => Case::Plain(crate::transform::map_surface_under(iso, s)?),
+            Case::Approx(c) => Case::Approx(Certified {
+                surface: match c.surface.approx() {
+                    Some(now) => {
+                        let moved = crate::transform::map_approx_under(iso, now);
+                        if moved.same_content(now, Real::same_value) {
+                            c.surface.clone()
+                        } else {
+                            Surface::Approx(Arc::new(moved))
+                        }
+                    }
+                    None => crate::transform::map_surface_under(iso, &c.surface)?,
+                },
+                held: c.held.clone(),
+                support: Arc::clone(&c.support),
+                classified: c.classified,
             }),
         }))
     }
@@ -250,15 +287,6 @@ impl<T: Real> SurfaceSlot<T> {
         }
     }
 
-    /// A plain slot's surface, mutably: a test's restatement in place.
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn plain_mut_for_tests(&mut self) -> Option<&mut Surface<T>> {
-        match &mut self.0 {
-            Case::Plain(s) => Some(s),
-            Case::Pending | Case::Approx(_) => None,
-        }
-    }
-
     /// The certificate an approximating slot holds, as the scalar holds
     /// it: what a reader reports. The finish reads it through
     /// [`SurfaceSlot::offset`], by its support.
@@ -269,6 +297,23 @@ impl<T: Real> SurfaceSlot<T> {
         }
     }
 
+    /// Where an approximating slot's certificate was decided.
+    pub fn classified(&self) -> Option<OffsetClassification> {
+        match &self.0 {
+            Case::Approx(c) => Some(c.classified),
+            Case::Pending | Case::Plain(_) => None,
+        }
+    }
+
+    /// A plain slot's surface, mutably: a test's restatement in place.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn plain_mut_for_tests(&mut self) -> Option<&mut Surface<T>> {
+        match &mut self.0 {
+            Case::Plain(s) => Some(s),
+            Case::Pending | Case::Approx(_) => None,
+        }
+    }
+
     /// Whether the slot is pending.
     pub fn is_pending(&self) -> bool {
         matches!(self.0, Case::Pending)
@@ -276,26 +321,50 @@ impl<T: Real> SurfaceSlot<T> {
 
     /// **An approximating slot's certificate as the finish has it**
     /// (O5): [`ApproxRead::Read`] where the slot's surface is the
-    /// surface support its certificate was derived on — the same allocation,
-    /// whose offset distance reads the same by [`Real::same_value`],
-    /// the one knob of reading by support, so a scalar that answers
-    /// `false` there derives every time — and [`ApproxRead::Derive`]
-    /// wherever it is not. `None` for any other slot.
+    /// surface its certificate was derived on, and
+    /// [`ApproxRead::Derive`] wherever it is not. `None` for any other
+    /// slot.
+    ///
+    /// "The surface it was derived on" is the same allocation, which
+    /// at `f64` and `Interval` is the whole of the compare. The offset
+    /// distance is read again by [`Real::same_value`] so that a scalar
+    /// answering `false` there (`Sym`, `Probe`, whose derivations are
+    /// their record) reads nothing and derives every time.
     pub fn offset(&self) -> Option<ApproxRead<'_, T>> {
         let Case::Approx(c) = &self.0 else {
             return None;
         };
-        let now = &c.image;
+        let now = c.surface.approx()?;
         let distance = |a: &ApproxSurface<T>| match a.description() {
             SurfaceDescription::Offset { d, .. } => *d,
         };
         Some(
             if Arc::ptr_eq(now, &c.support) && distance(now).same_value(distance(&c.support)) {
-                ApproxRead::Read(&c.held, c.classified, now)
+                ApproxRead::Read(c.classified, now)
             } else {
                 ApproxRead::Derive(now)
             },
         )
+    }
+}
+
+impl<T: geom_core::Certifies> SurfaceSlot<T> {
+    /// **The certifying door**: the approximating surface `spec`
+    /// describes, with the certificate the kernel's offset fit
+    /// (`lane`) derives on its triple at the run's ε, held as the
+    /// scalar holds a record, beside where it was decided.
+    ///
+    /// # Errors
+    ///
+    /// The fit's refusal ([`geom_brep::OffsetFitLane::remap`]).
+    pub fn certify(
+        spec: SurfaceSpec<T>,
+        lane: geom_brep::OffsetFitLane<T>,
+        tol: geom_core::Tol,
+    ) -> Result<Self, geom_brep::OffsetFitError> {
+        Self::certify_by(spec, |description, fit, window| {
+            lane.remap(description, fit, window, tol)
+        })
     }
 }
 

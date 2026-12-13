@@ -343,20 +343,15 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
         fit.weights().to_vec(),
     )
     .unwrap();
-    let planted = topo::SurfaceSlot::certify(
+    let planted = topo::SurfaceSlot::stale_for_tests(
         geom::SurfaceSpec {
             description: geom::SurfaceDescription::Offset { base, d: D },
             fit: coarsened,
             window: good.window(),
         },
-        |_, _, _| {
-            let c = *good.certificate();
-            Ok::<_, geom_brep::OffsetFitError>((c, c.classified))
-        },
-    )
-    .unwrap()
-    .carried(&topo::Isometry::Proper(geom_core::RigidMotion::identity()))
-    .unwrap();
+        *good.certificate(),
+        geom_brep::run_classification(Tol::witness()).unwrap(),
+    );
     // Lifts RechartStrandsDescriptions: the degraded fit behind an honest certificate is the row.
     body.set_face_surface_unvouched_for_tests(
         face,
@@ -454,7 +449,7 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
     a.set_face_surface_unvouched_for_tests(
         face,
         FaceSurface::Slot {
-            slot: crate::common::approx::fitted(&approx),
+            slot: crate::common::approx::fitted(&approx, 1e-5),
             sense: true,
         },
     )

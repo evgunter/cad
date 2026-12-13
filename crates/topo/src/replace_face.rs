@@ -1907,7 +1907,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 !matches!(old_surface, Surface::Cone { .. }),
                 "a cone's nappe and apex window are the door's"
             );
-            let (new_surface, new_slot) = mint_offset(
+            let new_slot = mint_offset(
                 face,
                 &old_surface,
                 d,
@@ -1921,7 +1921,6 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 old_key,
                 shift: apex_shift(&old_surface, d),
                 old_surface,
-                new_surface,
                 new_slot,
                 nappe: Nappe::Opening,
                 d,
@@ -1983,7 +1982,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     let old_key = view.record().surface;
     let old_surface = view.surface().expect("the face is described").clone();
-    let (new_surface, new_slot) = mint_offset(
+    let new_slot = mint_offset(
         face,
         &old_surface,
         d,
@@ -1998,7 +1997,6 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
         old_key,
         shift: apex_shift(&old_surface, d),
         old_surface,
-        new_surface,
         new_slot,
         nappe: Nappe::Opening,
         d,
@@ -2143,9 +2141,8 @@ pub(crate) struct MovedChart<'a, T: Real> {
     faces: &'a [FaceKey],
     old_key: SurfaceKey,
     old_surface: Surface<T>,
-    new_surface: Surface<T>,
-    /// The slot `new_surface` is minted on, with its certificate where
-    /// it is an approximating one.
+    /// The slot the chart moves onto, with its certificate where it is
+    /// an approximating one ([`MovedChart::new_surface`] is its surface).
     new_slot: SurfaceSlot<T>,
     nappe: Nappe,
     /// The offset in the mint's convention: the caller's number turned
@@ -2153,6 +2150,17 @@ pub(crate) struct MovedChart<'a, T: Real> {
     d: T,
     /// The cone's `d·cot α` parameter shift; zero on every other kind.
     shift: T,
+}
+
+impl<T: Real> MovedChart<'_, T> {
+    /// The surface the chart moves onto: its slot's, which a mint
+    /// leaves described.
+    fn new_surface(&self) -> &Surface<T> {
+        match self.new_slot.described() {
+            Ok(surface) => surface,
+            Err(miss) => unreachable!("a minted chart's slot is described: {miss:?}"),
+        }
+    }
 }
 
 /// **The operation's wall slots** ([`crate::offset_derive::WallCharts`]):
@@ -2302,7 +2310,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
-        let (new_surface, new_slot) = mint_offset(
+        let new_slot = mint_offset(
             face,
             &old_surface,
             d,
@@ -2369,7 +2377,6 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             faces,
             old_key,
             old_surface,
-            new_surface,
             new_slot,
             nappe,
             d,
@@ -2430,7 +2437,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     for chart in &charts {
         let Surface::Cone {
             frame, half_angle, ..
-        } = chart.new_surface
+        } = chart.new_surface()
         else {
             continue;
         };
@@ -2491,11 +2498,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // describable, and a plan's old key stands for that chart.
     let mut recharts: Vec<Rechart<T>> = Vec::with_capacity(charts.len());
     for chart in &charts {
-        recharts.push(offset_rechart_slot(
-            &work,
-            chart.new_slot.clone(),
-            chart.faces,
-        )?);
+        recharts.push(offset_rechart(&work, chart.new_slot.clone(), chart.faces)?);
     }
     let specs: Vec<(EdgeKey, EdgeCurveSpec<T>)> = plans
         .into_iter()
@@ -2585,7 +2588,7 @@ fn mint_offset<T: Decide>(
     band: Band,
     tol: Tol,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
-) -> Result<(Surface<T>, SurfaceSlot<T>), ReplaceFaceError<T>> {
+) -> Result<SurfaceSlot<T>, ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
         let Some(lane) = offset_fit else {
             return Err(ReplaceFaceError::ApproxLaneUnsupported {
@@ -2595,22 +2598,26 @@ fn mint_offset<T: Decide>(
         };
         let fit = |error| ReplaceFaceError::Fit { face, error };
         let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
-        let slot = SurfaceSlot::certify(spec, |description, net, window| {
+        let slot = SurfaceSlot::certify_by(spec, |description, net, window| {
             lane.minted(description, net, window, tol)
         })
         .map_err(fit)?;
-        let Ok(surface) = slot.described().cloned() else {
-            unreachable!("a certified slot is described")
-        };
-        return Ok((surface, slot));
+        return Ok(slot);
     }
     // `d` is `geom_brep::offset_surface`'s own convention here, turned
     // at the door by the face's nappe (`crate::offset_nappe`) — the
     // mint is nappe-blind by contract and this call does not re-read it.
-    let surface = geom_brep::offset_surface(old, d, band)
-        .map_err(|error| ReplaceFaceError::Offset { face, error })?;
-    match SurfaceSlot::plain(surface.clone()) {
-        Ok(slot) => Ok((surface, slot)),
+    geom_brep::offset_surface(old, d, band)
+        .map(exact_offset_slot)
+        .map_err(|error| ReplaceFaceError::Offset { face, error })
+}
+
+/// The plain slot of an exact offset's surface: an analytic kind, which
+/// `geom_brep::offset_surface` mints and an approximating surface never
+/// is (it refuses one as `OffsetError::ApproxNesting`).
+pub(crate) fn exact_offset_slot<T: Real>(surface: Surface<T>) -> SurfaceSlot<T> {
+    match SurfaceSlot::plain(surface) {
+        Ok(slot) => slot,
         Err(crate::UncertifiedApprox) => {
             unreachable!("an exact offset mints an analytic surface")
         }
@@ -2946,7 +2953,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         mover.faces,
         mover.old_key,
         &mover.old_surface,
-        &mover.new_surface,
+        mover.new_surface(),
         mover.nappe,
         mover.d,
         mover.shift,
@@ -3546,7 +3553,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
             |declared| {
                 crate::offset_restate::re_ask_on_pair(
                     edge,
-                    [(a.old_key, &a.new_surface), (b.old_key, &b.new_surface)],
+                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
                     &carrier,
                     (t0, t1),
                     reach,
@@ -3557,7 +3564,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
             || {
                 crate::offset_restate::re_ask_chart(
                     edge,
-                    [(a.old_key, &a.new_surface), (b.old_key, &b.new_surface)],
+                    [(a.old_key, a.new_surface()), (b.old_key, b.new_surface())],
                     &carrier,
                     (t0, t1),
                     reach,
@@ -3587,7 +3594,7 @@ fn plan_between_moved<'w, 's, T: Decide>(
         (edge, start, end, sides),
         (curve.carrier(), &description, (t0, t1)),
         region,
-        (a.old_key, b.old_key, &a.new_surface, &b.new_surface),
+        (a.old_key, b.old_key, a.new_surface(), b.new_surface()),
         (extent, reach),
         band,
         (section_lane, slots),
@@ -3980,40 +3987,18 @@ pub(crate) fn translate_mapped<T: Real>(
     })
 }
 
-/// `faces` onto one fresh chart, `surface`, each keeping the material
+/// `faces` onto one fresh chart, `slot`, each keeping the material
 /// side it has now: an offset moves a chart along its own normal, so
 /// the side the material lies on does not change.
 pub(crate) fn offset_rechart<T: Real>(
     body: &Body<T>,
-    surface: Surface<T>,
-    faces: &[FaceKey],
-) -> Result<Rechart<T>, ReplaceFaceError<T>> {
-    offset_rechart_by(body, faces, |first, sense| {
-        Rechart::new(surface, first, sense)
-    })
-}
-
-/// [`offset_rechart`] onto a minted slot: the chart an approximating
-/// surface takes with its certificate ([`Rechart::of_slot`]).
-pub(crate) fn offset_rechart_slot<T: Real>(
-    body: &Body<T>,
     slot: SurfaceSlot<T>,
     faces: &[FaceKey],
-) -> Result<Rechart<T>, ReplaceFaceError<T>> {
-    offset_rechart_by(body, faces, |first, sense| {
-        Rechart::of_slot(slot, first, sense)
-    })
-}
-
-fn offset_rechart_by<T: Real>(
-    body: &Body<T>,
-    faces: &[FaceKey],
-    chart: impl FnOnce(FaceKey, bool) -> Rechart<T>,
 ) -> Result<Rechart<T>, ReplaceFaceError<T>> {
     // The faces are the plan's, resolved before the clone was taken.
     let sense = |face: FaceKey| proven(&body.faces, face, EntityId::Face).sense;
     let (&first, rest) = faces.split_first().ok_or(ReplaceFaceError::EmptyGroup)?;
-    let mut chart = chart(first, sense(first));
+    let mut chart = Rechart::of_slot(slot, first, sense(first));
     for &face in rest {
         chart = chart.with(face, sense(face));
     }
@@ -4808,7 +4793,7 @@ fn solve_corners<T: Decide>(
     let is_moved = |key: SurfaceKey| moved_of(charts, key).is_some();
     let surface_of = |key: SurfaceKey| -> &Surface<T> {
         match moved_of(charts, key) {
-            Some(chart) => &chart.new_surface,
+            Some(chart) => chart.new_surface(),
             None => body.get_surface(key).unwrap_or_else(|miss| {
                 unreachable!("{key:?} is a face's described surface, read off a live face: {miss}")
             }),
@@ -5517,7 +5502,7 @@ mod offset_fit_door_rows {
     /// caller names.
     fn mint(
         door: Option<OffsetFitLane<f64>>,
-    ) -> Result<(Surface<f64>, crate::SurfaceSlot<f64>), ReplaceFaceError<f64>> {
+    ) -> Result<crate::SurfaceSlot<f64>, ReplaceFaceError<f64>> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
@@ -5545,8 +5530,11 @@ mod offset_fit_door_rows {
     #[test]
     fn the_f64_door_mints_the_free_function_s_surface() {
         let tol = Tol::witness();
-        let Ok((Surface::Approx(through_door), slot)) = mint(Some(OffsetFitLane::fit())) else {
+        let Ok(slot) = mint(Some(OffsetFitLane::fit())) else {
             panic!("the bowed patch's offset fits at the witness tolerance");
+        };
+        let Ok(Surface::Approx(through_door)) = slot.described() else {
+            panic!("the mint puts an approximating surface on the slot");
         };
         let Ok(free) =
             geom_brep::approx_offset_surface(Arc::new(crate::fixtures::bowed_patch()), 0.05, tol)

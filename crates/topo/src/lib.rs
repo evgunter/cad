@@ -375,24 +375,25 @@ pub mod test_support {
 
     /// **How many approximating slots' certificates the finish read, and
     /// how many it derived, since the last call** (O5,
-    /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted
-    /// process-wide: a row reads it about the finish it just ran.
+    /// [`crate::SurfaceSlot::offset`]); the call resets both. Counted on
+    /// this thread: a row reads it about the finish it just ran.
     #[cfg(any(test, feature = "test-support"))]
     pub fn offset_reads() -> (usize, usize) {
         crate::validate::offset_read_tally::take()
     }
 
-    /// **An approximating slot at `T` as a carry from the `f64` build
-    /// holds it**: `approx`'s spec read at `T`, holding the certificate
-    /// the `f64` fit derived (nothing at a dual), carried once so that
-    /// the support the certificate was derived on is not the slot's
-    /// surface: a finish derives it again. A row's fixture for an
-    /// approximating face at any scalar, a scalar that holds no fit
-    /// included.
+    /// **An approximating slot at `T` holding the `f64` fit's
+    /// certificate as a stale one** ([`crate::SurfaceSlot::stale_for_tests`]):
+    /// `approx`'s spec read at `T`, the certificate the `f64` fit derived
+    /// held as `T` holds a record (nothing at a dual), with a support
+    /// that is not the slot's surface, so a finish derives. A row's
+    /// fixture for an approximating face at any scalar, a scalar that
+    /// holds no fit included.
     #[cfg(any(test, feature = "test-support"))]
     #[allow(clippy::panic)]
-    pub fn stamped_approx_slot<T: Real>(
+    pub fn stale_approx_slot<T: Real>(
         approx: &geom_brep::CertifiedOffset,
+        tol: geom_core::Tol,
     ) -> crate::SurfaceSlot<T> {
         struct Stamped(geom::OffsetCertificate);
         impl<T: Real> geom_core::CertifyHalf<T> for Stamped {
@@ -402,22 +403,23 @@ pub mod test_support {
                 Ok(self.0)
             }
         }
-        let stamp = *approx.certificate();
+        fn hold<T: Real>(
+            stamp: geom::OffsetCertificate,
+            classified: geom::OffsetClassification,
+        ) -> Result<(crate::HeldOffset<T>, geom::OffsetClassification), core::convert::Infallible>
+        {
+            Ok((T::certified(Stamped(stamp))?, classified))
+        }
+        let classified = geom_brep::run_classification(tol)
+            .unwrap_or_else(|e| panic!("the run's band forms: {e:?}"));
+        let (held, classified) = match hold::<T>(*approx.certificate(), classified) {
+            Ok(pair) => pair,
+            Err(never) => match never {},
+        };
         let spec = approx
             .surface()
             .spec_at(geom_core::test_support::fixture::<T>);
-        fn hold<T: Real>(
-            stamp: geom::OffsetCertificate,
-        ) -> Result<(crate::HeldOffset<T>, geom::OffsetClassification), core::convert::Infallible>
-        {
-            Ok((T::certified(Stamped(stamp))?, stamp.classified))
-        }
-        let slot = match crate::SurfaceSlot::certify(spec, |_, _, _| hold::<T>(stamp)) {
-            Ok(slot) => slot,
-            Err(never) => match never {},
-        };
-        slot.carried(&crate::Isometry::Proper(geom_core::RigidMotion::identity()))
-            .unwrap_or_else(|e| panic!("the identity maps every surface: {e:?}"))
+        crate::SurfaceSlot::stale_for_tests(spec, held, classified)
     }
 
     /// **The class reading of two faces of two bodies**

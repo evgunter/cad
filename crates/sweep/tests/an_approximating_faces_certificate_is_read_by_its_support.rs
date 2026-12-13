@@ -132,11 +132,16 @@ fn a_graft_carries_each_members_slot() {
     let clear = RigidMotion::translation(Vec3::new(5.0, 0.0, 0.0)).expect("a finite move");
     let other = topo::transform_rigid(&other, &clear).expect("the box moves");
     topo::graft_disjoint(&mut host, &other).expect("two boxes apart graft");
-    let approximating: Vec<_> = host
+    let mut approximating: Vec<bool> = host
         .surface_slots()
         .filter_map(|(_, s)| s.offset().map(|r| matches!(r, ApproxRead::Read(..))))
         .collect();
-    assert_eq!(approximating.len(), 2, "both caps keep their slots");
+    approximating.sort_unstable();
+    assert_eq!(
+        approximating,
+        [false, true],
+        "both caps keep their slots: the moved member's derives, the host's reads"
+    );
     assert!(
         matches!(slot(&host, cap).offset(), Some(ApproxRead::Read(..))),
         "the host's cap reads"

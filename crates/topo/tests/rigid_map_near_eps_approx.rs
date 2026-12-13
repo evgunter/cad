@@ -275,7 +275,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
     let lane = OffsetFitLane::fit();
     for d in [0.05_f64, -0.05] {
         let face = near_eps_face(d);
-        let (body, key) = body_with(topo::test_support::stamped_approx_slot(&face));
+        let (body, key) = body_with(topo::test_support::stale_approx_slot(
+            &face,
+            geom_core::Tol::witness(),
+        ));
         for (name, map) in rotations() {
             let moved = topo::transform_rigid(&body, &geom_core::test_support::rigid(&map, tol))
                 .unwrap_or_else(|e| {
@@ -346,10 +349,11 @@ fn a_planted_face_is_moved_and_refused_by_the_finishs_door() {
         window: face.window(),
     };
     let stale = *face.certificate();
-    let planted = topo::SurfaceSlot::certify(spec.clone(), |_, _, _| {
-        Ok::<_, std::convert::Infallible>((stale, stale.classified))
-    })
-    .unwrap();
+    let planted = topo::SurfaceSlot::stale_for_tests(
+        spec.clone(),
+        stale,
+        geom_brep::run_classification(tol).unwrap(),
+    );
     assert!(
         OffsetFitLane::fit()
             .recertify(&geom::ApproxSurface::new(spec), tol)

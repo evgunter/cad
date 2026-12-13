@@ -1142,8 +1142,10 @@ pub enum ValidationError {
     /// Tier 3: a face's surface slot is pending
     /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
+    /// Also a slot holding an approximating surface with no
+    /// certificate, which no door makes.
     UncertifiableSurface {
-        /// The face whose surface is pending.
+        /// The face whose surface is pending or uncertified.
         face: FaceKey,
     },
     /// Tier 3: a face's surface is a `Nurbs` net that is not finite
@@ -8546,12 +8548,12 @@ pub(crate) fn tier3_local_checks_marked<
             // door. Nor its band: the door meters at `Band::linear(tol)`,
             // which it derives itself, NOT at this battery's `band`.
             Ok(Surface::Approx(_)) => match slot.offset() {
-                Some(crate::ApproxRead::Read(_, classified, _))
+                Some(crate::ApproxRead::Read(classified, _))
                     if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
                 {
                     offset_read_tally::read();
                 }
-                Some(crate::ApproxRead::Read(_, _, approx) | crate::ApproxRead::Derive(approx)) => {
+                Some(crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx)) => {
                     offset_read_tally::derived();
                     match offset_fit {
                         Some(lane) => {
@@ -8570,7 +8572,10 @@ pub(crate) fn tier3_local_checks_marked<
                         }
                     }
                 }
-                None => unreachable!("an approximating surface sits on an approximating slot"),
+                // An approximating surface on a slot that holds no
+                // certificate: no door makes one, so it is a stored
+                // contradiction, reported as the face's.
+                None => errors.push(ValidationError::UncertifiableSurface { face: face_key }),
             },
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
@@ -21713,30 +21718,31 @@ mod lone_vertex_ring_ladder {
 
 /// **How often the finish read an approximating slot's certificate and
 /// how often it derived one** (O5): what a row reads to see the finish
-/// read by support. Counts in test builds only, process-wide (a nextest
-/// row is its own process).
+/// read by support. Counts in test builds only, on the thread the finish
+/// runs on (check 1 walks the faces on its caller's thread), so rows
+/// run as threads of one process do not share counts.
 pub(crate) mod offset_read_tally {
     #[cfg(any(test, feature = "test-support"))]
-    static READ: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
-    #[cfg(any(test, feature = "test-support"))]
-    static DERIVED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    thread_local! {
+        static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };
+    }
 
     /// One read of a slot's certificate.
     pub(crate) fn read() {
         #[cfg(any(test, feature = "test-support"))]
-        READ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        TALLY.with(|t| t.set((t.get().0 + 1, t.get().1)));
     }
 
     /// One derivation on a moved support.
     pub(crate) fn derived() {
         #[cfg(any(test, feature = "test-support"))]
-        DERIVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        TALLY.with(|t| t.set((t.get().0, t.get().1 + 1)));
     }
 
-    /// `(reads, derivations)` since the last take, which resets them.
+    /// `(reads, derivations)` on this thread since the last take, which
+    /// resets them.
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn take() -> (usize, usize) {
-        use core::sync::atomic::Ordering::Relaxed;
-        (READ.swap(0, Relaxed), DERIVED.swap(0, Relaxed))
+        TALLY.with(|t| t.replace((0, 0)))
     }
 }
