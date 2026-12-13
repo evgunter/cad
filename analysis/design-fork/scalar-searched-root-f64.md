@@ -38,3 +38,4 @@
   - what 9147 lands with in the meantime, and whether that is sequencing;
   - the plumbing, and CONIC 9160's band-derived R;
   - what is Ev's to rule.
+- About 10:52Z, one identical fact to all three (`briefs/fork-f64-root/round-2-fact.md` @ `21bf9b0a1`). ONEROUND's ruled threading of the run's `Tol` into `curve_face::cross` is half-built on `oneround/conic-distance-walk-wip` (last commit 2026-12-12T01:28Z, topo not building), behind Ev's unanswered `[ev]` 9001. It also lists ONEROUND's other open `[ev]` PRs on "Float rounding" (8299, 9022, 8315) and U5 (9005). Each designer is asked what that does to the interim for 9147 and to whether SCALAR builds the threading.
