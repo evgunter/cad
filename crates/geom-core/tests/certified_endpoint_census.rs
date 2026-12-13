@@ -858,8 +858,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        366,
-        141,
+        373,
+        148,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -877,7 +877,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          exact-zero step (`stays_behind`) and the corner stop's readings of the other edges \
          (`PastVertex::off_strip`), a spline side's point read as one real only where each \
          coordinate certifies and its ends are one value (`spline_ends`), and an edge end's \
-         reach of a collapsed side's line (`ends_on_collapse`, both asked), and a sphere \
+         reach of a collapsed side's line (`ends_on_collapse`, both asked), a contact's \
+         depth (`least_curvature`'s curvature, `sine_along`'s and `corner_depth`'s \
+         speeds, `tied_parted`'s and `lens_bends`'s bends, and a presented face's normal \
+         in `shared_normal`, each splitting or reading nothing where it does not certify), \
+         and a sphere \
          cell's pole slivers (`sphere_pole_slivers` and `pole_boxes`: the turn copies, the \
          twin latitudes, and the boundary's joints, piece boxes and latitude lines, each \
          behind its own ask; the gate's four pole-latitude reads are a cost-only selection, \

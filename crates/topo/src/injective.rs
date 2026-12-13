@@ -1954,7 +1954,9 @@ fn contact_depth(psi: &Psi, p: &Presented<'_>, kappa: Interval, band: Band) -> D
 /// **The least magnitude of a relative curvature's enclosure**, where it
 /// is one strict sign; `None` where it holds zero.
 fn least_curvature(kappa: Interval) -> Option<f64> {
-    if kappa.lo() > 0.0 {
+    if !kappa.is_certified() {
+        None
+    } else if kappa.lo() > 0.0 {
         Some(kappa.lo())
     } else if kappa.hi() < 0.0 {
         Some(-kappa.hi())
@@ -1990,7 +1992,7 @@ fn sine_along(psi: &Psi, p: &Presented<'_>, s: Side, t: (f64, f64)) -> Option<In
     let slope = mixed + psi.rate(q, fxy * turn);
     let half = (t.1 - t.0) / 2.0;
     let speed = psi.gradient_norm() * fw.norm();
-    if speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+    if !speed.is_certified() || speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
         return None;
     }
     Some((g + slope * Interval::from_bounds(-half, half)) / speed)
@@ -2036,12 +2038,17 @@ fn corner_depth(
     let rate = ga.abs() + gb.abs();
     let (fx, fy, _) = p.jet();
     let speed = psi.gradient_norm() * (fx.norm_squared() + fy.norm_squared()).sqrt();
-    if speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+    if !speed.is_certified() || speed.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
         return Depth::Split;
     }
-    let within =
-        crate::order_two::depth_within(SELF_INTERSECTION_SECOND_ORDER, rate / speed, least, 1.0, band)
-            .is_some();
+    let within = crate::order_two::depth_within(
+        SELF_INTERSECTION_SECOND_ORDER,
+        rate / speed,
+        least,
+        1.0,
+        band,
+    )
+    .is_some();
     if within { Depth::Within } else { Depth::Split }
 }
 
@@ -2307,6 +2314,7 @@ fn tied_parted(
             Band::enclosure_sign(),
         ) == Some(Sign::Positive);
         signed
+            && kappa.is_certified()
             && crate::order_two::depth_within(
                 SELF_INTERSECTION_SECOND_ORDER,
                 rate,
@@ -3657,7 +3665,8 @@ impl<'a> Presented<'a> {
         let j = self.surface.jet(u, v);
         let n = j.du.cross(j.dv);
         let norm = n.norm();
-        if norm.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+        if !norm.is_certified() || norm.lo().partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater)
+        {
             return None;
         }
         Some(crate::face_normal::chart_outward_normal(n * (at(1.0) / norm), sense).vec())
@@ -14290,6 +14299,7 @@ fn lens_bends(
         Margin::sign_of(bend),
         Band::enclosure_sign(),
     ) == Some(Sign::Positive)
+        && bend.is_certified()
         && crate::order_two::depth_within(
             SELF_INTERSECTION_SECOND_ORDER,
             slope,
@@ -55970,7 +55980,12 @@ mod tied_rows {
             },
         );
         let other = Presentation::Of(Box::new(piece(&b, (x0, 0.5), (0.0, 1.0), zero)));
-        end_parted(&psi, &other, (key(1), &[], &[(key(1), Some(cusp()))]), band()) == Depth::Within
+        end_parted(
+            &psi,
+            &other,
+            (key(1), &[], &[(key(1), Some(cusp()))]),
+            band(),
+        ) == Depth::Within
     }
 
     /// A wedge-0 end's class.
@@ -56140,13 +56155,7 @@ mod tied_rows {
             (0.0, 1.0),
             zero,
         ))));
-        seam_parted(
-            &x,
-            &y,
-            (&px, &py),
-            &[(key(1), class)],
-            band(),
-        )
+        seam_parted(&x, &y, (&px, &py), &[(key(1), class)], band())
     }
 
     /// **A seam is read at second order**: the plane tangent to the
@@ -56231,12 +56240,7 @@ mod tied_rows {
     /// (key 1) whose vertices are `ends`.
     fn corner_parted(p: Presented<'_>, ends: &[VertexKey]) -> bool {
         let other = Presentation::Of(Box::new(p));
-        end_parted(
-            &bore_carrier(),
-            &other,
-            (key(1), ends, &[]),
-            band(),
-        ) == Depth::Within
+        end_parted(&bore_carrier(), &other, (key(1), ends, &[]), band()) == Depth::Within
     }
 
     /// The plane through the origin along `a` and `b`, presented by its
@@ -56433,12 +56437,7 @@ mod tied_rows {
         );
         let other = Presentation::Of(Box::new(p()));
         assert!(
-            end_parted(
-                &psi,
-                &other,
-                (key(1), &[key(2)], &[]),
-                band()
-            ) == Depth::Within,
+            end_parted(&psi, &other, (key(1), &[key(2)], &[]), band()) == Depth::Within,
             "parted"
         );
     }
@@ -56486,14 +56485,7 @@ mod tied_rows {
                 (Side::XLo, Side::YLo),
             ))));
             let classes = [(key(1), Some(crate::EdgeClass::Seam))];
-            second_order_edge(
-                &x,
-                &y,
-                &px,
-                &py,
-                (key(1), &classes),
-                band(),
-            )
+            second_order_edge(&x, &y, &px, &py, (key(1), &classes), band())
         };
         assert_eq!(read([2, 3]), EndRead::Parted, "the control");
         assert_ne!(
