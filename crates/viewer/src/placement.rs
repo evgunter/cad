@@ -2263,9 +2263,10 @@ fn typed_at(
     wanted: Dimension,
 ) -> Result<Result<Formula, Dimension>, TypedValueError> {
     let by = crate::session::parse_text(doc, text).map_err(TypedValueError::Parse)?;
-    // A bare `0` is every dimension's zero: the text a zero value's field
-    // shows ([`value_text`]) reads back as that zero.
-    if by.dim() != wanted && (by == Formula::count(0) || by.literal_value() == Some(0.0)) {
+    // A lone `0` is every dimension's zero (`props::reads_lone_zero`):
+    // the text a zero value's field shows ([`value_text`]) reads back as
+    // that zero.
+    if by.dim() != wanted && crate::props::reads_lone_zero(&by) {
         return Ok(Ok(Formula::zero(wanted)));
     }
     Ok(if by.dim() == wanted {

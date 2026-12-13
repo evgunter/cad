@@ -1351,10 +1351,12 @@ offers. A status arriving or leaving there moves no row under the
 pointer, on any frame, and nor does anything else the pane keys as a
 block arriving, leaving or changing height above the pointer: each
 part of what is said about the selection (its header, its status, the
-display toggle, the product and placement lines, the sweep forms), a
-profile row's fields with the refused sentence under them, a
-`Close loop` offer, the profile editor's verdict, and a slot row's
-refused sentence (`pane::hold`). While the pointer is on the pane's
+display toggle, the free-move probe or why there is none, the product
+and placement lines, the sweep forms), a profile row's fields, the
+refused sentence under a profile row or a slot row (the doors under it
+in no block), a `Close loop` offer, and the profile editor's verdict
+(`pane::hold`). Nothing a person can point at sits under a changing
+part of its own block. While the pointer is on the pane's
 rows, room a block above it gives up is left reserved, and room it
 takes comes from that reserve and then from a scroll, drawn again
 before the frame is shown. The reserve and the scroll are given back

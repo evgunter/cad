@@ -79,11 +79,9 @@ impl ViewerBehavior<'_> {
                 self.node_status_ui(ui, *node);
             }
         });
-        super::hold::block(ui, "display", |ui| {
-            if let Some(node) = self.session.selection().node() {
-                self.display_ui(ui, node);
-            }
-        });
+        if let Some(node) = self.session.selection().node() {
+            self.display_ui(ui, node);
+        }
         super::hold::block(ui, "product", |ui| self.product_ui(ui));
         super::hold::block(ui, "placement", |ui| self.placement_ui(ui));
         // The forms whose op takes the selection, under its header and
@@ -756,23 +754,41 @@ impl ViewerBehavior<'_> {
         // answering a different question from the click it is standing
         // in for. Reading the same document makes the agreement
         // structural instead of circumstantial.
-        let doc = self.session.committed_doc();
+        //
         // The refusal is discarded HERE, at the party that decides the
         // two refusals are one answer, rather than by a door that
         // answered a `bool` and could not have offered anything else.
         // It is the op's own admission, read through the session's one
         // spelling of it.
-        if self.session.body_toggle_refusal(node).is_some() {
-            return;
-        }
-        ui.separator();
-        let heading = crate::relations::Related::node(doc, node, self.session.part_files());
-        let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
-        self.ops.extend(heading.map(SessionOp::Follow));
-        let mut on = self.toggles.body_on(node);
-        if body_toggle(ui, &mut on) {
-            self.ops.push(SessionOp::SetBodyOn { node, on });
-        }
+        let shown = self.session.body_toggle_refusal(node).is_none();
+        // The heading and the toggle, then the probe or why there is
+        // none: two blocks (`pane::hold`), so the toggle is not under
+        // the sentence that replaces the probe.
+        super::hold::block(ui, "display", |ui| {
+            if !shown {
+                return;
+            }
+            ui.separator();
+            let doc = self.session.committed_doc();
+            let heading = crate::relations::Related::node(doc, node, self.session.part_files());
+            let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
+            self.ops.extend(heading.map(SessionOp::Follow));
+            let mut on = self.toggles.body_on(node);
+            if body_toggle(ui, &mut on) {
+                self.ops.push(SessionOp::SetBodyOn { node, on });
+            }
+        });
+        super::hold::block(ui, "probe", |ui| {
+            if shown {
+                self.free_move_ui(ui, node);
+            }
+        });
+    }
+
+    /// The free-move probe of `node`, or why it has none
+    /// ([`Self::display_ui`]).
+    fn free_move_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.committed_doc();
         // The evaluation the op reads (DI5: free-move moves a shown
         // space, and a body with no value has no picture to move).
         match free_move_check(
@@ -2116,17 +2132,18 @@ pub(crate) fn slot_doors(
     slot: SlotId,
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
-        // A lone `0` is the constant zero, not a value typed
-        // (DESIGN `[variables.literals]`, GUI-DESIGN G4): it reads the
-        // constant, as the text door reads `0`, and draws no offer. A
-        // zero with a unit (`0 mm`) is text, and is the person's.
-        number: move |value| match value {
-            SlotValue::Continuous(0.0) => SessionOp::SetSlotExpression {
-                node,
-                slot,
-                text: "0".to_owned(),
-            },
-            value => SessionOp::SetSlot { node, slot, value },
+        // A lone `0` reads the constant, as the text door reads `0`
+        // (`props::is_lone_zero`).
+        number: move |value| {
+            if props::is_lone_zero(value) {
+                SessionOp::SetSlotExpression {
+                    node,
+                    slot,
+                    text: "0".to_owned(),
+                }
+            } else {
+                SessionOp::SetSlot { node, slot, value }
+            }
         },
         text: move |text| SessionOp::SetSlotExpression { node, slot, text },
     }

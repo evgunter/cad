@@ -24,15 +24,29 @@
 //! and the held scroll are given back: what the person is not pointing
 //! at lays out as it would with no hold.
 //!
+//! **The rule a block keeps: nothing a person can point at sits under
+//! a changing part of its own block.** A pointer inside a block is on
+//! what changed and is not held, so a button drawn under a sentence in
+//! one block would move under the pointer when the sentence arrives.
+//! Draw such a sentence as a block of its own, and the controls under
+//! it outside it. The one exception is a profile row's fields, one
+//! block per row: a field's own text rewraps the row, which is where
+//! the hand typing it is.
+//!
 //! **Adding a block.** Wrap what can arrive, leave or change height in
-//! [`block`], under a key that names that block on every frame it is
-//! drawn and no other: a constant for a part drawn once (`"status"`),
-//! the node, slot, loop or row it belongs to for one drawn per item
-//! (`("refused", node, slot)`). Never the `Ui`'s id, which shifts when
-//! something arrives above it. Draw the block every frame, empty when
-//! it has nothing to say, so its arrival is a height change of a block
-//! the hold already knows. A block drawn inside another counts with the
-//! outer one. Draw it after [`reserved`] and before [`settle`].
+//! [`block`], under a key that names the same block on every frame it
+//! is drawn: a constant for a part drawn once (`"status"`); for one
+//! drawn per item, what it belongs to — a slot's (`("refused", node,
+//! slot)`), or a position where the item has no identity of its own (a
+//! profile row's fields and sentence, keyed by the editor's loop and
+//! row index, and a loop's `Close loop` by its index). A positional key
+//! names whatever stands at that position: after a row is inserted or
+//! removed it names the next row, which the person's own click moved.
+//! Never the `Ui`'s id, which shifts when something arrives above it.
+//! Draw the block every frame, empty when it has nothing to say, so its
+//! arrival is a height change of a block the hold already knows. A
+//! block drawn inside another counts with the outer one. Draw it after
+//! [`reserved`] and before [`settle`].
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
 
@@ -40,15 +54,20 @@ use eframe::egui;
 
 use crate::session::Selection;
 
-/// **The passes a frame may take.** egui's default is two: the hold
-/// asks for the second when a block above the pointer changed on the
-/// first. A change can first appear on that second pass — the frame's
-/// ops are performed at the end of the first, and a run that lands is
-/// taken at the top of the second — and its hold asks for a third,
-/// which egui would refuse at two and paint the displaced pass. A third
-/// pass is drawn only on such a frame; a change first appearing on the
-/// third is painted displaced for that one frame.
-pub(crate) const PASSES: core::num::NonZeroUsize = core::num::NonZeroUsize::MIN.saturating_add(2);
+/// **The passes a frame may take: three.** egui's default is two: the
+/// hold asks for the second when a block above the pointer changed on
+/// the first. A change can first appear on that second pass — the
+/// frame's ops are performed at the end of the first, and a run that
+/// lands is taken at the top of the second — and, every pass being
+/// judged against the layout the frame started from ([`settle`]), its
+/// hold asks for a third, which egui would refuse at two and paint the
+/// displaced pass. A third pass is drawn only on such a frame; a change
+/// first appearing on the third is painted displaced for that one
+/// frame, and held on the next.
+pub(crate) const PASSES: core::num::NonZeroUsize = match core::num::NonZeroUsize::new(3) {
+    Some(passes) => passes,
+    None => unreachable!(),
+};
 
 /// Where the pane keeps the hold between frames.
 const HOLD: &str = "properties_hold";
@@ -65,10 +84,17 @@ struct Hold {
     /// The selection the blocks were measured under: a new one is a
     /// new layout, and is not held to the last one's.
     selection: Selection,
-    /// Each block as the last settled pass placed it.
-    was: Vec<(egui::Id, Placed)>,
+    /// Each block as the last frame's last pass placed it: the layout
+    /// this frame started from, which every pass of it is judged
+    /// against.
+    base: Vec<(egui::Id, Placed)>,
+    /// Each block as the latest pass placed it.
+    last: Vec<(egui::Id, Placed)>,
     /// Each block as this pass places it.
     now: Vec<(egui::Id, Placed)>,
+    /// The change above the pointer this frame's passes have taken up
+    /// since `base`.
+    taken: f32,
     /// Room left standing where blocks above the rows left.
     reserved: f32,
     /// How far this hold has scrolled the pane and not given back.
@@ -143,7 +169,16 @@ pub(crate) fn outstanding(ctx: &egui::Context) -> (f32, f32) {
 pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     let mut hold = load(ui.ctx());
     let now = core::mem::take(&mut hold.now);
-    let was = core::mem::replace(&mut hold.was, now.clone());
+    // A frame's first pass starts from where the last frame ended; a
+    // later pass of the same frame is judged against that start too, so
+    // a change first drawn on it is taken up on top of what the earlier
+    // passes took, not judged against their displaced layout.
+    if ui.ctx().current_pass_index() == 0 {
+        hold.base = core::mem::take(&mut hold.last);
+        hold.taken = 0.0;
+    }
+    hold.last = now.clone();
+    let was = hold.base.clone();
     // On the pane's rows: in the pane and within what it draws, past
     // whose end or beside whose widest row no row comes under the
     // pointer.
@@ -159,10 +194,14 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
         hold.selection = selection.clone();
+        hold.taken = 0.0;
+        // Nothing to hold against on the next pass of this frame.
+        hold.base = now;
     } else if let Some(pointer) = pointer.filter(|_| !was.is_empty()) {
         // (A first pass has no layout before it to hold to.)
-        let moved = moved_above(&was, &now, pointer.y);
+        let moved = moved_above(&was, &now, pointer.y) - hold.taken;
         if moved.abs() > 0.5 {
+            hold.taken += moved;
             if moved > 0.0 {
                 let taken = hold.reserved.min(moved);
                 hold.reserved -= taken;
@@ -200,7 +239,8 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
 /// A block that was drawn last frame counts where it lay wholly above
 /// the pointer then. A block new this frame is placed back where the
 /// layout it was inserted into stood: its top less the shift of the
-/// last block drawn before it that was drawn last frame too, so a block
+/// last block drawn before it that was drawn last frame too, and less
+/// the new blocks drawn between that one and it, so a block
 /// arriving under the pointer's row while one above it leaves is not
 /// counted as above. A block the pointer is inside is what changed,
 /// and does not count. `now` is in drawing order.
@@ -210,21 +250,26 @@ fn moved_above(was: &[(egui::Id, Placed)], now: &[(egui::Id, Placed)], pointer: 
             .find(|(each, _)| *each == key)
             .map(|(_, placed)| *placed)
     };
-    let mut shift = 0.0;
+    // How far the layout after the last block drawn last frame too has
+    // moved, and the room the new blocks drawn since then take: neither
+    // was there last frame.
+    let (mut shift, mut inserted) = (0.0, 0.0);
     let mut moved = 0.0;
     for &(key, (top, height)) in now {
-        let above = match placed(key) {
+        match placed(key) {
             Some((was_top, was_height)) => {
                 shift = (top + height) - (was_top + was_height);
+                inserted = 0.0;
                 if was_top + was_height <= pointer {
                     moved += height - was_height;
                 }
-                continue;
             }
-            None => top - shift < pointer,
-        };
-        if above {
-            moved += height;
+            None => {
+                if top - shift - inserted < pointer {
+                    moved += height;
+                }
+                inserted += height;
+            }
         }
     }
     for &(key, (top, height)) in was {
@@ -287,11 +332,12 @@ mod tests {
         assert_eq!(moved_above(&was, &now, 190.0), -20.0);
     }
 
-    /// REV3: two blocks new this frame, inserted together after `P`
+    /// **Two blocks arriving together above the pointer both count**:
+    /// new this frame, inserted together after `P`
     /// (old bottom 100) above a row at 100..140 the pointer is on (125):
     /// the row moves down by both, 40.
     #[test]
-    fn rev3_two_blocks_arriving_together_above_the_pointer_both_count() {
+    fn two_blocks_arriving_together_above_the_pointer_both_count() {
         let was = [(key(1), (80.0, 20.0))];
         let now = [
             (key(1), (80.0, 20.0)),
@@ -304,12 +350,12 @@ mod tests {
         assert_eq!(moved_above(&was, &now, 115.0), 40.0);
     }
 
-    /// REV3 (item 5): the real hold over a real egui context with
+    /// The tops a row takes under the real hold, over a real egui context with
     /// `PASSES`. Block `a` (above) grows 40 on a frame's first pass;
     /// block `b`, which ends 9 px above the pointer's row, grows 20 on
     /// that frame's second pass (as a change performed at the end of
     /// the first). `control`: both on the first pass.
-    fn rev3_row_tops(b_on_second_pass: bool) -> (f32, Vec<f32>, usize) {
+    fn row_tops(b_on_second_pass: bool) -> (f32, Vec<f32>, usize) {
         use std::cell::Cell;
         let ctx = egui::Context::default();
         ctx.options_mut(|options| options.max_passes = PASSES);
@@ -335,14 +381,14 @@ mod tests {
                     .auto_shrink([false, false])
                     .animated(false)
                     .show(ui, |ui| {
-                    reserved(ui);
-                    block(ui, "a", |ui| ui.add_space(a));
-                    block(ui, "b", |ui| ui.add_space(b));
-                    let said = ui.label("ROW ROW ROW ROW");
-                    row.set(said.rect.top());
-                    ui.add_space(600.0);
-                    settle(ui, &Selection::None);
-                });
+                        reserved(ui);
+                        block(ui, "a", |ui| ui.add_space(a));
+                        block(ui, "b", |ui| ui.add_space(b));
+                        let said = ui.label("ROW ROW ROW ROW");
+                        row.set(said.rect.top());
+                        ui.add_space(600.0);
+                        settle(ui, &Selection::None);
+                    });
             });
             frame.set(frame.get() + 1);
             let mut output = output;
@@ -362,13 +408,13 @@ mod tests {
     }
 
     #[test]
-    fn rev3_a_change_first_drawn_on_the_second_pass_is_held() {
-        let (top, tops, passes) = rev3_row_tops(false);
+    fn a_change_first_drawn_on_the_second_pass_is_held() {
+        let (top, tops, passes) = row_tops(false);
         assert!(
             tops.iter().all(|now| (now - top).abs() < 1.0),
             "control: both changes on the first pass are held: {top} then {tops:?} ({passes} passes)"
         );
-        let (top, tops, passes) = rev3_row_tops(true);
+        let (top, tops, passes) = row_tops(true);
         assert!(
             tops.iter().all(|now| (now - top).abs() < 1.0),
             "a change first drawn on the second pass is held: {top} then {tops:?} ({passes} passes)"
