@@ -5268,7 +5268,19 @@ impl<T: Decide> MovedWall<T> {
                 // the root of its own half-turn.
                 let height = conic.height_along(line.origin, m);
                 let phi = height.crest();
-                let [falling, rising] = height.roots(T::zero());
+                // The extreme nearer `L` read through the belly, to its
+                // own digits, so a crossing near it keeps its half-chord's.
+                let (lo, hi) = height.extremes();
+                let crest_nearer = hi.abs() - lo.abs();
+                let reach =
+                    T::meet_readings(conic.belly_along(line.origin, m), || hi.min(T::zero() - lo));
+                let [falling, rising] = height.roots_from(
+                    T::zero(),
+                    (
+                        crest_nearer.select_le_zero(lo, T::zero() - reach),
+                        crest_nearer.select_le_zero(reach, hi),
+                    ),
+                );
                 let at = |theta: T| conic.point_at(theta);
                 let mut ends: Vec<(T, bool)> = vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
                 // Parameters are compared as arc lengths on the larger
