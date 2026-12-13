@@ -2366,3 +2366,92 @@ operation, which neither problem's fix is likely to move, and the unit
 has waited a week; the cost is a delta read of whatever the traces
 change. The lane traces on a side branch (`boxfinish/read-door-trace`)
 so the PR's head stays frozen, and its fixes join the fix pass.
+
+## 2026-12-13 01:07 UTC: the turn fork's two rounds; piece-sort's fix pass in; one of the reader door's pair in
+
+**The fork on what turned at a node** (row
+`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`).
+Three designers, labelled A, B, C; first reports in by 00:58Z, round 1
+by 01:02Z, round 2 out 01:07Z. Statement, reports and both rounds'
+questions: `probe/briefs/fork-turn/` on `boxfinish/briefs` at
+`5fb27b3e228`.
+
+- **Agreed after round 1** (each checked the others' claims against
+  the tree):
+  - One comparison of a node's two records, in `resolve/vdiff.rs`, in
+    three parts: each run's standing; the branch (the first difference
+    along the choices and the candidates their queries handed on,
+    today's `first_turn`); the checks, read over the stretch before
+    the branch's first difference. A failed node's record is read as
+    it stands (`record_in`), and `path_in` goes.
+  - The resolver reads the branch only. The drive names the choice
+    first where a check and a later choice both turn (today it names
+    the check alone). The parity test certifies on equal vectors and
+    names a difference through the same comparison.
+  - Marks stay out of the certificate. One report had proposed
+    comparing them and withdrew it after checking its own example:
+    the blend's marked threshold tests (`sweep::blend::reach::sure`,
+    `sure_below`, `fine`) answer by box width, so comparing them would
+    refuse leaves whose build is the same.
+  - The same-named skip is repaired at the filter that skips without a
+    mark (DOCTAIL's open row
+    `hand-written-box-filters-steer-the-first-turn-unmarked`), not by
+    a subject on each decision.
+  - `Parted { node, step }` should say what parted: `step` has three
+    documented meanings today. That is the one ratified line that
+    changes (E6's signature block, through `[ev]` PR 7700), so it goes
+    to Ev, separately from the rest. The no-flips clause stays word
+    for word.
+- **Still open, round 2:** whether the checks' part holds every check
+  answered with the other sign on the shared stretch, or the first
+  check difference only. Positions crossed here in round 1.
+- **Interim ruling to the lane (01:01Z):** build the agreed ground,
+  keep the checks' part able to hold either answer, leave
+  `Parted { node, step }` as it is until Ev answers. Also asked of
+  it: rewrite `diff_verdicts`' doc where it says a node logs the same
+  passes at every scalar, which is false; say what
+  `VerdictVector::of` gives a failed node; count how often a check
+  turns before a choice at one node.
+
+**Class, for whoever builds on the certificate:** a test recorded only
+as a mark is assumed not to change what is built when every decision
+is equal. No designer found a counterexample, and none searched the
+whole tree; the blend's three-way readings (`surgery::strip_reading`,
+`settle`) are where to look. If one exists, the repair is to log that
+test as a choice. Filed when the fork closes, with the fork's other
+residue.
+
+**Piece-sort: the fix pass reported (01:02Z), head `bdbf1299d8`.**
+Every item taken; the delta read went to the reviewer at 01:07Z.
+
+- The role is read at the base before any round at the dual
+  (`AtRestPolicy::roles_at_base`), with a row on the reviewer's
+  ellipse wall that is red under three mutants.
+- A refused copy is a typed refusal with the copy's reason
+  (`MassPropsError::BaseUncopied`), not a role.
+- **Left open and said:** through the sort itself the refused-copy
+  needle still returns 2 solids against f64's 3. The sort moves
+  nothing beside one decided Outer and leaves the refusal to check 10
+  at the gate, which a dual's finish does not run until the switch.
+  The row pins both. The reviewer is asked whether that is a sound
+  place to leave it; if it stands it is a claim on the switch
+  (`delete-the-box-scalar-sweep-leaf-switch`).
+- Measured: a role read at `Dual64` logs 1464 verdicts against f64's
+  504. The extra 960 are the copy's edge certifications, logged as
+  checks inside a role read and as choices outside that scope; the
+  whole sort's choices are identical (96 each).
+- Filed on ONEROUND:
+  `a-volume-predicate-at-a-dual-settles-on-the-walks-own-enclosure`.
+- Not run: demos clippy, pncad-py's Python suite, hosted CI (no PR
+  until the map and PR 9016 are on main).
+
+**Class, for the switch and the turn engine:** a dual's run logs the
+base copy's certifications, so its decision record is longer than its
+base's row for row, and the role those rows are logged under depends
+on the scope they are read in. Anything that compares a dual run's
+record with its base's (`resolve/vdiff.rs` hashes check rows too)
+meets this.
+
+**Reader door (PR 8457):** one of the pair's two reports is in
+(00:56Z); the other is due about 02:00Z. Nothing goes to the
+implementer until both are in and coded.
