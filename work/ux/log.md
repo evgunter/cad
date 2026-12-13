@@ -804,3 +804,42 @@ cross-model read. Each Opus round on this unit's hold found a MAJOR
 in code the round before had written, and `pane::hold` is the shared
 mechanism every UX lane now stacks on. That makes it the especially
 tricky unit the user named as a candidate for a cross-model review.
+
+## 2026-12-13: 9151 delta review and its second fix round
+
+The delta review ran at 0f06c0b470. M2, S1, S3, S4, S6 and N1–N8 are
+fixed. Tests A–C bite (mutants turn each red), the ux/editing merge
+dropped nothing, and the non-app build is clean. Its tests are on
+`ux/inspector-reviewer-tests-2` (7ca75f6391, four red at head).
+
+Two MAJORs:
+- **M1's class is not closed.** The kernel writes an absent node as
+  `node <tag>` and a nameless space as `the space <id>` in plain
+  words, which `tree::said` passes through. Variable ids show as
+  `#22:…`, held-pick lines spell read and node tags, the Delete hover
+  spells one, and two tests pin a tag as the expected text. The scan
+  misses `impl Display` helpers, and its `production()` stops at the
+  first test module, so the end of `widgets.rs` is never scanned.
+- ux/editing's profile-row hold shape (33 px here). It reaches 9151
+  by merge and is fixed in 9033's round 3. The status and placement
+  blocks, both ux/editing's, likely share the shape; that went to
+  the 9033 lane as an addendum.
+
+**Unilateral call: 9151 restores Ev's ratified inspector order.** To
+fix S5 (the hold scrolls the name and Delete away when a failure
+arrives above the pointer), the fix pass pinned name and Delete above
+the open tool, split the status off, and put the range under the row.
+That changes the layout Ev ratified on 8950. The pin also cut Delete
+off in a narrow pane. Restoring the order needs nothing from Ev. S5's
+cost stands, filed as a design row
+(`the-selections-name-scrolls-away-when-a-failure-arrives-above-the-pointer`,
+P3, design) that goes to designers and then to Ev when it is taken
+up. The alternative, an `[ev]` question on 9151 now, would hold the
+merge train (9155, 9161 and 9164 stack on it) on an answer, while
+three forks already wait.
+
+Class finding: **a respelling door that knows one run kind lets every
+other spelling of the same thing through.** `said` respelled mentions,
+while the kernel had two more plain-word spellings of a node and a
+space. A G4 sweep has to start from every place the kernel spells an
+identifier, not from the viewer's call sites.
