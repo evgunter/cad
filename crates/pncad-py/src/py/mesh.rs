@@ -134,6 +134,14 @@ fn tessellate_err(py: Python<'_>, err: &mesh::TessellateError) -> PyErr {
             );
             Ok(())
         }
+        // The axis and the door's reason, in words; the face is a key.
+        T::OuterLoopEnclosesNoArea { error, .. } => {
+            fields[4] = (
+                "note",
+                PyString::new(py, &error.to_string()).unbind().into_any(),
+            );
+            Ok(())
+        }
         // The door's cause, as a sortable word; the face and the ring
         // it may name are keys.
         T::DomainUnread { cause, .. } => {

@@ -431,11 +431,11 @@ fn tessellate_impl(
     let eps = Eps::at(tol);
     // Props' decision band, built once at operation entry as
     // `Band::linear` prescribes, and read by the route's domain read,
-    // the walk's apex and the chart lane's singular vertices
-    // (`SizingTols::band`). Eager on purpose: a run whose
-    // ε cannot form a band refuses every body alike, the all-planar
-    // ones included, rather than meshing until the first curved face
-    // (`TessellateError::Band` says why).
+    // the walk's apex, the chart lane's singular vertices and the
+    // planar lane's frame (`SizingTols::band`). Eager on purpose: a run
+    // whose ε cannot form a band refuses every body alike, the empty
+    // one included, rather than meshing until the first face that
+    // decides (`TessellateError::Band` says why).
     let band = Band::linear(tol).map_err(|error| TessellateError::Band { error })?;
 
     // Mesh vertex ids: topology vertices first, arena order (D9).
@@ -587,7 +587,7 @@ fn tessellate_impl(
                             lift,
                             crate::trimmed::BOUNDARY_CLEARANCE,
                         ),
-                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared),
+                        Route::Planar => tessellate_planar(body, fk, &chords.ids, shared, tol.band),
                     };
                     let Some(memo) = reader else {
                         return (None, run().map(Placement::Lane));

@@ -1,0 +1,38 @@
+---
+id: two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check
+kind: issue
+title: Two engines answer what turned at a node, the drive's turn_at and vdiff's diff_verdicts, and they disagree on a turned check; the parity test reads a third way
+status: dispatched
+opened: 2026-12-12
+priority: P1
+cost: M
+branch: boxfinish/turn-engine
+---
+
+
+Found by the review of the parted gate (PR 8455, 2026-12-12).
+
+`crates/editor-core/src/drive.rs`'s `difference` and `turn_at` name a
+leaf's turns for `FlipEvidence`: the first difference along the whole
+record (`resolve::first_difference`, checks and every candidate read),
+then `resolve::first_turn` along the choices. `resolve/vdiff.rs`'s
+`diff_verdicts` names the resolver's turns for `FlipSet` and
+`NodeVerdictDelta`: `first_turn` along the choices only, through
+`path_in`, which holds no record for a failed node.
+
+**They disagree.** A node whose records agree in every choice and
+answer one check with the other sign is a named turn in the drive
+(`Turn::Verdict { role: Check, .. }`, `drive::tests::a_turned_decision_names_its_predicate_and_role`)
+and no flip in `diff_verdicts` (`FirstTurn::Agree` along the choices).
+A node that failed after a turned decision is a turn in the drive and
+a standing difference with no flip in `diff_verdicts`.
+
+A third reading: the lane-parity test
+(`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
+finds its first difference over verdicts alone, with no marks.
+
+One question, "what turned at this node, between two runs", answered
+three ways; the resolver's `Diagnosis::PredicateFlip` and the drive's
+evidence can name different decisions for one pair of runs. What one
+engine both should read is the row's question. (BOXFINISH parted-gate
+lane)
