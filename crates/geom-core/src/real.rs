@@ -694,12 +694,14 @@ pub trait Real:
     /// evaluation of the squaring at this scalar, and the plain entry
     /// itself wherever that is not certified. Decides nothing.
     ///
-    /// Only a plain enclosure answers (`Interval`, by the squaring's
-    /// centered form). `None`, the default, is every other scalar's
-    /// answer: a point scalar (`f64`, a dual or form over it) has no box
-    /// to enclose, and a dual or form over an enclosure carries a value
-    /// channel the centered form does not speak for, so each squares by
-    /// the plain formula.
+    /// A plain enclosure answers (`Interval`, by the squaring's centered
+    /// form), and a dual over one answers its base's enclosure on the
+    /// value channel with the plain squaring's derivative on the tangent
+    /// (DUAL-DESIGN DL1). `None`, the default, is every other scalar's
+    /// answer, and each squares by the plain formula: a point scalar
+    /// (`f64`, a dual or form over it) has no box to enclose, and a form
+    /// over an enclosure carries an expression the centered form does
+    /// not speak for.
     #[must_use]
     fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
         let _ = (w, u);
@@ -2528,6 +2530,11 @@ impl<C> Admission<C> {
 /// ```compile_fail,E0277
 /// use geom_core::{CertifiedEnclosure, Dual64};
 /// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64x4};
+/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
 /// ```
 ///
 /// ```compile_fail,E0277

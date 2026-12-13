@@ -364,7 +364,10 @@ fn checked(ev: &Evaluation<f64>, id: RecipeNodeId, what: &str, volume: f64) -> O
     if let Err(e) = topo::validate_geometric(&body, Tol::witness()) {
         panic!("{what}: tier 3 refused the body: {e:?}");
     }
-    let mesh = mesh::tessellate(&body, 1e-3, Tol::witness())
+    // The node's finished body with its records: a bare re-finish
+    // refuses the pinch's unrecorded edge overlap.
+    let finished = crate::corpus::finished_of(ev, id);
+    let mesh = mesh::tessellate(&finished, 1e-3, Tol::witness())
         .unwrap_or_else(|e| panic!("{what}: tessellation refused: {e:?}"));
     let v = mesh::validate::signed_volume(&mesh);
     assert!(

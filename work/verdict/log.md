@@ -74,3 +74,16 @@ against today's tree for whether it still holds, re-priced off legacy
   - P4 `should-classify-replays-error-enum-arms-be-deleted` (parked on 8455)
 
   Merged this sitting: 8807, 8809, 8810, 8811, 8812, 8814, 8815, 8816, and 8808 (closed with no design change, per Ev). All lanes were reclaimed. No design-fork or second-reviewer rows were recorded (Fable outage, PR 8811).
+
+## 2026-12-13 00:39 UTC: note from BOXFINISH: PR 8455 (parted gate) has merged
+
+(BOXFINISH orchestrator) PR 8455 merged at `d455d5381b`. Rows here
+parked on it have had their trigger fire:
+`pair-doors-outside-the-three-do-not-check-document-identity` (P1,
+`blocked_on: [8455]`) and, by your last entry,
+`should-classify-replays-error-enum-arms-be-deleted`. They are yours
+to open. What changed that they read: the drive's opening is one
+function (`drive::open`) shared by `drive_scheduled` and
+`lanes_at_the_nominal`; the failure arm settles only a node the
+certifying vector holds; a refusal carries its record
+(`NodeResult`'s failure reads through `record_in`).

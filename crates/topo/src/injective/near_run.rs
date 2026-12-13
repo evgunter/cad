@@ -27,6 +27,9 @@ pub(crate) const RUN_CUTS: u32 = 4096;
 pub(crate) struct Part<T: geom_core::Real> {
     pub(crate) ends: [VertexKey; 2],
     pub(crate) arc: Option<(Curve3<T>, (T, T))>,
+    /// A seam of the face (the face holds it twice, once each side): it
+    /// bounds nothing on the surface, so it is no part of the trim.
+    pub(crate) seam: bool,
 }
 
 /// **A face's whole boundary by key**: every edge of every loop, and
@@ -50,6 +53,7 @@ impl Keyed<Interval> {
                     let part = Part {
                         ends: e.ends,
                         arc: e.arc.clone(),
+                        seam: e.uses.len() > 1,
                     };
                     (e.key, part)
                 })
@@ -116,6 +120,25 @@ impl<T: SpanLocate> Keyed<T> {
             .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
             .collect()
     }
+
+    /// **The face's trim**: every edge of its boundary that is no seam,
+    /// and every vertex (a vertex where only seams meet is read too, which
+    /// can only lower a distance to the trim from below). Whether the face
+    /// has any seam: where it has none, the trim is [`Self::all_parts`].
+    pub(crate) fn trim_parts(&self) -> (Vec<RunPart<'_, T>>, bool) {
+        let seams = self.edges.values().any(|part| part.seam);
+        let parts = self
+            .edges
+            .values()
+            .filter(|part| !part.seam)
+            .filter_map(|part| {
+                let (carrier, span) = part.arc.as_ref()?;
+                Some(RunPart::Edge(carrier, *span))
+            })
+            .chain(self.vertices.values().map(|&p| RunPart::Vertex(p)))
+            .collect();
+        (parts, seams)
+    }
 }
 
 #[cfg(test)]
@@ -153,6 +176,7 @@ mod rows {
         let part = Part {
             ends: [vertex(k + 1), vertex((k + 1) % 4 + 1)],
             arc: Some((circle, span)),
+            seam: false,
         };
         (edge(k + 1), part)
     }

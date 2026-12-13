@@ -70,7 +70,7 @@ pub(crate) fn semi_axes<T: Real>(x: Vec3<T>, y: Vec3<T>) -> (T, T) {
 /// overflows (past `~10¹⁵⁴`) the determinant is infinite and the reading
 /// not a number, as the cover's other Gram readings of such data are.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EllipseGauge<T: Real> {
+pub struct EllipseGauge<T: Real> {
     at: Point3<T>,
     /// `(s₀, t₀)`, the point `at` in the `[A B]` basis about the centre,
     /// and `k = s₀² + t₀² − 1`, held exactly.
@@ -117,9 +117,9 @@ impl<T: Real> EllipseGauge<T> {
         }
     }
 
-    /// The least semi-axis `σ`, read by rows only.
-    #[cfg(test)]
-    pub(crate) fn sigma(&self) -> T {
+    /// The least semi-axis `σ` (`embed/near-run`'s piece form reads it).
+    #[must_use]
+    pub fn sigma(&self) -> T {
         self.sigma
     }
 
@@ -133,23 +133,48 @@ impl<T: Real> EllipseGauge<T> {
     /// Cramer's rule on the plane, `δs = (w × B)·n / |n|²` and
     /// `δt = (A × w)·n / |n|²`, its height `w·n / |n|`, with `w = p − x`
     /// and `n = A × B`.
-    pub(crate) fn distance_below(&self, p: Point3<T>) -> T {
+    #[must_use]
+    pub fn distance_below(&self, p: Point3<T>) -> T {
         // A determinant not decided positive reads zero. The other arm
         // divides by a stand-in kept positive, so at a box scalar the
         // hull of the two keeps its decoration.
         let det = self.det;
-        let held = det.max(T::from_f64(f64::MIN_POSITIVE));
-        let (w, n) = (p - self.at, self.normal);
-        let (ds, dt, h) = (
-            w.cross(self.b).dot(n) / held,
-            self.a.cross(w).dot(n) / held,
-            w.dot(n) / held.sqrt(),
-        );
+        let (w, (ds, dt, h)) = self.step(p);
         let (s0, t0) = self.phase;
         let g = ((s0 + ds).powi(2) + (t0 + dt).powi(2)).sqrt();
         let lift = self.k + (s0 * ds + t0 * dt) * T::from_f64(2.0) + ds.powi(2) + dt.powi(2);
         let across = self.sigma * lift.abs() / (g + T::one());
         det.select_le_zero(T::zero(), (h.powi(2) + across.powi(2)).sqrt())
             .min(w.norm() + self.reach)
+    }
+
+    /// The one Cramer step [`Self::distance_below`] and [`Self::coords`]
+    /// take: `w = p − x`, and the foot's offsets and the signed height.
+    fn step(&self, p: Point3<T>) -> (Vec3<T>, (T, T, T)) {
+        let held = self.det.max(T::from_f64(f64::MIN_POSITIVE));
+        let (w, n) = (p - self.at, self.normal);
+        (
+            w,
+            (
+                w.cross(self.b).dot(n) / held,
+                self.a.cross(w).dot(n) / held,
+                w.dot(n) / held.sqrt(),
+            ),
+        )
+    }
+
+    /// **`p`'s foot coordinates `(s, t)` on `A` and `B` about the centre,
+    /// and its signed height off the plane along `A × B`**, by the same
+    /// Cramer step as [`Self::distance_below`]: the point read from's
+    /// coordinates plus the foot's offsets. Each is affine in `p`, so
+    /// along a segment each runs affinely between its values at the
+    /// ends (`embed/near-run`'s piece form reads that). Where the
+    /// determinant is not positive the values are read over a stand-in
+    /// and mean nothing; [`Self::sigma`] is then zero.
+    #[must_use]
+    pub fn coords(&self, p: Point3<T>) -> (T, T, T) {
+        let (_, (ds, dt, h)) = self.step(p);
+        let (s0, t0) = self.phase;
+        (s0 + ds, t0 + dt, h)
     }
 }

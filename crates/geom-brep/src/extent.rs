@@ -2293,7 +2293,7 @@ struct RunSide<T: Real> {
     /// The whole circle an arc of a circle lies on.
     round: Option<Core<T>>,
     /// An ellipse's gauge.
-    gauge: Option<Gauge<T>>,
+    gauge: Option<geom::cover::EllipseGauge<T>>,
     /// The edge's cover over its whole span, for a curved edge.
     whole: Option<Cover<T>>,
 }
@@ -2327,6 +2327,7 @@ struct RunPair<T: Real> {
 /// nothing); otherwise the middle at the scalar.
 fn cut_middle<T: SpanLocate>(t0: T, t1: T) -> T {
     match (t0.point_value(), t1.point_value()) {
+        // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — a cut place read off the span's point ends
         (Some(a), Some(b)) => T::from_f64(geom::mid_param(a, b)),
         _ => geom::mid_param(t0, t1),
     }
@@ -2354,6 +2355,7 @@ fn held_span<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> (T, T) {
         return (t0, t1);
     }
     let shift = turns * period;
+    // from_f64: owed(the-near-runs-cutter-lifts-its-f64-parameters-to-the-runs-scalar) — the cut's ends, shifted by whole turns at f64
     (T::from_f64(a - shift), T::from_f64(b - shift))
 }
 
@@ -2397,8 +2399,8 @@ fn key_hi<T: SpanLocate>(x: T) -> f64 {
 ///   off each other's lines ([`Chord::below`], [`Chord::below_point`]),
 ///   a straight piece or a point about a whole circle
 ///   ([`Chord::below_circle`]), a curved edge's whole cover about the
-///   other's whole circle, an ellipse's gauge ([`Gauge::piece_below`],
-///   [`Gauge::distance_below`]), and the low of the pair it was cut
+///   other's whole circle, an ellipse's gauge ([`piece_below`],
+///   [`geom::cover::EllipseGauge::distance_below`]), and the low of the pair it was cut
 ///   from, so the low end never falls as pieces are cut.
 /// - **The high end** is the least distance found between the ends and
 ///   middles of two pieces, each on its curve: a true distance between
@@ -2453,7 +2455,7 @@ impl<T: SpanLocate> RunSide<T> {
         Self {
             carrier: Some(carrier.clone()),
             round,
-            gauge: Gauge::of(carrier),
+            gauge: carrier.as_ellipse().map(|e| e.gauge_at(T::zero())),
             whole,
         }
     }
@@ -2787,10 +2789,10 @@ impl<T: SpanLocate> NearRun<T> {
                     d = d.max(b.below_circle(circle));
                 }
                 if let (Some(gauge), Some(bulge)) = (&self.from.gauge, b.bulge) {
-                    d = d.max(gauge.piece_below(b.a, b.b, bulge));
+                    d = d.max(piece_below(gauge, b.a, b.b, bulge));
                 }
                 if let (Some(gauge), Some(bulge)) = (&stranger.gauge, a.bulge) {
-                    d = d.max(gauge.piece_below(a.a, a.b, bulge));
+                    d = d.max(piece_below(gauge, a.a, a.b, bulge));
                 }
                 d
             }
@@ -3002,134 +3004,35 @@ enum Locus<T: Real> {
     },
 }
 
-/// **An ellipse's gauge, as a distance from below is read from it**.
-/// The ellipse is `c + A·cos t + B·sin t`; a point `p` at height `h`
-/// off its plane, whose foot is `c + s·A + t·B`, has gauge
-/// `g = √(s² + t²)`, which is a norm of the foot's offset and is 1
-/// exactly on the ellipse. With `σ` the least singular value of
-/// `[A B]`, `g(v) ≤ |v|/σ` for every offset `v` in the plane, so for
-/// every point `q` of the ellipse `|1 − g(p)| = |g(q − c) − g(foot − c)|
-/// ≤ g(q − foot) ≤ |q − foot|/σ`, and `|p − q|² = h² + |q − foot|²`:
-/// the distance from `p` to the ellipse is at least
-/// `√(h² + σ²·(1 − g)²)`. On a circle it is the exact `√(h² + (ρ − r)²)`.
-///
-/// `c`, `A` and `B` are read off the curve's points at `0`, `π/2` and
-/// `π` (`c` as [`centre_line`]'s origin is, `oval_middle`), never off a
-/// stored centre. `A` and `B` are taken independent, as an ellipse's
-/// are.
-///
-/// At `f64` the reading is computed: `c`, `A` and `B` carry the
-/// rounding of the curve's points, and `σ²`, read as `det` over the
-/// greatest eigenvalue so that neither a near circle nor a thin
-/// ellipse cancels, is the Gram matrix's least eigenvalue to a few
-/// ulps of the coordinates those points carry. The bound is then a true
-/// lower bound to a few ulps of the curve's coordinates, as the
-/// kernel's other exact-arithmetic readings are. At a box
-/// scalar every step is enclosed, and the low end is a lower bound.
-///
-/// Where `det` nears zero (an ellipse so thin its two vectors are
-/// nearly dependent) the foot's coordinates divide by it. Twice out
-/// along the minor axis of a unit minor semi-axis, the `f64` reading
-/// stays at or under the distance out to semi-axes `10¹⁶` apart; the
-/// `Interval` enclosure widens from about `10¹²` apart, its low end
-/// falls to a quarter at `10¹⁴`, and it stops certifying from `10¹⁵`.
-/// An exactly zero `det` reads NaN, which the join's `Real::max`
-/// carries on.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Gauge<T: Real> {
-    centre: Point3<T>,
-    a: Vec3<T>,
-    b: Vec3<T>,
-    /// The Gram matrix of `A` and `B`, `[[aa, ab], [ab, bb]]`, and its
-    /// determinant.
-    gram: (T, T, T),
-    det: T,
-    /// `σ²`, the least eigenvalue of the Gram matrix.
-    least: T,
-}
-
-impl<T: SpanLocate> Gauge<T> {
-    /// The gauge of an ellipse; `None` for any other carrier.
-    pub(crate) fn of(carrier: &Curve3<T>) -> Option<Self> {
-        carrier.as_ellipse()?;
-        let centre = oval_middle(carrier);
-        let a = carrier.eval(T::zero()) - centre;
-        let b = carrier.eval(T::pi() * T::from_f64(0.5)) - centre;
-        let (aa, ab, bb) = (a.dot(a), a.dot(b), b.dot(b));
-        let det = aa * bb - ab.powi(2);
-        // The least eigenvalue as `det` over the greatest, the greatest
-        // `(A + B)/2 + √(((A − B)/2)² + C²)` as `geom::cover`'s
-        // `gram_top` reads it: neither cancels, on a near circle or a
-        // thin ellipse. `gram_low`'s mean less the root cancels on a thin
-        // ellipse, and the trace's discriminant `trace² − 4·det` on a
-        // near circle; either reads `σ` past the true one at `f64`.
-        let half = T::from_f64(0.5);
-        let top = (aa + bb) * half + (((aa - bb) * half).powi(2) + ab.powi(2)).sqrt();
-        let least = (det / top).max(T::zero());
-        Some(Self {
-            centre,
-            a,
-            b,
-            gram: (aa, ab, bb),
-            det,
-            least,
-        })
-    }
-
-    /// How far `p` stands from the ellipse, from below. At a box
-    /// scalar `p` may be a box, and the reading is below the distance
-    /// of every point in it: `|1 − g|` is enclosed, so its low end is
-    /// zero where the box straddles the ellipse.
-    pub(crate) fn distance_below(&self, p: Point3<T>) -> T {
-        let w = p - self.centre;
-        let (aa, ab, bb) = self.gram;
-        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
-        // The foot's coordinates `(s, t)` on `A`, `B`: the Gram system.
-        let s = (bb * wa - ab * wb) / self.det;
-        let t = (aa * wb - ab * wa) / self.det;
-        let gauge = (s.powi(2) + t.powi(2)).sqrt();
-        let foot = self.a * s + self.b * t;
-        let height = (w - foot).norm();
-        let across = self.least.sqrt() * (T::one() - gauge).abs();
-        (height.powi(2) + across.powi(2)).sqrt()
-    }
-
-    /// `p`'s foot coordinates `(s, t)` on `A` and `B`, and its signed
-    /// height off the ellipse's plane, along `A × B`. Each is affine in
-    /// `p`, so along a segment each runs affinely between its values at
-    /// the ends.
-    fn coords(&self, p: Point3<T>) -> (T, T, T) {
-        let w = p - self.centre;
-        let (aa, ab, bb) = self.gram;
-        let (wa, wb) = (w.dot(self.a), w.dot(self.b));
-        let s = (bb * wa - ab * wb) / self.det;
-        let t = (aa * wb - ab * wa) / self.det;
-        let up = UnitVec3::chord(self.a.cross(self.b)).0.get();
-        (s, t, w.dot(up))
-    }
-
-    /// **How far a piece stands from the ellipse, from below**: every
-    /// point of the piece within `bulge` of the segment `a..b`
-    /// ([`Chord`]). Along the segment the foot's coordinates run
-    /// affinely, so its gauge `g` is at least their least norm
-    /// ([`least_norm`]) and at most the greater end's, and `|1 − g|` is
-    /// at least how far that range stands from one; its height is at
-    /// least the nearer end's where both ends are on one side of the
-    /// plane, and zero otherwise. With those two the point form
-    /// ([`Self::distance_below`]) bounds each point of the segment, and
-    /// a point of the piece stands at most `bulge` nearer.
-    pub(crate) fn piece_below(&self, a: Point3<T>, b: Point3<T>, bulge: T) -> T {
-        let ((s0, t0, h0), (s1, t1, h1)) = (self.coords(a), self.coords(b));
-        let zero = T::zero();
-        let least = least_norm(Vec3::new(s0, t0, zero), Vec3::new(s1, t1, zero));
-        let most = (s0.powi(2) + t0.powi(2))
-            .sqrt()
-            .max((s1.powi(2) + t1.powi(2)).sqrt());
-        let off = (least - T::one()).max(T::one() - most).max(zero);
-        let height = h0.min(h1).max((zero - h0).min(zero - h1)).max(zero);
-        let across = self.least.sqrt() * off;
-        ((height * height + across * across).sqrt() - bulge).max(zero)
-    }
+/// **How far a piece stands from an ellipse, from below**: every point
+/// of the piece within `bulge` of the segment `a..b` ([`Chord`]). Along
+/// the segment the foot's coordinates ([`geom::cover::EllipseGauge::coords`])
+/// run affinely, so its gauge `g` is at least their least norm
+/// ([`least_norm`]) and at most the greater end's, and `|1 − g|` is at
+/// least how far that range stands from one; its height is at least the
+/// nearer end's where both ends are on one side of the plane, and zero
+/// otherwise. With those two the point form
+/// ([`geom::cover::EllipseGauge::distance_below`]) bounds each point of
+/// the segment, and a point of the piece stands at most `bulge` nearer.
+/// An ellipse whose least semi-axis is not positive reads zero.
+fn piece_below<T: Real>(
+    gauge: &geom::cover::EllipseGauge<T>,
+    a: Point3<T>,
+    b: Point3<T>,
+    bulge: T,
+) -> T {
+    let zero = T::zero();
+    let sigma = gauge.sigma();
+    let ((s0, t0, h0), (s1, t1, h1)) = (gauge.coords(a), gauge.coords(b));
+    let least = least_norm(Vec3::new(s0, t0, zero), Vec3::new(s1, t1, zero));
+    let most = (s0.powi(2) + t0.powi(2))
+        .sqrt()
+        .max((s1.powi(2) + t1.powi(2)).sqrt());
+    let off = (least - T::one()).max(T::one() - most).max(zero);
+    let height = h0.min(h1).max((zero - h0).min(zero - h1)).max(zero);
+    let across = sigma * off;
+    let reading = ((height.powi(2) + across.powi(2)).sqrt() - bulge).max(zero);
+    sigma.select_le_zero(zero, reading)
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.
@@ -5205,7 +5108,7 @@ mod tests {
     }
 
     /// **The gauge reads a piece at its nearest, and certifies at a box
-    /// scalar** ([`Gauge::piece_below`]). On an ellipse of semi-axes 2
+    /// scalar** ([`piece_below`]). On an ellipse of semi-axes 2
     /// and 1 in a generic pose: a piece six long across the minor
     /// vertex, 0.3 out in the plane and 0.2 off it, under a bulge of
     /// 0.01, reads `√(0.3² + 0.2²) − 0.01`, its distance less the bulge
@@ -5251,14 +5154,24 @@ mod tests {
                 0.0,
             ),
         ];
-        let gauge = Gauge::of(&carrier).expect("an ellipse");
+        let gauge = carrier
+            .as_ellipse()
+            .map(|e| e.gauge_at(0.0))
+            .expect("an ellipse");
         let lifted = carrier.map_scalar(geom_core::lift::Stated(geom_core::Interval::from_f64));
-        let boxed_gauge = Gauge::of(&lifted).expect("an ellipse");
+        let boxed_gauge = lifted
+            .as_ellipse()
+            .map(|e| e.gauge_at(geom_core::Interval::from_f64(0.0)))
+            .expect("an ellipse");
         for (what, a, b, bulge, want) in cases {
-            let got = gauge.piece_below(a, b, bulge);
+            let got = piece_below(&gauge, a, b, bulge);
             assert!((got - want).abs() <= 1e-9, "{what}: {got} against {want}");
-            let enc =
-                boxed_gauge.piece_below(boxed(a), boxed(b), geom_core::Interval::from_f64(bulge));
+            let enc = piece_below(
+                &boxed_gauge,
+                boxed(a),
+                boxed(b),
+                geom_core::Interval::from_f64(bulge),
+            );
             if want > 0.0 {
                 assert!(enc.is_certified(), "{what}: certified: {enc:?}");
             }

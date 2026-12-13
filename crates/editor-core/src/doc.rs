@@ -2196,8 +2196,8 @@ impl<P> Doc<P> {
         let mut at = var;
         let mut seen = BTreeSet::new();
         while seen.insert(at) {
-            if let Some(pick) = self.pick(at) {
-                at = pick.placement;
+            if let Some((copy, _)) = self.pick_path(at) {
+                at = copy;
             } else if self.source(at).is_some() {
                 at = self.source_root(at)?;
             } else {
@@ -2310,9 +2310,9 @@ impl<P> Doc<P> {
     /// **The copy a pick reaches into, and the path it reaches by**: a
     /// pick of a pick reads the inner piece's piece, so its path is the
     /// inner pick's then its own, down to the copy no pick defines. The
-    /// one composition every reader of a pick walks: the edit door's
-    /// check, the seat's evaluation, the product's gather and split's
-    /// heir. `None` where `var` is no pick; a chain of picks that repeats
+    /// one composition every reader of a pick walks, what a pick reads
+    /// ([`Self::read_ports`]) among them. `None` where `var` is no pick;
+    /// a chain of picks that repeats
     /// (which no door writes) ends at the repeat.
     #[must_use]
     pub fn pick_path(&self, var: VarId) -> Option<(VarId, Vec<VarId>)> {
@@ -2482,16 +2482,23 @@ impl<P> Doc<P> {
             // alone ([`Self::spaces_read`]).
             _ if space_definer(held).is_some() => None,
             VarDef::Output { node, port } => Some((*node, *port)),
-            // A selection of a source reaches what the source reads, as
-            // a read of the source does: `shell(bracket.top)` depends on
-            // `bracket`'s body, so redefining `bracket` downstream of the
-            // shell is a cycle and the shell evaluates after the body.
-            VarDef::Select(select) if self.source(select.body.read).is_some() => {
+            // A selection reaches what its body read reaches, as a read
+            // of that body does: `shell(bracket.top)` of a source depends
+            // on `bracket`'s body, so redefining `bracket` downstream of
+            // the shell is a cycle and the shell evaluates after the body;
+            // a selection of a pick, on the copy the pick reads.
+            VarDef::Select(select) => {
                 self.push_read_ports(select.body.read, out, seen);
                 None
             }
-            VarDef::Select(select) => self.defined_by(select.body.read),
-            VarDef::Pick(pick) => self.defined_by(pick.placement),
+            // A pick reaches what the copy it reads into reaches: through
+            // a pick of a pick, the outermost copy ([`Self::pick_path`]).
+            VarDef::Pick(_) => {
+                if let Some((copy, _)) = self.pick_path(var) {
+                    self.push_read_ports(copy, out, seen);
+                }
+                None
+            }
             // A source reaches what it reads: through another source, to
             // the operation defining the body.
             VarDef::Source(body) => {
@@ -2539,6 +2546,58 @@ impl<P> Doc<P> {
                 .find_map(|(_, &read, _, _)| self.unresolved_read(read)),
             VarDef::Free(_) | VarDef::Defined(_) | VarDef::Index(_) => Some(var),
         }
+    }
+
+    /// **A node on a loop of reads**, `None` where the reads are
+    /// acyclic: an iterative three-colour walk of [`Self::upstream`] in
+    /// id order, the first node met again while its own walk is open.
+    /// The edit door refuses an edit that makes one
+    /// (`EditError::WouldCycle`) and the load door a file that holds one
+    /// (`SnapshotError::ReadCycle`), both by this walk.
+    pub(crate) fn read_cycle(&self) -> Option<RecipeNodeId>
+    where
+        P: crate::ProfilePayload,
+    {
+        use std::collections::BTreeMap;
+        #[derive(Clone, Copy, PartialEq)]
+        enum Color {
+            White,
+            Grey,
+            Black,
+        }
+        let mut color: BTreeMap<RecipeNodeId, Color> =
+            self.ids().iter().map(|&id| (id, Color::White)).collect();
+        for root in self.ids() {
+            if color.get(&root) != Some(&Color::White) {
+                continue;
+            }
+            // Stack of (node, next-input-index) frames.
+            let mut stack = vec![(root, 0usize)];
+            color.insert(root, Color::Grey);
+            while let Some(&mut (id, ref mut next)) = stack.last_mut() {
+                let inputs = self.upstream(id);
+                if *next >= inputs.len() {
+                    color.insert(id, Color::Black);
+                    stack.pop();
+                    continue;
+                }
+                let input = inputs[*next];
+                *next += 1;
+                match color.get(&input) {
+                    Some(Color::Grey) => {
+                        return Some(input);
+                    }
+                    Some(Color::White) => {
+                        color.insert(input, Color::Grey);
+                        stack.push((input, 0));
+                    }
+                    // Black (done) or a ref outside the map (dangling —
+                    // reported by ref checks, not the cycle walk).
+                    _ => {}
+                }
+            }
+        }
+        None
     }
 
     /// **The operations `node` depends on** (D10: reading is the only

@@ -2908,30 +2908,27 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 }
 
 /// **The bracket filleted a hair short of its bands' crossing is
-/// embedded as built, a hundred units off and off the dyadic grid**:
-/// [`band_mixed_corner`]'s bored bracket, every edge filleted at
-/// `0.249`, `0.002` short of where its plate's top and bottom bands
-/// cross, at `f64` within the default budget. Each pair of its corner
-/// balls, one above the other `0.002` apart, crosses along a circle on
-/// neither face; with a ball's window its whole sphere the walk split
-/// toward that circle and ran out of pairs. Each ball's window now
-/// ends at its face, with a cap outset at its pole.
+/// embedded in every pose**: [`band_mixed_corner`]'s bored bracket,
+/// every edge filleted at `0.249`, `0.002` short of where its plate's
+/// top and bottom bands cross, at `f64` within the default budget, in
+/// each of [`FOUR_POSES`] and off the dyadic grid. Each pair of its
+/// corner balls, one above the other `0.002` apart, crosses along a
+/// circle on neither face; with a ball's window its whole sphere the
+/// walk split toward that circle and ran out of pairs. Each ball's
+/// window now ends at its face, with a cap outset at its pole.
 ///
-/// Turned about a generic axis it is embedded too, now that the walk's
-/// depth floor is each cell's own (`topo::clearance`'s `at_floor`):
-/// the cylinder band and the plane across an edge it refused at the
-/// departure arm reach a certificate before either cell reaches its
-/// floor. Mirrored, every ball is still capped, but the walk runs out
-/// of pairs on another cost: the plate's side-wall planes against their
-/// fillet bands, split along their tangent lines in the touching branch,
-/// which sit on dyadic grid lines only as built. That residue is
-/// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
-/// the pose is pinned at its refusal, on the side wall `25v1`, so this
-/// row goes red the day it moves either way.
+/// Turned about a generic axis it holds by the walk's per-cell depth
+/// floor alone (`topo::clearance`'s `at_floor`). Mirrored, the plate's
+/// side-wall planes are not presented beside their tangent lines with
+/// their fillet bands, and no first-order separator parts a pair across
+/// a seam: each is read at second order, the plane's carrier against the
+/// band curving off it (`topo::injective`'s `seam_parted`). Red if that
+/// reading is withdrawn: the mirrored pose then runs out of pairs on the
+/// side wall `25v1`.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
-fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed() {
+fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose() {
     use crate::band_mixed_corner::{boreless, every_edge};
     use geom_core::{Affine3, Vec3};
     let bore =
@@ -2948,24 +2945,17 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let mirrored_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
-                            a: FaceKey(4v1), b: FaceKey(25v1) }";
     let mut wrong = Vec::new();
     for (pose, posed) in FOUR_POSES
         .into_iter()
         .map(|pose| (pose, in_named_pose(body.clone(), pose)))
         .chain([("off the dyadic grid", off_grid)])
     {
-        let want = if pose == "mirrored" {
-            mirrored_refusal
-        } else {
-            "Embedded"
-        };
         let of = posed.geometric();
         let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
         println!("the bracket at 0.249, {pose}: {got}");
-        if got != want {
-            wrong.push(format!("{pose}: {got}, want {want}"));
+        if got != "Embedded" {
+            wrong.push(format!("{pose}: {got}"));
         }
     }
     assert!(wrong.is_empty(), "the bracket at 0.249: {wrong:#?}");
@@ -8197,26 +8187,26 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze runs out of pairs, and a
-/// hundred-thousandth past one is embedded in every pose**:
-/// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
-/// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
-/// wide in azimuth at `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's
-/// cells hold both of the plane's rulings as opposite sides, which no
-/// presentation reads (`topo::injective`'s `zero_of`); the reading names
-/// the axis between them, and the walk halves that axis
-/// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
-/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
-/// cone and the plane, the walk spending the whole pair budget (65,530
-/// splits). The depth floor is each cell's own
-/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
-/// no halving signs is split until the pair budget stops it rather than
-/// refused `Uncertified` on the departure arm when the two cells'
-/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
-/// typing such a pair early is
-/// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
-/// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
-/// moves: re-pin it.
+/// **A cone cut a millionth past a graze, and a hundred-thousandth past
+/// one, is embedded in every pose**: [`cut_past_a_graze`]'s sliver side
+/// on the unit 45° cone and the one off the grid, at f64, in every
+/// [`SLIVER_POSES`] pose. The sliver is about `0.003` wide in azimuth at
+/// `δ = 10⁻⁶` and `0.009` at `10⁻⁵`, so the cone's cells hold both of the
+/// plane's rulings as opposite sides, which no presentation reads
+/// (`topo::injective`'s `zero_of`); the reading names the axis between
+/// them, and the walk halves that axis (`topo::clearance`'s `split_by`).
+/// The body is valid: it is a solid cone met with a half-space, two
+/// convex sets, so it is convex and meets itself nowhere; at `10⁻⁶` its
+/// thinnest, at the middle of the plane's chord, is `10⁻⁶` deep, a
+/// hundred bands at the default ε. What certifies it is the walk's cell
+/// certificate (at `10⁻⁶`, 272 to 387 splits, 70 to 120 cells certified
+/// and 3 pairs by kind, by pose), once no run gates a cell's certificate;
+/// where a run gated it, the pair beside the apex that no halving signs
+/// spent the whole pair budget (65,530 splits) and refused
+/// `Budget(Pairs)` between the cone and the plane
+/// (`work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`).
+/// Measured at the default ε. At `Interval` the split refuses
+/// ([`the_apex_window`]). Red if an exit moves: re-pin it.
 #[test]
 fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
     use topo::clearance::Embedding;
@@ -8232,21 +8222,7 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
                     "[apex planes] {what}: {:?} {:?}",
                     report.verdict, report.receipt
                 );
-                let read = match report.verdict {
-                    Embedding::Embedded => delta == 1e-5,
-                    Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
-                        a,
-                        b,
-                    }) => {
-                        let kinds = [a, b].map(|f| surface(&float, f));
-                        delta == 1e-6
-                            && kinds.iter().any(|s| matches!(s, Surface::Cone { .. }))
-                            && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                    }
-                    _ => false,
-                };
-                if !read {
+                if report.verdict != Embedding::Embedded {
                     failed.push(format!("{what}: {:?} {:?}", report.verdict, report.receipt));
                 }
                 if !try_split_cone::<Interval>(cut, pose).is_err_and(|e| the_apex_window(&e)) {
@@ -12307,68 +12283,6 @@ fn a_rounded_cylinder_cut_clear_of_its_torus_is_embedded_in_every_pose() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// **The shallow arch**, at `T`: the lune of a 1 mm chord and an arc of
-/// sagitta `h` over it, extruded 10 mm. The chord sweeps a flat strip
-/// `A`, the arc a circular-cylinder patch `B` (radius about
-/// `1e-6 / (8 h)`) over it, sharing `A`'s two long edges; the two ends
-/// are plane lunes whose edges end on what `A` and `B` share. Neither
-/// `A` nor `B` (nor a lune against either) has a boundary part that does
-/// not meet what the pair shares, so each pair is asked for a point of
-/// one face more than the band from the other: `B`'s crown, `h` from
-/// `A`.
-fn the_arch<T: Scalar>(h: f64) -> Body<T> {
-    let w = 1e-3;
-    let profile = validated::<T>(&[profile::test_support::bulge_loop(vec![
-        (Point2::new(0.0, 0.0), 0.0),
-        (Point2::new(w, 0.0), 2.0 * h / w),
-    ])]);
-    Body::clone(
-        &extrude(&profile, to_offset(1e-2), tol())
-            .expect("the arch extrudes")
-            .body,
-    )
-}
-
-/// **A face wholly within the band of the other is refused by the
-/// wholeness ask** (`docs/DESIGN.md` `[topology.tiers]`: where a face has
-/// no boundary part that does not meet what two faces share, one point
-/// of it certified more than the band from the other face). The shallow
-/// arch ([`the_arch`]) at a sagitta of 0.7 band is refused at both
-/// scalars by a budget on run cuts (no point of `B` found more than the
-/// band from `A`: today the wholeness refusal is typed as that budget);
-/// at five bands it holds. Red where wholeness is skipped (the pair is
-/// left to the walk) or asked of a face that has a part.
-#[test]
-fn a_shallow_arch_is_refused_whole_in_the_band_and_holds_at_five_bands() {
-    let eps = band().escalate();
-    for (scalar, verdict) in [
-        (
-            "f64",
-            injective(&the_arch::<f64>(0.7 * eps), None, BUDGET).verdict,
-        ),
-        (
-            "Interval",
-            injective(&the_arch::<Interval>(0.7 * eps), None, BUDGET).verdict,
-        ),
-    ] {
-        assert!(
-            matches!(
-                verdict,
-                BoundVerdict::Refused(EngineRefusal::Budget {
-                    stop: CellBudget::RunCuts { .. },
-                    ..
-                })
-            ),
-            "the arch at 0.7 band, {scalar}: {verdict:?}"
-        );
-    }
-    holds_at_both(
-        "the arch at five bands",
-        the_arch::<f64>(5.0 * eps),
-        the_arch::<Interval>(5.0 * eps),
-    );
-}
-
 /// The tube door's full torus about `y`, `R = 2`, tube radius `minor`:
 /// two half-tube faces sharing both latitude seams, the inner and the
 /// outer equator.
@@ -12489,13 +12403,17 @@ fn sector_rod<T: Scalar>(r: f64, theta: f64, phi: f64) -> topo::AtRestBody<T> {
 /// of radius `1e-4` and under still refuse `Budget(Pairs)` between their
 /// two walls
 /// (`work/embedwalk/a-turned-narrow-sector-of-a-thin-rod-spends-the-pair-budget-at-interval-below-1e-9.md`),
-/// pinned here so a move is seen. So is the 100° rod of radius `1e-6` a
-/// hundred units out, which refuses a cap against a wall: it spends the
-/// pair budget there at both scalars, the cap's and the wall's cells
-/// each going to their own depth floor (`topo::clearance`'s
-/// `at_floor`; measured at the default ε and `1e-12`). Under the
-/// per-pair floor it refused that pair on `Departure`, as the whole rod
-/// of that radius there does
+/// pinned here so a move is seen. The 100° rod of radius `1e-6` a
+/// hundred units out is `Embedded` at both scalars, and it is valid: it is
+/// the as-built sector moved by a translation, which keeps every
+/// distance, and the as-built sector is `Embedded` in 7 splits; its least
+/// feature, the arc's chord `2r·sin 50° ≈ 1.5e-6`, is some 150 bands at
+/// the default ε. What certifies it is the walk's cell certificate (9
+/// candidate pairs, 7 splits, 6 cells certified and 4 pairs by kind, the
+/// same receipt at both scalars, measured at the default ε), once no run gates a cell's certificate
+/// and the asks beside what each pair shares clear; where a run gated it,
+/// the cap against a wall spent the pair budget, and earlier refused on
+/// `Departure`, as the whole rod of that radius there did
 /// (`work/embedwalk/a-thin-rod-a-hundred-units-out-refuses-a-cap-against-its-wall-on-departure.md`).
 #[test]
 fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
@@ -12529,23 +12447,19 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
                     report.verdict, report.receipt
                 );
                 let refuses = posed && r <= 1e-4 && scalar == "Interval" && tol().eps() < 1e-9;
-                let far = pose == "a hundred units out" && r <= 1e-6;
                 let read = match report.verdict {
-                    Embedding::Embedded => !refuses && !far,
+                    Embedding::Embedded => !refuses,
                     Embedding::Refused(EngineRefusal::Budget {
                         stop: CellBudget::Pairs { .. },
                         a,
                         b,
                     }) => {
                         let kinds = [a, b].map(|f| surface(&body, f));
-                        (refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. })))
-                            || (far
-                                && kinds.iter().any(|s| matches!(s, Surface::Plane { .. }))
-                                && kinds.iter().any(|s| matches!(s, Surface::Cylinder { .. })))
+                        refuses && kinds.iter().all(|s| matches!(s, Surface::Cylinder { .. }))
                     }
                     _ => false,
                 };
-                if !read || (!posed && !far && report.receipt.splits >= 100) {
+                if !read || (!posed && report.receipt.splits >= 100) {
                     wrong.push(format!(
                         "{degrees}° r {r:e}, {pose}, {scalar}: {:?} {:?}",
                         report.verdict, report.receipt
