@@ -2327,3 +2327,42 @@ choice, and the lane sees three single-answer states it could build.
   E6's clause names "that decision" without saying which of two. The
   row carries `design: true` until it is answered. It goes to Ev only
   if the designers split or their answer changes ratified text.
+
+## 2026-12-13 00:57 UTC: the read door's report on its post-main head; its pair is out, with two open problems disclosed
+
+PR 8459, head `2214484da1` (main `6de718b296` merged), frozen. The
+pair lost to the outage is re-dispatched as its protocol asks, on the
+same brief (`probe/briefs/review-read-door.md`, briefs `625bea6dac3`)
+with one identical set of overrides in the dispatch message: the new
+head and merge base, what the merge forced, the fix below, and the two
+open problems. Reviewers `session_013QoYWUAzna9VxCDTp3dnyq` and
+`session_013QoYWXWLDPd1dgmhPNebQi`, about three hours.
+
+- **Fixed by the lane (the question probe 6 sent it, pin 1):** the
+  door's midpoint was ½(lo+hi), which overflows at the literal
+  `f64::MAX` under a `min`, so a first-order read declined. Now
+  `lo + ½(hi−lo)`, with a row. The same defect had shut the door on
+  the plate at ±0.1 under new main.
+- **Open, the unit's, untraced: the door's answer differs by build.**
+  Three node-store rows are red on the hosted slow set: built jointly
+  with geom-core the door certifies the retrying pad whole at the
+  root; built alone the same head takes three leaves, as main does.
+  An answer that depends on which crates are built together is a
+  determinism defect whatever the document.
+- **Open, untraced: the merge gate's row is not met.** With the reader
+  door (`653fe28eb3`) merged in and both doors open, the tilted cut
+  parts at the root at ±0.05 and in both halves at ±0.1; with this
+  door shut it is whole. Since PR 8455 such a leaf is `Parted` or a
+  panic, so it is re-measured on current main.
+- Cost against main: at most 1.03× a leaf; the cut at ±0.025 goes from
+  4 certified leaves to 1.
+- The lane reports its halved-remainder mutant is no longer red (a
+  dropped remainder is). With the reviewers as a claim.
+
+**Decision (mine): review and trace in parallel.** The alternative was
+to hold the pair until both problems are traced. The pair's bulk is
+whether the first-order enclosure holds every member at every
+operation, which neither problem's fix is likely to move, and the unit
+has waited a week; the cost is a delta read of whatever the traces
+change. The lane traces on a side branch (`boxfinish/read-door-trace`)
+so the PR's head stays frozen, and its fixes join the fix pass.
