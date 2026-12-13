@@ -9313,7 +9313,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         records: crate::ContactRecords,
         _tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::finish::box_leaf::completed(body, records)
+        crate::Replay::of(crate::Built::completed(body, records))
     }
 
     fn leaf_assembled_completed(
@@ -9517,7 +9517,7 @@ where
         records: crate::ContactRecords,
         _tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::finish::box_leaf::completed(body, records)
+        crate::Replay::of(crate::Built::completed(body, records))
     }
 
     fn leaf_assembled_completed(

@@ -1005,18 +1005,9 @@ pub struct Replay<T: AtRestPolicy> {
 /// [`AtRestPolicy::leaf`]): a [`Replay`], tier 2 alone.
 pub(crate) mod box_leaf {
     use super::{
-        AtRestPolicy, Built, CensusedLeaf, Completed, CompletedAssembled, ContactRecords,
-        LeafCensus, NotFinished, Replay, Tol,
+        AtRestPolicy, CensusedLeaf, CompletedAssembled, LeafCensus, NotFinished, Replay, Tol,
     };
     use std::sync::Arc;
-
-    /// [`AtRestPolicy::leaf_completed`]: tier 2 over the body.
-    pub(crate) fn completed<T: AtRestPolicy>(
-        body: Completed<T>,
-        records: ContactRecords,
-    ) -> Result<Replay<T>, NotFinished> {
-        Replay::of(Built::completed(body, records))
-    }
 
     /// [`AtRestPolicy::leaf_assembled_completed`]: tier 2 over the graft;
     /// its gate runs where it is first read ([`Replay::gate`]).
