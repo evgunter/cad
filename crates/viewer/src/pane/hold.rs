@@ -30,6 +30,16 @@ use eframe::egui;
 
 use crate::session::Selection;
 
+/// **The passes a frame may take.** egui's default is two: the hold
+/// asks for the second when a block above the pointer changed on the
+/// first. A change can first appear on that second pass — the frame's
+/// ops are performed at the end of the first, and a run that lands is
+/// taken at the top of the second — and its hold asks for a third,
+/// which egui would refuse at two and paint the displaced pass. A third
+/// pass is drawn only on such a frame; a change first appearing on the
+/// third is painted displaced for that one frame.
+pub(crate) const PASSES: core::num::NonZeroUsize = core::num::NonZeroUsize::MIN.saturating_add(2);
+
 /// Where the pane keeps the hold between frames.
 const HOLD: &str = "properties_hold";
 
@@ -86,15 +96,36 @@ pub(crate) fn block<R>(
     key: impl std::hash::Hash + core::fmt::Debug,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
+    // A block inside another is the outer one's: its height is counted
+    // there, once.
+    let depth = id().with(DEPTH);
+    let outer = ui
+        .ctx()
+        .data(|data| data.get_temp::<u32>(depth))
+        .unwrap_or(0);
+    ui.ctx().data_mut(|data| data.insert_temp(depth, outer + 1));
     let top = ui.cursor().top();
     let answer = add(ui);
     let height = ui.cursor().top() - top;
-    let key = id().with(key);
-    let mut hold = load(ui.ctx());
-    hold.now.retain(|(each, _)| *each != key);
-    hold.now.push((key, (top, height)));
-    store(ui.ctx(), hold);
+    ui.ctx().data_mut(|data| data.insert_temp(depth, outer));
+    if outer == 0 {
+        let key = id().with(key);
+        let mut hold = load(ui.ctx());
+        hold.now.retain(|(each, _)| *each != key);
+        hold.now.push((key, (top, height)));
+        store(ui.ctx(), hold);
+    }
     answer
+}
+
+/// Where the hold counts how deep in blocks the drawing is.
+const DEPTH: &str = "depth";
+
+/// What the hold has reserved and scrolled and not given back.
+#[cfg(test)]
+pub(crate) fn outstanding(ctx: &egui::Context) -> (f32, f32) {
+    let hold = load(ctx);
+    (hold.reserved, hold.scrolled)
 }
 
 /// **Take up what the blocks did this pass**, at the pane's foot, under
@@ -154,33 +185,44 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
 }
 
 /// **How much the blocks wholly above `pointer` grew**, from `was` to
-/// `now`: a block counts where it was above the pointer before, or, new,
-/// where it is drawn above it now. A block the pointer is inside is
-/// what changed, and does not count.
+/// `now`, classified in the frame of reference of the last frame — the
+/// layout the pointer was on, which no correction of this pass moves.
+/// A block that was drawn last frame counts where it lay wholly above
+/// the pointer then. A block new this frame is placed back where the
+/// layout it was inserted into stood: its top less the shift of the
+/// last block drawn before it that was drawn last frame too, so a block
+/// arriving under the pointer's row while one above it leaves is not
+/// counted as above. A block the pointer is inside is what changed,
+/// and does not count. `now` is in drawing order.
 fn moved_above(was: &[(egui::Id, Placed)], now: &[(egui::Id, Placed)], pointer: f32) -> f32 {
-    let height = |blocks: &[(egui::Id, Placed)], key| {
-        blocks
-            .iter()
+    let placed = |key| {
+        was.iter()
             .find(|(each, _)| *each == key)
             .map(|(_, placed)| *placed)
     };
-    let mut keys: Vec<egui::Id> = was.iter().map(|(key, _)| *key).collect();
-    let arrived: Vec<egui::Id> = now
-        .iter()
-        .map(|(key, _)| *key)
-        .filter(|key| !keys.contains(key))
-        .collect();
-    keys.extend(arrived);
-    keys.into_iter()
-        .filter_map(|key| {
-            let (before, after) = (height(was, key), height(now, key));
-            let above = match before {
-                Some((top, height)) => top + height <= pointer,
-                None => after.is_some_and(|(top, _)| top < pointer),
-            };
-            above.then(|| after.map_or(0.0, |(_, h)| h) - before.map_or(0.0, |(_, h)| h))
-        })
-        .sum()
+    let mut shift = 0.0;
+    let mut moved = 0.0;
+    for &(key, (top, height)) in now {
+        let above = match placed(key) {
+            Some((was_top, was_height)) => {
+                shift = (top + height) - (was_top + was_height);
+                if was_top + was_height <= pointer {
+                    moved += height - was_height;
+                }
+                continue;
+            }
+            None => top - shift < pointer,
+        };
+        if above {
+            moved += height;
+        }
+    }
+    for &(key, (top, height)) in was {
+        if !now.iter().any(|(each, _)| *each == key) && top + height <= pointer {
+            moved -= height;
+        }
+    }
+    moved
 }
 
 /// Scroll the pane so its content moves up by `by` points, on this
@@ -219,5 +261,19 @@ mod tests {
         assert_eq!(moved_above(&was, &now, 400.0), 30.0 + 16.0 + 20.0 - 10.0);
         // Above everything, nothing does.
         assert_eq!(moved_above(&was, &now, 50.0), 0.0);
+    }
+
+    /// **A sentence handed down a row in one frame**: 1 leaves above the
+    /// pointer's row while 2, new, arrives just under it. Drawn 20 up by
+    /// 1's leaving, 2's top is above the pointer this frame; in the
+    /// layout the pointer was on it is below, and only 1 counts.
+    #[test]
+    fn a_block_arriving_under_the_pointer_as_one_above_leaves_is_not_above() {
+        let was = [(key(1), (100.0, 20.0))];
+        let now = [(key(1), (100.0, 0.0)), (key(2), (180.0, 20.0))];
+        assert_eq!(moved_above(&was, &now, 190.0), -20.0);
+        // The same with 2 drawn last frame, empty.
+        let was = [(key(1), (100.0, 20.0)), (key(2), (200.0, 0.0))];
+        assert_eq!(moved_above(&was, &now, 190.0), -20.0);
     }
 }
