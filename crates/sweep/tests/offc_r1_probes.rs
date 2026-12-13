@@ -380,7 +380,12 @@ fn the_curved_approx_walls_tessellate() {
     let Some((body, faces)) = twisted_approx() else {
         return;
     };
-    let mesh = mesh::tessellate(&body, 0.05, Tol::witness()).expect("the twisted body meshes");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        0.05,
+        Tol::witness(),
+    )
+    .expect("the twisted body meshes");
     for face in faces {
         let patch = mesh
             .patches

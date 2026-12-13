@@ -58,7 +58,6 @@ use fixture::{insert, len, on_frame};
 use geom_core::{Point3, Tol};
 use mesh::Mesh;
 use test_utils::fuzz;
-use topo::Body;
 
 const DELTA: f64 = 0.1;
 
@@ -91,8 +90,8 @@ fn cube_doc_node(doc: ProfileDoc, dx: f64) -> (ProfileDoc, RecipeNodeId) {
 }
 
 fn mesh_of(ev: &Evaluation<f64>, node: RecipeNodeId) -> Mesh {
-    let body: &Body<f64> = match &ev.value(node).expect("extrude evaluates").payload {
-        ValuePayload::Body(b) => b.body(),
+    let body: &topo::AtRestBody<f64> = match &ev.value(node).expect("extrude evaluates").payload {
+        ValuePayload::Body(b) => b.holding().at_f64(),
         other => panic!("extrude payload is a body, got {}", other.kind_name()),
     };
     mesh::tessellate(body, DELTA, Tol::witness()).expect("box tessellates")

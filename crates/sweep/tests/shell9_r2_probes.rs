@@ -109,7 +109,12 @@ fn consume(label: &str, body: &Body<f64>, want_volume: f64, want_shells: usize) 
         body.pcurves().count()
     );
     assert_eq!(shells.len(), want_shells, "{label}: shell count");
-    let mesh = mesh::tessellate(body, 1e-3, tol()).expect("tessellates");
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-3,
+        tol(),
+    )
+    .expect("tessellates");
     mesh::validate::check_mesh(&mesh).expect("watertight");
 }
 

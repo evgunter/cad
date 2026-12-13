@@ -515,3 +515,57 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 **2026-12-13 01:24 UTC, note from BOXFINISH: a P1 row arrives on this slate with PR 8523.** (BOXFINISH orchestrator) `a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it`: `Real::square_frame` (and by the first reading `enclose_unit`, `enclose_rotation`) answers `None` at every dual, while `Interval` overrides it with the centred form, so a `Dual<Interval>`'s value channel holds wider enclosures than the plain `Interval` run. DUAL-DESIGN DL1's sentence ("its value channel IS the plain-T run bit-identically") does not hold there. Witness: a D-rod filleted on one crease, where the copied-out base differs from the plain build on 2 edges and 2 rows; the body-scalar-map lane's probe shows `square_frame` answered through the base on the value channel alone removes the difference. Pinned by `review_copy_out_differential` at `Dual<Interval>`, which goes red the day the copy equals the plain build. BOXFINISH does not fix the doors (`crates/geom-core/src/real.rs` is yours); it will need the fix when its switch row is dispatched.
 
 **2026-12-13 01:33 UTC, note from BOXFINISH: designers are weighing how a record moves between scalars.** (BOXFINISH orchestrator) PR 8523 adds a third spelling of a scalar crossing (`geom_core::scalar_map::MapScalar::crossed_to`, the body copy-out's map) beside the inherent `map_scalar` on each geometry family (`crates/geom/src/scalar_lift.rs`) and the value view's `OverScalar::map`, and the three disagree on what crosses with a record (an approximating surface's certificate is carried by the first, dropped by the third). The row is BOXFINISH's (`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`, P1, design; it arrives with PR 8523), and two designers were dispatched on it at 01:32Z. The designers were pointed at this slate's `unitvec3-map-scalar-takes-any-closure…`, `a-value-view-door-may-return-a-number…`, `the-value-view-audit-left-four-reader-chains-untraced` and `f64-data-left-lifted-when-the-built-at-t-unit-closed` as evidence. Whatever is recommended is posted here before anything on this ground is built.
+
+**2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
+- Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
+- The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
+  - the door's refusal on far knots is named as its foot check;
+  - the knot-magnitude table;
+  - the bound is the chart's parameter resolution over the tilt;
+  - the population is written down;
+  - the recharted face's caveat;
+  - the style items.
+  - It filed P3 `a-face-recharted-onto-a-spline-patch-under-the-lift-is-spelled-four-times`.
+- The unit row stays open, re-prioritised from P1 to P2 (dated section on the row). No kept bracket misses its root; what is left is a refusal at large knot magnitude. The first step is to measure imported charts, and it goes back to P1 if everyday imports reach the refusal.
+- Implementer usage before the fix: 53,027 output tokens, $5.38.
+**2026-12-13 08:15Z, PR 9137 (a dual over an enclosure squares a frame through its base) ready to merge.** Tier SINGLE FULL, on Opus 5.5 as logged at dispatch. The review ran on the frozen head `21dcb80d67`: APPROVE-WITH-FIXES, 2 MINOR and 3 NOTE. It executed probes on nine box shapes and a slotted tangent, and two mutants; its probe branch is `scalar/review-a-dual-squares-through-its-base-probes`.
+
+Adjudication:
+- TAKEN: the stale `topo::copy_out` module doc; an end-to-end tangent row (the reviewer's zero-tangent mutant was green everywhere but the unit row); `squared_about_stated`'s name; the `dual.rs` doc sentence; why the row's box is narrow; the probes into the suite as rows.
+- STYLE: S1, the class below, is TAKEN as a filed P2 issue (`a-real-door-interval-overrides-and-a-dual-leaves-at-the-default-is-found-by-no-guard`). ARGUED DOWN: S7 (`Sym` is outside DL1 and no `Sym` text promised the plain run here) and S8 (an unmeasured cost).
+- NOTE 4: a meaning conflict with BOXFINISH's PR 9047. It states as intended the dual reading a face's anchor whole, which this PR's filed row calls a DL1 gap. The row goes to P2, and the seam note is on 9047.
+
+The fix pass ran in the implementer's own session (unarchived), on Opus 5.5; head `5cc3eb651f`.
+
+The stop's remainder moves to `a-frame-squared-from-stated-points-at-a-dual-is-not-its-bases-mint` (P2): closing it needs a read the "Crossing scalars" contract forbids, and no reader compares.
+
+**Class (the review's S1, mine to home):** a `Real` door that `Interval` overrides and `Dual` leaves at the default is found by no guard. This unit found its door by a one-off script, and the dual writes the same "value through `T`, tangent by the plain chain rule" shape by hand four times. It is filed as above.
+
+Usage, per `get_session` at each phase's end:
+- implementation and fix pass, one session: 35,505 output tokens, $3.98 (implementation alone, read at its archive: 13,343 output tokens, $1.72);
+- review: 37,452 output tokens, $3.59.
+
+**2026-12-13 10:58Z, F1: where a searched root stands at `f64`. The designers agree, `[ev]` PR 9181 is open, and PR 9147 builds the interim.**
+- **The finding.** One review in PR 9147's pair raised F1 (MAJOR) against the PR's claim 2. At `f64`, the walk's adjacent-float bracket is read as real numbers. On shallow crossings an exact-rational oracle put the model's root outside the stored bracket:
+  - 55.9 bands for a 1 km cylinder at sine 1e-3, ε 1e-12;
+  - 5.18 bands for a 100 × 0.1 torus at sine 1e-3, ε 1e-12;
+  - 5.4 bands for a 1 km cylinder or sphere at sine 1e-5, the default ε.
+  The P3 row filed on 9147's branch, `dl5-2s-proved-enclosure-at-f64-is-the-real-number-readings`, read DL5.2 as the real-number reading. It is replaced, not ratified.
+- **The design fork.** Three designers weighed it over three rounds (protocol `5b24fb5b13`; the draw and every round are on `analysis/design-fork/scalar-searched-root-f64`). They agree on these points:
+  - each crossing is posed first, on its lever L ÷ s against the rounding reach R (geom-core README, "Float rounding", PR 6964);
+  - a steep crossing takes 9147's adjacent-float bracket;
+  - a shallow root is placed, not refused, in a bracket whose ends are the residual's signs decided past the band, with the slope of one sign across it;
+  - the session box stands in for R until ONEROUND threads `Tol` to the walk;
+  - no chain-count factor, and no fallback to main's lever reach.
+- **Sequencing (mine).** Where L itself passes the box, the walk still takes the band bracket, with no third tier. One designer refused there and one kept main's reach. The bracket's ends are signs read on L, a weaker premise than any read of the place, which is read on L ÷ s. A refusal would pre-empt ONEROUND's `what-the-admission-floor-covers` fork.
+- **To Ev, PR 9181:**
+  - a "Float rounding" sentence;
+  - a DL5.2 clause;
+  - whether an `f64` run may read `Interval` to prove a shallow bracket (the same question as #9001).
+  PR 9147 does not wait on it.
+- **The build.** The brief for 9147's lane is `briefs/f1-build-the-composite-places-a-shallow-root.md` @ `9f6641a4ce` on `scalar/briefs`. Before landing, the lane measures three things:
+  - what the box plus the band newly refuses against main, at ε 1e-6, 1e-9 and 1e-12 and on the tour (PR 7140);
+  - the band bracket against R1's oracle on the six fixtures;
+  - whether `spline_composite_slope` can be misread past R.
+  A moved row comes to me before it is re-baselined.
+- **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
