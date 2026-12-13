@@ -664,7 +664,7 @@ Usage, per `get_session` at each phase's end:
   - **The door lane:** the door's sign re-read at the bracket's outer f64 points refuses the walk's own Interval bracket. Leave the re-read at the caller; 9147's fix pass changes it.
 - Neither lane talks to R2, so the pair's isolation holds.
 
-### 2026-12-13 10:35Z — 9147's pair adjudicated; the f64 root goes to designers
+### 2026-12-13 10:23Z — 9147's pair adjudicated; the f64 root goes to designers
 
 - R2 delivered 10:08:12Z, APPROVE-WITH-FIXES with no MAJOR, 12 s after R1. Both reports are recorded on `analysis/second-reviewer/scalar-composite` with the correspondence pre-note. A blind coder (a local agent) codes the attribution-stripped pair. R1 is archived. R2 is still running the demo tour after its report, its own choice, and anything it sends later is recorded as an addendum outside the pair.
 - **The split.** R1's F1 (MAJOR, demonstrated) says that at f64 the stored root stands bands from the model's root with reach about zero: 55.9 bands at ε 1e-12 on a 1 km cylinder at sine 1e-3, and 5.4 bands at the default ε at sine 1e-5. Main's lever reach covered that. R2 held, on fixtures at the default ε with sines of at least 1e-3, that the miss is the real-number reading `[simple.conditioned]` prescribes. Both measurements stand; they cover different ranges.
@@ -684,3 +684,10 @@ Usage, per `get_session` at each phase's end:
   - SPLICE's row on the deleted fallback, the PR body, and the uv render drift.
   - The f64 bracket's meaning is held out until the designers report.
 - The legs and door lanes are told what moves under them. The legs lane is told not to assume an f64 crossing never refuses.
+- (Correction: the heading above first said 10:35Z, a guess; the machine clock read 10:23Z when it was written.)
+
+### 2026-12-13 10:24Z — 9176 (legs) reported; its review dispatched
+
+- PR 9176 at `c6a70a192`, stacked on 9147 at `4c9c76dfd`. `keep` reads every candidate's side. Differing sides or `Stretch` refuse the new `MeetRefusal::Reach`. `region.rs` blocks the path on the edge.
+- Its two findings against 9147 match the pair's. f64 near parameter 0: 209 f64 readings in four topo rows are now refused. It filed a P1 row, which 9147's fix-pass item 2 resolves, and the lane closes it in 9176 after the base merge if the readings land again. Interval `Stretch`: a P2 row, left open.
+- Review: SINGLE FULL on Fable 5.2 (`session_013mPGJ5Z8SfFqC2RvciYhJf`), brief `briefs/review-a-legs-section-side-reads-every-candidate.md` @ `17409144f1`, on the frozen head `c6a70a1925`. It is dispatched before the base settles, for latency: the unit's code reads `decide_each`'s contract, not the walk. The reviewer is told what 9147's fix pass changes and to flag anything in 9176 that depends on it.
