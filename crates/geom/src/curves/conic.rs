@@ -1631,13 +1631,20 @@ impl<T: Real> Ellipse<T> {
         self.quarter_turned_where(turn).half_turned_where(back)
     }
 
-    /// **The same ellipse seamed at whichever end of one axis lies nearer
-    /// the eccentric anomaly `theta`**, the axis read off this ellipse
+    /// **The same ellipse seamed at an end of one axis, the end picked
+    /// by the eccentric anomaly `theta`**, the axis read off this ellipse
     /// alone and never off `theta`: the stored seam's for an ellipse held
     /// on its arc, so parameter zero stays at its anchor or a half turn
     /// from it; the minor axis for one held at its centre (a tie keeping
-    /// the seam's own), so the parameter runs to `±π/2` only toward a
-    /// major vertex, where the ellipse moves slowest.
+    /// the seam's own), so the parameter is large only toward a major
+    /// vertex, where the ellipse moves slowest.
+    ///
+    /// The end is the one whose half-plane holds `theta`, the half-plane
+    /// bounded by a line an eighth turn off the other axis: `theta`'s
+    /// parameter on the result lies in `(−3π/8, 5π/8]`. A line through
+    /// the other axis's vertices would tie at the points a section's
+    /// sites most often sit on, and at an enclosure straddling a tie the
+    /// two ends' hull is the answer ([`Real::select_le_zero`]).
     ///
     /// Any two ellipses this seams from one ellipse are each among the
     /// other's [restatements](Self::restatements): `theta` picks only a
@@ -1646,13 +1653,21 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn seamed_across(&self, theta: T) -> Self {
         let (sin, cos) = theta.sin_cos();
+        // A direction's component along the one an eighth turn on from
+        // the seam, whose zero line is the tie.
+        let (tilt_c, tilt_s) = (
+            T::from_f64(core::f64::consts::FRAC_PI_8.cos()),
+            T::from_f64(core::f64::consts::FRAC_PI_8.sin()),
+        );
+        let along = |c: T, s: T| c * tilt_c + s * tilt_s;
         match self.held {
-            Held::Arc { .. } => self.half_turned_where(T::zero() - cos),
+            Held::Arc { .. } => self.half_turned_where(T::zero() - along(cos, sin)),
             Held::Centre => {
                 let turn = self.semi_u.get() - self.semi_v.get();
-                // The direction's cosine in the turned frame, `θ − π/2`,
-                // is `sin`.
-                let back = T::zero() - turn.select_le_zero(cos, sin);
+                // The direction in the turned frame, `θ − π/2`, is
+                // `(sin, −cos)`.
+                let back =
+                    T::zero() - turn.select_le_zero(along(cos, sin), along(sin, T::zero() - cos));
                 self.quarter_turned_where(turn).half_turned_where(back)
             }
         }
