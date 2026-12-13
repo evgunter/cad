@@ -573,3 +573,16 @@ Usage, per `get_session` at each phase's end:
   - whether `spline_composite_slope` can be misread past R.
   A moved row comes to me before it is re-baselined.
 - **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
+
+### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
+
+- **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
+- **Fix pass** at `464285a305` (main merged in). Its moves: an undecided nappe escalates as main did, now pinned by an enumeration row; the arm's entries are owed at every scalar (the gate counts 121 owed, up from 119); dual rows reach the germs and the charge; `geom::Line::without_tangent` is the one home for a line on the value channel.
+- **Hosted CI on that head.** Kernel, lint, corrupt input, mesh, tools and closure are green. `gate ok` is red only through the slow set's two main reds, both open GREEN rows:
+  - `every_withdrawn_tolerance_stays_withdrawn` (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+  - `no_source_file_folds_the_bit_by_hand` (`main-red-face-normals-hand-fold-census-names-step-imports-one-record`).
+- **Behaviour moved, at f64 too:** a spline face at a cone apex now always reaches `CurvedBooleanUnsupported`, where main could raise `VertexNearConeAxis` first. Every reader of `VertexNearConeAxis` is on a plane or analytic face, and those still hand their datum.
+- **Filed:** `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2) and `four-spellings-of-an-aggregate-on-the-value-channel` (P3).
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
+  - review, Fable 5.2: 69,247 output tokens, $15.73.
