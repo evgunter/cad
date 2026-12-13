@@ -371,3 +371,34 @@
   - **Filed (P3, pre-existing).** `the-implicit-modules-doc-omits-its-conic-forms-and-jets` and `the-ulp-charged-transcendental-is-written-three-times`.
   - **Class.** A stacked unit's looser-by-construction bound moves a refusal kind in another crate's reader (topo slit). The lane had run `-p geom -p geom-brep` at default ε only. A conversion that moves bits owes the touched consumers' suites, at the non-default ε too.
   - The reviewer (session_013mPGJ1noMg5TZu6GLH7mG7) is archived after its branch was verified, and is unarchived for the delta read. The implementer (session_013mPGJ2RMYiegqzDpXbDUjA) is unarchived for the fix pass.
+- 2026-12-13, 10:07Z — (CONIC orchestrator) **Poly-sweep (PR 9165) reported; single FULL review dispatched (Fable).**
+  - **Head fb8b717927.**
+    - Hosted `test (kernel)`, slow set and mesh budget are green.
+    - Lint is red only on 10 rustdoc links to the retired `Height` in `curve_pair/pose.rs`. Those are the base's, and the polynomial lane fixed them at 6f446346c; the fix pass brings them in by merging.
+  - **Built.** The end face's `plan`/`depth`/`outside`/`apart` and surgery's `piece_distance` now read along the stored position: `SectionFrame::scaled_over`, `conic_off_segment`, and `conic_range`/`conic_least`. Pins fall: centre reads end_face 7→4, surgery 11→10; libm scopes end_face 6→3, surgery 7→6.
+  - **Measured.**
+    - The old centre reading on an arc-held ellipse overstated the clearance, which is unsound: 4.7e-11 m at a = 1e6.
+    - Eight signs move, all from not-clear to clear, each matching a 50-digit oracle to 1.1e-14 m.
+    - A centre-held near reading is lost from a ≈ 1e5. The claim is that this is outside the session box; the review checks it.
+  - **The lane's flagged choice.** `ConicPoly::range_over` (a symmetric Taylor interval) reads 0 near a touch at every size. So the lane built an adaptive least in the caller from `jet_at`/`derivative_over`/`noise`. Whether it belongs in `geom` beside `range_over` is put to the review as Q1, and ruled at adjudication.
+  - **Main red, touched in the PR.** geom-core `bounds_census::every_sole_bracket_bound_door_is_in_the_roster` is red on main: `battery.rs impl<T: Bounds> NotRegulated<T>` landed unrostered in e25af3024. No `work/` row names it. The lane added the roster line because its diff edits that file and the gate runs it. The review checks the line's text.
+  - **Tier: single FULL review (Fable),** as the unit row says: decision sites move onto a new reading, where a wrong verdict is silent. Reviewer session_013mPGJ6LiM8YseRGsBXzjQA. The implementer is archived after its branch was verified.
+- 2026-12-13, 10:12Z — (CONIC orchestrator) **Three-doors delta read (PR 9157 at faf8aea51d): MAJOR-1 answered; the addendum's items still open; fix pass 2 sent.**
+  - **Answered.**
+    - MAJOR-1 (`ring_path`): a 28/28 radius sweep matches main at ε 1e-9 and 1e-12, and M6 is killed.
+    - MINOR-1/2 and NOTE-2/5/6, with M5 and M7 now killed.
+    - Most of the style items.
+    - The reviewer retracts its census frame-mint caveat: the red was an artefact of an incremental build.
+  - **Open: the 37f48b3fe addendum, which crossed the fix pass.**
+    - MAJOR-2, `Conic::plane()`: gated and counted, per the 09:40Z ruling.
+    - MINOR-3: hosted lint is red on rustdoc links in `locus.rs`, where `Conic` is in scope only under `cfg(test)`, and on the deleted `one_plane`.
+    - MINOR-4: `same_plane` has no range rule. An underflowing product reads `Some(true)`, and the doc claimed a check the code does not make.
+    - MINOR-5: mutants Mw and My pass all 597 `injective::` rows.
+  - **New.**
+    - MINOR-6: the exact-first branch of `misses_in_plane` is held by no row; M9 survives 61 rows.
+    - NOTE-7: `Statement::exact` is now exact only under the phase assumption. Ruled: check the assumption at the door where it is cheap, so it fails loud under anchor. `Statement::exact` joins the anchor-seam list.
+  - **Class.** A doc comment states a check that the code does not make ("`None` only outside the exact range"). Same family as the lanes reporting before running the gates: the claim is written from intent and not read back against the code.
+  - The reviewer is archived after its branch was verified (`conic/review-9157` 3b14240911). The implementer is unarchived for fix pass 2.
+- 2026-12-13, 10:15Z — (CONIC orchestrator) **Quarter-turn sat in a hosted-CI poll loop for 50 minutes despite two "do not wait" messages; interrupted.**
+  - Quarter-turn (PR 9138) polled `gate ok` in 590 s foreground loops from 09:27Z to 10:12Z. Its head 8ab4a8083b is green on every job. It was interrupted and told to report now.
+  - **Class.** A lane's foreground CI poll absorbs the orchestrator's "report now" message, which joins only at a tool boundary and arrives behind a 10-minute loop. The briefs say not to wait on hosted CI, and lanes still do it once their own work is done. An interrupt is the remedy that works.
