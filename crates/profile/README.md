@@ -602,20 +602,32 @@ Moved from DESIGN `[topology]` on 2026-10-17, verbatim. Bracketed ids (`[topolog
   identically zero by the symbolic tier's structural question
   (ERROR-DESIGN E12), signed by a
   reading of the other component; the chord over its length
-  otherwise). A table carries none, and has its minted the same way,
-  once at validate. Each is a `geom_core::UnitVec2`, a unit by the
-  maker that made it. A door that needs a direction or a line's extent
-  reads it here, and the mint is the one place that divides the
-  difference of two vertices by its length. The
+  otherwise). A line's stride reaches the chain only as its head holds
+  it: a side a verb measured from the pen keeps that stride where its
+  segment starts at the pen, and a segment that starts at a fillet's
+  tangent point (the head a resolution or a seam retrim leaves) has its
+  stride minted from its own chord; so a hop a fillet trimmed records
+  its trimmed chord's stride while its junction checks read the hop's
+  director, two directions that agree over the reals. A table carries
+  none, and has its minted the same way, once at validate. Each
+  direction is a `geom_core::UnitVec2`, a unit by the maker that made
+  it. A door that needs a direction or a line's extent reads it here,
+  and the mint is the one place a recorded direction is the difference
+  of two vertices divided by its length; validation's own segment
+  predicates divide the chord again for their margins
+  (`seg::ChordFrame`), and no door reads that quotient. The
   form is redundant (the vertices lie on the
   carrier, a recorded direction agrees with them, Δθ agrees with them
   mod 2π, 0 < |Δθ| ≤ 2π), and those
   consistency conditions are never trusted: each is either checked at
-  validate (a table) or holds by construction (a constructed arc),
-  proved by what built the arc over the reals and checked at the
+  validate (a table, whose lines' strides validation mints itself) or
+  holds by construction (a constructed arc or line), proved by what
+  built it over the reals and checked at the
   scalar it was built in, by an exact scalar's registered identities or
   by the door that built it reading a point scalar's stored form back
-  against the authored data, and none is decided twice (where each
+  against the authored data (a line's stride against its own segment's
+  end; at an exact scalar a stride is its mint's form, which reaches
+  that end over the reals, and is not read), and none is decided twice (where each
   is decided: `crates/profile/README.md`); a stored carrier is carried
   verbatim, including across scalars, and never re-derived from its
   vertices. The authored shape lives in the program, which is what a
