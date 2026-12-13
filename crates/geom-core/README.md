@@ -206,7 +206,11 @@ equation it solves reads zero within the band: for a crossing, its
 point read against the face; for a foot, its offset along the carrier;
 for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
-what the check produced, or the refusal, comes out. A caller cannot
+what the check produced, or the refusal, comes out. At `f64` the
+enclosure a search proves is a sign change read as real numbers, each
+sign posed within the rounding reach ("Float rounding"): a steep
+crossing's on its lever over its sine, a shallow crossing's bracket
+ends on the residual's own lever. A caller cannot
 have the `T` without its check, so what the value claims is what was
 checked: this number lies within that enclosure of the true root and
 its residual reads zero, this curve serves, never that it is the true
@@ -613,7 +617,14 @@ This section is where that rule's parts live.
   admission rule read as a length, the longest lever over which a short
   chain's rounding still fits the headroom (a run is admitted exactly
   where `R` is at least the box). `R` is read through one `Tolerance`
-  door, never a site's own constant. A read made before the extent it is
+  door, never a site's own constant. A root's place along a curve is
+  such a quotient, its residual over its crossing's sine. Its
+  transversality is that pose, decided first, on the lever of the
+  numbers its residual is formed from over a lower bound on its sine.
+  Within the rounding reach the root is read as a real number; past it,
+  it is held in a bracket whose ends are residual signs decided past the
+  band, with the residual's slope decided of one sign across it, and
+  that bracket is its reach. A read made before the extent it is
 consumed over exists (a trace read through a face chart's turn before
 the profile's loops resolve, a datum's turn before its readers) is a selection: its pose is decided over the
 session box, and its conditioning by the carriage that consumes it. A formula that loses digits where its
