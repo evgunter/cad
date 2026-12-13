@@ -3056,22 +3056,26 @@ mod tests {
 
     /// The premise the rows of a check that changed sides of a choice
     /// stand on: between the block's first check `c` and the choice `d`
-    /// after it, the record holds no other check and no candidate handed
-    /// to one, so the moved check's turn is the checks' first difference.
-    /// Were another check between them, the checks would part on two
+    /// after it, every decision is a check of `c`'s predicate and sign,
+    /// and no candidate handed to a check stands among them. Then, with
+    /// `c` moved past `d` and turned, the checks' first difference is
+    /// that predicate answered with two signs, a turn but for the rule
+    /// that it must be where the whole records first differ. Were a check
+    /// of another predicate between them, the checks would part on two
     /// predicates whatever the rule, and the rows would read nothing.
-    fn nothing_checked_between(record: &NodeValue<f64>, c: usize, d: usize) {
-        assert_eq!(
-            d,
-            c + 1,
-            "the block's first check is directly followed by a choice: {:?}",
-            &record.verdicts[c..=d]
+    fn same_checks_between(record: &NodeValue<f64>, c: usize, d: usize) {
+        let (k, between) = (record.verdicts[c], &record.verdicts[c + 1..d]);
+        assert!(
+            between
+                .iter()
+                .all(|v| v.role == Role::Check && (v.predicate, v.sign) == (k.predicate, k.sign)),
+            "only {k:?} stands between the first check and the next choice: {between:?}"
         );
         assert!(
             !record
                 .marks
                 .iter()
-                .any(|m| m.before == d && m.role == Role::Check),
+                .any(|m| (c + 1..=d).contains(&m.before) && m.role == Role::Check),
             "no candidate handed to a check stands between them"
         );
     }
@@ -3481,7 +3485,7 @@ mod tests {
         let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
             panic!("the block decides a choice after its first check");
         };
-        nothing_checked_between(block, c, d);
+        same_checks_between(block, c, d);
         let mut moved = ours.remove(c);
         moved.sign = if moved.sign == geom_core::Sign::Positive {
             geom_core::Sign::Negative
@@ -3582,7 +3586,7 @@ mod tests {
         let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
             panic!("the block decides a choice after its first check");
         };
-        nothing_checked_between(&theirs, c, d);
+        same_checks_between(&theirs, c, d);
         let mut moved = ours.remove(c);
         moved.sign = if moved.sign == geom_core::Sign::Positive {
             geom_core::Sign::Negative
