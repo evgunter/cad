@@ -5772,6 +5772,21 @@ fn present_chart_in<'a>(
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y));
+    // A side lies on its edges only where they cover it without the
+    // run-on past a vertex ([`run_on`]), whose far bound is the other
+    // line's enclosure, off the edge's span.
+    let on_edges = |side: Side| {
+        let held = side.axis();
+        merged.iter().find(|c| c.side == side).is_some_and(|c| {
+            line_ranges(b, lines, &c.edges, held, None).is_some_and(|ranges| {
+                covered(
+                    held.other().of((x, y)),
+                    &ranges,
+                    periodic(piece.surface, held.other()),
+                )
+            })
+        })
+    };
     let zero = match zero_of(
         piece.surface,
         b,
@@ -5784,14 +5799,7 @@ fn present_chart_in<'a>(
             let held = side.axis();
             let clip = merged.iter().find(|c| c.side == side);
             let range = held.other().of((x, y));
-            // On its edges only where they cover the side without the
-            // run-on past a vertex ([`run_on`]), whose far bound is the
-            // other line's enclosure, off the edge's span.
-            let on_edges = clip.is_some_and(|c| {
-                line_ranges(b, lines, &c.edges, held, None).is_some_and(|ranges| {
-                    covered(range, &ranges, periodic(piece.surface, held.other()))
-                })
-            });
+            let on_edges = on_edges(side);
             match clip.map(|c| c.edges.as_slice()) {
                 Some(&[e]) => {
                     // The ends of the side's edge where a line of the other
@@ -5830,6 +5838,15 @@ fn present_chart_in<'a>(
                 }
                 _ => Zero::Side(side, Along { on_edges, ..a }),
             }
+        }
+        // A corner's regular side is read on its edges by the same
+        // rule, where the other is collapsed ([`sign_on`]).
+        Ok(Zero::Corner((s, a), (t, c))) => {
+            let mark = |side: Side, a: Along| {
+                let on_edges = a.collapsed().is_none() && on_edges(side);
+                Along { on_edges, ..a }
+            };
+            Zero::Corner((s, mark(s, a)), (t, mark(t, c)))
         }
         Ok(zero) => zero,
         Err(e) => match partial_zero(piece.surface, b, &merged, near_edges, near_vertices) {
@@ -16459,7 +16476,11 @@ impl On {
 ///   presentation's side, past its vertex, [`present_corner`]; a side
 ///   past the shared cell; two sides at a corner; a curve) is zero under
 ///   a plane only where the plane holds its edges' whole line or circle
-///   and that is the side's own chart line;
+///   and that is the side's own chart line. One of two sides at a corner
+///   whose edges cover it in the rectangle ([`Along::on_edges`]) is on
+///   them, and is zero under a plane listing them as a side on its edges
+///   is: a spline's row beside its collapsed side, whose chart line is
+///   no line or circle;
 /// - **a side or corner point on a cell a plane holds only to the band**
 ///   ([`Banded`]), a side on its edges ([`Zero::Side`]) or a corner
 ///   point ([`Zero::Point`]), is zero where `ψ`'s value over it, a
@@ -16549,7 +16570,12 @@ fn sign_on(
         }
         Zero::Corner((s, a), (t, b)) => {
             let n = psi.linear()?;
-            if !(zero_on(*s, a, true) && zero_on(*t, b, true)) {
+            // A regular side lying on its edges, which the plane lists,
+            // is zero as a side on its edges is.
+            let side = |s: Side, a: &Along| {
+                zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
+            };
+            if !(side(*s, a) && side(*t, b)) {
                 return None;
             }
             // The sine's limit at a collapsed side (the bound is in this
@@ -18408,11 +18434,12 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// edges' own carriers**: planes, and a sphere through a circle, each
 /// with the cells it vanishes on ([`On`]):
 ///
-/// - where every shared edge is a planar conic, each one's own plane in
-///   turn: `n` its stored axis, `q` its stored centre. It lists that
-///   conic, every other whose stored plane is the same value
-///   ([`one_plane`]), and their ends; a plane already listed
-///   is not built twice;
+/// - where every shared edge is a planar conic or a planar spline, each
+///   one's own plane in turn: a conic's `n` its stored axis, `q` its
+///   stored centre; a spline's through three of its control points
+///   ([`spline_plane`]). It lists that edge, every other whose plane is
+///   the same value ([`one_plane`]), and their ends; a plane already
+///   listed is not built twice;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -18492,6 +18519,7 @@ fn planes_through(
             let frame = conic.frame()?;
             Some((frame.origin(), frame.axis()))
         }
+        (Curve3::Nurbs(net), _) => spline_plane(net),
         _ => None,
     };
     // The one edge a side through the shared vertex names
@@ -18735,6 +18763,70 @@ fn sphere_height(
 /// the faces too. A sphere leaning less would be centred more than
 /// `1/PLANE_LEAN` radii out, its values cancelling in the enclosures.
 const PLANE_LEAN: f64 = 1e-9;
+
+/// **The plane a spline edge lies in**, where it lies in one: `q` its
+/// first control point `P₀` and `n` the cross product `(P_a − P₀) ×
+/// (P_b − P₀)` of the runs to two others, enclosed at the lane scalar.
+/// Every control point is a point, one value for every member, and
+/// every one is decided on the plane through `P₀`, `P_a` and `P_b`
+/// exactly: the determinant `det(P_a − P₀, P_b − P₀, P_k − P₀)` summed
+/// as an exact expansion of the stored coordinates is zero
+/// ([`geom_core::exact::triple_product`]), and the cross product of the
+/// two runs is not zero exactly, so the three are not on one line and
+/// the plane is one plane. A rational B-spline's point is an affine
+/// combination of its control points, its basis functions times the
+/// weights over their sum, which sum to one; so every point of the
+/// curve over its whole domain lies in the control points' plane.
+/// `None` on a net held as enclosures, on one whose points are not all
+/// on one plane, and where a product overflows. Which two points span
+/// it is a choice (the farthest from `P₀`, then the one leaning
+/// furthest off that run); any two off one line span the same plane.
+fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<Interval>)> {
+    use geom_core::exact::{Expansion, triple_product};
+    let value = |x: Interval| one_value(x, x, false).then(|| mid(x));
+    let points: Vec<[f64; 3]> = net
+        .control()
+        .iter()
+        .map(|p| Some([value(p.x)?, value(p.y)?, value(p.z)?]))
+        .collect::<Option<_>>()?;
+    let (&o, rest) = points.split_first()?;
+    let run = |p: [f64; 3]| Vec3::new(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
+    let widest = |key: &dyn Fn([f64; 3]) -> f64| {
+        rest.iter()
+            .copied()
+            .max_by(|&p, &q| key(p).total_cmp(&key(q)))
+    };
+    let a = widest(&|p| run(p).norm_squared())?;
+    let b = widest(&|p| run(a).cross(run(p)).norm_squared())?;
+    let on = |k: [f64; 3]| {
+        let mut det = triple_product(a, b, k);
+        for t in [
+            triple_product(o, b, k),
+            triple_product(a, o, k),
+            triple_product(a, b, o),
+        ] {
+            det.add_expansion(&t.negated());
+        }
+        det.is_finite() && det.compressed() == Expansion::default()
+    };
+    if !rest.iter().all(|&k| on(k)) {
+        return None;
+    }
+    // `(a − o) × (b − o) = a × b − a × o − o × b`, each component an
+    // exact expansion: not all zero, so the three span a plane.
+    let spans = (0..3).any(|i| {
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        let mut c = Expansion::default();
+        for (p, q) in [(a, b), (o, a), (b, o)] {
+            c.add_expansion(&Expansion::product(p[j], q[k]));
+            c.add_expansion(&Expansion::product(p[k], q[j]).negated());
+        }
+        c.is_finite() && c.compressed() != Expansion::default()
+    });
+    let lift = |p: [f64; 3]| Point3::new(at(p[0]), at(p[1]), at(p[2]));
+    let q = lift(o);
+    spans.then(|| (q, (lift(a) - q).cross(lift(b) - q)))
+}
 
 /// **Whether two planar conics' lifted frames hold one plane, as one
 /// value**: every component of the first's centre and axis is a point,
