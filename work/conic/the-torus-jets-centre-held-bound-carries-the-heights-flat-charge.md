@@ -1,16 +1,26 @@
 ---
 id: the-torus-jets-centre-held-bound-carries-the-heights-flat-charge
 kind: issue
-title: A centre-held conic's torus jet is bounded ~25x looser than its running arithmetic: Position::height charges each coefficient a flat short chain
+title: A centre-held conic's torus jet carries Position::height's flat charge on its pair, and the circle x torus door loses 24 answers at the band's edge to it
 status: open
 opened: 2026-12-13
-priority: P3
+priority: P2
 cost: M
 ---
 
 
-Found by `conic/poly-torus` (PR 9167). `implicit::conic_torus_jet` composes `F`'s jet from first degrees along the conic: the three world coordinates of `q` and its height along the torus axis, each `geom::Position::height(c, e)` read by `ConicPoly::jet_at`. On a conic held at its centre, each coordinate's bound at `a = 1e6` is about 3.5e-9 m, or `~32u·a`. The old running jet carried `~5u·a`, so `F`'s jet bound is about 25× looser: 2.1e-6 against 8.3e-8 in metres of residual, at `a = 1e6`. Held on its arc, the bound is ~3e-15 m per coordinate, and there is no gap.
+Found by `conic/poly-torus` (PR 9167); raised to P2 in its fix pass, because answers are lost.
 
-The dominant term is not a rounding counted twice. `Position::height` (`crates/geom/src/curves/conic/polynomial.rs`, `height`) sets each coefficient with `ConicPoly::set`, which charges a flat `rounding_charge` of its magnitude: 8u·|S − c| on the constant and 8u·a, 8u·b on the pair. The operations' own rounding is about `u·|S − c|` (`geom::plane_offset_rounded` reads 4e-16 m there) and a few `u·a`. `jet_at` then adds the transcendental's ulp, 2u·a. PR 9150 moved `Position::squared_distance` to running arithmetic for the same reason. Moving `height` there too would close most of the gap for every first-degree reader, since only bounds move and no value bits do.
+`implicit::conic_torus_jet` composes `F`'s jet from first degrees along the conic: the three world coordinates of `q` and its height along the torus axis, each `geom::Position::height(c, e)` read by `ConicPoly::jet_at`. Each first degree's coefficients are set by `ConicPoly::set`, which charges a flat `rounding_charge` of its magnitude: 16u (`SHORT_CHAIN_ULPS`, `crates/geom-core/src/running.rs:51`). On a conic held at its centre that magnitude is the conic's size. The constant is `(S − c)·e`, and since `conic/polynomial` 6f446346 it is charged at its products `Σ|dᵢ·eᵢ|`, which on a centre-held conic is still `~|S − c|`. The pair is `a·(û·e)` and `b·(v̂·e)`, still charged 16u·a and 16u·b. The operations' own rounding is about `u·|S − c|` (`geom::plane_offset_rounded` reads 4e-16 m there) and a few `u·a`.
 
-It moved no verdict in the lane's measurement (the ellipse × torus door, `a` up to 1.7e6, centre-held: refused before and after, `Unsettled::Exhausted`). A far-centred circle × torus near the band could refuse where the old jet answered.
+**Measured by the review of PR 9167** (`conic/review-9167`, `crates/geom-brep/src/review_probe.rs`): the flat coefficient charge is 85–95% of the jet's bound, and a running point's bound is 7–28× tighter. At `a = 1e6`, `F`'s jet bound is 2.1e-6 m of residual against the old running jet's 8.3e-8. Held on its arc the stored point is beside the arc, the coefficients are of the arc's size, and there is no gap (~3e-15 m per coordinate).
+
+**What it moves.** The ellipse × torus door, centre-held, at default ε: no verdict moved in the lane's measurement (`a` up to 1.7e6; refused before and after). The circle × torus door at the band's edge (the review's `review_9167_circle_torus_band_edge`, 1512 readings, re-run after `conic/polynomial` 6f446346 merged): **24 of base's `Miss` answers become refusals, none gained, none wrong**, all at `f64`:
+
+- ρ 1e2 at 15ε clear, ε 1e-12 (3 poses), pinned red by `curve_face::circle_torus::in_band_sweep::a_hundred_metre_circle_fifteen_bands_clear_of_a_torus_is_a_miss`;
+- ρ 1e3 at 30ε, ε 1e-12; ρ 1e4 at 100ε, ε 1e-12; ρ 1e5 at 1000ε, ε 1e-12; ρ 1e7 at 1e5ε, ε 1e-12 (`Exhausted`);
+- ρ 1e5 at 15ε, ε 1e-9; ρ 1e6 at 30ε, ε 1e-9; ρ 1e7 at 100ε, ε 1e-9.
+
+Each now refuses `Unsettled::Tangency`, except the last at ε 1e-12, which is `Exhausted`. The review traced them to the jets' bounds: scaling the bounds by 0.15 brings back 21 of the 24.
+
+**The fix**: form `Position::height`'s pair (and its constant's dot) in running arithmetic, as `conic/polynomial` did for `Position::squared_distance`. Only bounds move, never a value's bits. Every first-degree reader gains; the torus jet's bound then falls to the operations' own rounding.
