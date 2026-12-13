@@ -56222,8 +56222,9 @@ mod lens_reading_rows {
             on,
             lens: false,
         };
-        let h =
-            plane_curve(&surface, &boundary.edges[1], band()).expect("the circle's chart curve");
+        let Some(h) = plane_curve(&surface, &boundary.edges[1], band()) else {
+            return Err("no chart curve");
+        };
         match present_plane_corner(&piece, corner, h, band()) {
             Ok(Presentation::Of(q)) => Ok(q.zero),
             Ok(_) => Err("another presentation"),
