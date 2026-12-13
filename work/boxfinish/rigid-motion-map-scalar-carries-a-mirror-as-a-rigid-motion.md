@@ -58,15 +58,44 @@ closure is not measured. (gather-carries lane)
   `a_gather_carries_its_finished_members_verdicts::a_gather_through_an_inversion_derives_and_refuses_its_image`.
   This row's root (`map_scalar` not closed to a mirror) is unchanged.
   (gather-carries lane)
-- 2026-12-12: the carry's guard (`finish::reads_proper`) reads
-  handedness alone, so a frame `map_scalar` scales uniformly
-  (`lift.map_scalar(|x| x * s)`, `(u × v) · w = s³`) passes it. PR 7723's
-  delta read probed it: `boxfinish/review-gather-carries-r1`,
-  `crates/topo/tests/review_gather_carries_r3.rs`,
-  `r3_non_rigid_maps_the_guard_reads_as_proper`. The guard was also
-  corrected to read whether the enclosure of `(u × v) · w` reaches above
-  ½ (its high end): its low end ended the carry over a proper box of
-  turns wider than about ±0.45 rad. The root is unchanged: `map_scalar`
-  is not closed to non-rigid maps, and closing it (a lift that keeps each
-  value) is what would make both guards unnecessary.
+- 2026-12-12: the guard and what it costs. The `⊔` gate's carry exists
+  beside this door only because of it: an arrival grafted at a
+  `RigidMotion` that `map_scalar` made improper (a point inversion, or a
+  box of them) would otherwise be carried with its ties' sides unswapped.
+  The guard (`finish::reads_proper`, PR 7723) certifies the sign of the
+  frame's `(u × v) · w`: its enclosure's low end above zero, so no member
+  of the box is a reflection, whatever its scale. A frame `map_scalar`
+  scaled uniformly passes it (the sign is all it reads).
+  - It costs a minted box of rotations whose enclosure reaches zero: that
+    arrival is not carried, and the gate derives it. Measured at plain
+    `Interval` (and identical at `Sym<Interval>`):
+    - a z-turn of ±0.6 rad reads `[0.299, 1.549]` and carries;
+    - a turn over `[0.2, 1.0]` rad reads `[0.186, 2.402]` and carries;
+    - a ±0.8 rad turn reads `[-0.038, 1.974]` and does not;
+    - four joints of ±0.3 rad about two axes read `[-0.579, 2.772]` and
+      do not.
+  - Counted over the suites with a temporary counter in `Assembled::keep`
+    (every arrival with a verdict grafted at a motion):
+    - `topo` and `editor-core` whole: 2,697 guard reads, 2 ended, both the
+      improper frames of PR 7723's own rows (the inversion and the box of
+      reflections). No minted carry is lost there.
+    - `sweep` whole (its slow set included, rows capped at 300 s): no
+      guard read; no row there grafts a finished arrival at a motion.
+    - `demos/tour`'s suite, 68 of its 115 rows (stopped in the teapot rows
+      after 70 minutes; the whole-tour row at the default ε among those
+      that ran): 196 guard reads, all at `f64` and `Sym<f64>`, none ended.
+      None at a box lane: the tour's chain is of sweeps, whose leaves are
+      not carried while the box-scalar switch lives.
+    - By lane, over everything above: `f64` 2,671 reads (1 ended, the
+      inversion row), `Interval` 72 (1 ended, the box-of-reflections row),
+      `Sym<f64>` 32, `Sym<Interval>` 110; no minted carry lost.
+  - It goes when this door cannot mirror. Main has a sealed lift
+    (`geom_core::lift::Lift`: `Embed`, `Certified`, `Bracket`; a closure
+    is no lift, by a `compile_fail` doctest), but `RigidMotion::map_scalar`
+    still takes a closure. `RigidMotion` crossing scalars by a sealed lift
+    alone would close it: each lift keeps each entry's value (a point
+    embedded, or a value's own enclosure), so a proper frame's image
+    encloses that frame, no lift negates or scales one, and the guard
+    could be deleted with the type then holding the fact. Its callers
+    that need anything but a lift are not measured.
   (gather-carries lane)
