@@ -2,11 +2,12 @@
 id: no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth
 kind: issue
 title: A tangent (Seam) ruling's heading-bisector plane leans off the common tangent plane in proportion to the cell, so no first-order separator signs the cylinder at any depth
-status: open
+status: dispatched
 opened: 2026-12-07
 priority: P0
 cost: M
 refs: [a-cell-beside-a-reflex-chart-corner-on-its-unshared-clip-names-no-zero, the-departure-arm-refuses-valid-bodies-at-the-merged-gate]
+branch: embedsmooth/tangent-seam
 ---
 
 ## Finding

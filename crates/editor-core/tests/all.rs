@@ -83,6 +83,8 @@ mod a_pipes_end_loops_revolve_into_an_elbow;
 mod a_symbolic_nodes_key_is_its_expression_and_its_number;
 #[path = "a_tilted_cut_is_read_through_the_door_interval.rs"]
 mod a_tilted_cut_is_read_through_the_door_interval;
+#[path = "a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip.rs"]
+mod a_tilted_cut_with_a_pocket_parts_and_is_never_a_flip;
 #[path = "a_turned_discs_union_refuses_on_the_widened_copy.rs"]
 mod a_turned_discs_union_refuses_on_the_widened_copy;
 #[path = "aligned_overlap_quiets.rs"]
@@ -329,6 +331,8 @@ mod revalue_corpus;
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
+mod the_lanes_record_alike_at_the_nominal_interval;
 
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
