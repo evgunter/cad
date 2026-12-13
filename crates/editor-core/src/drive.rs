@@ -2244,7 +2244,10 @@ fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
             // failure is never the reason a leaf refuses, so settling it
             // would let the leaf certify past it.
             _ if !matches!(doc.node(node), Some(Node::Assertion(_)))
-                && !turn_at(witness, leaf, node).is_empty() => {}
+                && compare_at(witness, leaf, node)
+                    .records
+                    .as_ref()
+                    .is_some_and(Comparison::turned) => {}
             _ => {
                 return LeafVerdict::Bisect {
                     deciding: node,
@@ -2333,10 +2336,10 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
     };
     // Both runs built a node that gets here (`classify_replay`'s failure
     // arm and `does_not_build`), and records that differ part in one walk
-    // (`compare`): anything else is a kernel defect.
+    // or hold a moved check (`compare`): anything else is a kernel defect.
     let Some(at) = compared.records.as_ref().and_then(Comparison::parted) else {
         unreachable!(
-            "a parted node is built by both runs and its records part in one walk: {node:?} \
+            "a parted node is built by both runs and its records part: {node:?} \
              stands {:?} with records {:?}",
             compared.standings, compared.records
         )
@@ -2344,18 +2347,8 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
     RefusalReason::Parted { node, at }
 }
 
-/// **The decisions that turned at `node`**, if any did ([`FlipEvidence`]
-/// says what is read): the one comparison's branch, then its checks
-/// ([`crate::resolve::compare_at`]).
-fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
-    witness: &Evaluation<f64>,
-    leaf: &Evaluation<T>,
-    node: RecipeNodeId,
-) -> Vec<Turn> {
-    turns_at(node, &compare_at(witness, leaf, node))
-}
-
-/// What `node`'s comparison names as turned ([`turn_at`]): the branch's
+/// **The decisions that turned at `node`** ([`FlipEvidence`] says what
+/// is read), from its comparison ([`crate::resolve::compare_at`]): the branch's
 /// turned choice, then the checks' turn ([`crate::resolve::compare`] says
 /// when the checks' difference is one), whichever turned.
 fn turns_at(node: RecipeNodeId, compared: &NodeComparison) -> Vec<Turn> {
@@ -2675,21 +2668,17 @@ fn render_reason(r: &RefusalReason) -> String {
             s
         }
         RefusalReason::Parted { node, at } => {
-            let walk = match at {
-                PartedAt::Choices(_) => "choices",
-                PartedAt::Checks(_) => "checks",
-            };
-            let how = match at.parting() {
+            let how = |p: &Parting| match p {
                 Parting::Mark { site, .. } => format!("mark:{}", site.name),
                 Parting::Step { .. } => "step".to_owned(),
                 Parting::Ended { .. } => "ended".to_owned(),
-                Parting::Moved { .. } => "moved".to_owned(),
             };
-            format!(
-                "parted {} {walk} {how} step={}",
-                node.full(),
-                at.parting().step()
-            )
+            let (walk, how) = match at {
+                PartedAt::Choices(p) => ("choices", how(p)),
+                PartedAt::Checks(p) => ("checks", how(p)),
+                PartedAt::Moved { .. } => ("checks", "moved".to_owned()),
+            };
+            format!("parted {} {walk} {how} step={}", node.full(), at.step())
         }
         RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
@@ -3653,9 +3642,7 @@ mod tests {
     /// first. Handed to `difference` directly it stops, naming the
     /// invariant, rather than reporting a parting no walk holds.
     #[test]
-    #[should_panic(
-        expected = "a parted node is built by both runs and its records part in one walk"
-    )]
+    #[should_panic(expected = "a parted node is built by both runs and its records part")]
     fn a_parting_with_no_walk_to_name_stops_loud() {
         let (slab, _, witness, mut leaf) = slab_and_a_leaf();
         let theirs = block_record(&mut leaf, slab.block).clone();

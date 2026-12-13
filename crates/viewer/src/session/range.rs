@@ -430,12 +430,19 @@ impl Say for Reason<'_> {
                     out.write_str("the proof could not decide this ground")
                 }
                 RefusalReason::Parted { node, at } => {
-                    let walk = match at {
-                        PartedAt::Choices(_) => "choices",
-                        PartedAt::Checks(_) => "checks",
-                    };
                     out.node(by.node(*node))?;
-                    match at.parting() {
+                    let (walk, parting) = match at {
+                        PartedAt::Choices(p) => ("choices", p),
+                        PartedAt::Checks(p) => ("checks", p),
+                        PartedAt::Moved { .. } => {
+                            out.write_str(
+                                " checks the same things here as at the current value, one of \
+                                 them in another place against its choices",
+                            )?;
+                            return out.write_str(", with no decision answered the other way");
+                        }
+                    };
+                    match parting {
                         Parting::Mark { site, .. } => write!(
                             out,
                             "'s {walk} part here from the current value's where the search for \
@@ -448,10 +455,6 @@ impl Say for Reason<'_> {
                         Parting::Ended { .. } => write!(
                             out,
                             "'s {walk} run out here in one run where the other's go on"
-                        )?,
-                        Parting::Moved { .. } => out.write_str(
-                            " checks the same things here as at the current value, one of \
-                             them in another place against its choices",
                         )?,
                     }
                     out.write_str(", with no decision answered the other way")
@@ -846,7 +849,7 @@ mod tests {
         assert_eq!(
             said(Unproven::Floor(RefusalReason::Parted {
                 node,
-                at: PartedAt::Checks(Parting::Moved { step: 1 })
+                at: PartedAt::Moved { step: 1 }
             })),
             format!(
                 "{} checks the same things here as at the current value, one of them in \
