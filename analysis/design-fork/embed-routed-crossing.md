@@ -63,3 +63,9 @@ They differ only in points that are not the recommendation, carried to the PR as
 
 So no reconciliation round is run (rule 5: rounds run when the designers disagree).
 - **Closing round**, dispatched 2026-12-13T13:22Z. One assembled draft and two marked choices (scope; what the witness carries) went to all three, each shown the other two first reports verbatim (`embed/w3-briefs` `briefs/design-routed-crossing-closing/to-{A,B,C}.md` at `be3e378591`; the common text is `embed-routed-crossing-closing-round.md` beside this file).
+- Correction to two times above: they were written without `date -u`. The agreement section was written at 13:15Z, not 13:17Z, and the closing round was dispatched at about 13:15:40Z, not 13:22Z (the commit times are `118e494f9a` 13:14:54Z and `3402a4802a` 13:15:55Z).
+- **A, closing round**, 2026-12-13T13:16Z: AMENDED, two sentences; the rest is signed. Verbatim: `embed-routed-crossing-A-closing.md`.
+  - Sentence 2: the crossing point exists by the intermediate value theorem and is not decided. The path stays over a part of the other face decided inside its trim, and the cell is decided inside its own trim, which also excludes a two-sheet carrier's other sheet.
+  - The parenthesis adds "a face's edge or corner within the band of the other face".
+  - Choice 1: (b), every pair of cells sharing nothing; whether distance's conviction then goes for vertex-only and self pairs is left to that class's own measurement.
+  - Choice 2: yes. The clause says only "with that point and the two sides it was shown by"; the variants are the unit's.
