@@ -75,10 +75,10 @@ use geom_core::{
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
-    ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, Regulated, RollingBall,
-    RegularSpine, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated, chamfer_feet,
-    chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet, offset_room,
-    plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
+    ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, RegularSpine,
+    Regulated, RollingBall, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
+    Unregulated, chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit,
+    line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;

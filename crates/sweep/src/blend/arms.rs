@@ -546,18 +546,16 @@ pub(crate) fn regular_spine<T: geom_core::Decide>(
     band: geom_core::Band,
 ) -> Result<RegularSpine<T>, Unregulated<T>> {
     match spine {
-        Spine::Straight => {
-            geom::Radius::of_size(ball, geom::RadiusMint::BlendSpine.site(), band)
-                .map(RegularSpine::Straight)
-                .map_err(|not| match not.verdict {
-                    Ok(decided) => Unregulated::Straight {
-                        margin: ball.get(),
-                        sign: decided.sign,
-                        ball,
-                    },
-                    Err(source) => Unregulated::Escalated(source),
-                })
-        }
+        Spine::Straight => geom::Radius::of_size(ball, geom::RadiusMint::BlendSpine.site(), band)
+            .map(RegularSpine::Straight)
+            .map_err(|not| match not.verdict {
+                Ok(decided) => Unregulated::Straight {
+                    margin: ball.get(),
+                    sign: decided.sign,
+                    ball,
+                },
+                Err(source) => Unregulated::Escalated(source),
+            }),
         Spine::Circle(s) => geom::SpineRegular::regular_as(
             super::BlendDecision::SpineRegularity.predicate(),
             s,
