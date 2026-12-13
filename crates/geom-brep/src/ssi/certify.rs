@@ -2517,13 +2517,8 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         // scalar's brackets as `Interval`, then `point_value`), never
         // by a map across kinds, which reads no frame.
         if T::WITNESS == geom_core::Witness::Exact {
-            frame
-                .map_scalar(|x| {
-                    bracket(x).map_or(Interval::from_bounds(f64::NAN, f64::NAN), |(lo, hi)| {
-                        Interval::from_bounds(lo, hi)
-                    })
-                })
-                .point_value()
+            geom_core::scalar_map::Reads::read_brackets_whole(&frame)
+                .and_then(|read| read.point_value())
                 .ok_or_else(inexact)?
         } else {
             geom_core::scalar_map::Reads::certified_points(&frame)

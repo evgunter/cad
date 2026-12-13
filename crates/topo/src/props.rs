@@ -7572,11 +7572,10 @@ pub struct QuadLane<T: geom_core::Certifies> {
     /// A value of the walk's scalar as the interval holding it —
     /// `Interval::from_certified` (`wiring_rows` pins the pointer).
     lift: fn(T) -> Interval,
-    /// A carrier at the walk's scalar as the interval carrier holding
-    /// it, each scalar through [`lift`](Self::lift)'s crossing as the
-    /// sealed lift it is ([`geom_core::lift::Certified`]), which a
-    /// spiric's ring crosses with — `quad_lane::lift_carrier`
-    /// (`wiring_rows` pins the pointer).
+    /// A carrier at the walk's scalar read as each number's bracket
+    /// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
+    /// read with it — `quad_lane::lift_carrier` (`wiring_rows` pins the
+    /// pointer).
     lift_carrier: fn(&geom::Curve3<T>) -> geom::Curve3<Interval>,
     /// The side a cylinder or sphere face's loops encode where no
     /// closed form reads them — `quad_lane::material_sign`

@@ -123,15 +123,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
     let vc = |v: Vec3<Interval>| frame.map_or(v, |f| f.vector(v));
     match carrier {
         Curve3::Circle(_) | Curve3::Ellipse(_) => {
-            let lifted = match carrier {
-                Curve3::Circle(c) => {
-                    Curve3::Circle(c.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified))
-                }
-                Curve3::Ellipse(e) => Curve3::Ellipse(
-                    e.map_scalar(|at| at.map_scalar(i), &geom_core::lift::Certified),
-                ),
-                _ => return None,
-            };
+            let lifted = geom_core::scalar_map::Reads::read_brackets(carrier);
             let (u, v) = lifted.conic()?.semi_axis_vectors();
             Some(Harmonic {
                 p0: pt(carrier.conic()?.frame().origin()),
@@ -151,7 +143,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             // gives them (`Frame::map_scalar`): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
-            let lifted = frame.map_scalar(i);
+            let lifted = geom_core::scalar_map::Reads::read_brackets(frame);
             let (axis, u_ref) = (lifted.axis(), lifted.u_ref());
             let (minor, offset) = (i(minor_radius), i(*offset));
             Some(Harmonic {

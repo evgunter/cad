@@ -5649,6 +5649,12 @@ impl<T: Bounds> Bounds for Sym<T> {
 /// whole box is a question about the numeric channel, and the symbolic
 /// tier neither widens nor narrows the answer.
 impl<T: crate::real::CertifiedBounds> CertifiedEnclosure for Sym<T> {
+    fn bracket_read(self) -> crate::Interval {
+        // owed(tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it) — the value's
+        //   own enclosure, read outside E12's read door
+        crate::Interval::from_certified(self)
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         self.value().certified_bracket()
     }

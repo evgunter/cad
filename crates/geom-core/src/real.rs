@@ -2431,6 +2431,15 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// whereas a `None` the caller must destructure cannot be ignored.
     fn certified_bracket(self) -> Option<(f64, f64)>;
 
+    /// **This value's bracket, read as an `Interval`** (the lanes' bracket
+    /// read, [`crate::scalar_map::Reads::read_brackets`]): at `f64` the
+    /// point, which is the inclusion's ([`crate::lift::Encloses::point`]);
+    /// at `Interval` the value itself; at the probe its `f64`'s point; at
+    /// `Sym` its numeric channel's own enclosure, the bracket ERROR-DESIGN
+    /// E12 puts through the read door, taken here outside it. A dual has
+    /// none: it is no enclosure (DL1).
+    fn bracket_read(self) -> crate::Interval;
+
     /// `record`, held as this scalar holds a certifying door's record
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
@@ -2662,6 +2671,10 @@ pub trait TangentTransport: Real {
 /// (see the trait docs, and D4's Q1 residue for why ∞ is not poison
 /// here).
 impl CertifiedEnclosure for f64 {
+    fn bracket_read(self) -> crate::Interval {
+        <crate::Interval as crate::lift::Encloses>::point(self)
+    }
+
     fn certified_bracket(self) -> Option<(f64, f64)> {
         (!self.is_nan()).then_some((self, self))
     }

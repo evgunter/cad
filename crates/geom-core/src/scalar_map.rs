@@ -237,6 +237,30 @@ pub trait Reads<T: Real>: MapScalar<T> {
         let read = self.walked(&crate::lift::CertifiedPoints::new(&missing));
         (!missing.get()).then_some(read)
     }
+
+    /// **Each number's bracket, read as an `Interval`**
+    /// ([`crate::CertifiedEnclosure::bracket_read`]): at `f64` this is
+    /// the inclusion ([`Included::included`]), at `Interval` the record
+    /// itself; at `Sym` and the probe the lanes' bracket read. Not a
+    /// crossing: a lane reads the image and decides at its own scalar.
+    fn read_brackets(&self) -> Self::At<crate::Interval>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let uncertified = core::cell::Cell::new(false);
+        self.walked(&crate::lift::Brackets::new(&uncertified))
+    }
+
+    /// **[`Reads::read_brackets`] where every bracket certifies**, and
+    /// `None` otherwise.
+    fn read_brackets_whole(&self) -> Option<Self::At<crate::Interval>>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let uncertified = core::cell::Cell::new(false);
+        let read = self.walked(&crate::lift::Brackets::new(&uncertified));
+        (!uncertified.get()).then_some(read)
+    }
 }
 
 impl<T: Real, X: MapScalar<T>> Reads<T> for X {}

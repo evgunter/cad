@@ -4431,18 +4431,17 @@ fn winds_nowhere<T: Decide>(body: &Body<T>, f: FaceView<'_, T>) -> bool {
     crate::joint::Winding::of(elements).is_zero()
 }
 
-/// The crossing every lifted value of a face is read through, and the
-/// one door that makes it ([`certified_lift`]): its field is private
-/// here, so a reader taking a [`Lift`] cannot be handed one that asks
-/// nothing.
+/// The bracket read every value of a face is read through, and the one
+/// door that makes it ([`certified_lift`]): its field is private here, so
+/// a reader taking a [`Lift`] cannot be handed one that asks nothing.
 mod lift {
     use geom_core::CertifiedBounds;
     use geom_core::interval::Interval;
-    use geom_core::lift::CertifiedNoting;
+    use geom_core::scalar_map::{MapScalar, Reads};
 
-    /// A crossing through [`Interval::from_certified`] whose refusals
-    /// [`certified_lift`] records.
-    pub(super) struct Lift<'a, T>(CertifiedNoting<'a>, core::marker::PhantomData<fn(T)>);
+    /// The lanes' bracket read ([`geom_core::CertifiedEnclosure::bracket_read`])
+    /// whose uncertified reads [`certified_lift`] records.
+    pub(super) struct Lift<'a, T>(&'a core::cell::Cell<bool>, core::marker::PhantomData<fn(T)>);
 
     impl<T> Clone for Lift<'_, T> {
         fn clone(&self) -> Self {
@@ -4452,30 +4451,34 @@ mod lift {
 
     impl<T> Copy for Lift<'_, T> {}
 
-    impl<'a, T: CertifiedBounds> Lift<'a, T> {
-        /// `x` crossed.
+    impl<T: CertifiedBounds> Lift<'_, T> {
+        /// `x`'s bracket.
         pub(super) fn of(self, x: T) -> Interval {
-            geom_core::lift::Lift::of(&self.0, x)
+            let read = x.bracket_read();
+            if !read.is_certified() {
+                self.0.set(true);
+            }
+            read
         }
 
-        /// The crossing as the sealed lift a surface crosses through.
-        pub(super) fn sealed(self) -> CertifiedNoting<'a> {
-            self.0
+        /// Every bracket `x` holds ([`Reads::read_brackets`]).
+        pub(super) fn brackets<X: MapScalar<T>>(self, x: &X) -> X::At<Interval> {
+            x.read_brackets_whole().unwrap_or_else(|| {
+                self.0.set(true);
+                x.read_brackets()
+            })
         }
     }
 
-    /// **`lift` with every scalar it reads crossed through
-    /// [`Interval::from_certified`]**, `None` when any crossing does not
-    /// certify: at `T = Interval` a refused value crosses with its
-    /// ordinary endpoints under `Trv`, and the engine reads endpoints.
+    /// **`lift` with every scalar it reads read as its bracket**, `None`
+    /// when any bracket does not certify: at `T = Interval` a refused
+    /// value is read with its ordinary endpoints, and the engine reads
+    /// endpoints.
     pub(super) fn certified_lift<T: CertifiedBounds, X>(
         lift: impl FnOnce(Lift<'_, T>) -> X,
     ) -> Option<X> {
         let refused = core::cell::Cell::new(false);
-        let lifted = lift(Lift(
-            CertifiedNoting::new(&refused),
-            core::marker::PhantomData,
-        ));
+        let lifted = lift(Lift(&refused, core::marker::PhantomData));
         (!refused.get()).then_some(lifted)
     }
 }
@@ -4492,8 +4495,8 @@ mod lift {
 /// it. `None` where a crossing does not certify ([`certified_lift`]).
 fn carrier_lifted<T: CertifiedBounds>(stored: &Surface<T>) -> Option<Surface<Interval>> {
     certified_lift(|lift| match stored.spline_chart() {
-        Some(net) => Surface::Nurbs(std::sync::Arc::new(net.map_scalar(|x| lift.of(x)))),
-        None => stored.map_scalar(lift.sealed()),
+        Some(net) => Surface::Nurbs(std::sync::Arc::new(lift.brackets(net))),
+        None => lift.brackets(stored).geometry(),
     })
 }
 
@@ -4688,7 +4691,7 @@ pub(crate) fn posed_extents_holding(
 ) -> Option<Vec<Option<bool>>> {
     let stored = body.face(face)?.surface().ok()?;
     let (_, boundary) = boundary_of(body, face)?;
-    let surface = certified_lift(|lift: Lift<'_, f64>| stored.map_scalar(lift.sealed()))?;
+    let surface = certified_lift(|lift: Lift<'_, f64>| lift.brackets(stored).geometry())?;
     let p = point.map(|x| Interval::from_bounds(x, x));
     Some(injective::posed_extents_holding(
         &surface,
@@ -4837,7 +4840,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             let curve = e.certified()?;
             let (t0, t1) = curve.params();
             let span = (lift.of(t0), lift.of(t1));
-            let carrier = curve.carrier().map_scalar(lift.sealed()).with_span_memo();
+            let carrier = lift.brackets(curve.carrier()).with_span_memo();
             arcs.push(crate::cover::arc_cover(&carrier, span).ok()?);
             let ends = <[_; 2]>::from(crate::query::edge_ends(body, ek));
             let uses = hes
@@ -4998,7 +5001,7 @@ fn row_of<T: CertifiedBounds>(
     let axes = if monotone == [true, true] {
         [AxisRead::Ends; 2]
     } else {
-        let w = pcurve.map_scalar(lift.sealed()).chart_box(t0, t1);
+        let w = lift.brackets(pcurve).chart_box(t0, t1);
         let boxed = [
             injective::bounds(w.u_min, w.u_max)?,
             injective::bounds(w.v_min, w.v_max)?,
@@ -5233,7 +5236,7 @@ fn row_at_interval<T: CertifiedBounds>(
 ) -> Option<(Pcurve<Interval>, (f64, f64))> {
     match p {
         Pcurve::IsoLine { .. } | Pcurve::IsoArc { .. } => None,
-        _ => Some((p.map_scalar(lift.sealed()), (t0.lo(), t1.hi()))),
+        _ => Some((lift.brackets(p), (t0.lo(), t1.hi()))),
     }
 }
 
@@ -5250,7 +5253,7 @@ fn iso_of<T: CertifiedBounds>(p: &Pcurve<T>, lift: Lift<'_, T>) -> Option<IsoIma
     ) {
         return None;
     }
-    let p = p.map_scalar(lift.sealed());
+    let p = lift.brackets(p);
     let held = p.coordinate_line()?.line;
     let angle = match p {
         Pcurve::Harmonic { u, v } => matches!(

@@ -293,6 +293,33 @@ impl<'a> CertifiedPoints<'a> {
     }
 }
 
+/// **Each number's bracket as an `Interval`**
+/// ([`CertifiedEnclosure::bracket_read`]), noting where one does not
+/// certify ([`crate::scalar_map::Reads::read_brackets`]).
+pub struct Brackets<'a>(&'a core::cell::Cell<bool>);
+
+impl<'a> Brackets<'a> {
+    pub(crate) fn new(uncertified: &'a core::cell::Cell<bool>) -> Self {
+        Self(uncertified)
+    }
+}
+
+impl sealed::Sealed for Brackets<'_> {}
+
+impl<T: CertifiedEnclosure> Lift<T, Interval> for Brackets<'_> {
+    fn of(&self, x: T) -> Interval {
+        let read = x.bracket_read();
+        if !read.is_certified() {
+            self.0.set(true);
+        }
+        read
+    }
+}
+
+impl<T: CertifiedEnclosure> Walk<T> for Brackets<'_> {
+    type To = Interval;
+}
+
 /// **A record's numbers, listed in its walk's order**
 /// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
 pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);

@@ -121,7 +121,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
             edges
                 .iter()
                 .map(|e| LoopEdge {
-                    carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+                    carrier: geom_core::scalar_map::Reads::read_brackets(&e.carrier),
                     carrier_id: e.carrier_id,
                     t0: Interval::from_certified(e.t0),
                     t1: Interval::from_certified(e.t1),
@@ -157,7 +157,7 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
     if let Some(((flux, area), from)) = quadrature {
         return about_centre(flux, area, from);
     }
-    let surface = surface.map_scalar(geom_core::lift::Certified);
+    let surface = geom_core::scalar_map::Reads::read_brackets(surface).geometry();
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
@@ -629,7 +629,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
     };
     let lift = |p: Point3<T>| Point3::new(iv(p.x), iv(p.y), iv(p.z));
     let lifted_edge = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+        carrier: geom_core::scalar_map::Reads::read_brackets(&e.carrier),
         carrier_id: e.carrier_id,
         t0: iv(e.t0),
         t1: iv(e.t1),
@@ -648,7 +648,7 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
             match &e.carrier {
                 Curve3::Nurbs(c) if geom_brep::props::is_rational(c) => {
                     rationals.push(rational_rim::rational_edge_q(
-                        &c.map_scalar(iv),
+                        &geom_core::scalar_map::Reads::read_brackets(&**c),
                         iv(e.t0),
                         iv(e.t1),
                         e.forward,
@@ -929,7 +929,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
 ) -> Result<LaneRun, PropsError> {
     let centre = centre.unwrap_or_else(Point3::origin);
     let lift = |e: &LoopEdge<T>| LoopEdge {
-        carrier: e.carrier.map_scalar(geom_core::lift::Certified),
+        carrier: geom_core::scalar_map::Reads::read_brackets(&e.carrier),
         carrier_id: e.carrier_id,
         t0: Interval::from_certified(e.t0),
         t1: Interval::from_certified(e.t1),
@@ -2022,11 +2022,11 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
     quad::rotational_material_sign::<T>(&face, poles, band)
 }
 
-/// **A carrier as the interval carrier holding it**: every scalar crossed
-/// through its certified enclosure ([`geom_core::lift::Certified`]), the
-/// sealed lift a spiric's ring crosses with.
+/// **A carrier read as each number's bracket**
+/// ([`geom_core::scalar_map::Reads::read_brackets`]), a spiric's ring
+/// read with it.
 pub(super) fn lift_carrier<T: geom_core::CertifiedBounds>(c: &Curve3<T>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Certified)
+    geom_core::scalar_map::Reads::read_brackets(c)
 }
 
 #[cfg(test)]
