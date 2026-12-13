@@ -378,6 +378,15 @@ fn headed_revolve(width: f64) -> (ProfileDoc, RecipeNodeId) {
 /// direction's margin against the profile's normal (its own z) is
 /// identically zero — decided `Zero` at the symbolic scalar for every
 /// value of the box, whose numeric channel encloses zero.
+///
+/// **The box is ε/64 on the heading angle, narrower than the band, for
+/// the revolve's own sake**: the row's subject is the axis margin, which
+/// needs the revolve built, and at the pair the revolve refuses from
+/// ε/16 (a pcurve's envelope encloses `[0, 1.09e-9]`, in the band) and
+/// from ε/4 (whether its heading line runs square to the axis encloses
+/// `±1.0e-9`, in the band): the geometry moves by about the band over
+/// such a box, which is a drive's cue to bisect rather than this row's
+/// subject (measured 2026-12-13).
 #[test]
 fn a_revolves_axis_lies_in_its_profiles_plane_over_a_box() {
     let width = Tol::witness().eps() / 64.0;

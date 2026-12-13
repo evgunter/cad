@@ -28,7 +28,7 @@ fn probe_the_tier_on_the_slab() {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         for (lane, dials) in [
             ("on", SymbolicDials::default()),
-            ("rules off", crate::m10_8_harness::rules_off()),
+            ("rules off", editor_core::drive::SymbolicDials::rules_off()),
         ] {
             let v = drive(
                 &doc,
@@ -131,7 +131,7 @@ fn probe_the_budget_the_slab_needs() {
 
 /// EVIDENCE-ONLY, and the source of deviation D12's numbers: what one
 /// leaf replay and one drive cost with the tier on against the pair
-/// with every symbolic rule off ([`crate::m10_8_harness::rules_off`]),
+/// with every symbolic rule off ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)),
 /// and how many forms freeze on CURVED geometry.
 ///
 /// Run it, do not read it: the numbers move with the machine. What the
@@ -147,7 +147,7 @@ fn m10_7_what_the_tier_costs() {
         let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
         for (lane, dials) in [
             ("on", SymbolicDials::default()),
-            ("rules off", crate::m10_8_harness::rules_off()),
+            ("rules off", editor_core::drive::SymbolicDials::rules_off()),
         ] {
             let cfg = DriveConfig {
                 max_leaves: leaves,
@@ -207,4 +207,47 @@ fn m10_7_what_the_tier_costs() {
             }
         }
     }
+}
+
+/// **The curved bracket certifies at the pair, and at a zero budget
+/// certifies nothing** — the bracket line of the cost table in
+/// `drive.rs` (`SymbolicDials`'s docs), held as a row: R1's filleted
+/// bracket at 0.5 mm, 32 leaves, at the shipped dials and at
+/// [`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off).
+/// The table's times are not held; what it says each run buys is.
+/// Red if the tier stops certifying a leaf of the curved bracket, or
+/// if a decision at a zero budget is answered by an expression.
+#[cfg(feature = "probe")]
+#[test]
+fn the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget() {
+    let tol = Tol::witness();
+    let (bracket, _, _) = crate::m10_7_r1_probes_interval::bracket_pub(0.5e-3, false, tol);
+    let analyzed = analyzed_box(&bracket, &AnalysisPolicy::default());
+    let at = |dials: SymbolicDials| {
+        drive(
+            &bracket,
+            &analyzed,
+            &DriveConfig {
+                max_leaves: 32,
+                symbolic: dials,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the bracket drives")
+    };
+    let shipped = at(SymbolicDials::default());
+    assert!(
+        shipped.receipt().certified > 0,
+        "the shipped dials certify: {:?}",
+        shipped.receipt()
+    );
+    let off = at(SymbolicDials::rules_off());
+    assert_eq!(
+        off.receipt().certified,
+        0,
+        "a zero budget certifies nothing: {:?}",
+        off.receipt()
+    );
 }

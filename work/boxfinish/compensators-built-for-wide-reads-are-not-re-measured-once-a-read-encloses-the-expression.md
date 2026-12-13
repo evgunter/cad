@@ -52,3 +52,13 @@ Signed: (BOXFINISH orchestrator)
   (`a_drives_store_serves_a_clearance_only_at_its_own_box`). Whether the
   side keys stay as a second hold is this row's question; not measured.
 
+- 2026-12-13 — `boxfinish/plain-box-lane` (PR 8496): **`RebuildHold`'s
+  side keys have no pin left.** The four rows that pinned them were
+  `m10_6_clearance_assertion_interval::a_gap_redefined_at_an_ordinary_width_is_not_served_the_first_pair_first_side`,
+  `…_second_side`, `the_units_own_example_is_not_served_the_first_pair`
+  and `a_refusal_read_off_the_rebuild_is_decided_again_over_a_redefined_gap`,
+  all built at plain `Interval` over a box and deleted with it. No row
+  named for them remains (whether any row reds with them removed is
+  not measured); the point half
+  keeps `a_drives_store_serves_a_clearance_only_at_its_own_box`. Whether
+  the side keys stay is still this row's question.

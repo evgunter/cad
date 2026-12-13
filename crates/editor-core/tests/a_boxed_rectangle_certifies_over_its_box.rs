@@ -159,11 +159,7 @@ fn directors_under(
         param_box: Some(std::sync::Arc::new(ParamBox::of(&analyzed))),
         ..editor_core::EvalOptions::default()
     };
-    let budget = geom_core::SymBudget {
-        max_terms: dials.max_terms,
-        max_degree: dials.max_degree,
-    };
-    geom_core::sym::with_session_retry(budget, dials.rules, dials.retry, || {
+    geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, || {
         let ev: editor_core::Evaluation<Sym<Interval>> = editor_core::evaluate(
             doc,
             None,
@@ -213,7 +209,11 @@ fn directors_under(
 fn the_closed_spelling_of_a_side_does_not_move_with_the_dials() {
     use geom_core::Bounds;
     let (doc, profile) = slab(1e-6, Form::Corners);
-    let off = directors_under(&doc, profile, crate::m10_8_harness::rules_off());
+    let off = directors_under(
+        &doc,
+        profile,
+        editor_core::drive::SymbolicDials::rules_off(),
+    );
     let shipped = directors_under(&doc, profile, editor_core::drive::SymbolicDials::default());
     assert_eq!(off.len(), 4, "four sides");
     let bits = |i: geom_core::Interval| (i.lo().to_bits(), i.hi().to_bits());

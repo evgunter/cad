@@ -521,7 +521,7 @@ fn a_point_scalar_reads_the_third_state_naming_the_certifying_lane() {
     assert_eq!(*scalar, "f64");
     let said = refusal.to_string();
     assert!(
-        said.contains("the interval lane") && said.contains("Recourse"),
+        said.contains("certify it at Sym<Interval>") && said.contains("Recourse"),
         "the refusal names the certifying lane: {said}"
     );
 }

@@ -88,9 +88,7 @@ fn whole_box(doc: &ProfileDoc) -> EvalOptions {
 
 /// Every node that failed or was poisoned, in evaluation order —
 /// the first entry is the wall, and its text names the predicate.
-fn failures<T: pncad::geom_core::Decide + pncad::topo::AtRestPolicy>(
-    ev: &Evaluation<T>,
-) -> Vec<String> {
+fn failures(ev: &Evaluation<Sym<Interval>>) -> Vec<String> {
     ev.order
         .iter()
         .filter_map(|id| match ev.result(*id) {
@@ -146,10 +144,9 @@ pub fn sym_leaf(links: usize, doc: &ProfileDoc) -> Row {
 
 fn print_row(r: &Row) {
     println!(
-        "   {:>5} link{}  {:<14}  {:<9}  {:>8.2} s  {:>4} refused  {}",
+        "   {:>5} link{}  {:<9}  {:>8.2} s  {:>4} refused  {}",
         r.links,
         if r.links == 1 { " " } else { "s" },
-        "Sym<Interval>",
         if r.certifies { "CERTIFIES" } else { "refuses" },
         r.cost.as_secs_f64(),
         r.refused,
@@ -185,8 +182,8 @@ pub fn narration(tol: Tol) {
         POSITION_BOUND * MM
     );
     println!(
-        "   ONE leaf over the WHOLE box per row (no splitting), in the driver's own lane \
-         (the driver's symbolic dials):"
+        "   ONE leaf over the WHOLE box per row (no splitting), at Sym<Interval> under \
+         the driver's own symbolic dials:"
     );
     for links in 1..=LINKS {
         let built: Chain = study(links, tol);

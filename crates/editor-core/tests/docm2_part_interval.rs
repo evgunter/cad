@@ -107,12 +107,16 @@ fn assert_parts_are_their_bodies(ev: &Evaluation<Sym<Interval>>, doc: &ProfileDo
     }
 }
 
-/// The divisor of ε the assertion row is pinned at.
-const A7_DIVISOR: f64 = 128.0;
+/// **The half-width the height is widened by: 1 cm on a 1 m height**, a
+/// tolerance at the part's own scale. It was ε/128 while the row ran at
+/// plain `Interval`, whose identities' enclosures widened with the box;
+/// at the pair the row holds to about 3 cm and fails at about 13 cm
+/// (measured 2026-12-13, PR 8496; the failure not read).
+const A7_HALF_WIDTH: f64 = 0.01;
 
 /// **A7 — the corpus document at `Sym<Interval>`, nominal and
 /// widened.** The height the split's body reads is widened by
-/// ε/`A7_DIVISOR`; the split and the union of its halves recompute
+/// ±`A7_HALF_WIDTH`; the split and the union of its halves recompute
 /// through the upstream key; the read member's body is the member's own
 /// at the lane. Both runs are in one session, so the nominal is a prior
 /// the widened run may read (`PriorRefusal::Table`).
@@ -122,7 +126,7 @@ fn a7_the_corpus_document_evaluates_over_a_widened_height() {
 }
 
 fn a7_body() {
-    let width = Tol::witness().eps() / A7_DIVISOR;
+    let width = A7_HALF_WIDTH;
     let doc = widened_document(width);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     // The prior is the drive's witness: the box collapsed to the
@@ -150,7 +154,7 @@ fn a7_body() {
     let widened = run(&doc, Some(&nominal), &opts);
     assert!(
         corpus::failures(&widened).is_empty(),
-        "widened by eps/{A7_DIVISOR}: {:?}",
+        "widened by ±{A7_HALF_WIDTH}: {:?}",
         corpus::failures(&widened)
     );
     assert_parts_are_their_bodies(&widened, &doc, "widened");

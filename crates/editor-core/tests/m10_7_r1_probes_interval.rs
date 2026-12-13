@@ -50,18 +50,11 @@ fn failures(
             })
             .collect::<Vec<_>>()
     };
-    let (out, counts) = geom_core::sym::with_session_rules(
-        geom_core::SymBudget {
-            max_terms: dials.max_terms,
-            max_degree: dials.max_degree,
-        },
-        dials.rules,
-        || {
-            let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
-                evaluate(doc, None, &editor_core::CancelToken::new(), &opts, tol);
-            read(&ev)
-        },
-    );
+    let (out, counts) = geom_core::sym::with_session_rules(dials.budget(), dials.rules, || {
+        let ev: editor_core::Evaluation<geom_core::Sym<geom_core::Interval>> =
+            evaluate(doc, None, &editor_core::CancelToken::new(), &opts, tol);
+        read(&ev)
+    });
     let mut out = out;
     out.push(format!("counts {counts:?}"));
     out
@@ -329,7 +322,7 @@ fn r1_e2e_bracket_study() {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         for (lane, dials) in [
             ("on", SymbolicDials::default()),
-            ("rules off", crate::m10_8_harness::rules_off()),
+            ("rules off", editor_core::drive::SymbolicDials::rules_off()),
         ] {
             let t0 = std::time::Instant::now();
             let v = drive(

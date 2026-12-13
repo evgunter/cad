@@ -129,7 +129,9 @@ fn a_boxed_lofts_placements_finish_at_the_walks_take() {
     let (doc, loft) = crate::eval10_section_reads_the_nominal::square_loft_doc(0.5);
     let (doc, first) = crate::fixture::place(doc, loft);
     let (doc, second) = crate::fixture::place(doc, loft);
-    let w = Tol::witness().get().eps / 256.0;
+    // ±1 cm on the half-metre section, as `eval10`'s row widens the
+    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
+    let w = 0.01;
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),
@@ -250,7 +252,9 @@ fn a_union_of_a_block_and_a_boxed_loft_evaluates() {
     );
     let (doc, loft_copy) = crate::fixture::place(doc, loft);
     let (doc, union) = crate::fixture::union_over(doc, &[block_copy, loft_copy]);
-    let w = Tol::witness().get().eps / 256.0;
+    // ±1 cm on the half-metre section, as `eval10`'s row widens the
+    // same loft (ε/256 at plain `Interval`; holds to about 7 cm here).
+    let w = 0.01;
     let mut axes = std::collections::BTreeMap::new();
     axes.insert(
         crate::eval10_section_reads_the_nominal::var(&doc),

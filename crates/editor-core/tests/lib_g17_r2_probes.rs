@@ -238,14 +238,14 @@ fn p4_thick_wall_bump_refuses_typed_with_numbers() {
     }
 }
 
-/// P5 — **the box lane's witness, through the document**: the
+/// P5 — **the pair's witness, through the document**: the
 /// wall is a parameter widened into a genuine bracket (`lo() ≠ hi()`)
 /// by a parameter box, and the folded refusal reports the end each
 /// field declares — the needed clearance at its SUPREMUM, the refused
 /// thickness at its INFIMUM. A fold reading one end everywhere reds
 /// on one of the two.
 #[test]
-fn p5_the_interval_witness_reports_the_declared_end_of_a_widened_parameter() {
+fn p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_width() {
     use editor_core::analysis::{BoxAxis, ParamBox};
     use editor_core::{Dimension, Formula, FreeVar, UnitSym, VarName};
     use std::collections::BTreeMap;

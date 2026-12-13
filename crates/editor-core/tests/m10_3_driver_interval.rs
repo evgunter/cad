@@ -38,9 +38,8 @@
 //! subject WAS the widening moved.
 //!
 //! `the_pair_with_its_rules_off_decides_every_decision_numerically`
-//! keeps the old answer visible: the same document and box at the pair
-//! with every symbolic rule off comes back exactly as this unit pinned
-//! it.
+//! keeps the old answer visible: the macroscopic slab at the pair at a
+//! zero budget comes back exactly as this unit pinned it.
 //!
 //! The `[0, c·w]` widening class is issue #1191's, observed on a
 //! different family of predicates; that issue is the class's home and
@@ -684,18 +683,20 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
     );
 }
 
-/// **The pair with every symbolic rule off decides every decision
-/// numerically** ([`crate::m10_8_harness::rules_off`]): the licence of
-/// the "what does the expression buy" rows, which take their baseline
-/// at those dials, on the M10-3 pins' documents.
+/// **The pair at a zero budget decides every decision numerically**
+/// ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)),
+/// on the M10-3 pins' documents: no decision on any drive, leaf or
+/// receipt is the expression's.
 ///
-/// A `Sym<Interval>` run computes every value at `Interval`, so with no
-/// decision answered by an expression its decisions are `Interval`'s;
-/// measured once against plain `Interval` over the whole `editor-core`
-/// suite, bit for bit, in the change that retired the plain-`Interval`
-/// box. On the macroscopic box that is the pre-E12 answer: nothing
-/// certified, every refusal `Budget`, the whole mass priced. Red with
-/// the dials' budget at the shipped one (an identity discharges).
+/// That the numeric channel at those dials decides what a run with no
+/// session decides is the row
+/// `the_rules_off_pair_decides_as_a_run_with_no_session::the_pair_with_its_rules_off_decides_what_a_run_with_no_session_decides`,
+/// which re-runs it rather than citing a measurement.
+///
+/// **The macroscopic slab's half is the pin**: there the zero budget
+/// comes back as this unit pinned it before E12 — nothing certified,
+/// every refusal `Budget`, the whole mass priced. Red with the dials'
+/// budget at the shipped one (an identity discharges).
 #[test]
 fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
     let eps = eps();
@@ -715,7 +716,7 @@ fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
             &analyzed,
             &DriveConfig {
                 max_leaves: leaves,
-                symbolic: crate::m10_8_harness::rules_off(),
+                symbolic: editor_core::drive::SymbolicDials::rules_off(),
                 ..DriveConfig::default()
             },
             &editor_core::Stop::default(),

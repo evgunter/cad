@@ -135,9 +135,9 @@ fn boxed(box_: &Arc<ParamBox>) -> EvalOptions {
     }
 }
 
-/// **The rows at the `Interval` lane**, whose whole point is that the
+/// **The rows at `Interval` over boxes of no width**, whose whole point is that the
 /// value's bits agree while the nominals do not.
-mod over_a_param_box {
+mod over_a_box_of_no_width {
     use super::{box_of, boxed, doc_at, extrude, p, profile};
 
     /// **The scale of every value and offset below**: the largest power

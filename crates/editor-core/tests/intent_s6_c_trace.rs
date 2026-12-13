@@ -36,6 +36,14 @@ pub(crate) fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
 /// The cylinder's radius, meters, as the boss scene of stage 6 A types
 /// it (`corpus/boss_tangent_by_value.rs`).
 pub(crate) const RADIUS: f64 = 0.5;
+
+/// **The radius's half-width over a box: 0.1 mm on a 0.5 m radius**, a
+/// tolerance at the part's scale. It was ε/4096 while the `Interval` half
+/// of the dual row ran over the box; at the pair the `Sym` row holds to
+/// about 1 mm and fails at about 4 mm (measured 2026-12-13). The dual row
+/// binds no box (it seeds at a point); the width only declares the
+/// radius's distribution, the same document as the `Sym` row's.
+const RADIUS_HALF_WIDTH: f64 = 1.0e-4;
 /// The cylinder's height.
 const HEIGHT: f64 = 1.0;
 /// The boss's reach along `x`, and its back wall.
@@ -304,7 +312,7 @@ fn moving_the_cylinders_radius_moves_the_boss_with_it() {
 #[test]
 fn the_traced_wall_moves_with_the_radius_at_dual() {
     use geom_core::Dual;
-    let width = Tol::witness().eps() / 4096.0;
+    let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let r = scene.doc.var_named("r").expect("the radius");
 
@@ -345,7 +353,7 @@ fn the_traced_wall_moves_with_the_radius_at_dual() {
 #[test]
 fn the_traced_wall_reads_the_radius_atom_at_sym() {
     use geom_core::{Bounds, Interval, Sym};
-    let width = Tol::witness().eps() / 4096.0;
+    let width = RADIUS_HALF_WIDTH;
     let scene = traced_boss(RADIUS, Some(width), boss_steps());
     let boxed = EvalOptions {
         param_box: Some(std::sync::Arc::new(editor_core::analysis::ParamBox::of(

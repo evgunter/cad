@@ -160,7 +160,7 @@ fn measure_the_ceiling_on_the_two_hole_plate() {
         }
         (lo, hi)
     };
-    let (off, _) = ceiling(crate::m10_8_harness::rules_off());
+    let (off, _) = ceiling(editor_core::drive::SymbolicDials::rules_off());
     let (on, on_hi) = ceiling(SymbolicDials::default());
     println!("   RULES OFF: the widest whole-certifying box is x{off:e} of the real study");
     println!("   TIER ON : the widest whole-certifying box is x{on:e} of the real study");

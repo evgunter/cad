@@ -477,8 +477,13 @@ pub trait AxisScalar: geom_core::Real {
         Self::axis_of(var, lo, hi)
     }
 
-    /// The scalar's name as a refusal states it
-    /// ([`ParamBoxError::AxisUnrepresentable`]).
+    /// The scalar's TYPE as a refusal states it
+    /// ([`ParamBoxError::AxisUnrepresentable`]): `Sym<f64>`,
+    /// `Dual<Interval>`. Not [`geom_core::Real::NAME`], which names the
+    /// arithmetic family a scalar's operations run in (every `Sym<T>` is
+    /// "symbolic"), and so cannot say which `Sym` refused — the one
+    /// thing this refusal turns on, since `Sym<Interval>` binds the span
+    /// `Sym<f64>` refuses.
     fn scalar_name() -> String;
 }
 
@@ -649,10 +654,10 @@ where
 /// unit tangent attached — exactly `1.0` on the seeded parameter's
 /// lift — or `None` when this scalar has no tangent channel to carry
 /// one. Taking the lifted value rather than the raw `f64` is what makes
-/// seeding compose with the parameter box: at `Dual<Interval>` the
-/// value channel already carries the axis enclosure
-/// (`nominal + [lo, hi]`, outward-rounded), and the seed touches only
-/// the tangent channel beside it.
+/// seeding compose with the parameter box: the value channel already
+/// carries what the box bound there (at `Dual<Interval>`, a span of no
+/// width, the box's point; [`AxisScalar`] for `Dual<T>`), and the seed
+/// touches only the tangent channel beside it.
 ///
 /// A tangentless scalar answers `None`, and that is the whole content
 /// of the trait: an `f64` (or `Interval`) evaluation asked to seed a
@@ -707,9 +712,9 @@ where
 
 /// A dual is the tangent bundle (DL1): the seed is the base scalar's
 /// exact `1.0` on the tangent channel, beside whatever the value channel
-/// already carries — the nominal at `Dual64`, the leaf's enclosure at
-/// `Dual<Interval>` (the certified tier's composition: value channel
-/// the box, tangent channel the seed).
+/// already carries — the nominal at `Dual64`, what the box bound at
+/// `Dual<Interval>` (a span of no width alone; a span of width refuses
+/// at the axis door, [`AxisScalar`] for `Dual<T>`).
 impl<T: geom_core::Real> SeedScalar for geom_core::Dual<T>
 where
     geom_core::Dual<T>: geom_core::Real,

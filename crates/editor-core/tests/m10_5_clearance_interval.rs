@@ -1175,7 +1175,7 @@ fn a_driver_certified_leaf_carries_the_certificate() {
 /// two-hole plate at `1e4·ε` of its real study certifies in one leaf
 /// only with the symbolic rules on (`m10_10_the_plate_needs_no_door`),
 /// so its replay at the pair with every rule off
-/// ([`crate::m10_8_harness::rules_off`]) is not the build the leaf's
+/// ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)) is not the build the leaf's
 /// verdict is about. The fold over that leaf answers the holes'
 /// clearance, and so does the per-leaf door asked at the drive's tier;
 /// the same leaf replayed with the rules off does not hold.
@@ -1225,7 +1225,7 @@ fn the_fold_replays_a_leaf_on_the_drives_own_lane() {
             crate::fixture::no_stop(),
             tol,
         )
-        .certified_at(crate::m10_8_harness::rules_off()),
+        .certified_at(editor_core::drive::SymbolicDials::rules_off()),
     );
     assert_eq!(
         *clearance_at_dials(

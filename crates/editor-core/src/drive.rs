@@ -39,7 +39,9 @@
 //! The numeric channel is `Interval`'s — `Sym<T>` computes every
 //! operation at `T` and mints a DAG node beside it, except where a
 //! construction chose a closed spelling on the structural question's
-//! answer (E12). One thing changes: a margin whose expression is identically zero
+//! answer, or where a value was built from a bracket the door answered
+//! for a value that moves (E12, "The structural question"). One thing
+//! changes: a margin whose expression is identically zero
 //! in the document's parameters decides `Zero` before any enclosure is
 //! consulted, at any box width. That is what lets a MACROSCOPIC box
 //! certify at all; before it, the certification identities' enclosures
@@ -230,11 +232,10 @@ impl MemoDial {
 ///
 /// Every leaf replays at `Sym<Interval>` (ERROR-DESIGN E1: over a
 /// parameter box a value is its expression); the dials say how much of
-/// the expression a decision may read. A budget of zero terms with
-/// [`geom_core::SymRules::none`] and [`geom_core::SymRetry::none`] is
-/// the pair with every symbolic rule off: every decision falls to the
-/// numeric channel, which is the baseline "what does the expression
-/// buy" is measured against. The structural question
+/// the expression a decision may read. A ZERO budget
+/// ([`Self::rules_off`]) is the pair with every symbolic rule off: every
+/// decision falls to the numeric channel, which is the baseline "what
+/// does the expression buy" is measured against. The structural question
 /// (`geom_core::Expression::proves_zero`) is not a decision and no dial
 /// reaches it (ERROR-DESIGN E12).
 ///
@@ -270,24 +271,28 @@ impl MemoDial {
 ///
 /// # What the tier COSTS, measured
 ///
-/// Every drive pays this. The bill against the pair with every
-/// symbolic rule off (a zero budget, `SymRules::none()`,
-/// `SymRetry::none()`), from
+/// Every drive pays this. The bill against the pair at a zero budget
+/// ([`SymbolicDials::rules_off`]), taken 2026-12-12 by
 /// `editor-core/tests/m10_7_probe_interval.rs::m10_7_what_the_tier_costs`
-/// at CI's profile (opt-level 1), one take on a four-core machine (run
-/// it rather than trusting the numbers — the ratios are what travels):
+/// at CI's profile (opt-level 1, line-tables-only debug), one take on a
+/// four-core machine. The times are re-taken by nothing, because the
+/// probe is ignored evidence and a wall time moves with the machine;
+/// what each run certifies is held by rows, named in the last column.
 ///
-/// | fixture | tier ON | rules OFF | |
+/// | fixture | shipped dials | zero budget | held by |
 /// | --- | --- | --- | --- |
-/// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | 0.71x |
-/// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | **0.09x** |
-/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | **5.2x** |
+/// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | `m10_3_driver_interval::a_macroscopic_box_certifies_at_the_shipped_depth_budget`; its rules-off row |
+/// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | (the 32-leaf rows; the budget only lets the zero budget subdivide further) |
+/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | `m10_7_probe_interval::the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget` |
 ///
-/// Where the tier certifies in one leaf, the rules-off pair subdivides
-/// to its leaf budget and certifies nothing, so a larger budget makes
-/// the tier the FASTER lane: the work it saves is the subdivision it
-/// makes unnecessary. On curved geometry it costs more per leaf, and
-/// what the 5.2x buys is the certification.
+/// Where the tier certifies in one leaf, the zero budget subdivides to
+/// its leaf budget and certifies nothing, so a larger leaf budget makes
+/// the tier the FASTER run: the work it saves is the subdivision it
+/// makes unnecessary. On the curved bracket the shipped dials cost about
+/// five times the zero budget's run, which is not a like-for-like ratio:
+/// one run certifies and the other gives up, so the difference is the
+/// price of the certification rather than an overhead on the same
+/// answer.
 ///
 /// Two things keep that bill down. A margin the numeric channel has
 /// already proved NON-ZERO asks the tier nothing (`geom_core::sym`'s
@@ -409,6 +414,28 @@ pub const DEFAULT_SYM_MAX_DEGREE: u32 = 128;
 pub const DEFAULT_SYM_RETRY: geom_core::SymRetry = geom_core::SymRetry::kept_atom();
 
 impl SymbolicDials {
+    /// **The pair at a ZERO BUDGET**: no decision may read a normal
+    /// form, so every decision falls to the numeric channel — the
+    /// baseline every "what does the expression buy" differential is
+    /// taken against. The mode IS the zero budget: the atom-algebra rules
+    /// and the retry ladder are set off beside it, but at a zero budget
+    /// they decide nothing
+    /// (`editor-core/tests/the_rules_off_pair_decides_as_a_run_with_no_session.rs`,
+    /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
+    /// structural question is not a decision and no dial reaches it
+    /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
+    /// chosen on its answer is the same at these dials as at the shipped
+    /// ones.
+    #[must_use]
+    pub fn rules_off() -> Self {
+        Self {
+            max_terms: 0,
+            max_degree: 0,
+            rules: geom_core::SymRules::none(),
+            retry: geom_core::SymRetry::none(),
+        }
+    }
+
     /// The budget as the scalar's own type.
     #[must_use]
     pub fn budget(self) -> geom_core::SymBudget {
@@ -751,8 +778,8 @@ pub struct CertifiedLeaf {
     /// How this leaf's decisions were answered — the E12 receipt
     /// ([`SymbolicDials`]), `frozen` being this leaf's NEED of the
     /// drive's frozen set rather than the work it happened to do
-    /// (`geom_core::SymCounts::frozen`). All zero when the tier is off,
-    /// because no session exists to count in.
+    /// (`geom_core::SymCounts::frozen`). At a zero budget its
+    /// `symbolic` column is zero, because the tier proves nothing.
     pub decisions: SymCounts,
 }
 
@@ -1940,9 +1967,9 @@ impl Total {
 }
 
 /// The classification itself, over an already-replayed leaf — generic
-/// in the lane scalar (any scalar an evaluation is held at),
-/// because the two lanes above differ only in which scalar produced the
-/// evaluation and in nothing this function looks at.
+/// in the scalar the leaf was evaluated at, because nothing this
+/// function looks at depends on it: the drive classifies at
+/// `Sym<Interval>`, and a unit row classifies an `f64` build.
 fn classify_replay<T: topo::AtRestPolicy + geom_core::Decide>(
     doc: &Doc<ProfileProgram>,
     box_: &ParamBox,
@@ -2769,12 +2796,7 @@ mod tests {
         let analyzed =
             crate::analysis::analyzed_box(&slab.doc, &crate::analysis::AnalysisPolicy::default());
         let config = DriveConfig {
-            symbolic: SymbolicDials {
-                max_terms: 0,
-                max_degree: 0,
-                rules: geom_core::SymRules::none(),
-                retry: geom_core::SymRetry::none(),
-            },
+            symbolic: SymbolicDials::rules_off(),
             max_leaves: 4,
             ..DriveConfig::default()
         };

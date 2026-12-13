@@ -195,7 +195,7 @@ fn over_the_box(
 /// **(A, test 3) `=` over a box is decided pointwise.** `w − w = 0`
 /// (one variable read twice) holds over the box on the symbolic lane,
 /// which proves the margin identically zero, and is undecided with the
-/// symbolic rules off ([`crate::m10_8_harness::rules_off`]), where the
+/// symbolic rules off ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)), where the
 /// numeric channel's dependency widens it; the driver
 /// certifies the whole box. Two toleranced variables of one nominal,
 /// `a − b = 0`, never hold: their difference is a genuine interval, so
@@ -220,7 +220,11 @@ fn equal_over_a_box_holds_only_on_a_structural_zero() {
         matches!(symbolic, AssertionVerdict::Holds { .. }),
         "`w − w = 0` is a theorem on the symbolic lane: {symbolic:?}"
     );
-    let rules_off = over_the_box(&structural, same, crate::m10_8_harness::rules_off());
+    let rules_off = over_the_box(
+        &structural,
+        same,
+        editor_core::drive::SymbolicDials::rules_off(),
+    );
     assert!(
         matches!(rules_off, AssertionVerdict::Unevaluated { .. }),
         "with the rules off the numeric channel cannot see the identity: {rules_off:?}"

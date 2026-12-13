@@ -4087,7 +4087,8 @@ pub struct EvalOptions {
     /// dropping the seed, and an unknown or `Count` variable refuses at env
     /// construction, before any node runs. Seeding composes with
     /// `param_box` exactly where both capabilities meet
-    /// (`Dual<Interval>`: value channel the box, tangent the seed).
+    /// (`Dual<Interval>` over a box of no width: value channel the box's
+    /// point, tangent the seed; a span of width refuses at the axis door).
     pub seed: Option<crate::var::VarId>,
     /// **Every continuous free variable a symbol**
     /// ([`crate::analysis::var_env_symbolic`]): the environment the

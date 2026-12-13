@@ -5,7 +5,7 @@
 //! (`geom_core::Expression::proves_zero` answers `None` outside a
 //! session), so over a box of width its decisions are the numeric
 //! channel's alone. The rows here hold the pair with every symbolic
-//! rule off ([`crate::m10_8_harness::rules_off`]) to it, decision for
+//! rule off ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)) to it, decision for
 //! decision, on the M10-3 pins' documents: the baseline the "what does
 //! the expression buy" rows are taken against decides what the numeric
 //! channel decides.
@@ -75,7 +75,7 @@ fn the_pair_with_its_rules_off_decides_what_a_run_with_no_session_decides() {
     for (label, doc) in pins() {
         let bare: Evaluation<Sym<Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &over(&doc), Tol::witness());
-        let off = at(&doc, crate::m10_8_harness::rules_off());
+        let off = at(&doc, editor_core::drive::SymbolicDials::rules_off());
         assert_eq!(decided(&bare), decided(&off), "{label}");
     }
 }
@@ -95,7 +95,7 @@ fn at_a_zero_budget_the_rules_and_the_ladder_decide_nothing() {
     };
     for (label, doc) in pins() {
         let shipped_rules = at(&doc, zero);
-        let off = at(&doc, crate::m10_8_harness::rules_off());
+        let off = at(&doc, editor_core::drive::SymbolicDials::rules_off());
         assert_eq!(decided(&shipped_rules), decided(&off), "{label}");
     }
 }

@@ -212,7 +212,7 @@ fn r2_end_to_end_bracket_study() {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         for (name, dials) in [
             ("TIER ON ", SymbolicDials::default()),
-            ("RULES OFF", crate::m10_8_harness::rules_off()),
+            ("RULES OFF", editor_core::drive::SymbolicDials::rules_off()),
         ] {
             let v = drive(
                 &doc,
@@ -263,7 +263,7 @@ fn r2_end_to_end_bracket_study() {
 }
 
 /// **The ceiling on R2's own arc-bearing document**, tier on against
-/// the rules off ([`crate::m10_8_harness::rules_off`]) — deviation D4's claim, re-derived on geometry the unit
+/// the rules off ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)) — deviation D4's claim, re-derived on geometry the unit
 /// never built.
 ///
 /// EVIDENCE-ONLY.
@@ -292,7 +292,7 @@ fn r2_the_ceiling_on_an_arc_bearing_bracket() {
         }
         lo
     };
-    let off = ceiling(crate::m10_8_harness::rules_off());
+    let off = ceiling(editor_core::drive::SymbolicDials::rules_off());
     let on = ceiling(SymbolicDials::default());
     println!("   R2 bracket, RULES OFF: widest whole-certifying box x{off:e} of the study");
     println!("   R2 bracket, TIER ON : widest whole-certifying box x{on:e} of the study");
@@ -316,7 +316,7 @@ fn r2_re_derives_the_slab_ceiling() {
     };
     for (name, dials) in [
         ("TIER ON ", SymbolicDials::default()),
-        ("RULES OFF", crate::m10_8_harness::rules_off()),
+        ("RULES OFF", editor_core::drive::SymbolicDials::rules_off()),
     ] {
         let (mut lo, mut hi) = (1.0e-18, 1.0);
         assert!(whole(lo, dials), "{name}: the floor must certify");
@@ -364,7 +364,7 @@ fn r2_what_a_real_study_gets_today() {
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     for (name, dials) in [
         ("TIER ON ", SymbolicDials::default()),
-        ("RULES OFF", crate::m10_8_harness::rules_off()),
+        ("RULES OFF", editor_core::drive::SymbolicDials::rules_off()),
     ] {
         match drive(
             &doc,

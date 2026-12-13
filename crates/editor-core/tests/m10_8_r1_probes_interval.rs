@@ -352,7 +352,7 @@ fn r1_annulus_end_to_end() {
         let (doc, measure, assertion) = annulus(scale, tol);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let mut sets: Vec<(&str, SymbolicDials)> =
-            vec![("RULES OFF", crate::m10_8_harness::rules_off())];
+            vec![("RULES OFF", editor_core::drive::SymbolicDials::rules_off())];
         for (l, r) in variants() {
             sets.push((l, dials(r)));
         }
