@@ -21,3 +21,11 @@ of that main commit:
 
 The same refusal on the lane's branch, so not that branch's. Not
 bisected.
+
+## 2026-12-13: the same red as EMBEDSMOOTH's row
+
+The same refusal is EMBEDSMOOTH's
+`the-tie-bar-turned-refuses-departure-on-main`, bisected there to PR
+8821 and fixed on `embedsmooth/tie-bar` (`run_params` reads a run's
+share of a coordinate line off the span). This row closes with that
+PR.

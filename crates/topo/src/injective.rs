@@ -2934,16 +2934,7 @@ impl Along {
 /// holds the image's own end. `None` for anything else.
 fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let (_, (t0, t1)) = rim.arc.as_ref()?;
-    let [u] = rim.uses.as_slice() else {
-        return None;
-    };
-    let iso = u.iso?;
-    let moving = iso.held.other().index();
-    if let Some(h) = u.curve.as_ref().and_then(ChartCurve::harmonic)
-        && !(exactly(h.pa[moving], 0.0) && exactly(h.pb[moving], 0.0))
-    {
-        return None;
-    }
+    let (u, iso) = affine_line(rim)?;
     let [p, q] = u.image?;
     let (i0, i1) = (iso.moving(p), iso.moving(q));
     let (i0, i1) = if periodic(surface, iso.held.other()) {
@@ -2959,12 +2950,32 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
     (t.is_certified() && t.lo().is_finite() && t.hi().is_finite()).then(|| (t.lo(), t.hi()))
 }
 
+/// **`rim`'s one use, where its image is a coordinate line whose moving
+/// coordinate is affine in the edge's parameter** ([`iso_params`]): an
+/// iso line or arc, or a harmonic whose moving channel has no cosine or
+/// sine term.
+fn affine_line(rim: &Rim) -> Option<(&Use, Iso)> {
+    let [u] = rim.uses.as_slice() else {
+        return None;
+    };
+    let iso = u.iso?;
+    let moving = iso.held.other().index();
+    if let Some(h) = u.curve.as_ref().and_then(ChartCurve::harmonic)
+        && !(exactly(h.pa[moving], 0.0) && exactly(h.pb[moving], 0.0))
+    {
+        return None;
+    }
+    Some((u, iso))
+}
+
 /// **The parameters of the share `(0, share)` of a straight edge from
 /// its end `v`**, `share` a fraction of the edge ([`Onward`]), on its
-/// carrier: a plane's line edge's by its segment
-/// ([`segment_params`]), a chart coordinate line's by its moving
-/// coordinate ([`iso_params`]), the share's range on it from `v`'s
-/// toward the far end's. `None` for any other edge.
+/// carrier: a plane's line edge's, or a chart coordinate line's whose
+/// moving coordinate is affine in its parameter ([`affine_line`]), by
+/// the segment of its span from `v`'s end ([`segment_params`]). On the
+/// line the share of the image and of the span are one fraction, so it
+/// is read off the span alone, with no reading of the image's ends.
+/// `None` for any other edge.
 fn run_params(
     surface: &Surface<Interval>,
     rim: &Rim,
@@ -2977,20 +2988,9 @@ fn run_params(
         let (tv, tf) = if start { (*t0, *t1) } else { (*t1, *t0) };
         return segment_params(tv, tf, (0.0, share)).filter(|_| !line.is_curved());
     }
-    let [u] = rim.uses.as_slice() else {
-        return None;
-    };
-    let (iso, [p, q]) = (u.iso?, u.image?);
-    let (mv, mf) = if start {
-        (iso.moving(p), iso.moving(q))
-    } else {
-        (iso.moving(q), iso.moving(p))
-    };
-    let range = mv + (mf - mv) * iv((0.0, share));
-    if !range.is_certified() {
-        return None;
-    }
-    iso_params(surface, rim, (range.lo(), range.hi()))
+    affine_line(rim)?;
+    let (tv, tf) = if start { (*t0, *t1) } else { (*t1, *t0) };
+    segment_params(tv, tf, (0.0, share))
 }
 
 /// **A segment's parameters**: the edge over `range` of an affine
@@ -42059,6 +42059,52 @@ mod presentation_rows {
         }
     }
 
+    /// **A run's share of a coordinate line starts at the vertex's end of
+    /// its span, bit for bit, however wide its image's ends read**
+    /// ([`run_params`]): the parallel `v = 1` of [`ring`]`(2)` from the
+    /// vertex at `g(1)`, read from either end, its image's ends each a
+    /// joint's enclosure `1e-12` wide about the span's ends
+    /// ([`Use::image`]). The share's parameters run from the vertex's
+    /// span end exactly, to a quarter of the span. Red if the share is
+    /// read through the image's ends, which puts its parameters past the
+    /// vertex by that width, or from the far end.
+    #[test]
+    fn a_runs_share_of_a_coordinate_line_starts_at_its_vertex_exactly() {
+        let s = ring(2.0);
+        let v = g(1.0);
+        let wide = |u: f64| {
+            Point2::new(
+                Interval::from_bounds(u - 1e-12, u + 1e-12),
+                Interval::from_f64(1.0),
+            )
+        };
+        for (mut rim, at_start) in [
+            (parallel(2, [1, 3], 1.0, (v, v + 0.5), true), true),
+            (parallel(2, [3, 1], 1.0, (v - 0.5, v), true), false),
+        ] {
+            let (t0, t1) = rim.arc.as_ref().expect("a carrier").1;
+            rim.uses[0].image = Some([wide(t0.lo()), wide(t1.lo())]);
+            let (p, q) = run_params(&s, &rim, vertex(1), 0.25).expect("parameters");
+            let (at_vertex, onward) = if at_start { (p, q) } else { (q, p) };
+            assert_eq!(
+                at_vertex.to_bits(),
+                v.to_bits(),
+                "from the start {at_start}: the share starts at the vertex {v}, read {p}..{q}"
+            );
+            let far = if at_start { v + 0.125 } else { v - 0.125 };
+            let reaches = if at_start {
+                far <= onward
+            } else {
+                onward <= far
+            };
+            assert!(
+                reaches && (onward - far).abs() < 1e-12,
+                "from the start {at_start}: the share runs a quarter of the span, \
+                 reaching it, read {p}..{q}"
+            );
+        }
+    }
+
     /// The second spiric: the plane at `0.2` from [`ring`]`(2)`'s axis,
     /// turned about it so its wall image meets [`wall`]'s at `t = 1`.
     fn second_spiric() -> (Curve3<Interval>, Wall) {
@@ -43972,20 +44018,27 @@ mod presentation_rows {
     /// cosine or sine term on `u` the map is the rim's own, `t = u`; with
     /// one, the two-point fit would be wrong, and no parameters are read.
     /// A side two turns off the image's sheet reads the span's own
-    /// parameters (the tour's `diecomposed` meets one). Red if the fit is
-    /// taken without the check, or the image is not moved to the side.
+    /// parameters (the tour's `diecomposed` meets one). A run's share of
+    /// the rim ([`run_params`]) is read under the same check. Red if the
+    /// fit or the share is taken without the check, or the image is not
+    /// moved to the side.
     #[test]
     fn a_sides_parameters_are_read_only_off_an_affine_moving_channel() {
         let b = rim_corner(
             rim(11, [3, 1], Axis::U, 1.0, (1.0, 0.0), (1.0, 0.5)),
             (1.0, 0.0),
         );
-        let with = |a: f64| {
+        let rim_with = |a: f64| {
             let mut r = b.edges[0].clone();
             let mut h = harmonic([1.5, 0.5], -1.0, (0.0, 0.0, 0.0));
             h.pa[0] = iv0(a);
             r.uses[0].curve = Some(ChartCurve::harmonic_for_tests(h));
-            iso_params(&cylinder(), &r, (0.8, 0.9))
+            r
+        };
+        let with = |a: f64| iso_params(&cylinder(), &rim_with(a), (0.8, 0.9));
+        let share = |a: f64| {
+            let r = rim_with(a);
+            run_params(&cylinder(), &r, r.ends[0], 0.5)
         };
         let affine = with(0.0).expect("an affine channel");
         assert!(
@@ -44006,6 +44059,12 @@ mod presentation_rows {
             "two turns off the image's sheet: {far:?}"
         );
         assert_eq!(with(0.1), None, "a cosine term on the moving channel");
+        assert!(share(0.0).is_some(), "a run's share of the affine channel");
+        assert_eq!(
+            share(0.1),
+            None,
+            "nor a run's share where it has a cosine term"
+        );
     }
 
     /// **A plane's side on a line edge carries its parameters**
