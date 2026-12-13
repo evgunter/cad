@@ -420,4 +420,193 @@ mod tests {
             "a change first drawn on the second pass is held: {top} then {tops:?} ({passes} passes)"
         );
     }
+
+    /// REV4: the row's painted top per frame under the real hold. Three
+    /// blocks above the row (`a`, `b`, `d`), heights from
+    /// `heights(frame, pass)`; the pointer rests on the row.
+    fn rev4_tops(heights: impl Fn(u32, usize) -> [f32; 3], frames: u32) -> (f32, Vec<f32>, usize) {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = PASSES);
+        let frame = Cell::new(0u32);
+        let row = Cell::new(0.0f32);
+        let run = |pointer: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events: vec![egui::Event::PointerMoved(pointer)],
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let pass = ui.ctx().current_pass_index();
+                let [a, b, d] = heights(frame.get(), pass);
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        reserved(ui);
+                        block(ui, "a", |ui| ui.add_space(a));
+                        block(ui, "b", |ui| ui.add_space(b));
+                        block(ui, "d", |ui| ui.add_space(d));
+                        let said = ui.label("ROW ROW ROW ROW");
+                        row.set(said.rect.top());
+                        ui.add_space(600.0);
+                        settle(ui, &Selection::None);
+                    });
+            });
+            frame.set(frame.get() + 1);
+            let mut output = output;
+            output.textures_delta.clear();
+            (row.get(), output.platform_output.num_completed_passes)
+        };
+        let (top, _) = run(egui::pos2(390.0, 290.0));
+        let pointer = egui::pos2(10.0, top + 5.0);
+        let mut tops = Vec::new();
+        let mut most = 0;
+        for _ in 0..frames {
+            let (now, passes) = run(pointer);
+            tops.push(now);
+            most = most.max(passes);
+        }
+        (top, tops, most)
+    }
+
+    /// REV4 claim 2: changes from three blocks on passes 1, 2 and 3 of
+    /// one frame (frame 6). The third lands on the last pass: the doc
+    /// allows that frame displaced; every later frame is held.
+    #[test]
+    fn rev4_changes_on_passes_one_two_and_three() {
+        let (top, tops, passes) = rev4_tops(
+            |n, pass| {
+                let on = |from: usize| n > 6 || (n == 6 && pass >= from);
+                [
+                    if on(0) { 50.0 } else { 10.0 },
+                    if on(1) { 40.0 } else { 10.0 },
+                    if on(2) { 30.0 } else { 10.0 },
+                ]
+            },
+            12,
+        );
+        eprintln!("REV4 p123: {top} then {tops:?} ({passes} passes)");
+        // tops[0] is frame 1; frame 6 is tops[5].
+        assert!(
+            tops.iter().enumerate().all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
+            "held on every frame but the one whose last pass changed: {top} then {tops:?}"
+        );
+        assert!(
+            (tops[5] - top).abs() < 31.0,
+            "and that frame is displaced by the last pass's change at most: {top} then {tops:?}"
+        );
+    }
+
+    /// REV4 claim 2: changes on passes 1 and 2 only (two different
+    /// blocks), fully held within the frame.
+    #[test]
+    fn rev4_changes_on_passes_one_and_two_are_held_in_the_frame() {
+        let (top, tops, passes) = rev4_tops(
+            |n, pass| {
+                let on = |from: usize| n > 6 || (n == 6 && pass >= from);
+                [
+                    if on(0) { 50.0 } else { 10.0 },
+                    10.0,
+                    if on(1) { 5.0 } else { 30.0 },
+                ]
+            },
+            12,
+        );
+        eprintln!("REV4 p12: {top} then {tops:?} ({passes} passes)");
+        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+    }
+
+    /// REV4 claim 2: a block that grows on pass 1 and is back on pass 2.
+    #[test]
+    fn rev4_a_block_that_grows_on_one_pass_and_shrinks_back_on_the_next() {
+        let (top, tops, passes) = rev4_tops(
+            |n, pass| [if n == 6 && pass == 0 { 50.0 } else { 10.0 }, 10.0, 10.0],
+            12,
+        );
+        eprintln!("REV4 grow-shrink: {top} then {tops:?} ({passes} passes)");
+        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+    }
+
+    /// REV4 claim 2: a block that shrinks on pass 1 (room reserved) and
+    /// another that grows on pass 2 (takes the reserve).
+    #[test]
+    fn rev4_a_shrink_on_pass_one_and_a_growth_on_pass_two() {
+        let (top, tops, passes) = rev4_tops(
+            |n, pass| {
+                let on = |from: usize| n > 6 || (n == 6 && pass >= from);
+                [
+                    if on(0) { 10.0 } else { 50.0 },
+                    if on(1) { 70.0 } else { 10.0 },
+                    10.0,
+                ]
+            },
+            12,
+        );
+        eprintln!("REV4 shrink-grow: {top} then {tops:?} ({passes} passes)");
+        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+    }
+
+    /// REV4 claim 2: a transient on the last pass only, then a transient
+    /// on the first pass of the next frame.
+    #[test]
+    fn rev4_a_change_on_the_last_pass_is_held_from_the_next_frame() {
+        let (top, tops, passes) = rev4_tops(
+            |n, pass| {
+                let on = |from: usize| n > 6 || (n == 6 && pass >= from);
+                [
+                    if on(0) { 50.0 } else { 10.0 },
+                    if on(1) { 40.0 } else { 10.0 },
+                    // Grows on the last pass of frame 6, and is back at
+                    // the first pass of frame 7.
+                    if n == 6 && pass == 2 { 40.0 } else { 10.0 },
+                ]
+            },
+            12,
+        );
+        eprintln!("REV4 last-pass transient: {top} then {tops:?} ({passes} passes)");
+        assert!(
+            tops.iter().enumerate().all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
+            "{top} then {tops:?}"
+        );
+    }
+
+    /// REV4: a block leaving while another arrives at the same y, and
+    /// new blocks with no block drawn before them that was drawn last
+    /// frame.
+    #[test]
+    fn rev4_moved_above_edges() {
+        // 1 leaves, 2 arrives where it was; the pointer is under both.
+        let was = [(key(9), (50.0, 10.0)), (key(1), (100.0, 20.0))];
+        let now = [(key(9), (50.0, 10.0)), (key(2), (100.0, 20.0))];
+        assert_eq!(moved_above(&was, &now, 150.0), 0.0);
+        // The pointer inside the one that left: nothing under it moved.
+        assert_eq!(moved_above(&was, &now, 110.0), 0.0, "pointer inside the leaving block");
+    }
+
+    /// REV4: two new blocks, one above the pointer's row and one just
+    /// under it, with no block before them that was drawn last frame —
+    /// judged again on the pass after the hold scrolled by the first.
+    #[test]
+    fn rev4_new_blocks_judged_after_the_holds_own_scroll() {
+        // Last frame: only block 9, far below. Row at 120..145, pointer 130.
+        let was = [(key(9), (400.0, 10.0))];
+        // Pass 1: A (new, 20) at 100; row at 140; X (new, 16) at 165; 9 at 436.
+        let pass1 = [
+            (key(1), (100.0, 20.0)),
+            (key(2), (165.0, 16.0)),
+            (key(9), (436.0, 10.0)),
+        ];
+        assert_eq!(moved_above(&was, &pass1, 130.0), 20.0);
+        // Pass 2, scrolled by 20: every top 20 up.
+        let pass2 = [
+            (key(1), (80.0, 20.0)),
+            (key(2), (145.0, 16.0)),
+            (key(9), (416.0, 10.0)),
+        ];
+        assert_eq!(moved_above(&was, &pass2, 130.0), 20.0, "X is under the row on every pass");
+    }
 }

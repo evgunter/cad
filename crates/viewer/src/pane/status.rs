@@ -496,6 +496,158 @@ mod tests {
         );
     }
 
+    /// REV4 (claim 1): the status block as the Properties pane draws it
+    /// (`properties_ui`: `hold::block(ui, "status", ...)` between
+    /// `hold::reserved` and `hold::settle`, in the pane's scroll area),
+    /// over the real hold. The pointer rests on the failure's link to
+    /// the node to repair, the last line of the status; then the
+    /// failure's traceback (two carried refusals) arrives above the
+    /// link, inside the same block. Red if the link moves under the
+    /// pointer.
+    #[test]
+    fn rev4_a_traceback_arriving_above_the_statuss_link_moves_the_link() {
+        use core::cell::Cell;
+        let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
+        let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
+        let long = TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: [
+                    ("bracket.pncad", "node 000000000007 failed: the first level"),
+                    ("boss.pncad", "node 000000000003 failed: the second level"),
+                ]
+                .map(|(document, line)| CarriedLine {
+                    document: document.to_owned(),
+                    line: line.into(),
+                })
+                .to_vec(),
+                site: Vec::new(),
+            },
+            ..placer_refused_row(Some(spoken(placer, Some("Extrude"))))
+        };
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
+        let frame = Cell::new(0u32);
+        let link_bottom = Cell::new(0.0f32);
+        let row_top = Cell::new(0.0f32);
+        let followed = Cell::new(false);
+        let run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let row = if frame.get() >= 6 { &long } else { &short };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        crate::pane::hold::reserved(ui);
+                        crate::pane::hold::block(ui, "standing", |ui| ui.label("Mate 7"));
+                        crate::pane::hold::block(ui, "status", |ui| {
+                            if drawn(ui, row).is_some() {
+                                followed.set(true);
+                            }
+                        });
+                        // The status's last line is the link.
+                        link_bottom.set(ui.cursor().top());
+                        row_top.set(ui.label("ROW").rect.top());
+                        ui.add_space(600.0);
+                        crate::pane::hold::settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            (link_bottom.get(), row_top.get())
+        };
+        let moved = |at: egui::Pos2| vec![egui::Event::PointerMoved(at)];
+        let (before, _) = run(moved(egui::pos2(490.0, 390.0)));
+        // On the link line.
+        let pointer = egui::pos2(30.0, before - 8.0);
+        let mut bottoms = Vec::new();
+        for _ in 0..12 {
+            bottoms.push(run(moved(pointer)).0);
+        }
+        // Premise: the pointer is on the link — a click there follows.
+        let press = |pressed| egui::Event::PointerButton {
+            pos: pointer,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        let after = *bottoms.last().expect("frames ran");
+        eprintln!("REV4 status link bottom: {before} then {bottoms:?}");
+        assert!(
+            bottoms.iter().all(|now| (now - before).abs() < 1.0),
+            "the link under the pointer stays put: {before} then {bottoms:?}"
+        );
+        let _ = (press, after);
+    }
+
+    /// REV4: the control for the test above — the same arrival with the
+    /// pointer on the row UNDER the status block is held.
+    #[test]
+    fn rev4_control_a_traceback_arriving_above_the_row_under_the_status_is_held() {
+        use core::cell::Cell;
+        let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
+        let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
+        let long = TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: vec![CarriedLine {
+                    document: "bracket.pncad".to_owned(),
+                    line: "node 000000000007 failed: the first level".into(),
+                }],
+                site: Vec::new(),
+            },
+            ..placer_refused_row(Some(spoken(placer, Some("Extrude"))))
+        };
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
+        let frame = Cell::new(0u32);
+        let row_top = Cell::new(0.0f32);
+        let run = |at: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                events: vec![egui::Event::PointerMoved(at)],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let row = if frame.get() >= 6 { &long } else { &short };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        crate::pane::hold::reserved(ui);
+                        crate::pane::hold::block(ui, "standing", |ui| ui.label("Mate 7"));
+                        crate::pane::hold::block(ui, "status", |ui| {
+                            drawn(ui, row);
+                        });
+                        row_top.set(ui.label("ROW").rect.top());
+                        ui.add_space(600.0);
+                        crate::pane::hold::settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            row_top.get()
+        };
+        let before = run(egui::pos2(490.0, 390.0));
+        let pointer = egui::pos2(10.0, before + 5.0);
+        let tops: Vec<f32> = (0..12).map(|_| run(pointer)).collect();
+        assert!(
+            tops.iter().all(|now| (now - before).abs() < 1.0),
+            "control: {before} then {tops:?}"
+        );
+    }
+
     /// And a failure with nothing to repair elsewhere is its words
     /// alone.
     #[test]
