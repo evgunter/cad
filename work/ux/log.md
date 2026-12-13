@@ -385,3 +385,5 @@ Two findings were appended to existing rows: `a-failure-reads-in-kernel-vocabula
 The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass is session_013mPGJ27s5UetSyu1D7TYag. It was refused a start by the cloud session limit; ask it to start once a lane ends.
 
 The driven face miss was a coordinate slip in the drive (`vclick` takes fractions of the viewport rect, not the window), so `a-visible-face-reads-nothing-under-the-cursor` is closed. The doctail row `an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part` closes in 8981's state-sync commit.
+
+**PR 9146 (`ux/chrome-tail`) reported gate ok** at d1cb46db6d. It settles VSEAM's `design: true` row `a-new-documents-typed-name-is-kept-nowhere` the "keep" way. That is an easy-to-reverse GUI choice, which Ev's PR 8205 rule says to pick and build, so it is not a fork. The lane filed `escape-does-not-close-the-add-part-chooser` (P3); it was left alone because ux/inspector owns `pane/create.rs` right now. The STYLE review on Opus is running.
