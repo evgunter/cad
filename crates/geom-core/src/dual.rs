@@ -969,6 +969,21 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         })
     }
 
+    /// The value `T`'s ([`Real::square_frame`]) and the derivative the
+    /// plain squaring's chain rule, which is the derivative of the map
+    /// `T`'s enclosure is of; `None` where `T` answers `None`, so the
+    /// frame is squared by the plain formula on both channels.
+    fn square_frame(w: [Self; 3], u: [Self; 3]) -> Option<[[Self; 3]; 3]> {
+        let value = T::square_frame(w.map(|x| x.value), u.map(|x| x.value))?;
+        let plain = crate::linalg::squared_columns(w, u);
+        Some(core::array::from_fn(|c| {
+            core::array::from_fn(|r| Self {
+                value: value[c][r],
+                ..plain[c][r]
+            })
+        }))
+    }
+
     /// `(√a, a' / (r + r))` where `r = √a` — the value-channel root is
     /// computed once and reused; the doubling `r + r` is exact at `f64`
     /// and tight at intervals. At the kink `a = 0` the derivative channel
@@ -3397,5 +3412,61 @@ mod tests {
                 Dual::<Interval, Slots<Interval, 8>>::seeded(Interval::one(), TangentSlot(7));
             assert_eq!(last.unwrap().plain_constant(), None);
         }
+    }
+
+    /// **A dual over an enclosure squares a frame through its base
+    /// (DL1)**: at `Dual<Interval>`, over a box with a live tangent, each
+    /// entry's value is `Interval::square_frame`'s bit for bit (the
+    /// centered form, which differs from the plain squaring's value
+    /// somewhere on this box), and its tangent is the plain squaring's
+    /// dual tangent bit for bit, which a central difference of the `f64`
+    /// squaring at the box's midpoint agrees with. Red with the plain
+    /// value kept, or a zero tangent.
+    #[test]
+    fn a_dual_over_an_enclosure_squares_a_frame_through_its_base() {
+        use crate::Bounds;
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
+        let r = 1e-7;
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let at = |p: [f64; 3], d: [f64; 3]| {
+            core::array::from_fn::<_, 3, _>(|i| Dual::new(boxed(p[i]), Interval::from_f64(d[i])))
+        };
+        let (w, u) = (at(w0, dw), at(u0, du));
+        let dual = <Dual<Interval> as Real>::square_frame(w, u).expect("an enclosure answers");
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed)).expect("the base answers");
+        let plain = crate::linalg::squared_columns(w, u);
+        let bits = |x: Interval| (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits());
+        let step = 1e-6;
+        let shifted = |s: f64| {
+            let m = |p: [f64; 3], d: [f64; 3]| core::array::from_fn(|i| p[i] + s * d[i]);
+            crate::linalg::squared_columns(m(w0, dw), m(u0, du))
+        };
+        let (ahead, behind) = (shifted(step), shifted(-step));
+        let mut narrowed = false;
+        for c in 0..3 {
+            for k in 0..3 {
+                let (d, p) = (dual[c][k], plain[c][k]);
+                assert_eq!(bits(d.value), bits(base[c][k]), "value [{c}][{k}]");
+                assert_eq!(bits(d.deriv), bits(p.deriv), "tangent [{c}][{k}]");
+                narrowed |= bits(d.value) != bits(p.value);
+                let fd = (ahead[c][k] - behind[c][k]) / (2.0 * step);
+                let mid = 0.5 * (Bounds::lo(d.deriv) + Bounds::hi(d.deriv));
+                assert!(
+                    (fd - mid).abs() < 1e-6,
+                    "tangent [{c}][{k}]: {mid} against a difference {fd}"
+                );
+            }
+        }
+        assert!(
+            narrowed,
+            "the base's enclosure is the plain value everywhere"
+        );
+        let tangent_lives = dual
+            .iter()
+            .flatten()
+            .any(|d| Bounds::lo(d.deriv).abs() > 1e-3);
+        assert!(tangent_lives, "the frame's tangent is not zero");
     }
 }

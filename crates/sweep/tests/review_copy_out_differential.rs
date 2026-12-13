@@ -121,19 +121,10 @@ fn lofted<T: Driven>() -> Body<T> {
 /// The fields a copy derives again rather than carry.
 const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
 
-/// What `dual`'s copy is held to against `plain`.
-#[derive(Clone, Copy, PartialEq)]
-enum Held {
-    /// The plain body's own copy, by the typed comparison and by `Debug`.
-    ThePlainCopy,
-    /// A body the base finishes, and nothing more.
-    Finished,
-}
-
-/// `dual`'s copy against `plain` as `held` says; `plain`'s copy is
-/// `plain` but for its certificate-kind fields; the copy finishes. What
+/// `dual`'s copy is `plain`'s own copy; `plain`'s copy is `plain` but
+/// for its certificate-kind fields; the copy finishes. What
 /// fails, by name.
-fn copies_out<D>(name: &str, held: Held, dual: &Body<D>, plain: &Body<D::Value>) -> Vec<String>
+fn copies_out<D>(name: &str, dual: &Body<D>, plain: &Body<D::Value>) -> Vec<String>
 where
     D: Driven,
     D::Value: Driven,
@@ -150,26 +141,15 @@ where
     };
     let differ = topo::copy_out::stored_differences(&copy, &own);
     let prints_alike = format!("{copy:?}") == format!("{own:?}");
-    match held {
-        Held::ThePlainCopy => {
-            if !differ.is_empty() {
-                failed.push(format!(
-                    "{name}: the dual copy is not the plain body's own copy: {differ:?}"
-                ));
-            }
-            if !prints_alike {
-                failed.push(format!(
-                    "{name}: the two copies print apart, cloned fields included"
-                ));
-            }
-        }
-        Held::Finished => {
-            if differ.is_empty() && prints_alike {
-                failed.push(format!(
-                    "{name}: held to finish only, and it is the plain body's own copy: hold it to that"
-                ));
-            }
-        }
+    if !differ.is_empty() {
+        failed.push(format!(
+            "{name}: the dual copy is not the plain body's own copy: {differ:?}"
+        ));
+    }
+    if !prints_alike {
+        failed.push(format!(
+            "{name}: the two copies print apart, cloned fields included"
+        ));
     }
     let carried: Vec<_> = topo::copy_out::stored_differences(&own, plain)
         .into_iter()
@@ -186,34 +166,26 @@ where
     failed
 }
 
-fn every_body<D>(scalar: &str, fillet: Held)
+fn every_body<D>(scalar: &str)
 where
     D: Driven,
     D::Value: Driven,
 {
     let named = |body: &str| format!("{body} at {scalar}");
-    let same = Held::ThePlainCopy;
     let failed: Vec<String> = [
-        copies_out(&named("a ball"), same, &ball::<D>(), &ball::<D::Value>()),
+        copies_out(&named("a ball"), &ball::<D>(), &ball::<D::Value>()),
         copies_out(
             &named("a hemisphere"),
-            same,
             &hemisphere::<D>(),
             &hemisphere::<D::Value>(),
         ),
-        copies_out(&named("a rod"), same, &rod::<D>(), &rod::<D::Value>()),
+        copies_out(&named("a rod"), &rod::<D>(), &rod::<D::Value>()),
         copies_out(
             &named("a filleted rod"),
-            fillet,
             &filleted_rod::<D>(),
             &filleted_rod::<D::Value>(),
         ),
-        copies_out(
-            &named("a loft"),
-            same,
-            &lofted::<D>(),
-            &lofted::<D::Value>(),
-        ),
+        copies_out(&named("a loft"), &lofted::<D>(), &lofted::<D::Value>()),
     ]
     .into_iter()
     .flatten()
@@ -225,22 +197,15 @@ where
 /// carried as it is, or a cloned field (a knot) changed in the copy.
 #[test]
 fn curved_bodies_with_live_tangents_copy_out_at_dual64() {
-    every_body::<Dual<f64>>("Dual64", Held::ThePlainCopy);
+    every_body::<Dual<f64>>("Dual64");
 }
 
-/// The same at the enclosure dual, whose base certifies at `Interval`.
-///
-/// The filleted rod's copy is NOT the `Interval` build's body: a dual
-/// over an enclosure squares a frame by the plain formula where
-/// `Interval` encloses it by the centered form
-/// (`geom_core::Real::square_frame`, `enclose_unit`,
-/// `enclose_rotation`: `None` at every dual), so its value channel is a
-/// wider enclosure than the plain build's. The copy is held to finish
-/// at `Interval`; the row goes red the day the two agree, to be held to
-/// equality then.
+/// The same at the enclosure dual, whose base certifies at `Interval`:
+/// the filleted rod squares its frames through `Interval`'s centered
+/// form on the value channel (`geom_core::Real::square_frame`).
 #[test]
 fn curved_bodies_with_live_tangents_copy_out_at_dual_interval() {
-    every_body::<Dual<Interval>>("Dual<Interval>", Held::Finished);
+    every_body::<Dual<Interval>>("Dual<Interval>");
 }
 
 /// **A moved body's rows are derived again, not carried**: a rod, a
