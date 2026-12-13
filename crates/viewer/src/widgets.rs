@@ -1754,6 +1754,12 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
+    /// Whether row `row` holds a slot with doors where it drew no field
+    /// to say so: a step shown as written, its values a committed
+    /// step's slots.
+    fn written_doors(&self, _row: usize) -> bool {
+        false
+    }
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
@@ -2093,6 +2099,10 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
+    }
+
+    fn written_doors(&self, row: usize) -> bool {
+        self.doors.written_doors(row)
     }
 
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {

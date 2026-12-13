@@ -54,7 +54,7 @@ use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
     PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
     ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
-    Verb, arc_specs_at, chain_shape, replay, replay_open_recording, replay_recording,
+    Verb, arc_specs_at, chain_shape, replay, replay_open, replay_open_recording, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -2859,6 +2859,23 @@ thread_local! {
         const { core::cell::Cell::new(0) };
 }
 
+/// **How many of `steps` replay as an open path before one is
+/// refused** — [`replayable_prefix`] for steps that are not the whole
+/// path: the rows before one shown as written, which the path goes on
+/// past. No close is asked of them, provisional or written: a step is
+/// counted built when the replay takes it, and a path that only stops
+/// short of a leg end is not refused for that.
+#[must_use]
+pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
+    match replay_open(steps, tol) {
+        Ok(_) => steps.len(),
+        Err(error) => match error.kind {
+            ReplayErrorKind::Transition { verb: None, .. } => steps.len(),
+            _ => error.step().min(steps.len()),
+        },
+    }
+}
+
 /// **How many of `steps` replay before one is refused** — the
 /// replayable prefix: all of them for a loop that closes, or a chain
 /// the provisional close draws whole (one the author has not finished
@@ -5595,7 +5612,11 @@ mod tests {
         });
         use core::f64::consts::{FRAC_PI_2, PI};
         let side = |x: f64, y: f64, theta: f64, r: f64| {
-            [Step::At(p(x, y)), Step::Angle(theta), Step::Fillet { radius: r }]
+            [
+                Step::At(p(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: r },
+            ]
         };
         let sides = |radii: [f64; 4]| -> Vec<Step<f64>> {
             [
@@ -5612,9 +5633,15 @@ mod tests {
         };
         let square = sides([0.004; 4]);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
-            ("rounded square, closed", with(square.clone(), &[Step::CloseTo])),
+            (
+                "rounded square, closed",
+                with(square.clone(), &[Step::CloseTo]),
+            ),
             ("rounded square, pending its last fillet", square.clone()),
-            ("rounded square, its last side unfilleted", square[..11].to_vec()),
+            (
+                "rounded square, its last side unfilleted",
+                square[..11].to_vec(),
+            ),
             ("rounded square, three sides", square[..9].to_vec()),
             (
                 "rounded square, a fillet too big",
@@ -5622,7 +5649,10 @@ mod tests {
             ),
             (
                 "rounded square, a fillet after a fillet",
-                with(square[..9].to_vec(), &[Step::Fillet { radius: 0.004 }, Step::CloseTo]),
+                with(
+                    square[..9].to_vec(),
+                    &[Step::Fillet { radius: 0.004 }, Step::CloseTo],
+                ),
             ),
             (
                 "rounded square, refused by a leg after its close",
@@ -5630,20 +5660,45 @@ mod tests {
             ),
             (
                 "closed then went on",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.02), close, lt(0.01, 0.01)],
+                vec![
+                    at,
+                    lt(0.03, 0.0),
+                    lt(0.03, 0.02),
+                    lt(0.0, 0.02),
+                    close,
+                    lt(0.01, 0.01),
+                ],
             ),
-            ("lands on its start", vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0)]),
+            (
+                "lands on its start",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0)],
+            ),
             (
                 "lands on its start, then a zero leg",
-                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), lt(0.0, 0.0), lt(0.0, 0.0)],
+                vec![
+                    at,
+                    lt(0.03, 0.0),
+                    lt(0.03, 0.02),
+                    lt(0.0, 0.0),
+                    lt(0.0, 0.0),
+                ],
             ),
-            ("unfinished lines, a zero leg", vec![at, lt(0.03, 0.0), lt(0.03, 0.0), lt(0.0, 0.02)]),
-            ("an arc, unfinished", vec![at, lt(0.03, 0.0), arc, lt(0.0, 0.02)]),
+            (
+                "unfinished lines, a zero leg",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.0), lt(0.0, 0.02)],
+            ),
+            (
+                "an arc, unfinished",
+                vec![at, lt(0.03, 0.0), arc, lt(0.0, 0.02)],
+            ),
             (
                 "an arc, refused after",
                 vec![at, lt(0.03, 0.0), arc, lt(0.03, 0.02), close],
             ),
-            ("a pending fillet after lines", vec![at, lt(0.03, 0.0), lt(0.03, 0.02), f]),
+            (
+                "a pending fillet after lines",
+                vec![at, lt(0.03, 0.0), lt(0.03, 0.02), f],
+            ),
         ];
         let off_segment = |m: [f64; 2], a: Point2<f64>, b: Point2<f64>| -> f64 {
             let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -5685,13 +5740,14 @@ mod tests {
                 let clicks: Vec<Option<usize>> = (0..lp.points.len())
                     .map(|segment| super::step_of_segment(lp, segment))
                     .collect();
-                if clicks.iter().any(Option::is_some) || !super::step_points(&steps, lp).is_empty() {
+                if clicks.iter().any(Option::is_some) || !super::step_points(&steps, lp).is_empty()
+                {
                     bad.push(format!("{name}: unmapped, yet clicks {clicks:?}"));
                 }
                 unmapped.push(format!("{name}: no map ({:?})", lp.end));
                 continue;
             };
-            eprintln!("reviewer4 {name}: legs {legs:?}, closes {:?}", lp.end.closes());
+            eprintln!("{name}: legs {legs:?}, closes {:?}", lp.end.closes());
             for (leg, &owner) in legs.iter().enumerate() {
                 let points = super::leg_points(lp, leg);
                 let mid = if points.len() == 2 {
@@ -5718,7 +5774,9 @@ mod tests {
                     Some(((m[0] - anchor.x) * theta.sin() - (m[1] - anchor.y) * theta.cos()).abs())
                 };
                 let fine = match steps[owner] {
-                    Step::LineTo(_) => points.len() == 2 && off_segment(mid, prev, corners[owner]) < 1e-9,
+                    Step::LineTo(_) => {
+                        points.len() == 2 && off_segment(mid, prev, corners[owner]) < 1e-9
+                    }
                     // A fillet's arc starts where its own side ends.
                     Step::Fillet { .. } | Step::CloseTo if points.len() > 2 => {
                         side_line(points[0]).is_some_and(|off| off < 1e-9)
@@ -5726,7 +5784,9 @@ mod tests {
                     Step::At(_) | Step::Angle(_) | Step::Fillet { .. } => {
                         points.len() == 2 && side_line(mid).is_some_and(|off| off < 1e-9)
                     }
-                    Step::ArcTo(_) => points.len() > 2 && off_segment(mid, prev, corners[owner]) > 1e-6,
+                    Step::ArcTo(_) => {
+                        points.len() > 2 && off_segment(mid, prev, corners[owner]) > 1e-6
+                    }
                     _ => false,
                 };
                 // Every segment of the leg clicks to the owner.
@@ -5742,7 +5802,7 @@ mod tests {
                 }
             }
         }
-        eprintln!("reviewer4 unmapped: {unmapped:#?}");
+        eprintln!("unmapped: {unmapped:#?}");
         assert!(bad.is_empty(), "{bad:#?}");
     }
 }

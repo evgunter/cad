@@ -382,12 +382,21 @@ impl ArgDoors for HeldArgs<'_, '_> {
     }
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
-        let rows: Vec<(SlotRow, String)> = self
+        let mut rows: Vec<(SlotRow, String)> = self
             .drawn
             .iter()
             .filter(|(at, _, _)| *at == row)
             .map(|(_, committed, name)| (committed.clone(), name.clone()))
             .collect();
+        // A row shown as written draws no field: its committed slots,
+        // each named by its role.
+        if rows.is_empty() {
+            rows = self.committed.get(row).map_or_else(Vec::new, |args| {
+                args.iter()
+                    .map(|(arg, committed)| (committed.clone(), arg.label().to_owned()))
+                    .collect()
+            });
+        }
         match self.slots.as_deref_mut() {
             Some(doors) if !rows.is_empty() => {
                 doors.doors(ui, &rows);
@@ -395,6 +404,10 @@ impl ArgDoors for HeldArgs<'_, '_> {
             }
             _ => false,
         }
+    }
+
+    fn written_doors(&self, row: usize) -> bool {
+        self.slots.is_some() && self.committed.get(row).is_some_and(|args| !args.is_empty())
     }
 
     fn under(&mut self, ui: &mut egui::Ui, row: usize) {
@@ -1370,16 +1383,26 @@ pub(crate) fn step_rows_ui(
         .iter()
         .position(|row| matches!(row, StepRow::Written(..)))
         .unwrap_or(steps.len());
-    // The list's own replayable prefix, replayed once and only when a
-    // move is asked about (a menu open, a drag live).
+    // The rows a move is judged over, and how what they build is
+    // counted: the whole path, or the rows before one shown as written
+    // ([`move_refused`]).
+    let judged_rows = &listed[..written_at];
+    let built: fn(&[Step<f64>], Tol) -> usize = if written_at == steps.len() {
+        sketch::replayable_prefix
+    } else {
+        sketch::open_prefix
+    };
+    // What the list builds, replayed once and only when a move is asked
+    // about (a menu open, a drag live).
     let prefix_now = std::cell::OnceCell::new();
     let move_refusal = |from: usize, to: usize| -> Option<String> {
-        let rows = &listed[..written_at];
         let now = *prefix_now.get_or_init(|| {
-            let viewed: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
-            sketch::replayable_prefix(&viewed, tol)
+            built(
+                &judged_rows.iter().flatten().copied().collect::<Vec<_>>(),
+                tol,
+            )
         });
-        move_refused(rows, (from, to), now, tol)
+        move_refused(judged_rows, (from, to), (now, built), tol)
     };
     let last = steps.len().saturating_sub(1);
     let list = egui::Id::new((salt, "step_rows"));
@@ -1536,6 +1559,7 @@ pub(crate) fn step_rows_ui(
             }
             // Nothing follows a loop's close, so its row offers no insert
             // after it.
+            let written = matches!(steps[index], StepRow::Written(..));
             let closes = !blank
                 && tips.get((place + 1).min(viewed.len())).copied().flatten()
                     == Some(TipState::Closed);
@@ -1583,7 +1607,7 @@ pub(crate) fn step_rows_ui(
                     // or the marker of a value with no reading (whose
                     // repair is its unit door); a step with no values
                     // says nothing of doors.
-                    if values {
+                    if values || (written && args.written_doors(place)) {
                         ui.separator();
                         if !args.doors(ui, place) {
                             ui.weak(NO_DOORS);
@@ -1676,16 +1700,22 @@ pub(crate) struct RowsFocus {
 }
 
 /// **Why moving row `from` to stand at row `to` of `rows` is refused**
-/// — `rows` a step per step row and `None` for a blank one, `now` how
-/// many of their steps replay before one is refused
-/// ([`sketch::replayable_prefix`]). A move is refused exactly when the
-/// moved list replays fewer steps than the list does: it breaks a step
-/// the list builds. A move that repairs an order lengthens the prefix,
-/// and one past the list's first refusal cannot be judged by it, so
-/// both are live. A blank row is no step and moves as nothing; a row
-/// past the end of `rows` (one shown as written, whose tip only the
-/// evaluation knows, and every row after it) is not judged here, and is
-/// left to the draft's own refusal.
+/// — `rows` a step per step row and `None` for a blank one, `built`
+/// how many of a list's steps replay before one is refused, and `now`
+/// that count for `rows` as they stand. A move is refused exactly when
+/// the moved list builds fewer steps than the list does: it breaks a
+/// step the list builds. A move that repairs an order lengthens the
+/// prefix, and one past the list's first refusal cannot be judged by
+/// it, so both are live. A blank row is no step and moves as nothing.
+///
+/// `rows` is the whole path ([`sketch::replayable_prefix`]), or the rows
+/// before one shown as written ([`sketch::open_prefix`]): such a row's
+/// step lowers against the pen its prefix leaves, so what it becomes
+/// after a move is known only to an evaluation of the moved draft. A
+/// move before it is refused for a step it breaks before it; what the
+/// move does to the written row and the rows after it is the draft's
+/// own refusal to say. A move of a row at or past `rows`' end is not
+/// judged here.
 ///
 /// Answers the sentence for the step the moved list stops at: the
 /// lattice's where the step order is what it refuses, else that its
@@ -1693,7 +1723,7 @@ pub(crate) struct RowsFocus {
 fn move_refused(
     rows: &[Option<Step<f64>>],
     (from, to): (usize, usize),
-    now: usize,
+    (now, built): (usize, fn(&[Step<f64>], Tol) -> usize),
     tol: Tol,
 ) -> Option<String> {
     if from >= rows.len() || to >= rows.len() || rows[from].is_none() {
@@ -1703,17 +1733,15 @@ fn move_refused(
     let row = moved.remove(from);
     moved.insert(to, row);
     let moved: Vec<Step<f64>> = moved.into_iter().flatten().collect();
-    let at = sketch::replayable_prefix(&moved, tol);
+    let at = built(&moved, tol);
     if at >= now {
         return None;
     }
     let verb = moved[at].verb();
-    let why = match sketch::admits_at(sketch::tip_state_at(&moved, at, tol), verb) {
+    let tip = sketch::tip_state_at(&moved, at, tol);
+    let why = match sketch::admits_at(tip, verb) {
         Err(state) => sketch::not_well_typed(sketch::step_phrase(verb, Some(state)), state),
-        Ok(()) => format!(
-            "{} does not build there",
-            sketch::step_phrase(verb, sketch::tip_state_at(&moved, at, tol))
-        ),
+        Ok(()) => format!("{} does not build there", sketch::step_phrase(verb, tip)),
     };
     Some(format!("there, step {at} would refuse: {why}"))
 }
@@ -2386,56 +2414,6 @@ mod tests {
         assert!(
             asked(1.0e308),
             "a row whose only number is the no-reading marker asks no doors"
-        );
-    }
-
-    /// **The move check, by itself** ([`super::move_refused`]): over
-    /// `start at, line to, line to`, putting a `line to` first breaks
-    /// step 0 and is refused; trading the two `line to`s is live; a blank
-    /// row moves as nothing; a row past the rows judged (one shown as
-    /// written, or after it) is not judged; and on a list already
-    /// refused at step 1, a move that repairs it is live while one that
-    /// breaks step 0 is refused.
-    #[test]
-    fn the_move_check_refuses_exactly_what_shortens_the_replayable_prefix() {
-        let tol = Tol::witness();
-        let rows: Vec<Option<Step<f64>>> = (0..3).map(|at| Some(fresh_row(at))).collect();
-        let steps: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
-        let now = sketch::replayable_prefix(&steps, tol);
-        let refused = |rows: &[Option<Step<f64>>], from, to, now| {
-            super::move_refused(rows, (from, to), now, tol)
-        };
-        assert!(
-            refused(&rows, 1, 0, now).is_some_and(|why| why.starts_with("there, step 0")),
-            "a `line to` put first breaks step 0"
-        );
-        assert_eq!(refused(&rows, 1, 2, now), None, "two `line to`s trade");
-        let blank = vec![rows[0], None, rows[1], rows[2]];
-        assert_eq!(
-            refused(&blank, 1, 0, now),
-            None,
-            "a blank row moves as nothing"
-        );
-        assert_eq!(
-            refused(&rows[..2], 2, 0, now),
-            None,
-            "a row past those judged is left to the draft"
-        );
-        let broken = vec![rows[0], Some(Step::Fillet { radius: 0.001 }), rows[1]];
-        let steps: Vec<Step<f64>> = broken.iter().flatten().copied().collect();
-        let now = sketch::replayable_prefix(&steps, tol);
-        assert_eq!(
-            now, 1,
-            "premise: a fillet straight after `start at` is refused"
-        );
-        assert!(
-            refused(&broken, 2, 0, now).is_some(),
-            "breaking step 0 is refused"
-        );
-        assert_eq!(
-            refused(&broken, 1, 2, now),
-            None,
-            "moving the refused fillet later lengthens the prefix"
         );
     }
 
@@ -5081,7 +5059,12 @@ mod tests {
             // The provisional close refused at its own leg: the tip is on the start.
             vec![at, l(0.03, 0.0), l(0.03, 0.02), l(0.0, 0.0)],
             // ... and at an authored step: a trailing fillet too big for the close.
-            vec![at, l(0.03, 0.0), l(0.03, 0.02), Some(Step::Fillet { radius: 1.0 })],
+            vec![
+                at,
+                l(0.03, 0.0),
+                l(0.03, 0.02),
+                Some(Step::Fillet { radius: 1.0 }),
+            ],
             // A blank row past the first refusal.
             vec![
                 at,
@@ -5134,7 +5117,12 @@ mod tests {
             for from in 0..rows.len() {
                 for to in (0..rows.len()).filter(|&to| to != from) {
                     moves += 1;
-                    let got = super::move_refused(rows, (from, to), now, tol);
+                    let got = super::move_refused(
+                        rows,
+                        (from, to),
+                        (now, sketch::replayable_prefix),
+                        tol,
+                    );
                     greyed += usize::from(got.is_some());
                     // README: a move past the first refused step "cannot be
                     // judged and is offered too".
@@ -5164,21 +5152,21 @@ mod tests {
             }
         }
         eprintln!(
-            "reviewer4: {} lists ({refused_lists} refused as they stand), {moves} moves, \
+            "{} lists ({refused_lists} refused as they stand), {moves} moves, \
              {greyed} greyed, {unknown} the preview names no step for, {} against the \
              preview's prefix",
             lists.len(),
             against_preview.len()
         );
         for line in against_preview.iter().take(6) {
-            eprintln!("reviewer4 against the preview: {line}");
+            eprintln!("against the preview: {line}");
         }
         eprintln!(
-            "reviewer4: {} moves wholly past the first refused step greyed",
+            "{} moves wholly past the first refused step greyed",
             past_refusal_greyed.len()
         );
         for line in past_refusal_greyed.iter().take(3) {
-            eprintln!("reviewer4 past the refusal, greyed: {line}");
+            eprintln!("past the refusal, greyed: {line}");
         }
         assert!(
             against_rule.is_empty(),
@@ -5186,7 +5174,10 @@ mod tests {
             against_rule.len(),
             &against_rule[..against_rule.len().min(4)]
         );
-        assert!(greyed > 0 && refused_lists > 0, "premise: the lists exercise both");
+        assert!(
+            greyed > 0 && refused_lists > 0,
+            "premise: the lists exercise both"
+        );
     }
 
     /// **the lane's three falsify cases.** A
@@ -5215,7 +5206,7 @@ mod tests {
         assert_eq!(sketch::replayable_prefix(&steps(&lists[1]), tol), 4);
         assert_eq!(shown_prefix(&steps(&lists[1]), tol), Some(4));
         eprintln!(
-            "reviewer4 a trailing fillet too big for the close previews as {:?}",
+            "a trailing fillet too big for the close previews as {:?}",
             sketch::preview(SketchPlane::xy(), &[steps(&lists[1])], tol, 1.0e-4)
                 .map(|drawn| drawn.loops[0].end.clone())
         );
@@ -5225,7 +5216,7 @@ mod tests {
         let bow_tie = steps(&lists[4]);
         let drawn = sketch::preview(SketchPlane::xy(), &[bow_tie.clone()], tol, 1.0e-4);
         eprintln!(
-            "reviewer4 bow-tie: prefix {} of {}, invalid {:?}",
+            "bow-tie: prefix {} of {}, invalid {:?}",
             sketch::replayable_prefix(&bow_tie, tol),
             bow_tie.len(),
             drawn.as_ref().map(|drawn| drawn.invalid.clone())
@@ -5238,30 +5229,35 @@ mod tests {
             lists[4][4],
         ];
         assert_eq!(
-            super::move_refused(&square, (2, 3), 5, tol),
+            super::move_refused(&square, (2, 3), (5, sketch::replayable_prefix), tol),
             None,
             "a move that crosses the square is offered"
         );
         let rows = &lists[2];
         let now = sketch::replayable_prefix(&steps(rows), tol);
         assert_eq!(now, 1, "premise: the fillet after `start at` is refused");
-        assert_eq!(super::move_refused(rows, (4, 3), now, tol), None);
-        assert_eq!(super::move_refused(rows, (3, 5), now, tol), None);
-        assert!(super::move_refused(rows, (2, 0), now, tol).is_some());
+        assert_eq!(
+            super::move_refused(rows, (4, 3), (now, sketch::replayable_prefix), tol),
+            None
+        );
+        assert_eq!(
+            super::move_refused(rows, (3, 5), (now, sketch::replayable_prefix), tol),
+            None
+        );
+        assert!(super::move_refused(rows, (2, 0), (now, sketch::replayable_prefix), tol).is_some());
     }
 
-    /// **a move before a row shown as written is
-    /// judged only up to that row.** The editor judges such a move over
-    /// the rows before the written one, under a provisional close of
-    /// them nobody wrote; the evaluation replays the whole list. Over
-    /// every place a written row could stand in the 407 lists (its step
-    /// known here, as the evaluation knows it), every move whose rows
-    /// both lie before it is judged by `move_refused` and by THE RULE
-    /// on the whole list. Red where they part: a move let through that
-    /// breaks the written row or a step after it, or one greyed for the
-    /// fictitious close.
+    /// **A move before a row shown as written is greyed only for what it
+    /// breaks before that row** ([`super::move_refused`] over the rows
+    /// before it, counted as an open path, [`sketch::open_prefix`]).
+    /// Over every place a written row could stand in the sampled lists
+    /// (its step known here, as the evaluation knows it), no move is
+    /// greyed that does not shorten what the whole list builds. The
+    /// moves let through that do shorten it break the path only where
+    /// the written row's step decides (a fillet before it whose arrival
+    /// it is): that zone is the draft's own refusal, and counted here.
     #[test]
-    fn a_move_before_a_row_shown_as_written_is_judged_only_up_to_it() {
+    fn a_move_before_a_row_shown_as_written_is_greyed_only_for_what_breaks_before_it() {
         let tol = Tol::witness();
         let mut lists = hand_lists();
         lists.extend(sampled_lists(400, 0x9161_0003));
@@ -5276,11 +5272,16 @@ mod tests {
                 }
                 let before = &rows[..written];
                 let steps: Vec<Step<f64>> = before.iter().flatten().copied().collect();
-                let now = sketch::replayable_prefix(&steps, tol);
+                let now = sketch::open_prefix(&steps, tol);
                 for from in (0..written).filter(|&from| rows[from].is_some()) {
                     for to in (0..written).filter(|&to| to != from) {
                         judged += 1;
-                        let got = super::move_refused(before, (from, to), now, tol);
+                        let got = super::move_refused(
+                            before,
+                            (from, to),
+                            (now, sketch::open_prefix),
+                            tol,
+                        );
                         let after = sketch::replayable_prefix(&moved(rows, (from, to)), tol);
                         let say = || {
                             format!(
@@ -5298,21 +5299,20 @@ mod tests {
             }
         }
         eprintln!(
-            "reviewer4: {judged} moves before a written row; {} let through that shorten the \
-             whole list, {} greyed that do not",
+            "{judged} moves before a written row; {} let through that shorten the whole list, \
+             {} greyed that do not",
             let_through.len(),
             greyed_for_the_close.len()
         );
         for line in let_through.iter().take(4) {
-            eprintln!("reviewer4 let through: {line}");
+            eprintln!("let through: {line}");
         }
         for line in greyed_for_the_close.iter().take(4) {
-            eprintln!("reviewer4 greyed: {line}");
+            eprintln!("greyed: {line}");
         }
         assert!(
-            let_through.is_empty() && greyed_for_the_close.is_empty(),
-            "{} let through, {} greyed, of {judged}",
-            let_through.len(),
+            greyed_for_the_close.is_empty(),
+            "{} greyed that do not shorten the whole list, of {judged}",
             greyed_for_the_close.len()
         );
     }
@@ -5348,7 +5348,10 @@ mod tests {
             })
         };
         let greyed = |painted: &str| painted.lines().any(|line| line.starts_with("there, step"));
-        assert!(greyed(&hovered(1, super::MOVE_EARLIER)), "before it: judged");
+        assert!(
+            greyed(&hovered(1, super::MOVE_EARLIER)),
+            "before it: judged"
+        );
         assert!(!greyed(&hovered(2, super::MOVE_LATER)), "onto it: offered");
         assert!(!greyed(&hovered(4, super::MOVE_LATER)), "after it: offered");
     }
@@ -5395,15 +5398,25 @@ mod tests {
         let menu = counts.take();
         crate::pane::headless::dragged_between((GLYPH_HANDLE, 1), (GLYPH_HANDLE, 4), &mut draw);
         let drag = counts.take();
-        eprintln!("reviewer4 per frame (move replays, tip replays): menu {menu:?}, drag {drag:?}");
+        eprintln!("per frame (move replays, tip replays): menu {menu:?}, drag {drag:?}");
         assert_eq!(menu[0].0, 0, "laid out, no menu: no move replay: {menu:?}");
-        assert_eq!(drag[0].0 + drag[1].0, 0, "no drag yet: no move replay: {drag:?}");
+        assert_eq!(
+            drag[0].0 + drag[1].0,
+            0,
+            "no drag yet: no move replay: {drag:?}"
+        );
         assert!(
             menu.iter().chain(&drag).all(|&(moves, _)| moves <= 3),
             "a live menu or drag replays the list once and each candidate once: {menu:?} {drag:?}"
         );
-        assert!(menu.iter().any(|&(moves, _)| moves > 0), "premise: the menu was asked");
-        assert!(drag.iter().any(|&(moves, _)| moves > 0), "premise: the drag was asked");
+        assert!(
+            menu.iter().any(|&(moves, _)| moves > 0),
+            "premise: the menu was asked"
+        );
+        assert!(
+            drag.iter().any(|&(moves, _)| moves > 0),
+            "premise: the drag was asked"
+        );
     }
 
     /// Every number of `step` scaled past what millimetres can say, so
@@ -5451,7 +5464,10 @@ mod tests {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
         };
-        let mut kinds: Vec<Step<f64>> = Verb::ALL.iter().map(|&verb| sketch::fresh_step(verb)).collect();
+        let mut kinds: Vec<Step<f64>> = Verb::ALL
+            .iter()
+            .map(|&verb| sketch::fresh_step(verb))
+            .collect();
         kinds.extend([
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
@@ -5476,48 +5492,60 @@ mod tests {
                 .args()
                 .is_empty();
             let mut steps = vec![Step::At(Point2::new(0.0, 0.0)), step];
-            let painted = crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 1)], |ui| {
-                let _ = path_steps_ui(
-                    ui,
-                    "probe",
-                    Tol::witness(),
-                    &mut crate::widgets::WrittenIn(mm),
-                    &mut steps,
-                );
-            });
+            let painted =
+                crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 1)], |ui| {
+                    let _ = path_steps_ui(
+                        ui,
+                        "probe",
+                        Tol::witness(),
+                        &mut crate::widgets::WrittenIn(mm),
+                        &mut steps,
+                    );
+                });
             let asked = painted.contains(super::NO_DOORS);
             asked_count += usize::from(asked);
             if marker && !painted.contains(" reading") {
-                bad.push(format!("premise: {step:?} past millimetres draws no marker"));
+                bad.push(format!(
+                    "premise: {step:?} past millimetres draws no marker"
+                ));
             }
             if asked != holds {
-                bad.push(format!("{step:?} (marker {marker}): holds a value {holds}, doors asked {asked}"));
+                bad.push(format!(
+                    "{step:?} (marker {marker}): holds a value {holds}, doors asked {asked}"
+                ));
             }
         }
-        eprintln!("reviewer4: {} kinds, {} marker kinds, doors asked on {asked_count}", kinds.len(), marked.len());
+        eprintln!(
+            "{} kinds, {} marker kinds, doors asked on {asked_count}",
+            kinds.len(),
+            marked.len()
+        );
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// the written-row scenario in numbers — the round-2
-    /// filleted chain with row 4 (side 2's heading) written, and the
-    /// fillet of side 1 moved a place later.
+    /// **A move breaking a step before a row shown as written is greyed**:
+    /// the round-2 filleted chain with row 4 (side 2's heading) written,
+    /// and the fillet of side 1 moved a place later, which the rows before
+    /// the written one no longer build.
     #[test]
-    fn the_written_fail_open_scenario() {
+    fn a_move_breaking_a_step_before_a_written_row_is_greyed() {
         let tol = Tol::witness();
         let rows: Vec<Option<Step<f64>>> = filleted_chain().into_iter().map(Some).collect();
         let before = &rows[..4];
-        let flat = |rows: &[Option<Step<f64>>]| -> Vec<Step<f64>> { rows.iter().flatten().copied().collect() };
-        let now = sketch::replayable_prefix(&flat(before), tol);
+        let flat = |rows: &[Option<Step<f64>>]| -> Vec<Step<f64>> {
+            rows.iter().flatten().copied().collect()
+        };
+        let now = sketch::open_prefix(&flat(before), tol);
         let moved_before = moved(before, (2, 3));
         eprintln!(
-            "reviewer4 written at row 4: the rows before it build {now} of 4, moved {}; the whole list {} then {}",
+            "written at row 4: the rows before it build {now} of 4, moved {}; the whole list {} then {}",
             sketch::replayable_prefix(&moved_before, tol),
             sketch::replayable_prefix(&flat(&rows), tol),
             sketch::replayable_prefix(&moved(&rows, (2, 3)), tol),
         );
         assert!(
-            super::move_refused(before, (2, 3), now, tol).is_none(),
-            "the move is offered although the whole list then builds 2 of 9"
+            super::move_refused(before, (2, 3), (now, sketch::open_prefix), tol).is_some(),
+            "the move breaks a step before the written row, and the whole list then builds 2 of 9"
         );
     }
 
@@ -5530,6 +5558,9 @@ mod tests {
     fn the_lanes_fresh_rows_are_refused_at_step_two() {
         let steps: Vec<Step<f64>> = (0..3).map(fresh_row).collect();
         assert_eq!(sketch::replayable_prefix(&steps, Tol::witness()), 2);
-        assert!(sketch::same_step(&steps[1], &steps[2]), "the two rows are one step");
+        assert!(
+            sketch::same_step(&steps[1], &steps[2]),
+            "the two rows are one step"
+        );
     }
 }

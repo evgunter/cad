@@ -17313,9 +17313,7 @@ mod properties_pane_tests {
             SessionOp::DeleteNode {
                 node: startup_node(0),
             },
-            SessionOp::AddProfile {
-                loops: vec![chain],
-            },
+            SessionOp::AddProfile { loops: vec![chain] },
         ]);
         driven.quiet();
         assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
@@ -17346,10 +17344,15 @@ mod properties_pane_tests {
                 .any(|run| run == crate::widgets::NAME_DOOR || run == crate::widgets::RANGE_DOOR)
         };
         let plain = menu(&mut driven, 3);
-        assert!(doors(&plain), "control: a plain leg's menu asks its doors: {plain:?}");
+        assert!(
+            doors(&plain),
+            "control: a plain leg's menu asks its doors: {plain:?}"
+        );
         let written = menu(&mut driven, 2);
         assert!(
-            written.iter().any(|run| run.contains("line to") && run.contains("x")),
+            written
+                .iter()
+                .any(|run| run.contains("line to") && run.contains("x")),
             "premise: row 2 is shown as written: {written:?}"
         );
         assert!(
