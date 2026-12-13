@@ -1122,6 +1122,13 @@ failure-output = "immediate-final"
 # sphere fixtures sampled through the point door, 1.63 s alone on the
 # hosted gate (run 48941603025):
 #    1.628 s  topo clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers
+# The gather-records rows (the product's gather reads the records of
+# what it gathers): five documents, a family read whole and a family of
+# census doors, each at `Sym<Interval>`, read alone in the test profile
+# (this box, one thread):
+#   26.8 s  editor-core::all the_gather_reads_the_records_of_what_it_gathers::each_door_reads_the_records_of_what_it_gathers
+#   16.7 s  editor-core::all the_gather_reads_the_records_of_what_it_gathers::a_family_read_whole_reads_every_members_registrations
+#   91.0 s  editor-core::all the_gather_reads_the_records_of_what_it_gathers::each_member_of_a_family_of_doors_reads_its_own_record
 # The corner's bodies asked the embedding question just under its offer,
 # a child process running the six ops and the gate's ask (this box, the
 # dev profile, alone):
@@ -1129,8 +1136,20 @@ failure-output = "immediate-final"
 # An old row past the 0.25 s bar on the hosted gate of a PR that edits its
 # file (PR 8472, runner at 1.000x the median; alone):
 #    0.47 s  sweep swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign
+# The gather-records review rows (one door's census asked in both
+# orders, a pick against its copy, a family of doors), each at
+# `Sym<Interval>`, read alone in the test profile on the review box:
+#    3.8 s  editor-core::all review_gather_records::a_doors_census_reads_one_record_whoever_asks_first
+#    2.4 s  editor-core::all review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources
+#    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
+  (binary_id(editor-core::all) & test(=review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources)) |
+  (binary_id(editor-core::all) & test(=review_gather_records::a_family_of_doors_gathers_over_records_that_registered)) |
+  (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::each_door_reads_the_records_of_what_it_gathers)) |
+  (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::a_family_read_whole_reads_every_members_registrations)) |
+  (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::each_member_of_a_family_of_doors_reads_its_own_record)) |
   (binary_id(editor-core::all) & test(=a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars)) |
   (binary_id(topo::all) & test(=a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives)) |
   (binary_id(topo::all) & test(=a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer)) |
