@@ -1,0 +1,31 @@
+
+running 1 test
+circle f1                    a=1e2: bound 16.8 u·a, actual err 0.83 u·a
+cellipse f1                  a=1e2: bound 11.8 u·a, actual err 0.45 u·a
+arc f1 r0 ph(1,0)            a=1e2: bound 0.8 u·a, actual err 0.06 u·a
+arc f1 r1 ph(-1,-0)          a=1e2: bound 1.6 u·a, actual err 0.11 u·a
+arc f1 r2 ph(1,-0)           a=1e2: bound 0.8 u·a, actual err 0.06 u·a
+arc f1 r3 ph(-1,0)           a=1e2: bound 1.6 u·a, actual err 0.08 u·a
+arc f1 r4 ph(0,-1)           a=1e2: bound 1.7 u·a, actual err 0.42 u·a
+arc f1 r5 ph(0,1)            a=1e2: bound 1.6 u·a, actual err 0.42 u·a
+circle f1                    a=1e4: bound 16.2 u·a, actual err 0.63 u·a
+cellipse f1                  a=1e4: bound 11.5 u·a, actual err 0.41 u·a
+arc f1 r0 ph(1,0)            a=1e4: bound 0.8 u·a, actual err 0.05 u·a
+arc f1 r1 ph(-1,-0)          a=1e4: bound 1.6 u·a, actual err 0.10 u·a
+arc f1 r2 ph(1,-0)           a=1e4: bound 0.8 u·a, actual err 0.05 u·a
+arc f1 r3 ph(-1,0)           a=1e4: bound 1.6 u·a, actual err 0.10 u·a
+arc f1 r4 ph(0,-1)           a=1e4: bound 1.7 u·a, actual err 0.41 u·a
+arc f1 r5 ph(0,1)            a=1e4: bound 1.6 u·a, actual err 0.41 u·a
+circle f1                    a=1e6: bound 16.7 u·a, actual err 0.92 u·a
+cellipse f1                  a=1e6: bound 11.6 u·a, actual err 0.63 u·a
+arc f1 r0 ph(1,0)            a=1e6: bound 0.8 u·a, actual err 0.05 u·a
+arc f1 r1 ph(-1,-0)          a=1e6: bound 1.6 u·a, actual err 0.14 u·a
+arc f1 r2 ph(1,-0)           a=1e6: bound 0.8 u·a, actual err 0.06 u·a
+arc f1 r3 ph(-1,0)           a=1e6: bound 1.6 u·a, actual err 0.10 u·a
+arc f1 r4 ph(0,-1)           a=1e6: bound 1.7 u·a, actual err 0.40 u·a
+arc f1 r5 ph(0,1)            a=1e6: bound 1.6 u·a, actual err 0.40 u·a
+test curves::conic::polynomial::review_probe::rows::probe_height_bound_scale ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 322 filtered out; finished in 0.03s
+
+EXIT 0

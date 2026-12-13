@@ -1,0 +1,10 @@
+
+running 1 test
+EXT-HI? circle f1 sq-near a=1e6: sampled min -3.1771704018135066e-1 above lo -3.5205078125e-1 + lane 1.0189797537441583e-2
+EXT-HI? circle f3 sq-near a=1e6: sampled min -3.1781222424798666e-1 above lo -3.58154296875e-1 + lane 9.255716314940139e-3
+pointwise remainder worst ratio 1.000; extremes falsified 0; least maxrem/rest 1.991e-1
+test curves::conic::polynomial::review_probe::rows::probe_split_second ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 322 filtered out; finished in 28.48s
+
+EXIT 0

@@ -1,0 +1,56 @@
+
+running 1 test
+arc      cone-far   a=1e0 d0: worst 0.253 fails 0/504
+arc      cone-far   a=1e9 d0: worst 0.282 fails 0/504
+arc      cone-near  a=1e3 d0: worst 0.379 fails 0/504
+arc      cone-near  a=1e3 d1: worst 0.417 fails 0/504
+arc      cone-near  a=1e6 d0: worst 0.430 fails 0/504
+arc      cone-near  a=1e6 d1: worst 0.418 fails 0/504
+arc      cone-near  a=1e9 d0: worst 0.432 fails 0/504
+arc      cone-near  a=1e9 d1: worst 0.421 fails 0/504
+arc      height-near a=1e3 d0: worst 0.361 fails 0/504
+arc      height-near a=1e6 d0: worst 0.359 fails 0/504
+arc      height-near a=1e9 d0: worst 0.361 fails 0/504
+arc      sq*h-near  a=1e3 d0: worst 0.270 fails 0/504
+arc      sq*h-near  a=1e3 d1: worst 0.327 fails 0/504
+arc      sq*h-near  a=1e3 d2: worst 0.377 fails 0/504
+arc      sq*h-near  a=1e6 d0: worst 0.408 fails 0/504
+arc      sq*h-near  a=1e6 d1: worst 0.401 fails 0/504
+arc      sq*h-near  a=1e6 d2: worst 0.381 fails 0/504
+arc      sq*h-near  a=1e9 d0: worst 0.408 fails 0/504
+arc      sq*h-near  a=1e9 d1: worst 0.401 fails 0/504
+arc      sq*h-near  a=1e9 d2: worst 0.382 fails 0/504
+arc      sq-far     a=1e6 d0: worst 0.276 fails 0/504
+arc      sq-far     a=1e9 d0: worst 0.261 fails 0/504
+arc      sq-near    a=1e3 d0: worst 0.373 fails 0/504
+arc      sq-near    a=1e3 d1: worst 0.422 fails 0/504
+arc      sq-near    a=1e3 d3: worst 0.357 fails 0/504
+arc      sq-near    a=1e6 d0: worst 0.437 fails 0/504
+arc      sq-near    a=1e6 d1: worst 0.423 fails 0/504
+arc      sq-near    a=1e9 d0: worst 0.438 fails 0/504
+arc      sq-near    a=1e9 d1: worst 0.426 fails 0/504
+arc      sq^2-far   a=1e6 d1: worst 0.270 fails 0/504
+arc      sq^2-near  a=1e3 d0: worst 0.326 fails 0/504
+arc      sq^2-near  a=1e3 d1: worst 0.354 fails 0/504
+arc      sq^2-near  a=1e3 d2: worst 0.382 fails 0/504
+arc      sq^2-near  a=1e3 d3: worst 0.398 fails 0/504
+arc      sq^2-near  a=1e6 d0: worst 0.437 fails 0/504
+arc      sq^2-near  a=1e6 d1: worst 0.432 fails 0/504
+arc      sq^2-near  a=1e6 d2: worst 0.423 fails 0/504
+arc      sq^2-near  a=1e6 d3: worst 0.401 fails 0/504
+arc      sq^2-near  a=1e9 d0: worst 0.439 fails 0/504
+arc      sq^2-near  a=1e9 d1: worst 0.434 fails 0/504
+arc      sq^2-near  a=1e9 d2: worst 0.427 fails 0/504
+arc      sq^2-near  a=1e9 d3: worst 0.405 fails 0/504
+arc      wall-near  a=1e3 d0: worst 0.296 fails 0/504
+arc      wall-near  a=1e3 d1: worst 0.389 fails 0/504
+arc      wall-near  a=1e6 d0: worst 0.410 fails 0/504
+arc      wall-near  a=1e6 d1: worst 0.389 fails 0/504
+arc      wall-near  a=1e9 d0: worst 0.411 fails 0/504
+arc      wall-near  a=1e9 d1: worst 0.394 fails 0/504
+total fails 0
+test curves::conic::polynomial::review_probe::rows::probe_jet_bounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 322 filtered out; finished in 1.06s
+
+EXIT 0

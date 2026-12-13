@@ -1,0 +1,21 @@
+jet-third-leibniz: KILLED by the_jet_is_the_values_derivatives
+jet-kappa2-sign: KILLED by the_jet_is_the_values_derivatives
+jet-sincos-uncharged: SURVIVED
+range-no-fourth: KILLED by a_range_holds_the_window
+range-second-halved: KILLED by a_range_holds_the_window
+range-value-unwidened: SURVIVED
+half-angle-t2-offset: KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor
+half-angle-t1: KILLED by the_half_angle_coefficients_are_the_value_about_the_anchor
+half-angle-rebased-constant: SURVIVED
+sq-cross-undoubled: KILLED by a_squared_distance_is_the_points_own_within_its_bound
+dover-no-halfwidth: SURVIVED
+dover-rates-unwidened: SURVIVED
+noise-no-eval: SURVIVED
+split-mean: KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor
+split-no-shift: KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor
+height-skew-uncharged: KILLED by a_heights_bound_holds_on_an_admitted_skewed_frame
+height-off-dropped: SURVIVED
+turn-sups-centre: KILLED by a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor
+dbound-no-slack: SURVIVED
+extremes-rounded-no-coeff: SURVIVED
+DONE

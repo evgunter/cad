@@ -1,0 +1,48 @@
+   Compiling num-traits v0.2.19
+   Compiling either v1.16.0
+   Compiling getrandom v0.4.3
+   Compiling version_check v0.9.5
+   Compiling rayon v1.12.0
+   Compiling slotmap v1.1.1
+   Compiling tempfile v3.27.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling rusty-fork v0.3.1
+   Compiling num-integer v0.1.46
+   Compiling num-bigint v0.4.8
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling proptest v1.11.0
+   Compiling geom-core v0.0.0 (/root/.local/share/cad-work/review-9150-r2/main-wt/crates/geom-core)
+   Compiling bvh v0.0.0 (/root/.local/share/cad-work/review-9150-r2/main-wt/crates/bvh)
+   Compiling geom v0.0.0 (/root/.local/share/cad-work/review-9150-r2/main-wt/crates/geom)
+   Compiling geom-brep v0.0.0 (/root/.local/share/cad-work/review-9150-r2/main-wt/crates/geom-brep)
+    Finished `release` profile [optimized] target(s) in 3m 30s
+     Running unittests src/lib.rs (target/release/deps/geom_brep-725933e5830ddbc8)
+
+running 1 test
+NOISE rho 300 depth -1e-6: noise 3.1893119822164846e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 9.55603038512538e-12
+NOISE rho 300 depth -1e-5: noise 3.1870148426579076e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 1.5250262397304912e-12
+NOISE rho 300 depth -3e-7: noise 3.192632649522584e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 8.299229884459148e-11
+NOISE rho 500 depth -1e-6: noise 8.86821933935838e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 6.448417993491968e-11
+NOISE rho 500 depth -1e-5: noise 8.864393006041705e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 7.219116119781474e-12
+NOISE rho 500 depth -3e-7: noise 8.873751538013043e-10 meter Ok(Zero) -> certified 2 (truth 2), worst off 2.619955364514966e-11
+NOISE rho 700 depth -1e-6: noise 1.7389297641697843e-9 meter Err(Indeterminate { margin: MarginDiag(Value(1.7389297641697843e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.5561146020023637e-10
+NOISE rho 700 depth -1e-5: noise 1.7383942112729383e-9 meter Err(Indeterminate { margin: MarginDiag(Value(1.7383942112729383e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.1377731693400879e-11
+NOISE rho 700 depth -3e-7: noise 1.7397041371982095e-9 meter Err(Indeterminate { margin: MarginDiag(Value(1.7397041371982095e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 4.615021879190648e-11
+NOISE rho 1000 depth -1e-6: noise 3.549998561461942e-9 meter Err(Indeterminate { margin: MarginDiag(Value(3.549998561461942e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 6.839697706047688e-11
+NOISE rho 1000 depth -1e-5: noise 3.549233629110953e-9 meter Err(Indeterminate { margin: MarginDiag(Value(3.549233629110953e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.0004228212989394e-11
+NOISE rho 1000 depth -3e-7: noise 3.551104664250788e-9 meter Err(Indeterminate { margin: MarginDiag(Value(3.551104664250788e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> Ok(Err(Meter { row: "conic_quadric_sub_root_slack" }))
+NOISE rho 1200 depth -1e-6: noise 5.112649127570397e-9 meter Err(Indeterminate { margin: MarginDiag(Value(5.112649127570397e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.5309379638843174e-10
+NOISE rho 1200 depth -1e-5: noise 5.111731275553783e-9 meter Err(Indeterminate { margin: MarginDiag(Value(5.111731275553783e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.837644009942789e-11
+NOISE rho 1200 depth -3e-7: noise 5.1139763835373185e-9 meter Err(Indeterminate { margin: MarginDiag(Value(5.1139763835373185e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> Ok(Err(Meter { row: "conic_quadric_sub_root_slack" }))
+NOISE rho 1500 depth -1e-6: noise 7.989532028576684e-9 meter Err(Indeterminate { margin: MarginDiag(Value(7.989532028576684e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.5856267587791733e-10
+NOISE rho 1500 depth -1e-5: noise 7.988384797040973e-9 meter Err(Indeterminate { margin: MarginDiag(Value(7.988384797040973e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> certified 2 (truth 2), worst off 1.9048019743130766e-12
+NOISE rho 1500 depth -3e-7: noise 7.991191014313856e-9 meter Err(Indeterminate { margin: MarginDiag(Value(7.991191014313856e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("conic_quadric_ladder_noise") }) -> Ok(Err(Meter { row: "conic_quadric_sub_root_slack" }))
+NOISE rho 3000 depth -1e-6: noise 3.196627346651059e-8 meter Ok(Positive) -> Ok(Err(Meter { row: "conic_quadric_sub_root_slack" }))
+NOISE rho 3000 depth -1e-5: noise 3.1963979337255476e-8 meter Ok(Positive) -> certified 2 (truth 2), worst off 9.09350707018928e-12
+NOISE rho 3000 depth -3e-7: noise 3.1969591101117886e-8 meter Ok(Positive) -> Ok(Err(Meter { row: "conic_quadric_sub_root_slack" }))
+test curve_face::conic_quadric::in_band_sweep::review_9150_r2_noise_family ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2131 filtered out; finished in 0.01s
+
+EXIT 0

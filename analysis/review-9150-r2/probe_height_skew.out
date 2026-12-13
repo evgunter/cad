@@ -1,0 +1,58 @@
+
+running 1 test
+lean 0u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333333, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666666 })
+lean 4u not admitted (Vec3 { x: 0.6666666666666666, y: -0.33333333333333287, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666671 })
+lean 8u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333324, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666675 })
+lean 16u not admitted (Vec3 { x: 0.6666666666666666, y: -0.33333333333333154, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666684 })
+lean 20u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333311, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666689 })
+lean 24u not admitted (Vec3 { x: 0.6666666666666666, y: -0.33333333333333065, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666693 })
+lean 28u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333302, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666697 })
+lean 32u not admitted (Vec3 { x: 0.6666666666666666, y: -0.33333333333332976, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666702 })
+lean 40u not admitted (Vec3 { x: 1.0, y: 0.0, z: 4.440892098500626e-15 }, Vec3 { x: 0.0, y: 0.0, z: 1.0 })
+lean 40u not admitted (Vec3 { x: 1.0, y: 4.440892098500626e-15, z: 0.0 }, Vec3 { x: 4.440892098500626e-15, y: 0.0, z: 1.0 })
+lean 40u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333289, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666711 })
+lean 64u not admitted (Vec3 { x: 1.0, y: 0.0, z: 7.105427357601002e-15 }, Vec3 { x: 0.0, y: 0.0, z: 1.0 })
+lean 64u not admitted (Vec3 { x: 1.0, y: 7.105427357601002e-15, z: 0.0 }, Vec3 { x: 7.105427357601002e-15, y: 0.0, z: 1.0 })
+lean 64u not admitted (Vec3 { x: 0.6666666666666666, y: -0.3333333333333262, z: 0.6666666666666666 }, Vec3 { x: 0.3333333333333333, y: 0.6666666666666666, z: 0.6666666666666737 })
+worst ratio 1.000
+  lean 0u circle a=1e6: used 0.000 of the bound
+  lean 0u circle a=1e6: used 0.089 of the bound
+  lean 0u circle a=1e6: used 0.064 of the bound
+  lean 0u cell a=1e6: used 0.000 of the bound
+  lean 0u cell a=1e6: used 0.085 of the bound
+  lean 0u cell a=1e6: used 0.076 of the bound
+  lean 0u arc a=1e6: used 0.000 of the bound
+  lean 0u arc a=1e6: used 0.072 of the bound
+  lean 0u arc a=1e6: used 0.065 of the bound
+  lean 0u circle a=1e6: used 0.000 of the bound
+  lean 0u circle a=1e6: used 0.089 of the bound
+  lean 0u circle a=1e6: used 0.064 of the bound
+  lean 0u cell a=1e6: used 0.000 of the bound
+  lean 0u cell a=1e6: used 0.085 of the bound
+  lean 0u cell a=1e6: used 0.076 of the bound
+  lean 0u arc a=1e6: used 0.000 of the bound
+  lean 0u arc a=1e6: used 0.072 of the bound
+  lean 0u arc a=1e6: used 0.065 of the bound
+  lean 28u circle a=1e6: used 1.000 of the bound
+  lean 28u circle a=1e6: used 0.833 of the bound
+  lean 28u circle a=1e6: used 0.077 of the bound
+  lean 28u cell a=1e6: used 1.000 of the bound
+  lean 28u cell a=1e6: used 0.835 of the bound
+  lean 28u cell a=1e6: used 0.088 of the bound
+  lean 28u arc a=1e6: used 1.000 of the bound
+  lean 28u arc a=1e6: used 0.815 of the bound
+  lean 28u arc a=1e6: used 0.065 of the bound
+  lean 28u circle a=1e6: used 1.000 of the bound
+  lean 28u circle a=1e6: used 0.836 of the bound
+  lean 28u circle a=1e6: used 0.064 of the bound
+  lean 28u cell a=1e6: used 1.000 of the bound
+  lean 28u cell a=1e6: used 0.836 of the bound
+  lean 28u cell a=1e6: used 0.082 of the bound
+  lean 28u arc a=1e6: used 1.000 of the bound
+  lean 28u arc a=1e6: used 0.809 of the bound
+  lean 28u arc a=1e6: used 0.082 of the bound
+test curves::conic::polynomial::review_probe::rows::probe_height_skew ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 322 filtered out; finished in 0.21s
+
+EXIT 0

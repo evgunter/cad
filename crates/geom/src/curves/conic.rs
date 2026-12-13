@@ -3137,3 +3137,6 @@ pub use polynomial::{ConicPoly, MAX_DEGREE, Position};
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp, clippy::panic)]
 mod polynomial_rows;
+
+#[cfg(test)]
+mod review_bits;
