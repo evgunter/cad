@@ -733,6 +733,10 @@ pub(crate) const CURVED_FACE_PICKED: &str =
 /// flat face, which it latches as the face drawn on.
 pub(crate) const SELECTED_FACE_LATCHED: &str = "drawing on the selected face";
 
+/// What the profile-on-a-face form says when it opens on a selected
+/// datum, which it latches as the datum drawn on.
+pub(crate) const SELECTED_DATUM_LATCHED: &str = "drawing on the selected datum";
+
 /// What a latch button says on its hover while no face is selected.
 const PICK_A_FACE_FIRST: &str = "click a face in the viewport first";
 
@@ -1942,20 +1946,26 @@ impl ViewerBehavior<'_> {
         }
         self.drafts.on_face_open = true;
         let latched = match self.session.selection() {
-            Selection::Face(face) => self.drafts.latch_on_face(
-                face,
-                self.session.doc(),
-                self.session
-                    .evaluation_arc()
-                    .map(|evaluation| &**evaluation),
-            ),
-            Selection::Node(node) => self.drafts.latch_on_datum(*node, self.session.doc()),
-            _ => false,
+            Selection::Face(face) => self
+                .drafts
+                .latch_on_face(
+                    face,
+                    self.session.doc(),
+                    self.session
+                        .evaluation_arc()
+                        .map(|evaluation| &**evaluation),
+                )
+                .then_some(SELECTED_FACE_LATCHED),
+            Selection::Node(node) => self
+                .drafts
+                .latch_on_datum(*node, self.session.doc())
+                .then_some(SELECTED_DATUM_LATCHED),
+            _ => None,
         };
-        if latched {
+        if let Some(said) = latched {
             self.notices.push(frame::Message::new(
                 frame::Subject::Document,
-                SELECTED_FACE_LATCHED.to_owned(),
+                said.to_owned(),
                 frame::Retold::Again,
             ));
         }
