@@ -187,7 +187,7 @@
 //!   the line within the band goes unread, and where the edge lies above
 //!   the line within the band, the sliver between them, which is no face,
 //!   is presented as face, which costs a certificate, never a wrong one;
-//! - **the depth** ([`side_at_order_two`]): at a straight-angle corner,
+//! - **the depth** ([`bends_onto_face`]): at a straight-angle corner,
 //!   where the other edge's rate off the separator (the read edge's curve
 //!   continued) holds zero at the vertex, the edge is read on its bend's
 //!   side, and it may stand on the other side beside the vertex by up to
@@ -9448,16 +9448,47 @@ impl ChartCurve {
     /// of each lap's box, moved by that lap's shift ([`Self::reduced`]).
     /// `None` past its span where it is not read there.
     fn raw(&self, t: Interval) -> Option<[Interval; 2]> {
+        self.laps(t, true, |row_t| {
+            Some(self.row.chart_box(at(row_t.lo()), at(row_t.hi())))
+        })
+    }
+
+    /// **The hull over the laps `t` covers** ([`Self::reduced`]) of the box
+    /// `read` gives on each lap's part of the row, moved by the lap's shift
+    /// where `shifted` (a point's, not a derivative's); `None` where a lap
+    /// reads none, or a box's ends do not certify ([`bounds`]).
+    fn laps(
+        &self,
+        t: Interval,
+        shifted: bool,
+        read: impl Fn(Interval) -> Option<geom_brep::ChartWindow<Interval>>,
+    ) -> Option<[Interval; 2]> {
         let mut acc: Option<[Interval; 2]> = None;
         for (row_t, shift) in self.reduced(t)? {
-            let w = self.row.chart_box(at(row_t.lo()), at(row_t.hi()));
-            let lap = [
-                bounds(w.u_min, w.u_max)? + shift[0],
-                bounds(w.v_min, w.v_max)? + shift[1],
-            ];
+            let w = read(row_t)?;
+            let mut lap = [bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?];
+            if shifted {
+                lap = [lap[0] + shift[0], lap[1] + shift[1]];
+            }
             acc = Some(acc.map_or(lap, |h| [hull(h[0], lap[0]), hull(h[1], lap[1])]));
         }
         acc
+    }
+
+    /// A derivative's box over the laps `t` covers on `axis`, in the
+    /// frame's linear part ([`Self::laps`], unshifted); the whole line where
+    /// a lap reads none.
+    fn derivative(
+        &self,
+        axis: Axis,
+        t: Interval,
+        read: impl Fn(Interval) -> Option<geom_brep::ChartWindow<Interval>>,
+    ) -> Interval {
+        match (self.laps(t, false, read), self.frame) {
+            (Some(r), None) => r[axis.index()],
+            (Some(r), Some(f)) => f.linear(r)[axis.index()],
+            (None, _) => whole_line(),
+        }
     }
 
     /// **`t` read on the row**, as the parts of the span it covers, each
@@ -9525,32 +9556,14 @@ impl ChartCurve {
     /// point whose shift by whole laps widens it is no point, and reads
     /// [`Self::rate`]'s hull over it: sound, and wider.
     fn rate_from(&self, axis: Axis, t: Interval, side: Option<geom::ParamSide>) -> Interval {
-        let lap_rate = |row_t: Interval| -> Option<[Interval; 2]> {
+        self.derivative(axis, t, |row_t| {
             let (lo, hi) = (row_t.lo(), row_t.hi());
-            let w = match side {
+            match side {
                 Some(side) if lo == hi => self.row.rate_from(at(lo), side),
                 _ => self.row.rate_box(at(lo), at(hi)),
             }
-            .ok()?;
-            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
-        };
-        let r = self.reduced(t).and_then(|parts| {
-            parts
-                .into_iter()
-                .try_fold(None, |acc: Option<[Interval; 2]>, (row_t, _)| {
-                    let r = lap_rate(row_t)?;
-                    Some(Some(
-                        acc.map_or(r, |h| [hull(h[0], r[0]), hull(h[1], r[1])]),
-                    ))
-                })
-        });
-        let Some(Some(r)) = r else {
-            return whole_line();
-        };
-        match self.frame {
-            None => r[axis.index()],
-            Some(f) => f.linear(r)[axis.index()],
-        }
+            .ok()
+        })
     }
 
     /// Its second derivative on `axis` over `t`, enclosed: the row's
@@ -9558,30 +9571,11 @@ impl ChartCurve {
     /// frame. The whole line where the row has none there, typed by
     /// `geom_brep`.
     fn second_rate(&self, axis: Axis, t: Interval) -> Interval {
-        let lap = |row_t: Interval| -> Option<[Interval; 2]> {
-            let w = self
-                .row
+        self.derivative(axis, t, |row_t| {
+            self.row
                 .second_rate_box(at(row_t.lo()), at(row_t.hi()))
-                .ok()?;
-            Some([bounds(w.u_min, w.u_max)?, bounds(w.v_min, w.v_max)?])
-        };
-        let r = self.reduced(t).and_then(|parts| {
-            parts
-                .into_iter()
-                .try_fold(None, |acc: Option<[Interval; 2]>, (row_t, _)| {
-                    let r = lap(row_t)?;
-                    Some(Some(
-                        acc.map_or(r, |h| [hull(h[0], r[0]), hull(h[1], r[1])]),
-                    ))
-                })
-        });
-        let Some(Some(r)) = r else {
-            return whole_line();
-        };
-        match self.frame {
-            None => r[axis.index()],
-            Some(f) => f.linear(r)[axis.index()],
-        }
+                .ok()
+        })
     }
 
     /// **How many whole turns one lap of the parameter moves the image on
@@ -9972,20 +9966,8 @@ fn present_wall<'a>(
         // The other edge is a parallel ([`reading`]), so its direction
         // has no `v` part and the curve's rate on `u` multiplies zero.
         let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
-        let jet = Jet::of(&chart, Axis::V, th.t, t);
         let vertex = [held, along];
-        match leaves_graph(
-            piece,
-            th,
-            Axis::V,
-            tau,
-            jet,
-            rising,
-            above,
-            vertex,
-            (x, a),
-            band,
-        ) {
+        match leaves_graph(piece, th, Axis::V, tau, rising, above, vertex, (x, a), band) {
             Some(Ok(())) => {}
             Some(Err(e)) => return Err(e),
             None => return Err(Unpresented::Local(None)),
@@ -10397,7 +10379,7 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) ->
     )
 }
 
-/// The funnel site of a corner's depth ([`side_at_order_two`],
+/// The funnel site of a corner's depth ([`bends_onto_face`],
 /// `crate::order_two::depth_within`): how far a corner's other edge, tangent
 /// to the separator at the vertex, could stand on the side its bend turns
 /// away from beside the vertex, times the chart's speed (an upper bound),
@@ -10405,70 +10387,69 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) ->
 /// of the presentation's ε concessions (the module docs list them).
 pub(crate) const SELF_INTERSECTION_CORNER_DEPTH: &str = "self_intersection_corner_depth";
 
-/// **The side a corner's other edge leaves the separator on, read at order
-/// two** ([`crate::order_two`]): `rate` an enclosure of its height's first
-/// derivative at the vertex's own parameter, `bend` of the second over a
-/// piece from the vertex, both against the parameter's distance from the
-/// vertex and oriented so the face's side is positive, `metres_per_unit`
-/// the metres one unit of height stands for. Read only where `rate` holds zero (the first order cannot
-/// sign it there; no smaller piece holding the vertex changes that). The
-/// side is the bend's sign off its enclosure, held against no band, where
-/// the depth is decided within ε at [`SELF_INTERSECTION_CORNER_DEPTH`];
-/// `None` otherwise.
-fn side_at_order_two(
+/// The funnel site of a corner's bend ([`bends_onto_face`]): the sign of
+/// the second derivative of the other edge's height off the separator over
+/// the piece at the vertex, oriented so the face's side is positive, read
+/// off its enclosure ([`enclosure_sign_as`]).
+pub(crate) const SELF_INTERSECTION_CORNER_BEND: &str = "self_intersection_corner_bend";
+
+/// The funnel site of a straight angle ([`straight_angle`]): the sign of an
+/// edge's advance from a corner's vertex along the axis the read edge runs
+/// on, read off its enclosure ([`enclosure_sign_as`]): the other edge's, to
+/// tell whether it leaves along the read edge's continuation, and the read
+/// line's own (`present_line_corner`'s `line_away`).
+pub(crate) const SELF_INTERSECTION_CORNER_STRAIGHT: &str = "self_intersection_corner_straight";
+
+/// **The corner's other edge bends onto the face's side, read at order
+/// two** ([`crate::order_two`]). Its height η off the separator (the read
+/// edge's curve continued past the vertex), against `s ≥ 0`, the
+/// parameter's distance from the vertex along the edge: `rate` encloses
+/// η′(0), a point read at the vertex's own parameter, and `bend` encloses
+/// η″ over the piece from the vertex, both oriented so the face's side is
+/// positive. By Taylor's theorem, over the piece
+/// `η(s) ≥ η(0) + r·s + b·s²/2` for every `r` in `rate` and `b` the least
+/// of `bend`, whose least over `s ≥ 0` is `η(0) − r²/(2b)`: the **depth**
+/// `r²/(2b)`, in units of η, carried into metres by `metres_per_unit`,
+/// which must be an upper bound on the chart's speed along η over the
+/// reach. Asked only where `rate` holds zero (the first order cannot sign
+/// the piece at the vertex, and no smaller piece holding the vertex
+/// changes that, [`SELF_INTERSECTION_CORNER_DEPARTS`]); true where `bend` is
+/// decided positive ([`SELF_INTERSECTION_CORNER_BEND`]) and the depth is
+/// decided within ε ([`SELF_INTERSECTION_CORNER_DEPTH`]). A bend not decided
+/// onto the face asks no depth.
+fn bends_onto_face(
     rate: Interval,
     bend: impl FnOnce() -> Interval,
     metres_per_unit: f64,
     band: Band,
-) -> Option<Sign> {
-    if !(rate.lo() <= 0.0 && 0.0 <= rate.hi()) {
-        return None;
+) -> bool {
+    if enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS).is_some() {
+        return false;
     }
     let bend = bend();
-    if !bend.is_certified() {
-        return None;
+    if enclosure_sign_as(bend, SELF_INTERSECTION_CORNER_BEND) != Some(Sign::Positive) {
+        return false;
     }
-    let (side, least) = if bend.lo() > 0.0 {
-        (Sign::Positive, bend.lo())
-    } else if bend.hi() < 0.0 {
-        (Sign::Negative, -bend.hi())
-    } else {
-        return None;
-    };
     crate::order_two::depth_within(
         SELF_INTERSECTION_CORNER_DEPTH,
         rate,
-        least,
+        bend.lo(),
         metres_per_unit,
         band,
     )
-    .map(|_| side)
+    .is_some()
 }
 
-/// **A curve's graph over its column axis, to second order**: from its
-/// chart tangent `τ = (τ_a, τ_b)` and second derivative `κ` (`a` the column
-/// axis), the graph's slope `g′ = τ_b/τ_a` and its second derivative
-/// `g″ = (τ_a·κ_b − τ_b·κ_a)/τ_a³`, and the sign of `τ_a`. `None` where
-/// an enclosure does not certify or `τ_a` is not decided one sign.
-fn graph_jet(
-    (tau_a, tau_b): (Interval, Interval),
-    (kappa_a, kappa_b): (Interval, Interval),
-) -> Option<(Interval, Interval, f64)> {
-    let certified = [tau_a, tau_b, kappa_a, kappa_b]
-        .iter()
-        .all(|x| x.is_certified());
-    let sign = if !certified {
-        return None;
-    } else if tau_a.lo() > 0.0 {
-        1.0
-    } else if tau_a.hi() < 0.0 {
-        -1.0
-    } else {
-        return None;
-    };
-    let slope = tau_b / tau_a;
-    let second = (tau_a * kappa_b - tau_b * kappa_a) / tau_a.powi(3);
-    Some((slope, second, sign))
+/// **A corner's other edge leaves along the read edge's continuation**: its
+/// `advance` from the vertex along the axis the read edge runs on is decided
+/// `onward` ([`SELF_INTERSECTION_CORNER_STRAIGHT`]), the way the read edge
+/// came to the vertex. One leaving the other way runs back along the read
+/// edge's own ray: a tied vertex, tier 3's, which the order-two reading does
+/// not read. The one test of all three readers ([`leaves_line`],
+/// [`leaving`], [`leaves_curve`]), each handing in its edge's advance at the
+/// vertex.
+fn straight_angle(advance: Interval, onward: Sign) -> bool {
+    enclosure_sign_as(advance, SELF_INTERSECTION_CORNER_STRAIGHT) == Some(onward)
 }
 
 /// **The curve read through a corner, at the vertex and over the columns**:
@@ -10481,35 +10462,6 @@ struct Jet {
     second: (Interval, Interval),
 }
 
-/// **A straight other edge leaves the curve's graph onto the face's side,
-/// read at order two** ([`leaving`]): along the edge from the vertex,
-/// `p(λ) = p₀ + λ·d`, its height over the graph has `η′(0) = d_b − g′·d_a`
-/// at the vertex's own parameter and `η″ = −g″·d_a²` over the columns
-/// ([`graph_jet`]), oriented by the face's side and the sign of `τ_a`, and
-/// read by [`side_at_order_two`] in the chart's largest speed.
-fn bends_off_graph(
-    tau: (Interval, Interval),
-    jet: Jet,
-    (da, db): (Interval, Interval),
-    side: f64,
-    lever: f64,
-    band: Band,
-) -> bool {
-    let Some((_, second, sign)) = graph_jet(tau, jet.second) else {
-        return false;
-    };
-    let Some((slope_v, _, sign_v)) = graph_jet(jet.at_vertex, jet.second) else {
-        return false;
-    };
-    if sign != sign_v {
-        return false;
-    }
-    let orient = at(side * sign);
-    let rate = (db - slope_v * da) * orient;
-    let bend = || (at(0.0) - second * da.powi(2)) * orient;
-    side_at_order_two(rate, bend, lever, band) == Some(Sign::Positive)
-}
-
 impl Jet {
     fn of(chart: &ChartCurve, column: Axis, t_v: f64, ts: Interval) -> Self {
         let other = column.other();
@@ -10517,6 +10469,68 @@ impl Jet {
             at_vertex: (chart.rate(column, at(t_v)), chart.rate(other, at(t_v))),
             second: (chart.second_rate(column, ts), chart.second_rate(other, ts)),
         }
+    }
+}
+
+/// **The read curve's graph over its column axis, to second order**, as
+/// [`leaving`] and [`leaves_curve`] read an other edge's height over it,
+/// `η = h_b − g(h_a)` (`a` the column axis): `slope` encloses `g′` over
+/// the columns (`τ_b/τ_a`, `τ` the curve's chart tangent over `ts`), `at`
+/// encloses `g′` at the other edge's end, and `second` encloses `g″`
+/// (`(τ_a·κ_b − τ_b·κ_a)/τ_a³`, `κ` its second derivative over `ts`);
+/// `orient` turns η onto the face's side (the face's side times the sign
+/// of `τ_a`, decided at [`SELF_INTERSECTION_COLUMN`] over the columns and
+/// at the vertex alike).
+///
+/// `at` is a true enclosure of `g′` where the other edge ends: the curve's
+/// slope at its own vertex parameter, `τ_b/τ_a` there, plus `g″` over the
+/// columns times `gap`, the column distance from the curve's point at the
+/// vertex to the other edge's end, which [`on_vertex`] holds within the
+/// band (the mean value theorem, both points in the columns).
+struct OverGraph {
+    slope: Interval,
+    at: Interval,
+    second: Interval,
+    orient: Interval,
+}
+
+impl OverGraph {
+    /// The graph from the curve's tangent over the columns `tau` and its
+    /// [`Jet`], oriented by the face's `side`, its slope read `gap` along
+    /// the columns from the vertex; `None` where `τ_a` is not one sign over
+    /// the columns and at the vertex alike.
+    fn of(
+        (tau_a, tau_b): (Interval, Interval),
+        jet: Jet,
+        side: f64,
+        gap: Interval,
+    ) -> Option<Self> {
+        let sign = column_advance(tau_a)?;
+        if column_advance(jet.at_vertex.0) != Some(sign) {
+            return None;
+        }
+        let (kappa_a, kappa_b) = jet.second;
+        let second = (tau_a * kappa_b - tau_b * kappa_a) / tau_a.powi(3);
+        let sign = if sign == Sign::Positive { 1.0 } else { -1.0 };
+        Some(Self {
+            slope: tau_b / tau_a,
+            at: jet.at_vertex.1 / jet.at_vertex.0 + second * gap,
+            second,
+            orient: at(side * sign),
+        })
+    }
+
+    /// η′ at the other edge's end, oriented: `h_b′ − g′·h_a′`, its rate
+    /// `(h_a′, h_b′)` there.
+    fn rate(&self, (ha, hb): (Interval, Interval)) -> Interval {
+        (hb - self.at * ha) * self.orient
+    }
+
+    /// η″ over a piece, oriented: `h_b″ − g′·h_a″ − g″·h_a′²`, its rate
+    /// `h_a′` and second derivative `(h_a″, h_b″)` over the piece. A
+    /// straight edge is the case `h″ = 0`.
+    fn bend(&self, ha: Interval, (ha2, hb2): (Interval, Interval)) -> Interval {
+        (hb2 - self.slope * ha2 - self.second * ha.powi(2)) * self.orient
     }
 }
 
@@ -10794,12 +10808,16 @@ fn corner_of(
 ///    line or graph wherever they are in `R` or the cell ([`beside_of`]
 ///    and [`graph_beside`] for a curve; [`corner_beside`] and
 ///    [`walls_read`] for a line, in a plane's affine frame), and `O`
-///    leaves `V` strictly into `E`'s face side and stays there within
-///    `R` ([`leaving`], [`leaves_curve`], [`leaves_line`]; a line corner
-///    reads it, and its walls, over `R` and the cell together): over its
-///    whole length in `R`, so its far end `F`, where it is in `R`, is
-///    strictly there too ([`far_end`]). The vertices admitted in reach are `V` and `F`, and
-///    for a curve `E`'s other end, which the run read passes outside `R`.
+///    leaves `V` into `E`'s face side and stays there within `R`
+///    ([`leaving`], [`leaves_curve`], [`leaves_line`]; a line corner
+///    reads it, and its walls, over `R` and the cell together): strictly,
+///    where its rate off `E`'s line or graph is one sign, and at a straight
+///    angle, where that rate holds zero at `V`, by its bend at order two,
+///    standing across beside `V` within the depth, decided within ε
+///    ([`bends_onto_face`]); over its whole length in `R`, so its far end
+///    `F`, where it is in `R`, is there too ([`far_end`]). The vertices
+///    admitted in reach are `V` and `F`, and for a curve `E`'s other
+///    end, which the run read passes outside `R`.
 ///    A line's other end `V′` is refused, as in `R` the face could come
 ///    round it, unless the edge leaving it is read from `V′` as `O` is
 ///    from `V` ([`corner_reach`], [`far_corner`]). So `D`, and the
@@ -11696,7 +11714,9 @@ fn reach_of(boxes: impl Iterator<Item = [Interval; 2]>) -> [(f64, f64); 2] {
 /// ([`leaving`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Leaves {
-    /// Strictly onto the curve's face side.
+    /// Onto the curve's face side: strictly, at first order; or at a
+    /// straight angle at order two, beside the vertex within the depth
+    /// decided within ε ([`bends_onto_face`]).
     Face,
     /// Strictly onto its other side: a reflex corner.
     Reflex,
@@ -11765,14 +11785,24 @@ fn no_other_copy(
 /// named, at the vertex ([`on_vertex`]): the edge's end within the
 /// band of the curve's point. The edge's own direction and `τ` are
 /// what the sign is read off; no length of the cell's or the edge's is
-/// left in the reading.
+/// left in the first order's reading.
+///
+/// **At a straight angle** the rate holds zero at the vertex and no
+/// piece is signed at first order. There, where `order_two` is handed
+/// (the curve's [`Jet`] and the way it came to the vertex), the edge
+/// leaves along the curve's continuation ([`straight_angle`]) and is not
+/// shared too, its height is read one order up ([`OverGraph`],
+/// [`bends_onto_face`]): its bend decided onto the face's side by its sign
+/// alone, and the depth it could stand across beside the vertex, levered
+/// into metres by the larger of the chart's two speeds over `R` and
+/// decided within ε, a concession beside the vertex's own.
 #[allow(clippy::too_many_arguments)]
 fn leaving(
     piece: &Piece<'_>,
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
-    jet: Jet,
+    order_two: Option<(Jet, Sign)>,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -11797,19 +11827,25 @@ fn leaving(
     let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
         Some(Sign::Positive) => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
-        // At order two, at a straight angle: the edge runs on across the
-        // columns the way the curve came to the vertex (one that runs back
-        // is a tied vertex), and is not shared too ([`OnShared::Both`]).
+        // At order two, at a straight angle, where the edge is not shared
+        // too ([`OnShared::Both`]): η over the graph along the edge from
+        // the vertex, `h′ = d` and `h″ = 0` ([`OverGraph`]). η is a
+        // distance along `b`; the larger of the two speeds over `R` bounds
+        // `b`'s, as the first order's step reads them ([`rect_jet`]).
         _ if th.corner.on != OnShared::Both
-            && column_advance(da) == Some(toward(rising != (th.end == End::Start)))
-            && bends_off_graph(
-                (tau_a, tau_b),
-                jet,
-                (da, db),
-                side,
-                speed[0].max(speed[1]),
-                band,
-            ) =>
+            && order_two.is_some_and(|(jet, onward)| {
+                let gap = a.of((near[0], near[1])) - a.of((vertex[0], vertex[1]));
+                OverGraph::of((tau_a, tau_b), jet, side, gap).is_some_and(|g| {
+                    let zero = at(0.0);
+                    straight_angle(da, onward)
+                        && bends_onto_face(
+                            g.rate((da, db)),
+                            || g.bend(da, (zero, zero)),
+                            speed[0].max(speed[1]),
+                            band,
+                        )
+                })
+            }) =>
         {
             Leaves::Face
         }
@@ -11833,14 +11869,13 @@ fn leaves_graph(
     th: &Through,
     column: Axis,
     tau: (Interval, Interval),
-    jet: Jet,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<Result<(), Unpresented>> {
-    match leaving(piece, th, column, tau, jet, rising, above, vertex, r, band)?.leaves {
+    match leaving(piece, th, column, tau, None, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
         Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
@@ -11918,6 +11953,17 @@ fn line_advances(l: &Leaving, column: Axis, toward: Sign) -> bool {
 /// shrinks what it is held against. The body's geometry ε off is
 /// conceded at the vertex ([`on_vertex`]), where `η` starts.
 ///
+/// **At a straight angle** `η′` holds zero at the vertex and the piece
+/// there is not signed at first order. Where the edge leaves along the
+/// curve's continuation (`onward`, [`straight_angle`]) and is not shared
+/// too, that piece is read one order up ([`OverGraph`],
+/// [`bends_onto_face`]): `η″` over it decided onto the face's side by its
+/// sign alone, and the depth `η` could stand across beside the vertex,
+/// levered into metres by the larger of the chart's two speeds over `R`
+/// and decided within ε, a concession beside the vertex's own. The bend
+/// is read over the columns' `g′` and `g″` (`ts`), so halving the piece
+/// does not tighten those.
+///
 /// **Defence, not load-bearing.** The height alone keeps the edge on
 /// the face's side wherever it is in the columns, since `g′` is read
 /// over every column (`ts`); the advance and the walk's `gone` each keep
@@ -11933,7 +11979,7 @@ fn leaves_curve(
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
-    jet: Jet,
+    (jet, onward): (Jet, Sign),
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -11960,52 +12006,53 @@ fn leaves_curve(
     let (a, b) = (column, column.other());
     let away = at(end.away());
     let side = if rising == above { 1.0 } else { -1.0 };
-    // The advance along the columns, one strict sign over the whole run.
-    let advance: std::cell::Cell<Option<Sign>> = std::cell::Cell::new(None);
-    let advances = |ha: Interval| match column_advance(ha) {
-        Some(s) if advance.get().is_none_or(|w| w == s) => {
-            advance.set(Some(s));
-            true
-        }
-        _ => false,
-    };
-    let rises = |t| {
-        let (ha, hb) = (h.rate(a, t) * away, h.rate(b, t) * away);
-        let rise = (hb * tau_a - ha * tau_b) * at(side);
-        match enclosure_sign_as(rise, SELF_INTERSECTION_CORNER_DEPARTS) {
-            Some(Sign::Positive) => advances(ha).then_some(Sign::Positive),
-            Some(Sign::Negative) => Some(Sign::Negative),
-            _ => None,
-        }
-    };
-    // At order two: the height over the graph, `η = h_b − g(h_a)`, against
-    // the parameter's distance from the vertex, `η′ = h_b′ − g′·h_a′` at the
-    // vertex's own parameter and `η″ = h_b″ − g′·h_a″ − g″·h_a′²` over the
-    // piece and the columns ([`graph_jet`]), oriented by the face's side and
-    // the sign of `τ_a`; the rate signed by the end's direction too. Read
-    // only at a straight angle: the edge runs on across the columns the way
-    // the curve came to the vertex (one that runs back is a tied vertex),
-    // and is not shared too ([`OnShared::Both`]: the curve alone parts no
-    // partner across it).
-    let graph = graph_jet((tau_a, tau_b), jet.second)
-        .zip(graph_jet(jet.at_vertex, jet.second))
-        .filter(|((_, _, s), (_, _, s_v))| s == s_v && th.corner.on != OnShared::Both);
-    let onward = toward(rising != (th.end == End::Start));
+    // At order two: η over the graph ([`OverGraph`]) against the
+    // parameter's distance from the vertex, its rate signed by the end's
+    // direction too, read at a straight angle where the edge is not shared
+    // too ([`OnShared::Both`]: the curve alone parts no partner across
+    // it). η is a distance along `b`; the larger of the two speeds over
+    // `R` bounds `b`'s, as the first order's step reads them
+    // ([`rect_jet`]).
+    let graph = (th.corner.on != OnShared::Both)
+        .then(|| {
+            let gap =
+                a.of((shifted(start, k)[0], shifted(start, k)[1])) - a.of((vertex[0], vertex[1]));
+            OverGraph::of((tau_a, tau_b), jet, side, gap)
+        })
+        .flatten();
+    let straight = straight_angle(h.rate(a, t_v) * away, onward);
     let metres_per_unit = speed[0].max(speed[1]);
-    let order_two = |t: Interval| {
-        let Some(((slope, second, sign), (slope_v, _, _))) = graph else {
-            return false;
-        };
-        let orient = at(side * sign);
-        let rate = (h.rate(b, t_v) - slope_v * h.rate(a, t_v)) * orient * away;
+    // The advance along the columns, one strict sign over the whole run.
+    let mut advance: Option<Sign> = None;
+    let read = |t: Interval, order| {
         let ha = h.rate(a, t);
-        let bend =
-            || (h.second_rate(b, t) - slope * h.second_rate(a, t) - second * ha.powi(2)) * orient;
-        column_advance(ha * away) == Some(onward)
-            && side_at_order_two(rate, bend, metres_per_unit, band) == Some(Sign::Positive)
-            && advances(ha * away)
+        let on = column_advance(ha * away);
+        let side_read = match (order, &graph) {
+            (AtOrder::First, _) => {
+                let hb = h.rate(b, t);
+                enclosure_sign_as(
+                    (hb * tau_a - ha * tau_b) * at(side) * away,
+                    SELF_INTERSECTION_CORNER_DEPARTS,
+                )
+            }
+            (AtOrder::Two, Some(g)) if straight && on == Some(onward) => {
+                let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
+                let bend = || g.bend(ha, (h.second_rate(a, t), h.second_rate(b, t)));
+                bends_onto_face(rate, bend, metres_per_unit, band).then_some(Sign::Positive)
+            }
+            (AtOrder::Two, _) => None,
+        };
+        // A piece read onto the face's side holds the run's one advance.
+        match (side_read, on) {
+            (Some(Sign::Positive), Some(s)) if advance.is_none_or(|w| w == s) => {
+                advance = Some(s);
+                Some(Sign::Positive)
+            }
+            (Some(Sign::Positive), _) => None,
+            (other, _) => other,
+        }
     };
-    let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, rises, order_two);
+    let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, read);
     match walked {
         Walked::Holds => Some(Leaves::Face),
         Walked::Reflex => Some(Leaves::Reflex),
@@ -12301,17 +12348,11 @@ fn present_line_corner<'a>(
     let vm = lift(at_vertex.pick((i0, i1)));
     // The line's way from the vertex along its moving axis, where decided:
     // none at a lens, whose line runs from the vertex both ways.
-    let line_away = {
-        let d = vm_far - vm;
-        if c.lens || !d.is_certified() {
-            None
-        } else if d.lo() > 0.0 {
-            Some(1.0)
-        } else if d.hi() < 0.0 {
-            Some(-1.0)
-        } else {
-            None
-        }
+    let line_away = match enclosure_sign_as(vm_far - vm, SELF_INTERSECTION_CORNER_STRAIGHT) {
+        _ if c.lens => None,
+        Some(Sign::Positive) => Some(1.0),
+        Some(Sign::Negative) => Some(-1.0),
+        _ => None,
     };
     let (lo, hi) = held.of(cell);
     let across = if sigma > 0.0 {
@@ -13869,6 +13910,16 @@ fn walls_read(
 /// halved, [`LEAVES`] times at most. A reflex corner, decided at the
 /// vertex, is `Structural`; anything else not read, `Local`.
 ///
+/// **At a straight angle** the height's rate holds zero at the vertex and
+/// the piece there is not signed at first order. Where `line_away` gives
+/// the line's own way from the vertex along its free axis (`±1`; `None`
+/// asks no second order) and `h` leaves the other way, along the line's
+/// continuation ([`straight_angle`]), that piece is read one order up
+/// ([`bends_onto_face`]): the height's bend over it decided onto the face's
+/// side by its sign alone, and the depth it could stand across beside the
+/// vertex, levered into metres by `reach`'s speed along the held axis and
+/// decided within ε, a concession beside the vertex's own.
+///
 /// Copies by whole turns are scanned on the chart, along its own axes.
 /// An affine frame's axes are not the chart's, so `h` in one is read as
 /// one copy: on a chart with a periodic axis only where the caller says
@@ -13904,23 +13955,34 @@ fn leaves_line(
         return Err(Unpresented::Local(None));
     }
     let up = at(sigma * end.away());
-    let rises = |t| enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS);
-    // At order two: the height off the line, against the parameter's
-    // distance from the vertex; its rate is signed by the end's direction,
-    // its bend (even in that distance) by the face's side alone. Read only
-    // at a straight angle: `h` leaves along the line's continuation, against
-    // the line's own way from the vertex (`line_away`); along the line's own
-    // ray it is a tied vertex, tier 3's.
+    // At order two the height off the line, against the parameter's
+    // distance from the vertex: its rate signed by the end's direction, its
+    // bend (even in that distance) by the face's side alone, read at a
+    // straight angle, where `h` leaves along the line's continuation,
+    // against the line's own way from the vertex (`line_away`). The height
+    // is a distance along the held axis alone, so that axis's speed over
+    // the reach carries it into metres.
     let rate = h.rate(held, at(t_v)) * up;
     let straight = line_away.is_some_and(|w| {
-        let along = h.rate(held.other(), at(t_v)) * at(end.away() * w);
-        along.is_certified() && along.hi() < 0.0
+        let onward = if w > 0.0 {
+            Sign::Negative
+        } else {
+            Sign::Positive
+        };
+        straight_angle(h.rate(held.other(), at(t_v)) * at(end.away()), onward)
     });
-    let order_two = |t: Interval| {
-        let bend = || h.second_rate(held, t) * at(sigma);
-        straight && side_at_order_two(rate, bend, speed[held.index()], band) == Some(Sign::Positive)
+    let read = |t: Interval, order| match order {
+        AtOrder::First => enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS),
+        AtOrder::Two => (straight
+            && bends_onto_face(
+                rate,
+                || h.second_rate(held, t) * at(sigma),
+                speed[held.index()],
+                band,
+            ))
+        .then_some(Sign::Positive),
     };
-    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, rises, order_two);
+    let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, read);
     match walked {
         Walked::Holds => Ok(()),
         Walked::Reflex => Err(Unpresented::Structural(Stuck::at(corner))),
@@ -14232,6 +14294,14 @@ fn lens_bends(
     ) == Some(Sign::Positive)
 }
 
+/// **The order [`walk_from_vertex`] asks a piece's side at**: first,
+/// and, for the piece at the vertex the first order does not sign, two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AtOrder {
+    First,
+    Two,
+}
+
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
 enum Walked {
     /// Every piece in `R` is on the run from the vertex, each read
@@ -14248,10 +14318,11 @@ enum Walked {
 /// turns on the `periodic` axes but the one through the vertex (`k`
 /// turns) misses `R` ([`copy_misses`]), and on that one every piece
 /// meeting `R` is one of a run of consecutive pieces from the vertex,
-/// each read by `rises` (over the piece's parameters) strictly
-/// positive, or, for the piece at the vertex where `rises` does not sign
-/// it, by `order_two` over its parameters ([`side_at_order_two`]). A piece `rises` does not tell is halved, the half
-/// nearer the vertex first, [`LEAVES`] times at most. A falling piece
+/// each read by `read` at [`AtOrder::First`] (over the piece's
+/// parameters) strictly positive, or, for the piece at the vertex the
+/// first order does not sign, at [`AtOrder::Two`] ([`bends_onto_face`]). A
+/// piece not told is halved, the half nearer the vertex first, [`LEAVES`]
+/// times at most. A falling piece
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
 ///
@@ -14279,8 +14350,7 @@ fn walk_from_vertex(
     end: End,
     (periodic, k): ([bool; 2], [f64; 2]),
     r: ((f64, f64), (f64, f64)),
-    mut rises: impl FnMut(Interval) -> Option<Sign>,
-    mut order_two: impl FnMut(Interval) -> bool,
+    mut read: impl FnMut(Interval, AtOrder) -> Option<Sign>,
 ) -> Walked {
     let t_v = end.pick((t0, t1));
     let pieces = pieces_of((t0, t1), PIECES);
@@ -14327,7 +14397,7 @@ fn walk_from_vertex(
                 }
                 return Walked::Unread;
             }
-            match rises(t) {
+            match read(t, AtOrder::First) {
                 Some(Sign::Positive) => {}
                 Some(Sign::Negative) if end.pick((a, z)) == t_v => return Walked::Reflex,
                 // Off the vertex a decided `Negative` is refused outright.
@@ -14339,7 +14409,7 @@ fn walk_from_vertex(
                 Some(Sign::Negative) => return Walked::Unread,
                 // The piece at the vertex the first order does not sign,
                 // read at order two.
-                _ if end.pick((a, z)) == t_v && order_two(t) => {}
+                _ if end.pick((a, z)) == t_v && read(t, AtOrder::Two) == Some(Sign::Positive) => {}
                 _ => {
                     if !split(&mut todo) {
                         return Walked::Unread;
@@ -14730,7 +14800,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    jet,
+                    Some((jet, toward(onward))),
                     rising,
                     above,
                     vertex,
@@ -14809,7 +14879,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    jet,
+                    (jet, toward(onward)),
                     rising,
                     above,
                     vertex,
@@ -35490,7 +35560,7 @@ mod presentation_rows {
     }
 
     /// **A straight angle off a line is read at order two by the bend's
-    /// side over the piece** ([`leaves_line`], [`side_at_order_two`]): the
+    /// side over the piece** ([`leaves_line`], [`bends_onto_face`]): the
     /// curve `v = A(1 − cos t)` leaves the vertex along the line's
     /// continuation, its rate there zero. Bending onto the face's side
     /// (`A > 0`) it is read, from its start and from its finish alike (the
