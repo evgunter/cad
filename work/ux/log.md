@@ -1123,3 +1123,19 @@ Class findings:
 - **A test that checks only the committed result cannot see a preview
   left standing.** After an abandoned gesture, assert the whole
   session: `doc == committed_doc`.
+
+## 2026-12-13: 9151 round 2 back; delta review 2 dispatched
+
+Round 2 is at c1cd0c6bce. The kernel's tag-only sayings (`node <tag>`,
+`the space <id>`, the read a name came through) became a `ByTag` run
+that the viewer respells. Held-pick lines are sentences. `tree::Plain`
+types plain text. The ratified inspector order is restored, S2 asks
+the draft first, and slot readings got hold blocks. The hosted python
+census is red on the new `ByTag` name, and the lane is fixing it. The
+lane was told not to merge ux/editing's round 3, and to wait for the
+final head.
+
+**Tier:** delta review 2 runs on Opus 5.5, locally, at c1cd0c6bce. It
+covers the class claim, whether `tree::Plain` holds, whether the
+kernel's text is byte-identical, the words, VR2 against G4, the 27
+expectation changes, the order under the hold, and the full app suite.
