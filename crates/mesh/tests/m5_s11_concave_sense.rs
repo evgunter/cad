@@ -25,12 +25,11 @@ use common::*;
 use geom_core::{Point2, Tol};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::{Extrusion, extrude};
-use topo::Body;
 
 /// The S11 concave-notched prism (area exactly 3, height 1). Exact
 /// boundary area: 3 sides of the box (2 + 1.5 + 1.5), two arc walls of
 /// length (π/2)·√2 each, and two caps of area 3.
-fn notched() -> Body<f64> {
+fn notched() -> topo::AtRestBody<f64> {
     let b = FRAC_PI_8.tan();
     let lp = profile::Open
         .at(Point2::new(0.0, 0.0))
@@ -68,12 +67,11 @@ fn notched() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 /// The hole plate: 4×4×1 with a unit-radius through hole — the hole
 /// walls are the reversed-sense population.
-fn hole_plate() -> Body<f64> {
+fn hole_plate() -> topo::AtRestBody<f64> {
     let outer = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
         Point2::new(4.0, 0.0),
@@ -97,7 +95,6 @@ fn hole_plate() -> Body<f64> {
     )
     .unwrap()
     .body
-    .into_body()
 }
 
 #[test]

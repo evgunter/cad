@@ -6846,7 +6846,6 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
-    // REVIEW PROBE: the door's verdict and receipt, logged under REVIEW_LOG.
     let n = faces.len();
     let report = embedded_inner(of, faces, band, budgets);
     if std::env::var_os("REVIEW_LOG").is_some() {

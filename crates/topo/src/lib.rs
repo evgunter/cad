@@ -164,6 +164,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod copy_out;
 pub mod cover;
 pub mod entity;
 pub mod euler;
