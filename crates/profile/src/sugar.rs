@@ -632,7 +632,9 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     //
     // A Zero classification is r within the band of that leg's carrier
     // radius: the collapsed lever, which `fillet_offset_lever` refuses in
-    // its own currency below, and not this gate's to claim.
+    // its own currency below, and not this gate's to claim. What passes
+    // is "not Negative", and that verdict is the sign
+    // [`Leg::tangent_point`] takes, as a literal: the spoke as it points.
     //
     // BOTH circular legs are classified, always — no early return on the
     // first Negative. The bound the refusal names has to be the TIGHTEST
@@ -1231,23 +1233,25 @@ impl<T: Real> Leg<T> {
     /// bound, and the M8 `review_s2` red (a 2.29e-9 residual) was one
     /// instance of it.
     ///
-    /// So divide by the spoke's **measured** length instead, signed like
-    /// ρ (a negative offset radius puts the tangent point on the far
-    /// side, and that sign is geometry, not roundoff). The returned point
-    /// then lies on the carrier BY CONSTRUCTION, to a relative ulp of R,
-    /// for any `center` whatever.
+    /// So divide by the spoke's **measured** length instead. The
+    /// returned point then lies on the carrier BY CONSTRUCTION, to a
+    /// relative ulp of R, for any `center` whatever.
     ///
-    /// # The ρ < 0 flip is kept, and no door reaches it
+    /// # ρ's sign is the gate's, a literal
     ///
-    /// The antipodal flip is the ENCLOSING tangency's tangent point, and
-    /// that class is refused before a candidate centre is ever computed
-    /// (`arc_fillet_trims`' `fillet_enclosing_carrier` gate, per
-    /// `crates/profile/README.md`), so no shipped door arrives
-    /// here with a negative ρ. The general form stays because the sign
-    /// rule is the closed form's, not a property of which corners the
-    /// gates admit, and a form that silently mirrored the point would be
-    /// wrong rather than merely unreachable. It is pinned directly, at
-    /// `tangent_point_flips_across_the_centre_at_a_negative_offset_radius`.
+    /// The tangent point is the carrier's point along the spoke, signed
+    /// like ρ: a negative offset radius (the ENCLOSING tangency) would put
+    /// it on the far side. That sign is not read off ρ's value here.
+    /// `arc_fillet_trims`' `fillet_enclosing_carrier` gate decides it
+    /// before a candidate centre is computed, refusing the enclosing
+    /// class (`crates/profile/README.md`), so every leg that reaches here
+    /// has ρ decided not Negative, and the spoke is taken as it points.
+    /// A sign read off ρ would put a ρ in band on either side of the
+    /// centre with its rounding, and over a box it is an atom the
+    /// symbolic tier holds no sign for. In band, `|ρ| < ε`, the spoke is
+    /// as short as ρ and the point is placed along it at the same bits
+    /// whichever way ρ rounded
+    /// (`a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band`).
     ///
     /// # Why this reduces the error rather than hiding it
     ///
@@ -1290,8 +1294,7 @@ impl<T: Real> Leg<T> {
             None => center - left_normal(self.dir) * (sgn * radius),
             Some(arc) => {
                 let spoke = center - arc.center;
-                let rho = offset_radius(&arc, sgn, radius);
-                arc.center + spoke * (arc.radius / spoke.norm().copysign(rho))
+                arc.center + spoke * (arc.radius / spoke.norm())
             }
         }
     }
@@ -1885,18 +1888,17 @@ mod tests {
         );
     }
 
-    /// [`Leg::tangent_point`]'s antipodal flip: the ENCLOSING tangency's
-    /// tangent point, which no door reaches (the
-    /// `fillet_enclosing_carrier` gate refuses the class first — see
-    /// `crates/profile/README.md`), pinned here directly so the
-    /// closed form stays honest about the sign it is defined for.
+    /// **A circular leg's tangent point reads no sign off ρ**
+    /// ([`Leg::tangent_point`]): for one blend centre, the point stored
+    /// at an offset radius a part of ε above zero and the one stored a
+    /// part of ε below are the same bits, the carrier's point along the
+    /// spoke; ρ's sign is the enclosing gate's "not Negative".
     ///
-    /// A radius-2 blend circle centred at the carrier's own centre plus a
-    /// nudge: with ρ = R − r = −1.5 the tangent point sits on the FAR
-    /// side of the carrier from the spoke, at distance R from the centre,
-    /// and the blend circle contains the carrier whole.
+    /// Red with the spoke's length signed like ρ (`copysign(ρ)`): the
+    /// point below zero lands across the carrier's centre.
     #[test]
-    fn tangent_point_flips_across_the_centre_at_a_negative_offset_radius() {
+    fn a_tangent_point_is_the_same_at_either_sign_of_an_offset_radius_in_band() {
+        let eps = test_band().zero();
         let centre = Point2::new(0.3, -0.7);
         let carrier = ArcCarrier {
             center: centre,
@@ -1911,27 +1913,17 @@ mod tests {
             arm: 0.5,
             side: FilletLeg::Incoming,
         };
-        let (sgn, radius) = (1.0, 2.0);
-        assert!(
-            offset_radius(&carrier, sgn, radius) < 0.0,
-            "the row is the enclosing one"
-        );
-        // The blend centre sits |ρ| = 1.5 from the carrier centre, which
-        // is what an enclosing candidate's offset intersection would
-        // deliver.
-        let blend = Point2::new(centre.x + 1.5, centre.y);
-        let t = leg.tangent_point(blend, sgn, radius);
-        // On the carrier, at radius R from its centre...
-        let on_carrier = (t.x - centre.x).hypot(t.y - centre.y);
-        assert!(
-            (on_carrier - carrier.radius).abs() < 1e-15,
-            "off carrier by {on_carrier}"
-        );
-        // ...on the far side of the centre from the blend circle...
-        assert!(t.x < centre.x, "the flip did not cross the centre: {t:?}");
-        // ...and at r from the blend centre, which is the tangency.
-        let spoke = (t.x - blend.x).hypot(t.y - blend.y);
-        assert!((spoke - radius).abs() < 1e-15, "|t - P| = {spoke}, not r");
+        let blend = Point2::new(centre.x + 0.25 * eps, centre.y + 0.1 * eps);
+        let at = |sign: f64| {
+            let radius = carrier.radius - sign * 0.25 * eps;
+            let rho = offset_radius(&carrier, 1.0, radius);
+            assert!(rho * sign > 0.0 && rho.abs() < eps, "ρ = {rho:e}");
+            let t = leg.tangent_point(blend, 1.0, radius);
+            [t.x.to_bits(), t.y.to_bits()]
+        };
+        assert_eq!(at(1.0), at(-1.0), "the stored point moved with ρ's sign");
+        let t = leg.tangent_point(blend, 1.0, carrier.radius);
+        assert!(t.x > centre.x, "the point is along the spoke: {t:?}");
     }
 
     #[test]

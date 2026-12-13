@@ -1554,9 +1554,11 @@ fn each_arc_verbs_stored_arc_is_exact_over_a_box() {
                     "{verb} segment {k}: a positive radius"
                 );
                 // A fillet in its carrier form trims the extended arc at
-                // a tangent point placed along a measured spoke, which is
-                // on the carrier to a decision and not as a form
-                // (`work/boxfinish/the-fillet-reads-two-signs-off-numbers-into-what-it-stores.md`).
+                // a tangent point placed along a measured spoke,
+                // `c + spoke·(R/‖spoke‖)`: no sign is read off a number
+                // there, but the spoke's length is a root the tier holds
+                // as an atom, so the point is on the carrier to a
+                // decision and not as a form.
                 if verb != "radius" {
                     for (v, end) in ends.into_iter().zip(["start", "end"]) {
                         assert!(

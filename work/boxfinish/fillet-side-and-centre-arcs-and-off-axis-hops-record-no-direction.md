@@ -97,5 +97,16 @@ registered, radials minted at validation):
   anchor end is the authored point on a mode-built circle, with its own
   spelling per mode.
 - **Arc-carrier fillets** (`arc_fillet.rs`, the crossing branch,
-  `centre_facts` `ByConstruction`): their tangent points are the same
-  projections.
+  `centre_facts` `ByConstruction`): the tangent point on a circular
+  side is the same projection. The tangent point on a STRAIGHT side
+  (the mixed line×arc fillet, `path.rs`
+  `resolve_arc_pending_ray_arrival`, and `arc_fillet::resolve` with
+  one `SideCarrier::Ray`) is not: it is `centre − n̂(d̂)·σr`
+  (`Leg::tangent_point`'s straight arm), so its radial is the held
+  director turned, with no root. It is minted all the same, because a
+  radial is recorded per arc, not per end: `Facts::Registered` takes
+  the pair, `ConstructedSegment::Arc`'s radials are a pair, and
+  `geom_core::Arc2::register_radials` ties the two (the turned start
+  radial is registered equal to the end). Recording one end changes
+  that fact set, so it is held by
+  `one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none`.
