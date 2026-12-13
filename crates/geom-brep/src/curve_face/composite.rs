@@ -170,6 +170,7 @@ mod chart;
 pub(crate) use chart::{Chart, chart};
 
 mod walk;
+pub(crate) use walk::Bracket;
 pub(in crate::curve_face) use walk::method;
 
 #[cfg(test)]
@@ -183,3 +184,6 @@ mod fuzz_rows;
 
 #[cfg(test)]
 mod window_rows;
+
+#[cfg(test)]
+mod enclosure_rows;

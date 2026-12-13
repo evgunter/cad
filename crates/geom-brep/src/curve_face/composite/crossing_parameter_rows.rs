@@ -179,8 +179,8 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     let fat_ground = ground.map_scalar(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
-            read(&net, &ground, stop, (|t| t, |r| r.metres(ZERO))),
-            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres(ZERO))),
+            read(&net, &ground, stop, (|t| t, |r| r.metres())),
+            read(&fat, &fat_ground, stop, (Bounds::lo, |r| r.metres())),
         )
     };
 
@@ -309,7 +309,7 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
             "{tag}: the residual's root: {}",
             off(root)
         );
-        let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+        let at_f64: At<f64> = (|t| t, |r| r.metres());
         let whole = read(&net, &ring, 1.0, at_f64);
         let Some(found) = whole.stored else {
             panic!(
@@ -384,11 +384,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
     let span = Span::new(&carrier, unit_span);
     let along = |t: f64| {
-        Along::stated(
-            point(0.0),
-            Some(point(1e3)),
-            (point(t - 1e-6), point(t + 1e-6)),
-        )
+        Along::stated(point(1e-6), (point(t - 1e-6), point(t + 1e-6)))
     };
     let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
     let near = place(
@@ -468,7 +464,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
 
     // The thin torus, its span cut within the reach.
     let (ring, net, len) = leaving_the_equator(100.0, 0.1, 1e-3);
-    let at_f64: At<f64> = (|t| t, |r| r.metres(ZERO));
+    let at_f64: At<f64> = (|t| t, |r| r.metres());
     let whole = read(&net, &ring, 1.0, at_f64);
     let Some(found) = whole.stored else {
         panic!("the f64 crossing is stored on the whole span");
@@ -540,7 +536,7 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
                 walked.roots, walked.windows
             );
         };
-        let (found, reach) = (root.lo(), reach.metres(ZERO));
+        let (found, reach) = (root.lo(), reach.metres());
         // The farthest point along the edge from `found` whose `f64`
         // residual reads ON, by a scan.
         let farthest = |found: f64| {
@@ -557,7 +553,7 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
                 .map(|t| (t - found).abs() * len)
                 .fold(0.0, f64::max)
         };
-        let flat = read(&net, &ring, 1.0, (|t| t, |r| r.metres(ZERO)));
+        let flat = read(&net, &ring, 1.0, (|t| t, |r| r.metres()));
         let flat_found = flat
             .stored
             .unwrap_or_else(|| panic!("{tag}: stored at f64"));
