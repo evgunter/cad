@@ -1273,22 +1273,22 @@ mod torus_rows {
         }
     }
 
+    /// One pose of [`beside_the_vertex`]: the ellipse, the torus, and the
+    /// torus's centre and axis.
+    type VertexPose = (
+        geom::Curve3<f64>,
+        geom::Surface<f64>,
+        Point3<f64>,
+        Vec3<f64>,
+    );
+
     /// The poses of [`a_large_ellipse_beside_its_stored_point_is_answered_truly`]
     /// and [`a_torus_form_held_on_its_arc_reads_to_the_stored_points_scale`]:
     /// an ellipse of semi-axes `a` and `ratio·a` with its vertex at the point
     /// `(3, −2, 1)`, held there (on its arc) or at its centre, against a
     /// torus `R = 1`, `r = 0.2` whose tube it crosses beside the vertex,
     /// its axis tilted two ways.
-    fn beside_the_vertex(
-        a: f64,
-        ratio: f64,
-        arc_held: bool,
-    ) -> Vec<(
-        geom::Curve3<f64>,
-        geom::Surface<f64>,
-        Point3<f64>,
-        Vec3<f64>,
-    )> {
+    fn beside_the_vertex(a: f64, ratio: f64, arc_held: bool) -> Vec<VertexPose> {
         let anchor = Point3::new(3.0, -2.0, 1.0);
         let (n, u) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
         let size = geom_core::Size::fixture;
@@ -1317,9 +1317,9 @@ mod torus_rows {
 
     /// **A large ellipse crossing a torus beside its stored point is
     /// answered truly**, at semi-axes `1e4` to the edge certificate's size
-    /// (`b = 0.3a`, and `b = a` held on its arc: the circle's shape, which
-    /// a circle, held at its centre, cannot be held as)
-    /// limit and at ε `1e-9` and `1e-12`, against the exact oracle's
+    /// limit (`b = 0.3a`, and `b = a` held on its arc: the circle's shape,
+    /// which a circle, held at its centre, cannot be held as) and at ε
+    /// `1e-9` and `1e-12`, against the exact oracle's
     /// crossings on the arc `±4(R + r)/b` about the vertex
     /// ([`conic_oracle::exact::truth`], [`conic_oracle::holds_on_arc`]).
     /// Held on its arc, every pose is certified. Held at its centre, it is
