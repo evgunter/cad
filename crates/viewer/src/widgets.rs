@@ -30,7 +30,7 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory.
+//! memory, and [`open_door`], which leaves word in it for a door field.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -1722,22 +1722,35 @@ pub(crate) trait ArgDoors {
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
-/// **A door's text field, which takes the keyboard on the frame it
-/// opens**: the click that opened it is the one that asked to type.
-/// `id` names the field across frames, so a field drawn last frame is
-/// not focused again and the keyboard stays where the person put it.
+/// **A door's text field, which takes the keyboard when the click that
+/// opened it asked** ([`open_door`]): that click is the one that asked
+/// to type. A field drawn again — after a pick elsewhere, or opened by
+/// anything but a click — leaves the keyboard where the person put it.
+/// `id` names the field across frames.
 pub(crate) fn door_field(
     ui: &mut egui::Ui,
     edit: egui::TextEdit<'_>,
     id: egui::Id,
 ) -> egui::Response {
-    let opening = ui.ctx().read_response(id).is_none();
+    let asked = ui
+        .ctx()
+        .data_mut(|data| data.remove_temp::<()>(id.with(DOOR_OPENED)))
+        .is_some();
     let field = ui.add(edit.id(id));
-    if opening {
+    if asked {
         field.request_focus();
     }
     field
 }
+
+/// **The click that opens the door field `id`**: its next drawing
+/// takes the keyboard ([`door_field`]).
+pub(crate) fn open_door(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|data| data.insert_temp(id.with(DOOR_OPENED), ()));
+}
+
+/// Where a click left word that a door field is to take the keyboard.
+const DOOR_OPENED: &str = "door_opened";
 
 /// **Plain numbers in one notation**: the profile editor's arguments
 /// where a field is no committed slot yet. Each field is written as
@@ -2362,6 +2375,7 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "open_door",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -2505,8 +2519,7 @@ pub(crate) mod message_tests {
     /// A refusal-length sentence: longer than [`REGION`] at the
     /// default text style, so a row that does not wrap it has to put
     /// it somewhere.
-    const SENTENCE: &str =
-        "the chain does not close yet — its last step has to target the start of the loop it began";
+    const SENTENCE: &str = "loop 0 is not closed: its last row has to end at \"Start (close)\", the start of the loop it began";
 
     /// What stands where a badge, a jump button or a control would —
     /// so the message starts part-way along its row, which is the
@@ -5745,7 +5758,7 @@ mod sentence_tests {
     /// words on both sides.
     fn said(by: Speaker<'_>, doc: &Doc<ProfileProgram>, node: RecipeNodeId) -> Sentence {
         pncad::document::sentence!(
-            "the chain does not close yet — its last step reads ",
+            "loop 0 is not closed: its last row reads ",
             by.mention(&doc.spoken(node)),
             " which is not the start of the loop it began",
         )

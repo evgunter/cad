@@ -73,10 +73,11 @@ in the unit it was written in.
 
 A value typed at a slot — a number, or a written quantity like
 `5 mm` — gives the slot a new variable of its own, whatever it read
-before. When other variables of the same kind hold the same value, and
-that value is not zero (every unmoved origin and centre is zero), the
+before. When other variables of the same kind hold the same value, the
 slot's doors line says `same value as` beside a menu naming each one,
-so the offer moves no row. Clicking a named
+so the offer moves no row. A lone `0` is the constant zero, not a
+variable: typing it draws no offer, and a default `0` is never the one
+offered (GUI-DESIGN G4). Clicking a named
 one makes the slot read it, as one undoable edit. Clicking an unnamed
 one opens an empty name field instead, because a variable two slots
 share has a name. Typing a name and pressing **Name** or Enter names the
@@ -532,6 +533,7 @@ above as well, and neither is a header edit alone.
 | `pane` | the pane bodies' parent |
 | `pane::create` | the create pane |
 | `pane::graph` | the Recipe graph pane |
+| `pane::hold` | the property pane's hold: what arrives or leaves in it moves no row under the pointer |
 | `pane::profile` | the profile editor, opened on a profile from the Properties pane |
 | `pane::properties` | the property pane |
 | `pane::status` | a node's status section, at the top of the property pane: the one place a failure is said in words |
@@ -1346,9 +1348,12 @@ picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
 offers. A status arriving or leaving there moves no row under the
-pointer: while the pointer is over the pane, it scrolls by the change
-in height above the selection's rows
-(`ViewerBehavior::hold_rows_under_the_pointer`). The node's recipe graph box keeps its status as a glyph at
+pointer, on any frame, and nor does a refused entry's sentence or a
+`Close loop` offer arriving among the rows (`pane::hold`): while the
+pointer is in the pane, room a block above it gives up is left
+reserved, and room it takes comes from that reserve and then from a
+scroll, drawn again before the frame is shown. Once the pointer leaves
+the pane the reserve and the scroll are given back. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the

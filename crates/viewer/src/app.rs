@@ -140,6 +140,9 @@ const UNTITLED: &str = "untitled";
 /// apart from every other commit on screen.
 const NEW_DOCUMENT_COMMIT: &str = "Create document";
 
+/// The New… form's name field.
+const NEW_DOCUMENT_FIELD: &str = "new-document-name";
+
 /// The controls guide's toolbar button and its window's title.
 const CONTROLS: &str = "Controls";
 
@@ -2031,10 +2034,13 @@ impl ViewerApp {
                 .map(crate::drafts::Dropped::notice),
         );
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
+        let retyped = frame::retype_draft(&performed, refusal.as_ref());
+        // A parse refusal held in its field is said under the field
+        // (`pane::properties::refused_words`), and not again here.
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref(),
+            refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // The refuse-then-offer pair for a parse refusal: hold the
@@ -2047,7 +2053,7 @@ impl ViewerApp {
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.
-        match frame::retype_draft(&performed, refusal.as_ref()) {
+        match retyped {
             Some((node, slot, text)) => {
                 self.drafts.expr_target = Some((node, slot));
                 self.drafts.expr_text = text;
@@ -2635,7 +2641,7 @@ impl ViewerApp {
             egui::TextEdit::singleline(name)
                 .hint_text("document name")
                 .desired_width(width),
-            egui::Id::new("new-document-name"),
+            egui::Id::new(NEW_DOCUMENT_FIELD),
         );
         let named = Refusal::new_document_name(name).map(str::to_owned);
         let blocked = named.as_ref().err().map(crate::shown);
@@ -2672,6 +2678,7 @@ impl ViewerApp {
             Control::New => {
                 if crate::widgets::door(ui, control.label()).clicked() {
                     self.drafts.new_doc_name = Some(String::new());
+                    crate::widgets::open_door(ui.ctx(), egui::Id::new(NEW_DOCUMENT_FIELD));
                 }
             }
             Control::Open => {
@@ -3242,7 +3249,21 @@ impl eframe::App for ViewerApp {
         );
         // A pick that asked the placement editor for Place commits it
         // in the batch of the click that asked.
+        let named = |tools: &crate::tools::Tools| {
+            tools
+                .placement()
+                .and_then(|tool| tool.asking())
+                .is_some_and(|ask| matches!(ask, crate::placement::PlaceAsk::Name { .. }))
+        };
+        let was_named = named(&self.tools);
         ops.extend(self.tools.take_place(self.session.committed_doc()));
+        // The pick that asks for a name is the click that opens its field.
+        if !was_named && named(&self.tools) {
+            crate::widgets::open_door(
+                ui.ctx(),
+                egui::Id::new(crate::pane::create::PLACE_SHARE_FIELD),
+            );
+        }
         let landed = self.session.landed_pair();
         self.notices.extend(
             declined
@@ -3487,9 +3508,13 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // only downward clipped the right-hand end of its widest rows
         // with nothing to reach them by. That is the same failure
         // first light found downward (#1097), in the other direction.
+        // The Properties pane's own scrolls land on the pass that asks
+        // for them: the hold (`pane::hold`) draws a pass again with its
+        // scroll taken, and an animated scroll would land frames later.
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt(tile_id)
+            .animated(!matches!(pane, Pane::Properties))
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
                 Pane::Viewport | Pane::Graph => {}
@@ -3954,8 +3979,7 @@ mod tests {
 
     /// A status line longer than a narrow window's toolbar row, in the
     /// shape the chrome actually shows: a refusal's own words.
-    const STATUS: &str =
-        "the chain does not close yet — its last step has to target the start of the loop it began";
+    const STATUS: &str = "loop 0 is not closed: its last row has to end at \"Start (close)\", the start of the loop it began";
 
     /// Lines are placed at whole pixels, so two readings of one edge
     /// can differ by less than one.
@@ -6553,13 +6577,19 @@ mod properties_pane_tests {
             SessionOp::Select(Selection::Node(extrude())),
         ]);
         let painted = pane.quiet();
-        assert!(painted.iter().any(|(run, _)| run == "FAILED"), "premise: failing");
+        assert!(
+            painted.iter().any(|(run, _)| run == "FAILED"),
+            "premise: failing"
+        );
         let before = Driven::only(&painted, "range?");
         pane.hovered(before);
         pane.app.perform_batch(vec![rev_depth(0.005)]);
         pane.settled(quiescent, Some(before));
         let painted = pane.hovered(before);
-        assert!(!painted.iter().any(|(run, _)| run == "FAILED"), "premise: recovered");
+        assert!(
+            !painted.iter().any(|(run, _)| run == "FAILED"),
+            "premise: recovered"
+        );
         let after = Driven::only(&painted, "range?");
         assert!(
             (after.y - before.y).abs() < 1.0,
@@ -6668,7 +6698,8 @@ mod properties_pane_tests {
             .collect();
         eprintln!("{said:#?}");
         assert!(
-            said.iter().all(|s| !s.contains("a angle") && !s.contains("in .")),
+            said.iter()
+                .all(|s| !s.contains("a angle") && !s.contains("in .")),
             "{said:#?}"
         );
     }
@@ -14846,11 +14877,18 @@ mod properties_pane_tests {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "5 inches");
             let painted = driven.quiet();
-            assert!(driven.app.drafts.expr_target.is_some(), "premise: the text stands");
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
             let said: Vec<String> = painted
                 .iter()
                 .map(|(run, _)| run.clone())
-                .filter(|run| run.contains("inches") && !run.starts_with("x ="))
+                // The field shows the text it holds; what is SAID of it
+                // is any other run naming it.
+                .filter(|run| {
+                    run.contains("inches") && run != "5 inches" && !run.starts_with("x =")
+                })
                 .collect();
             eprintln!("{said:#?}");
             assert_eq!(said.len(), 1, "said once under the field: {said:#?}");
@@ -14862,9 +14900,15 @@ mod properties_pane_tests {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "5 inches");
             driven.quiet();
-            assert!(driven.app.drafts.expr_target.is_some(), "premise: the text stands");
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
             rev_escape(&mut driven);
-            assert_eq!(driven.app.drafts.expr_target, None, "Escape put back the value");
+            assert_eq!(
+                driven.app.drafts.expr_target, None,
+                "Escape put back the value"
+            );
         }
 
         /// **A formula typed over a held edit lands with it as one
