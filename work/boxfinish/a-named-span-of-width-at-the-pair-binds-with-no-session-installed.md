@@ -2,12 +2,13 @@
 id: a-named-span-of-width-at-the-pair-binds-with-no-session-installed
 kind: issue
 title: A named span of width binds at Sym<Interval> with no symbolic session installed, so a document is still evaluated over a box of width with no expression read
-status: review
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: boxfinish/named-span
 pr: 9196
+closed: 2026-12-13
 ---
 
 (Filed 2026-12-13 by BOXFINISH's plain-box lane, PR 8496, on its
@@ -71,3 +72,24 @@ from ε/4 no longer builds, and moves with it.
   numeric-channel parity; deleted at first, restored on review). A value
   bound in a session and read after it is the filed
   `a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval`.
+
+## Closed (2026-12-13, PR 9196)
+
+At the pair, a span of width binds only inside a symbolic session.
+Outside one, the named doors refuse with
+`ParamBoxError::AxisUnbound { why: SpanRefusal::NeedsSession, .. }`.
+A zero-width span binds anywhere, judged by bits (`[-0.0, 0.0]` has
+width). The rows that bound a width with no session bind in one. The
+numeric-channel parity row at zero width stands.
+
+A single FULL review and its delta read (Opus 5.5) were taken. The last
+fix (one `AxisUnbound` constructor; `span_has_width` private) was read
+by the orchestrator at 2323b43a2f.
+
+Filed from the review:
+- `a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval`
+  (P2, design). The session guards binding, not reading. The "no
+  spelling" state, a session handle threaded through evaluate, closes
+  it.
+- `the-kernels-symbol-constructor-binds-a-span-of-width-with-no-session`
+  (P3), with its facts corrected.
