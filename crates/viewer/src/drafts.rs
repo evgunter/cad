@@ -2567,7 +2567,7 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
 pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| pncad::document::Said(held, by).sentence().to_string(),
+        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
     )
 }
 

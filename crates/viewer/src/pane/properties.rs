@@ -44,6 +44,12 @@ pub(crate) const REMOVE_CONSTRAINT: &str = "remove";
 /// The label on the button that opens a placement's editor.
 pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 
+/// The width of the selected node's name, which is its label field.
+const LABEL_FIELD_WIDTH: f32 = 160.0;
+
+/// What the folded display section is headed.
+pub(crate) const DISPLAY: &str = "Display";
+
 /// What the rename field's commit button says.
 pub(crate) const RENAME_COMMIT: &str = "Rename";
 
@@ -52,14 +58,17 @@ pub(crate) const RENAME_COMMIT: &str = "Rename";
 pub(crate) const NEW_VARIABLE_COMMIT: &str = "Create variable";
 
 impl ViewerBehavior<'_> {
-    /// The property panel.
+    /// **The inspector of the focus**, top to bottom: the open tool, if
+    /// one is open ([`Self::open_tool_ui`]); the selection's name,
+    /// status and Delete; the acts that take it ([`Self::acts_ui`]);
+    /// what edits it ([`EditSurface`]); then, folded, what it reads and
+    /// what reads it, and its display. What can be made is the create
+    /// bar's (`pane::create`), and the document's variables are their
+    /// own pane ([`Self::variables_pane_ui`]).
     pub(crate) fn properties_ui(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Properties");
-        ui.separator();
-        self.create_ui(ui);
-        self.repick_tool_ui(ui);
+        self.open_tool_ui(ui);
         // Where what is said about the selection begins: the tool
-        // forms above it move under the hand that works them.
+        // form above it moves under the hand that works it.
         let said_from = ui.cursor().top();
         let standing = self.session.standing();
         self.standing_ui(ui, &standing);
@@ -72,100 +81,49 @@ impl ViewerBehavior<'_> {
         {
             self.node_status_ui(ui, *node);
         }
-        if let Some(node) = self.session.selection().node() {
-            self.display_ui(ui, node);
-        }
-        self.product_ui(ui);
-        self.placement_ui(ui);
-        // The forms whose op takes the selection, under its header and
-        // above its rows, where a reader who picked it looks first:
-        // nothing at all unless the selection is a profile.
-        self.sweep_ui(ui);
+        self.acts_ui(ui);
         let held = self.hold_rows_under_the_pointer(ui, said_from);
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
             }
             Selection::Node(node) => {
-                let groups = self.session.slot_groups();
-                // `live()` for the reason the pick arm below reads it:
-                // a deleted node has no parameters because it has no
-                // node, and the header above has already said which.
-                if groups.is_empty() && standing.live() {
-                    crate::widgets::message_toned(
-                        ui,
-                        "this feature carries no parameters",
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                // `live()`: a deleted node has no surface because it
+                // has no node, and the header has already said which.
+                if standing.live() {
+                    let surface = self.edit_surface(node);
+                    self.edit_surface_ui(ui, node, surface);
                 }
-                self.feature_rows_ui(ui, node, &groups);
-                self.placement_editing_ui(ui);
-                let doc = self.session.doc();
-                let related = crate::relations::relations(
-                    doc,
-                    &doc.read_index(),
-                    node,
-                    self.session.part_files(),
-                );
-                // Aimed over the document the rows are drawn from, so a
-                // row offers the button exactly where it shows the read;
-                // a value gesture's scratch shares the committed graph,
-                // whose door the commit enters.
-                let tol = self.session.tol();
-                let aim = |slot| crate::combine::RepickTool::aimed(doc, node, slot, tol);
-                let repick =
-                    relation_rows(ui, doc, Direction::Reads, &related.reads, self.ops, aim);
-                relation_rows(
-                    ui,
-                    doc,
-                    Direction::ReadBy,
-                    &related.read_by,
-                    self.ops,
-                    |_| None,
-                );
-                if let Some(tool) = repick {
-                    self.tools.open_repick(tool);
-                }
+                self.relations_ui(ui, node);
             }
-            // Slot rows for the feature that MADE the picked entity —
+            // The surface of the feature that MADE the picked entity —
             // the node `slot_groups` itself answered for, so the rows
             // shown and the node an edit lands on are one answer. A
             // pick is a way of reaching that feature, which is what
             // G3's click-to-select is for, and an edge reaches it the
-            // same way a face does.
+            // same way a face does. The placement drawn is the one the
+            // ray met ([`Selection::seat_node`]), where that is another.
             Selection::Face(_) | Selection::Edge(_) | Selection::Vertex(_) => {
-                let groups = self.session.slot_groups();
-                if groups.is_empty() && standing.live() {
-                    crate::widgets::message_toned(
-                        ui,
-                        "this feature carries no parameters",
-                        &self.theme,
-                        Tone::Advisory,
-                    );
+                if let Some(feature) = self.session.selection().node()
+                    && standing.live()
+                {
+                    let surface = self.edit_surface(feature);
+                    let placed_apart = self.session.selection().seat_node() != Some(feature);
+                    self.edit_surface_ui(ui, feature, surface);
+                    if placed_apart {
+                        self.placement_editing_ui(ui);
+                    }
                 }
-                // `Selection::node()` is the one inversion — always
-                // `Some` on these two arms, and read rather than
-                // re-derived so the rows and the edits land on the
-                // node `slot_groups` answered for.
-                if let Some(feature) = self.session.selection().node() {
-                    self.feature_rows_ui(ui, feature, &groups);
-                }
-                self.placement_editing_ui(ui);
             }
-            // A variable is edited on its own row in the variables list
-            // below, and nothing more is drawn for it here: the header
+            // A variable is edited on its own row in the Variables
+            // pane, and nothing more is drawn for it here: the header
             // above has said what is selected, or, for an undeclared
-            // variable, that nothing is ([`standing_verdict`]), and this
-            // panel says a fact once.
+            // variable, that nothing is ([`standing_verdict`]).
             Selection::Variable(_) => {}
         }
-        ui.separator();
-        self.variables_ui(ui);
-        for row in crate::props::source_rows(self.session.doc()) {
-            self.source_row_ui(ui, &row);
+        if let Some(node) = self.session.selection().node() {
+            self.display_fold_ui(ui, node);
         }
-        self.add_variable_ui(ui);
         // A held scroll needs content to scroll over: while one is
         // held, the pane reaches at least a window's height past it, so
         // a pane shorter than its window can still hold its rows.
@@ -173,6 +131,132 @@ impl ViewerBehavior<'_> {
         if held > 0.0 && short > 0.0 {
             ui.add_space(short);
         }
+    }
+
+    /// **The Variables pane**: the document's variables, each its own
+    /// row ([`Self::variables_ui`]), the named sources, and the door to
+    /// a new variable. It reads the document, never the selection, so
+    /// it does not move when the selection changes.
+    pub(crate) fn variables_pane_ui(&mut self, ui: &mut egui::Ui) {
+        ui.strong(crate::app::VARIABLES_TAB_TITLE);
+        self.variables_ui(ui);
+        for row in crate::props::source_rows(self.session.doc()) {
+            self.source_row_ui(ui, &row);
+        }
+        self.add_variable_ui(ui);
+    }
+
+    /// **The acts that take the selection**: Extrude and Revolve on a
+    /// profile ([`Self::sweep_ui`]), the product's door, and the steps
+    /// a placed copy offers — each enabled only while it would produce
+    /// something.
+    fn acts_ui(&mut self, ui: &mut egui::Ui) {
+        self.sweep_ui(ui);
+        self.product_ui(ui);
+        self.placement_ui(ui);
+    }
+
+    /// **What edits `node`**, as one value ([`EditSurface`]).
+    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
+        let doc = self.session.committed_doc();
+        if admits(doc, node, NodeKindWanted::Profile) {
+            return EditSurface::Profile;
+        }
+        let groups = self.session.slot_groups();
+        let placement = doc
+            .node(node)
+            .is_some_and(|held| !crate::tree::constraint_rows(node, held).is_empty());
+        let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
+        match (placement, groups.is_empty() && !claim) {
+            (true, _) => EditSurface::Placement(groups),
+            (false, false) => EditSurface::Slots(groups),
+            (false, true) => EditSurface::Nothing,
+        }
+    }
+
+    /// **The surface that edits `node`, drawn**: its slot rows, the
+    /// profile editor, a placement's rows and mates, or the one line
+    /// saying it carries no parameters.
+    fn edit_surface_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, surface: EditSurface) {
+        match surface {
+            EditSurface::Slots(groups) => self.slot_rows_ui(ui, node, &groups),
+            // Only a profile the editor cannot hold shows its refusal
+            // and its slot rows instead.
+            EditSurface::Profile => {
+                if !self.edit_profile_ui(ui, node) {
+                    let groups = self.session.slot_groups();
+                    self.slot_rows_ui(ui, node, &groups);
+                }
+            }
+            EditSurface::Placement(groups) => {
+                self.slot_rows_ui(ui, node, &groups);
+                self.placement_editing_ui(ui);
+            }
+            EditSurface::Nothing => {
+                crate::widgets::message_toned(
+                    ui,
+                    "this feature carries no parameters",
+                    &self.theme,
+                    Tone::Advisory,
+                );
+            }
+        }
+    }
+
+    /// **What `node` reads and what reads it**, each folded under a
+    /// header naming them, so the inspector at rest is one line each.
+    fn relations_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.doc();
+        let related =
+            crate::relations::relations(doc, &doc.read_index(), node, self.session.part_files());
+        // Aimed over the document the rows are drawn from, so a row
+        // offers the button exactly where it shows the read; a value
+        // gesture's scratch shares the committed graph, whose door the
+        // commit enters.
+        let tol = self.session.tol();
+        let mut repick = None;
+        for (direction, rows) in [
+            (Direction::Reads, &related.reads),
+            (Direction::ReadBy, &related.read_by),
+        ] {
+            if rows.is_empty() {
+                continue;
+            }
+            let named: Vec<String> = rows
+                .iter()
+                .flat_map(|row| row.entries.iter())
+                .map(|entry| crate::tree::said(entry.said()))
+                .collect();
+            let heading = format!("{} ({})", direction.fold(), named.join(", "));
+            egui::CollapsingHeader::new(heading)
+                .id_salt(("relations", direction.fold()))
+                .default_open(false)
+                .show(ui, |ui| {
+                    let aim = |slot| match direction {
+                        Direction::Reads => crate::combine::RepickTool::aimed(doc, node, slot, tol),
+                        Direction::ReadBy => None,
+                    };
+                    if let Some(tool) = relation_rows(ui, doc, direction, rows, self.ops, aim) {
+                        repick = Some(tool);
+                    }
+                });
+        }
+        if let Some(tool) = repick {
+            self.tools.open_repick(tool);
+        }
+    }
+
+    /// **The selection's display, folded**: shown, and the free-move
+    /// probe ([`Self::display_ui`]). Nothing where the node admits no
+    /// display state.
+    fn display_fold_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        if self.session.body_toggle_refusal(node).is_some() {
+            return;
+        }
+        egui::CollapsingHeader::new(DISPLAY)
+            .id_salt("display")
+            .default_open(false)
+            .show(ui, |ui| self.display_ui(ui, node));
     }
 
     /// **What the pane draws above the selection's rows does not move
@@ -242,7 +326,6 @@ impl ViewerBehavior<'_> {
     ///
     /// [`Drafts::variable_focus`]: crate::drafts::Drafts::variable_focus
     fn variables_ui(&mut self, ui: &mut egui::Ui) {
-        ui.label("variables");
         let focus = self
             .drafts
             .variable_focus
@@ -280,6 +363,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: Some(row.dimension),
                     unit: unit_shown(row, notation),
+                    range: true,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.variable_range_ui(ui, row);
@@ -297,6 +381,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: Some(row.dimension),
                     unit: None,
+                    range: false,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.reading_notes_ui(ui, &name, row);
@@ -315,6 +400,7 @@ impl ViewerBehavior<'_> {
                 let pickers = RowPickers {
                     dimension: None,
                     unit: None,
+                    range: false,
                 };
                 self.variable_row_ui(ui, row.var, shown, pickers, bring(row.var));
                 self.reading_notes_ui(ui, &format!("the {name}"), row);
@@ -361,6 +447,9 @@ impl ViewerBehavior<'_> {
             }
             if let Some(written) = pickers.unit {
                 self.variable_unit_ui(ui, var, dimension, written);
+            }
+            if pickers.range {
+                self.variable_doors_ui(ui, var, field.as_ref());
             }
             field
         });
@@ -477,16 +566,9 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's editing rows**: its slot rows — or, for a
-    /// profile, the profile editor
-    /// ([`ViewerBehavior::edit_profile_ui`]), whose fields ARE its
-    /// slots' fields. Only a profile the editor cannot hold shows its
-    /// refusal and the slot rows instead.
-    fn feature_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, groups: &[SlotGroup]) {
-        let profile = admits(self.session.committed_doc(), node, NodeKindWanted::Profile);
-        if profile && self.edit_profile_ui(ui, node) {
-            return;
-        }
+    /// **A feature's slot rows**: its bound shape, for an assertion,
+    /// then one row per value ([`Self::slot_group_ui`]).
+    fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, groups: &[SlotGroup]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
@@ -648,16 +730,23 @@ impl ViewerBehavior<'_> {
             Standing::Empty | Standing::Variable { .. } => {}
             Standing::Node { node, present } => {
                 ui.horizontal(|ui| {
-                    let heading = selected_node_heading(
-                        landed.map(|(doc, _)| doc),
-                        self.session.part_files(),
-                        said,
-                        *node,
-                    );
-                    let heading = crate::widgets::sentence(ui, &heading, self.session.doc(), None);
-                    self.ops.extend(heading.map(SessionOp::Follow));
-                    if *present && delete_button(ui, self.session, *node) {
-                        self.ops.push(SessionOp::DeleteNode { node: *node });
+                    if *present {
+                        // The node's name IS its label field: renamed
+                        // in place, its hover saying which node it is.
+                        self.label_ui(ui, *node);
+                        if delete_button(ui, self.session, *node, true) {
+                            self.ops.push(SessionOp::DeleteNode { node: *node });
+                        }
+                    } else {
+                        let heading = selected_node_heading(
+                            landed.map(|(doc, _)| doc),
+                            self.session.part_files(),
+                            said,
+                            *node,
+                        );
+                        let heading =
+                            crate::widgets::sentence(ui, &heading, self.session.doc(), None);
+                        self.ops.extend(heading.map(SessionOp::Follow));
                     }
                     // Beside the node's name, which is the node it is about.
                     let followed = standing_verdict(
@@ -671,9 +760,6 @@ impl ViewerBehavior<'_> {
                     );
                     self.ops.extend(followed.map(SessionOp::Follow));
                 });
-                if *present {
-                    self.label_ui(ui, *node);
-                }
                 return;
             }
             Standing::Face { face, .. } => {
@@ -709,33 +795,39 @@ impl ViewerBehavior<'_> {
     /// is said on the status line, and the field goes back to the
     /// node's label.
     fn label_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
+        let doc = self.session.doc();
+        let spoken = doc.spoken(node);
         let mut text = match &self.drafts.label_text {
             Some((typed_for, typed)) if *typed_for == node => typed.clone(),
-            _ => self
-                .session
-                .doc()
+            _ => doc
                 .label(node)
                 .map(|label| label.as_str().to_owned())
                 .unwrap_or_default(),
         };
-        ui.horizontal(|ui| {
-            ui.label("label");
-            let response = ui.text_edit_singleline(&mut text);
-            if response.changed() {
-                self.drafts.label_text = Some((node, text));
+        let hover = crate::tree::node_label(doc, node, self.session.part_files());
+        let hover = format!("{}\n{hover}", crate::tree::node_hover(&spoken));
+        let response = ui
+            .add(
+                egui::TextEdit::singleline(&mut text)
+                    .hint_text(crate::tree::spelled(&spoken))
+                    .font(egui::TextStyle::Heading)
+                    .desired_width(LABEL_FIELD_WIDTH),
+            )
+            .on_hover_text(hover);
+        if response.changed() {
+            self.drafts.label_text = Some((node, text));
+        }
+        if response.lost_focus()
+            && let Some((typed_for, typed)) = self.drafts.label_text.take()
+            && typed_for == node
+        {
+            match crate::drafts::label_typed(&typed) {
+                Ok(label) => self.ops.push(SessionOp::SetLabel { node, label }),
+                Err(fault) => self.notices.push(crate::frame::tool_news(
+                    &crate::tools::FormKind::Label.refuses(&fault),
+                )),
             }
-            if response.lost_focus()
-                && let Some((typed_for, typed)) = self.drafts.label_text.take()
-                && typed_for == node
-            {
-                match crate::drafts::label_typed(&typed) {
-                    Ok(label) => self.ops.push(SessionOp::SetLabel { node, label }),
-                    Err(fault) => self.notices.push(crate::frame::tool_news(
-                        &crate::tools::FormKind::Label.refuses(&fault),
-                    )),
-                }
-            }
-        });
+        }
     }
 
     /// A picked entity's header line ([`entity_header`]): the entity as
@@ -748,16 +840,16 @@ impl ViewerBehavior<'_> {
         picked: &PickedName<'_>,
         standing: &Standing,
     ) {
-        ui.horizontal(|ui| {
-            let by = crate::frame::landed_speaker(self.session.landed_pair())
-                .or_held(self.session.selection_said());
-            let (label, feature) = entity_header(picked, by);
-            let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
-            self.ops.extend(label.map(SessionOp::Follow));
-            if standing.live() && delete_button(ui, self.session, feature) {
-                self.ops.push(SessionOp::DeleteNode { node: feature });
-            }
-        });
+        // The entity's sentence can fill the line, so its feature's
+        // Delete stands on the line under it rather than past the edge.
+        let by = crate::frame::landed_speaker(self.session.landed_pair())
+            .or_held(self.session.selection_said());
+        let (label, feature) = entity_header(picked, by);
+        let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
+        self.ops.extend(label.map(SessionOp::Follow));
+        if standing.live() && delete_button(ui, self.session, feature, false) {
+            self.ops.push(SessionOp::DeleteNode { node: feature });
+        }
     }
 
     /// The selected node's display controls: the hide toggle and the
@@ -800,10 +892,6 @@ impl ViewerBehavior<'_> {
         if self.session.body_toggle_refusal(node).is_some() {
             return;
         }
-        ui.separator();
-        let heading = crate::relations::Related::node(doc, node, self.session.part_files());
-        let heading = crate::widgets::sentence(ui, heading.said(), self.session.doc(), None);
-        self.ops.extend(heading.map(SessionOp::Follow));
         let mut on = self.toggles.body_on(node);
         if body_toggle(ui, &mut on) {
             self.ops.push(SessionOp::SetBodyOn { node, on });
@@ -1813,27 +1901,38 @@ impl ViewerBehavior<'_> {
         }
     }
 
+    /// **A free variable's doors menu**: its `⋯`, which a right-click
+    /// on its field also opens, offering its range run. Its unit and
+    /// dimension are pickers on its row.
+    fn variable_doors_ui(&mut self, ui: &mut egui::Ui, var: VarId, field: Option<&egui::Response>) {
+        let target = RangeTarget::Variable { var };
+        let range = match self.session.range_refusal(&target) {
+            Some(refusal) => Err(crate::shown(&refusal)),
+            None => Ok(self.proving(&target)),
+        };
+        let doors = crate::widgets::ValueDoors {
+            unit: None,
+            slots: vec![(
+                String::new(),
+                crate::widgets::SlotDoors { name: false, range },
+            )],
+        };
+        let salt = ("variable-doors", var.full().to_string());
+        if let Some(DoorPicked::Range(_)) = crate::widgets::doors_menu(ui, salt, field, &doors) {
+            self.ops.push(SessionOp::ProveRange { target });
+        }
+    }
+
     /// The `range?` reading and button for a DOCUMENT VARIABLE — the one
     /// field that is not a slot: the reading on its own lines, its stop
     /// while it proves, and the button under them.
     pub(crate) fn variable_range_ui(&mut self, ui: &mut egui::Ui, row: &VariableRow) {
         let target = RangeTarget::Variable { var: row.var };
         let (lines, proving) = self.range_lines(&target);
-        let refused = self.session.range_refusal(&target);
-        let asked = range_notes(
-            ui,
-            &self.theme,
-            &lines,
-            self.session.doc(),
-            proving,
-            refused.as_ref(),
-        );
+        let asked = range_notes(ui, &self.theme, &lines, self.session.doc(), proving);
         self.ops.extend(asked.followed.map(SessionOp::Follow));
         if asked.stop {
             self.ops.push(SessionOp::StopRange);
-        }
-        if asked.range {
-            self.ops.push(SessionOp::ProveRange { target });
         }
     }
 }
@@ -1900,6 +1999,14 @@ impl Direction {
         }
     }
 
+    /// The fold its rows are under in the inspector.
+    pub(crate) fn fold(self) -> &'static str {
+        match self {
+            Self::Reads => "Reads",
+            Self::ReadBy => "Read by",
+        }
+    }
+
     /// A row's seat, as its line opens.
     pub(crate) fn seat(self, seat: crate::relations::Seat) -> String {
         match self {
@@ -1907,6 +2014,23 @@ impl Direction {
             Self::ReadBy => format!("{} of:", seat.label()),
         }
     }
+}
+
+/// **What edits a node**, as one value the inspector draws by matching
+/// on (`ViewerBehavior::edit_surface_ui`): so "carries no parameters"
+/// is the one arm with nothing else to draw, and cannot be said over a
+/// profile's editor.
+#[derive(Clone, Debug)]
+pub(crate) enum EditSurface {
+    /// Its slot rows, one per value.
+    Slots(Vec<SlotGroup>),
+    /// The profile editor, whose fields are its slots'.
+    Profile,
+    /// A placement: its slot rows, then its mates and the door to its
+    /// editor.
+    Placement(Vec<SlotGroup>),
+    /// Nothing edits it.
+    Nothing,
 }
 
 /// What a click on a placement's controls asked for.
@@ -2178,6 +2302,8 @@ struct RowPickers {
     dimension: Option<Dimension>,
     /// The written unit's, showing this one ([`unit_shown`]).
     unit: Option<UnitDef>,
+    /// Whether its doors menu offers a range run.
+    range: bool,
 }
 
 impl RowPickers {
@@ -2188,7 +2314,12 @@ impl RowPickers {
             .dimension
             .map_or(0.0, |dimension| combo_width(ui, &dimension.to_string()));
         let unit = self.unit.map_or(0.0, |unit| combo_width(ui, unit.symbol()));
-        dimension + unit
+        let doors = if self.range {
+            crate::widgets::doors_width(ui)
+        } else {
+            0.0
+        };
+        dimension + unit + doors
     }
 }
 
@@ -2635,8 +2766,6 @@ fn free_move_probe(
 struct RangeAsked {
     /// The stop, under a run that is proving.
     stop: bool,
-    /// The `range?` button.
-    range: bool,
     /// What a mention clicked in the reading selects.
     followed: Option<Selection>,
 }
@@ -2655,7 +2784,6 @@ fn range_notes(
     lines: &[Sentence],
     on_screen: &Doc<ProfileProgram>,
     proving: bool,
-    refused: Option<&Refusal>,
 ) -> RangeAsked {
     let mut followed = None;
     for line in lines {
@@ -2665,12 +2793,6 @@ fn range_notes(
     RangeAsked {
         followed,
         stop: proving && stop_link(ui),
-        range: range_control(
-            ui,
-            if proving { "restart" } else { "range?" },
-            refused,
-            proving,
-        ),
     }
 }
 

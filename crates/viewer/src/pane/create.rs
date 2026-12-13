@@ -5,7 +5,8 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, DocumentId, Formula, Said, Speaker, TracePassage, TraceSense,
+    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Speaker, TracePassage,
+    TraceSense,
 };
 use pncad::quantity::WrittenLength;
 use pncad::select::SplitHalf;
@@ -26,7 +27,7 @@ use crate::theme::Theme;
 use crate::tools::{FormKind, ToolKind, ToolNotice};
 use crate::tree;
 use crate::tree::DrawnBody;
-use crate::widgets::{CANCEL, commit_row, count_field, door, form_door};
+use crate::widgets::{CANCEL, commit_row, count_field, door};
 
 /// **The smallest instance index the part form offers.**
 ///
@@ -787,24 +788,30 @@ const HOLLOW_TUBE_NOUN: &str = "HollowTube";
 
 pub(crate) const INSTANCE_NOUN: &str = "InstantiatePart";
 
-/// The heading of the section that makes a body out of nothing.
-pub(crate) const ADD_FEATURE: &str = "Add feature";
+/// The create bar's menu of what makes a body out of nothing.
+pub(crate) const ADD_FEATURE: &str = "Add";
 
-/// The heading of the section whose tools take bodies that exist and
+/// The create bar's menu of the tools that take bodies that exist and
 /// make another one.
-pub(crate) const COMBINE_BODIES: &str = "Combine bodies";
+pub(crate) const COMBINE_BODIES: &str = "Combine";
 
-/// The heading of the section whose tools reshape a body that exists:
+/// The create bar's menu of the tools that reshape a body that exists:
 /// the blend tool, on its edges, and the shell tool, on its faces.
-pub(crate) const RESHAPE_BODY: &str = "Reshape a body";
+pub(crate) const RESHAPE_BODY: &str = "Reshape";
 
-/// The heading of the section whose tools place a body: an instance of
-/// another document, and the Place tool (the placement editor).
-pub(crate) const ASSEMBLE_PARTS: &str = "Assemble parts";
+/// The create bar's menu of the tools that place a body: an instance
+/// of another document, and the Place tool (the placement editor).
+pub(crate) const ASSEMBLE_PARTS: &str = "Assemble";
 
-/// The heading of the section whose tools record a requirement the
+/// The create bar's menu of the tools that record a requirement the
 /// geometry is checked against.
-pub(crate) const REQUIREMENTS: &str = "Requirements";
+pub(crate) const REQUIREMENTS: &str = "Require";
+
+/// What Extrude and Revolve wait for while no profile is selected.
+const SWEEP_WAITS: &str = "select a profile with a loop";
+
+/// What Extrude and Revolve wait for on a profile with no loop.
+const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
 
 /// **The chooser's answer, drawn**: the directory it read, then the
 /// parts on offer or what it has to say instead — and the entry that
@@ -1050,53 +1057,80 @@ impl ViewerBehavior<'_> {
     /// op; the property panel is the editor for everything after the
     /// insert — for a profile, through this section's own path editor
     /// opened on the node ([`Self::edit_profile_ui`]).
-    pub(crate) fn create_ui(&mut self, ui: &mut egui::Ui) {
-        ui.collapsing(ADD_FEATURE, |ui| {
-            self.new_profile_ui(ui);
-            self.profile_on_face_ui(ui);
-            self.new_datum_ui(ui);
-            self.new_tube_ui(ui);
-            ui.separator();
-            self.loft_tool_ui(ui);
+    pub(crate) fn create_bar_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.menu_button(ADD_FEATURE, |ui| {
+                self.new_profile_ui(ui);
+                if ui.button(NEW_PROFILE_ON_FACE_DOOR).clicked() {
+                    self.open_on_face();
+                }
+                self.sweep_buttons(ui);
+                ui.separator();
+                self.new_datum_ui(ui);
+                self.new_tube_ui(ui);
+                ui.separator();
+                self.tool_door(ui, ToolKind::Loft);
+            });
+            // Everything above makes a body out of nothing; everything
+            // here takes bodies that exist and makes another one.
+            ui.menu_button(COMBINE_BODIES, |ui| {
+                self.tool_door(ui, ToolKind::Boolean);
+                self.tool_door(ui, ToolKind::Split);
+                self.tool_door(ui, ToolKind::Mirror);
+                self.tool_door(ui, ToolKind::Pattern);
+                // Beside the pattern it reads: a projection takes ONE
+                // body out of a split's or a pattern's several.
+                self.tool_door(ui, ToolKind::Part);
+            });
+            // A body that exists, reshaped where its picks say — the
+            // blend at its edges, the shell at the faces it opens.
+            ui.menu_button(RESHAPE_BODY, |ui| {
+                self.tool_door(ui, ToolKind::Blend);
+                self.tool_door(ui, ToolKind::Shell);
+            });
+            // The tools that place a body: an instance of a part, and
+            // the Place tool, the placement editor.
+            ui.menu_button(ASSEMBLE_PARTS, |ui| {
+                self.add_part_door(ui);
+                self.tool_door(ui, ToolKind::Place);
+            });
+            // A recorded claim the geometry is checked against, which
+            // makes no body.
+            ui.menu_button(REQUIREMENTS, |ui| {
+                self.tool_door(ui, ToolKind::Assertion);
+            });
         });
-        // The combining tools sit in their own section:
-        // everything above makes a body out of nothing, everything
-        // here takes bodies that exist and makes another one.
-        ui.collapsing(COMBINE_BODIES, |ui| {
-            self.boolean_tool_ui(ui);
+    }
+
+    /// **The open tool or form, in the inspector's first rows**: its
+    /// prompt, its picks and its commit — one dispatch on which tool is
+    /// open ([`crate::tools::Tools::open_kind`]), then the
+    /// profile-on-a-face form and the part chooser where either is
+    /// open. Nothing at all while none is.
+    pub(crate) fn open_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let open = self.tools.open_kind();
+        match open {
+            Some(ToolKind::Place) => self.place_tool_ui(ui),
+            Some(ToolKind::Boolean) => self.boolean_tool_ui(ui),
+            Some(ToolKind::Split) => self.split_tool_ui(ui),
+            Some(ToolKind::Pattern) => self.pattern_tool_ui(ui),
+            Some(ToolKind::Blend) => self.blend_tool_ui(ui),
+            Some(ToolKind::Part) => self.projection_tool_ui(ui),
+            Some(ToolKind::Mirror) => self.mirror_tool_ui(ui),
+            Some(ToolKind::Assertion) => self.assertion_tool_ui(ui),
+            Some(ToolKind::Loft) => self.loft_tool_ui(ui),
+            Some(ToolKind::Shell) => self.shell_tool_ui(ui),
+            Some(ToolKind::Repick) => self.repick_tool_ui(ui),
+            None => {}
+        }
+        if open != Some(ToolKind::Place) {
+            self.drafts.sync_placement_edits(None, &[]);
+        }
+        self.profile_on_face_ui(ui);
+        self.add_part_ui(ui);
+        if open.is_some() || self.drafts.on_face_open {
             ui.separator();
-            self.split_tool_ui(ui);
-            ui.separator();
-            self.mirror_tool_ui(ui);
-            ui.separator();
-            self.pattern_tool_ui(ui);
-            ui.separator();
-            // Beside the pattern it reads: a projection takes ONE body
-            // out of a split's or a pattern's several.
-            self.projection_tool_ui(ui);
-        });
-        // The reshaping tools sit in their own section: they take a
-        // body that exists and reshape it where its picks say — the
-        // blend at its EDGES, the shell at the faces it opens — which
-        // is a third kind of move again, and the only one whose picks
-        // are a set or a list on one body rather than a seat.
-        ui.collapsing(RESHAPE_BODY, |ui| {
-            self.blend_tool_ui(ui);
-            ui.separator();
-            self.shell_tool_ui(ui);
-        });
-        // The tools that place a body: an instance of a part, and the
-        // Place tool, the placement editor.
-        ui.collapsing(ASSEMBLE_PARTS, |ui| {
-            self.add_part_ui(ui);
-            self.place_tool_ui(ui);
-        });
-        // The requirements: a recorded claim the geometry is checked
-        // against, which makes no body.
-        ui.collapsing(REQUIREMENTS, |ui| {
-            self.assertion_tool_ui(ui);
-        });
-        ui.separator();
+        }
     }
 
     /// **The assertion tool's panel** — "add an assertion": its two
@@ -1106,7 +1140,7 @@ impl ViewerBehavior<'_> {
     /// through the document's own door.
     pub(crate) fn assertion_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.assertion().cloned() else {
-            return self.tool_door(ui, ToolKind::Assertion);
+            return;
         };
         // A measure between two seats reads faces, edges and vertices,
         // never a body; a clearance takes a body picked in the graph, and
@@ -1171,7 +1205,7 @@ impl ViewerBehavior<'_> {
         // when it changed.
         let Some(tool) = self.tools.placement().cloned() else {
             self.drafts.sync_placement_edits(None, &[]);
-            return self.tool_door(ui, ToolKind::Place);
+            return;
         };
         // Before any field is drawn: text typed under another draft is
         // never shown or committed on this one's rows.
@@ -1657,6 +1691,15 @@ impl ViewerBehavior<'_> {
     /// rather than on a status badge: no node exists yet to badge.
     pub(crate) fn add_part_ui(&mut self, ui: &mut egui::Ui) {
         if self.part_chooser.is_none() {
+            return;
+        }
+        self.part_chooser_ui(ui);
+    }
+
+    /// **The part chooser's door**, in the create bar: opening it asks
+    /// the folder again. Nothing while it is open.
+    fn add_part_door(&mut self, ui: &mut egui::Ui) {
+        if self.part_chooser.is_none() {
             if door(ui, ADD_PART)
                 .on_hover_text("insert an instance of another document in this one's directory")
                 .clicked()
@@ -1674,8 +1717,11 @@ impl ViewerBehavior<'_> {
                 *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
                 self.ops.push(SessionOp::ReadFolder);
             }
-            return;
         }
+    }
+
+    /// The part chooser's window, while it is open.
+    fn part_chooser_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(chooser) = self.part_chooser.as_mut() {
             chooser.follow(self.session.store_read(), self.session.committed_doc().id());
         }
@@ -1720,7 +1766,6 @@ impl ViewerBehavior<'_> {
         if close {
             *self.part_chooser = None;
         }
-        ui.separator();
     }
 
     /// **New profile**: one button, which inserts a profile with no
@@ -1816,15 +1861,24 @@ impl ViewerBehavior<'_> {
     /// with its commit ([`crate::drafts::Drafts::accepted`]) or its
     /// Cancel.
     pub(crate) fn profile_on_face_ui(&mut self, ui: &mut egui::Ui) {
-        let was_open = self.drafts.on_face_open;
-        if !form_door(ui, NEW_PROFILE_ON_FACE_DOOR, &mut self.drafts.on_face_open) {
+        if !self.drafts.on_face_open {
             return;
         }
-        // A face selected as the form opens is the face it draws on,
-        // and the form says so; a face selected later is latched where
-        // the selection lands (`Drafts::selection_landed`).
-        if !was_open
-            && let Selection::Face(face) = self.session.selection()
+        self.profile_drawn.create = true;
+        self.trace_rows(ui);
+        self.on_face_commit_ui(ui);
+    }
+
+    /// **Open the profile-on-a-face form** from the create bar. A face
+    /// selected as the form opens is the face it draws on, and the form
+    /// says so; a face selected later is latched where the selection
+    /// lands (`Drafts::selection_landed`).
+    fn open_on_face(&mut self) {
+        if self.drafts.on_face_open {
+            return;
+        }
+        self.drafts.on_face_open = true;
+        if let Selection::Face(face) = self.session.selection()
             && self.drafts.latch_on_face(
                 face,
                 self.session.doc(),
@@ -1839,8 +1893,10 @@ impl ViewerBehavior<'_> {
                 frame::Retold::Again,
             ));
         }
-        self.profile_drawn.create = true;
-        self.trace_rows(ui);
+    }
+
+    /// The profile-on-a-face form's commit row.
+    fn on_face_commit_ui(&mut self, ui: &mut egui::Ui) {
         let op = self.drafts.on_face_op(*self.notation);
         let closing = withheld_commit_row(
             ui,
@@ -2028,67 +2084,84 @@ impl ViewerBehavior<'_> {
     /// until that evaluation lands, or where it holds no extent, the
     /// button is disabled and says why.
     pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(profile) =
-            self.session.selection().node().filter(|node| {
-                admits(self.session.committed_doc(), *node, NodeKindWanted::Profile)
-            })
-        else {
+        let selected_profile = self.session.selection().node().is_some_and(|node| {
+            admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
+        });
+        if !selected_profile {
             return;
-        };
-        ui.separator();
-        let named = pncad::document::sentence!(
-            Speaker::of(self.session.doc())
-                .or_held(self.session.selection_said())
-                .node(profile)
-        )
-        .to_string();
+        }
+        ui.horizontal(|ui| self.sweep_buttons(ui));
+    }
+
+    /// **Whether Extrude and Revolve take the selection**: the selected
+    /// profile, where the document gives it a loop, else what they wait
+    /// for — the one admission the create bar's entries and the
+    /// inspector's acts both read, so they cannot disagree.
+    fn sweep_admission(&self) -> Result<RecipeNodeId, &'static str> {
+        let doc = self.session.committed_doc();
+        let profile = self
+            .session
+            .selection()
+            .node()
+            .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
+            .ok_or(SWEEP_WAITS)?;
+        match doc.node(profile) {
+            Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
+            _ => Err(SWEEP_NO_LOOP),
+        }
+    }
+
+    /// **The Extrude and Revolve buttons**, each enabled only while it
+    /// would produce something ([`Self::sweep_admission`]); Revolve
+    /// waits too for the extent its axis is placed by.
+    fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
+        let admitted = self.sweep_admission();
         let notation = *self.notation;
         let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let extent = if self.session.busy() {
-            Err(NoAxis::Evaluating)
-        } else {
-            self.session
+        let extent = match admitted {
+            Err(_) => Err(NoAxis::NoLoops),
+            Ok(_) if self.session.busy() => Err(NoAxis::Evaluating),
+            Ok(profile) => self
+                .session
                 .evaluation()
                 .and_then(|evaluation| evaluation.value(profile))
                 .ok_or(NoAxis::NoValue)
-                .and_then(profile_extent)
+                .and_then(profile_extent),
         };
         let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
-        ui.horizontal(|ui| {
-            if ui.button(format!("{EXTRUDE} {named}")).clicked() {
-                match extrude_distance(extent.ok(), notation.length) {
-                    Ok(distance) => {
-                        pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
-                    }
-                    Err(error) => refused = Some((FormKind::Extrude, error)),
+        let waits = admitted.err();
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
+            && let Ok(profile) = admitted
+        {
+            match extrude_distance(extent.ok(), notation.length) {
+                Ok(distance) => {
+                    pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
+                Err(error) => refused = Some((FormKind::Extrude, error)),
             }
-            let revolve = ui
-                .add_enabled(
-                    axis_x.is_ok(),
-                    egui::Button::new(format!("{REVOLVE} {named}")),
-                )
-                .on_disabled_hover_text(axis_x.err().map_or("", NoAxis::words));
-            if let (true, Ok(x)) = (revolve.clicked(), axis_x) {
-                let op = || {
-                    Ok(SessionOp::AddRevolve {
-                        profile,
-                        axis_through: [
-                            Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
-                            notation.length_literal(0.0)?,
-                        ],
-                        axis_heading: notation.angle_literal(core::f64::consts::FRAC_PI_2)?,
-                        angle: notation.angle_literal(core::f64::consts::TAU)?,
-                    })
-                };
-                match op() {
-                    Ok(op) => pushed = Some((REVOLVE_NOUN, op)),
-                    Err(error) => refused = Some((FormKind::Revolve, error)),
-                }
+        }
+        let revolve_waits = waits.or(axis_x.err().map(NoAxis::words));
+        if crate::widgets::gated_button(ui, egui::Button::new(REVOLVE), revolve_waits, None)
+            && let (Ok(profile), Ok(x)) = (admitted, axis_x)
+        {
+            let op = || {
+                Ok(SessionOp::AddRevolve {
+                    profile,
+                    axis_through: [
+                        Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
+                        notation.length_literal(0.0)?,
+                    ],
+                    axis_heading: notation.angle_literal(core::f64::consts::FRAC_PI_2)?,
+                    angle: notation.angle_literal(core::f64::consts::TAU)?,
+                })
+            };
+            match op() {
+                Ok(op) => pushed = Some((REVOLVE_NOUN, op)),
+                Err(error) => refused = Some((FormKind::Revolve, error)),
             }
-        });
+        }
         if let Some((noun, op)) = pushed {
             self.push_labelled(noun, op);
         }
@@ -2107,7 +2180,7 @@ impl ViewerBehavior<'_> {
     /// commits whatever members are held, one or more.
     pub(crate) fn boolean_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.boolean() else {
-            return self.tool_door(ui, ToolKind::Boolean);
+            return;
         };
         let mut op = tool.operation();
         ui.horizontal(|ui| {
@@ -2163,7 +2236,7 @@ impl ViewerBehavior<'_> {
     /// loft from there.
     pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.loft() else {
-            return self.tool_door(ui, ToolKind::Loft);
+            return;
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let held = Some((tool.picks().len(), Picked::Sections));
@@ -2192,7 +2265,7 @@ impl ViewerBehavior<'_> {
     /// its Properties slot row.
     pub(crate) fn shell_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.shell() else {
-            return self.tool_door(ui, ToolKind::Shell);
+            return;
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let count = tool.count();
@@ -2219,7 +2292,7 @@ impl ViewerBehavior<'_> {
     /// committed edit, withheld while a pick is missing.
     pub(crate) fn split_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.split().cloned() else {
-            return self.tool_door(ui, ToolKind::Split);
+            return;
         };
         crate::widgets::message(ui, ToolKind::Split.says(&SPLIT_PICKS));
         crate::widgets::message_toned(
@@ -2254,7 +2327,7 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick.says(&format_args!(
                 "pick what the {} of {} reads from now on",
                 tool.slot().label(),
-                pncad::document::sentence!(by.node(tool.node())),
+                crate::tree::said(&pncad::document::sentence!(by.node(tool.node()))),
             )),
         );
         crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
@@ -2270,7 +2343,7 @@ impl ViewerBehavior<'_> {
     /// one committed edit, withheld while a pick is missing.
     pub(crate) fn mirror_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.mirror().cloned() else {
-            return self.tool_door(ui, ToolKind::Mirror);
+            return;
         };
         crate::widgets::message(
             ui,
@@ -2306,7 +2379,7 @@ impl ViewerBehavior<'_> {
     /// `instances` commits the family of several bodies.
     pub(crate) fn pattern_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.pattern() else {
-            return self.tool_door(ui, ToolKind::Pattern);
+            return;
         };
         crate::widgets::message(ui, ToolKind::Pattern.says(&"pick the body"));
         if let Some((seat, half)) = seats_row(
@@ -2366,7 +2439,7 @@ impl ViewerBehavior<'_> {
     /// other.
     pub(crate) fn projection_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.part() else {
-            return self.tool_door(ui, ToolKind::Part);
+            return;
         };
         crate::widgets::message(
             ui,
@@ -2399,7 +2472,7 @@ impl ViewerBehavior<'_> {
     /// than only in the node's docs.
     pub(crate) fn blend_tool_ui(&mut self, ui: &mut egui::Ui) {
         let Some(tool) = self.tools.blend() else {
-            return self.tool_door(ui, ToolKind::Blend);
+            return;
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;

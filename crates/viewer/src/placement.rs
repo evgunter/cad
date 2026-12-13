@@ -3553,7 +3553,7 @@ impl PlacementEditor {
                 let role = seat_role(side, seat);
                 let said = drafted
                     .pick(seat)
-                    .map(|pick| Said(pick, by).sentence().to_string())
+                    .map(|pick| crate::tree::said(&Said(pick, by).sentence()))
                     .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
                 roles.push((role, said));
             }

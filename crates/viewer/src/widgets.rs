@@ -267,18 +267,30 @@ pub(crate) fn sentence_drawn(
     // A mention's text: the kernel's one spelling, which is what
     // `Sentence::from(mention)` spells too — the text
     // `frame::Message::new`'s mark rule reads.
+    // A node's mention is its name alone; its hover says which node
+    // (GUI-DESIGN G4).
+    let mut hovers: Vec<Option<String>> = Vec::new();
     let said_runs: Vec<(String, Option<crate::session::Selection>)> = said
         .runs()
         .iter()
         .map(|run| match run {
-            Run::Words(words) => (words.clone(), None),
-            Run::Mention(mention) => (
-                match mention.mentioned() {
-                    Mentioned::Node(node) => crate::tree::spelled(node),
-                    Mentioned::Var(var) => crate::tree::spelled_var(var),
-                },
-                crate::relations::link(on_screen, mention),
-            ),
+            Run::Words(words) => {
+                hovers.push(None);
+                (words.clone(), None)
+            }
+            Run::Mention(mention) => {
+                let text = match mention.mentioned() {
+                    Mentioned::Node(node) => {
+                        hovers.push(Some(crate::tree::node_hover(node)));
+                        crate::tree::spelled(node)
+                    }
+                    Mentioned::Var(var) => {
+                        hovers.push(None);
+                        crate::tree::spelled_var(var)
+                    }
+                };
+                (text, crate::relations::link(on_screen, mention))
+            }
         })
         .collect();
     let linked = said_runs.iter().any(|(_, selects)| selects.is_some());
@@ -286,11 +298,12 @@ pub(crate) fn sentence_drawn(
     // Each run's first character, and its selection where it is a link.
     let mut runs: Vec<(usize, Option<crate::session::Selection>)> = Vec::new();
     let mut chars = 0;
-    for (text, selects) in said_runs {
+    for ((text, selects), hover) in said_runs.into_iter().zip(&hovers) {
         runs.push((chars, selects.clone()));
         chars += text.chars().count();
         let rich = egui::RichText::new(text);
         let rich = match (selects.is_some(), tone) {
+            (true, _) if hover.is_some() => as_link(ui, rich).strong(),
             (true, _) => as_link(ui, rich),
             (false, Some((theme, tone))) => crate::app::voiced(rich, theme, tone),
             // A linked sentence's label is interactive, and egui tints
@@ -311,7 +324,7 @@ pub(crate) fn sentence_drawn(
     }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
-    let response =
+    let mut response =
         ui.add(egui::Label::new(std::sync::Arc::clone(&galley)).sense(egui::Sense::click()));
     let origin = response.rect.min;
     // The run whose character the pointer is on, if it is a link's.
@@ -352,6 +365,9 @@ pub(crate) fn sentence_drawn(
             .map(|rect| egui::Shape::rect_filled(rect.translate(origin.to_vec2()), 2.0, fill))
             .collect();
         ui.painter().set(ground, egui::Shape::Vec(shapes));
+        if let Some(Some(hover)) = hovers.get(run) {
+            response = response.on_hover_text(hover);
+        }
     }
     let followed = if response.clicked() {
         response
@@ -2252,8 +2268,9 @@ pub(crate) fn pick_unit(
     picked
 }
 
-/// What the button that opens a value's doors says.
-pub(crate) const DOORS: &str = "⋯";
+/// What the button that opens a value's doors says: an ellipsis, the
+/// one the chrome's fonts draw (they hold no `⋯`).
+pub(crate) const DOORS: &str = "…";
 
 /// What the doors button says on hover.
 const DOORS_HOVER: &str =
@@ -2446,14 +2463,27 @@ pub(crate) fn gated_button(
 /// offer it where it refuses, and the sentences themselves are testable
 /// without a window. Drawn disabled where the op would refuse
 /// ([`gated_button`]).
-pub(crate) fn delete_button(ui: &mut egui::Ui, session: &DocSession, node: RecipeNodeId) -> bool {
+///
+/// `beside` is a button drawn beside the node's own name, which then
+/// says `Delete` and its cost without naming the node again.
+pub(crate) fn delete_button(
+    ui: &mut egui::Ui,
+    session: &DocSession,
+    node: RecipeNodeId,
+    beside: bool,
+) -> bool {
     let affordance = session.delete_affordance(node);
+    let label = if beside {
+        affordance.beside
+    } else {
+        affordance.label
+    };
     let refusal = session
         .delete_refusal(node)
         .map(|refusal| crate::shown(&*refusal));
     gated_button(
         ui,
-        egui::Button::new(affordance.label),
+        egui::Button::new(label),
         refusal.as_deref(),
         affordance.hover.as_deref(),
     )

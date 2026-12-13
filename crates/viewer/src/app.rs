@@ -151,6 +151,9 @@ const MODEL_TAB_TITLE: &str = "Model";
 /// The Recipe graph pane's tab.
 pub(crate) const GRAPH_TAB_TITLE: &str = "Recipe graph";
 
+/// The Variables pane's tab title.
+pub(crate) const VARIABLES_TAB_TITLE: &str = "Variables";
+
 /// A container's tab title, in words.
 ///
 /// A tab title is prose a person reads, so the layout vocabulary is
@@ -172,6 +175,11 @@ fn container_kind_title(kind: ContainerKind) -> &'static str {
 /// graph is fitted into what it has, zoomed out, and pans and zooms
 /// there; a divider the user drags gives it more.
 const GRAPH_SHARE_CAP: f32 = 0.14;
+
+/// **The most of the model stack the Variables pane is auto-given**:
+/// sized to its rows up to this, as the graph is to its boxes; past it
+/// the pane scrolls its own rows.
+const VARIABLES_SHARE_CAP: f32 = 0.3;
 
 /// What the toolbar says while a canceled run leaves an older picture
 /// on screen (`frame::Progress::Canceled`).
@@ -588,8 +596,12 @@ pub enum Pane {
     /// The recipe graph over the evaluation's result DAG
     /// (`crate::pane::graph`).
     Graph,
-    /// The selected node's (or variable's) properties.
+    /// The inspector: the open tool and the selected node's (or
+    /// variable's) properties.
     Properties,
+    /// The document's variables (`pane::properties`'
+    /// `variables_pane_ui`), docked under the inspector.
+    Variables,
     /// View settings: display δ and the camera's state.
     View,
 }
@@ -1702,31 +1714,76 @@ impl ViewerApp {
     /// The caller owns the check that the user has not taken the
     /// divider over.
     fn fit_graph_share(&mut self, wanted: f32) {
+        self.fit_stack_share(Pane::Graph, wanted, GRAPH_SHARE_CAP);
+    }
+
+    /// Give the Variables pane what its rows need, up to
+    /// [`VARIABLES_SHARE_CAP`] of the model stack, as
+    /// [`Self::fit_graph_share`] gives the graph. Run only on a frame
+    /// that drew the pane.
+    fn fit_variables_share(&mut self, wanted: f32) {
+        self.fit_stack_share(Pane::Variables, wanted, VARIABLES_SHARE_CAP);
+    }
+
+    /// **`pane`'s share of the model stack**, `wanted` points up to
+    /// `cap` of it, taken from or given to the inspector; every other
+    /// tile in the stack keeps the height it has. A no-op until the
+    /// tiles have rectangles, and where the stack does not hold `pane`
+    /// beside the inspector.
+    fn fit_stack_share(&mut self, pane: Pane, wanted: f32, cap: f32) {
         let tiles = &mut self.tree.tiles;
-        let (Some(graph), Some(properties), Some(stacked)) = (
-            tiles.find_pane(&Pane::Graph),
+        let (Some(fitted), Some(properties), Some(stacked)) = (
+            tiles.find_pane(&pane),
             tiles.find_pane(&Pane::Properties),
             model_stack(tiles),
         ) else {
             return;
         };
-        let (Some(above), Some(below)) = (tiles.rect(graph), tiles.rect(properties)) else {
+        let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get(stacked)
+        else {
             return;
         };
-        let stack = above.height() + below.height();
+        if !linear.children.contains(&fitted) {
+            return;
+        }
+        let heights: Vec<(TileId, f32)> = linear
+            .children
+            .iter()
+            .filter_map(|&child| tiles.rect(child).map(|rect| (child, rect.height())))
+            .collect();
+        let stack: f32 = heights.iter().map(|(_, height)| height).sum();
         if stack <= 0.0 {
             return;
         }
-        let Some(fraction) = graph_fraction(wanted, stack) else {
+        let Some(fraction) = stack_fraction(wanted, stack, cap) else {
             return;
         };
+        let held = |tile: TileId| {
+            heights
+                .iter()
+                .find(|(child, _)| *child == tile)
+                .map_or(0.0, |(_, height)| height / stack)
+        };
+        let others: f32 = heights
+            .iter()
+            .filter(|(child, _)| *child != fitted && *child != properties)
+            .map(|(child, _)| held(*child))
+            .sum();
+        let rest = (1.0 - fraction - others).max(0.0);
         if let Some(Tile::Container(egui_tiles::Container::Linear(linear))) = tiles.get_mut(stacked)
         {
-            // Shares are relative, so a pair summing to 2 states the
-            // fraction directly — the spelling `Linear::new_binary`
-            // itself uses.
-            linear.shares.set_share(graph, 2.0 * fraction);
-            linear.shares.set_share(properties, 2.0 * (1.0 - fraction));
+            // Shares are relative: written as fractions of the whole,
+            // each tile keeps the height it had but the two moved.
+            for (child, _) in &heights {
+                let share = if *child == fitted {
+                    fraction
+                } else if *child == properties {
+                    rest
+                } else {
+                    held(*child)
+                };
+                linear.shares.set_share(*child, share);
+            }
         }
     }
 
@@ -2922,7 +2979,7 @@ impl ViewerApp {
             .session
             .checks_refusal()
             .zip(self.session.landed_pair())
-            .map(|(refusal, (doc, _))| refusal.spoken(doc).to_string());
+            .map(|(refusal, (doc, _))| crate::tree::said(&refusal.spoken(doc)));
         let checks = frame::checks_badge(self.session.checks(), refused.as_deref());
         if draw_badge(ui, &self.theme, &checks, self.session.doc(), ops).clicked() {
             self.checks_shown = !self.checks_shown;
@@ -3133,6 +3190,7 @@ impl eframe::App for ViewerApp {
         self.viewport_reads = ViewportReads::default();
         let mut delta_request: Option<DisplayTolerance> = None;
         let mut graph_wanted: Option<f32> = None;
+        let mut variables_wanted: Option<f32> = None;
         let mut split_dragged = self.split_dragged;
         // The working notation the panes read and the forms' pickers
         // write, taken from the session and given back after the
@@ -3197,8 +3255,14 @@ impl eframe::App for ViewerApp {
                     offered: &mut self.offered,
                     delta_request: &mut delta_request,
                     graph_wanted: &mut graph_wanted,
+                    variables_wanted: &mut variables_wanted,
                     split_dragged: &mut split_dragged,
                 };
+                // Everything that can be made, on one line under the
+                // toolbar and over every pane.
+                egui::Panel::top("create_bar").show(ui, |ui| {
+                    behavior.create_bar_ui(ui);
+                });
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
@@ -3239,6 +3303,9 @@ impl eframe::App for ViewerApp {
         self.split_dragged = split_dragged;
         if let Some(height) = graph_wanted.filter(|_| !self.split_dragged) {
             self.fit_graph_share(height);
+        }
+        if let Some(height) = variables_wanted.filter(|_| !self.split_dragged) {
+            self.fit_variables_share(height);
         }
         if let Some(delta) = delta_request {
             self.set_delta(delta);
@@ -3431,6 +3498,9 @@ pub(crate) struct ViewerBehavior<'a> {
     /// The height the recipe graph wants this frame, once it has drawn
     /// (`pane::graph`'s `GraphClicks::wanted`).
     pub(crate) graph_wanted: &'a mut Option<f32>,
+    /// The height the Variables pane's rows want this frame, once it
+    /// has drawn.
+    pub(crate) variables_wanted: &'a mut Option<f32>,
     /// Set when the user resized a tile themselves.
     pub(crate) split_dragged: &'a mut bool,
 }
@@ -3441,6 +3511,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             Pane::Viewport => "Viewport".into(),
             Pane::Graph => GRAPH_TAB_TITLE.into(),
             Pane::Properties => "Properties".into(),
+            Pane::Variables => VARIABLES_TAB_TITLE.into(),
             Pane::View => "View".into(),
         }
     }
@@ -3490,6 +3561,17 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             *self.graph_wanted = Some(self.graph_ui(ui));
             return UiResponse::None;
         }
+        // The variables scroll their own rows, and say how tall the
+        // rows are so the pane can be sized to them.
+        if *pane == Pane::Variables {
+            let shown = egui::ScrollArea::vertical()
+                .auto_shrink([false, false])
+                .id_salt(tile_id)
+                .show(ui, |ui| self.variables_pane_ui(ui));
+            let margin = ui.spacing().item_spacing.y * 2.0;
+            *self.variables_wanted = Some(shown.content_size.y + margin);
+            return UiResponse::None;
+        }
         // Every CHROME pane scrolls its own overflow — the class of
         // panes, not the one that happened to clip. First light
         // (#1097): the Properties pane's lower content was unreachable
@@ -3509,7 +3591,7 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
             .id_salt(tile_id)
             .show(ui, |ui| match pane {
                 // Handled above; this arm cannot be reached.
-                Pane::Viewport | Pane::Graph => {}
+                Pane::Viewport | Pane::Graph | Pane::Variables => {}
                 Pane::Properties => self.properties_ui(ui),
                 Pane::View => self.view_ui(ui),
             });
@@ -3562,8 +3644,8 @@ enum FileDialog {
     SaveAs,
 }
 
-/// **The graph tile's share of the stack it sits in**, capped at
-/// [`GRAPH_SHARE_CAP`], and `None` when the two measurements are not
+/// **A tile's share of the model stack**, capped at `cap` (the graph's
+/// is [`GRAPH_SHARE_CAP`]), and `None` when the two measurements are not
 /// numbers to divide.
 ///
 /// **The caller's `stack <= 0.0` arm is about an EMPTY stack and this
@@ -3586,11 +3668,11 @@ enum FileDialog {
 /// `stack > 0.0` is stated here as well as at the caller rather than
 /// relied on from it: this door's answer has to be true of its own
 /// arguments.
-fn graph_fraction(wanted: f32, stack: f32) -> Option<f32> {
+fn stack_fraction(wanted: f32, stack: f32, cap: f32) -> Option<f32> {
     if !wanted.is_finite() || !(stack.is_finite() && stack > 0.0) {
         return None;
     }
-    Some((wanted / stack).clamp(0.0, GRAPH_SHARE_CAP))
+    Some((wanted / stack).clamp(0.0, cap))
 }
 
 /// The container holding the recipe graph and the properties — the
@@ -3632,14 +3714,20 @@ pub fn initial_layout() -> Tree<Pane> {
     let viewport = tiles.insert_pane(Pane::Viewport);
     let graph = tiles.insert_pane(Pane::Graph);
     let properties = tiles.insert_pane(Pane::Properties);
+    let variables = tiles.insert_pane(Pane::Variables);
     let view = tiles.insert_pane(Pane::View);
-    // The graph above the properties: selecting in one drives the
-    // other, so they are visible together rather than tabbed apart.
-    let stack = egui_tiles::Linear::new_binary(
+    // The graph above the inspector, the variables under it: selecting
+    // in one drives the others, so they are visible together rather
+    // than tabbed apart.
+    let mut stack = egui_tiles::Linear::new(
         egui_tiles::LinearDir::Vertical,
-        [graph, properties],
-        GRAPH_SHARE_CAP,
+        vec![graph, properties, variables],
     );
+    stack.shares.set_share(graph, GRAPH_SHARE_CAP);
+    stack
+        .shares
+        .set_share(properties, 1.0 - GRAPH_SHARE_CAP - VARIABLES_SHARE_CAP);
+    stack.shares.set_share(variables, VARIABLES_SHARE_CAP);
     let stacked = tiles.insert_container(egui_tiles::Container::Linear(stack));
     let side = tiles.insert_tab_tile(vec![stacked, view]);
     // Two thirds of the width to the viewport: the panels are this
@@ -3835,7 +3923,7 @@ mod tests {
 
     use super::{
         CANCELED_LINE, CONTROLS, GRAPH_SHARE_CAP, MORE_CONTROLS, Polarity, Theme, ViewerApp,
-        graph_fraction, toolbar_line_height,
+        stack_fraction, toolbar_line_height,
     };
     use crate::session::SessionOp;
     use eframe::egui;
@@ -3867,7 +3955,7 @@ mod tests {
             ("an unbounded content height", f32::INFINITY, 500.0),
         ] {
             assert_eq!(
-                graph_fraction(wanted, stack),
+                stack_fraction(wanted, stack, GRAPH_SHARE_CAP),
                 None,
                 "{what} that is not a number",
             );
@@ -3886,7 +3974,7 @@ mod tests {
             ("a graph taller than the stack", 5_000.0, 500.0),
             ("an ordinary graph", 50.0, 500.0),
         ] {
-            let answer = graph_fraction(wanted, stack);
+            let answer = stack_fraction(wanted, stack, GRAPH_SHARE_CAP);
             assert!(
                 matches!(answer, Some(share)
                     if (0.0..=GRAPH_SHARE_CAP).contains(&share)),
@@ -3900,9 +3988,9 @@ mod tests {
     /// for every input satisfies both.
     #[test]
     fn the_legitimate_shares_are_distinct() {
-        let floor = graph_fraction(0.0, 500.0);
-        let cap = graph_fraction(5_000.0, 500.0);
-        let ordinary = graph_fraction(50.0, 500.0);
+        let floor = stack_fraction(0.0, 500.0, GRAPH_SHARE_CAP);
+        let cap = stack_fraction(5_000.0, 500.0, GRAPH_SHARE_CAP);
+        let ordinary = stack_fraction(50.0, 500.0, GRAPH_SHARE_CAP);
         assert_ne!(floor, ordinary, "the floor and an ordinary share");
         assert_ne!(ordinary, cap, "an ordinary share and the cap");
         // All three pairs. A set of three has three of them, and
@@ -3918,8 +4006,16 @@ mod tests {
     /// rather than dividing by it.
     #[test]
     fn an_empty_stack_is_refused_here_too() {
-        assert_eq!(graph_fraction(100.0, 0.0), None, "an empty stack");
-        assert_eq!(graph_fraction(100.0, -1.0), None, "a negative stack");
+        assert_eq!(
+            stack_fraction(100.0, 0.0, GRAPH_SHARE_CAP),
+            None,
+            "an empty stack"
+        );
+        assert_eq!(
+            stack_fraction(100.0, -1.0, GRAPH_SHARE_CAP),
+            None,
+            "a negative stack"
+        );
     }
 
     /// The narrowest window this chrome is held to, in points.

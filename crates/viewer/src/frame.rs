@@ -2684,7 +2684,7 @@ fn coincidence_cells(
             .iter()
             .filter_map(|cell| match cell {
                 NamedCell::Entity { name, .. } => Some((
-                    pncad::document::sentence!(by.name(name)).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.name(name))),
                     Selection::Node(instance),
                 )),
                 NamedCell::Tool { .. } | NamedCell::Piece { .. } => None,
@@ -2714,7 +2714,7 @@ fn coincidence_cells(
                 let Some(on) = on else {
                     let node = landed.operation_of(*input)?;
                     return Some((
-                        pncad::document::sentence!(by.name(name)).to_string(),
+                        crate::tree::said(&pncad::document::sentence!(by.name(name))),
                         Selection::Node(node),
                     ));
                 };
@@ -2732,12 +2732,12 @@ fn coincidence_cells(
             NamedCell::Tool { input, .. } => {
                 let node = landed.operation_of(*input)?;
                 Some((
-                    pncad::document::sentence!(by.node(node)).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
                     Selection::Node(node),
                 ))
             }
             NamedCell::Piece { profile, .. } => Some((
-                pncad::document::sentence!(by.node(*profile)).to_string(),
+                crate::tree::said(&pncad::document::sentence!(by.node(*profile))),
                 Selection::Node(*profile),
             )),
         })
@@ -2813,7 +2813,7 @@ pub fn check_rows(
             let (select, button) = match finding_node(finding, landed) {
                 Some(node) => (
                     Selection::Node(node),
-                    (pncad::document::sentence!(by.node(node))).to_string(),
+                    crate::tree::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 None => {
                     let FindingSubject::Var(var) = finding.subject else {
@@ -2909,7 +2909,7 @@ pub fn placement_offers(
                 ),
                 label: repoint_label(
                     &said.named,
-                    &pncad::document::sentence!(by.node(node)).to_string(),
+                    &crate::tree::said(&pncad::document::sentence!(by.node(node))),
                 ),
                 op: SessionOp::RepointPlacements {
                     source: row.source,
@@ -2950,7 +2950,7 @@ fn repointed(
             let copy = placements
                 .first()
                 .map_or_else(|| by.read(source), |&copy| sentence!(by.node(copy)));
-            let named = sentence!("the copy ", copy).to_string();
+            let named = crate::tree::said(&sentence!("the copy ", copy));
             Repointed {
                 counted: named.clone(),
                 named,
@@ -3000,7 +3000,7 @@ pub fn repoint_button(
     RepointButton {
         label: repoint_label(
             &said.named,
-            &pncad::document::sentence!(by.node(node)).to_string(),
+            &crate::tree::said(&pncad::document::sentence!(by.node(node))),
         ),
         op: crate::world::repoint_check(doc, source, node, tol)
             .map(|()| SessionOp::RepointPlacements {
