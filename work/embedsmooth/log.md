@@ -333,7 +333,7 @@ Each is a design choice, and the row records them with the evidence.
 
 ## 2026-12-13 — the spline wedge-0 fork goes to Ev (`[ev]` PR 9191)
 
-Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. The fork-log row is 9191.
+Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. Both designers ran on Opus (the Fable outage Ev ruled on for this sitting), so per DESIGN-FORK-PROTOCOL rule 8 no draw was taken and no fork-log row is recorded.
 
 - **Agreed, decided by existing rulings.** The arm is built on PR 8634, with `Psi::Quadric` (carrier first), entered where the order-one enclosure holds zero. Witness 2 is read by the depth, and `cusp`/`CUSP_DEPTH` retire after a census. The quadric needs no text change, because `[topology.tiers]`'s separator is "the zero set of a function the proof chooses" (PR 8624).
 - **Put to Ev.**
