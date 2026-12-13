@@ -249,6 +249,8 @@ mod edit_planar_carve;
 mod edit_recorded_notation;
 #[path = "edit_ruled_carve.rs"]
 mod edit_ruled_carve;
+#[path = "review_set_drawn_on.rs"]
+mod review_set_drawn_on;
 #[path = "edit_set_drawn_on.rs"]
 mod edit_set_drawn_on;
 #[path = "edit_set_program.rs"]
