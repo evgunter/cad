@@ -278,7 +278,16 @@ impl<T: Real> Statement<T> {
     /// the constants' difference formed from the two stored points'
     /// difference and each offset to its constant, so two stored points
     /// read as stored and no constant is rounded alone.
+    ///
+    /// **Two circles are read by their loci, not their seams**
+    /// ([`Self::circle_gap`]): a circle's locus is its centre, axis and
+    /// radius, and its seam only its parameterization, so no `Q` between
+    /// two seams is read, whose cosine and sine would round at a generic
+    /// turn.
     pub(super) fn gap(&self, other: &Self) -> T {
+        if self.circle && other.circle {
+            return self.circle_gap(other);
+        }
         let between = self.at.origin() - other.at.origin();
         let offsets = match (self.constant_offset(), other.constant_offset()) {
             (None, None) => None,
@@ -288,6 +297,24 @@ impl<T: Real> Statement<T> {
         };
         let constants = offsets.map_or(between, |o| between + o);
         constants.norm() + frame_gap(self, other).max(frame_gap(other, self))
+    }
+
+    /// **Two circles' gap from their loci alone**:
+    /// `|c₁ − c₂| + |r₁ − r₂| + max(r₁, r₂)·min(|n̂₁ − n̂₂|, |n̂₁ + n̂₂|)`.
+    /// A point `c₁ + r₁·ŵ` of the first, `ŵ` a unit direction in its
+    /// plane, pairs with `c₂ + r₂·ŵ′`, `ŵ′` the unit direction of `ŵ`'s
+    /// part in the second's plane: the centres stand `|c₁ − c₂|` apart,
+    /// the radii `|r₁ − r₂|`, and `ŵ` turns to `ŵ′` by at most the angle
+    /// between the planes, a chord of at most `|n̂₁ ∓ n̂₂|` (the normals'
+    /// own chord, either sense). Every term is the same in either order,
+    /// to the bit.
+    fn circle_gap(&self, other: &Self) -> T {
+        let (r1, r2) = (self.semi.0.get(), other.semi.0.get());
+        let (n1, n2) = (self.at.axis(), other.at.axis());
+        let tilt = (n1 - n2).norm().min((n1 + n2).norm());
+        (self.at.origin() - other.at.origin()).norm()
+            + (r1 - r2).abs()
+            + r1.abs().max(r2.abs()) * tilt
     }
 }
 
@@ -535,6 +562,44 @@ mod tests {
         assert_ne!(a.same_plane(&b), Some(true));
     }
 
+    /// **One circle under two seams off the grid is one locus exactly,
+    /// and its pairing gap is not zero** (reviewer row, PR 9157 at
+    /// `25c48fa6`). A seam `(x, y, 0)` about the axis `ẑ` and the seam
+    /// `(y, x, 0)` have one `x² + y²` in ℝ, so the two circles state one
+    /// `c` and one `L·Lᵀ = r²·(x² + y²)·diag(1, 1, 0)`: the exact door
+    /// reads one, and neither restates the other. The gap's rotation
+    /// `Q` is then a turn by a generic angle, its cosine and sine round,
+    /// and a gap read through that `Q` reads about `2.6e-16·r`, so a band
+    /// reading the bare gap would escalate on such a pair from
+    /// `r ≈ ε/2.6e-16`. Red where a circle's gap reads a `Q` between
+    /// seams; its gap reads the two circles' loci alone.
+    #[test]
+    fn one_circle_under_two_seams_off_the_grid_reads_a_gap_of_zero() {
+        let o = Point3::new(1.0, 2.0, 3.0);
+        let mut exact = 0;
+        for (x, y) in [
+            (0.6, 0.8),
+            (0.37, -0.91),
+            (0.123, 0.456),
+            (0.9, 0.2),
+            (0.31, 0.77),
+        ] {
+            let f = Frame::new(o, Vec3::unit_z(), Vec3::new(x, y, 0.0));
+            let u = f.u_ref();
+            let g = Frame::new(o, Vec3::unit_z(), Vec3::new(u.y, u.x, 0.0));
+            let (a, b) = (Circle::new(f, size(1e7)), Circle::new(g, size(1e7)));
+            if a.same_locus(&b) == Some(true) && !a.restates(&b) {
+                exact += 1;
+                assert_eq!(
+                    (a.pairing_gap(&b), b.pairing_gap(&a)),
+                    (0.0, 0.0),
+                    "seam ({x}, {y}): one locus exactly, off the grid"
+                );
+            }
+        }
+        assert!(exact >= 1, "no seam here swaps exactly");
+    }
+
     /// **Two statements of one locus read a pairing gap of exactly zero**
     /// ([`Conic::pairing_gap`], both orders), so a same-circle reading
     /// that decides the bare gap (`ring_path`'s `misses_in_plane`) needs
@@ -543,12 +608,14 @@ mod tests {
     /// turn, the ellipse of its radius twice held at its centre (on its
     /// frame and a quarter turned) and held on its arc, about a near and a
     /// far centre, in an axis-aligned and a tilted frame, radius `1` to
-    /// `1e12`. Every one the door reads one is asserted. A circle has no
-    /// exact unit seam off the axes (no power of two is the hypotenuse of
-    /// a Pythagorean triple), so a pair one exactly and not a restatement
-    /// is axis-aligned, where the gap's arithmetic rounds nothing. Red if
-    /// the gap stops reading zero on one locus, which would make the
-    /// reading at a large radius escalate on a circle against itself.
+    /// `1e12`. Every one the door reads one is asserted. Two circles' gap
+    /// reads no seam at all ([`Statement::circle_gap`]), so two seams of
+    /// one circle read zero however they turn (the row above). Against
+    /// an ellipse, exactness needs one `|û|²` and one `L·Lᵀ`, which the
+    /// partners here reach by exact permutations and negations, where the
+    /// gap's rotation rounds nothing. Red if the gap stops reading zero on
+    /// one locus, which would make the reading at a large radius escalate
+    /// on a circle against itself.
     #[test]
     fn one_locus_reads_a_pairing_gap_of_exactly_zero() {
         let mut pairs = 0;

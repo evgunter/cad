@@ -3491,6 +3491,45 @@ mod tests {
         );
     }
 
+    /// **A piece on an arc's circle stated under another seam misses it
+    /// where their arcs are disjoint, at every radius** (reviewer row, PR
+    /// 9157 at `25c48fa6`): one stored centre, axis and radius, the
+    /// piece's seam another direction in the plane, its arc opposite the
+    /// loop's, radius `1` to `1e8` at `ε = 1e-9` and `1e-12`. Main reads
+    /// `true` at every radius (it compares the centres and the radii), and
+    /// so does the circles' gap, which reads no seam
+    /// ([`geom::Conic::pairing_gap`]). Red where the gap reads a rotation
+    /// between the seams, about `5e-16·r`, which passes `ε = 1e-12` near
+    /// `r = 2e3`: the reading then escalates at `1e4` and `1e5` and reads
+    /// "not one circle" from `1e6`.
+    #[test]
+    fn a_piece_on_an_arcs_circle_under_another_seam_misses_it_at_every_radius() {
+        let (o, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_z());
+        for (eps, r) in [1e-9, 1e-12]
+            .into_iter()
+            .flat_map(|e| [1.0, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8].map(|r| (e, r)))
+        {
+            let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+            let frame = geom::Frame::new(o, z, Vec3::new(0.6, 0.8, 0.0));
+            let conic = ConicArc::of_frame(frame, (r, r), (0.5, 1.0), None);
+            let circle = geom::Circle::new(
+                geom::Frame::new(o, z, Vec3::new(0.37, -0.91, 0.0)),
+                geom_core::Size::fixture(r),
+            );
+            let across = geom::Conic::point_at(conic.conic(), 0.75 + core::f64::consts::PI);
+            let mid = geom::Conic::param_in(&circle, across, (-10.0, 10.0));
+            let piece = CircleArc {
+                circle,
+                span: (mid - 0.4, mid + 0.4),
+            };
+            assert_eq!(
+                misses_in_plane(&piece, &conic, resolution(&[o, o]), band),
+                Ok(true),
+                "radius {r:e}, ε {eps:e}"
+            );
+        }
+    }
+
     /// **A piece on an arc's own circle misses it where their spans are
     /// disjoint, at every radius** (reviewer row, PR 9157): the stored
     /// circle itself, to the bit, the piece over `(1.2, 2)` and the arc

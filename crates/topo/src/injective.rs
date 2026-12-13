@@ -18078,7 +18078,10 @@ enum Pencil {
 }
 
 /// **A conic shared edge's own plane**: the point its conic stores and
-/// its stored axis ([`geom::Conic::plane`]), beside [`planes_through`]'s.
+/// its stored axis ([`geom::Conic::plane`]), beside [`planes_through`]'s,
+/// which also reads a planar spline's plane ([`spline_plane`]): a lens
+/// is two cylinders' conic arcs ([`lens`]), so no spline edge reaches
+/// the pencil.
 #[expect(
     clippy::disallowed_methods,
     reason = "a decision on the circle's stored centre, owed a reading through the position; the plane's point is the conic's stored point (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
