@@ -1522,6 +1522,41 @@ fn enclosure_sign_as(x: Interval, row: &'static str) -> Option<Sign> {
     definite_as(row, Margin::sign_of(x), Band::enclosure_sign())
 }
 
+// REVIEW PROBE: runtime-keyed mutants, `WAS_MUTANT=<site>:<kind>`.
+fn probe_key() -> &'static str {
+    static K: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    K.get_or_init(|| std::env::var("WAS_MUTANT").unwrap_or_default())
+}
+std::thread_local! { static PROBE_TS: core::cell::Cell<f64> = const { core::cell::Cell::new(f64::NAN) }; }
+fn probe_band() -> Band {
+    #[allow(clippy::expect_used)]
+    Band::linear(geom_core::Tol::witness()).expect("band")
+}
+fn probe_sign(
+    site: &str,
+    x: Interval,
+    row: &'static str,
+    lever: impl FnOnce() -> Option<Sign>,
+) -> Option<Sign> {
+    let Some(kind) = probe_key().strip_prefix(site).and_then(|r| r.strip_prefix(':')) else {
+        return enclosure_sign_as(x, row);
+    };
+    match kind {
+        "flip" => enclosure_sign_as(x, row).map(|s| match s {
+            Sign::Positive => Sign::Negative,
+            Sign::Negative => Sign::Positive,
+            z => z,
+        }),
+        "mid" => enclosure_sign_as(at(mid(x)), row),
+        "zero" => enclosure_sign_as(x, row).or_else(|| {
+            (x.is_certified() && x.lo() <= 0.0 && 0.0 <= x.hi()).then_some(Sign::Positive)
+        }),
+        "abs" => enclosure_sign_as(x, row).map(|_| Sign::Positive),
+        "lever" => lever(),
+        other => panic!("unknown mutant kind {other}"),
+    }
+}
+
 /// A margin's definite sign at `row`, or `None` where it is zero, in
 /// band or does not certify.
 fn definite_as(row: &'static str, margin: Margin<Interval>, band: Band) -> Option<Sign> {
@@ -7311,8 +7346,11 @@ fn present_plane<'a>(
     // a fact of one face's position, multiplied by no length and held
     // against no band. A face narrower than the band is refused by the
     // distances asked of what does not meet, not here.
-    let leans_in =
-        |x: Interval| enclosure_sign_as(x, SELF_INTERSECTION_CORNER) == Some(Sign::Positive);
+    let leans_in_at = |site: &str, x: Interval, levered: Interval| {
+        probe_sign(site, x, SELF_INTERSECTION_CORNER, || {
+            interval_sign_as(levered, SELF_INTERSECTION_CORNER, band)
+        }) == Some(Sign::Positive)
+    };
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -7346,7 +7384,7 @@ fn present_plane<'a>(
         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
-        if !leans_in(base) {
+        if !leans_in_at("cap", base, base) {
             return Err(Unpresented::Local(None));
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
@@ -7500,7 +7538,9 @@ fn present_plane<'a>(
             on1: (v1, w1),
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
-        if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
+        if !(leans_in_at("stripend", lean(n1, bv), lean(n1, bv))
+            && leans_in_at("stripend", lean(n2, a), lean(n2, a)))
+        {
             return Err(Unpresented::Local(None));
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
@@ -7731,8 +7771,10 @@ fn present_plane<'a>(
             let (u1, u2) = (unit(n1), unit(n2));
             [u1[0] + u2[0], u1[1] + u2[1]]
         };
-        let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
-        if !(ray_inside(n1) && ray_inside(n2)) {
+        let ray_inside = |n: [Interval; 2], edge: [Interval; 2]| {
+            leans_in_at("ray", lean(ray, unit(n)), lean(ray, unit(n)) * length(edge))
+        };
+        if !(ray_inside(n1, a) && ray_inside(n2, bv)) {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
@@ -9935,6 +9977,7 @@ fn present_wall<'a>(
         // has no `v` part and the curve's rate on `u` multiplies zero.
         let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
         let vertex = [held, along];
+        PROBE_TS.with(|c| c.set(t.hi() - t.lo()));
         match leaves_graph(piece, th, Axis::V, tau, rising, above, vertex, (x, a), band) {
             Some(Ok(())) => {}
             Some(Err(e)) => return Err(e),
@@ -11620,7 +11663,15 @@ fn leaving(
     let (da, db) = (a.of((d[0], d[1])), b.of((d[0], d[1])));
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side);
-    let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
+    let leaves = match probe_sign("leaving", rate, SELF_INTERSECTION_CORNER_DEPARTS, || {
+        let length = mid((d[0].powi(2) + d[1].powi(2)).sqrt());
+        let lever = speed[0].max(speed[1]);
+        let scale = PROBE_TS.with(core::cell::Cell::get) * lever / length;
+        if !(scale.is_finite() && scale > 0.0) {
+            return None;
+        }
+        decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rate * at(scale)), band).ok().filter(|s| *s != Sign::Zero)
+    }) {
         Some(Sign::Positive) => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
@@ -11687,7 +11738,7 @@ fn toward(up: bool) -> Sign {
 /// ([`enclosure_sign_as`]), no length of the edge's or the cell's
 /// multiplying it.
 fn column_advance(rate: Interval) -> Option<Sign> {
-    enclosure_sign_as(rate, SELF_INTERSECTION_COLUMN)
+    probe_sign("column", rate, SELF_INTERSECTION_COLUMN, || panic!("no lever mutant for column"))
 }
 
 /// **A straight other edge advances along the column axis `toward` one
@@ -11773,7 +11824,12 @@ fn leaves_curve(
         let (ha, hb) = (h.rate(a, t) * away, h.rate(b, t) * away);
         let on = column_advance(ha);
         let rise = (hb * tau_a - ha * tau_b) * at(side);
-        match enclosure_sign_as(rise, SELF_INTERSECTION_CORNER_DEPARTS) {
+        match probe_sign("leavescurve", rise, SELF_INTERSECTION_CORNER_DEPARTS, || {
+            let lever = speed[0].max(speed[1]);
+            let tau = (mid(tau_a).powi(2) + mid(tau_b).powi(2)).sqrt();
+            let lift = at((t.hi() - t.lo()) * lever / tau);
+            decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise * lift), band).ok().filter(|s| *s != Sign::Zero)
+        }) {
             Some(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
@@ -12659,7 +12715,9 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_dir(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
+    match probe_sign("pvc", side, SELF_INTERSECTION_CORNER, || {
+        interval_sign_as(side * len, SELF_INTERSECTION_CORNER, band)
+    }) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local(None)),
@@ -13650,7 +13708,10 @@ fn leaves_line(
     }
     let up = at(sigma * end.away());
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t| {
-        enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS)
+        probe_sign("leavesline", h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS, || {
+            let rise = h.rate(held, t) * up * at((t.hi() - t.lo()) * speed[held.index()]);
+            decide(SELF_INTERSECTION_CORNER_DEPARTS, Margin::of(rise), band).ok().filter(|s| *s != Sign::Zero)
+        })
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -14450,6 +14511,7 @@ fn graph_read(
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
+                PROBE_TS.with(|c| c.set(ts.hi() - ts.lo()));
                 let l = leaving(piece, th, column, tau, rising, above, vertex, (x, y), band)?;
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
@@ -19287,7 +19349,9 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    enclosure_sign_as(least, SELF_INTERSECTION_MONOTONE) == Some(Sign::Positive)
+    probe_sign("monotone", least, SELF_INTERSECTION_MONOTONE, || {
+        decide(SELF_INTERSECTION_MONOTONE, Margin::of(least), probe_band()).ok().filter(|s| *s != Sign::Zero)
+    }) == Some(Sign::Positive)
 }
 
 /// **One face's sign against a separator at a stated extent**, as the
@@ -24865,6 +24929,33 @@ mod presentation_rows {
         }
     }
 
+    // REVIEW PROBE
+    #[test]
+    fn review_was_spike_angles() {
+        let local = both_rims_and_vertex_1();
+        for reach in [1e-2, 1.0, 100.0] {
+            for angle in [1e-17, 1e-16, 3e-16, 1e-15, 1e-14, 1e-12, 1e-9, 1e-6] {
+                for sign in [1.0, -1.0] {
+                    for cell in [0.1 * angle * reach, 1e-3 * reach] {
+                        let a: f64 = sign * angle;
+                        let f = sector_of_reach(PZ, PX, [a.cos(), a.sin(), 0.0], (1, 2), reach);
+                        let got = read(present_plane(
+                            &cell_of(&f, &local, (-cell, cell), (-cell, cell)),
+                            &[],
+                            &[vertex(1)],
+                            band(),
+                        ));
+                        let got = match got {
+                            Read::Pair(_) => "Pair".to_owned(),
+                            o => format!("{o:?}"),
+                        };
+                        println!("SPIKE reach {reach:e} angle {a:e} cell {cell:e}: {got}");
+                    }
+                }
+            }
+        }
+    }
+
     /// **A spike's refusal is `Structural` exactly where the cell holds
     /// its vertex.** A spike `1e-17` rad wide on a rim of 1e-2, whose
     /// ray's lean off its edges is a rounding and holds zero.
@@ -26001,6 +26092,40 @@ mod presentation_rows {
                 presented,
                 "an end {w:e} wide: presented = {presented}"
             );
+        }
+    }
+
+    // REVIEW PROBE
+    #[test]
+    fn review_was_end_widths() {
+        for w in [0.0, 5e-324, 1e-300, 1e-17, 1e-12, -5e-324, -1e-300, -1e-17, -1e-12] {
+            let (plane, b) = segments(&[
+                (1, (0.0, 0.0), (10.0, 0.0), [1, 2]),
+                (2, (10.0, 0.0), (10.0, w), [2, 3]),
+                (3, (10.0, w), (0.0, w), [3, 4]),
+            ]);
+            let end = holding(&[0, 1, 2], &[2, 3]);
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                present_in(&plane, &b, ((9.99, 10.5), (-1.0, 1.0)), &end, &[1])
+                    .map(|p| matches!(p, Presentation::Of(_)))
+                    .map_err(|e| format!("{e:?}"))
+            }));
+            println!("END w {w:e}: {got:?}");
+        }
+        // a strip end whose corner is skew: e2 leaning back over e1 at a tiny angle
+        for t in [1e-17, 1e-15, 1e-12, 1e-9, -1e-12] {
+            let (plane, b) = segments(&[
+                (1, (0.0, 0.0), (10.0, 0.0), [1, 2]),
+                (2, (10.0, 0.0), (0.0, 10.0 * t), [2, 3]),
+                (3, (0.0, 10.0 * t), (-5.0, 1.0), [3, 4]),
+            ]);
+            let end = holding(&[0, 1, 2], &[2, 3]);
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                present_in(&plane, &b, ((9.99, 10.5), (-1.0, 1.0)), &end, &[1])
+                    .map(|p| matches!(p, Presentation::Of(_)))
+                    .map_err(|e| format!("{e:?}"))
+            }));
+            println!("ENDSKEW t {t:e}: {got:?}");
         }
     }
 
@@ -48546,6 +48671,32 @@ mod posed_rows {
         Surface::Sphere {
             frame: geom::Frame::new(pt(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    // REVIEW PROBE
+    #[test]
+    fn review_was_monotone_cells() {
+        let s = sphere();
+        let pole = core::f64::consts::FRAC_PI_2;
+        let tau = core::f64::consts::TAU;
+        for (u, v) in [
+            ((0.0, tau + 0.2), (-0.1, 0.1)),
+            ((0.0, tau), (-0.1, 0.1)),
+            ((0.0, 7.0), (0.0, 1.0)),
+            ((0.0, 4.0), (-1.4, 1.4)),
+            ((0.0, 6.5), (1.0, 1.5)),
+            ((0.0, 3.2), (pole - 0.1, pole + 0.1)),
+            ((0.0, 3.5), (pole - 1e-3, pole + 1e-3)),
+            ((0.0, 6.0), (pole - 1e-3, pole + 1e-3)),
+            ((0.0, 1e-6), (pole - 1e-6, pole + 1e-6)),
+            ((0.0, 1.0), (0.0, 1.0)),
+            ((0.0, 0.3), (0.0, 0.3)),
+            ((0.0, 0.3), (1.2, 1.5)),
+            ((0.0, 2.0), (1.5, pole)),
+            ((0.0, 3.0), (1.5, pole + 0.05)),
+        ] {
+            println!("MONO {u:?} x {v:?}: {}", super::monotone(&s, u, v));
         }
     }
 
