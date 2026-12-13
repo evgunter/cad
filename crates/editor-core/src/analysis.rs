@@ -525,8 +525,7 @@ pub enum SpanRefusal {
 /// spelling every axis door reads ([`AxisValue`] for `f64`, the pair's
 /// named door): `[-0.0, 0.0]` has width, since its two ends were written
 /// differently (the conservative direction, argued at `f64`'s door).
-#[must_use]
-pub fn span_has_width(lo: f64, hi: f64) -> bool {
+fn span_has_width(lo: f64, hi: f64) -> bool {
     lo.to_bits() != hi.to_bits()
 }
 
@@ -1196,6 +1195,20 @@ pub enum ParamBoxError {
     SymbolsOverABox,
 }
 
+impl ParamBoxError {
+    /// [`Self::AxisUnbound`] for `param` over `[lo, hi]` at `T`, for the
+    /// reason `T`'s door answered.
+    fn unbound<T: AxisScalar>(param: SpokenVar, lo: f64, hi: f64, why: SpanRefusal) -> Self {
+        Self::AxisUnbound {
+            param,
+            scalar: T::scalar_name(),
+            lo,
+            hi,
+            why,
+        }
+    }
+}
+
 impl crate::Say for ParamBoxError {
     fn say(&self, f: &mut crate::Sentence, by: crate::Speaker<'_>) -> core::fmt::Result {
         match self {
@@ -1536,13 +1549,8 @@ pub fn var_env_over<T: AxisScalar + geom_core::predicate::Decide, P>(
                 // parameter occurrences symbolically needs to know which
                 // variable this is; every other scalar's default
                 // discards the id and binds exactly what it bound before.
-                let offset = T::axis_of(id, lo, hi).map_err(|why| ParamBoxError::AxisUnbound {
-                    param: doc.spoken_var(id),
-                    scalar: T::scalar_name(),
-                    lo,
-                    hi,
-                    why,
-                })?;
+                let offset = T::axis_of(id, lo, hi)
+                    .map_err(|why| ParamBoxError::unbound::<T>(doc.spoken_var(id), lo, hi, why))?;
                 crate::expr::ParamValue::Continuous {
                     dim,
                     value: crate::expr::authored::<T>(value) + offset,
@@ -1611,13 +1619,7 @@ pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
         let v = match *p {
             FreeVar::Continuous { dim, value, .. } => {
                 let offset = T::axis_of_in(scope, id, 0.0, 0.0).map_err(|why| {
-                    ParamBoxError::AxisUnbound {
-                        param: doc.spoken_var(id),
-                        scalar: T::scalar_name(),
-                        lo: 0.0,
-                        hi: 0.0,
-                        why,
-                    }
+                    ParamBoxError::unbound::<T>(doc.spoken_var(id), 0.0, 0.0, why)
                 })?;
                 crate::expr::ParamValue::Continuous {
                     dim,
