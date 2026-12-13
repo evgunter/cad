@@ -1139,3 +1139,22 @@ final head.
 covers the class claim, whether `tree::Plain` holds, whether the
 kernel's text is byte-identical, the words, VR2 against G4, the 27
 expectation changes, the order under the hold, and the full app suite.
+
+## 2026-12-13: 9164 fix pass back; delta review dispatched
+
+The fix pass is at 3f2fd13fe7, and its gate is green. Every finding
+of the first review is answered:
+- Trace steps are refused at every edit door and at the load door.
+- Draw on dry-runs the frame it holds.
+- A datum in the profile's own space is refused as `WouldCycle`.
+- The README is updated.
+
+The pass also builds the P0 creation path: New profile on a face…
+latches a datum and commits `SessionOp::DrawOnDatum`.
+
+**Tier:** a delta review on Opus 5.5, in its own cloud session
+(session_013mPGJ67HxeoY2KRTGVGyrj), because two local reviews already
+fill this box. It covers the new creation path, whether the load
+door's refusal breaks any shipped document, `frame_reads_its_reader`
+in both directions, and the gate admissions. Its tests go to
+`ux/draw-on-datum-reviewer-tests-2`.
