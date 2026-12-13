@@ -4664,6 +4664,7 @@ enum CavityGate {
 
 impl CavityGate {
     fn at<T: Decide + crate::props::AtRestPolicy>() -> Self {
+        if std::env::var_os("LP_FIX_CAVITY").is_some() { return Self::WaitsOnTheEngineRows; }
         match T::clearance_lane() {
             Some(_) => Self::Asks,
             None => Self::WaitsOnTheEngineRows,

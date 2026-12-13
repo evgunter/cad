@@ -231,12 +231,14 @@ fn nearest_offset<T: Decide>(depth: Around<T>, p: Point3<T>, q: Point3<T>) -> Op
         Around::Circle(_) => return None,
     };
     // A point (`w = 0`) has no direction to slide along.
+    if std::env::var_os("LP_FIX_TOWARD").is_some() && format!("{p:?}") == format!("{q:?}") { return Some(u); }
     let s = -(u.dot(w)) / w.dot(w);
-    let s = if is_finite_length(s) {
+    let s = if (std::env::var_os("LP_FIX_TOWARD").is_none() || s.is_bounded()) && is_finite_length(s) {
         s.max(T::zero()).min(T::one())
     } else {
         T::zero()
     };
+    if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG offset u {:?} w {:?} s {:?}", u, w, s); }
     Some(u + w * s)
 }
 
@@ -400,6 +402,7 @@ pub(super) fn toward<T: Decide>(
     [(ra, rb), (rb, ra)]
         .into_iter()
         .flat_map(|(own, other)| {
+            if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG toward-pair {} depths {} segs {}", std::any::type_name::<T>(), own.depths.len(), other.segments.len()); }
             own.depths.iter().filter_map(|proposed| {
                 let nearest = other
                     .segments
@@ -414,7 +417,9 @@ pub(super) fn toward<T: Decide>(
                             nearer.select_le_zero(o.z, m.z),
                         )
                     })?;
-                geom_core::UnitVec3::new(nearest, DEPTH_TOWARD, band).ok()
+                let u = geom_core::UnitVec3::new(nearest, DEPTH_TOWARD, band);
+                if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG toward {} {:?} -> {:?}", std::any::type_name::<T>(), nearest, u.as_ref().err()); }
+                u.ok()
             })
         })
         .collect()

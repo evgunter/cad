@@ -723,6 +723,12 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 /// Whether `a` is definitely below `b`, an exact order: a heuristic
 /// choice of which sample or vertex to decide, never a decision itself.
 fn below<T: Decide>(a: T, b: T) -> bool {
+    if std::env::var_os("LP_FIX_NEARER").is_some() {
+        return geom_core::k_stats::unlogged("lp", || below_logged(a, b));
+    }
+    below_logged(a, b)
+}
+fn below_logged<T: Decide>(a: T, b: T) -> bool {
     matches!(
         decide(
             "chart_singularity_nearer",

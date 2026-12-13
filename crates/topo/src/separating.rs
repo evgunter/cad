@@ -120,7 +120,7 @@ fn operand_axes<T: Decide>(
     key: AxisKey<T>,
 ) -> Vec<UnitVec3<T>> {
     let faces = a.faces().map(|(f, _)| (a, f));
-    face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band, Some(key))
+    face_axes(faces.chain(b.faces().map(|(f, _)| (b, f))), band, if std::env::var_os("LP_FIX_AXES").is_some() { None } else { Some(key) })
 }
 
 /// [`operand_axes`] over any faces: each planar face's outward normal

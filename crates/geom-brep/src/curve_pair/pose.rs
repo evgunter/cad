@@ -1279,6 +1279,7 @@ impl<T: Decide> Polish<'_, T> {
     /// inequality is not proved.
     fn closest(&self, band: Band) -> Result<Option<Candidate<T>>, MeetFault> {
         let (s0, t0) = self.start;
+        if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG poseclear {} clear {:?} reach {:?}", std::any::type_name::<T>(), self.clear, self.reach); }
         if decide(row::CLEAR, Margin::of(self.clear - self.reach), band) == Ok(Sign::Positive) {
             return Ok(None);
         }

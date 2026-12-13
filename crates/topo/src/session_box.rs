@@ -608,6 +608,7 @@ fn within<T: Decide>(
     band: Band,
 ) -> bool {
     cover.as_ref().is_ok_and(|&reach| {
+        if std::env::var_os("LP_BT").is_some() { eprintln!("LPBT reach {} {}", std::any::type_name::<T>(), std::backtrace::Backtrace::force_capture()); }
         past(crate::validate::decide_reported(
             SESSION_BOX_REACH,
             box_margin(reach),

@@ -547,7 +547,7 @@ pub(super) fn held<T: Decide>(span: &Span<'_, T>, u: T) -> Option<ParamSide> {
     if !span.ended() {
         return None;
     }
-    let at = |end: T| super::compare("curve_pair_walk_held_end", u, end) == Some(Sign::Zero);
+    let at = |end: T| { let c = super::compare("curve_pair_walk_held_end", u, end); if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG held {} u {:?} end {:?} -> {:?}", std::any::type_name::<T>(), u, end, c); if c.is_none() && std::env::var_os("LP_BT").is_some() { eprintln!("LPBT held {}", std::backtrace::Backtrace::force_capture()); } } c == Some(Sign::Zero) };
     let (t0, t1) = span.params();
     let first = if at(t0) {
         true

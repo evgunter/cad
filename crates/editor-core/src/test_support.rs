@@ -1957,6 +1957,11 @@ pub fn lanes_at_the_nominal(
             leaf: &crate::Evaluation<T>,
             _: geom_core::SymCounts,
         ) -> Self::Out {
+            if std::env::var_os("LP_ERR").is_some() {
+                for id in self.0.ids() {
+                    if let Some(e) = leaf.node_error(id) { eprintln!("LPERR {id:?} {e:?}"); }
+                }
+            }
             crate::drive::certifying_vector(self.0, leaf)
         }
     }

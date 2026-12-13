@@ -13123,7 +13123,7 @@ impl From<PcurveCertifyError> for Underived {
 /// within the band, and check 4 charges it to the envelope's `Drift`
 /// ([`Derivation::CylinderMoving`]'s `rim`).
 fn cylinder_rim_axial<T: Decide>(a: T, b: T, band: Band) -> (T, T, bool) {
-    if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) {
+    if std::env::var_os("LP_FIX_AXIAL").is_none() && geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) {
         return (a, b, false);
     }
     match decide(

@@ -74,8 +74,20 @@ pub(super) fn pair_held<T: Decide>(
     keep: impl Fn(T) -> bool,
     (hold_a, hold_b): (Hold<T>, Hold<T>),
 ) -> (T, T) {
-    let clamp =
-        |x: T, hold: Option<(T, T)>| hold.map_or(x, |(lo, hi)| x.max(lo.min(hi)).min(lo.max(hi)));
+    let clamp = |x: T, hold: Option<(T, T)>| {
+        hold.map_or(x, |(lo, hi)| {
+            if std::env::var_os("LP_FIX_HELD").is_some()
+                && let (Some((xl, xh)), Some((al, ah)), Some((bl, bh))) =
+                    (x.structure_bracket(), lo.structure_bracket(), hi.structure_bracket())
+            {
+                let ((_, l_hi), (h_lo, _), (l, h)) = if ah <= bl { ((al, ah), (bl, bh), (lo, hi)) } else { ((bl, bh), (al, ah), (hi, lo)) };
+                if xh >= h_lo { return h; }
+                if xl <= l_hi { return l; }
+                return x;
+            }
+            x.max(lo.min(hi)).min(lo.max(hi))
+        })
+    };
     let mut structure = false;
     for _ in 0..STEPS {
         let ((pa, da), (pb, db)) = (a(s), b(t));

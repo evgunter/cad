@@ -195,6 +195,7 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// or a spline's walk that cannot run.
     pub fn on_carrier(&self, band: Band) -> Result<OnCarrier<T>, CarrierRefusal> {
         let gap = decide_reported("curve_carrier_gap", Margin::of(self.gap), band);
+        if std::env::var_os("LP_DBG").is_some() { eprintln!("LPDBG gap {} {:?} -> {:?}", std::any::type_name::<T>(), self.gap, gap.as_ref().map(|d| d.sign)); }
         if let Ok(Decided {
             sign: Sign::Zero,
             margin,
@@ -566,6 +567,11 @@ impl<T: Decide> Curve3<T> {
             unreachable!("only a spline reads no parameter near a point")
         };
         if self.foot_is_nearest() {
+            let mut seed = seed;
+            if std::env::var_os("LP_FIX_FOOT").is_some() && seed.point_value().is_none()
+                && let Some((lo, hi)) = seed.structure_bracket() && hi - lo > 3.0 {
+                seed = T::from_computed(crate::mid_param(lo, hi));
+            }
             return self.foot_at(q, seed);
         }
         let Some(hold) = hold else {
