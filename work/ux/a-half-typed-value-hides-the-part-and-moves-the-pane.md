@@ -35,8 +35,9 @@ commit of profile edits.
 
 ## The vanishing half is a design question, not a viewer change
 
-The reflow half is fixed on `ux/editing`
-(`ViewerBehavior::hold_rows_under_the_pointer`, `pane/properties.rs`).
+The reflow half is fixed on `ux/editing` (`pane::hold`, which holds
+every block that arrives or leaves above the pointer in the Properties
+pane: the status, a refused entry's sentence, `Close loop`).
 Keeping a failed node's last good picture is not a small viewer change,
 because it reverses a stated rule rather than filling a gap:
 
@@ -63,3 +64,6 @@ stale, and when the stale copy is dropped (the next success, an undo,
 a delete of the node). Until then the plate still vanishes while its
 profile is invalid, and the profile's outline (the editor's preview)
 is all that stays drawn.
+
+The vanishing half is carried by `a-profile-edit-that-fails-lands-anyway`
+(PR #9035's D3, built on `ux/failed-profile-loops`), not by this row.

@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are seventeen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,9 +30,9 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory; [`doors_context`], which hangs a menu on a field's
-//! `Response`; and [`doors_width`], which measures the `…` a row leaves
-//! room for.
+//! memory; [`open_door`], which leaves word in it for a door field;
+//! [`doors_context`], which hangs a menu on a field's `Response`; and
+//! [`doors_width`], which measures the `…` a row leaves room for.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -1751,22 +1751,35 @@ pub(crate) trait ArgDoors {
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
-/// **A door's text field, which takes the keyboard on the frame it
-/// opens**: the click that opened it is the one that asked to type.
-/// `id` names the field across frames, so a field drawn last frame is
-/// not focused again and the keyboard stays where the person put it.
+/// **A door's text field, which takes the keyboard when the click that
+/// opened it asked** ([`open_door`]): that click is the one that asked
+/// to type. A field drawn again — after a pick elsewhere, or opened by
+/// anything but a click — leaves the keyboard where the person put it.
+/// `id` names the field across frames.
 pub(crate) fn door_field(
     ui: &mut egui::Ui,
     edit: egui::TextEdit<'_>,
     id: egui::Id,
 ) -> egui::Response {
-    let opening = ui.ctx().read_response(id).is_none();
+    let asked = ui
+        .ctx()
+        .data_mut(|data| data.remove_temp::<()>(id.with(DOOR_OPENED)))
+        .is_some();
     let field = ui.add(edit.id(id));
-    if opening {
+    if asked {
         field.request_focus();
     }
     field
 }
+
+/// **The click that opens the door field `id`**: its next drawing
+/// takes the keyboard ([`door_field`]).
+pub(crate) fn open_door(ctx: &egui::Context, id: egui::Id) {
+    ctx.data_mut(|data| data.insert_temp(id.with(DOOR_OPENED), ()));
+}
+
+/// Where a click left word that a door field is to take the keyboard.
+const DOOR_OPENED: &str = "door_opened";
 
 /// **Plain numbers in one notation**: the profile editor's arguments
 /// where a field is no committed slot yet. Each field is written as
@@ -2577,6 +2590,7 @@ mod roster_tests {
             "let_go_of_the_focused_edit",
             "doors_context",
             "doors_width",
+            "open_door",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -2720,8 +2734,7 @@ pub(crate) mod message_tests {
     /// A refusal-length sentence: longer than [`REGION`] at the
     /// default text style, so a row that does not wrap it has to put
     /// it somewhere.
-    const SENTENCE: &str =
-        "the chain does not close yet — its last step has to target the start of the loop it began";
+    const SENTENCE: &str = "loop 0 is not closed: its last row has to end at \"Start (close)\", the start of the loop it began";
 
     /// What stands where a badge, a jump button or a control would —
     /// so the message starts part-way along its row, which is the
