@@ -4,6 +4,8 @@ kind: issue
 title: A leaf whose replay is refused whole (a box naming a variable the document lacks) is classified through its first node
 status: open
 opened: 2026-11-22
+priority: P3
+cost: E
 ---
 
 

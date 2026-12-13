@@ -36,7 +36,7 @@ edge's span, read that rate's sign off its enclosure:
 
 The sites and their counts are in
 `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`.
-That row's note of 2026-11-24 kept `ray_inside`'s lever as "a face's
+That row's note of 2026-11-23 (ruled 2026-11-24) kept `ray_inside`'s lever as "a face's
 own extent"; the sentence above is later and governs.
 
 ## Not this unit
@@ -77,8 +77,11 @@ reads as a sign on main; none needed `no-run-gate`'s change under it.
   (`rocker/rocker`, 273 → 269 discharged).
 - `band_turn_overrun_fillet_model`, the box corner leaning square, both
   orders: plane `2v1` × cylinder `9v1` refuses at edge `21v1` on main
-  and certifies (53 → 18 cells); the body refuses at `2v1` × `12v1`, the
-  straight-angle corner, which is not this unit's.
+  `baf615aee` and certifies (53 → 18 cells); the body refuses at
+  `2v1` × `12v1`, the straight-angle corner, which is not this unit's.
+  Main certifies the pair itself from `c5f57c3545` on, with this head's
+  receipt (the fix pass, below): against current main nothing newly
+  certifies.
 - `band_turn_overrun_fillet`'s convex sweep with the door asked of each
   of its 126 bodies: verdicts identical main and head (122 Embedded,
   four `Depth 40` refusals at `5v3`×`8v1` twice, `6v3`×`14v3`,
@@ -97,9 +100,10 @@ multiplied by no length:
 - the column advance (`column_advance`, `line_advances`, `advance`, so
   `monotone_run`, `wedge_advances` and `curve_onward`'s run).
 - the monotone arm (`monotone`).
-- the plane corner's three leans (`present_plane`: the cap over the
-  base, the strip end's two far ends, `ray_inside`) and the line-and-curve
-  corner's second axis (`present_vertex_corner`).
+- the plane corner's sides (`present_plane`: the strip end's two far
+  ends, `ray_inside`) and the line-and-curve corner's second axis
+  (`present_vertex_corner`). The cap's base lean, read by sign on the
+  first head, is a distance again after review (below).
 
 The body's geometry ε off is conceded where the certificate names it:
 the edge's end within the band of the vertex (`on_vertex`) at the
@@ -130,3 +134,34 @@ band. It landed after this unit's measurement and was not measured
 here; its ray (`ray_inside`) reads the sign. It stays levered in this
 unit (orchestrator, 2026-12-12): filed as
 `a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band`.
+
+## Fix pass (2026-12-13)
+
+**Each site is one of the clause's two kinds.** A side is a sign:
+`leaving`, `leaves_curve`'s rise and `leaves_line` (the corner's other
+edge against the read curve or line continued, sharing the vertex); the
+strip end's two leans (the end edge against the other edge's line);
+`ray_inside` and `present_vertex_corner`'s side (the edge against the
+line through the vertex along the ray or `B`, touching it there alone,
+at order one). The column advance, `monotone` and `graph_slope` are
+signs that are not sides. The cap's base lean is a distance again,
+decided past the band (`positive`), as is main's strip-middle cap
+height. `in_quadrant` stays at the band, filed.
+
+**Nothing newly certifies.** On the merged head `fd9ebc138a` against
+main `312fad6da9` (default ε, both scalars, slow set): topo whole, no
+verdict and no receipt moves beyond the new narrow-face row's own
+asks; sweep's embedding modules (1469 rows), no verdict moves, the
+same five reds, 27 receipts move; the fillet model's pair
+`2v1` × `9v1` is `Embedded` on both with one receipt (13 discharged,
+10 splits), and its body refuses at `2v1` × `12v1` on both (505 → 490
+discharged).
+
+**Faces narrower than the band, by what refuses them** (both scalars,
+built, turned 0.7 rad and mirrored): a spike `ε/2` wide, tier 3
+(`LaminaWedge`); `3ε` and `0.7Kε`, the prism builder
+(`WedgeEscalation`); a dip `ε/2` deep, the door's distance
+(`Crosses`); `3ε` and `0.7Kε`, the pair budget (`Budget { Pairs }`);
+both read `Embedded` at `2Kε`. `narrow_faces_rows` pins the tier-3,
+distance and budget legs.
+

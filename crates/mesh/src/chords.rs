@@ -1823,8 +1823,7 @@ pub(crate) mod tests {
                 .body()
                 .expect("a body")
                 .body
-                .clone()
-                .into_body();
+                .clone();
             crate::tessellate(&body, 1e-2, tol)
                 .unwrap_or_else(|e| panic!("d {d:e}: the union meshes, got {e:?}"));
             assert!(premise_holds(&body, 1e-2) > 0, "the premise is read");

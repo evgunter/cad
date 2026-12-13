@@ -164,6 +164,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod copy_out;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -1994,8 +1995,6 @@ pub use validate::{
 };
 #[cfg(test)]
 mod narrow_faces_rows;
-#[cfg(test)]
-mod review_was_probe;
 #[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]

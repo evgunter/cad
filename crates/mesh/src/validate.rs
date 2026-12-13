@@ -101,9 +101,7 @@ pub enum MeshError {
     /// way. This is the other thing: a property RE-DERIVED from the
     /// emitted mesh, where the count is the only evidence there is.
     /// `tessellate` re-derives it too, in the cross-face census, which
-    /// is `debug_assertions`-only; in release this arm is the whole of
-    /// what sees a hole whose structural fact no guard in front of the
-    /// walk has found yet.
+    /// panics on a side used fewer than twice in every profile.
     ///
     /// The state is not otherwise unnamed — an empty patch leaves its
     /// face's chord segments used once by each neighbour, so the edge

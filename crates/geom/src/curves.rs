@@ -66,7 +66,7 @@ use crate::rows::{SpiricReader, SpiricRegimeSites};
 use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
-pub use conic::{Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
+pub use conic::{Centre, Circle, Conic, Ellipse, Height, MajorFrame, arc_past, crest_roots};
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;
 use geom_core::spline::SpanLocate;
@@ -738,7 +738,7 @@ impl<T: Real> CurveData<'_, T> {
 /// `|dir|`: the arithmetic every stored reading was pinned on, which the
 /// type moves by no bit. A `dir` squared from the zero vector is poison,
 /// and so is every reading of it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, geom_core::MapScalar)]
 pub struct Line<T: Real> {
     /// The point at `t = 0`.
     pub origin: Point3<T>,
