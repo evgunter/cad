@@ -39779,6 +39779,107 @@ mod presentation_rows {
         );
     }
 
+    /// **A short rim between two tangent curves is read from both ends**
+    /// ([`present_line_corner`]'s `line_away` at the far corner, on a
+    /// chart): the rim `v = 0` from `(0.02, 0)` to `(0, 0)` on a cylinder
+    /// (edge 0, shared, the face below it), the curve
+    /// `u = 0.02 − t`, `v = −A(1 − cos t)` running into its start and the
+    /// curve `u = −t`, `v` the same, running on from its end, both
+    /// tangent to the rim and bending onto the face's side (`A > 0`). Each
+    /// end is a straight angle, read at order two with the rim's own way
+    /// from that end: `−u` from `(0.02, 0)`, `+u` from `(0, 0)`. Bending
+    /// off the face's side (`A < 0`) it is not read. Red if the far
+    /// corner's way is the near corner's (`line_away` not negated).
+    #[test]
+    fn a_short_rim_between_two_tangent_curves_is_read_from_both_ends() {
+        let slot = |a: f64| {
+            let rim_line = Rim {
+                stated: None,
+                key: edge(10),
+                arc: Some((
+                    Curve3::circle(
+                        Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
+                        Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                        geom_core::Size::fixture(iv0(1.0)),
+                        Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                    ),
+                    (iv0(0.0), iv0(0.02)),
+                )),
+                ends: [vertex(2), vertex(1)],
+                uses: vec![Use {
+                    plus: true,
+                    image: Some([p2((0.02, 0.0)), p2((0.0, 0.0))]),
+                    iso: Some(Iso {
+                        held: Axis::V,
+                        at: iv0(0.0),
+                        full: false,
+                    }),
+                    curve: None,
+                }],
+            };
+            let into = harmonic_rim(
+                11,
+                [3, 2],
+                harmonic([0.02, -a], -1.0, (a, 0.0, 0.0)),
+                (-1.5, 0.0),
+            );
+            let on = harmonic_rim(
+                12,
+                [1, 4],
+                harmonic([0.0, -a], -1.0, (a, 0.0, 0.0)),
+                (0.0, 1.5),
+            );
+            let low = -a * (1.0 - 1.5f64.cos());
+            let b = Boundary {
+                closes: false,
+                unmet: None,
+                loops: [None; 2],
+                corners: Vec::new(),
+                sense: true,
+                edges: vec![rim_line, into, on],
+                vertices: BTreeMap::from([
+                    (vertex(1), on_cyl(0.0, 0.0)),
+                    (vertex(2), on_cyl(0.02, 0.0)),
+                    (vertex(3), on_cyl(1.52, low)),
+                    (vertex(4), on_cyl(-1.5, low)),
+                ]),
+                extent: Some([(-1.6, 1.6), (-0.5, 0.5)]),
+                outer: None,
+                facts: None,
+            }
+            .with_runs();
+            let s = cylinder();
+            let local = Local {
+                edges: vec![0, 1, 2],
+                vertices: vec![vertex(1), vertex(2)],
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (-0.01, 0.03),
+                v: (-0.02, 0.02),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            format!(
+                "{:?}",
+                read(present_chart(&piece, &[0], &[vertex(1), vertex(2)], band()))
+            )
+        };
+        let onto = slot(0.1);
+        let away = slot(-0.1);
+        assert!(
+            onto.starts_with("Of"),
+            "two straight angles onto the face's side: {onto}"
+        );
+        assert!(
+            !away.starts_with("Of"),
+            "bending off the face's side: {away}"
+        );
+    }
+
     /// `asin 0.9`, the phase at which the rows' harmonics below stand at
     /// `0.9`.
     fn phase() -> f64 {
