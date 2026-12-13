@@ -330,3 +330,28 @@ The routes are:
 - **(D)** Leaving it refused.
 
 Each is a design choice, and the row records them with the evidence.
+
+## 2026-12-13 — the spline wedge-0 fork goes to Ev (`[ev]` PR 9191)
+
+Two designers weighed `the-second-order-arm-certifies-a-declared-wedge-0-edge` over three rounds. The reports are kept off-repo, at `~/.local/share/cad-work/wedge-spline-fork-designer-{1,2}.md`. The fork-log row is 9191.
+
+- **Agreed, decided by existing rulings.** The arm is built on PR 8634, with `Psi::Quadric` (carrier first), entered where the order-one enclosure holds zero. Witness 2 is read by the depth, and `cusp`/`CUSP_DEPTH` retire after a census. The quadric needs no text change, because `[topology.tiers]`'s separator is "the zero set of a function the proof chooses" (PR 8624).
+- **Put to Ev.**
+  - Whether tier 3 reads a spline face's wedge from its jet, retiring the by-kind exemption.
+  - The order. The designers split on it: that change first, or the arm first under an interim band guard.
+  - A minor confirmation on witness 2's tied vertex.
+- **Provenance of the exemption text, checked with `git log -S`** (the checkout is shallow, so the oldest commit a search returns may be a graft):
+  - **O5**, "`Approx` faces inherit the NURBS-adjacent exemption": moved from `docs/OFFSET-DESIGN.md` O5, written in `5eafd903e1` (2026-08-21). That doc was signed off at #907 (`1ae5ad8efe`). The ratified sentence records the existing exemption and calls narrowing it "its own future conversation". This PR is that conversation.
+  - **C7**, "NURBS- and `Approx`-adjacent edges are exempt by kind (`Unmarked`)": agent prose from the ledger sweep (`585b3422ff`, 2026-09-03). It came from DESIGN.md's prefer-intrinsic paragraph, where the clause was added by a currency pass to match code (`4eda8abec4`, 2026-08-28). Not a ratification.
+  - **O2**, "dihedral classification answers `InBand` for it as for `Nurbs`": agent-written in a review fix pass (`9db2a90a7c`, 2026-10-09). Not a ratification.
+  - **The prefer-intrinsic paragraph's "(in band, or beside a spline face)"**: no originating commit could be found in the shallow history.
+  - **The code posture itself** ("M6-3 flip B", check 4 by kind): code commit `14fe8e9b10` (2026-08-04), authored under the account name. Whether Ev ruled on it could not be told.
+- **Scope line drawn in the diff.** The jet reading does not extend the prefer-intrinsic must-carry demand to spline-beside edges. That would make lofts' conventional `Chart` wall junctions refuse `TransverseNotIntrinsic`, and is its own row if Ev wants it.
+- **Not edited: the code notes.** These are `validate.rs`'s check-4 header and in-loop note, the `TransverseNotIntrinsic`/`TangentNotIntrinsic` docs, `rim_wedge.rs`'s `SplineFace`, and `rest_facts.rs`'s module doc. They change with the code.
+- **Owed after Ev answers:**
+  - the census of spline bodies that pass only by the exemption;
+  - the rows the designers named:
+    - check 4 reads no crease closing at an end vertex, if Ev's confirmation is "no";
+    - the panic in the `Interval` loft of the lune;
+    - whether an equal-section loft should mint its analytic wall (the sweep program's);
+  - the check that `tied_vertex` keeps witness 2's cap corner as a tie.
