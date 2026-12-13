@@ -6,11 +6,10 @@
 //! opens a window `10ε/r_max ≤ δ < ε/R` where a `Partial(2π − δ)`
 //! revolve is admitted and the dimple's lune turns back on itself at
 //! the poles within the band: there its two rims leave each pole along
-//! one ray and curve alike to within the tolerance, so tier 3 refuses
-//! the tie typed (`TiedVertexUnread`, `CurveAlike`: two arcs that
-//! coincide, which no census lane reads), and the measure the finish
-//! would have read refuses the pair typed too (`props_sphere_loop_cusp`);
-//! the ambiguity band escalates; past it the arm reads `2π − δ`.
+//! one circle to within the tolerance, a coincidence tier 3 hands to the
+//! gate, which refuses the lune at check 7, its volume unread; the
+//! measure refuses the pair typed too (`props_sphere_loop_cusp`); the
+//! ambiguity band escalates; past it the arm reads `2π − δ`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
@@ -143,25 +142,22 @@ fn probe_the_dimple_lune_through_revolve_across_the_slit_window() {
         "control {control:.15e} vs {exact:.15e}"
     );
     // Inside the window: admitted by the door (δ·r_max ≥ 10ε), a cusp at
-    // the sphere's lever (δ·R < ε) — and refused there, typed. The
-    // gate's refusal is tier 3's: at each pole the lune's two rims leave
-    // along one ray and curve alike to within the tolerance, two arcs
-    // that coincide, which no census lane reads, so the tie is not
-    // jet-determinate (`[topology.tiers]`). The measure tier 3 would have
-    // read refuses the pair typed as well.
+    // the sphere's lever (δ·R < ε) — and refused there, typed. At each
+    // pole the lune's two rims leave along one circle to within the
+    // tolerance: a coincidence, which tier 3 hands on rather than
+    // refusing as a tie (`[topology.tiers]` item 3). The gate refuses
+    // the lune at check 7, the measure it cannot read, and the measure
+    // refuses the pair typed as well.
     let lo = 10.0 * eps / w;
     let hi = eps / r;
     let (window, refused) = report("slit in the blind window", r, w, TAU - 0.5 * (lo + hi))
         .expect("the window's angle is definite at the revolve door");
     assert!(
-        refused.iter().any(|e| matches!(
-            e,
-            topo::ValidationError::TiedVertexUnread {
-                cause: topo::TieRefused::CurveAlike,
-                ..
-            }
-        )),
-        "the hairline slit's poles refuse at tier 3 as a tie past second order, got {refused:?}"
+        !refused.is_empty()
+            && refused
+                .iter()
+                .all(|e| matches!(e, topo::ValidationError::VolumeUncomputable { .. })),
+        "the hairline slit refuses at check 7 alone, its poles handed on as a coincidence, got {refused:?}"
     );
     assert!(
         is_slit_refusal(&window),

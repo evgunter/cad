@@ -760,7 +760,7 @@ pub use cross::{
     OnSpan, OwnPlace, Place, Proposal, Selection, own_place,
 };
 pub use pose::{Form, Pose, PoseRefusal, PoseRung, Singular, Touch};
-pub use store::{Bounded, Candidates, StoreRefusal, Stored, StoresCrossing};
+pub use store::{Candidates, StoreRefusal, Stored, StoresCrossing};
 
 pub mod carrier_distance;
 pub mod circle_roots;

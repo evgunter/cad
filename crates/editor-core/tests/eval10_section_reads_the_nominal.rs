@@ -203,7 +203,7 @@ fn a_seed_on_a_section_radius_moves_the_lofted_wall() {
         None,
         &editor_core::CancelToken::new(),
         &EvalOptions {
-            seed: Some(var(&doc)),
+            seeding: editor_core::Seeding::one(var(&doc)),
             ..EvalOptions::default()
         },
         Tol::witness(),
