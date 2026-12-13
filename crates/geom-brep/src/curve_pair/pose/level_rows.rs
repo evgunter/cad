@@ -1,62 +1,57 @@
-//! **The level's readings against a double-double truth of the stored
+//! **The level's readings against a exact arithmetic truth of the stored
 //! numbers** ([`super::Level`], [`super::level_on`]): its rounding read as
 //! a length, and its fourth-derivative bound where its parts cancel.
 
 #![allow(clippy::unwrap_used)]
 
 use geom::{Circle, Conic, Curve3, Ellipse, Frame};
+use geom_core::exact::Expansion;
 use geom_core::tolerance::Tolerance;
 use geom_core::{Point3, Size, Vec3};
 
-/// An unevaluated sum `hi + lo`, `|lo|` within half an ulp of `hi`.
-#[derive(Clone, Copy)]
-struct Dd(f64, f64);
+/// An exact real, [`Expansion`] compressed after each operation.
+#[derive(Clone)]
+struct Exact(Expansion);
 
-fn two_sum(a: f64, b: f64) -> Dd {
-    let s = a + b;
-    let bb = s - a;
-    Dd(s, (a - (s - bb)) + (b - bb))
-}
-
-fn two_prod(a: f64, b: f64) -> Dd {
-    let p = a * b;
-    Dd(p, a.mul_add(b, -p))
-}
-
-impl Dd {
-    fn add(self, o: Self) -> Self {
-        let s = two_sum(self.0, o.0);
-        let t = two_sum(self.1, o.1);
-        let c = two_sum(s.0, s.1 + t.0);
-        two_sum(c.0, c.1 + t.1)
+impl Exact {
+    fn of(x: f64) -> Self {
+        let mut e = Expansion::default();
+        e.add(x);
+        Self(e)
     }
-    fn neg(self) -> Self {
-        Self(-self.0, -self.1)
+    fn product(a: f64, b: f64) -> Self {
+        Self(Expansion::product(a, b))
     }
-    fn mul(self, o: Self) -> Self {
-        let p = two_prod(self.0, o.0);
-        two_sum(p.0, p.1 + (self.0 * o.1 + self.1 * o.0))
+    fn add(&self, o: &Self) -> Self {
+        let mut e = self.0.clone();
+        e.add_expansion(&o.0);
+        Self(e.compressed())
     }
-    fn mul_f(self, b: f64) -> Self {
-        let p = two_prod(self.0, b);
-        two_sum(p.0, p.1 + self.1 * b)
+    fn neg(&self) -> Self {
+        Self(self.0.negated())
     }
-    fn value(self) -> f64 {
-        self.0 + self.1
+    fn mul(&self, o: &Self) -> Self {
+        Self(self.0.times(&o.0).compressed())
+    }
+    fn mul_f(&self, b: f64) -> Self {
+        Self(self.0.scaled(b).compressed())
+    }
+    fn value(&self) -> f64 {
+        self.0.estimate()
     }
 }
 
-fn dot_dd(a: [Dd; 3], w: Vec3<f64>) -> Dd {
-    a[0].mul_f(w.x).add(a[1].mul_f(w.y)).add(a[2].mul_f(w.z))
+fn dot(a: &[Exact; 3], w: Vec3<f64>) -> Exact {
+    a[0].mul_f(w.x).add(&a[1].mul_f(w.y)).add(&a[2].mul_f(w.z))
 }
 
-/// The point `p − o` as three exact differences.
-fn offset(p: Point3<f64>, o: Point3<f64>) -> [Dd; 3] {
-    [two_sum(p.x, -o.x), two_sum(p.y, -o.y), two_sum(p.z, -o.z)]
+/// The point `p − o`, exactly.
+fn offset(p: Point3<f64>, o: Point3<f64>) -> [Exact; 3] {
+    [(p.x, o.x), (p.y, o.y), (p.z, o.z)].map(|(p, o)| Exact::of(p).add(&Exact::of(-o)))
 }
 
 /// **The level's rounding read as a length**, `|F̂ − F|/|∇F|` at `f64`
-/// against `F` of the stored numbers in double-double, `p`'s coordinates
+/// against `F` of the stored numbers in exact arithmetic, `p`'s coordinates
 /// the input, over 4,000 points a pose (on the arc and up to a millimetre
 /// off it). The ellipse `(L, L/aspect)` lies in the box, or has its major
 /// vertex there and its centre `L` off, with `L` up to the run's
@@ -123,7 +118,7 @@ fn the_levels_rounding_read_as_a_length_is_within_its_measured_bounds() {
             vertex - toward * big
         };
         let (ub, vb) = (b.u_ref(), b.v_ref());
-        let (a2, b2) = (two_prod(big, big), two_prod(small, small));
+        let (a2, b2) = (Exact::product(big, big), Exact::product(small, small));
         let mut worst = 0.0_f64;
         for i in 0..4000 {
             let theta = if in_box {
@@ -135,17 +130,20 @@ fn the_levels_rounding_read_as_a_length_is_within_its_measured_bounds() {
             let p = b.point_at(theta) + Vec3::new(next(), next(), next()) * off;
             let (f, (gx, gy)) = b.level_at(p);
             let w = offset(p, origin);
-            let (x, y) = (dot_dd(w, ub), dot_dd(w, vb));
+            let (x, y) = (dot(&w, ub), dot(&w, vb));
             // `A²B²·F`, the anchored form `X = A + x` where held on the arc.
             let scaled = if arc_held {
                 x.mul_f(2.0 * big)
-                    .add(x.mul(x))
-                    .mul(b2)
-                    .add(y.mul(y).mul(a2))
+                    .add(&x.mul(&x))
+                    .mul(&b2)
+                    .add(&y.mul(&y).mul(&a2))
             } else {
-                x.mul(x).mul(b2).add(y.mul(y).mul(a2)).add(a2.mul(b2).neg())
+                x.mul(&x)
+                    .mul(&b2)
+                    .add(&y.mul(&y).mul(&a2))
+                    .add(&a2.mul(&b2).neg())
             };
-            let truth = scaled.value() / (a2.value() * b2.value());
+            let truth = scaled.value() / a2.mul(&b2).value();
             worst = worst.max((f - truth).abs() / (gx * gx + gy * gy).sqrt());
         }
         let in_u_l = worst / (u * big);
@@ -165,21 +163,26 @@ fn the_levels_rounding_read_as_a_length_is_within_its_measured_bounds() {
 }
 
 /// `level_on(a, b).fourth()` against the closed form of `|F⁗|` along
-/// `a`, `x₀` and the harmonic parts in double-double from the stored
+/// `a`, `x₀` and the harmonic parts in exact arithmetic from the stored
 /// numbers, its supremum over 1,440 angles; a relative `10⁻¹²` for the
 /// truth's own `f64` sum.
-fn fourth_holds(a: &Curve3<f64>, a_centre: [Dd; 3], b: &Ellipse<f64>, b_centre: [Dd; 3]) -> f64 {
+fn fourth_holds(
+    a: &Curve3<f64>,
+    a_centre: &[Exact; 3],
+    b: &Ellipse<f64>,
+    b_centre: &[Exact; 3],
+) -> f64 {
     let (ka, kb) = (a.conic().unwrap(), b as &dyn Conic<f64>);
     let (sau, sav) = ka.semi_axes();
     let (sbu, sbv) = kb.semi_axes();
-    let w: [Dd; 3] = core::array::from_fn(|i| a_centre[i].add(b_centre[i].neg()));
-    let vector = |v: Vec3<f64>, s: f64| [two_prod(v.x, s), two_prod(v.y, s), two_prod(v.z, s)];
+    let w: [Exact; 3] = core::array::from_fn(|i| a_centre[i].add(&b_centre[i].neg()));
+    let vector = |v: Vec3<f64>, s: f64| [v.x, v.y, v.z].map(|c| Exact::product(c, s));
     let (a1, a2) = (vector(ka.u_ref(), sau), vector(ka.v_ref(), sav));
     let parts = [kb.u_ref(), kb.v_ref()].map(|axis| {
         (
-            dot_dd(w, axis).value(),
-            dot_dd(a1, axis).value(),
-            dot_dd(a2, axis).value(),
+            dot(&w, axis).value(),
+            dot(&a1, axis).value(),
+            dot(&a2, axis).value(),
         )
     });
     let squares = [sbu * sbu, sbv * sbv];
@@ -199,14 +202,14 @@ fn fourth_holds(a: &Curve3<f64>, a_centre: [Dd; 3], b: &Ellipse<f64>, b_centre: 
     super::level_on(ka, kb).fourth() / (truth * (1.0 - 1e-12))
 }
 
-/// An ellipse's stored centre in double-double: its frame's origin, or
+/// An ellipse's stored centre in exact arithmetic: its frame's origin, or
 /// the anchor less `A·û` where held on its arc at the vertex.
-fn centre_of(origin: Point3<f64>, u: Vec3<f64>, big: f64, arc_held: bool) -> [Dd; 3] {
+fn centre_of(origin: Point3<f64>, u: Vec3<f64>, big: f64, arc_held: bool) -> [Exact; 3] {
     let (o, d) = ([origin.x, origin.y, origin.z], [u.x, u.y, u.z]);
     core::array::from_fn(|i| {
-        let at = Dd(o[i], 0.0);
+        let at = Exact::of(o[i]);
         if arc_held {
-            at.add(two_prod(big, d[i]).neg())
+            at.add(&Exact::product(big, d[i]).neg())
         } else {
             at
         }
@@ -215,7 +218,7 @@ fn centre_of(origin: Point3<f64>, u: Vec3<f64>, big: f64, arc_held: bool) -> [Dd
 
 /// **The fourth bound holds where its `|X|` readings round past the
 /// `up` count, and where `ρ`'s dot products cancel**: two rows, against
-/// the closed form in double-double ([`fourth_holds`]).
+/// the closed form in exact arithmetic ([`fourth_holds`]).
 /// - A needle `a` (semi-axes 10⁻⁶ and 10⁻⁹) beside a thin `b`, at two
 ///   poses of the review's sweep: at the anchor of an arc-held
 ///   `(10⁹, 10³)`, and 0.5 m off the centre of a `(1, 10⁻⁶)` 10⁶ m out.
@@ -266,7 +269,7 @@ fn the_level_fourth_bound_holds_where_its_readings_round_or_cancel() {
         };
         let a_centre = centre_of(Point3::from_array(ca), a.u_ref(), 1e-6, a_arc);
         let b_centre = centre_of(Point3::from_array(cb), b.u_ref(), bu, b_arc);
-        fourth_holds(&Curve3::Ellipse(a), a_centre, &b, b_centre)
+        fourth_holds(&Curve3::Ellipse(a), &a_centre, &b, &b_centre)
     };
     let readings = [
         pose(
@@ -328,7 +331,7 @@ fn the_level_fourth_bound_holds_where_its_readings_round_or_cancel() {
             b_centre[2].value(),
         ) + ubb;
         let a = Curve3::Circle(Circle::new(Frame::new(ca, ubb, ua), Size::fixture(1e-6)));
-        let ratio = fourth_holds(&a, centre_of(ca, ua, 0.0, false), &b, b_centre);
+        let ratio = fourth_holds(&a, &centre_of(ca, ua, 0.0, false), &b, &b_centre);
         if ratio < 1.0 {
             bad.push(format!("ρ's cancellation, placement {i}: {ratio}"));
         }
