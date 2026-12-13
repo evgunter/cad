@@ -13123,9 +13123,6 @@ impl From<PcurveCertifyError> for Underived {
 /// within the band, and check 4 charges it to the envelope's `Drift`
 /// ([`Derivation::CylinderMoving`]'s `rim`).
 fn cylinder_rim_axial<T: Decide>(a: T, b: T, band: Band) -> (T, T, bool) {
-    if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) {
-        return (a, b, false);
-    }
     match decide(
         "pcurve_cylinder_chart_axial",
         Margin::of(harmonic_sup_scalar(a, b)),
@@ -18600,6 +18597,36 @@ mod cylinder_rim_rows {
             cylinder_rim_axial(1e-3_f64, 0.0, band()),
             (1e-3, 0.0, false),
             "at f64 an amplitude past the band is kept"
+        );
+    }
+
+    /// **A rim whose axial terms are exactly zero is decided and logged
+    /// like any other**: `f64` reads a frame on the axes as exact zeros,
+    /// the box lane as an enclosure of zero, and both log one
+    /// `pcurve_cylinder_chart_axial` Zero. Red if the decision is skipped
+    /// on exact zeros (the lanes then log differently on one rim).
+    #[test]
+    fn a_rims_exact_zero_axial_terms_are_decided_at_every_scalar() {
+        let logged = |work: &dyn Fn() -> bool| {
+            let (dropped, record) = geom_core::k_stats::detached(work);
+            let names: Vec<_> = record
+                .recorded()
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign))
+                .collect();
+            (dropped, names)
+        };
+        let zero_row = vec![("pcurve_cylinder_chart_axial", geom_core::Sign::Zero)];
+        assert_eq!(
+            logged(&|| cylinder_rim_axial(0.0_f64, 0.0, band()).2),
+            (true, zero_row.clone()),
+            "exact zeros at f64"
+        );
+        assert_eq!(
+            logged(&|| cylinder_rim_axial(iv(0.0, 0.0), iv(-1e-17, 1e-17), band()).2),
+            (true, zero_row),
+            "an enclosure of zero at Interval"
         );
     }
 }
