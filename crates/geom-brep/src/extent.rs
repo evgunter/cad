@@ -4434,6 +4434,38 @@ mod anchor_rows {
         }
     }
 
+    /// **A coordinate whose enclosure is finite but not certified is kept,
+    /// decoration and all**: a square root over a domain reaching below
+    /// zero (`[0, 2]`, decorated `trv`) slides the cylinder and the plane
+    /// to the bits, and the certification, the slide with no door gives.
+    /// Red against a place read off an uncertified bracket (the value's
+    /// ends read whatever its decoration), which
+    /// `an_anchor_with_no_readable_place_slides_as_it_would_with_no_door`
+    /// does not see: its poisoned value's ends are not finite, so the
+    /// finiteness check keeps it before certification is asked.
+    #[test]
+    fn an_uncertified_coordinate_with_finite_ends_is_kept() {
+        let (cylinder, plane) = stored_pair();
+        let x = Interval::from_bounds(-1.0, 4.0).sqrt();
+        assert!(
+            !x.is_certified() && x.lo().is_finite() && x.hi().is_finite() && x.lo() < x.hi(),
+            "the case is finite, wider than a point, and uncertified: {x:?}"
+        );
+        let origin = |s: &Surface<Interval>| match s {
+            Surface::Cylinder { frame, .. } | Surface::Plane { frame } => {
+                let o = frame.origin();
+                [o.x, o.y, o.z].map(|c| (ends(c), c.is_certified()))
+            }
+            _ => panic!("the kind changed"),
+        };
+        let at = Point3::new(x, Interval::from_f64(1.0), Interval::from_f64(2.0));
+        for stored in [&cylinder, &plane] {
+            let through = origin(&surface_anchored_at(stored, at, Some(AnchorPlace::new())));
+            assert_eq!(through, origin(&surface_anchored_at(stored, at, None)));
+            assert!(!through[0].1, "the decoration is kept: {through:?}");
+        }
+    }
+
     /// **At a `Sym` whose value is a point no place is read**: a
     /// parametric cylinder anchored at a parameter point at `Sym<f64>`
     /// slides, through the door, to the node the slide with no door
