@@ -36,4 +36,4 @@
 
 ## Round 3
 
-- Dispatched 2026-12-13T01:58Z to both, the same message but for which file is "yours": `probe/briefs/fork-crossing/round-3.md` @ `fcd364be6e5` on `boxfinish/briefs`, with both second reports beside it. Asked: agreement or not on four points (slot against nowhere; a constant embedding into a dual; the proof types under the projection; the other bare fields), the holders of a bare `&Surface` that rely on "approximating implies certified", and which decisions are left for Ev.
+- Dispatched 2026-12-13T01:52Z to both (an earlier version of this line said 01:58Z, a guess; the machine clock read 01:53 just after), the same message but for which file is "yours": `probe/briefs/fork-crossing/round-3.md` @ `fcd364be6e5` on `boxfinish/briefs`, with both second reports beside it. Asked: agreement or not on four points (slot against nowhere; a constant embedding into a dual; the proof types under the projection; the other bare fields), the holders of a bare `&Surface` that rely on "approximating implies certified", and which decisions are left for Ev.
