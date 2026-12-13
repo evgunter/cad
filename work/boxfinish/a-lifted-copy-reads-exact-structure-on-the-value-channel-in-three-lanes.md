@@ -4,6 +4,8 @@ kind: issue
 title: Three interval lanes read exact structure off a lifted copy's value channel: a clearance row's held axis, a trim rectangle's held value and way, and a spiric or spline cycle's winding
 status: open
 opened: 2026-11-22
+priority: P2
+cost: M
 ---
 
 

@@ -253,7 +253,7 @@ fn half_at(ev: &Evaluation<f64>, split: RecipeNodeId, half: SplitHalf) -> Body<f
 fn body_at<S: Scalar>(ev: &Evaluation<S>, id: RecipeNodeId, tol: Tol) -> Body<S> {
     let payload = &ev.value(id).expect("the node evaluated").payload;
     match payload.one_body() {
-        Some(Some(b)) => crate::world::in_its_space(b, tol),
+        Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
         _ => panic!("expected a body, got {payload:?}"),
     }
 }
