@@ -4042,3 +4042,31 @@ derives it where a door replaced the surface.
 Review tier, as logged at dispatch: single FULL on Opus 5.5. Brief:
 `probe/briefs/review-approx-slot.md` @ fe391a1c35d. Bare-fields merges
 into it after PR 9108 lands, as part of the fix pass.
+## 2026-12-13 21:00 UTC: bare-fields closes
+
+PR 9108 lands. At a dual, a chart row's certificate and an edge's locus
+are held as `T::Carries<…>`, empty by type. Every row door goes through
+`PcurveCache::through_the_door`, which at a dual runs the door's checks
+on the value channel, refuses where the base refuses, and drops the
+record (DL3, as ruled at review).
+
+Review tier: a single FULL review and two delta reads, all Opus 5.5
+during the Fable outage. The last fix moved the locus row onto
+`EdgeCurve::stored_differences` itself. I read that delta at 1d79eaf204;
+hosted run 49159502023 is green except the slow-set fan-mev row, main's
+red.
+
+At close-out:
+- The allowlist entry's prose (review n5) now names the five row doors
+  `RowAtRest::run` dispatches on.
+- `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
+  is marked `design: true`. Whether the dual's edge door runs checks 3–6
+  or a finish repeats them depends on the ratified edge-door split (PR
+  5689), so designers weigh it.
+
+Filed, the class line from the review's F1:
+`hand-written-debug-impls-omit-stored-fields-so-a-comparison-by-debug-is-blind-to-them`
+(P3). A hand `Debug` used as an equality instrument sees only what its
+author chose to print.
+
+Closed: `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`.
