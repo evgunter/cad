@@ -563,6 +563,8 @@ mod verbs_shell;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
+#[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
+mod a_regulated_arm_holds_what_predicate_3_decided;
 #[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
 mod a_thin_tube_cut_by_a_brick_meshes;
 #[path = "a_thin_wall_bounds_the_band.rs"]
