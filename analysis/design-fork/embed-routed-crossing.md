@@ -86,3 +86,10 @@ So no reconciliation round is run (rule 5: rounds run when the designers disagre
   - For the PR: what stays refused, and its cost; cost unmeasured (closed form, subtree roots); why both sides must be past the band (an edge ε off at a shallow angle crosses in a strip about ε/sin θ wide at depth about ε); free-form keeps the walk; E7; the `Departure` refusal text misleads; the two "never `Crosses`" valid rows stay pinned.
 - **What moved.** All three amended sentences 2, 3 and 6 for the same reasons, and agree on both choices. The wording differs.
 - **Second closing round**, dispatched 2026-12-13T13:19Z (`date -u`): one merged text to all three, with the source of each change, asking SIGNED or one amendment per sentence (`embed/w3-briefs` `0db0942bdb`; `embed-routed-crossing-closing-round-2.md` beside this file).
+- **Second closing round replies** (verbatim: `embed-routed-crossing-closing-2-replies.md`):
+  - A, 13:19:39Z: SIGNED.
+  - C, 13:19:45Z: SIGNED. For the PR body: say why both sides must be past the band.
+  - B, 13:19:46Z: signed S1–S5 and amended S6. Under scope (b), distance convicts a touch between pieces that do not meet, so "never resolves" holds only "between faces that meet". For the PR body: the colon is not the whole list (valid bodies not yet certified end at the budgets too).
+  - B's S6 amendment was taken without a further round: it follows from the choice-1 answer all three gave (distance's conviction stays where it reads), and it contradicts no one's text.
+- **Agreed.** The `[ev]` PR 9184 (`embed/ev-routed-crossing`) opened 2026-12-13T13:21:30Z. Commits: the DESIGN paragraph `18cfa92794` and the row's recommendation half `d9161e99f2`. The body carries each `For Ev` section verbatim, labelled.
+- Tokens for the row, filled in with the mapping: read each designer's `get_session` usage after Ev answers. The first-report numbers are above.
