@@ -170,6 +170,8 @@ where
                 fillet_edges_inner(
                     body,
                     edges,
+                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
+                    // size tried is the f64 bound a refusal states, built back at T
                     <F::Scalar as geom_core::Real>::from_f64(size),
                     tol,
                 )
@@ -588,6 +590,8 @@ where
                 chamfer_edges_inner(
                     body,
                     edges,
+                    // from_f64: owed(the-blend-doors-bound-retry-enters-its-size-at-f64) — the
+                    // size tried is the f64 bound a refusal states, built back at T
                     <F::Scalar as geom_core::Real>::from_f64(size),
                     tol,
                 )
