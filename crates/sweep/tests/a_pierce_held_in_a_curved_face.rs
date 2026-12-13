@@ -1060,7 +1060,7 @@ type Outcomes = [[[Grazed; 2]; 3]; 4];
 fn grazed_at(eps: f64) -> Option<Outcomes> {
     use Grazed::{
         Built, Decided, DescriptionUncertified, PierceEscalated, PierceUnsupported,
-        SectionEscalated, Unread, VolumeUncomputable,
+        SectionEscalated, Unread,
     };
     let f = |undecidable, dropped_lines| Findings {
         undecidable,
