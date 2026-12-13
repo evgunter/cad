@@ -1276,6 +1276,41 @@ mod approx_rows {
         }
         geom_brep::recertify_approx(image, tol).expect("the mapped pair certifies at the run's ε");
     }
+
+    /// **The band is part of what the finish reads by** (O5, the PR
+    /// 9197 deviation that puts the classification in the support): a
+    /// slot certified on its own surface, at the run's target but at a
+    /// band other than the run's, is not read; the finish derives.
+    /// *Breaks if* `geom_brep::classified_at_run` compares the target
+    /// alone (the band half of the compare made `true`), which no other
+    /// row reds: every `_at` instrument moves the target and the band
+    /// together.
+    #[test]
+    fn a_slot_classified_at_another_band_is_not_read() {
+        let tol = Tol::witness();
+        let fitted = crate::fixtures::bowed_offset_fitted();
+        let off_band = geom_core::Band::linear_at(tol, 2.0 * tol.eps()).expect("a finite band");
+        let slot = SurfaceSlot::certify(fitted.spec(), |d, f, w| {
+            geom_brep::certify_minted(d, f, w, tol).map(|c| {
+                let mut at = c.classified;
+                at.band = off_band;
+                (c, at)
+            })
+        })
+        .expect("the bowed offset certifies");
+        let Some(ApproxRead::Read(_, classified, _)) = slot.offset() else {
+            panic!("the slot's support is its own surface")
+        };
+        assert_eq!(
+            classified.tolerance.to_bits(),
+            tol.eps().to_bits(),
+            "the target is the run's"
+        );
+        assert!(
+            !geom_brep::OffsetFitLane::fit().reads(classified, tol),
+            "a certificate classified at another band is derived, not read"
+        );
+    }
 }
 
 /// A body under a chain of maps: its lines stay unit and on their
