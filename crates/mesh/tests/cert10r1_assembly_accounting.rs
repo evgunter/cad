@@ -52,7 +52,7 @@ use mesh::budget::{self, Mode};
 /// that bypasses the memo, which is the regression this row exists for.
 #[test]
 fn cert10r1_one_assembly_per_described_nurbs_face() {
-    let body = sweep::test_support::swept_elbow(Tol::witness());
+    let body = sweep::test_support::swept_elbow_lofted(Tol::witness()).body;
     let faces = body
         .faces()
         .filter(|(fk, _)| {

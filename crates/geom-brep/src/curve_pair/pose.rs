@@ -10,59 +10,58 @@
 //! Every length below is metres, and every closed form solves in one
 //! carrier's own parameter: a line's, or a conic's angle.
 //!
-//! - **The router** (two lines, and a line against a conic's plane):
-//!   where the pair can meet is the overlap of the two spans'
-//!   projections on the first line (for a conic, the line's span with
-//!   the conic's whole extent along the line, [`Height::extremes`],
-//!   read from the point it stores), length `L`, and the
-//!   escalation `e` either side. The pair's offset there is the second
-//!   line's distance from the overlap's middle point on the first, or the
-//!   line's height above the conic's plane at that point. **The parallel
-//!   argument runs first, whatever the tilt reads**: where the offset less
-//!   its most variation over the overlap and `e` either side,
-//!   `rate·(L/2 + e)`, decides positive (`curve_pair_pose_parallel`), the
-//!   pair is [`Pose::Parallel`], `rate` being `s/c` for two lines (`s`
-//!   the sine between them, `c = |û₁·û₂|`) and `|d̂·n̂|` for a line and a
-//!   plane. **Why that proves no meeting anywhere on either span:** a
-//!   meeting is two points, one per span, within the band's zero `z` of
-//!   each other, so their projections on the first line lie within `z`
-//!   of each other, each inside its own span's projection (for a conic,
-//!   inside its extent's): the meeting projects within `z < e` of the
-//!   overlap, even where the overlap is empty (the projections then part
-//!   by less than `z`) or shorter than the band. Over that interval the
-//!   offset moves at most `rate` per metre from its value at the
-//!   overlap's middle, so it stays past the band's escalation and no
-//!   point of one lies within `z` of the other. The parts of either span
-//!   outside that interval lie farther than `z` from the other by their
-//!   projections alone. **Split invariance follows by construction**: a
-//!   piece of a span projects inside the whole's projection, so a
-//!   piece's overlap is a sub-interval of the whole's, and its offset at
-//!   its own middle less its own variation is at least the whole's
-//!   margin; a pair read Parallel whole is read Parallel in every split.
+//! - **The router** (two lines, and a line against a conic's plane).
+//!   Where the pair can meet is the overlap, length `L`, of the spans'
+//!   projections on the first line (for a conic, the line's span against
+//!   the conic's whole extent along the line, [`Height::extremes`]). The
+//!   offset is the second line's distance from the overlap's middle point
+//!   on the first, or the line's height above the conic's plane there; it
+//!   moves at most `rate` per metre along the first line: `s` for two
+//!   lines (the distance to a line is the norm of an affine function of
+//!   the parameter whose slope, `û₁` less its part along `û₂`, has norm
+//!   `s`), and `|d̂·n̂|` for a line and a plane (the height moves exactly
+//!   that, and bounds the distance from the conic, which lies in the
+//!   plane, from below).
+//!   **The parallel argument runs first, whatever the tilt reads**: where
+//!   `offset − rate·(L/2 + ρ + 2e)` decides positive
+//!   (`curve_pair_pose_parallel`), the pair is [`Pose::Parallel`], `ρ` the
+//!   overlap ends' rounding charge ([`OnOneLine`]), which by `one_line`'s
+//!   accounting outgrows the pad's spare `rate·(2e − z)` only beyond about
+//!   270 m of coordinates at the admission floor, so no row at a fixture's
+//!   coordinates can catch its removal. A meeting is two points
+//!   within the zero band `z` of each other, so its point on the first
+//!   line lies within `z < 2e` of the overlap (of its middle, where the
+//!   overlap is empty and the projections part by less than `z`), where
+//!   the offset is past `E > z`; the rest of either span is farther than
+//!   `2e` by its projection. Any pad of at least `e` is sound; `2e` is
+//!   chosen so a meeting pair's margin, `−2·rate·e`, is past the band
+//!   wherever `rate > ½`. At `f64` the rate's and the offset's own
+//!   rounding, a few ulps of the coordinates (about `10⁻¹⁶` per metre),
+//!   draw on the spare `E − z`, which holds for coordinates under about
+//!   `(E − z)·10¹⁶` metres (`10⁷` at `z = 10⁻⁹`); the box scalars enclose
+//!   them. A piece of a span projects inside the whole's projection, so
+//!   where both overlaps are non-empty a piece's margin is at least the
+//!   whole's; where a piece's overlap is empty its middle lies outside the
+//!   whole's overlap by half its gap, and its margin can fall short by up
+//!   to `rate` times that, so a pair read Parallel whole may read its
+//!   crossing in a piece ending within the band of the whole's end (the
+//!   meet then finds no point on the spans).
 //!   **The gap between the projections reads next**
-//!   (`curve_pair_pose_gap`), before the tilt or the offset is read: by
-//!   the same projection argument, projections apart by a gap that
-//!   decides positive hold no meeting, whatever the lines' distance
-//!   reads, and the pair is [`Pose::Apart`]. A piece's gap is at least
-//!   the whole's, so a pair read Apart whole is read Parallel or Apart in
-//!   every split. A gap read zero or in the escalation gap says nothing,
-//!   and the reading goes on. The projections carry the rounding of the
-//!   spans' ends as evaluated ([`OnOneLine`]), so a coordinate large by
-//!   its parameter is charged as one large by its origin; the offset is a
-//!   local difference, read as it is.
+//!   (`curve_pair_pose_gap`): projections apart by a gap that decides
+//!   positive hold no meeting, and the pair is [`Pose::Apart`]; a piece's
+//!   gap is at least the whole's. A gap read zero or in band says nothing.
 //!   Only where neither decides does the tilt route, levered at the
-//!   spans' reach from the overlap's middle, the point the offset is read
-//!   at (`curve_pair_pose_tilt`): read zero at the nearer span's reach
-//!   from above, which holds every point a meeting can use, the pair is
-//!   level where it can meet; definite at the farther span's from below
-//!   is a crossing. Level, the offset at the
-//!   overlap's middle (`curve_pair_pose_offset`) decides: zero is level,
-//!   definite refuses [`Unsettled::Meter`], the parallel margin having
-//!   not decided, and in the gap what the offset measures decides
-//!   (`Offset`): a second line's distance escalates, and a line's height
-//!   above a conic's plane, only a lower bound on its distance from the
-//!   conic, is level, read by the arm in the plane with its candidates
-//!   read on both spans. A tilt in its band escalates.
+//!   spans' reach from the overlap's middle (`curve_pair_pose_tilt`):
+//!   read zero at the nearer span's reach from above, which holds every
+//!   point a meeting can use, the pair is level where it can meet;
+//!   definite at the farther span's from below is a crossing. Level, the
+//!   offset at the overlap's middle (`curve_pair_pose_offset`) decides:
+//!   zero is level, definite refuses [`Unsettled::Meter`], the parallel
+//!   margin having not decided, and in band what the offset measures
+//!   decides (`Offset`): a second line's distance escalates, and a line's
+//!   height above a conic's plane, only a lower bound on its distance
+//!   from the conic, is level, read by the arm in the plane with its
+//!   candidates read on both spans. A tilt in its band escalates.
 //! - **Two lines.** Crossing, the candidate is the first line's point
 //!   nearest the second. Level, the lines are [`Pose::Coincident`] only
 //!   where each span's two ends lie within the zero band of the other's
@@ -86,7 +85,7 @@
 //!   `Over`). **The parallel argument runs first, whatever the swing
 //!   reads**, as the router's does: where the height's extremes,
 //!   `c₀ ∓ A` read with no cancellation, decide one-signed for
-//!   either conic (`curve_pair_pose_parallel`), that conic
+//!   either conic (`curve_pair_pose_plane_apart`), that conic
 //!   lies wholly on one side of the other's plane, past the band, and the
 //!   pair is [`Pose::Apart`]. Only then are the two swings read
 //!   (`curve_pair_pose_swing`), both before either is acted on. One
@@ -831,6 +830,7 @@ mod row {
     pub(super) const TILT: &str = "curve_pair_pose_tilt";
     pub(super) const OFFSET: &str = "curve_pair_pose_offset";
     pub(super) const PARALLEL: &str = "curve_pair_pose_parallel";
+    pub(super) const PLANE_APART: &str = "curve_pair_pose_plane_apart";
     pub(super) const GAP: &str = "curve_pair_pose_gap";
     pub(super) const SENSE: &str = "curve_pair_pose_sense";
     pub(super) const SWING: &str = "curve_pair_pose_swing";
@@ -1407,16 +1407,17 @@ enum Route {
 }
 
 /// **The router** of two lines, or of a line and a conic's plane (module
-/// docs, "The router"): `tilt` the sine of the pair's angle, `rate` the
-/// most metres the offset moves per metre along the first line, `offset`
+/// docs, "The router"): `tilt` the sine of the pair's angle, whose
+/// magnitude is the most metres the offset moves per metre along the
+/// first line for every caller, `offset`
 /// the second's distance (or the plane's height) at the overlap's middle,
 /// `at` the overlap ([`OnOneLine`], carrying its own rounding), `lever`
 /// the farther span's reach from the overlap's middle from below and
 /// `over` the nearer's from above ([`span_reaches`]).
 ///
-/// The parallel argument runs first: where the offset less its most
-/// variation over the overlap and the escalation either side decides
-/// positive (`curve_pair_pose_parallel`), no point meets, whatever the
+/// The parallel argument runs first: where the offset less `rate` times
+/// the overlap's half, its rounding and twice the escalation decides positive
+/// (`curve_pair_pose_parallel`), no point meets, whatever the
 /// tilt reads. Then the gap: where the projections are disjoint and
 /// their gap decides positive (`curve_pair_pose_gap`), no point meets.
 /// Only otherwise does the tilt route: zero over the nearer span's
@@ -1438,7 +1439,6 @@ enum Route {
 /// offset, and the Meter refusal above.
 fn route<T: Decide>(
     tilt: T,
-    rate: T,
     (offset, offset_is): (T, Offset),
     at: OnOneLine<T>,
     (lever, over): (Lever<T>, Lever<T>),
@@ -1446,8 +1446,8 @@ fn route<T: Decide>(
 ) -> Result<Route, MeetFault> {
     let length = at.extent().max(T::zero());
     let e = band.escalate_width().at::<T>();
-    let half = length * T::from_f64(0.5) + e;
-    let parallel = Margin::of(offset - rate * half);
+    let half = length * T::from_f64(0.5) + at.noise + e * T::from_f64(2.0);
+    let parallel = Margin::of(offset - tilt.abs() * half);
     if decide(row::PARALLEL, parallel, band) == Ok(Sign::Positive) {
         return Ok(Route::Parallel);
     }
@@ -1562,14 +1562,7 @@ fn line_line<T: Decide>(
             bound: None,
         }])
     };
-    match route(
-        s,
-        s / u1.get().dot(u2.get()).abs(),
-        (off, Offset::Distance),
-        at,
-        (arm, over),
-        band,
-    )? {
+    match route(s, (off, Offset::Distance), at, (arm, over), band)? {
         Route::Apart => Ok(Pose::Apart),
         Route::Parallel => Ok(Pose::Parallel),
         Route::Crossing => Ok(crossing()),
@@ -1617,14 +1610,7 @@ fn line_conic<T: Decide>(
     let mid = o + u.get() * at.mid();
     let height = k.height_of(mid);
     let (arm, over) = span_reaches(a, b, mid);
-    match route(
-        den,
-        den.abs(),
-        (height.abs(), Offset::Height),
-        at,
-        (arm, over),
-        band,
-    )? {
+    match route(den, (height.abs(), Offset::Height), at, (arm, over), band)? {
         Route::Apart => return Ok(Pose::Apart),
         Route::Parallel => return Ok(Pose::Parallel),
         Route::Crossing => {
@@ -1936,7 +1922,7 @@ fn conic_conic<T: Decide>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(extremes_as(row::PARALLEL, (h.lo, h.hi), band), Ok(true)) {
+        if matches!(extremes_as(row::PLANE_APART, (h.lo, h.hi), band), Ok(true)) {
             return Ok(Pose::Apart);
         }
     }
@@ -2376,10 +2362,8 @@ fn coplanar_ellipses<T: Decide>(
         f_per_metre_hi: ceiling,
         residual_reach: Some(reach),
     };
-    // Read exact, as the window reads it: the level divides by the squared
-    // semi-axes, which the admission rule does not cover, and is owed a
-    // re-posing as a length
-    // (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+    // Read exact, as the window reads it: its rounding read as a length
+    // fits the headroom within the rounding reach ([`Level`]).
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2398,10 +2382,18 @@ fn coplanar_ellipses<T: Decide>(
 /// in `b`'s frame ([`Level::jet_at`]), never from its global harmonics.
 /// Posed about `b`'s centre those carry rounding of order `((|w| + R)/s)²`,
 /// `w` the centres' offset, `R` `a`'s size and `s` `b`'s smaller
-/// semi-axis, which at a far or thin pair reaches the band's zero. The
-/// local form drops the far centre's share, but not the thin pair's: its
-/// terms still divide by `A²` and `B²`, so its rounding as a length grows
-/// with `b`'s aspect, which the admission rule does not cover
+/// semi-axis, which at a far or thin pair reaches the band's zero.
+///
+/// **Its rounding read as a length fits the headroom**, so the jet is
+/// read exact (DESIGN `[simple.conditioned]`). Measured against the stored
+/// numbers (`level_rows`), `|F̂ − F|/|∇F|` is at most `3.2u·L`, `L` `b`'s
+/// larger semi-axis, held at its centre (the `−1` of its centre form);
+/// held on its arc, `5.8u·L` read away from its anchor and `0.2u·L` beside
+/// it. For `L` within the run's rounding reach `R`
+/// ([`geom_core::tolerance::Tolerance::rounding_reach`]) that is at most
+/// `0.36(K − 1)ε`, at any K. A reader turns `F` into a length through its
+/// gradient or through `D ≤ L·|F|`, which is loose by the factor that
+/// scales its rounding
 /// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
@@ -2445,18 +2437,30 @@ impl<T: Decide> Level<'_, T> {
 
     /// A bound on `|F⁗|` over every angle. Each of `X` and `Y` is
     /// `x₀ + ρ·cos(θ − φ)`, so `X²`'s first and second harmonics have
-    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`. `x₀`
-    /// is `a`'s centre in `b`'s centre frame, read through the gated
-    /// [`Conic::center`] of each (a datum of the whole conic), its
-    /// magnitude raised by the derived centres' rounding at their
-    /// semi-axes' scale ([`geom_core::rounding_charge`] of the two larger
-    /// semi-axes). A sum of non-negative terms, raised past its roundings
-    /// ([`up`]): `|x₀|`'s eleven (the centres' difference three, its dot
-    /// five, the charge's two and its sum one), `ρ`'s fourteen (two dot
-    /// products, two squares, a sum, a root), each side's seven (the
-    /// square `A²` one, the two products by `|x₀|` and `ρ`, `ρ²`, its
-    /// factor eight, the sum and the quotient) and the sides' sum one:
-    /// 33.
+    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`.
+    /// `x₀` lies between `X` at any two antipodal points of `a`, so `|x₀|`
+    /// is at most the larger `|X|` of a pair, and at most the lesser of
+    /// that over two pairs: parameters `0` and `π`, and `π/2` and `3π/2`,
+    /// each rounded, which leaves a pair antipodal to within a few units
+    /// of `θ`'s rounding and moves `X` by `ρ`, at most `a`'s greatest
+    /// speed, times that. Each `X` is
+    /// read by `b` from the point it stores ([`Conic::level_at`]'s
+    /// gradient, `2X/A²`) at `a`'s point, and raised past that point's
+    /// running bound ([`Conic::running_point`]) and the reading's own
+    /// rounding, a short chain on the point's offset from `b`'s stored
+    /// point, at most `|X| + |Y| + A + B + |H|`: one charge
+    /// ([`geom_core::rounding_charge`]) of twice that offset and the
+    /// speed. No centre is read.
+    /// A sum of non-negative terms, raised past its roundings ([`up`]):
+    /// `|x₀|`'s twelve (the product by `A²`, the charge's nine, its sum
+    /// with `|X|`, and `A²` again),
+    /// `ρ`'s fifteen (two dot products, two squares, a sum, a root, the sum
+    /// with its charge: the dot products cancel where `a`'s axis lies along
+    /// one of `b`'s, so their rounding is charged absolutely, at `a`'s
+    /// semi-axes' scale, [`geom_core::rounding_charge`]), each
+    /// side's seven (the square `A²` one, the two products by `|x₀|` and
+    /// `ρ`, `ρ²`, its factor eight, the sum and the quotient) and the
+    /// sides' sum one: 35.
     pub(super) fn fourth(&self) -> T {
         self.fourth
     }
@@ -2474,24 +2478,40 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
-/// [`Level`] of `kb` along `ka`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the fourth-derivative bound's x₀, a's centre in b's centre frame: two conics' centres, a datum of each whole conic, the derived one's rounding charged at the semi-axes' scale (work/conic/two-conics-are-compared-through-three-doors.md)"
-)]
+/// [`Level`] of `kb` along `ka`: two conics' readings from the points
+/// they store, no centre among them.
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
     let (ub, vb) = (kb.u_ref(), kb.v_ref());
     let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
     let squares = (big_a.powi(2), big_b.powi(2));
-    let d = ka.center() - kb.center();
-    // A derived centre rounds at its semi-axes' scale: charged on each
-    // `|x₀|` as `one_curve_gap` charges the same two centres.
-    let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
-    let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
+    // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
+    // (`Level::fourth`).
+    let read = |theta: T| {
+        let [px, py, pz] = ka.running_point(theta);
+        let p = Point3::new(px.value, py.value, pz.value);
+        let (_, (gx, gy)) = kb.level_at(p);
+        let (x, y) = (gx.abs() * squares.0 / two, gy.abs() * squares.1 / two);
+        // The offset from `b`'s stored point, twice, and `a`'s greatest
+        // speed for the rounded quarter turns (`Level::fourth`).
+        let offset = x + y + big_a + big_b + kb.height_of(p).abs();
+        let terms = two * offset + ka.speed_hi();
+        let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
+        (x, y, charge)
+    };
+    let (half, quarter) = (T::pi(), T::pi() / two);
+    let [r0, r1, r2, r3] = [T::zero(), quarter, half, half + quarter].map(read);
+    let charge = r0.2.max(r1.2).max(r2.2).max(r3.2);
+    let x0 = (
+        r0.0.max(r2.0).min(r1.0.max(r3.0)) + charge,
+        r0.1.max(r2.1).min(r1.1.max(r3.1)) + charge,
+    );
+    // `ρ`'s dot products cancel where `a`'s axis lies along `b`'s: their
+    // rounding is absolute, at `a`'s semi-axes' scale.
+    let rho_charge = geom_core::rounding_charge(ka.speed_hi());
     let side = |axis: Vec3<T>, x0: T, square: T| {
-        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt();
+        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt() + rho_charge;
         (two * x0 * rho + eight * rho.powi(2)) / square
     };
     Level {
@@ -2499,7 +2519,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         b: kb,
         axes: (ub, vb),
         squares,
-        fourth: up::<33, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
+        fourth: up::<35, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
     }
 }
 
@@ -2630,9 +2650,8 @@ impl<T: Decide> Range<T> {
 
     /// **Its two roots**, `[θ_hi + ψ, θ_hi − ψ]` about its crest: the
     /// conic's own posing for a height along it, from the extremes as read
-    /// here, the nearer through the belly ([`Height::roots_from`]: main's
-    /// posing from the belly, kept), and for a harmonic solved
-    /// in itself read from the extreme that has crossed the less, to its
+    /// here, the nearer through the belly ([`Height::roots_from`]), and
+    /// for a harmonic solved in itself read from the extreme that has crossed the less, to its
     /// own relative precision. Where it does not cross, the extreme
     /// nearer zero, twice.
     fn roots(&self) -> [T; 2] {
@@ -3101,3 +3120,6 @@ mod one_line_rows {
         assert_eq!(one_line((a, la), (b, lb), band), Ok(false));
     }
 }
+
+#[cfg(test)]
+mod level_rows;

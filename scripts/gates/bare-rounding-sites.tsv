@@ -7,6 +7,7 @@ crates/editor-core/src/mate/value.rs	prod	1	pose
 crates/editor-core/src/mate/value.rs	test	2	oracle
 crates/editor-core/src/placement.rs	test	1	oracle
 crates/editor-core/src/range.rs	test	1	oracle
+crates/editor-core/tests/a_gather_carries_its_finished_members.rs	test	1	oracle
 crates/editor-core/tests/asm2a_instantiate.rs	test	2	oracle
 crates/editor-core/tests/intent_s2_c_world.rs	test	1	oracle
 crates/editor-core/tests/intent_s3_a_poses.rs	test	3	oracle
@@ -37,7 +38,8 @@ crates/geom-brep/src/curve_face/pose.rs	prod	6	re-pose
 crates/geom-brep/src/curve_face/pose.rs	test	3	oracle
 crates/geom-brep/src/curve_face/window_rows.rs	test	2	oracle
 crates/geom-brep/src/curve_pair/one_curve_rows.rs	test	2	oracle
-crates/geom-brep/src/curve_pair/pose.rs	prod	5	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose.rs	prod	6	re-pose,far-centre
+crates/geom-brep/src/curve_pair/pose/level_rows.rs	test	1	oracle
 crates/geom-brep/src/curve_pair/pose/window.rs	prod	2	re-pose
 crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
@@ -79,6 +81,7 @@ crates/geom-brep/src/props/loop_area.rs	test	1	oracle
 crates/geom-brep/src/props/quad/rotational/swap_rows/torus.rs	test	1	oracle
 crates/geom-brep/src/props/quad/trimmed.rs	test	1	oracle
 crates/geom-brep/src/props/spiric.rs	test	1	oracle
+crates/geom-brep/src/props/trig.rs	test	1	oracle
 crates/geom-brep/src/recourse.rs	prod	1	re-pose
 crates/geom-brep/src/ssi.rs	test	1	oracle
 crates/geom-brep/src/ssi/certify.rs	prod	1	pose
@@ -121,7 +124,7 @@ crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	12	far-centre
-crates/geom/src/curves/conic.rs	test	9	oracle
+crates/geom/src/curves/conic.rs	test	10	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
@@ -234,6 +237,7 @@ crates/topo/src/offset_axial.rs	test	1	oracle
 crates/topo/src/props.rs	prod	2	re-pose
 crates/topo/src/props.rs	test	2	oracle
 crates/topo/src/props/quad_lane.rs	test	1	oracle
+crates/topo/src/replace_face.rs	test	1	oracle
 crates/topo/src/ring_path.rs	prod	2	far-centre
 crates/topo/src/ring_path.rs	test	2	oracle
 crates/topo/src/ring_path/graze_rows.rs	test	4	oracle
@@ -246,6 +250,7 @@ crates/topo/src/spline_trim.rs	test	2	oracle
 crates/topo/src/test_support_samples.rs	test	1	oracle
 crates/topo/src/transform.rs	test	1	oracle
 crates/topo/src/vertex_section.rs	prod	6	re-pose
+crates/topo/tests/a_gather_carries_its_finished_members_verdicts.rs	test	2	oracle
 crates/topo/tests/a_seamless_pipe_cut_by_an_oblique_plane_measures.rs	test	1	oracle
 crates/topo/tests/census_g2_carrier.rs	test	2	oracle
 crates/topo/tests/join_star_fixture.rs	test	1	oracle

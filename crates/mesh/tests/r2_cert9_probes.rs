@@ -37,7 +37,11 @@ fn plane_at(o: f64) -> SketchPlane<f64> {
 
 fn mesh_of(plane: SketchPlane<f64>, poly: &[(f64, f64)], h: f64, delta: f64) -> Mesh {
     tessellate(
-        &prism_on(plane, corners(poly), h, Tol::witness()),
+        &topo::test_support::finished(
+            "the body",
+            prism_on(plane, corners(poly), h, Tol::witness()),
+            geom_core::Tol::witness(),
+        ),
         delta,
         Tol::witness(),
     )

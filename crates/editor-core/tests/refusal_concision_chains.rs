@@ -34,6 +34,8 @@ pub(crate) fn as_the_viewer_shows_it(kind: NodeErrorKind) -> String {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
     }
@@ -757,7 +759,13 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
-    const SEED_ERROR: SeedError = [UnknownVar, CountVar, SeedOnNonFreeVar, TangentUnrepresentable];
+    const SEED_ERROR: SeedError = [
+        UnknownVar,
+        CountVar,
+        SeedOnNonFreeVar,
+        TangentUnrepresentable,
+        SlotUnrepresentable,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -1462,6 +1470,8 @@ fn drawn_lines(kind: NodeErrorKind) -> Vec<String> {
         node: RecipeNodeId::new(0, tagged(5)),
         kind,
         escalations: std::sync::Arc::new(Vec::new()),
+        verdicts: std::sync::Arc::default(),
+        marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
     };
@@ -5425,6 +5435,17 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+            },
+        ),
+        (
+            "SlotUnrepresentable",
+            SeedError::SlotUnrepresentable {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                slot: 2,
+                slots: 2,
             },
         ),
     ];
