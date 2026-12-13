@@ -741,3 +741,4 @@ Usage, per `get_session` at each phase's end:
   - `TangentTransport::uncertified` is deleted.
 - The implementer session was archived after its usage was read.
 - The second review runs under the unit's dual tier (sequential): the whole unit, at frozen head `d684340a1`, in `session_013mPGJ4gpmvtL4EHamAKwso`. Brief `briefs/review-2-edge-door-folds-into-the-bridge.md` @ `08cf106178`.
+- 11:06Z: the pick lane (9170) was archived during its review. It confirmed nothing unpushed was worth keeping: the throwaway counter was reverted, and the PR body describes it well enough to rebuild. Usage at archive, Opus 5.5: 88,444 output tokens, $13.74. It also added "Where this meets other open PRs" (9108, 7537) to the PR body, with no code change.
