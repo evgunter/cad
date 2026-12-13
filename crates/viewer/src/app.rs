@@ -1311,6 +1311,9 @@ impl ViewerApp {
         // modifier is held (`configure_input`'s doc says why).
         crate::pane::viewport::configure_input(egui_ctx);
 
+        // And the passes a frame may take ([`crate::pane::hold::PASSES`]).
+        egui_ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
+
         let mut session = DocSession::new(document, tol, evaluator()?)
             .with_door(prover()?)
             .with_certifier(certifier()?)
@@ -6569,10 +6572,12 @@ mod properties_pane_tests {
         }
     }
 
-    /// DELTA REVIEW: a status arriving above the sweep form (inside the
-    /// one "said" block) while the pointer rests on its Extrude button.
+    /// **A status arriving above the sweep form moves no button under
+    /// the pointer**: the profile fails on a worker while the pointer
+    /// rests on its `Revolve` button, below the status, which is a block
+    /// of its own (`pane::hold`).
     #[test]
-    fn rev2_a_status_arriving_above_the_sweep_form_moves_no_button_under_the_pointer() {
+    fn a_status_arriving_above_the_sweep_form_moves_no_button_under_the_pointer() {
         let profile = startup_node(0);
         let fail = SessionOp::SetSlot {
             node: profile,
@@ -6593,7 +6598,6 @@ mod properties_pane_tests {
                 .unwrap_or_else(|| panic!("the sweep form's button: {painted:?}"))
         };
         let before = find(&painted);
-        eprintln!("SWEEP quiet {:?}", painted.iter().filter(|(_, r)| r.left() > 1100.0 && r.top() < 900.0).map(|(run, r)| (run.chars().take(40).collect::<String>(), r.top())).collect::<Vec<_>>());
         pane.hovered(before);
         pane.app.perform_batch(vec![fail]);
         let painted = pane.settled(quiescent, Some(before));
@@ -6603,11 +6607,6 @@ mod properties_pane_tests {
         );
         let painted = pane.hovered(before);
         let after = find(&painted);
-        eprintln!("SWEEP before {before:?} after {after:?}\n{:?}", painted.iter().filter(|(_, r)| r.left() > 1100.0 && r.top() < 900.0).map(|(run, r)| (run.chars().take(40).collect::<String>(), r.top())).collect::<Vec<_>>());
-        let off = egui::pos2(400.0, 600.0);
-        pane.hovered(off);
-        let painted = pane.hovered(off);
-        eprintln!("SWEEP off {:?}", find(&painted));
         assert!(
             (after.y - before.y).abs() < 1.0,
             "the Revolve button under the pointer stays put: {before:?} then {after:?}"
@@ -7881,7 +7880,7 @@ mod properties_pane_tests {
         }
 
         /// The new circle loop the draft holds last, at plain numbers.
-        fn rev2_last_circle(driven: &mut Driven) -> (f64, f64, f64) {
+        fn last_circle(driven: &Driven) -> (f64, f64, f64) {
             let tol = driven.app.session.tol();
             let landed = driven.app.session.doc().clone();
             let steps = driven
@@ -7891,7 +7890,7 @@ mod properties_pane_tests {
                 .as_ref()
                 .expect("the editor holds the profile")
                 .steps(&landed, tol);
-            let circle = steps
+            steps
                 .iter()
                 .rev()
                 .find_map(|each| match each.as_slice() {
@@ -7900,45 +7899,70 @@ mod properties_pane_tests {
                     }
                     _ => None,
                 })
-                .unwrap_or_else(|| panic!("a circle loop: {steps:?}"));
-            circle
+                .unwrap_or_else(|| panic!("a circle loop: {steps:?}"))
         }
 
-        /// DELTA REVIEW (M2): a circle added while an empty path loop
-        /// leaves the preview drawing nothing lands in the plate, clear
-        /// of the hole (60 x 40 mm, hole r 12 at (30, 20)).
+        /// **A circle added while an empty path loop leaves the preview
+        /// drawing nothing lands in the plate, clear of the hole** (60 ×
+        /// 40 mm, hole r 12 at (30, 20)).
         #[test]
-        fn rev2_a_circle_added_beside_an_empty_path_loop_lands_in_the_plate() {
+        fn a_circle_added_beside_an_empty_path_loop_lands_in_the_plate() {
             let (mut driven, _profile) = plate_open();
             driven.click(&add_loop_label(ShapeKind::Path));
             driven.settle();
-            let loops = driven.app.drafts.profile_edit.as_ref().map(|e| e.loops().len());
+            let loops = driven
+                .app
+                .drafts
+                .profile_edit
+                .as_ref()
+                .map(|e| e.loops().len());
             driven.click(&add_loop_label(ShapeKind::Circle));
             driven.settle();
             assert_eq!(
-                driven.app.drafts.profile_edit.as_ref().map(|e| e.loops().len()),
+                driven
+                    .app
+                    .drafts
+                    .profile_edit
+                    .as_ref()
+                    .map(|e| e.loops().len()),
                 loops.map(|n| n + 1),
                 "premise: a circle was added"
             );
-            let (x, y, r) = rev2_last_circle(&mut driven);
+            let (x, y, r) = last_circle(&driven);
             let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
             let off_hole = ((x - 0.03).powi(2) + (y - 0.02).powi(2)).sqrt() > 0.012 + r;
             assert!(in_plate && off_hole, "({x}, {y}) r {r}");
         }
 
-        /// DELTA REVIEW (M2): the same, after the outline was shrunk in
-        /// the draft (to 28 x 28 mm around the hole) while the preview
-        /// drew nothing.
+        /// **With no preview ever remembered, a chain outline is still
+        /// the outline**: the path loop left open and the editor's memory
+        /// emptied (a session where the preview never drew), the circle
+        /// lands in the plate the rows' own chain draws, not in the hole.
         #[test]
-        fn rev2_a_circle_added_after_the_outline_shrank_lands_inside_it() {
+        fn a_circle_added_with_nothing_remembered_lands_in_the_plate() {
+            let (mut driven, _profile) = plate_open();
+            driven.click(&add_loop_label(ShapeKind::Path));
+            driven.settle();
+            driven.ctx.data_mut(egui::util::IdTypeMap::clear);
+            driven.click(&add_loop_label(ShapeKind::Circle));
+            driven.settle();
+            let (x, y, r) = last_circle(&driven);
+            let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
+            let off_hole = ((x - 0.03).powi(2) + (y - 0.02).powi(2)).sqrt() > 0.012 + r;
+            assert!(in_plate && off_hole, "({x}, {y}) r {r}");
+        }
+
+        /// **The same, after the outline was shrunk in the draft** (to 28
+        /// × 28 mm around the hole) while the preview drew nothing: the
+        /// circle lands inside the outline the rows hold now.
+        #[test]
+        fn a_circle_added_after_the_outline_shrank_lands_inside_it() {
             let (mut driven, _profile) = plate_open();
             driven.click(&add_loop_label(ShapeKind::Path));
             driven.settle();
             let landed = driven.app.session.doc().clone();
             let p = pncad::geom_core::Point2::new;
-            let to = |x, y| {
-                pncad::profile::Step::LineTo(pncad::profile::Target::Point(p(x, y)))
-            };
+            let to = |x, y| pncad::profile::Step::LineTo(pncad::profile::Target::Point(p(x, y)));
             {
                 let edit = driven
                     .app
@@ -7954,7 +7978,7 @@ mod properties_pane_tests {
             driven.settle();
             driven.click(&add_loop_label(ShapeKind::Circle));
             driven.settle();
-            let (x, y, r) = rev2_last_circle(&mut driven);
+            let (x, y, r) = last_circle(&driven);
             let inside = x - r > 0.016 && x + r < 0.044 && y - r > 0.006 && y + r < 0.034;
             assert!(inside, "inside the outline the rows hold: ({x}, {y}) r {r}");
         }
@@ -14993,26 +15017,27 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
-        /// DELTA REVIEW: the reviewer's ORIGINAL filter (a4e2aef56e),
-        /// to see what it counted at head.
-        #[test]
-        fn rev2_said_once_with_the_original_filter() {
-            let mut driven = with_w();
-            type_into_x(&mut driven, 0, "5 inches");
-            let painted = driven.quiet();
-            let said: Vec<String> = painted
+        /// The step-number run `n` of the loop's rows: the leftmost run
+        /// reading exactly `n`, which names a row however its fields
+        /// read (a field holding refused text is not an `x =` run).
+        fn row_number(painted: &[(String, egui::Rect)], n: &str) -> egui::Pos2 {
+            painted
                 .iter()
-                .map(|(run, _)| run.clone())
-                .filter(|run| run.contains("inches") && !run.starts_with("x ="))
-                .collect();
-            assert_eq!(said.len(), 1, "said once under the field: {said:#?}");
+                .filter(|(run, _)| run == n)
+                .min_by(|(_, a), (_, b)| a.left().total_cmp(&b.left()))
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("row {n}'s number: {painted:?}"))
         }
 
-        /// DELTA REVIEW: one refused sentence leaves the row above while
-        /// the next arrives just under the row the pointer is on, in one
-        /// frame.
+        /// **A refusal handed down a row in one frame moves no row under
+        /// the pointer, and leaves no hold behind.** The first row's `x`
+        /// holds refused text; `6 inches` typed into the next row's `x`,
+        /// with the pointer on it, and Enter: the first sentence leaves
+        /// above the pointer's row as the second arrives in it. Row 1
+        /// stays put on every frame; Escape, and the pointer leaving,
+        /// give back every reserve and scroll.
         #[test]
-        fn rev2_a_refusal_handed_down_a_row_moves_no_row_under_the_pointer() {
+        fn a_refusal_handed_down_a_row_moves_no_row_under_the_pointer() {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "5 inches");
             let painted = driven.quiet();
@@ -15039,36 +15064,42 @@ mod properties_pane_tests {
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
             driven.frame(vec![egui::Event::Text("6 inches".to_owned())]);
             let painted = driven.hovered(at);
-            let before = nth(&painted, any_x, 1);
-            let said_before: Vec<(String, f32)> = painted
-                .iter()
-                .filter(|(run, _)| run.contains("is not a unit"))
-                .map(|(run, rect)| (run.clone(), rect.top()))
-                .collect();
+            let before = row_number(&painted, "1");
+            let next = row_number(&painted, "2");
+            assert!(
+                before.y < at.y && at.y < next.y,
+                "premise: the pointer is on row 1: {before:?} {at:?} {next:?}"
+            );
             let mut ys = Vec::new();
             let painted = driven.frame(vec![
                 egui::Event::PointerMoved(at),
                 key(egui::Key::Enter, egui::Modifiers::default()),
             ]);
-            ys.push(nth(&painted, any_x, 1).y);
+            ys.push(row_number(&painted, "1").y);
             for _ in 0..12 {
                 let painted = driven.frame(vec![egui::Event::PointerMoved(at)]);
-                ys.push(nth(&painted, any_x, 1).y);
+                ys.push(row_number(&painted, "1").y);
             }
-            let painted = driven.hovered(at);
-            let said_after: Vec<(String, f32)> = painted
-                .iter()
-                .filter(|(run, _)| run.contains("is not a unit"))
-                .map(|(run, rect)| (run.clone(), rect.top()))
-                .collect();
-            eprintln!(
-                "before {before:?} said {said_before:?}\nafter said {said_after:?}\nys {ys:?}\ntext {:?}",
-                driven.app.drafts.expr_text
+            assert_eq!(
+                driven.app.drafts.expr_text, "6 inches",
+                "premise: the second stands"
             );
-            assert_eq!(driven.app.drafts.expr_text, "6 inches", "premise: the second stands");
             assert!(
                 ys.iter().all(|y| (y - before.y).abs() < 1.0),
                 "the row under the pointer stays put: {before:?} then {ys:?}"
+            );
+            rev_escape(&mut driven);
+            assert_eq!(
+                driven.app.drafts.expr_target, None,
+                "premise: Escape put it back"
+            );
+            let off = egui::pos2(400.0, 600.0);
+            driven.hovered(off);
+            driven.hovered(off);
+            assert_eq!(
+                crate::pane::hold::outstanding(&driven.ctx),
+                (0.0, 0.0),
+                "nothing reserved or scrolled is left once the pointer has gone"
             );
         }
 
@@ -15884,24 +15915,55 @@ mod properties_pane_tests {
                 .map(|v| v.as_f64())
         }
 
-        /// DELTA REVIEW (M4 / the P2 offer row): a depth typed as `0`
-        /// or `0 mm` beside a plate whose corners are typed `0 m`.
+        /// **A refused entry is said once, under its field, and not on
+        /// the toolbar too**: the parse refusal held in the field is left
+        /// off the frame's status line (`retype_draft` filters the
+        /// verdict). Red if the toolbar repeats the parser's sentence.
         #[test]
-        fn rev2_a_depth_typed_zero_draws_no_offer() {
-            for text in ["0", "0 mm"] {
+        fn a_refused_entry_is_not_said_again_on_the_toolbar() {
+            let mut driven = with_w();
+            type_depth(&mut driven, "5 inches");
+            let painted = driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
+            let said: Vec<&String> = painted
+                .iter()
+                .map(|(run, _)| run)
+                .filter(|run| run.contains("inches") && run.as_str() != "5 inches")
+                .collect();
+            assert_eq!(said.len(), 1, "said once, under the field: {said:#?}");
+            assert!(
+                said[0].starts_with("\"inches\" is not a unit:"),
+                "in the field's words: {said:#?}"
+            );
+        }
+
+        /// **A depth typed `0` is the constant and draws no offer; one
+        /// typed `0 mm` is the person's value** (G4, DESIGN
+        /// `[variables.literals]`): beside a plate whose corners are typed
+        /// `0 m`, the lone `0` reads the constant zero and nothing is
+        /// offered, while `0 mm` is offered those equal free zeros.
+        #[test]
+        fn a_depth_typed_zero_is_the_constant_and_draws_no_offer() {
+            for (text, offers) in [("0", false), ("0 mm", true)] {
                 let mut driven = with_w();
                 type_depth(&mut driven, text);
                 let painted = driven.quiet();
                 let offered = painted
                     .iter()
                     .any(|(run, _)| run == crate::pane::properties::OFFERED);
-                let rows: Vec<String> = painted
-                    .iter()
-                    .map(|(run, _)| run.clone())
-                    .filter(|run| run.contains("same value") || run.contains("Profile") || run == "\u{25be}")
-                    .collect();
-                eprintln!("{text:?}: offered {offered} {rows:?}");
-                assert!(!offered, "{text:?} draws an offer: {rows:?}");
+                assert_eq!(offered, offers, "{text:?}: whether an offer is drawn");
+                let doc = driven.app.session.committed_doc();
+                let depth = doc
+                    .slot(extrude(), SlotId::Distance)
+                    .expect("the extrude's depth reads a variable");
+                assert_eq!(
+                    doc.lowers_to_constant(depth),
+                    !offers,
+                    "{text:?}: whether the depth reads the constant"
+                );
             }
         }
 
