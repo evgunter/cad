@@ -28,3 +28,10 @@
 ## Round 2
 
 - Dispatched 2026-12-13T02:05Z to both, the same message but for which file is "yours": `probe/briefs/fork-caught/round-2.md` @ `46e743d19c4` on `boxfinish/briefs`, with both first reports beside it (labels only). Six points put to both; the measurements (the tilted cut's kept escalations by kind; the needle fixture) are with the reader door's implementer.
+- Replies: **B** 2026-12-13T02:06:42Z, **A** 02:07:36Z (`round-2/A.md`, `round-2/B.md`). Agreed after the round: kind 1 is a reach reading (past / within / unplaced; only a straddle of Kε is undecided); kind 2 records nothing (B withdrew the superseded splice: it keeps the route's verdicts on the record outside the reader door, which is the `Parted` defect); `curved_edges::fold` is not sound by reading and becomes a kind-1 reading of the spread (A withdrew its classing as one-sided); the door's check becomes `unreachable!` once the sites close; neither waits on the measurements; PR 9088 does not bear.
+  - **Crossed** (each took the other's first position): kind 3 (A now reads the vertex on demand; B now carries the margin as a value and logs nothing where it is read), and the ratified text (A now keeps condition 1 as written, adds B's first `[verdicts]` clause and a re-worded E6 sentence; B now leaves `[verdicts]` alone and re-words condition 1's "each held by the reader's door").
+  - A adds: `edge_gap::shown` needs its own sentence (in-band is "not shown"); `edge_meets`' span reading is kind 2 where the far bound overtakes and kind 3 where a graze is marked; a P2 defect to file on `fold` whatever is decided.
+
+## Round 3
+
+- Dispatched 2026-12-13T02:12Z to both, the same message but for which file is "yours": `probe/briefs/fork-caught/round-3.md` @ `02a1294d5c7` on `boxfinish/briefs`, with both second reports beside it. Four points: kind 3's two forms (same record or not, settled against the tree); one ratified text; `edge_gap::shown` and `edge_meets`; what gates the panic. Told to move on an argument or a fact only, and to write `For Ev` whole.
