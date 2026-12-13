@@ -2318,3 +2318,12 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - Main's `⊔` gate now takes a carried tier-3 verdict (`Self::carried`) without re-deriving it. 8844 has tier 3 return its `Coincidences` beside the facts.
   - The conflict is semantic, so the orchestrator aborted its own merge attempt. The lane is to merge main in and decide what the carried path does with the coincidences, keeping the `#[must_use]` discipline. It then re-runs its sets plus main's gather-carries rows, and reports.
   - The second-reviewer row is then re-committed last and the PR merged.
+
+- 2026-12-13 04:25Z — **PR 8844 merged** at `b1a1945e26`, head `88a85bec15`.
+  - The unit row `tier-3-hands-a-coincident-tie-to-the-gate` and the rim row `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses` close with it.
+  - The second-reviewer row `docs/second-reviewer-log/rows/PR-8844.md` rode last, re-committed after each of three branch moves:
+    - the lane's slow-set routing commit;
+    - the lane's merge with BOXFINISH gather-carries (`73ca8fd0fb`): a carried tier-3 verdict hands on no coincidence;
+    - the orchestrator's merge of main for one `nextest.toml` line (`eb19af33f5`).
+  - The lane is archived.
+- 2026-12-13 04:25Z — **EMBEDSMOOTH's evidence on `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`** (03:35Z, on main). Eight of the 20 Plane/Cylinder `Crosses` at `6v1` were the wedge-0 end vertex's asks, which PR 8900 now reads apart. The row stays parked on EMBED's near-run.
