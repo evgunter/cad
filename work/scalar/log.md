@@ -975,3 +975,15 @@ Usage, per `get_session` at each phase's end:
   - **A derivation that proposes hands its walk an unadmitted row.** The mint's fit is the instance fixed here. The iso schedule's `computed_foot` is the second, which 9200 moves onto the fitted chart row.
   - **A loop's walk is decided on rows before their checks run.** Admitting at derivation closes it for fits. Closed-form rows keep "derive, then certify" (DL5.3's two-function door).
 - **Off the question, already on the slate:** the arc-rim lane falls to the general lane on five certificate refusal kinds. That is site 3 of `a-certificates-verdict-selects-what-is-built-at-three-sites` (PR 9170), unchanged there and measured.
+
+### 2026-12-13 22:10Z — 9147's fix pass reported
+
+- **Head `af68623529`**, after a restart. Two local commits whose pushes had failed silently are now pushed, and the tour was re-run in full.
+- **CI:** kernel, lint, mesh and release are green. The slow set is red only on main's `every_withdrawn_tolerance_stays_withdrawn`, which has an open GREEN row.
+- **The fix pass:**
+  - the door reads each end's sign where the walk proved it;
+  - f64 brackets close on adjacent floats;
+  - one bisection (`piece::sign_change`) and one bracket type (`Bisected`; `composite::Bracket` is `Crossing(Bisected) | End(t)`).
+- **Moved and re-baselined:** `arc_held_rows`' Interval census (two ellipse poses answer at 1e-12, a refusal moves from gap to straddle at 1e-6, the in-plane circle answers at 1e-9). Also 5 of 1619 tour uv charts, by a float step in a closure-gap label.
+- **Asked of the lane:** one line per census move in the PR body, saying whether the new answer is right, not only what caused it.
+- **The F1 build is next.** Its head goes to 9176 (items 10–12), 9200 and 9203.
