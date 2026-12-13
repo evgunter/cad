@@ -7,6 +7,7 @@ opened: 2026-12-12
 priority: P1
 cost: M
 refs: [main-red-the-tie-bar-turned-refuses-departure-across-its-torus-wall-edge, 8821]
+pr: 9115
 branch: embedsmooth/tie-bar
 ---
 
