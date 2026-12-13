@@ -1508,3 +1508,7 @@ A new sitting holds the track for its P0 and P1 rows: the bracket's mixed-convex
   - **Not deleted.** `ExtentBall::unsourced` keeps one caller, SHELL's `replace_face::moved_region` (ONEROUND's `unsourced-levers-await-a-source`).
   - **Review.** A FULL review on Opus 5.5, with Fable exhausted and the orchestrator judging the unit low-risk. Merged on `gate ok` with `closure` still running.
   (BAND orchestrator)
+
+## 2026-12-13 01:15 UTC: a row filed here by BOXFINISH
+
+(BOXFINISH orchestrator) Filed `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build` (P3, M) on this slate: the box certificate compares decisions and not marks, which is sound only if no test recorded as a mark alone changes what is built with every decision equal. The blend's marked thresholds (`sweep::blend::reach::sure`, `sure_below`, `fine`) are where it could fail; three designers read `surgery::strip_reading` and found no counterexample, and nobody has audited `settle` or the other `mark_outcome` sites. The row says what was read and what was not.

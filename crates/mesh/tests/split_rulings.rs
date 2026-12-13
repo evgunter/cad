@@ -1707,8 +1707,9 @@ fn a_split_beside_the_apex_of_a_needle_cone_refuses_undecided() {
 /// split on its caps' chords alone does: a regression against main this
 /// unit keeps.** The D-shaped prism of 0.5 rad ([`d_prism`]) at δ 0.1,
 /// placed obliquely. Its refusing face is a planar cap, not the walked
-/// one: with a point on its straight chord the cap meets points the planar
-/// lane cannot wind (`UnresolvedWinding`). Three cells:
+/// one: its arc chords to one segment along its straight side, so with a
+/// point on that side its outer loop is three points on one line and
+/// encloses no area (`OuterLoopEnclosesNoArea`). Three cells:
 ///
 /// - **unsplit:** meshes, here and on main;
 /// - **its caps' chords alone split** (no ruled face has a split side, so
@@ -1750,7 +1751,7 @@ fn a_thin_d_prism_split_on_every_line_edge_refuses_as_its_split_caps_do() {
         let split = split_and_placed(&body, edges, &[0.5]);
         assert_eq!(
             got_enclosing(&split, &solid, 0.1),
-            Got::Unresolved(SurfaceKind::Plane),
+            Got::NoArea(SurfaceKind::Plane),
             "the prism split on {what}, δ 0.1"
         );
     }
