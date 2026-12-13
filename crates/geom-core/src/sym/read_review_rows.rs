@@ -481,3 +481,69 @@ fn review_a_decision_over_the_box_is_every_members() {
     assert_ne!(Sign::Zero, Sign::Positive);
     assert!(fails.is_empty(), "{}", fails.join("\n"));
 }
+
+/// **A bracket moved inside one session re-reads every node over the new
+/// bracket.** `100·(x·x − x·x) + (x − 5)`: over `[0, 1]` the door reads it and
+/// leaves it undecided, filling the leaf's memo; the same nodes over `[10, 10.01]` are about `+5`, where the
+/// value straddles zero and the door must read the NEW bracket. Red
+/// where `Sym::param_over` leaves the door's memo standing (the stale
+/// forms leave it undecided).
+#[test]
+fn review_a_moved_bracket_is_read_anew() {
+    let x_over = |lo: f64, hi: f64| -> S {
+        Sym::param_over(
+            ParamSymbol::new(test_utils::symbol_id("rx")),
+            Interval::from_bounds(lo, hi),
+            lo,
+            hi,
+        )
+    };
+    let margin = |x: S| S::from_f64(100.0) * (x * x - x * x) + (x - S::from_f64(5.0));
+    let ((first, second, alone), _) = with_session_rules(budget(), SymRules::shipped(), || {
+        let first = margin(x_over(0.0, 1.0)).sign_within(band());
+        let m = margin(x_over(10.0, 10.01));
+        (
+            first,
+            m.sign_within(band()),
+            m.own_number().sign_within(band()),
+        )
+    });
+    assert!(first.is_err(), "the wide leaf is read through the door and left undecided: {first:?}");
+    assert!(alone.is_err(), "the value alone straddles: {alone:?}");
+    assert_eq!(second.map(|d| d.sign), Ok(Sign::Positive));
+}
+
+/// **The door narrows**: a row that goes red where the first-order
+/// enclosure degrades to the natural interval extension (sound, and
+/// useless). The first-order read is held to a stated width: over a box of width
+/// `w`, `sin(x)·sin(x) + cos(x)·cos(x)` is read within `8·w²` of `1`.
+#[test]
+fn review_the_first_order_enclosure_is_second_order_narrow() {
+    for w in [1e-1, 1e-2, 1e-3, 1e-4] {
+        let (enc, _) = with_session_rules(budget(), SymRules::shipped(), || {
+            let x = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("rx")),
+                Interval::from_bounds(0.7, 0.7 + w),
+                0.7,
+                0.7 + w,
+            );
+            let m = x.sin() * x.sin() + x.cos() * x.cos();
+            SESSION.with(|s| {
+                let mut slot = s.borrow_mut();
+                let sess = slot.as_mut().expect("a session");
+                (
+                    first_order(sess, m.node(), Domain::Held),
+                    m.own_number(),
+                )
+            })
+        });
+        let (e, value) = (enc.0.expect("read"), enc.1);
+        assert!(e.lo() <= 1.0 && 1.0 <= e.hi());
+        assert!(
+            e.hi() - e.lo() <= 8.0 * w * w + 1e-14,
+            "w = {w:e}: width {:e} (the value's: {:e})",
+            e.hi() - e.lo(),
+            value.hi() - value.lo()
+        );
+    }
+}
