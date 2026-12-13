@@ -10,3 +10,9 @@ Drawn 2026-12-13T11:23Z: two `/dev/urandom` bytes (`od -An -N2 -tu1 /dev/urandom
 - Second byte 139 is not 255. 139 mod 3 = 1, so **Fable is B**, and the two Opus designers are A and C.
 
 All three are fresh cloud sessions with no context of earlier forks. They get one identical statement: `embed/w3-briefs` `briefs/design-routed-crossing.md` at `fa237002ce`, dispatched concurrently. Exact versions are read from each session at its report.
+- Dispatched 2026-12-13T11:24Z, concurrently:
+  - A `session_018u3gVFyHAvEdohFkjhyNb5`, configured `claude-opus-5-5`;
+  - B `session_018u3gVKZMd8PQoGq8vBw8cm`, configured `claude-fable-5-2`;
+  - C `session_018u3gVHKEkomGZhmbrvGjbY`, configured `claude-opus-5-5`.
+
+  Each gets the same prompt text, pointing to the brief at `fa237002ce`.
