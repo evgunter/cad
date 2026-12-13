@@ -1,8 +1,9 @@
-//! **The reader door, a reviewer's rows** (`k_stats::read_in_turn`): the
-//! door inside a door, a recorded parallel map inside an attempt, an
+//! **The reader door, its reviewers' rows** (`k_stats::read_in_turn`):
+//! the door inside a door, a recorded parallel map inside an attempt, an
 //! attempt that unwinds, an attempt that faults, and the terminal flag
 //! of an unanswered question whose attempt claimed less than its frame
-//! holds.
+//! holds. Two reviews wrote rows for the parallel map and the fault
+//! path; each pair is folded into one row holding both assertions.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -89,20 +90,24 @@ fn an_unanswered_inner_door_is_the_outer_attempts_ending() {
 }
 
 /// **A check taken on a worker inside an attempt reaches the attempt's
-/// frame**: a recorded parallel map's jobs carry the attempt count, so a
-/// `check_unlogged` on a rayon worker hands its escalation to the job's
-/// detached frame, which the attempt splices. Red where `par_map` does
-/// not carry the count into its jobs (the answer then stands past a
-/// reading the node never sees).
+/// frame**: a recorded parallel map's jobs run on rayon's workers, whose
+/// own count of open attempts is none, so the door sees a job's reading
+/// only where the map hands its jobs the spawner's count. A
+/// `check_unlogged` on a worker then hands its escalation to the job's
+/// detached frame, which the attempt splices, and the answer read past
+/// it keeps it beside the answer. Red where `par_map` does not carry the
+/// count into its jobs (the answer then stands past a reading the node
+/// never sees, and the leaf would certify on it).
 #[test]
 fn a_check_on_a_worker_inside_an_attempt_reaches_the_record() {
     let b = band();
     let scope = Bracket::open();
     let read = read_in_turn("review_outer", [()], |()| {
         let items: Vec<usize> = (0..64).collect();
-        for (_, run) in map_detached(&items, |_| {
-            let _ = check_unlogged("review_worker_check", in_band(b), b, "F23");
+        for (caught, run) in map_detached(&items, |_| {
+            check_unlogged("review_worker_check", in_band(b), b, "F23").is_err()
         }) {
+            assert!(caught, "the job's reading is undecided");
             splice(run);
         }
         claims(Ok(Sign::Positive))
@@ -110,11 +115,13 @@ fn a_check_on_a_worker_inside_an_attempt_reaches_the_record() {
     let log = scope.finish();
     assert_eq!(read, Ok(Ok(Sign::Positive)));
     assert_eq!(names(&log), ["review_outer"]);
+    let escalated = escalated(&log);
     assert_eq!(
-        escalated(&log).len(),
+        escalated.len(),
         64,
         "every worker's caught check is beside the answer: {log:?}"
     );
+    assert!(escalated.iter().all(|&p| p == "review_worker_check"));
 }
 
 /// **An attempt that unwinds closes the door behind it**: its frame is
@@ -138,13 +145,19 @@ fn an_attempt_that_unwinds_leaves_no_attempt_open() {
 }
 
 /// **A fault stops the door with the faulting attempt's escalations and
-/// nothing of an attempt abandoned before it.**
+/// nothing else**: the frame holds the undecided reading the fault may
+/// rest on, and no verdict of the faulting attempt or of the attempt
+/// before it, nor that earlier attempt's escalation. Red where the fault
+/// drops its attempt's escalations (a leaf refused on a fault that a
+/// narrower box would not meet bisects with no cue), or where an
+/// attempt's steps or an abandoned attempt's escalation reach the frame.
 #[test]
 fn a_fault_records_the_faulting_attempts_readings_alone() {
     let b = band();
     let scope = Bracket::open();
     let read: Result<Result<Sign, Unanswered<()>>, &str> =
         read_in_turn("review_outer", [0, 1], |i| {
+            decide("review_step", Margin::of(1.0f64), b).unwrap();
             if i == 0 {
                 let e = decide("review_abandoned", Margin::of(in_band(b)), b).unwrap_err();
                 Ok(Err(Ended {
@@ -158,7 +171,7 @@ fn a_fault_records_the_faulting_attempts_readings_alone() {
         });
     let log = scope.finish();
     assert_eq!(read, Err("a fault"));
-    assert!(log.verdicts.is_empty(), "{log:?}");
+    assert!(log.verdicts.is_empty(), "no attempt's step: {log:?}");
     assert_eq!(escalated(&log), ["review_faulting"], "{log:?}");
 }
 
