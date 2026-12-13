@@ -2765,6 +2765,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
         TessellateError::ChordedLoopsDoNotBoundFace { .. } => "chorded_loops_do_not_bound_face",
+        TessellateError::OuterLoopEnclosesNoArea { .. } => "outer_loop_encloses_no_area",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",
