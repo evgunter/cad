@@ -7,6 +7,8 @@ opened: 2026-12-13
 priority: P1
 cost: M
 design: true
+branch: ux/ev-holes-checks
+pr: 9153
 ---
 
 
@@ -166,7 +168,7 @@ but only as four unproven-coincidence cautions (item 1); none says
 that a member of the tool removes nothing, or that it only grazes the
 part.
 
-## Design
+## Design (PR 9153)
 
 Weighed by two designers in four rounds, and converged. The decision document is the `[ev]` PR's body.
 
