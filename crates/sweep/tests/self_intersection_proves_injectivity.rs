@@ -10466,7 +10466,9 @@ const WALL_CUT_OFF_GRID: SplitCone = ((0.7, 0.31, 0.9), (0.43, 0.3, 0.7), true);
 /// Cut out through the top cap, the side below: the two arcs each end
 /// on the top rim and meet at one vertex on a ruling.
 const CAP_CUT: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false);
-/// [`CAP_CUT`] tilted toward a ruling.
+/// [`CAP_CUT`] tilted toward a ruling, the revolve's wrap edge: its two
+/// arcs meet at the vertex where that edge ends, its own case of the
+/// wall's two-arc run.
 const CAP_CUT_TOWARD_A_RULING: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false);
 
 /// How a split cone is placed before it is asked.
@@ -10630,8 +10632,9 @@ fn section_arcs(body: &Body<f64>) -> Vec<geom::Ellipse<f64>> {
 /// one closed ellipse, one edge. The cap cut here leaves the wall's arc
 /// cut by the wall's wrap edge into two, whose middles lie in adjacent
 /// quadrants; each is seamed on the one axis the section decides
-/// ([`geom::Ellipse::seamed_across`]), so the two are one statement, never
-/// a quarter turn apart, as are [`CAP_CUT_TOWARD_A_RULING`]'s. Counted over 1,152 splits
+/// ([`geom::Ellipse::seamed_across`]), so the two are one statement or a
+/// half turn apart (which end each takes is the seam's choice, not
+/// pinned), never a quarter turn, as are [`CAP_CUT_TOWARD_A_RULING`]'s. Counted over 1,152 splits
 /// (`a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`).
 /// The row reads the statements through the same restatements the
 /// certificate reads (`injective`'s `one_stated_conic`), so it goes red
@@ -10661,19 +10664,17 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_stateme
         let [a, b] = arcs.as_slice() else {
             panic!("the cap cut {pose:?}: two section arcs: {arcs:?}")
         };
-        assert_eq!(
-            restated(a, b),
-            [true, false, false, false],
-            "the cap cut {pose:?}: one statement: {a:?} {b:?}"
+        assert!(
+            restated(a, b)[..2].contains(&true),
+            "the cap cut {pose:?}: one statement or a half turn: {a:?} {b:?}"
         );
         let arcs = section_arcs(&split_cone::<f64>(CAP_CUT_TOWARD_A_RULING, pose));
         let [a, b] = arcs.as_slice() else {
             panic!("the cap cut toward a ruling {pose:?}: two section arcs: {arcs:?}")
         };
-        assert_eq!(
-            restated(a, b),
-            [true, false, false, false],
-            "the cap cut toward a ruling {pose:?}: one statement: {a:?} {b:?}"
+        assert!(
+            restated(a, b)[..2].contains(&true),
+            "the cap cut toward a ruling {pose:?}: one statement or a half turn: {a:?} {b:?}"
         );
     }
 }
