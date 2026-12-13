@@ -8,6 +8,12 @@ priority: P2
 cost: M
 ---
 
+**Band: P2**, not P1: no replay decides differently for the missing
+record. What is dropped is the refused gather's own record, its counts
+and the record it read; nothing downstream reads a product's record
+for identities (`Product::sym` feeds no node's scope), so what is short
+is the receipt's total, not any decision.
+
 Split out of `a-documents-registrations-do-not-reach-its-products-gather`
 (its "Also"), which the gather-records unit closes without it.
 
