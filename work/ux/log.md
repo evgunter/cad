@@ -366,3 +366,22 @@ The relay row (a circle between two cornered sections, with its coincidence deci
 - PR 9146 (`ux/chrome-tail`): STYLE, on Opus. These are four small chrome rows. The Escape latch and the typed name's lifetime are checked as claims.
 
 Both reviews started while CI ran, on the heads at dispatch; a delta review follows if a head moves materially.
+
+**Side rows** (`ux/side-rows` d9a3e77c93, merged here). The designers' off-question findings are filed:
+- `borders/the-empty-product-is-still-described-as-an-empty-world` (P3);
+- `ux/a-drives-dump-does-not-show-a-disabled-control` (P3);
+- `carverest/a-loft-slab-blames-the-user-for-a-pole-count-compatible-strips-rule-out` (P3);
+- `coincide/two-caps-flush-on-one-constant-plane-are-not-shown-identically-zero` (P1, because it blocks 9153's recommendation; COINCIDE's budget was already 39/30);
+- `refs/a-negative-extrude-names-its-sketch-plane-cap-the-end-cap` (P2);
+- `ux/a-combine-drops-a-free-moved-operand-back-where-the-model-has-it` (P2, design).
+
+Two findings were appended to existing rows: `a-failure-reads-in-kernel-vocabulary` (EmptyProduct's recourse) and `coincide/the-coincidence-doors-construction-facts-have-no-one-source` (the rung-1 walk on a face).
+
+**PR 8981 review (FULL, Opus).** Nothing MAJOR in the PR's own code. CI is red on a fuzz sweep that treats an edge's documented `Ambiguous` tie as a failure. It reproduces on main at merge-base 3220734c95 and runs here only because 8981 edits that test file. All findings are accepted:
+- should-fix: the curved-face message sticks after the latch; the trace preview is drawn off the face; two tests have no teeth; the view_toggles harness cannot see a datum; the doctail row is fixed;
+- the nits;
+- style Q1 and Q7: the screen view becomes `DisplayView` state, so a `None` no longer hides every datum.
+
+The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass is session_013mPGJ27s5UetSyu1D7TYag. It was refused a start by the cloud session limit; ask it to start once a lane ends.
+
+The driven face miss was a coordinate slip in the drive (`vclick` takes fractions of the viewport rect, not the window), so `a-visible-face-reads-nothing-under-the-cursor` is closed. The doctail row `an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part` closes in 8981's state-sync commit.
