@@ -16,6 +16,14 @@ pub static STRIP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 pub static HITS: std::sync::Mutex<std::collections::BTreeMap<u32, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
 pub static FLOOR: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+pub static TALLY: std::sync::Mutex<std::collections::BTreeMap<String, u64>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+pub fn tally(k: String) {
+    if on() {
+        *TALLY.lock().unwrap().entry(k).or_default() += 1;
+    }
+}
+
 pub fn hit(line: u32) {
     *HITS.lock().unwrap().entry(line).or_default() += 1;
 }
@@ -81,6 +89,7 @@ fn kind<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> String {
 pub fn start<T>(faces: usize) {
     STRIP.store(0, std::sync::atomic::Ordering::Relaxed);
     HITS.lock().unwrap().clear();
+    TALLY.lock().unwrap().clear();
     FLOOR.lock().unwrap().clear();
     write(&format!(
         "START\t{}\t{}\t{}\t{}\t{}\n",
@@ -146,6 +155,11 @@ pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport
     hits.sort_unstable_by(|a, b| b.cmp(a));
     let top: Vec<String> = hits.iter().take(8).map(|(n, l)| format!("L{l}x{n}")).collect();
     write(&format!("HITS\t{}\n", top.join(" ")));
+    let mut t: Vec<(u64, String)> = TALLY.lock().unwrap().iter().map(|(k, n)| (*n, k.clone())).collect();
+    t.sort_unstable_by(|a, b| b.cmp(a));
+    for (n, k) in t.iter().take(14) {
+        write(&format!("TALLY\t{n}\t{k}\n"));
+    }
     for f in FLOOR.lock().unwrap().iter() {
         write(&format!("FLOOR\t{f}\n"));
     }

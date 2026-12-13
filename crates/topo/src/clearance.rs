@@ -2626,6 +2626,12 @@ where
                 let near = Near::of(sh, &la, &lb);
                 (!near.is_empty()).then_some((near, la, lb))
             };
+            crate::gate_measure::tally(format!(
+                "{:?}/{:?} {}",
+                x.face,
+                y.face,
+                if meet { "meet" } else if near.is_some() { "near" } else if apart { "apart" } else { "dist" }
+            ));
             if meet || near.is_some() {
                 let outcome = if meet {
                     let hull = (
@@ -2670,6 +2676,17 @@ where
                     },
                     other => other,
                 };
+                crate::gate_measure::tally(format!(
+                    "{:?}/{:?} {}",
+                    x.face,
+                    y.face,
+                    match &outcome {
+                        Outcome::Certified { .. } => "certified".to_owned(),
+                        Outcome::Split { arm, refine, .. } => format!("split {arm:?} {}", refine.is_some()),
+                        Outcome::Refuse(_) => "refuse".to_owned(),
+                        Outcome::Cusp { .. } => "cusp".to_owned(),
+                    }
+                ));
                 match outcome {
                     Outcome::Certified { corner } => {
                         discharge(&mut walk.receipt, &mut self.widths);
