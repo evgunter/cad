@@ -2272,3 +2272,20 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **CLASS (the reviewer's style finding):** the corner reading is chosen by what the pair shares in four places after the PR. That is the shape this unit's sweep set out to close.
   - Reviewer session archived (Fable 5.2: 86,171 output tokens, 48 min).
 - **PR 9069 (horn): fix pass accepted** at `24d826e313`. Its `gate ok` is red only on the base's four 1e-6 rows, which is accepted for a stacked PR. It waits for EMBED's unit to land, then retargets to main.
+
+- 2026-12-13 01:20Z — **PR 9056 (strip middle): review in, APPROVE-WITH-FIXES.** 0 MAJOR, 3 MINOR, 6 NOTE, 11 style.
+  - **What it found:**
+    - soundness held over about 13,800 real-ball cells;
+    - lean and rise are certified at the band: strips of 0.1–1.0 Kε stay `Local`, from 1.1 Kε they are presented;
+    - the bracket ruling is confirmed: the strips are 0.002 wide, and with the arm off the mirrored pose alone reads the old refusal;
+    - the census is green on the merge with main.
+  - **The fix pass is with the lane:** `briefs/fix-strip-middle.md` (`ed69a19e20`).
+    - the body pin asserts every verdict;
+    - the fuzz's slack scales to the strip, and `holds` is shared;
+    - the tilted-plane rk move is traced;
+    - the cap's span is asked over the reach;
+    - `capped`'s height is put in the type;
+    - the strip row is re-opened and re-titled.
+  - **CLASS, to be filed by the fix pass:** no guard catches a new `Vacuous` return ahead of the convexity decision; the PR's sweep table is a hand-kept instance list.
+  - My review brief stated the rk move as "from `1v1/5v1`"; it was from `1v1/3v1`.
+  - Reviewer session archived (Fable 5.2: 79,201 output tokens, 34 min).
