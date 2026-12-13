@@ -4245,6 +4245,282 @@ mod anchor_rows {
             "slid from the anchor's middle"
         );
     }
+
+    /// The cylinder and the plane the rows below slide, lifted: stored
+    /// 200 m down a tilted axis.
+    fn stored_pair() -> (Surface<Interval>, Surface<Interval>) {
+        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let axis = Vec3::new(0.3, -0.2, 1.0);
+        let u = Vec3::new(1.0, 0.0, -0.3);
+        (
+            lift(&Surface::Cylinder {
+                frame: geom::Frame::new(Point3::new(0.5, -0.25, -200.0), axis, u),
+                radius: geom::Radius::fixture(0.4, geom_core::Tol::witness()),
+            }),
+            lift(&Surface::Plane {
+                frame: geom::Frame::new(Point3::new(3.0, -1.0, -200.0), axis, u),
+            }),
+        )
+    }
+
+    /// Every sampled point of `a` is a point of `b`, within its
+    /// enclosure: at the radius from `b`'s axis for two cylinders, at
+    /// no height over `b` for two planes. The carriers keep their axis
+    /// and radius bit for bit.
+    fn sampled_points_of_the_first_lie_on_the_second(
+        a: &Surface<Interval>,
+        b: &Surface<Interval>,
+        what: &str,
+    ) {
+        let holds_zero = |x: Interval, at: &str| {
+            assert!(x.lo() <= 0.0 && 0.0 <= x.hi(), "{what}, {at}: {x:?}");
+        };
+        match (a, b) {
+            (
+                Surface::Cylinder { frame: a, radius },
+                Surface::Cylinder {
+                    frame: b,
+                    radius: rb,
+                },
+            ) => {
+                assert_eq!(ends(radius.get()), ends(rb.get()), "{what}");
+                assert_eq!(bits(a.axis()), bits(b.axis()), "{what}");
+                let axis = Line {
+                    origin: b.origin(),
+                    dir: b.axis_unit(),
+                };
+                let v = a.axis().cross(a.u_ref());
+                for k in 0..8 {
+                    let (s, c) = (f64::from(k) * 0.8).sin_cos();
+                    for t in [-30.0, 0.0, 30.0] {
+                        let p = a.origin()
+                            + a.axis() * Interval::from_f64(t)
+                            + (a.u_ref() * Interval::from_f64(c) + v * Interval::from_f64(s))
+                                * radius.get();
+                        holds_zero(axis.distance(p) - radius.get(), &format!("u {k}, t {t}"));
+                    }
+                }
+            }
+            (Surface::Plane { frame: a }, Surface::Plane { frame: b }) => {
+                assert_eq!(bits(a.axis()), bits(b.axis()), "{what}");
+                let v = a.axis().cross(a.u_ref());
+                for (s, t) in [(0.0, 0.0), (25.0, -40.0), (-7.0, 3.0)] {
+                    let p =
+                        a.origin() + a.u_ref() * Interval::from_f64(s) + v * Interval::from_f64(t);
+                    holds_zero((p - b.origin()).dot(b.axis()), &format!("s {s}, t {t}"));
+                }
+            }
+            _ => panic!("{what}: the kind changed"),
+        }
+    }
+
+    /// **The slid carrier is the stored carrier's set at every place of
+    /// the anchor**, not only the one the slide takes: a cylinder and a
+    /// plane slid to the anchor's 64 places a quarter, a half and all the
+    /// way across each coordinate (its corners among them), each given
+    /// as a point, to the anchor through the door, to the anchor whole,
+    /// and to an anchor one coordinate of which is a point. Sampled
+    /// points of each slid carrier lie on the stored one and the stored
+    /// one's on it, and every slid origin holds the foot of the anchor's
+    /// middle only along the orbit (the slid carriers are one another's
+    /// sets). Red against the foot dropped (the anchor taken as the
+    /// origin), at any place; it pins the set, and no choice of place.
+    #[test]
+    fn the_slid_carrier_is_the_same_set_at_every_place_of_the_anchor() {
+        let (cylinder, plane) = stored_pair();
+        let at = wide(0.9, -0.7, 150.0);
+        let door = || Some(AnchorPlace::<Interval>::new());
+        let across = |x: Interval, f: f64| {
+            let p = (x.lo() + (x.hi() - x.lo()) * f).clamp(x.lo(), x.hi());
+            Interval::from_bounds(p, p)
+        };
+        let fractions = [0.0, 0.25, 0.5, 1.0];
+        for stored in [&cylinder, &plane] {
+            let mut slid = vec![
+                ("through the door", surface_anchored_at(stored, at, door())),
+                ("whole", surface_anchored_at(stored, at, None)),
+                (
+                    "one coordinate a point",
+                    surface_anchored_at(
+                        stored,
+                        Point3::new(Interval::from_f64(0.9), at.y, at.z),
+                        door(),
+                    ),
+                ),
+            ];
+            for fx in fractions {
+                for fy in fractions {
+                    for fz in fractions {
+                        let place =
+                            Point3::new(across(at.x, fx), across(at.y, fy), across(at.z, fz));
+                        slid.push(("a place", surface_anchored_at(stored, place, None)));
+                        slid.push((
+                            "a place, through the door",
+                            surface_anchored_at(stored, place, door()),
+                        ));
+                    }
+                }
+            }
+            for (what, s) in &slid {
+                sampled_points_of_the_first_lie_on_the_second(s, stored, what);
+                sampled_points_of_the_first_lie_on_the_second(stored, s, what);
+                sampled_points_of_the_first_lie_on_the_second(s, &slid[0].1, what);
+            }
+        }
+    }
+
+    /// **A coordinate that is no finite enclosure wider than a point is
+    /// kept as it is**: an anchor of three points, of three poisoned
+    /// values and of three unbounded ones each slides the cylinder and
+    /// the plane to the bits the slide with no door gives, so a point
+    /// keeps its bits, a poisoned value its decoration (nothing is
+    /// laundered into a certified origin) and an unbounded one its
+    /// width. Red against a place read off an uncertified bracket, and
+    /// against one read off an unbounded bracket.
+    #[test]
+    fn an_anchor_with_no_readable_place_slides_as_it_would_with_no_door() {
+        let (cylinder, plane) = stored_pair();
+        let poisoned = Interval::from_f64(-1.0).sqrt();
+        assert!(!poisoned.is_certified(), "the poisoned case is poisoned");
+        let origin = |s: &Surface<Interval>| match s {
+            Surface::Cylinder { frame, .. } | Surface::Plane { frame } => {
+                let o = frame.origin();
+                [o.x, o.y, o.z].map(Interval::repr_bits)
+            }
+            _ => panic!("the kind changed"),
+        };
+        for (what, x) in [
+            ("a point", Interval::from_f64(0.75)),
+            ("a poisoned value", poisoned),
+            (
+                "an unbounded value",
+                Interval::from_bounds(0.0, f64::INFINITY),
+            ),
+        ] {
+            let at = Point3::new(x, x, x);
+            for stored in [&cylinder, &plane] {
+                assert_eq!(
+                    origin(&surface_anchored_at(stored, at, Some(AnchorPlace::new()))),
+                    origin(&surface_anchored_at(stored, at, None)),
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    /// **At a `Sym` whose value is a point no place is read**: a
+    /// parametric cylinder anchored at a parameter point at `Sym<f64>`
+    /// slides, through the door, to the node the slide with no door
+    /// gives on every coordinate, so the slid point stays an expression
+    /// of the parameters and re-values with them. Red against a place
+    /// read off a point's bracket (the coordinate stepped back as its own
+    /// unknown).
+    #[test]
+    fn at_a_point_valued_sym_the_anchor_keeps_its_node() {
+        use geom_core::{ParamSymbol, Sym};
+        type S = Sym<f64>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let (through, without) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let p = [0.5, -0.25, -200.0, 0.3, -0.2, 1.0, 0.9, -0.7, 150.0].map(|x| {
+                id += 1;
+                S::param(ParamSymbol::new(id), x)
+            });
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(p[0], p[1], p[2]),
+                    Vec3::new(p[3], p[4], p[5]),
+                    Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3)),
+                ),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[6], p[7], p[8]);
+            let nodes = |s: Surface<S>| match s {
+                Surface::Cylinder { frame, .. } => {
+                    let o = frame.origin();
+                    [o.x, o.y, o.z].map(Sym::node)
+                }
+                _ => panic!("a cylinder stays a cylinder"),
+            };
+            (
+                nodes(surface_anchored_at(&stored, at, Some(AnchorPlace::new()))),
+                nodes(surface_anchored_at(&stored, at, None)),
+            )
+        })
+        .0;
+        assert_eq!(through, without);
+    }
+
+    /// **At `Sym<Interval>` nothing re-values a reading through the slid
+    /// point**: a cylinder whose axis point and anchor are parameters,
+    /// the anchor 2e-9 wide. Slid with no door, every coordinate of the
+    /// slid point re-values at other values of the parameters
+    /// (`geom_core::sym::revalue::revalue`); slid through the door, none
+    /// does, because each reaches the place's own unknown. Red against
+    /// the place stepped back as a literal, which re-values to the foot
+    /// of the place the first values chose.
+    #[test]
+    fn at_sym_a_reading_through_the_slid_point_does_not_revalue() {
+        use geom_core::sym::revalue::revalue;
+        use geom_core::{ParamSymbol, Sym};
+        type S = Sym<Interval>;
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 64,
+        };
+        let w = 1e-9;
+        let data = [
+            (0.5, 0.5),
+            (-0.25, -0.25),
+            (-200.0, -200.0),
+            (0.9 - w, 0.9 + w),
+            (-0.7 - w, -0.7 + w),
+            (150.0 - w, 150.0 + w),
+        ];
+        let (through, without) = geom_core::sym::with_session(budget, || {
+            let mut id = 0;
+            let p = data.map(|(lo, hi)| {
+                id += 1;
+                Sym::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+            });
+            let stored = Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(p[0], p[1], p[2]),
+                    Vec3::new(S::from_f64(0.3), S::from_f64(-0.2), S::from_f64(1.0)),
+                    Vec3::new(S::from_f64(1.0), S::zero(), S::from_f64(-0.3)),
+                ),
+                radius: geom::Radius::fixture(S::from_f64(0.4), geom_core::Tol::witness()),
+            };
+            let at = Point3::new(p[3], p[4], p[5]);
+            let env = |s: ParamSymbol| {
+                (1..=6u64)
+                    .zip([0.75, -0.5, -180.0, 1.0, -0.6, 140.0])
+                    .find(|&(k, _)| ParamSymbol::new(k) == s)
+                    .map(|(_, x)| x)
+            };
+            let revalued = |place| {
+                let Surface::Cylinder { frame, .. } = surface_anchored_at(&stored, at, place)
+                else {
+                    panic!("a cylinder stays a cylinder");
+                };
+                let c = frame.origin();
+                [c.x, c.y, c.z].map(|x| revalue(x.node(), &env).is_some())
+            };
+            (revalued(Some(AnchorPlace::new())), revalued(None))
+        })
+        .0;
+        assert_eq!(
+            without, [true; 3],
+            "the slid point re-values where no place is read"
+        );
+        assert_eq!(
+            through, [false; 3],
+            "the slid point reaches the place's unknown"
+        );
+    }
 }
 
 #[cfg(test)]
