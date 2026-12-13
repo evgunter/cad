@@ -50,9 +50,12 @@ terms) the slab freezes again, 192 with NEED `[96, 96, 96, 48, 48, 48,
 `1/den` factor, degree bound 2. A row whose subject is agreement of a
 NEED column needs freezes a decision pays for, not products of zero.
 
-**Documents that freeze on main today** (8-leaf sequential drives,
-shipped budget unless said): R2's filleted bracket at `1e3·ε` (2 leaves,
-`frozen` 377, NEED `[375, 375]`); R2's link at `1e4·ε` (8 certified,
+**Documents that freeze on main** (measured 2026-12-05, before the
+normal form in lowest terms; 8-leaf sequential drives, shipped budget
+unless said): R2's filleted bracket at `1e3·ε` (2 leaves, `frozen` 377,
+NEED `[375, 375]`; on `boxfinish/fillet-radials`, 2026-12-13, its
+drive at `1e3·ε` certifies whole in one leaf, and its whole-box replay
+at `1e1·ε` freezes 4, so it is no fixture for this row); R2's link at `1e4·ε` (8 certified,
 NEED 670 each); the two-hole plate at budget 8/3 (NEED 18 each) or 8/2
 (76 each). Each freezes forms its decisions build, but every leaf needs
 the same amount, so none gives the column two distinct values. Not

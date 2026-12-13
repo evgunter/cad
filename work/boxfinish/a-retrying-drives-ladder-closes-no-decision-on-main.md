@@ -282,3 +282,33 @@ decisions closed symbolically against no ladder.
 closes the bracket's decisions (so the rung has a document on main
 that exercises it), and the pad's `sym11` ceiling re-read (63 frozen
 against 59 on M1's tree: the four forms named, the pin re-cut once).
+
+## What the unit's head measures (2026-12-13, PR 9119)
+
+On `boxfinish/fillet-radials` with main merged (`0d4a962126`), each
+reading the same at ε 1e-6, 1e-9 and 1e-12. The line×line fillet
+builds its tangent points from its legs' held unit directors and
+records its radials from them, so on the bracket nothing the rung was
+to take back freezes any more:
+
+- **Bracket (10ε), whole-box leaf:** 1399 proved, 1557 numeric, 4
+  frozen at the drive's default budget; 1397, 1559, 20 at 64 terms. No
+  rung closes anything at either budget: no ladder, rule G alone, rule
+  A alone and the shipped ladder read the same counts
+  (`sym_9_the_brackets_leaf_needs_no_rung`, slow set). M2's 72 were
+  fillet margins frozen behind a minted radial; they are theorems now
+  with no ladder (`decide_3`: `carrier_matches_mapped_source` `[333, 0]`,
+  `carrier_on_surface_1` `[243, 0]` on both columns).
+- **Pad (angle-spelled first leg, 10ε), at 64 terms:** the ladder
+  retries 5, all through rule G (`arc_span` 1,
+  `carrier_matches_mapped_source` 4), each a decision with a FROZEN
+  node on its no-ladder walk; rule A closes nothing. At the default
+  budget nothing on the pad retries. So the rung's row is the pad at
+  64 terms (`sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions`,
+  slow set; red with the rule-G mask equal to the shipped rules), and
+  the receipt row reads 1542 there.
+- **`sym11`:** the bracket proves 1399 and freezes 4, the pad 1572 and
+  22 (40 on the unit's base, constructed-loop's tip `a8b282678f`).
+- No document in the unit's set retries at the drive's default budget,
+  so the ladder has no default-budget row: the bracket's no-rung row
+  reads that budget too.
