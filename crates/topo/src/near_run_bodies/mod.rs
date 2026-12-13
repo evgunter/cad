@@ -19,7 +19,10 @@ mod cap_rows {
     /// disc shares, so the cap has no part beside the disc and only the
     /// wholeness ask reads it.
     fn asks(h: f64) -> Option<EngineRefusal> {
-        asks_in(h, Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()))
+        asks_in(
+            h,
+            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        )
     }
 
     /// [`asks`] with the cap's sphere charted by `frame`.
