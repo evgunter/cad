@@ -963,7 +963,17 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             let (body, band, tol) = (member.body, member.band, member.tol);
             moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
                 // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                face_flux_read(
+                    body,
+                    run.face,
+                    band,
+                    &hook,
+                    tol,
+                    read,
+                    run.about,
+                    None,
+                    T::anchor_place(),
+                )
             });
         }
         if !moved {
@@ -1524,7 +1534,7 @@ impl<T: AtRestPolicy> Round<'_, '_, T> {
                         .map(|r| (SignReading::exact(r.volume, r.area), r.limit()))
                 })
             },
-            || rounding_bound(self.body, self.runs),
+            || rounding_bound(self.body, self.runs, T::anchor_place()),
             names,
             certified,
         )
@@ -1839,7 +1849,7 @@ pub(crate) fn certify_role<T: Decide>(
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
 /// closed form is taken about its surface's anchor (a plane's or a
-/// cylinder's origin re-anchored at the face, [`face_anchored`]; a
+/// cylinder's origin re-anchored at the face's mean vertex; a
 /// cone's apex; a sphere's or a torus's centre), on
 /// its geometry moved by `−c`, `c` its shell's reference
 /// ([`shell_reference`]): `R_f` is the larger 1-norm of the anchor and of
@@ -1857,13 +1867,25 @@ pub(crate) fn certify_role<T: Decide>(
 /// a stated bound, not a certificate: a scalar with no interval lane has
 /// none to give, and what this read certifies is only that the sums' sign
 /// is not within the rounding the model puts on them.
-fn rounding_bound<T: Decide>(body: &Body<T>, runs: &[FaceRun<T>]) -> Result<T, MassPropsError> {
+fn rounding_bound<T: Decide>(
+    body: &Body<T>,
+    runs: &[FaceRun<T>],
+    place: Option<geom_brep::AnchorPlace<T>>,
+) -> Result<T, MassPropsError> {
     let one_norm = |x: T, y: T, z: T| x.abs() + y.abs() + z.abs();
     let mut bound = T::zero();
     for run in runs {
         let face = body.proven_face(run.face);
         let loops = face_loops(face)?;
-        let surface = face_anchored(face.expect_described(), &loops);
+        let surface = face.expect_described();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
+        )]
+        let surface = match geom_brep::props::loops_anchor(&loops) {
+            Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+            None => surface.clone(),
+        };
         let c = run.about.point();
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
         let anchor = match surface {
@@ -5147,27 +5169,27 @@ fn closed_form_of<U: Decide>(
     held: &[Point3<U>],
     sense: bool,
     band: Band,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     match *surface {
         // A plane with no loop that bounds area takes the empty rule's
         // dispatch below, which refuses it.
         Surface::Plane { .. } if !loops.is_empty() => planar_face(loops),
         _ => {
-            let surface = face_anchored(surface, loops);
+            // The face's measure reads no datum its kind forgets at a lever
+            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
+            // cylinder's axis point re-anchored at the face's mean vertex.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+            )]
+            let surface = match geom_brep::props::loops_anchor(loops) {
+                Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+                None => surface.clone(),
+            };
             let loops: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
             curved_face_holding(&surface, &loops, held, sense, band)
         }
-    }
-}
-
-/// **`surface` re-anchored at its face** ([`geom_brep::surface_anchored_at`]),
-/// at its mean vertex ([`geom_brep::props::loops_anchor`]): the face's
-/// measure reads no datum its kind forgets at a lever beyond the face
-/// (`[tolerance.epsilon]`). Unmoved where the face has no loop point.
-fn face_anchored<U: Decide>(surface: &Surface<U>, loops: &[Vec<LoopEdge<U>>]) -> Surface<U> {
-    match geom_brep::props::loops_anchor(loops) {
-        Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at()),
-        None => surface.clone(),
     }
 }
 
@@ -5183,6 +5205,7 @@ fn closed_form_about<U: Decide>(
     sense: bool,
     band: Band,
     about: Point3<U>,
+    place: Option<geom_brep::AnchorPlace<U>>,
 ) -> Result<FaceContribution<U>, PropsError> {
     let unmoved = || PropsError::QuadratureUnsupported {
         what: "a closed-form face whose carrier has no datum to carry to its shell's reference",
@@ -5192,7 +5215,7 @@ fn closed_form_about<U: Decide>(
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &loops, &held, sense, band)
+    closed_form_of(&moved, &loops, &held, sense, band, place)
 }
 
 /// The stored start vertex of the outer loop of the face `face`, a face
@@ -6158,6 +6181,7 @@ fn face_flux<T: AtRestPolicy>(
         read,
         refs.at(body, face_key)?,
         resolution,
+        T::anchor_place(),
     )
 }
 
@@ -6174,6 +6198,7 @@ fn face_flux_read<T: Decide>(
     read: FaceRead<'_>,
     about: ReadAbout<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let mut run = face_flux_about(
         body,
@@ -6184,6 +6209,7 @@ fn face_flux_read<T: Decide>(
         read,
         about.point(),
         resolution,
+        place,
     )?;
     run.about = about;
     #[cfg(any(test, feature = "test-support"))]
@@ -6211,6 +6237,7 @@ fn face_flux_about<T: Decide>(
     read: FaceRead<'_>,
     about: Point3<T>,
     resolution: Option<f64>,
+    place: Option<geom_brep::AnchorPlace<T>>,
 ) -> Result<FaceRun<T>, MassPropsError> {
     let face = body.proven_face(face_key);
     let wrap = |source| MassPropsError::Face {
@@ -6240,7 +6267,8 @@ fn face_flux_about<T: Decide>(
             geom_brep::props::curved_face_loops(surface, &[], face.sense(), band).map_err(wrap)?
         }
         Some(loops) if !takes_quadrature(surface, loops.iter().flatten().map(|e| &e.carrier)) => {
-            closed_form_about(surface, &loops, &held, face.sense(), band, about).map_err(wrap)?
+            closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
+                .map_err(wrap)?
         }
         _ => {
             // Which lanes read a ring: the cone's closed form (every
@@ -6344,7 +6372,7 @@ fn face_flux_about<T: Decide>(
                 None => {
                     let loops: Vec<Vec<LoopEdge<T>>> =
                         loops.into_iter().map(|(edges, _)| edges).collect();
-                    closed_form_about(surface, &loops, &held, face.sense(), band, about)
+                    closed_form_about(surface, &loops, &held, face.sense(), band, about, place)
                         .map_err(wrap)?
                 }
             }
@@ -8262,10 +8290,13 @@ pub trait AtRestPolicy:
     /// as the per-scalar policy that cut leaves standing): the door
     /// itself is a value the passes take as a parameter, and this is
     /// the one place each scalar's answer is written. The same holds
-    /// of every door beside it: ten doors, one policy. No door is a
+    /// of every door beside it: eleven doors, one policy. No door is a
     /// trait a scalar implements; each door's value is held through a
     /// sealed `…Of` trait whose implementors are the door and
-    /// [`geom_core::NoLane`].
+    /// [`geom_core::NoLane`], except the anchor's place
+    /// ([`AtRestPolicy::anchor_place`]), whose type is well-formed at
+    /// every scalar and is held as itself: only its constructor is
+    /// bounded, so at a dual it has no value.
     fn offset_fit_lane() -> Option<Self::OffsetFitLane>;
 
     /// What this scalar holds [`AtRestPolicy::fitted_lane`]'s lane as: the
@@ -8491,6 +8522,20 @@ pub trait AtRestPolicy:
     /// a near pair, not a verdict over the box, and a clearance there
     /// reads its third state naming the certifying lane.
     fn clearance_lane() -> Option<Self::ClearanceLane>;
+
+    /// **This scalar's door to the anchor's place, or `None` where no
+    /// place is read** ([`geom_brep::surface_anchored_at`]): the door at
+    /// the enclosure scalar and wherever the symbolic tier wraps a
+    /// scalar, where a face's anchor is read at a place of itself.
+    /// `None` at `f64` and the recording scalar, whose value is a point,
+    /// and at a dual, which carries a tangent and has no value of the
+    /// door's type: there the anchor is the value itself, read whole, so
+    /// at `Dual<Interval>` the slid datum carries the anchor's whole width
+    /// levered along the orbit. The
+    /// face measure's anchor is its one reader; the `Bounds` ledger's
+    /// `anchor_place` entry and `clippy.toml`'s `disallowed-methods` hold
+    /// it there.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
 
     /// **This scalar's finished body** (`[topology.tiers]`): what
     /// [`AtRestPolicy::finish`] constructs and every door that returns a
@@ -8742,8 +8787,8 @@ pub trait AtRestPolicy:
 /// those two lanes by their constructors and hands them to passes and
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
-/// one type. It equates two of the ten doors, the two a certified door
-/// constructs; the other eight are read from the policy wherever they
+/// one type. It equates two of the eleven doors, the two a certified door
+/// constructs; the other nine are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -8864,6 +8909,11 @@ impl AtRestPolicy for f64 {
     type ClearanceLane = crate::ClearanceLane<Self>;
 
     fn clearance_lane() -> Option<Self::ClearanceLane> {
+        None
+    }
+
+    /// No place is read: a point build's value is its point.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         None
     }
 
@@ -9083,6 +9133,11 @@ impl AtRestPolicy for geom_core::Probe {
         None
     }
 
+    /// No place is read: the recording scalar's value is its point.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        None
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -9294,6 +9349,15 @@ impl AtRestPolicy for geom_core::interval::Interval {
         Some(crate::ClearanceLane::certified())
     }
 
+    /// The door: an enclosure's anchor is read at a place of itself.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
+    )]
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        Some(geom_brep::AnchorPlace::new())
+    }
+
     type Finished = crate::AtRestBody<Self>;
 
     fn finish_completed(
@@ -9496,6 +9560,15 @@ where
     /// somewhere to go.
     fn clearance_lane() -> Option<Self::ClearanceLane> {
         T::clearance_lane().map(|_| crate::ClearanceLane::certified())
+    }
+
+    /// The door, reading the value channel's bracket.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
+    )]
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
+        Some(geom_brep::AnchorPlace::new())
     }
 
     type Finished = crate::AtRestBody<Self>;
@@ -9711,6 +9784,12 @@ where
     type ClearanceLane = geom_core::NoLane;
 
     fn clearance_lane() -> Option<Self::ClearanceLane> {
+        None
+    }
+
+    /// No place is read: a dual carries its tangent, and the door has
+    /// no value at a scalar that carries one.
+    fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         None
     }
 
@@ -10899,6 +10978,7 @@ mod shell_reference_rows {
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
+                <f64 as AtRestPolicy>::anchor_place(),
             )
         })
         .unwrap();
@@ -11013,6 +11093,7 @@ mod shell_reference_rows {
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
+                    <f64 as AtRestPolicy>::anchor_place(),
                 )
             })
             .unwrap();

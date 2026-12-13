@@ -2158,8 +2158,9 @@ fn lane_replay_refusal<T: geom_core::Real>(
 ///
 /// This is where a profile parameter reaches the lane, over the
 /// evaluation's own environment ([`LaneEnv::params`]) — a `Dual` seed
-/// on a fillet radius carries its tangent to the vertex it moves, an
-/// interval parameter widens the loop it describes — while structure
+/// on a fillet radius carries its tangent to the vertex it moves, a
+/// parameter over a span of width (at `Sym<Interval>`) widens the loop
+/// it describes — while structure
 /// stays exactly what the f64 pass chose.
 ///
 /// The naming is pass 1's verbatim (PP4): names are canonical indices,
