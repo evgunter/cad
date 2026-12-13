@@ -40446,6 +40446,7 @@ mod presentation_rows {
             Knots::from(KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).expect("knots"))
                 .lift(Interval::from_f64)
         };
+        let p3 = |x: f64, y: f64, z: f64| Point3::new(iv0(x), iv0(y), iv0(z));
         let pole = p3(0.0, 0.0, 1.0);
         let s = Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
