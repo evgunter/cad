@@ -919,12 +919,9 @@ tiers".
      of its description ([tolerance.residuals]); the **material wedge**
      at every edge in (0, 2π), its ends (a cusp, a knife slit) legal
      only where the tangency is jet-determinate, and so is a **tied
-     vertex**, where two faces' corners leave it along one ray or one
-     face's two edges do, or one face's edge leaves it tangent to
-     another face along a ray inside that face's corner, each kept as
-     a fact of its edge or vertex (an edge leaving into a face's corner
-     keeps the side it bends to, and nothing of how far it runs: that
-     is the embedding question's distances);
+     vertex**, where two of the body's cells leave it along one tangent
+     ray (the body's tangency, below), each kept as a fact of its edge
+     or vertex: the side one cell bends to past the other;
      two edges leaving a vertex along one carrier (one line, or arcs
      of one curve) are not a tie but a **coincidence**: tier 3 finds
      it and keeps no fact of it, and the at-rest gate reads its two
@@ -1098,13 +1095,11 @@ tiers".
 
   **The body's tangency.** Two cells leave what they share along one
   tangent ray. Every separator between them is then tangent to that
-  ray, so order two cannot be avoided along it. The two leave along
-  one ray in these places:
-  - an edge's end, a cusp or a knife slit;
-  - at a vertex, two faces' corners sharing a ray;
-  - at a vertex, one face's two edges leaving it along one ray;
-  - at a vertex, one face's edge leaving it tangent to another face,
-    along a ray inside that face's corner.
+  ray, so order two cannot be avoided along it. That holds at an
+  edge's end (a cusp or a knife slit), and at a vertex wherever two of
+  the cells meeting there leave along one ray: two faces' corners, one
+  face's two edges, or one face's edge and another face, along a ray
+  inside that face's corner.
 
   There the second derivative is the two cells' relative curvature
   across the contact, and the depth is how deep they could cross
