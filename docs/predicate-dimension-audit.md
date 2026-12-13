@@ -2299,6 +2299,21 @@ Flagged, NOT fixed here (dispositions):
   either keeps the stored seam, and at `Interval` a straddle is a tie,
   never the hull of two seams.
 
+  **The pick may differ between scalars.** Where an arc's middle lies a
+  quarter turn from the seam, its cosine is a rounding at `f64`, read
+  definite or tied there, and straddles zero at `Interval`, so the `f64`
+  body and the `Interval` body of one build can seam that arc at the
+  two ends of one axis: the review of PR 9138 counted 12, 9 and 13 of
+  1,152 arcs per fixture, all with the middle exactly a quarter turn
+  from the seam, and none in a real split. Each body stays one statement
+  per section; no consumer is known to compare a carrier's seam across
+  scalars.
+
+  `conic_seam_end`'s margin is a cosine, dimensionless, passed through
+  the metres door (`Margin::of`): the class
+  `work/onecopy/a-parameter-difference-is-decided-through-the-metres-margin-door.md`
+  names, not fixed here.
+
   **Carried as `k_stats::choose(.., "F52")`**. Its K samples reach the
   sink under `conic_seam_axis` and `conic_seam_end`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
