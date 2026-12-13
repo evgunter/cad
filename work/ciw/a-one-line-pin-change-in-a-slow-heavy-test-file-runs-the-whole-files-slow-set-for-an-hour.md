@@ -26,7 +26,7 @@ Every other job finished by 00:01Z. `gate ok` waited 41 minutes on the slow-set 
 
 ## The shape
 
-`scripts/slow_set.py`'s `selected` runs every slow test in a file the diff edits. That is right for a test the diff changes. Here, though, it buys the whole file to check one re-pinned assertion: `self_intersection_proves_injectivity.rs` holds about 170 slow rows, and the bracket row alone takes 178 s locally. So the selection's unit is the file, while the change's unit is the test.
+`scripts/slow_set.py`'s `selected` runs every slow test in a file the diff edits. That is right for a test the diff changes. Here, though, it buys the whole file to check one re-pinned assertion: `self_intersection_proves_injectivity.rs` holds most of the 172 rows a hosted probe of it and `shell_cavity_embedded` ran (run 49033265602), and the bracket row alone takes 178 s locally. So the selection's unit is the file, while the change's unit is the test.
 
 This is not `a-pr-whose-diff-edits-the-cylinder-sphere-frame-rows-runs-its-slow-set-step-for-hours`. There, the rows themselves had become slow. Here, each row costs what it did on main; the selection just takes every one of them.
 
