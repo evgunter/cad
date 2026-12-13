@@ -262,3 +262,7 @@ Dispatched from 0a692459ed: `embedsmooth/spline-seam` (the dome's tangent spline
 ## 2026-12-13 — 9115 merges (tie-bar main red)
 
 Bisected to PR 8821 (lift-corners, EMBEDSMOOTH's own): the hulled corner end made `run_params` start a torus parallel's share a few ulps past its vertex. Fixed by reading the share off the span under `affine_line`, no concession restored. One Opus reviewer (LAND-WITH-FIXES, sound) plus the orchestrator's read; the orchestrator applied the fixes (the far end must reach its quarter, census 366/141 in the record) and filed the reviewer's pre-existing finding as P1 `an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter`. Merged; the row and GREEN's duplicate close.
+
+## 2026-12-13 — iso-arc dispatched
+
+`embedsmooth/iso-arc` from ab6d5fca9f: trace whether `affine_line` admitting a curveless iso arc can certify wrongly through `iso_params`, then exclude it or invert the arc's map.

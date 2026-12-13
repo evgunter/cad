@@ -2,7 +2,7 @@
 id: an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter
 kind: issue
 title: affine_line admits an iso arc and a curveless use as affine in the edge's parameter, but an IsoArc's moving coordinate is transcendental, so iso_params' two-point fit can be wrong on a spline face's side
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
