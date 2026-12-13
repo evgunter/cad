@@ -60,7 +60,7 @@ fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
 /// A constructed line's recorded stride.
 fn recorded<T: Real>(s: ConstructedSegment<T>) -> Stride<T> {
     match s {
-        ConstructedSegment::Line { stride: Some(s) } => s,
+        ConstructedSegment::Line { stride } => stride,
         other => panic!("a line that records its stride: {other:?}"),
     }
 }

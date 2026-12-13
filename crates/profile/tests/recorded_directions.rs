@@ -102,7 +102,7 @@ fn line_director<T: Real>(k: profile::SegmentKind<T>) -> Vec2<T> {
 /// A constructed line's recorded director.
 fn director<T: Real>(s: ConstructedSegment<T>) -> Vec2<T> {
     match s {
-        ConstructedSegment::Line { stride: Some(s) } => s.director().get(),
+        ConstructedSegment::Line { stride } => stride.director().get(),
         _ => panic!("a line that records its director: {s:?}"),
     }
 }
@@ -630,7 +630,7 @@ type Rec = Option<Vec<u64>>;
 /// One recorded direction's bits, for an exact comparison.
 fn recorded_bits(s: ConstructedSegment<f64>) -> Rec {
     match s {
-        ConstructedSegment::Line { stride } => stride.map(|s| bits(s.director().get()).to_vec()),
+        ConstructedSegment::Line { stride } => Some(bits(stride.director().get()).to_vec()),
         ConstructedSegment::Arc { radials, .. } => {
             radials.map(|[start, end]| [bits(start.get()), bits(end.get())].concat())
         }
@@ -1964,10 +1964,7 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
                 "{what} segment {k}: the vertices retraced"
             );
             match (c.segments()[(n - k - 1) % n], s.kind) {
-                (
-                    ConstructedSegment::Line { stride: Some(d) },
-                    profile::SegmentKind::Line { stride },
-                ) => {
+                (ConstructedSegment::Line { stride: d }, profile::SegmentKind::Line { stride }) => {
                     directors += 1;
                     assert_eq!(
                         enclosure_bits(stride.director().get()),
@@ -1975,7 +1972,6 @@ fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
                         "{what} segment {k}: the director negated"
                     );
                 }
-                (ConstructedSegment::Line { stride: None }, profile::SegmentKind::Line { .. }) => {}
                 (
                     ConstructedSegment::Arc {
                         arc: recorded,

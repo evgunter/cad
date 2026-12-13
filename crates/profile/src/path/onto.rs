@@ -14,7 +14,7 @@ use geom_core::{Decide, Point2, Real, Tol};
 
 use super::program::{ClosedLoop, Step, Target};
 use super::{
-    ArrivesTangent, Core, Emitted, Flavor, HasPos, Incoming, Leaving, NoAng, PartialPath,
+    ArrivesTangent, Core, Drawn, Emitted, Flavor, HasPos, Incoming, LineFrom, NoAng, PartialPath,
     PathError, PosData, SeamArrival, Start, Tip, UnitVec2, WithIncoming, in_state, leg_arm,
     leg_end_tip, onto_arc_geom, sealed, seam_joint,
 };
@@ -179,7 +179,11 @@ fn land<T: Decide>(
     let pos = tip_pos(tip)?;
     let (g, departure) = onto_arc_geom(pos.at, arrival, p, tol)?;
     depart(&mut core, pos, departure, tol)?;
-    core.push(p, Emitted::ArcLeg(Leaving::of(g.arc)), PieceRole::Leg)?;
+    core.push(
+        p,
+        Emitted::ArcLeg(Drawn::of(g.arc, LineFrom::Chord)),
+        PieceRole::Leg,
+    )?;
     let arm = leg_arm(g.carrier, g.chord);
     Ok(in_state(core, leg_end_tip(p, arrival, arm)))
 }
@@ -209,6 +213,9 @@ fn close<T: Decide>(
     let start_ang = depart(&mut core, pos, departure, tol)?;
     let arriving = Incoming::fresh(arrival, leg_arm(g.carrier, g.chord));
     seam_joint(&mut core, how, &arriving, start_ang, tol)?;
-    core.close_leaving(Emitted::ArcLeg(Leaving::of(g.arc)), PieceRole::Leg)?;
+    core.close_leaving(
+        Emitted::ArcLeg(Drawn::of(g.arc, LineFrom::Chord)),
+        PieceRole::Leg,
+    )?;
     core.build(tol)
 }

@@ -28,7 +28,7 @@ fn worst_miss(lp: &ConstructedLoop<f64>) -> (f64, String) {
     let n = verts.len();
     let mut worst = (0.0_f64, String::from("none"));
     for k in 0..n {
-        if let ConstructedSegment::Line { stride: Some(s) } = segs[k] {
+        if let ConstructedSegment::Line { stride: s } = segs[k] {
             let (a, b) = (verts[k], verts[(k + 1) % n]);
             let miss = (s.end_from(a) - b).norm();
             if miss > worst.0 {

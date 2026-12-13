@@ -38,10 +38,8 @@ struct Stored<T: Real> {
     segment: ConstructedSegment<T>,
 }
 
-/// **One leg of a [`PlanarChain`]**, read off it ([`PlanarChain::legs`],
-/// its one maker, so a line leg holds its stride).
+/// **One leg of a [`PlanarChain`]**, read off it.
 #[derive(Clone, Copy, Debug)]
-#[non_exhaustive]
 pub struct Leg<T: Real> {
     /// Where the leg starts: the entry, or the end of the leg before.
     pub from: Point2<T>,
@@ -60,10 +58,7 @@ impl<T: Real> Leg<T> {
     #[must_use]
     pub fn length(&self) -> T {
         match self.segment {
-            ConstructedSegment::Line { stride } => stride.map_or_else(
-                || unreachable!("a chain refuses a line leg that holds no stride"),
-                crate::Stride::length,
-            ),
+            ConstructedSegment::Line { stride } => stride.length(),
             ConstructedSegment::Arc { arc, .. } => arc.radius * arc.sweep.abs(),
         }
     }
@@ -146,14 +141,6 @@ impl<T: Real> PlanarChain<T> {
         {
             return Err(PathError::UnderdeterminedLeg {
                 site: "a joint constructed at an end of an open chain",
-            });
-        }
-        if links
-            .iter()
-            .any(|(_, segment)| matches!(segment, ConstructedSegment::Line { stride: None }))
-        {
-            return Err(PathError::UnderdeterminedLeg {
-                site: "a line leg of an open chain that holds no stride",
             });
         }
         let ends = links.iter().skip(1).map(|link| link.0).chain([end]);

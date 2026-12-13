@@ -888,6 +888,35 @@ pub(crate) fn mint_radial<T: Decide>(
     axis_or(w, UnitVec2::normalized(w))
 }
 
+/// **A stored line's stride read back against its own segment**, by
+/// the door that built it (`path::Core::checked`): the miss
+/// `‖a + length·director − b‖`, read against the band outside the log,
+/// at a point scalar. A stride is its segment's by how it reaches the
+/// chain (`path::held::HeadStride`), so a miss is that construction's
+/// defect. An exact scalar's stride is its mint's form, which reaches
+/// its end over the reals, so nothing is read there, as for an arc.
+///
+/// # Errors
+///
+/// `None` where the miss reads past the band, `Some` with the
+/// escalation where the reading is undecided.
+pub(crate) fn read_back_line<T: Decide>(
+    stride: Stride<T>,
+    a: Point2<T>,
+    b: Point2<T>,
+    band: Band,
+) -> Result<(), Option<Escalation>> {
+    if T::WITNESS == geom_core::Witness::Exact {
+        return Ok(());
+    }
+    let miss = (stride.end_from(a) - b).norm();
+    match check_unlogged(Gate::PathLineReach, miss, band, "F24") {
+        Ok(Sign::Zero) => Ok(()),
+        Ok(Sign::Positive | Sign::Negative) => Err(None),
+        Err(source) => Err(Some(source)),
+    }
+}
+
 /// One read-back of a constructed arc against what was authored, past
 /// the band ([`read_back`]).
 #[derive(Clone, Copy, Debug)]

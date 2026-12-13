@@ -64,7 +64,11 @@ fn a_fillet_resolved_at_its_anchor_extrudes_as_at_its_direction() {
         side: ExtrudeSide::Along,
     };
     let volume = |anchor_first: bool| {
-        let what = if anchor_first { "at-then-angle" } else { "angle-then-at" };
+        let what = if anchor_first {
+            "at-then-angle"
+        } else {
+            "angle-then-at"
+        };
         let built = extrude(&rounded(anchor_first), depth, tol())
             .unwrap_or_else(|e| panic!("{what}: the extrude builds: {e:?}"));
         let body = sweep::test_support::finished(what, built.body.into_body(), tol());

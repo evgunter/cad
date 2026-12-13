@@ -250,8 +250,10 @@ pub enum Segment<T: Real> {
 /// segment holds them in the arms of its [`SegmentKind`]. Each is a
 /// [`UnitVec2`], a unit by the maker that made it.
 ///
-/// `None` is "this construction recorded none": validation decides it
-/// from the points, as it decides every direction of a table.
+/// An arc's `None` is "this construction recorded none": validation
+/// decides its radials from the points, as it decides every direction of
+/// a table. A line always holds its stride ([`Stride`]): the chain that
+/// stores it mints one from its chord where its verb measured none.
 ///
 /// Readable, not writable into a loop: a loop of these is minted only
 /// by the lattice's closings, and nothing outside this crate takes one
@@ -261,7 +263,7 @@ pub enum Segment<T: Real> {
 /// use profile::{ConstructedLoop, ConstructedSegment};
 /// let _ = ConstructedLoop::<f64> {
 ///     vertices: Vec::new(),
-///     segments: vec![ConstructedSegment::Line { stride: None }],
+///     segments: Vec::new(),
 ///     joints: Vec::new(),
 /// };
 /// ```
@@ -287,7 +289,7 @@ pub enum Segment<T: Real> {
 /// use geom_core::UnitVec2;
 /// use profile::ConstructedSegment;
 /// let _ = ConstructedSegment::<f64>::Line {
-///     stride: Some(UnitVec2::exact_x()),
+///     stride: UnitVec2::exact_x(),
 /// };
 /// ```
 #[derive(Clone, Copy, Debug)]
@@ -296,7 +298,7 @@ pub enum ConstructedSegment<T: Real> {
     /// and its signed length, minted together ([`Stride`]).
     Line {
         /// The director and the length.
-        stride: Option<Stride<T>>,
+        stride: Stride<T>,
     },
     /// A circular arc ([`Segment::Arc`]), with its unit radials, centre
     /// to vertex, at the start and at the end.
@@ -326,7 +328,7 @@ impl<T: Real> ConstructedSegment<T> {
     pub fn reversed(self) -> Self {
         match self {
             Self::Line { stride } => Self::Line {
-                stride: stride.map(Stride::reversed),
+                stride: stride.reversed(),
             },
             Self::Arc { arc, radials } => Self::Arc {
                 arc: arc.reversed(),
@@ -345,7 +347,7 @@ impl<T: Real> ConstructedSegment<T> {
     {
         match self {
             Self::Line { stride } => ConstructedSegment::Line {
-                stride: stride.map(Stride::value_channel),
+                stride: stride.value_channel(),
             },
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
                 arc: arc.map(SpanLocate::value_channel),
@@ -408,7 +410,7 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
 
     fn stride(self) -> Option<Stride<T>> {
         match self {
-            Self::Line { stride } => stride,
+            Self::Line { stride } => Some(stride),
             Self::Arc { .. } => None,
         }
     }
