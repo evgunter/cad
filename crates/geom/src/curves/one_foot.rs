@@ -14,7 +14,10 @@
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `curve_foot_bracket`),
-//!   widened from a unit in the last place until a proof holds.
+//!   widened from a unit in the last place until a proof holds. The
+//!   candidate is then bisected to the root inside it, on the residual's
+//!   `f64` sign, and a bracket proved about it again where that is
+//!   narrower.
 //!   A held end the residual is proved not to point into is the foot's
 //!   end ([`FootSearch::End`]): the interval's own end, held at `T`,
 //!   with nothing to admit;
@@ -40,6 +43,10 @@ use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, V
 
 /// The Gauss–Newton steps the search takes at most.
 const SEARCH_STEPS: usize = 32;
+
+/// The bisections that move the candidate to the root inside its proved
+/// bracket.
+const REFINE_STEPS: usize = 64;
 
 /// The halvings a Gauss–Newton step is tried at before the search stops.
 const STEP_HALVINGS: usize = 16;
@@ -197,32 +204,68 @@ pub fn search<V: Decide<Value = V>>(
             return FootSearch::End(HeldEnd::Hi);
         }
     }
-    let unit = 1.0 + t.abs();
-    let mut half = BRACKET_FIRST * unit;
-    for _ in 0..BRACKET_TRIES {
-        let (a, b) = (clamp(t - half), clamp(t + half));
-        if a < b {
-            let (r, record) = detached(|| {
-                prove(
-                    "curve_foot_bracket",
-                    Margin::sign_of(residual(a) * residual(b)),
-                )
-            });
-            if r == Ok(Sign::Negative) {
-                splice(record);
-                // Rounded up: the width, then the length at the bound.
-                let width = (b - a) * (1.0 + 2.0 * f64::EPSILON);
-                return FootSearch::Root(Enclosed {
-                    candidate: t,
-                    bracket: (a, b),
-                    reach: width * speed_hi(a, b) * (1.0 + 2.0 * f64::EPSILON),
+    // The narrowest bracket about `t` whose sign change is proved, with
+    // its proof's record.
+    let bracket_about = |t: f64| {
+        let mut half = BRACKET_FIRST * (1.0 + t.abs());
+        for _ in 0..BRACKET_TRIES {
+            let (a, b) = (clamp(t - half), clamp(t + half));
+            if a < b {
+                let (r, record) = detached(|| {
+                    prove(
+                        "curve_foot_bracket",
+                        Margin::sign_of(residual(a) * residual(b)),
+                    )
                 });
+                if r == Ok(Sign::Negative) {
+                    return Some(((a, b), record));
+                }
+                splice_superseded(record);
             }
-            splice_superseded(record);
+            half *= 2.0;
         }
-        half *= 2.0;
+        None
+    };
+    let Some(((a, b), record)) = bracket_about(t) else {
+        return FootSearch::Unproved { last: t };
+    };
+    // The candidate moved to the root inside the proved bracket by
+    // bisection on the residual's `f64` sign, then a bracket proved about
+    // it, narrower where the search's iterate stood off the root.
+    let sign = |x: f64| mid(along(q, jet(x)).0);
+    let (mut lo, mut hi) = (a, b);
+    let rising = sign(lo) < 0.0;
+    for _ in 0..REFINE_STEPS {
+        let m = geom_core::bracket_mid((lo, hi));
+        if m <= lo || m >= hi {
+            break;
+        }
+        if (sign(m) < 0.0) == rising {
+            lo = m;
+        } else {
+            hi = m;
+        }
     }
-    FootSearch::Unproved { last: t }
+    let refined = geom_core::bracket_mid((lo, hi));
+    let ((t, (a, b)), record) = match bracket_about(refined) {
+        Some(((a2, b2), record2)) if b2 - a2 < b - a => {
+            splice_superseded(record);
+            ((refined, (a2, b2)), record2)
+        }
+        Some((_, record2)) => {
+            splice_superseded(record2);
+            ((refined, (a, b)), record)
+        }
+        None => ((refined, (a, b)), record),
+    };
+    splice(record);
+    // Rounded up: the width, then the length at the bound.
+    let width = (b - a) * (1.0 + 2.0 * f64::EPSILON);
+    FootSearch::Root(Enclosed {
+        candidate: t,
+        bracket: (a, b),
+        reach: width * speed_hi(a, b) * (1.0 + 2.0 * f64::EPSILON),
+    })
 }
 
 /// The carrier at `T` as the admission reads it: its point, first and

@@ -87,12 +87,13 @@ fn cases() -> Vec<Case> {
             exact: (0.5, 0.5),
         },
         // A point a micrometre from the circle's centre: the residual
-        // `−δ·sin t` falls at `δ` per radian, a shallow root.
+        // `−δ·sin t` falls at `δ` per radian, a shallow root. Gauss–Newton
+        // moves by `δ` a step there, so the seed is the caller's, near.
         Case {
             what: "a near-tangent foot",
             carrier: unit_circle(),
             q: Point3::new(1e-6, 0.0, 0.0),
-            seed: 0.3,
+            seed: 1e-3,
             exact: (0.0, 0.0),
         },
     ]
