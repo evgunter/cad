@@ -2098,6 +2098,21 @@ impl DocSession {
         Some(row)
     }
 
+    /// **Each failed node's row, built once for the frame**: the rows
+    /// drawn `Failed` ([`tree::failed_rows`]) of the landed run, in the
+    /// rows' order, each with its offers. What the viewport's callouts,
+    /// the status section and the fields a failure's leads open all
+    /// read, so one failure is said from one row.
+    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, TreeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        tree::failed_rows(&run.doc, &run.evaluation)
+            .into_iter()
+            .filter_map(|id| Some((id, self.node_row(id)?)))
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {

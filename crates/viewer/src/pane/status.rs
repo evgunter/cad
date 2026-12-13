@@ -130,7 +130,7 @@ pub(crate) fn status_ui(
     }
     if !row.offers.is_empty() {
         // The bound a lead states is said beside the field it opens
-        // (`widgets::held_bound`), not here.
+        // (`properties::slot_bound`), not here.
         clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme, notation, false);
     }
     clicks
@@ -302,15 +302,27 @@ fn link_line(ui: &mut egui::Ui, text: &str) -> bool {
 }
 
 impl ViewerBehavior<'_> {
+    /// `node`'s row, where it is one of the frame's failed rows
+    /// ([`ViewerBehavior::failed_rows`]).
+    pub(crate) fn failed_row(&self, node: RecipeNodeId) -> Option<&crate::tree::TreeRow> {
+        self.failed_rows
+            .iter()
+            .find_map(|(id, row)| (*id == node).then_some(row))
+    }
+
     /// **The selected node's status section** ([`status_ui`]), from its
     /// row of the landed run, with the frame's word on each site entry
     /// the picture lights nothing of; and the ops its clicks name.
     pub(crate) fn node_status_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
-        let Some(mut row) = self.session.node_row(node) else {
+        // A failed node's row is the frame's, shared with its callout.
+        let Some(mut row) = self
+            .failed_row(node)
+            .cloned()
+            .or_else(|| self.session.node_row(node))
+        else {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
-        crate::widgets::hold_bounds(ui.ctx(), node, &row.offers, *self.notation);
         let clicks = status_ui(ui, &row, self.session.doc(), &self.theme, *self.notation);
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));

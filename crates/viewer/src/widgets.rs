@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are nineteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are seventeen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -31,10 +31,9 @@
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
 //! memory, and [`open_door`], which leaves word in it for a door field;
-//! and [`hold_working_notation`] with `working_notation`, and
-//! [`hold_bounds`] with [`held_bound`], which leave the frame's working
-//! notation and a failure's bounds in the context's memory and read
-//! them back where a sentence or a field is drawn.
+//! and [`hold_working_notation`] with `working_notation`, which leave
+//! the frame's working notation in the context's memory and read it
+//! back where a sentence is drawn.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -2386,8 +2385,6 @@ mod roster_tests {
             "open_door",
             "hold_working_notation",
             "working_notation",
-            "hold_bounds",
-            "held_bound",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -5744,46 +5741,6 @@ pub(crate) fn offer_controls(
         }
     }
     taken
-}
-
-/// **Holds, for this frame, the bounds `node`'s failure states for its
-/// slots** — "under 50 mm" for its radius — told for a reader working
-/// in `notation`, where the field each lead opens reads them
-/// ([`held_bound`]). The status section holds them as it draws the
-/// failure, before the node's rows are drawn.
-pub(crate) fn hold_bounds(
-    ctx: &egui::Context,
-    node: pncad::document::RecipeNodeId,
-    offers: &[crate::recourse::Offer],
-    notation: crate::props::Notation,
-) {
-    let bounds: Vec<(pncad::document::SlotId, String)> = offers
-        .iter()
-        .filter_map(|offer| match offer {
-            crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot, .. }) => {
-                Some((*slot, offer.bound(notation)?))
-            }
-            _ => None,
-        })
-        .collect();
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(("failure bounds", node)), bounds));
-}
-
-/// The bound `node`'s failure states for `slot`, as this frame's status
-/// section held it ([`hold_bounds`]).
-pub(crate) fn held_bound(
-    ctx: &egui::Context,
-    node: pncad::document::RecipeNodeId,
-    slot: pncad::document::SlotId,
-) -> Option<String> {
-    ctx.data(|data| {
-        data.get_temp::<Vec<(pncad::document::SlotId, String)>>(egui::Id::new((
-            "failure bounds",
-            node,
-        )))
-    })?
-    .into_iter()
-    .find_map(|(at, bound)| (at == slot).then_some(bound))
 }
 
 /// The key the frame's working notation is held under in egui's

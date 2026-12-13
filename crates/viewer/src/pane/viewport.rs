@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use eframe::egui;
-use pncad::document::{Doc, Evaluation, ProfileProgram};
+use pncad::document::{Doc, Evaluation, ProfileProgram, RecipeNodeId};
 
 use crate::app::{ViewerBehavior, chrome};
 use crate::camera::{self, Camera, CameraOp};
@@ -421,6 +421,133 @@ pub(crate) fn scale_bar(
     (points >= SCALE_BAR_LEAST_POINTS).then_some((metres, points))
 }
 
+/// The widest a failure's callout is drawn.
+const CALLOUT_WIDTH: f32 = 420.0;
+
+/// How far above its anchor a callout's foot stands, so the entity it
+/// points at stays in view and pickable: also the side of the square
+/// about every anchor no callout covers.
+const CALLOUT_CLEARANCE: f32 = 48.0;
+
+/// The gap between two callouts, and between one and the viewport's edge.
+const CALLOUT_GAP: f32 = 8.0;
+
+/// The size a callout is placed at before it has been drawn once: the
+/// frame it is first drawn in is laid out again at its measured size.
+const CALLOUT_UNMEASURED: egui::Vec2 = egui::vec2(CALLOUT_WIDTH, 120.0);
+
+/// The label of the control that puts a callout away.
+const PUT_AWAY: &str = "×";
+
+/// **What a callout asks of the layout** ([`place_callouts`]): its
+/// measured size, and the point on the picture it stands over, `None`
+/// for one docked at the viewport's top edge.
+#[derive(Clone, Copy, Debug)]
+struct CalloutWanted {
+    size: egui::Vec2,
+    anchor: Option<egui::Pos2>,
+}
+
+/// **Where each callout stands, none over another**: one pass over the
+/// callouts sorted docked first, then by where each wants to stand, top
+/// to bottom. Each takes the free place nearest the one it wants
+/// (above its anchor, or under the docked ones already placed), inside
+/// `rect` less a gap, clear by a gap of every callout placed before it,
+/// of `reserved`, and of the square about every anchor, so what a
+/// callout points at stays pickable. A callout with no such place is
+/// `None`: it is said in the overflow line instead. Sizes are measured
+/// before the pass, so no callout is moved after it is placed.
+fn place_callouts(
+    rect: egui::Rect,
+    wanted: &[CalloutWanted],
+    reserved: &[egui::Rect],
+) -> Vec<Option<egui::Rect>> {
+    let room = rect.shrink(CALLOUT_GAP);
+    let mut taken: Vec<egui::Rect> = reserved.to_vec();
+    taken.extend(wanted.iter().filter_map(|w| w.anchor).map(|at| {
+        egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE))
+    }));
+    let inside = |r: egui::Rect| {
+        let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
+        let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
+        r.translate(egui::vec2(dx, dy))
+    };
+    let desired: Vec<egui::Rect> = wanted
+        .iter()
+        .map(|w| match w.anchor {
+            Some(at) => egui::Rect::from_min_size(
+                egui::pos2(at.x - w.size.x / 2.0, at.y - CALLOUT_CLEARANCE - w.size.y),
+                w.size,
+            ),
+            None => egui::Rect::from_min_size(room.min, w.size),
+        })
+        .collect();
+    let mut order: Vec<usize> = (0..wanted.len()).collect();
+    order.sort_by(|&a, &b| {
+        (wanted[a].anchor.is_some(), desired[a].top(), desired[a].left())
+            .partial_cmp(&(wanted[b].anchor.is_some(), desired[b].top(), desired[b].left()))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let mut placed = vec![None; wanted.len()];
+    for i in order {
+        let want = desired[i];
+        let free = |r: &egui::Rect, taken: &[egui::Rect]| {
+            room.contains_rect(*r)
+                && !taken
+                    .iter()
+                    .any(|t| t.expand(CALLOUT_GAP / 2.0).intersects(r.shrink(0.5)))
+        };
+        // Beside every rect taken, on each of its four sides, from the
+        // place wanted and from each of those once more: two moves reach
+        // a corner between two taken rects.
+        let beside = |from: egui::Rect, taken: &[egui::Rect]| -> Vec<egui::Rect> {
+            let size = from.size();
+            let mut out = Vec::with_capacity(4 * taken.len());
+            for t in taken {
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(from.left(), t.top() - CALLOUT_GAP - size.y),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(from.left(), t.bottom() + CALLOUT_GAP),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(t.left() - CALLOUT_GAP - size.x, from.top()),
+                    size,
+                ));
+                out.push(egui::Rect::from_min_size(
+                    egui::pos2(t.right() + CALLOUT_GAP, from.top()),
+                    size,
+                ));
+            }
+            out.into_iter().map(inside).collect()
+        };
+        let first = inside(want);
+        let mut candidates = vec![first];
+        let once = beside(first, &taken);
+        for c in &once {
+            if !free(c, &taken) {
+                candidates.extend(beside(*c, &taken));
+            }
+        }
+        candidates.extend(once);
+        let away = |r: &egui::Rect| {
+            let d = r.min - want.min;
+            d.x.abs() + d.y.abs()
+        };
+        let best = candidates
+            .into_iter()
+            .filter(|c| free(c, &taken))
+            .min_by(|a, b| away(a).partial_cmp(&away(b)).unwrap_or(std::cmp::Ordering::Equal));
+        if let Some(best) = best {
+            taken.push(best);
+            placed[i] = Some(best);
+        }
+    }
+    placed
+}
+
 /// **The viewport's bearings**, painted over the picture: an
 /// orientation triad in the lower-left corner — each world axis drawn
 /// from one centre the way it points on screen, labelled, the ones
@@ -429,19 +556,6 @@ pub(crate) fn scale_bar(
 /// The picture is fitted to whatever is drawn, so without these a small
 /// part and a large one look the same. The bar is measured through
 /// `view`, the pane's ([`DisplayView::screen`]); none without one.
-/// The widest a failure's callout is drawn.
-const CALLOUT_WIDTH: f32 = 420.0;
-
-/// How far above its anchor a callout's foot stands, so the entity it
-/// points at stays in view and pickable.
-const CALLOUT_CLEARANCE: f32 = 48.0;
-
-/// The gap between two callouts, and between one and the viewport's edge.
-const CALLOUT_GAP: f32 = 8.0;
-
-/// The label of the control that puts a callout away.
-const PUT_AWAY: &str = "×";
-
 fn paint_bearings(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -1703,14 +1817,16 @@ impl ViewerBehavior<'_> {
     /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
     /// with the failure value's title, its headline in the failure's
     /// notation and the row's offers with the bound a lead states, on a
-    /// leader to the entity its site lights
-    /// ([`crate::marks::SiteMark::anchors`]); a failure whose site lights
-    /// nothing, or stands out of view, docks at the viewport's top edge.
-    /// Callouts stack clear of one another by their drawn height, each
-    /// stands clear above its anchor so what it points at stays pickable,
-    /// and each can be put away until its failure changes. Every word is
-    /// the failure value's (`tree::RowStatus::Failed::failure`), its
-    /// offers the row's.
+    /// leader from the entity its site lights
+    /// ([`crate::marks::SiteMark::anchors`]) to the callout as drawn; a
+    /// failure whose site lights nothing, or stands out of view, docks at
+    /// the viewport's top edge. Every callout is measured, then all are
+    /// placed in one pass ([`place_callouts`]), none over another nor
+    /// over an anchor; those with no room are said in one line, "and 2
+    /// more failures:", naming each failed node as a link to it. Each
+    /// can be put away until its failure changes. Every word is the
+    /// failure value's, its offers the frame's failed row's
+    /// ([`ViewerBehavior::failed_rows`]).
     fn failure_callouts(
         &mut self,
         ui: &mut egui::Ui,
@@ -1718,28 +1834,31 @@ impl ViewerBehavior<'_> {
         viewport: ViewportSize,
         pixels_per_point: f64,
     ) {
-        let Some((doc, run)) = self.session.landed_pair() else {
+        let Some((doc, _)) = self.session.landed_pair() else {
             return;
         };
         let notation = *self.notation;
         let theme = self.theme;
         let ink = crate::app::chrome(theme.site.tint);
-        let painter = ui.painter_at(rect);
-        let mut placed: Vec<egui::Rect> = Vec::new();
-        let mut docked_below = rect.top() + 12.0;
-        for node in crate::tree::failed_rows(doc, run) {
-            let Some(row) = self.session.node_row(node) else {
-                continue;
-            };
+        let ctx = ui.ctx().clone();
+        let measured = |id: egui::Id| {
+            ctx.memory(|memory| memory.area_rect(id))
+                .map(|drawn| drawn.size())
+        };
+        // Gather: each failure not put away, its words, its anchor on
+        // the picture, and its size as last drawn.
+        let mut shown: Vec<(RecipeNodeId, &crate::tree::TreeRow, String, egui::Id)> = Vec::new();
+        let mut wanted: Vec<CalloutWanted> = Vec::new();
+        for (node, row) in self.failed_rows {
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
             let line = failure.line(notation).to_string();
-            let put_away = egui::Id::new(("failure callout put away", node));
-            if ui.ctx().data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
+            let put_away = egui::Id::new(("failure callout put away", *node));
+            if ctx.data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
                 continue;
             }
-            let anchor = match self.site.anchors.get(&node) {
+            let anchor = match self.site.anchors.get(node) {
                 Some(&[x, y, z]) => match viewport.aspect().map(|aspect| {
                     self.camera
                         .project(pncad::geom_core::Point3::new(x, y, z), aspect)
@@ -1769,35 +1888,55 @@ impl ViewerBehavior<'_> {
                 },
                 None => None,
             };
-            // Clear above the anchor, and above every callout already
-            // standing over the same stretch of the picture.
-            let (at, pivot) = match anchor {
-                Some(on) => {
-                    let mut bottom = on.y - CALLOUT_CLEARANCE;
-                    for other in &placed {
-                        if (other.center().x - on.x).abs() < CALLOUT_WIDTH
-                            && other.top() < bottom + 1.0
-                            && other.bottom() > bottom - CALLOUT_WIDTH
-                        {
-                            bottom = bottom.min(other.top() - CALLOUT_GAP);
-                        }
-                    }
-                    let bottom = bottom.max(rect.top() + CALLOUT_GAP);
-                    let leg = egui::pos2(on.x, bottom);
-                    painter.line_segment([leg, on], egui::Stroke::new(1.5, ink));
-                    painter.circle_filled(on, 4.0, ink);
-                    (leg, egui::Align2::CENTER_BOTTOM)
-                }
-                None => (
-                    egui::pos2(rect.left() + 12.0, docked_below),
-                    egui::Align2::LEFT_TOP,
+            let id = ui.id().with(("failure callout", *node));
+            wanted.push(CalloutWanted {
+                size: measured(id).unwrap_or(CALLOUT_UNMEASURED),
+                anchor,
+            });
+            shown.push((*node, row, line, id));
+        }
+        if shown.is_empty() {
+            return;
+        }
+        // Place: once with the whole picture, and where some callouts
+        // find no room, again with the overflow line's corner held for it.
+        let overflow_id = ui.id().with("failure callouts overflow");
+        let mut places = place_callouts(rect, &wanted, &[]);
+        let mut overflow_at = None;
+        if places.iter().any(Option::is_none) {
+            let size = measured(overflow_id)
+                .unwrap_or(egui::vec2(CALLOUT_WIDTH, 2.0 * CALLOUT_GAP + 18.0))
+                .min(rect.shrink(CALLOUT_GAP).size());
+            let corner = egui::Rect::from_min_size(
+                egui::pos2(
+                    rect.right() - CALLOUT_GAP - size.x,
+                    rect.top() + CALLOUT_GAP,
                 ),
+                size,
+            );
+            places = place_callouts(rect, &wanted, &[corner]);
+            overflow_at = Some(corner);
+        }
+        // Draw: each callout where it was placed, its leader to the rect
+        // it was drawn in.
+        let painter = ui.painter_at(rect);
+        let mut remeasure = false;
+        let mut overflowed: Vec<RecipeNodeId> = Vec::new();
+        for ((node, row, line, id), (place, want)) in
+            shown.into_iter().zip(places.into_iter().zip(&wanted))
+        {
+            let Some(place) = place else {
+                overflowed.push(node);
+                continue;
             };
-            let shown = egui::Area::new(ui.id().with(("failure callout", node)))
+            let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
+                continue;
+            };
+            let drawn = egui::Area::new(id)
                 .order(egui::Order::Foreground)
-                .fixed_pos(at)
-                .pivot(pivot)
-                .constrain_to(rect)
+                .fixed_pos(place.min)
+                .pivot(egui::Align2::LEFT_TOP)
+                .constrain(false)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style())
                         .stroke(egui::Stroke::new(1.5, ink))
@@ -1838,35 +1977,83 @@ impl ViewerBehavior<'_> {
                         })
                         .inner
                 });
-            let drawn = shown.response.rect;
-            if anchor.is_none() {
-                docked_below = drawn.bottom() + CALLOUT_GAP;
+            let at = drawn.response.rect;
+            remeasure |= (at.size() - want.size).length() > 0.5;
+            if let Some(on) = want.anchor {
+                painter.line_segment([on, at.clamp(on)], egui::Stroke::new(1.5, ink));
+                painter.circle_filled(on, 4.0, ink);
             }
-            placed.push(drawn);
-            let (followed, taken, close) = shown.inner;
+            let (followed, taken, close) = drawn.inner;
             if close {
-                ui.ctx().data_mut(|data| data.insert_temp(put_away, line));
+                ctx.data_mut(|data| {
+                    data.insert_temp(egui::Id::new(("failure callout put away", node)), line);
+                });
             }
             if let Some(followed) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(followed));
             }
-            match taken {
-                Some(crate::widgets::Taken::Op(op)) => self.offered.push(op),
-                Some(crate::widgets::Taken::Lead(lead)) => {
-                    // A lead opens a field on the failed node's own rows,
-                    // so the node is selected first.
-                    self.ops.push(crate::session::SessionOp::Follow(
-                        crate::session::Selection::Node(node),
-                    ));
-                    if let Some(notice) =
-                        self.drafts
-                            .take_lead(lead, self.tools, self.session.committed_doc())
-                    {
-                        self.notices.push(notice);
-                    }
-                }
-                None => {}
+            self.take_callout_offer(node, taken);
+        }
+        if let (Some(corner), false) = (overflow_at, overflowed.is_empty()) {
+            let drawn = egui::Area::new(overflow_id)
+                .order(egui::Order::Foreground)
+                .fixed_pos(corner.min)
+                .pivot(egui::Align2::LEFT_TOP)
+                .constrain(false)
+                .show(ui.ctx(), |ui| {
+                    egui::Frame::popup(ui.style())
+                        .stroke(egui::Stroke::new(1.5, ink))
+                        .show(ui, |ui| {
+                            ui.set_max_width(corner.width());
+                            ui.horizontal_wrapped(|ui| {
+                                let more = overflowed.len();
+                                ui.label(format!(
+                                    "and {more} more failure{}:",
+                                    if more == 1 { "" } else { "s" }
+                                ));
+                                let mut followed = None;
+                                for node in &overflowed {
+                                    let name = crate::tree::spelled(&doc.spoken(*node));
+                                    if crate::widgets::message_link(ui, &name).clicked() {
+                                        followed = Some(*node);
+                                    }
+                                }
+                                followed
+                            })
+                            .inner
+                        })
+                        .inner
+                });
+            remeasure |= (drawn.response.rect.size() - corner.size()).length() > 0.5;
+            if let Some(node) = drawn.inner {
+                self.ops.push(crate::session::SessionOp::Follow(
+                    crate::session::Selection::Node(node),
+                ));
             }
+        }
+        if remeasure {
+            ctx.request_discard("a failure callout was drawn at another size than it was placed at");
+        }
+    }
+
+    /// What a callout's offer control answered: an op offered, or a lead
+    /// opening a field on the failed node's own rows, so the node is
+    /// selected first.
+    fn take_callout_offer(&mut self, node: RecipeNodeId, taken: Option<crate::widgets::Taken>) {
+        match taken {
+            Some(crate::widgets::Taken::Op(op)) => self.offered.push(op),
+            Some(crate::widgets::Taken::Lead(lead)) => {
+                self.ops.push(crate::session::SessionOp::Follow(
+                    crate::session::Selection::Node(node),
+                ));
+                if let Some(notice) =
+                    self.drafts
+                        .take_lead(lead, self.tools, self.session.committed_doc())
+                {
+                    self.notices.push(notice);
+                }
+            }
+            None => {}
         }
     }
 

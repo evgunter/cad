@@ -1372,11 +1372,25 @@ impl ViewerBehavior<'_> {
         });
         // The bound the node's failure states for this slot, beside the
         // field its lead opens.
-        if let Some(bound) = crate::widgets::held_bound(ui.ctx(), node, row.slot) {
+        if let Some(bound) = self.slot_bound(node, row.slot) {
             crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
         }
         self.slot_readings_ui(ui, node, row);
         self.name_field_ui(ui, node, row.slot);
+    }
+
+    /// **The bound `node`'s failure states for `slot`**, "under 50 mm",
+    /// told in the frame's working notation: read off the lead its
+    /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
+    fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
+        self.failed_row(node)?.offers.iter().find_map(|offer| match offer {
+            crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                if *at == slot =>
+            {
+                offer.bound(*self.notation)
+            }
+            _ => None,
+        })
     }
 
     /// The notes a slot says under its row ([`slot_notes`]), with the

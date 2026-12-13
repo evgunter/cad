@@ -3195,6 +3195,7 @@ impl eframe::App for ViewerApp {
         // never a `SessionOp`, because it changes nothing a document
         // says.
         let mut notation = self.session.notation();
+        let failed_rows = self.session.failed_rows();
         // **The tiles stand on the chrome's own ground.** `no_frame`
         // alone gives the panes no background at all, which does not
         // leave them transparent onto something sensible: it leaves
@@ -3229,6 +3230,7 @@ impl eframe::App for ViewerApp {
                     drafts: &mut self.drafts,
                     unseen_display: &display,
                     site: &self.site,
+                    failed_rows: &failed_rows,
                     toggles: &toggles,
                     tools: &mut self.tools,
                     part_chooser: &mut self.part_chooser,
@@ -3425,6 +3427,10 @@ pub(crate) struct ViewerBehavior<'a> {
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
+    /// Each failed node's row, built once this frame
+    /// ([`crate::session::DocSession::failed_rows`]): every callout,
+    /// status section and lead's field reads its failure from here.
+    pub(crate) failed_rows: &'a [(pncad::document::RecipeNodeId, crate::tree::TreeRow)],
     /// Every show/hide toggle, read once over the committed document:
     /// what the View pane lists and the Properties pane's checkboxes
     /// read.
@@ -10023,11 +10029,11 @@ mod properties_pane_tests {
         );
     }
 
-    /// Delta review of PR 9168 (uncommitted): the failures of four
+    /// The failures of four
     /// oversized fillets and two extrudes of no length, drawn in
     /// `window`: every callout's title and headline, with where each was
     /// painted.
-    fn review2_callouts(window: egui::Vec2, zero_extrudes: usize) -> Vec<(String, egui::Rect)> {
+    fn callouts_drawn_in(window: egui::Vec2, zero_extrudes: usize) -> Vec<(String, egui::Rect)> {
         let mut driven = Driven::in_window(
             Vec::new(),
             |app| {
@@ -10072,24 +10078,42 @@ mod properties_pane_tests {
         let doc = driven.app.session.committed_doc();
         let notation = driven.app.session.notation();
         let mut words: Vec<String> = Vec::new();
+        let mut titles: Vec<String> = Vec::new();
         for id in doc.ids() {
             if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
+                titles.push(failure.title.to_string());
                 words.push(failure.title.to_string());
                 words.push(failure.headline(notation).to_string());
             }
         }
-        painted
-            .into_iter()
+        let drawn: Vec<_> = painted
+            .iter()
             .filter(|(run, _)| words.contains(run))
-            .collect()
+            .cloned()
+            .collect();
+        let callouts = drawn.iter().filter(|(run, _)| titles.contains(run)).count();
+        let more = titles.len() - callouts;
+        // The premise: six failures, and each one either has its callout
+        // or is counted in the one overflow line, whose words are drawn
+        // with the callouts and so are checked against them too.
+        assert_eq!(titles.len(), 4 + zero_extrudes, "the premise: the failures");
+        let overflow = format!("and {more} more failure{}:", if more == 1 { "" } else { "s" });
+        let said = painted.iter().find(|(run, _)| *run == overflow);
+        assert_eq!(
+            said.is_some(),
+            more > 0,
+            "in {window:?}, {more} failures have no callout, and the overflow line \
+             {overflow:?} is said exactly then: {painted:?}"
+        );
+        drawn.into_iter().chain(said.cloned()).collect()
     }
 
-    /// Delta review of PR 9168: **no two callouts' words are painted over
+    /// **No two callouts' words are painted over
     /// one another**, at the suite's window and at smaller ones.
     #[test]
-    fn review2_callouts_do_not_overlap_at_any_window() {
+    fn callouts_do_not_overlap_at_any_window() {
         let mut broken = Vec::new();
         for (window, zero) in [
             (WINDOW, 2),
@@ -10098,12 +10122,19 @@ mod properties_pane_tests {
             (egui::vec2(900.0, 480.0), 3),
             (egui::vec2(1600.0, 420.0), 3),
         ] {
-            let drawn = review2_callouts(window, zero);
+            let drawn = callouts_drawn_in(window, zero);
             println!("window {window:?}: {} callout runs", drawn.len());
             for (run, rect) in &drawn {
                 println!("  {rect:?} {}", run.chars().take(48).collect::<String>());
             }
-            assert!(drawn.len() >= 4, "the premise: callouts are drawn in {window:?}: {drawn:?}");
+            // At the suite's window and the next smaller one every
+            // failure has its callout (title, headline); in the small ones
+            // at least one does, the rest said in the overflow line.
+            let least = if window.y >= 900.0 { 2 * (4 + zero) } else { 2 };
+            assert!(
+                drawn.len() >= least,
+                "the premise: callouts are drawn in {window:?}: {drawn:?}"
+            );
             for (i, (a, ra)) in drawn.iter().enumerate() {
                 for (b, rb) in &drawn[i + 1..] {
                     if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
@@ -10112,20 +10143,31 @@ mod properties_pane_tests {
                 }
             }
         }
-        assert!(broken.is_empty(), "callout words painted over one another:\n{}", broken.join("\n"));
+        assert!(
+            broken.is_empty(),
+            "callout words painted over one another:\n{}",
+            broken.join("\n")
+        );
     }
 
-    /// Delta review of PR 9168: a failure's site is drawn under the marks
+    /// A failure's site is drawn under the marks
     /// of a pick, so a picked site edge reads as picked.
     #[test]
-    fn review2_the_site_lane_is_drawn_under_every_pick_mark() {
+    fn the_site_lane_is_drawn_under_every_pick_mark() {
         use crate::marks::EdgeLane;
-        let at = |lane| EdgeLane::DRAW_ORDER.iter().position(|l| *l == lane).expect("a lane");
+        let at = |lane| {
+            EdgeLane::DRAW_ORDER
+                .iter()
+                .position(|l| *l == lane)
+                .expect("a lane")
+        };
         for pick in [EdgeLane::Held, EdgeLane::Hovered, EdgeLane::Selected] {
-            assert!(at(EdgeLane::Site) < at(pick), "{pick:?} is drawn over the site");
+            assert!(
+                at(EdgeLane::Site) < at(pick),
+                "{pick:?} is drawn over the site"
+            );
         }
     }
-
 
     /// **A stranded product's recourse is painted beside its badge**,
     /// on the toolbar's second row with the other reads: the node the
