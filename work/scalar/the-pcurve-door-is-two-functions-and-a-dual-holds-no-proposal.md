@@ -115,9 +115,17 @@ Ev ruled the question above on `[ev]` PR 8100 (DL5.3's paragraphs after "holds n
 
 6. **`docs/DUAL-DESIGN.md` DL3's "the tier-3 pcurve pass has no dual caller"** is false by type and by run (the dual corpus calls the pass through `validate_geometric_structural`). What is true today: a dual may run the pass; it re-certifies no stored row; it still derives and certifies a face's missing rows until items 1–3 land. The unit's last slice makes the sentence true or proposes its re-wording; DL3 is not edited here.
 
-## 2026-12-13: item 1 is BOXFINISH's PR 9108; what it leaves
+## Item 1, from `boxfinish/bare-fields` (2026-12-13)
 
-BOXFINISH's open PR 9108 (`boxfinish/bare-fields`) makes `PcurveCache` hold `T::Carries<RowCertificate<T>>`, turns the six row doors into halves through the bridge, and changes `Real::Carries` to take `Clone` records. That is item 1's storage, so SCALAR's lane on it was stopped. Its work is kept as a record, not proposed: `scalar/pcurve-door-carries` at `d3114fb7c7`. The lane compared the two:
+Measured before it, on the dual corpus (35 documents, 311 node bodies at `Dual64`): 1861 rows, every one holding a `PcurveCertificate<Dual64>` with its schedule run; 1316 mint events, all through `PcurveCache::certify` (`certify_walked` from `derive_face`/`fill_face` and `site_rows`, `site::split_cache`, `tier3::read_loop`, and `row_certifies` from `sweep`'s `rest_shared_row`).
+
+Landed there: `Real::Carries` takes `Clone` records; `PcurveCache` holds `T::Carries<RowCertificate<T>>` (certificate and support), so a dual row holds no record. Each row door (`certify`, `certify_fitted`, `certify_general`, `certify_projected`, `certify_stated_image`, `restated`) goes through `PcurveCache::through_the_door`: where the scalar certifies, its checks run in one certify half (`RowAtRest`, generalised; its run clause is the one PR 8100 ratified) and the record is held; at a dual the half runs nothing and the door runs the same checks itself on the value channel, refusing where its base does, and drops the record (the review of PR 9108 ruled this from DL3: no finish repeats a row door's checks). So the certification a dual ran at a row door is still run there, by ruling; what is gone is the certificate it held. `certificate()` is read at `CertifiedEnclosure`; `cover`'s allowance is handed its envelope reader by `window_of`.
+
+Left of item 1: `PcurveCache::recertify` is still a public `T: Decide` reader that derives a certificate in the caller's arithmetic. It no longer reads the row's own record, and it has no production caller: the at-rest half calls the private `recertify_held`, which reads the record. Whether a dual should stop running a row door's checks waits on a finish that repeats them (DL3).
+
+## 2026-12-13: what PR 9108 leaves of item 1
+
+BOXFINISH's PR 9108 (`boxfinish/bare-fields`, landed 2026-12-13, above) makes `PcurveCache` hold `T::Carries<RowCertificate<T>>`, turns the six row doors into halves through the bridge, and changes `Real::Carries` to take `Clone` records. That is item 1's storage, so SCALAR's lane on it was stopped. Its work is kept as a record, not proposed: `scalar/pcurve-door-carries` at `d3114fb7c7`. The lane compared the two:
 
 - **The doors' bound.** 9108 keeps `certify` and `certify_stated_image` at `T: Decide` with the bridge inside, so generic callers still name the door at a bare bound and branch on its `Result` (`row_certifies`' `.is_ok()`, the mint's arc-rim match). Item 1 wants each door declared over `Certifies`, a function at no dual, with generic callers spelling `T::certified(..)?`. The lane built that way, with compile-fail pins at `Dual64` and `f64` controls. Both shapes branch one level above the `?`, where the propagation gate does not look.
 - **`recertify`.** 9108 keeps it a public `Decide` reader that always derives and no longer reads the held record. The lane declared it over `Certifies + CertifiedBounds`, reading the record.
