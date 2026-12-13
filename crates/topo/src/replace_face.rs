@@ -1517,7 +1517,7 @@ fn transport_curve<T: Decide>(
                     let radius = moved_radius((v_new * sin_a).abs(), band)?;
                     let by = (action.apex() - apex) + axis.get() * (action.shift() * cos_a);
                     Some((
-                        Curve3::Circle(circle_k.placed(|at| at.translated(by)).concentric(radius)),
+                        Curve3::Circle(circle_k.translated(by).concentric(radius)),
                         None,
                     ))
                 }
@@ -1531,10 +1531,11 @@ fn transport_curve<T: Decide>(
         Surface::Sphere { frame, radius, .. } => {
             let center = frame.origin();
             let k = (radius.get() + d) / radius.get();
-            if let Curve3::Circle(circle) = curve {
-                moved_radius(circle.radius() * k, band)?;
-            }
-            homothety(curve, center, k)?.map(|c| (c, None))
+            let moved = match curve {
+                Curve3::Circle(circle) => Some(moved_radius(circle.radius() * k, band)?),
+                _ => None,
+            };
+            homothety(curve, center, k, moved).map(|c| (c, None))
         }
         Surface::Torus {
             frame: carrier_frame,
@@ -1577,9 +1578,7 @@ fn transport_curve<T: Decide>(
                         let moved = moved_radius(radius + d * cos_v, band)?;
                         Some((
                             Curve3::Circle(
-                                conic_k
-                                    .placed(|at| at.translated(axis * (d * sin_v)))
-                                    .concentric(moved),
+                                conic_k.translated(axis * (d * sin_v)).concentric(moved),
                             ),
                             None,
                         ))
@@ -1652,16 +1651,18 @@ pub(crate) fn translate_curve<T: Real>(curve: &Curve3<T>, delta: Vec3<T>) -> Cur
 
 /// `curve` under the homothety of ratio `k` about `c` — the sphere
 /// offset's own map. A circle's image is the circle's own
-/// ([`geom::Circle::homothety`]), its placement carried; the caller
-/// decided its radius positive first ([`moved_radius`]).
-fn homothety<T: Real>(curve: &Curve3<T>, c: Point3<T>, k: T) -> Result<Option<Curve3<T>>, Unmoved> {
+/// ([`geom::Circle::homothety`]), its placement carried and its radius
+/// the one the caller decided ([`moved_radius`]); it has none where that
+/// is `None`.
+fn homothety<T: Real>(
+    curve: &Curve3<T>,
+    c: Point3<T>,
+    k: T,
+    moved: Option<geom_core::Size<T>>,
+) -> Option<Curve3<T>> {
     let map = |p: Point3<T>| c + (p - c) * k;
-    Ok(Some(match curve {
-        Curve3::Circle(circle) => Curve3::Circle(
-            geom_core::Size::new(k)
-                .and_then(|ratio| circle.homothety(c, ratio))
-                .map_err(Unmoved::Beyond)?,
-        ),
+    Some(match curve {
+        Curve3::Circle(circle) => Curve3::Circle(circle.homothety(c, k, moved?)),
         // A homothety is affine: the net's image, knots and weights as
         // they are held.
         Curve3::Nurbs(n) => Curve3::Nurbs(Arc::new(n.map_points(map))),
@@ -1669,8 +1670,8 @@ fn homothety<T: Real>(curve: &Curve3<T>, c: Point3<T>, k: T) -> Result<Option<Cu
         // A line, an ellipse or a spiric does not lie on a sphere, so
         // a carrier of any of those kinds is not a curve this map was
         // derived for.
-        Curve3::Line(_) | Curve3::Ellipse(..) | Curve3::Spiric { .. } => return Ok(None),
-    }))
+        Curve3::Line(_) | Curve3::Ellipse(..) | Curve3::Spiric { .. } => return None,
+    })
 }
 
 // ---------------------------------------------------------------------
@@ -7886,5 +7887,113 @@ mod iso_row_span_rows {
         }
         at!(f64, "f64", false);
         at!(Interval, "Interval", true);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod cone_v_range_rows {
+    use geom::{Conic, Curve3};
+    use geom_core::exact::Expansion;
+    use geom_core::{Point3, UnitVec3, Vec3};
+
+    use super::cone_v_range;
+
+    fn arr(v: Vec3<f64>) -> [f64; 3] {
+        [v.x, v.y, v.z]
+    }
+
+    /// `e / c` to well past an ulp: one rounded quotient and the
+    /// remainder's correction, read exactly ([`Expansion`]).
+    fn quotient(e: &Expansion, c: f64) -> (f64, f64) {
+        let r = e.estimate() / c;
+        let mut rest = e.clone();
+        rest.add_expansion(&Expansion::product(r, c).negated());
+        (r, rest.estimate() / c)
+    }
+
+    /// The exact `(lo, hi)` of `(P(θ) − apex)·axis / cos α` over the
+    /// whole turn of an ellipse held at its vertex anchor (phase
+    /// `(1, 0)`), from its stored numbers: the anchor's height
+    /// `H = (anchor − apex)·axis − p` with `p = a·(u·axis)`,
+    /// `q = b·(v·axis)`, and the swing `√(p² + q²)` refined once past its
+    /// rounding. Each end as a rounded value and its correction.
+    fn truth(
+        e: &geom::Ellipse<f64>,
+        apex: Point3<f64>,
+        axis: Vec3<f64>,
+        cos_a: f64,
+    ) -> [(f64, f64); 2] {
+        let (a, b) = e.semi_axes();
+        let anchor = e.point_at(0.0);
+        let p = Expansion::dot(arr(e.u_ref()), arr(axis)).scaled(a);
+        let q = Expansion::dot(arr(e.v_ref()), arr(axis)).scaled(b);
+        let mut h = Expansion::difference_dot(
+            [anchor.x, anchor.y, anchor.z],
+            [apex.x, apex.y, apex.z],
+            arr(axis),
+        );
+        h.add_expansion(&p.negated());
+        let mut square = p.times(&p);
+        square.add_expansion(&q.times(&q));
+        let s0 = square.estimate().sqrt();
+        let mut rest = square.clone();
+        rest.add_expansion(&Expansion::product(s0, s0).negated());
+        let ds = rest.estimate() / (2.0 * s0);
+        [-1.0, 1.0].map(|sign| {
+            let mut end = h.clone();
+            end.add(sign * s0);
+            end.add(sign * ds);
+            quotient(&end, cos_a)
+        })
+    }
+
+    /// **A cone's `v`-window over an arc-held ellipse is read from its
+    /// stored point**, within 2 ulp of the window its stored numbers
+    /// state, on tilted ellipses held at their vertex (the form
+    /// `plane_cone_section`'s `TiltedEllipse` is minted in), semi-axes
+    /// from 1e2 to 6e6. Read about the derived centre, as the door once
+    /// was, the second fixture misses by 4.8 ulp: red if the door goes
+    /// back to `frame()`.
+    #[test]
+    fn a_cone_v_window_over_an_arc_held_ellipse_is_the_stored_numbers() {
+        let apex = Point3::new(0.25, -0.5, 1.0);
+        let axis = UnitVec3::squared(Vec3::new(0.2, -0.1, 1.0));
+        let cos_a = 0.8;
+        for (i, (a, b, at)) in [
+            (3.7e3, 1.1e3, Point3::new(1.0e4, -3.0e3, 2.0e3)),
+            (1.9e5, 4.0e4, Point3::new(-2.0e5, 1.0e5, 7.0e4)),
+            (7.3e1, 3.3e1, Point3::new(4.0e2, 9.0e1, -3.0e2)),
+            (6.1e6, 5.9e6, Point3::new(3.0e6, -1.0e7, 4.0e6)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let n = Vec3::new(0.3, 0.1 * i as f64, 1.0);
+            let toward = Vec3::new(1.0, -0.2, 0.1 * i as f64).reject_from(n);
+            let carrier = Curve3::ellipse_anchored(
+                at,
+                n,
+                toward,
+                (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
+            )
+            .unwrap();
+            let Curve3::Ellipse(e) = carrier else {
+                panic!("an ellipse")
+            };
+            let line = geom::Line {
+                origin: apex,
+                dir: axis,
+            };
+            let got = cone_v_range(&carrier, 0.0, 1.0, line, cos_a);
+            let want = truth(&e, apex, axis.get(), cos_a);
+            for (g, (r, c)) in [got.0, got.1].into_iter().zip(want) {
+                let ulps = ((g - r) - c).abs() / (r.abs() * f64::EPSILON);
+                assert!(
+                    ulps <= 2.0,
+                    "fixture {i}: {ulps} ulp from the stored numbers"
+                );
+            }
+        }
     }
 }

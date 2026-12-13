@@ -11004,11 +11004,11 @@ enum Window {
     Unsure(Indeterminate),
 }
 
-/// A meeting arc's centre, a datum its circle stores: arm 5 poses the
-/// line's and the other circle's meeting about it.
+/// A meeting arc's stored centre, which arm 5 decides on: the line's
+/// and the other circle's meeting are posed about it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre, a datum the circle stores (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "the circle's stored centre, read by arm 5's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
     circle.frame().origin()

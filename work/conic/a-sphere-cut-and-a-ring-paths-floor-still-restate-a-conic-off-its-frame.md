@@ -45,6 +45,18 @@ reading:
   a cover read or a registered reader, as that gate's rule says; the
   circle arm's `arc_along` is a hand-argued interval selection (DL5)
   that `extent_along` does not restate.
+- **`rim_trim_circles`** (`crates/sweep/src/blend/junction.rs`)
+  reduces a coaxial rim blend's two trimline circles to `(centre, Size)`
+  pairs. `scaled` then builds each replacing arc as the rim's circle
+  `centred_at` that centre, `concentric` at that radius, so the arc
+  keeps the rim's seam and parameter window. Carrying the trim circles
+  is not the fix on its own: they are minted on the band's frames
+  (`blend/arms.rs`, `TrimShape::Circle`), not on the rim's. The arc
+  wants the rim circle's axis and seam at the trim circle's centre and
+  radius, which is a translation by the difference of two centres or a
+  `centred_at`. Which of those is a map, and whether the trim records
+  should carry the rim's frame instead, is this item's question. It is
+  the last caller of `centred_at` in sweep that comes from a conic.
 
 Not conics made from conics, and left as datum reads: `end_face::of`
 (`centred_at` the origin, a translation that keeps the placement, and

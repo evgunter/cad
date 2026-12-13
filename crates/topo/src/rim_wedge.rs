@@ -65,41 +65,15 @@ pub(crate) struct Rim<T: Real> {
 }
 
 impl<T: Real> Rim<T> {
-    /// **The rim its data name**: centre, unit axis, radius and a seam
-    /// square to the axis by the caller's reading, its frame the axis
-    /// held and the seam squared about it, stated inputs read as the
-    /// frame door reads them
-    /// ([`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
-    #[cfg(test)]
-    pub(crate) fn about(
-        center: Point3<T>,
-        axis: UnitVec3<T>,
-        radius: geom_core::Size<T>,
-        u_ref: Vec3<T>,
-    ) -> Self {
-        Self::of_circle(&geom::Circle::new(
-            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
-                center, axis, u_ref,
-            )),
-            radius,
-        ))
-    }
-
     /// **The rim a circle is**: the circle itself, its placement kept.
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
         Self { circle: *circle }
     }
 
-    /// **The rim on a frame held at its centre**, a fixture's.
-    #[cfg(test)]
-    pub(crate) fn on_frame(frame: geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
-        Self::of_circle(&geom::Circle::new(frame, radius))
-    }
-
-    /// The circle's centre.
+    /// The circle's stored centre, which the rim's readers decide on.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre, a datum the circle stores (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "the circle's stored centre, read by decisions (`same_circle`, the crossings, `solid_contain`, `boolean::reduce`): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub(crate) fn center(&self) -> Point3<T> {
         self.circle.frame().origin()
@@ -1484,7 +1458,7 @@ mod cover_rows {
     /// **A rim's circle is on the frame the rim holds**, bit for bit: an
     /// oblique frame, whose re-squaring from its own centre, axis and seam
     /// moves its bits (asserted, so the row keeps its reach), held by a
-    /// rim ([`Rim::on_frame`]), comes back from [`Rim::circle`] unmoved.
+    /// rim ([`Rim::of_circle`]), comes back from [`Rim::circle`] unmoved.
     #[test]
     fn a_rims_circle_keeps_the_frame_the_rim_holds() {
         let held = geom::Frame::of_motion(&geom_core::RigidMotion::squared(
@@ -1510,7 +1484,7 @@ mod cover_rows {
             "the fixture re-squares to its own bits"
         );
         let geom::Curve3::Circle(circle) =
-            Rim::on_frame(held, geom_core::Size::fixture(1.3)).circle()
+            Rim::of_circle(&geom::Circle::new(held, geom_core::Size::fixture(1.3))).circle()
         else {
             panic!("a rim's circle is a circle");
         };
@@ -1594,14 +1568,14 @@ mod redfirst {
     }
 
     fn circle(center: [f64; 3], axis: [f64; 3], radius: f64) -> Rim<f64> {
-        Rim::on_frame(
+        Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::from_array(center),
                 geom_core::UnitVec3::squared(Vec3::from_array(axis)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(radius),
-        )
+        ))
     }
 
     /// The rim-identity comparison ([`same_circle`]), driven directly
@@ -1732,14 +1706,14 @@ mod redfirst {
             ),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         };
-        let equator = Rim::on_frame(
+        let equator = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::origin(),
                 geom_core::UnitVec3::exact_z(),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(1.0),
-        );
+        ));
         let same = classify_shared_rim(
             &sphere,
             true,
@@ -1796,14 +1770,14 @@ mod redfirst {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let rim = Rim::on_frame(
+        let rim = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::new(0.0, 0.0, 0.6),
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(0.8),
-        );
+        ));
         let got = classify_shared_rim(
             &sphere,
             true,
@@ -1870,14 +1844,14 @@ mod r2_probes {
     }
 
     fn cut_rim() -> Rim<f64> {
-        Rim::on_frame(
+        Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::new(0.0, 0.0, 0.6),
                 geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 Vec3::new(1.0, 0.0, 0.0),
             )),
             geom_core::Size::fixture(0.8),
-        )
+        ))
     }
 
     /// **The tangency screen, at R2's own fixture.** `validate`'s
@@ -2086,12 +2060,14 @@ mod coplanar_circle_rows {
         )
         .unwrap_or_else(|e| panic!("the arc certifies: {e:?}"));
         let centre = carrier.eval(theta);
-        let rim = Rim::about(
-            centre,
-            UnitVec3::exact_z(),
+        let rim = Rim::of_circle(&geom::Circle::new(
+            geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                UnitVec3::exact_z(),
+                Vec3::unit_x(),
+            )),
             Size::fixture(small),
-            Vec3::unit_x(),
-        );
+        ));
         let got = crossings(&edge, Locus::Rim(rim), band)
             .expect("the crossings decide")
             .expect("a circle edge's crossings are solved");
@@ -2326,14 +2302,14 @@ mod boundary_midpoint_rows {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let zero = band.zero();
-        let rim = Rim::on_frame(
+        let rim = Rim::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 Point3::origin(),
                 geom_core::UnitVec3::exact_z(),
                 Vec3::unit_x(),
             )),
             geom_core::Size::fixture(1.0),
-        );
+        ));
         for alpha in [0.3, 2.0, 4.0] {
             let e = Vec3::new(alpha.cos(), alpha.sin(), 0.0);
             let small = geom::Curve3::circle(
