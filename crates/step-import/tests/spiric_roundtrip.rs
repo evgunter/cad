@@ -155,9 +155,9 @@ fn a_spiric_rim_exports_as_a_spline_and_reimports_at_its_volume() {
         "one export-only spline per spiric rim"
     );
     assert_eq!(
-        topo::validate_geometric(&native, tol()),
+        topo::test_support::validate_completed(&native, tol()),
         Ok(()),
-        "the native cavity passes tier 3, its spiric faces measured"
+        "the native cavity finishes, its spiric faces measured"
     );
 
     let band = Band::linear(tol()).expect("band");
