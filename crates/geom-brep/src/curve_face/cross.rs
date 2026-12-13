@@ -218,7 +218,6 @@ impl<T: Decide> Along<T> {
         }
     }
 
-
     /// **A chord read at the proposed root's point, decided for every
     /// candidate** under `row`, at the reach `r` this states (`arc`) and
     /// no further out, as

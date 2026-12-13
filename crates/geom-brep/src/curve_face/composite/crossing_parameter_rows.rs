@@ -62,13 +62,8 @@ fn residual_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> f64 {
 /// What the arm's walk proposed on `[0, stop]` of `net`, and where the
 /// table puts it.
 struct Read {
-    /// The proposal, where the walk found one crossing.
-    root: Option<f64>,
     /// Its reach, in metres along the carrier.
     reach: f64,
-    /// Where the placement puts the proposal read for itself, as a closed
-    /// form is: the reading before the reach was carried.
-    alone: Option<&'static str>,
     /// Where it puts it for every candidate within the reach: `Err` the
     /// refusal's why.
     every: Result<&'static str, String>,
@@ -91,7 +86,6 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
     let walked = super::method(&span, surface, band());
     let reaches = walked.reaches();
     let on = |_| false;
-    let alone = place(&span, &walked.roots, &[], &on, band());
     let every = place(&span, &walked.roots, &reaches, &on, band());
     let at = |placed: &crate::curve_face::cross::Placed<T>| {
         placed.meetings.first().map(|m| match m.1 {
@@ -136,9 +130,7 @@ fn read<T: crate::ScalarLanes + crate::curve_face::StoresCrossing>(
         }
     };
     Read {
-        root: walked.roots.first().map(|&t| lo(t)),
         reach: reaches.first().map_or(0.0, |&r| metres(r)),
-        alone: at(&alone),
         every,
         stored,
     }
@@ -336,9 +328,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     // Roots apart.
     let carrier = lifted(&segment(3, Point3::origin(), Point3::new(1.0, 0.0, 0.0)));
     let span = Span::new(&carrier, unit_span);
-    let along = |t: f64| {
-        Along::stated(point(1e-6), (point(t - 1e-6), point(t + 1e-6)))
-    };
+    let along = |t: f64| Along::stated(point(1e-6), (point(t - 1e-6), point(t + 1e-6)));
     let (a, b) = (0.4, 0.4 + 5.0 * 10.0 * ZERO);
     let near = place(
         &span,
@@ -425,7 +415,10 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     };
     let carrier = lifted(&net);
     let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
-    let span = Span::new(&carrier, (point(0.0), point(found + 0.5 * ZERO / 1e-3 / len)));
+    let span = Span::new(
+        &carrier,
+        (point(0.0), point(found + 0.5 * ZERO / 1e-3 / len)),
+    );
     let walked = super::method(&span, &fat_ring, band());
     let placed = place(&span, &walked.roots, &walked.reaches(), &on, band());
     assert!(
@@ -516,9 +509,21 @@ fn a_point_that_reads_on_outside_the_bracket_is_no_candidate() {
                 })
                 .filter(|&t| (0.0..=1.0).contains(&t))
                 .filter(|&t| crate::implicit_residual(&ring, net.eval(t)).abs() <= ZERO)
-                .fold(found, |far, t| if (t - found).abs() > (far - found).abs() { t } else { far })
+                .fold(found, |far, t| {
+                    if (t - found).abs() > (far - found).abs() {
+                        t
+                    } else {
+                        far
+                    }
+                })
         };
-        refused_far(&format!("{tag}, f64"), &net, &ring, farthest, (|t| t, |t| t));
+        refused_far(
+            &format!("{tag}, f64"),
+            &net,
+            &ring,
+            farthest,
+            (|t| t, |t| t),
+        );
         refused_far(
             &format!("{tag}, Interval"),
             &net.map_scalar(point),

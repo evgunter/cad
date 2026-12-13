@@ -30,3 +30,14 @@ Could the composite state its walk's adjacent-scalar bracket as its reach, as th
 So the walk's bracket is an enclosure of the CERTIFIED FORM's root, and of neither the residual's root nor the model's: they stand bands away from it. The second review's reading of the cause: the rounded Bernstein form's evaluation noise (its coefficients are of order `R⁴`) amplified by `1 / sine`.
 
 Stating that bracket as the composite's reach would be unsound. The unit that narrows the composite's reach must first bound the form's evaluation rounding, or mint its bracket on the metred residual.
+
+## Re-measured on main `3220734c95`, and built (2026-12-13)
+
+PR 8520 (SPLICE, merged 2026-12-06, after the table above) poses the torus form about the tube's core, so the dozen-band gap is gone. The walk's bracket still is not an enclosure of the model's root. Exact rational arithmetic on the model's `f64` data (`composite::enclosure_rows`), eleven fixtures (planes at sines `10⁻²`, `10⁻³`, `0.7`; tori 100 × 0.1, 100 × 0.01, 10 × 0.01, 2 × 0.5, sines `10⁻³` to `0.7`; a 1 km cylinder at `10⁻²` and `10⁻³`):
+
+| bracket | `f64`: encloses the exact root | `f64`: worst miss | `Interval` (point data): encloses | `Interval`: width |
+|---|---|---|---|---|
+| the walk's, on the form | planes only | 0.016 bands (1 km cylinder, `10⁻³`) | every fixture with a root | up to 12 219 bands (torus 100 × 0.1, `10⁻³`); the thin torus refuses |
+| closed on the metred residual | planes at `10⁻²`, `10⁻³` | 0.057 bands (the same cylinder) | every fixture | 3·10⁻⁵ to 1.2 bands |
+
+At `f64` neither adjacent-scalar bracket holds the exact root: the misses are the `f64` rounding of the form and of the residual, which DESIGN `[simple.conditioned]` does not charge at `f64`. So the brief's first option (bound the form's rounding and widen) is excluded at `f64` by that clause. The second is what the clause asks for ("a formula ... that loses digits is re-posed"), and it is what PR `scalar/the-composite-states-its-enclosure` builds: the bracket is minted on the residual's proved sign change, the door reads it again at its ends, and the reach is the bracket's length.

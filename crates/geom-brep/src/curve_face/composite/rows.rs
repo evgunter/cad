@@ -595,7 +595,9 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let along = Held::Composite(bracket).along();
     let (lo, hi) = bracket.ends();
     assert!(
-        (hi == lo || hi == lo.next_up()) && (lo - root).abs() < 1e-15 && along.metres() < 1e-6 * ZERO,
+        (hi == lo || hi == lo.next_up())
+            && (lo - root).abs() < 1e-15
+            && along.metres() < 1e-6 * ZERO,
         "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
     );
     let apart = |_| false;
@@ -651,7 +653,13 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
     let span = Span::new(&carrier, (0.0, 1.0));
     let (t, bracket) = walked_crossing(&carrier);
-    let placed = place(&span, &[t], &[Held::Composite(bracket).along()], &apart, band());
+    let placed = place(
+        &span,
+        &[t],
+        &[Held::Composite(bracket).along()],
+        &apart,
+        band(),
+    );
     assert!(
         matches!(placed.meetings[..], [(_, OnSpan::Inside)]) && placed.refused.is_empty(),
         "the ends are far past the reach: {:?} {:?}",

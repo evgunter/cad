@@ -3041,7 +3041,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         // point, on the sign alone.
         let changes_sign = |row| {
             let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-            match geom_core::k_stats::prove(row, geom_core::Margin::sign_of(side(bracket.0) * side(bracket.1))) {
+            match geom_core::k_stats::prove(
+                row,
+                geom_core::Margin::sign_of(side(bracket.0) * side(bracket.1)),
+            ) {
                 Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => Ok(()),
                 Ok(geom_core::Sign::Positive) => Err(StoreRefusal::Unbracketed(None)),
                 Err(diag) => Err(StoreRefusal::Unbracketed(Some(diag))),

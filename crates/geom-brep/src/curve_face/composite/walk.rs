@@ -258,24 +258,10 @@ fn read<T: Decide>(
                     return cut(piece, floor, &read).map(Step::Halve);
                 }
                 (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
-                    meetings.push(near_end(
-                        &piece,
-                        true,
-                        far,
-                        &off,
-                        (net, surface),
-                        band,
-                    )?);
+                    meetings.push(near_end(&piece, true, far, &off, (net, surface), band)?);
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
-                    meetings.push(near_end(
-                        &piece,
-                        false,
-                        far,
-                        &off,
-                        (net, surface),
-                        band,
-                    )?);
+                    meetings.push(near_end(&piece, false, far, &off, (net, surface), band)?);
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
@@ -721,7 +707,8 @@ fn closed<T: Decide>(
         )
     };
     let left = match (side(lo), side(hi)) {
-        (Ok(l @ Sign::Positive), Ok(Sign::Negative)) | (Ok(l @ Sign::Negative), Ok(Sign::Positive)) => l,
+        (Ok(l @ Sign::Positive), Ok(Sign::Negative))
+        | (Ok(l @ Sign::Negative), Ok(Sign::Positive)) => l,
         (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag)),
         _ => return Err(Unsettled::Meter { row: BRACKET_SIDE }.into()),
     };
@@ -1105,10 +1092,12 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: geom_core::Lit) -> 
 /// nothing but the piece's own rows, so it serves a continuation, which
 /// holds no point of the carrier.
 fn bracket_root<T: Decide>(piece: &Piece<T>, left: Sign) -> Piece<T> {
-    halved(piece, |p| match prove(SIDE, Margin::sign_of(value_at(p, HALF))) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) if s == left => Keep::Right,
-        Ok(Sign::Positive | Sign::Negative) => Keep::Left,
-        _ => Keep::Neither,
+    halved(piece, |p| {
+        match prove(SIDE, Margin::sign_of(value_at(p, HALF))) {
+            Ok(s @ (Sign::Positive | Sign::Negative)) if s == left => Keep::Right,
+            Ok(Sign::Positive | Sign::Negative) => Keep::Left,
+            _ => Keep::Neither,
+        }
     })
 }
 

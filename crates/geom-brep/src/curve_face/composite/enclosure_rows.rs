@@ -66,7 +66,9 @@ fn point(net: &NurbsCurve3<f64>, t: f64) -> [Q; 3] {
     while rows.len() > 1 {
         rows = rows
             .windows(2)
-            .map(|pair| core::array::from_fn(|c| pair[0][c].mul(&one_minus).add(&pair[1][c].mul(&t))))
+            .map(|pair| {
+                core::array::from_fn(|c| pair[0][c].mul(&one_minus).add(&pair[1][c].mul(&t)))
+            })
             .collect();
     }
     let [x, y, z, w] = rows.pop().unwrap();
@@ -128,7 +130,10 @@ fn exact_root(net: &NurbsCurve3<f64>, surface: &Surface<f64>) -> (f64, f64) {
     let side = |t: f64| exact_side(net, surface, t);
     let (mut lo, mut hi) = (0.0, 1.0);
     let left = side(lo);
-    assert!(left != 0 && side(hi) == -left, "one sign change on the span");
+    assert!(
+        left != 0 && side(hi) == -left,
+        "one sign change on the span"
+    );
     loop {
         let c = 0.5 * (lo + hi);
         if !(lo < c && c < hi) {
@@ -148,7 +153,11 @@ fn fixtures() -> Vec<(String, Surface<f64>, NurbsCurve3<f64>, f64)> {
     for sin in [1e-2, 1e-3, 0.7] {
         let t_star = 0.3;
         let d = Vec3::new((1.0f64 - sin * sin).sqrt(), 0.0, sin);
-        let net = segment(3, Point3::origin() - d * t_star, Point3::origin() + d * (1.0 - t_star));
+        let net = segment(
+            3,
+            Point3::origin() - d * t_star,
+            Point3::origin() + d * (1.0 - t_star),
+        );
         let ground = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
@@ -178,12 +187,20 @@ fn fixtures() -> Vec<(String, Surface<f64>, NurbsCurve3<f64>, f64)> {
     for sin in [1e-2, 1e-3] {
         let radius = 1000.0;
         let wall = Surface::Cylinder {
-            frame: geom::Frame::new(Point3::new(-radius, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            frame: geom::Frame::new(
+                Point3::new(-radius, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
             radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         };
         let d = unit(Vec3::new(sin, (1.0f64 - sin * sin).sqrt(), 0.0));
         let len = 0.5 * radius * sin;
-        let net = segment(3, Point3::origin() - d * (0.37 * len), Point3::origin() + d * (0.63 * len));
+        let net = segment(
+            3,
+            Point3::origin() - d * (0.37 * len),
+            Point3::origin() + d * (0.63 * len),
+        );
         out.push((format!("cylinder 1km sin={sin}"), wall, net, len));
     }
     out
@@ -199,7 +216,11 @@ fn brackets<T: crate::ScalarLanes>(
     let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
     let span = Span::new(&carrier, (T::zero(), T::one()));
     let walked = super::method(&span, surface, band());
-    assert!(walked.windows.is_empty(), "{label}: no window: {:?}", walked.windows);
+    assert!(
+        walked.windows.is_empty(),
+        "{label}: no window: {:?}",
+        walked.windows
+    );
     walked
         .held
         .iter()
@@ -287,7 +308,10 @@ fn a_crossings_bracket_encloses_the_models_root() {
             .stored(&span, &surface, band())
             .unwrap()
             .into_parts();
-        assert!(lo <= t && t <= hi, "{label}: the stored crossing {t:e} is inside the bracket");
+        assert!(
+            lo <= t && t <= hi,
+            "{label}: the stored crossing {t:e} is inside the bracket"
+        );
         let crate::curve_face::Candidates::Within(reach) = candidates else {
             panic!("{label}: a searched crossing states its reach");
         };

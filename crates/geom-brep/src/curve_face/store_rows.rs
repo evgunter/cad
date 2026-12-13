@@ -1037,8 +1037,7 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
     };
     let (carrier, surface) = (carrier.map_scalar(geom_core::lift::Embed), rising);
     let t = wide(read.base);
-    let held =
-        super::composite::Bracket::stated(constant(t.lo()), constant(t.hi()), constant(0.0));
+    let held = super::composite::Bracket::stated(constant(t.lo()), constant(t.hi()), constant(0.0));
     let found = Proposal::stated_within(&carrier, DualInterval::constant(t), held);
     let dual = Place::Proposed(found)
         .stored(

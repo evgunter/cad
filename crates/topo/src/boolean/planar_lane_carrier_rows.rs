@@ -218,7 +218,8 @@ fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
     assert!((x - 1.5).abs() < 1e-12, "the arc crosses x = 1.5: {x}");
     let (b, _) = brick_face((1.5, 4.5), (y, 3.0), Vec3::new(-1.0, 0.0, 0.0));
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
-    let (swept, contacts) = sweep_a(&a, &b).unwrap_or_else(|e| panic!("the sweep reads the arc: {e:?}"));
+    let (swept, contacts) =
+        sweep_a(&a, &b).unwrap_or_else(|e| panic!("the sweep reads the arc: {e:?}"));
     let split: Vec<Point3<f64>> = contacts
         .vv()
         .map(|c| {

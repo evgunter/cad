@@ -11720,8 +11720,8 @@ mod end_rule_rows {
     //! a stated number of zero bands off the sphere.
 
     use super::{SpanVerdict, wall_crossing};
-    use crate::contain::FaceContainment;
     use crate::boolean::BooleanError;
+    use crate::contain::FaceContainment;
     use crate::test_support_fixtures::sphere_cap;
     use geom_core::{Band, Point3, Tol, Vec3};
 
