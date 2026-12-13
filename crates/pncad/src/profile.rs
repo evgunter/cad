@@ -117,6 +117,11 @@ pub use ::profile::{
     JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
     ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
+// A line's director and signed length, which `SegmentKind::Line` and
+// `ConstructedSegment::Line` hold: a caller reading a validated or a
+// constructed line's arm holds one, and reads it through its own doors
+// (`director`, `length`, `end_from`).
+pub use ::profile::Stride;
 // The gate an escalation carries (`ProfileError::Escalated`,
 // `PathError::Escalated`, a guided refusal's; its ending kind is
 // `geom_core::EndingKind`), the path door's escalation site, and which
