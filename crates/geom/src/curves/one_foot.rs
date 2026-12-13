@@ -534,22 +534,26 @@ fn posed<V: Decide<Value = V>>(
     let Some((a, b)) = found else {
         return FootSearch::Unproved { last: t };
     };
-    if g(a) < 0.0 || g(b) > 0.0 {
-        return FootSearch::Farthest { last: t };
-    }
+    // Closed to adjacent floats on the `f64` sign, whichever way it
+    // changes: at a steep pose which way is decided by the slope, and at
+    // a shallow one by the band-decided ends below.
+    let falls = g(a) > 0.0 || (g(a) == 0.0 && g(b) < 0.0);
     let (mut lo, mut hi) = (a, b);
     for _ in 0..REFINE_STEPS {
         let m = geom_core::bracket_mid((lo, hi));
         if m <= lo || m >= hi {
             break;
         }
-        if g(m) > 0.0 {
+        if (g(m) > 0.0) == falls {
             lo = m;
         } else {
             hi = m;
         }
     }
     let candidate = if g(lo) == 0.0 { lo } else { hi };
+    // Steep: the slope `g′` is negative there (a minimum of the
+    // distance), so the two floats' residuals, read as real numbers,
+    // fall across them whatever their rounded readings show.
     if pose_at(lo, hi) {
         return enclosed(reads, candidate, (lo, hi), Posed::Steep);
     }
@@ -564,7 +568,7 @@ fn posed<V: Decide<Value = V>>(
                 Ok(d) if d.sign == want => return Ok((x, record)),
                 Ok(d) if d.sign != Sign::Zero => {
                     splice_superseded(record);
-                    return Err(());
+                    return Err(Some(d.sign));
                 }
                 _ => splice_superseded(record),
             }
@@ -572,10 +576,10 @@ fn posed<V: Decide<Value = V>>(
                 step *= 2.0;
             } else {
                 // Held at the interval's end, undecided.
-                return Err(());
+                return Err(None);
             }
         }
-        Err(())
+        Err(None)
     };
     match (
         outward(lo, -1.0, Sign::Positive),
@@ -587,10 +591,18 @@ fn posed<V: Decide<Value = V>>(
             enclosed(reads, candidate, (a, b), Posed::Shallow)
         }
         (a, b) => {
+            // An end decided on the wrong side: the residual rises
+            // through the root, a farthest point.
+            let farthest =
+                matches!(a, Err(Some(Sign::Negative))) || matches!(b, Err(Some(Sign::Positive)));
             for r in [a, b].into_iter().flatten() {
                 splice_superseded(r.1);
             }
-            FootSearch::Unproved { last: candidate }
+            if farthest {
+                FootSearch::Farthest { last: candidate }
+            } else {
+                FootSearch::Unproved { last: candidate }
+            }
         }
     }
 }
