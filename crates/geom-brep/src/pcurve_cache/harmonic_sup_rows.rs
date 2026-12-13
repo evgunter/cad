@@ -30,7 +30,7 @@ pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
     let f = Interval::from_f64;
     match *p {
         Pcurve::Harmonic { u, v: w } => {
-            let lift = |c: Channel<f64>| match c.free_restated() {
+            let lift = |c: Channel<f64>| match c {
                 Channel::Angle { phase, winding } => Channel::Angle {
                     phase: f(phase),
                     winding,
@@ -41,7 +41,7 @@ pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
                     b: f(b),
                     l: f(l),
                 },
-                Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
+                Channel::Along(f) => Channel::Along(f.map_scalar(&geom_core::lift::Embed)),
             };
             Pcurve::Harmonic {
                 u: lift(u),
@@ -207,16 +207,30 @@ fn plane_a_skew_unequal_pair_reads_its_singular_value() {
         frame: geom::Frame::new(origin, normal, u_ref),
     };
     let carrier = circle(origin, normal, 0.5, u_ref);
-    let Some((p0, pa, pb, pl)) = chart_pcurve(&carrier, &plane, band())
-        .unwrap()
-        .harmonic_form()
+    let Pcurve::Harmonic {
+        u: Channel::Along(fu),
+        v: Channel::Along(fv),
+    } = chart_pcurve(&carrier, &plane, band()).unwrap()
     else {
-        panic!("a circle on a plane images harmonic")
+        panic!("a circle on a plane images as its two heights")
     };
-    let (da, db) = (Vec2::new(1.0, 0.0), Vec2::new(0.8, 0.3));
     let sigma = harmonic_sup(Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.8, 0.3, 0.0));
     let k = 0.8 * zero() / sigma;
-    let stored = Pcurve::free_harmonic(p0, pa + da * k, pb + db * k, pl);
+    // `cos t` and `sin t` as the circle's own heights over its radius
+    // (centred at the origin): `pa` moves by `(1, 0)·k`, `pb` by
+    // `(0.8, 0.3)·k`.
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a circle")
+    };
+    let position = conic.position();
+    let (cos, sin) = (
+        position.height(origin, u_ref).scaled(1.0 / 0.5),
+        position.height(origin, normal.cross(u_ref)).scaled(1.0 / 0.5),
+    );
+    let stored = Pcurve::Harmonic {
+        u: Channel::Along(fu.sum(&cos.scaled(k)).sum(&sin.scaled(0.8 * k))),
+        v: Channel::Along(fv.sum(&sin.scaled(0.3 * k))),
+    };
     certifies("plane, skew pair", &stored, (0.0, TAU), &carrier, &plane);
 }
 

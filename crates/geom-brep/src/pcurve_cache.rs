@@ -353,21 +353,6 @@ impl<T: Real> Channel<T> {
         }
     }
 
-    /// A conic's channel restated about the centre as a free one
-    /// ([`Self::coefficients`]), for a row that perturbs or lifts a
-    /// channel coefficient by coefficient; any other channel as it is.
-    #[cfg(test)]
-    #[allow(clippy::disallowed_methods)]
-    pub(crate) fn free_restated(self) -> Self {
-        match self {
-            Channel::Along(_) => {
-                let [c, a, b, l] = self.coefficients();
-                Channel::Free { c, a, b, l }
-            }
-            channel => channel,
-        }
-    }
-
     /// The windings of an angle channel; `None` on a free one.
     pub fn winding(self) -> Option<i32> {
         match self {
@@ -6859,21 +6844,21 @@ fn plane_image<T: Real>(
     }
 }
 
-/// **A first-degree trigonometric function's sup over a window** of
-/// half-width `w` about its middle `m`, from its value, first and second
-/// derivatives at `m`: exactly
+/// **A first-degree vector function's sup over a window** of half-width
+/// `w` about its middle `m`, from its value, first and second
+/// derivatives there: exactly
 /// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
-/// window's `|s|`, or over the whole turn as its mean `D + D″` and its
-/// amplitude `√(D′² + D″²)`, whichever is the less. The numbers are taken
-/// as computed (`[simple.conditioned]`): posing them about `m`, from the
-/// point the conic stores, is what keeps their rounding at the window's
-/// scale.
-fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
+/// window's `|s|` at their norms, or over the whole turn as the mean's
+/// norm and the pair's exact sup ([`harmonic_sup`]), whichever is the
+/// less. The numbers are taken as computed (`[simple.conditioned]`):
+/// posing them about `m`, from the point the conic stores, keeps their
+/// rounding at the window's scale.
+fn first_degree_sup_vec<T: Real>(d: [Vec3<T>; 3], w: T) -> T {
     let half = T::from_f64(0.5);
     let reach = w.min(T::pi() * half).sin();
     let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
-    let local = d[0].abs() + d[2].abs() * bend + d[1].abs() * reach;
-    let turn = (d[0] + d[2]).abs() + (d[1].powi(2) + d[2].powi(2)).sqrt();
+    let local = d[0].norm() + d[2].norm() * bend + d[1].norm() * reach;
+    let turn = (d[0] + d[2]).norm() + harmonic_sup(d[2], d[1]);
     local.min(turn)
 }
 
@@ -6886,7 +6871,7 @@ fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
 /// stores; the last term is `n·G_n` on a unit frame, plus the frame's
 /// own defect ([`geom::Frame::rounding`]) times `|w|`. Each difference
 /// is a first-degree function of `t`, bounded about the span's middle
-/// from its jets there ([`first_degree_sup`]), and is exactly zero where
+/// from its jets there ([`first_degree_sup_vec`]), and is exactly zero where
 /// the image's channel is the carrier's own height, the same numbers
 /// formed the same way.
 fn plane_along_envelope<T: Real>(
@@ -6900,22 +6885,26 @@ fn plane_along_envelope<T: Real>(
     let half = T::from_f64(0.5);
     let m = (t0 + t1) * half;
     let w = (t1 - t0).abs() * half;
-    let gap = |f: &HeightAlong<T>, axis: Vec3<T>| {
-        let (fj, gj) = (f.jet_at(m), position.height(origin, axis).jet_at(m));
-        first_degree_sup(core::array::from_fn(|k| fj[k].value - gj[k].value), w)
-    };
-    let height = |axis: Vec3<T>| {
-        let g = position.height(origin, axis).jet_at(m);
-        first_degree_sup(core::array::from_fn(|k| g[k].value), w)
-    };
-    let (du, dv) = (gap(&fu, u_ref), gap(&fv, v_ref));
-    let (gu, gv, gn) = (height(u_ref), height(v_ref), height(normal));
+    let jets = |axis: Vec3<T>| position.height(origin, axis).jet_at(m);
+    let (gu, gv, gn) = (jets(u_ref), jets(v_ref), jets(normal));
+    let (ju, jv) = (fu.jet_at(m), fv.jet_at(m));
+    // The miss in the chart's frame, `(F_u − G_u, F_v − G_v, −G_n)`, and
+    // the carrier's offset `w` there, each a first-degree vector function.
+    let miss: [Vec3<T>; 3] = core::array::from_fn(|k| {
+        Vec3::new(
+            ju[k].value - gu[k].value,
+            jv[k].value - gv[k].value,
+            T::zero() - gn[k].value,
+        )
+    });
+    let offset: [Vec3<T>; 3] =
+        core::array::from_fn(|k| Vec3::new(gu[k].value, gv[k].value, gn[k].value));
     // `‖axis − n̂‖ ≤ d_w`, `‖u_ref − ê₁‖ ≤ d_u + 2·d_w` (`frame_defect`),
     // and `v_ref` within the sum of the two of `n̂ × ê₁`.
     let (d_w, d_seam) = frame.rounding();
     let d_u = d_seam + d_w + d_w;
-    let defect = (d_w + d_u + d_u + d_w) * (gu + gv + gn);
-    du * u_ref.norm() + dv * v_ref.norm() + gn * normal.norm() + defect
+    let defect = (d_w + d_u + d_u + d_w) * first_degree_sup_vec(offset, w);
+    first_degree_sup_vec(miss, w) + defect
 }
 
 /// The chart image `S ∘ P` in the certified basis. The rows' own
@@ -15935,7 +15924,7 @@ mod tests {
         let Pcurve::Harmonic { u, v } = *p else {
             panic!("a harmonic image")
         };
-        let bump = |c: Channel<f64>, d: [f64; 4]| match c.free_restated() {
+        let bump = |c: Channel<f64>, d: [f64; 4]| match c {
             Channel::Angle { phase, winding } => {
                 assert_eq!(
                     d[1..],
@@ -15953,7 +15942,10 @@ mod tests {
                 b: b + d[2],
                 l: l + d[3],
             },
-            Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
+            Channel::Along(f) => {
+                assert_eq!(d[1..], [0.0; 3], "a conic's height takes a constant only");
+                Channel::Along(f.shifted(d[0]))
+            }
         };
         Pcurve::Harmonic {
             u: bump(u, [du, 0.0, 0.0, 0.0]),
@@ -16023,7 +16015,7 @@ mod tests {
                 u: Channel::Angle { phase, winding: w },
                 v,
             };
-            let lift_channel = |c: Channel<f64>| match c.free_restated() {
+            let lift_channel = |c: Channel<f64>| match c {
                 Channel::Angle { phase, winding } => Channel::Angle {
                     phase: f(phase),
                     winding,
@@ -16034,7 +16026,7 @@ mod tests {
                     b: f(b),
                     l: f(l),
                 },
-                Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
+                Channel::Along(g) => Channel::Along(g.map_scalar(&geom_core::lift::Embed)),
             };
             let lift = |p: Pcurve<f64>| {
                 let (u, v) = channels_of(&p);
