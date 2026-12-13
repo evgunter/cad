@@ -34,3 +34,11 @@ form's field.
 Style review of PR 6145: `DocSession::new_document` validates the
 name with `Refusal::new_document_name` and then discards it, so the
 trim that function performs feeds nothing past the form's op.
+
+## Answered by ux/chrome-tail (PR 9146)
+
+The name is kept: `DocSession::typed_name` holds the trimmed name
+New… was given until an open replaces the document, the toolbar shows
+it while the document has no file (`app::document_name`), and Save As…
+offers it as the file name (`app::save_as_file_name`). The UX row
+`work/ux/a-new-documents-name-is-not-shown` asked for the same.
