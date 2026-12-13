@@ -2289,3 +2289,13 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **CLASS, to be filed by the fix pass:** no guard catches a new `Vacuous` return ahead of the convexity decision; the PR's sweep table is a hand-kept instance list.
   - My review brief stated the rk move as "from `1v1/5v1`"; it was from `1v1/3v1`.
   - Reviewer session archived (Fable 5.2: 79,201 output tokens, 34 min).
+
+- 2026-12-13 01:55Z — **PR 8844: fix pass accepted, second-reviewer row committed last.** The new head `56d0a9be77` is green with `gate ok`, closure and the slow set (49050621289). The row `docs/second-reviewer-log/rows/PR-8844.md` is committed at `d5de275cc9`, and the fix pass is added to `analysis/second-reviewer/embedcorner-coincident-tie` (`4b6b44c2c4`).
+  - Every TAKEN item is fixed or argued. The `SubBand` reading is renamed `StraightNotOneLine`. A `#[must_use]` `rest_facts::Coincidences` is returned beside tier 3's facts. A sliver-corner row is red under M10.
+  - Filed: heldrecords P3 `a-door-side-re-finished-bare-loses-its-records`.
+  - Merge on green. The PR closes the unit row and the rim row (`a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`).
+- 2026-12-13 01:55Z — **PR 9076: fix pass accepted at `b87846f59b`.**
+  - `test (kernel)` is red only on the base's four ε 1e-6 `presentation_rows`, checked in the job log.
+  - **Item 2 (step 1's other direction) is not built: it STOPPED, as the brief allows.** Reading the corner from an unshared arc needs a zero that does not exist: a curve through a vertex alone, or a one-run reading with nothing shared. It is filed as P2 design `a-straight-corner-bending-off-its-lines-face-side-is-read-by-nothing-where-the-line-is-unshared`, which cites design report B and step 1. The bend-away leg pins `Local`.
+  - The refused line reads are broken down by cause; the dominant cause is 9069's horn reading. Row 1's closure stands.
+  - The PR stays stacked on `embed/corner-order-up` beside 9069. Its lane is idle until EMBED lands.
