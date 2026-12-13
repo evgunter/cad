@@ -422,7 +422,7 @@ pub trait Real:
     /// through [`CertifiedEnclosure::carried`] or by the bridge
     /// ([`Real::certified`]), so a scalar that holds records and cannot
     /// certify is not constructible from this side.
-    type Carries<C: Copy + Debug + Send + Sync + 'static>: Copy + Debug + Send + Sync + 'static;
+    type Carries<C: Clone + Debug + Send + Sync + 'static>: Clone + Debug + Send + Sync + 'static;
 
     /// **A certify half, reached from construction that runs at every
     /// scalar** (the crate README, DL5.3): `half` is run where the
@@ -2435,12 +2435,12 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     /// ([`Real::Carries`]): a constructor of a held record on the trait
     /// a dual does not implement. The other is the bridge
     /// ([`Real::certified`]), which holds the record of the half it ran.
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> <Self as Real>::Carries<C>
     where
         Self: Real;
 
     /// The record `held` holds.
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &<Self as Real>::Carries<C>) -> &C
     where
         Self: Real;
 
@@ -2659,7 +2659,7 @@ impl ProvedZero {
 /// [`CertifiedEnclosure`].
 pub trait TangentTransport: Real {
     /// What this scalar holds in a record's place.
-    fn uncertified<C: Copy + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
+    fn uncertified<C: Clone + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
 }
 
 /// `f64` refuses on NaN and only on NaN: the bracket is the value, so
@@ -2671,11 +2671,11 @@ impl CertifiedEnclosure for f64 {
         (!self.is_nan()).then_some((self, self))
     }
 
-    fn carried<C: Copy + Debug + Send + Sync + 'static>(record: C) -> C {
+    fn carried<C: Clone + Debug + Send + Sync + 'static>(record: C) -> C {
         record
     }
 
-    fn held<C: Copy + Debug + Send + Sync + 'static>(held: &C) -> &C {
+    fn held<C: Clone + Debug + Send + Sync + 'static>(held: &C) -> &C {
         held
     }
 
@@ -2860,7 +2860,7 @@ impl Real for f64 {
 
     const NAME: &'static str = "f64";
 
-    type Carries<C: Copy + Debug + Send + Sync + 'static> = C;
+    type Carries<C: Clone + Debug + Send + Sync + 'static> = C;
 
     fn certified<D: crate::CertifyHalf<Self>>(
         half: D,
