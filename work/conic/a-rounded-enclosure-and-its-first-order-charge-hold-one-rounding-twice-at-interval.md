@@ -17,11 +17,14 @@ therefore holds each rounding twice. This predates PR 9150
 (`Rounded<Interval>` is on main); the polynomial along a conic made it
 the reading of every conic form at `Interval`.
 
-Witness (review 9150 r1): `geom_brep`'s
+Witness (review 9150 r1, at PR 9150's head `c05cdcbfb4`): `geom_brep`'s
 `pcurve_cache::ellipse_lane_rows::an_in_band_cone_section_certifies_through_the_projected_lane`,
 nappe `1` at `Interval`, `ε = 1e-12`: the certificate's margin enclosure
 misses `ε` by `2.7e-16` and escalates, while nappe `−1` certifies. That
-pin is an over-charge edge, not a band edge.
+pin was an over-charge edge, not a band edge: since PR 9150's second fix
+pass charges the height's pair and the extremes their own chains, the
+pose certifies on both nappes and the pin is gone, but the double charge
+stands on every `Rounded<Interval>` reading.
 
 What is owed: at an enclosure scalar, `Rounded`'s first-order charge is
 the enclosure's own width (or zero), not a second copy of it.
