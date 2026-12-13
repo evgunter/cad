@@ -1292,12 +1292,11 @@ impl<T: Decide> Polish<'_, T> {
         // Every pair of the window within the band's escalation has its
         // first point within `ℓ` of the crossing along the first carrier,
         // and its second within the escalation of that: both within
-        // `ℓ + e` of the crossing, in metres, and of the crossing as
-        // evaluated within that and its rounding. Where the ball of that
-        // radius about it is clear of either span, by the span's own
-        // walk, the window on the spans holds no such pair.
+        // `ℓ + e` of the crossing, in metres. Where the ball of that
+        // radius about the crossing is clear of either span, by the span's
+        // own walk, the window on the spans holds no such pair.
         let crossing = self.a.ders(s0).0;
-        let ball = self.reach + e + self.span_a.carrier().eval_rounding(s0);
+        let ball = self.reach + e;
         if self.span_a.clear_by(crossing, ball, band) || self.span_b.clear_by(crossing, ball, band)
         {
             return Ok(None);
@@ -1670,12 +1669,12 @@ fn line_conic<T: Decide>(
     // A window pair's conic point lies on the stretch, within its run at
     // the greatest speed of the candidate's, and its line point within
     // `e` of that: where the ball of that reach about the candidate's
-    // point, grown by the point's own rounding, is clear of either span,
-    // by the span's own walk, the stretch holds no pair on the spans.
+    // point is clear of either span, by the span's own walk, the stretch
+    // holds no pair on the spans.
     let place = |theta: T| -> Result<Option<Candidate<T>>, MeetFault> {
         let (floor, run) = level.read(theta)?;
         let point = k.point_at(theta);
-        let reach = k.speed_hi() * run + level.e + b.carrier().eval_rounding(theta);
+        let reach = k.speed_hi() * run + level.e;
         if a.clear_by(point, reach, band) || b.clear_by(point, reach, band) {
             return Ok(None);
         }

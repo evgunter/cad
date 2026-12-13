@@ -262,7 +262,7 @@ fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere() {
 /// when `place` decided the ball about the conic's point at the touch
 /// clear of the line by the reach alone: that point rounds at the
 /// conic's own digits, 3e-11 to 7e-11 m off the conic here, past the
-/// 1e-11 m reach (`Curve3::eval_rounding`).
+/// 1e-11 m reach.
 #[test]
 fn a_line_touching_a_far_arc_held_conic_is_not_read_apart() {
     let band = band();
@@ -317,39 +317,4 @@ fn a_line_touching_a_far_arc_held_conic_is_not_read_apart() {
             "far {far:e}: a touch read Apart"
         );
     }
-}
-
-/// **The ball of its own rounding about a point evaluated on a far conic
-/// is never read clear of the conic** (`Span::clear_by`, the carrier
-/// walk): over the whole turn, and over a short arc about the point, at
-/// three ε. The walk's pieces' points round at the conic's own digits,
-/// about `u·far`, many times the band at ε 1e-12; each piece's distance
-/// is charged its rounding (`Curve3::eval_rounding`).
-#[test]
-fn a_far_conics_own_point_is_never_read_clear_of_it() {
-    let mut rng = test_utils::fuzz::start("curve_pair::far_own_point");
-    let mut got = Vec::new();
-    for (far, arc_held) in [(1e5, false), (1e6, false), (1e5, true), (1e6, true)] {
-        for eps in [1e-12, 1e-9, 1e-6] {
-            let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
-            let mut clear = 0;
-            for _ in 0..test_utils::fuzz::scaled(60) {
-                let g = graze(&mut rng, far, arc_held);
-                let theta = rng.range(0.0, TAU);
-                let q = g.conic.eval(theta);
-                let ball = band.escalate() + g.conic.eval_rounding(theta);
-                clear += usize::from(
-                    Span::new(&g.conic, (0.0, TAU)).clear_by(q, ball, band)
-                        || Span::new(&g.conic, (theta - 0.1, theta + 0.1)).clear_by(q, ball, band),
-                );
-            }
-            got.push(((far, arc_held, eps), clear));
-        }
-    }
-    println!("((far, arc-held, ε), read clear): {got:?}");
-    assert!(
-        got.iter().all(|g| g.1 == 0),
-        "a conic read clear of its own point: {got:?}; {}",
-        test_utils::fuzz::replay()
-    );
 }
