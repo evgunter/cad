@@ -734,7 +734,7 @@ pub(crate) enum NewCurve<T: Real> {
     /// The caller's spec, a copy of an edge whose locus certificate the
     /// caller holds, which the edge door reads where its support is the
     /// spec's ([`Body::certify_edge_spec`]).
-    Kept(EdgeCurveSpec<T>, geom_brep::LocusCertificate<T>),
+    Kept(EdgeCurveSpec<T>, geom_brep::HeldLocus<T>),
     /// The chord line between the endpoints' points, or the canonical
     /// scaffolding circle when both endpoints are one vertex.
     Chord,
@@ -765,10 +765,7 @@ impl<T: Real> NewCurve<T> {
 
     /// The caller's spec, held with the locus certificate of the edge it
     /// copies where the caller holds one.
-    pub(crate) fn keeping(
-        spec: EdgeCurveSpec<T>,
-        locus: Option<geom_brep::LocusCertificate<T>>,
-    ) -> Self {
+    pub(crate) fn keeping(spec: EdgeCurveSpec<T>, locus: Option<geom_brep::HeldLocus<T>>) -> Self {
         match locus {
             Some(locus) => Self::Kept(spec, locus),
             None => Self::Given(spec),
@@ -777,7 +774,7 @@ impl<T: Real> NewCurve<T> {
 
     /// The locus certificate the caller holds for the spec, where it
     /// holds one.
-    pub(crate) fn kept(&self) -> Option<geom_brep::LocusCertificate<T>> {
+    pub(crate) fn kept(&self) -> Option<geom_brep::HeldLocus<T>> {
         match self {
             Self::Kept(_, locus) => Some(locus.clone()),
             Self::Given(_) | Self::Chord => None,
@@ -3778,7 +3775,7 @@ impl<T: Decide> Body<T> {
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
-        kept: Option<&geom_brep::LocusCertificate<T>>,
+        kept: Option<&geom_brep::HeldLocus<T>>,
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
