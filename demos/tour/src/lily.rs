@@ -2115,7 +2115,7 @@ fn wall<T, E: core::fmt::Debug>(
 /// the same ball turned a third and two thirds of a turn about the
 /// lantern's axis through its zone sphere's centre, subtracted in turn.
 /// Each seam's section is a circle tilted against the zone's chart.
-pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, BooleanError> {
+pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<AtRestBody<f64>, BooleanError> {
     let (zc, axis) = lantern
         .faces()
         .find_map(|(fk, _)| match lantern.face_surface(fk) {
@@ -2140,7 +2140,7 @@ pub fn seamed_lantern(lantern: Body<f64>, tol: Tol) -> Result<Body<f64>, Boolean
             .body
             .clone();
     }
-    Ok(body.into_body())
+    Ok(body)
 }
 
 /// The lily's frontier, run live: every shape the plant WANTED and the

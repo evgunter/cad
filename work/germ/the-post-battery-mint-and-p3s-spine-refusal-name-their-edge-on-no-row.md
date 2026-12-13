@@ -38,5 +38,5 @@ is argued in full.
 The fix is either a request-level row that reaches each site and asserts
 its edge, or an argument, written beside the site, that the site is
 unreachable. If it is unreachable, the site becomes a typed kernel-bug
-refusal (`SurgeryInvariant`, as `Unminted::Unregulated` is) rather than
+refusal (`SurgeryInvariant`, as `Unminted::HalfAngle` is) rather than
 a `ComputedSize` told to the person.

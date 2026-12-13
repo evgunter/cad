@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-24
 priority: P1
 cost: M
-blocked_on: [the-gathers-finish-re-derives-certificates-its-moved-members-carry, a-document-can-still-be-built-over-a-parameter-box-at-plain-interval]
+blocked_on: [a-document-can-still-be-built-over-a-parameter-box-at-plain-interval]
 ---
 
 

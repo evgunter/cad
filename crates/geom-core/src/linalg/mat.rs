@@ -18,7 +18,7 @@ use crate::linalg::{Angle, UnitVec3, Vec3};
 use crate::real::Real;
 
 /// A linear map of the 3-D tangent space, stored as three named columns.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::MapScalar)]
 pub struct Mat3<T: Real> {
     /// The first column — the image of the basis vector (1, 0, 0).
     pub c0: Vec3<T>,

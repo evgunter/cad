@@ -2,11 +2,11 @@
 id: a-ties-edges-are-chorded-alike-from-its-contact-records
 kind: issue
 title: the two edges of a tie are chorded independently, so a face holding both reads its sides from where two chains fall
-status: parked
+status: open
 opened: 2026-12-10
 priority: P2
 cost: H
-blocked_on: [8836]
+refs: [8836, tessellate-takes-the-finished-body]
 ---
 
 
@@ -20,3 +20,11 @@ Owed:
 - Open detail, to settle by measurement: one shared set of positions, or one shared schedule with each edge keeping its own positions.
 
 Not reachable on main as filed: the straight keel ring's chains coincide bitwise, and the curved ring is refused at its tie (`TieRefused::CurveAlike`). It becomes owed when HELDRECORDS lifts that refusal (`work/heldrecords/the-splits-curved-slit-records-are-pinned-nowhere-while-tier-3-refuses-the-tie.md` and its neighbours), and should land before or with the lift. Band P2 until then; re-band P1 if the lift is dispatched first.
+
+## Ratified (2026-12-10)
+
+Ev on PR 8836: "i think this is good!" `[mesh.ties]` is in `crates/mesh/README.md`, and this row is open.
+
+## What this row retires (2026-12-12, PR 9046 review)
+
+PR 9046 reads a tie from where its two chains fall, as an interim, because `tessellate` takes `&Body`, which holds no records. `tessellate::tie_chains_apart` reads `Eps::dominates` on the body's chord-point gaps after the census refuses, to choose between a typed refusal, `TessellateError::TieChainsApart` (pncad-py tag `tie_chains_apart`), and a panic. `[mesh.ties]` rules out reading the tie from where the chains fall. Once this row chords a tie's edges alike from its contact records, a tie's chains are one by construction, so the variant, its tag and the ε read retire with it.
