@@ -3470,3 +3470,180 @@ mod tests {
         assert!(tangent_lives, "the frame's tangent is not zero");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_probes {
+    use super::*;
+    use crate::{Bounds, Point3, RigidMotion, Vec3};
+    fn bits(x: Interval) -> (u64, u64) {
+        (Bounds::lo(x).to_bits(), Bounds::hi(x).to_bits())
+    }
+    fn case(name: &str, w0: [f64; 3], u0: [f64; 3], r: f64) -> (usize, usize) {
+        let (dw, du) = ([0.7, 0.1, -0.2], [-0.3, 0.5, 0.4]);
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let at = |p: [f64; 3], d: [f64; 3]| {
+            core::array::from_fn::<_, 3, _>(|i| Dual::new(boxed(p[i]), Interval::from_f64(d[i])))
+        };
+        let (w, u) = (at(w0, dw), at(u0, du));
+        let base = Interval::square_frame(w0.map(boxed), u0.map(boxed));
+        let dual = <Dual<Interval> as Real>::square_frame(w, u);
+        let plain = crate::linalg::squared_columns(w, u);
+        match (base, dual) {
+            (None, None) => {
+                eprintln!("{name}: both None");
+                (0, 0)
+            }
+            (Some(b), Some(d)) => {
+                let mut apart = 0;
+                let mut narrowed = 0;
+                for c in 0..3 {
+                    for k in 0..3 {
+                        if bits(d[c][k].value) != bits(b[c][k])
+                            || bits(d[c][k].deriv) != bits(plain[c][k].deriv)
+                        {
+                            apart += 1;
+                        }
+                        if bits(b[c][k]) != bits(plain[c][k].value) {
+                            narrowed += 1;
+                        }
+                    }
+                }
+                eprintln!("{name}: apart {apart}, base != plain value on {narrowed}");
+                (apart, narrowed)
+            }
+            (b, d) => panic!(
+                "{name}: None mismatch base {} dual {}",
+                b.is_some(),
+                d.is_some()
+            ),
+        }
+    }
+    #[test]
+    fn probe_door_boxes() {
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        assert_eq!(case("point", w0, u0, 0.0).0, 0);
+        assert_eq!(case("tiny", w0, u0, 1e-12).0, 0);
+        assert_eq!(case("wide", w0, u0, 0.05).0, 0);
+        assert_eq!(case("wider", w0, u0, 0.2).0, 0);
+        assert_eq!(
+            case("near-degenerate", w0, [0.3 + 1e-6, -0.4, 0.86], 1e-8).0,
+            0
+        );
+        assert_eq!(case("through-zero", w0, w0, 1e-3).0, 0);
+        assert_eq!(
+            case("permuted", [0.86, 0.3, -0.4], [0.1, 0.9, 0.2], 1e-7).0,
+            0
+        );
+        assert_eq!(case("swapped", u0, w0, 1e-7).0, 0);
+        // a box reaching a zero length
+        assert_eq!(case("zero w", [0.0, 0.0, 0.0], u0, 1e-3).0, 0);
+    }
+    #[test]
+    fn probe_slots() {
+        type I4 = Dual<Interval, Slots<Interval, 4>>;
+        let r = 1e-7;
+        let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+        let w0 = [0.3, -0.4, 0.86];
+        let u0 = [0.9, 0.2, 0.1];
+        let mk = |p: [f64; 3], off: usize| -> [I4; 3] {
+            core::array::from_fn(|i| {
+                let mut s = [Interval::zero(); 4];
+                s[(i + off) % 4] = Interval::from_f64(1.0 + i as f64);
+                Dual {
+                    value: boxed(p[i]),
+                    deriv: Slots(s),
+                }
+            })
+        };
+        let (w, u) = (mk(w0, 0), mk(u0, 1));
+        let d = <I4 as Real>::square_frame(w, u).unwrap();
+        let b = Interval::square_frame(w0.map(boxed), u0.map(boxed)).unwrap();
+        let p = crate::linalg::squared_columns(w, u);
+        for c in 0..3 {
+            for k in 0..3 {
+                assert_eq!(bits(d[c][k].value), bits(b[c][k]));
+                for s in 0..4 {
+                    assert_eq!(bits(d[c][k].deriv.0[s]), bits(p[c][k].deriv.0[s]));
+                }
+            }
+        }
+    }
+    fn frame_bits<T: Real + Copy>(
+        m: &RigidMotion<T>,
+        f: impl Fn(T) -> Interval,
+    ) -> Vec<(u64, u64)> {
+        [m.u(), m.v(), m.w()]
+            .iter()
+            .flat_map(|a| {
+                let g = a.get();
+                [g.x, g.y, g.z]
+            })
+            .map(|x| bits(f(x)))
+            .collect()
+    }
+    /// The full door `RigidMotion::squared`, both builds, on several boxes.
+    #[test]
+    fn probe_full_door() {
+        for (name, r, t) in [
+            ("point t0", 0.0, 0.0),
+            ("point t1", 0.0, 1.0),
+            ("box t1", 1e-7, 1.0),
+            ("wide t1", 0.05, 1.0),
+        ] {
+            let boxed = |x: f64| Interval::from_bounds(x - r, x + r);
+            let w0 = [0.3, -0.4, 0.86];
+            let u0 = [0.9, 0.2, 0.1];
+            let v = |p: [f64; 3]| Vec3::new(boxed(p[0]), boxed(p[1]), boxed(p[2]));
+            let vd = |p: [f64; 3]| {
+                Vec3::new(
+                    Dual::new(boxed(p[0]), Interval::from_f64(t)),
+                    Dual::new(boxed(p[1]), Interval::from_f64(t)),
+                    Dual::new(boxed(p[2]), Interval::from_f64(t)),
+                )
+            };
+            let o = Point3::origin();
+            let mi = RigidMotion::squared(o, v(w0), v(u0));
+            let md = RigidMotion::<Dual<Interval>>::squared(Point3::origin(), vd(w0), vd(u0));
+            let a = frame_bits(&mi, |x| x);
+            let b = frame_bits(&md, |x: Dual<Interval>| x.value);
+            let apart = a.iter().zip(&b).filter(|(x, y)| x != y).count();
+            eprintln!("full door {name}: {apart} of 9 apart");
+        }
+        // Dual64 against f64
+        let w = Vec3::new(0.3, -0.4, 0.86);
+        let u = Vec3::new(0.9, 0.2, 0.1);
+        let mf = RigidMotion::<f64>::squared(Point3::origin(), w, u);
+        let md = RigidMotion::<Dual<f64>>::squared(
+            Point3::origin(),
+            w.map(|x| Dual::new(x, 1.0)),
+            u.map(|x| Dual::new(x, 0.5)),
+        );
+        let fb = |m: &RigidMotion<f64>| {
+            [m.u(), m.v(), m.w()]
+                .iter()
+                .flat_map(|a| {
+                    let g = a.get();
+                    [g.x.to_bits(), g.y.to_bits(), g.z.to_bits()]
+                })
+                .collect::<Vec<_>>()
+        };
+        let db = [md.u(), md.v(), md.w()]
+            .iter()
+            .flat_map(|a| {
+                let g = a.get();
+                [
+                    g.x.value.to_bits(),
+                    g.y.value.to_bits(),
+                    g.z.value.to_bits(),
+                ]
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(fb(&mf), db, "Dual64 value channel apart from f64");
+        assert!(
+            <Dual<f64> as Real>::square_frame([Dual::new(0.3, 1.0); 3], [Dual::new(0.9, 1.0); 3])
+                .is_none()
+        );
+    }
+}
