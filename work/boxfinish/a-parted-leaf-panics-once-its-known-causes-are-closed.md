@@ -19,12 +19,20 @@ the typed refusal". This is that row; `docs/ERROR-DESIGN.md` E6 holds
 the text.
 
 **Until this row closes** a parted leaf is refused as a typed `Parted`
-naming the node and step ("no input should lead to a known panic":
-three causes of a parting are known and open today).
+naming the node and what parted, `at` (the walk, the choices or the
+checks, how it parted and the step along that walk; PR 9198), since
+"no input should lead to a known panic": three causes of a parting are
+known and open today. What already stops loud is narrower:
+`drive::difference` stops where the parted node has no record in one
+run, or its records part in no walk. Both runs built any node that gets
+there: a failed node has, by then, returned, been sent to bisection or
+been named as a turn in `classify_replay`'s failure arm; a poisoned
+node has a failed ancestor; and the witness builds every node
+(`does_not_build`).
 
 **What this row does**: replaces the typed `Parted` arm of the drive's
-classification by `unreachable!` naming the node, the step and why a
-correct kernel never parts; deletes `Parted` from the refusal reasons,
+classification by `unreachable!` naming the node, what parted (`at`)
+and why a correct kernel never parts; deletes `Parted` from the refusal reasons,
 the measure accounting and every reader of them.
 
 **What must hold first, each as a row that runs in CI** (the
