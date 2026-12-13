@@ -2,10 +2,11 @@
 id: a-named-span-of-width-at-the-pair-binds-with-no-session-installed
 kind: issue
 title: A named span of width binds at Sym<Interval> with no symbolic session installed, so a document is still evaluated over a box of width with no expression read
-status: open
+status: review
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxfinish/named-span
 ---
 
 (Filed 2026-12-13 by BOXFINISH's plain-box lane, PR 8496, on its
@@ -58,3 +59,12 @@ from ε/4 no longer builds, and moves with it.
 
 **Not built in PR 8496**, by the review's instruction.
 
+- 2026-12-13 — `boxfinish/named-span`: built as the typed refusal (a
+  session is ambient state with no handle, so the no-spelling state
+  would need one threaded through `evaluate`). `Sym<T>`'s named doors
+  answer `AxisRefusal::NeedsSession` over a span of width with no
+  session (`ParamBoxError::AxisNeedsSession`); the five rows above run
+  in a session or at a box of no width; the instrument row is deleted
+  (its zero-width successor stayed green under the mutant that reds
+  `m10_3_driver_interval`'s rules-off row) and its file is now
+  `a_zero_budget_is_the_rules_off_baseline.rs`.

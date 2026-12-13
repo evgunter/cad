@@ -737,8 +737,6 @@ mod switch_program_key;
 mod switch_program_vocabulary;
 #[path = "switch_slots.rs"]
 mod switch_slots;
-#[path = "the_rules_off_pair_decides_as_a_run_with_no_session.rs"]
-mod the_rules_off_pair_decides_as_a_run_with_no_session;
 #[path = "the_tours_die_with_two_pips_run_together_builds.rs"]
 mod the_tours_die_with_two_pips_run_together_builds;
 #[path = "trim_3_windows_interval.rs"]
@@ -874,6 +872,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
+mod a_zero_budget_is_the_rules_off_baseline;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]

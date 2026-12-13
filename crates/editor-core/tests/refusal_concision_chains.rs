@@ -749,7 +749,12 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `ParamBoxError`'s arms, for the `ParamBox/` rows.
-    const PARAM_BOX_ERROR: ParamBoxError = [UnknownParam, AxisUnrepresentable, SymbolsOverABox];
+    const PARAM_BOX_ERROR: ParamBoxError = [
+        UnknownParam,
+        AxisUnrepresentable,
+        AxisNeedsSession,
+        SymbolsOverABox,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -5397,6 +5402,18 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 scalar: "Interval".to_owned(),
                 lo: 1.0,
                 hi: 0.0,
+            },
+        ),
+        (
+            "AxisNeedsSession",
+            ParamBoxError::AxisNeedsSession {
+                param: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                scalar: "Sym<Interval>".to_owned(),
+                lo: -1.0,
+                hi: 1.0,
             },
         ),
         ("SymbolsOverABox", ParamBoxError::SymbolsOverABox),

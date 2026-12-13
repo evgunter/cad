@@ -296,8 +296,10 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let doc = two_param_plate(uniform(0.01), uniform(0.0));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
-    let env =
-        var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
+    // A span of width binds at the pair inside a symbolic session.
+    let env = fixture::in_session(|| {
+        var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>")
+    });
     let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
         ParamValue::Continuous { value, .. } => value.value(),
         ParamValue::Count(_) => panic!("{name} is continuous"),
@@ -394,6 +396,112 @@ fn a_box_of_no_width_builds_at_interval() {
             ev.result(*id)
         );
     }
+}
+
+/// **The pair over a point scalar refuses a named span of width, naming
+/// itself**: `Sym<f64>`'s named door builds its value half at `f64`,
+/// which has no value for a span of width, so the environment refuses
+/// `AxisUnrepresentable` naming `Sym<f64>`; a span of no width binds.
+/// Red where `Sym<T>`'s named door binds a width `T` has no value for.
+#[test]
+fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
+    let var = editor_core::VarId::new(0, 7);
+    assert_eq!(
+        <Sym<f64> as editor_core::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        Some(editor_core::analysis::AxisRefusal::Unrepresentable)
+    );
+    assert!(<Sym<f64> as editor_core::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    let doc = slab(1.0, 0.05);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let Err(editor_core::analysis::ParamBoxError::AxisUnrepresentable { scalar, .. }) =
+        var_env_over::<Sym<f64>, _>(&doc, &ParamBox::of(&analyzed))
+    else {
+        panic!("Sym<f64> binds a span of width");
+    };
+    assert_eq!(scalar, "Sym<f64>");
+}
+
+/// **The pair's named door binds a span of width only inside a
+/// symbolic session** (`AxisScalar::axis_of` at `Sym<Interval>`): with
+/// none installed it refuses `NeedsSession`, since nothing would read
+/// the expression and the run would decide as plain `Interval` over the
+/// box (ERROR-DESIGN E1); inside one it binds the parameter symbol; a
+/// span of no width binds with or without one. Red if the refusal goes.
+#[test]
+fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
+    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisRefusal;
+    let var = VarId::new(0, 7);
+    assert_eq!(
+        <Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0).err(),
+        Some(AxisRefusal::NeedsSession)
+    );
+    assert!(<Sym<Interval> as AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
+    let inside = fixture::in_session(|| {
+        <Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0)
+            .map(|v| (v.value().lo(), v.value().hi()))
+    });
+    assert_eq!(inside, Ok((-1.0, 1.0)));
+}
+
+/// **The pair's scoped named door binds a span of width only inside a
+/// symbolic session** (`AxisScalar::axis_of_in`, the door a part's
+/// variables bind through beside its host's): as
+/// [`the_pairs_named_door_binds_a_span_of_width_only_in_a_session`].
+/// Red if the refusal goes.
+#[test]
+fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
+    use editor_core::AxisScalar;
+    use editor_core::analysis::AxisRefusal;
+    let var = VarId::new(0, 7);
+    assert_eq!(
+        <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -1.0, 1.0).err(),
+        Some(AxisRefusal::NeedsSession)
+    );
+    assert!(<Sym<Interval> as AxisScalar>::axis_of_in(11, var, 1.5, 1.5).is_ok());
+    let inside = fixture::in_session(|| {
+        <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -1.0, 1.0)
+            .map(|v| (v.value().lo(), v.value().hi()))
+    });
+    assert_eq!(inside, Ok((-1.0, 1.0)));
+}
+
+/// **A box of width at the pair with no session refuses on every node,
+/// naming the scalar and the parameter**: the evaluation's environment
+/// (`var_env_over`) answers `AxisNeedsSession`, whose sentence carries
+/// its recourse, rather than an evaluation that reads no expression.
+/// Red if the refusal goes.
+#[test]
+fn a_box_of_width_at_the_pair_with_no_session_refuses_on_every_node() {
+    let doc = two_param_plate(uniform(0.01), uniform(0.01));
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::of(&analyzed))),
+        ..EvalOptions::default()
+    };
+    let ev: Evaluation<Sym<Interval>> =
+        evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+    assert!(!ev.order.is_empty());
+    for id in &ev.order {
+        let Some(NodeResult::Failed(e)) = ev.result(*id) else {
+            panic!("node {} built with no session", id.0);
+        };
+        let NodeErrorKind::ParamBox {
+            source: editor_core::analysis::ParamBoxError::AxisNeedsSession { scalar, .. },
+        } = &e.kind
+        else {
+            panic!("node {}: not the session refusal: {:?}", id.0, e.kind);
+        };
+        assert_eq!(scalar, "Sym<Interval>");
+        let said = e.kind.to_string();
+        assert!(said.contains("Recourse"), "{said}");
+    }
+    let built = fixture::in_session(|| {
+        let ev: Evaluation<Sym<Interval>> =
+            evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
+        ev.order.iter().all(|id| ev.node_error(*id).is_none())
+    });
+    assert!(built, "the same box builds inside a session");
 }
 
 /// The split rule as shipped: the axis of greatest RELATIVE width, ties
@@ -688,10 +796,13 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
 /// on the M10-3 pins' documents: no decision on any drive, leaf or
 /// receipt is the expression's.
 ///
-/// That the numeric channel at those dials decides what a run with no
-/// session decides is the row
-/// `the_rules_off_pair_decides_as_a_run_with_no_session::the_pair_with_its_rules_off_decides_what_a_run_with_no_session_decides`,
-/// which re-runs it rather than citing a measurement.
+/// Over a box of width this row is what holds the zero budget to the
+/// numeric channel: red where the pair reads an expression at a zero
+/// budget (measured with that mutant, 2026-12-13: the macroscopic
+/// slab's `symbolic` count goes to 440). That the numeric channel there
+/// decides what plain `Interval` decided over the same box stands as
+/// PR 8496's measurement (`analysis/boxfinish/plain-box-differential/`):
+/// no run independent of the pair binds a span of width.
 ///
 /// **The macroscopic slab's half is the pin**: there the zero budget
 /// comes back as this unit pinned it before E12 — nothing certified,

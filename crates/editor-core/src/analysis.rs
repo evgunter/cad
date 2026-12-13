@@ -432,21 +432,36 @@ pub fn analyzed_box<P>(doc: &Doc<P>, policy: &AnalysisPolicy) -> AnalyzedBox {
 ///   a span of width a value is its expression (ERROR-DESIGN E1, E12),
 ///   and an interval carries none;
 /// - `Sym<T>`: a span of width through the NAMED doors
-///   ([`Self::axis_of`]), as a parameter symbol whose value channel is
-///   `T`'s enclosure of the span ([`AxisValue`]); the unnamed door
+///   ([`Self::axis_of`]) inside a symbolic session, as a parameter symbol
+///   whose value channel is `T`'s enclosure of the span ([`AxisValue`]);
+///   with no session installed a span of width is refused
+///   ([`AxisRefusal::NeedsSession`]), since nothing would read the
+///   expression and every decision would be `T`'s alone; the unnamed door
 ///   ([`Self::axis`]) has no variable to name the symbol by, so it binds
 ///   what `T` binds;
 /// - `Dual<T>`: what `T` binds, with a zero tangent; so `Dual<Interval>`
 ///   binds a span of no width alone, since its build of record is an
 ///   `Interval` evaluation over the same box.
 ///
-/// A scalar that answers `None` refuses the whole evaluation through
-/// [`ParamBoxError::AxisUnrepresentable`] rather than silently
-/// evaluating at the nominals.
+/// A refusal ([`AxisRefusal`]) refuses the whole evaluation through
+/// [`ParamBoxError`] rather than silently evaluating at the nominals.
+///
+/// **Why the session is a refusal and not a parameter.** A symbolic
+/// session is ambient state (`geom_core::sym`'s thread-local, entered
+/// through `with_session` and its siblings), not a value a caller holds,
+/// so the door cannot ask for one in its signature. The state in which
+/// a span of width with no session has no spelling at all would need a
+/// session handle threaded through [`crate::evaluate`]; until then the
+/// door reads [`geom_core::sym::session_installed`] and refuses, typed.
 pub trait AxisScalar: geom_core::Real {
-    /// The value an axis over the offset span `[lo, hi]` binds, or
-    /// `None` when this scalar cannot represent it.
-    fn axis(lo: f64, hi: f64) -> Option<Self>;
+    /// The value an axis over the offset span `[lo, hi]` binds, or why
+    /// this scalar does not bind it.
+    ///
+    /// # Errors
+    ///
+    /// [`AxisRefusal`]: the scalar has no value for the span, or needs a
+    /// symbolic session for it and none is installed.
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal>;
 
     /// The same axis, with the VARIABLE'S IDENTITY in hand — the door
     /// [`var_env_over`] calls (E12).
@@ -458,7 +473,11 @@ pub trait AxisScalar: geom_core::Real {
     /// occurrences of one variable have to be one indeterminate, and
     /// only the identity can say that they are (VR8: a name is not an
     /// identity, so a rename moves no symbol).
-    fn axis_of(var: VarId, lo: f64, hi: f64) -> Option<Self> {
+    ///
+    /// # Errors
+    ///
+    /// As [`AxisScalar::axis`].
+    fn axis_of(var: VarId, lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
         let _ = var;
         Self::axis(lo, hi)
     }
@@ -472,19 +491,39 @@ pub trait AxisScalar: geom_core::Real {
     /// A scalar that binds identities (`Sym`) overrides this as well as
     /// [`AxisScalar::axis_of`]: the default
     /// drops `scope`, which only an anonymous enclosure may.
-    fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Option<Self> {
+    ///
+    /// # Errors
+    ///
+    /// As [`AxisScalar::axis`].
+    fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
         let _ = scope;
         Self::axis_of(var, lo, hi)
     }
 
     /// The scalar's TYPE as a refusal states it
-    /// ([`ParamBoxError::AxisUnrepresentable`]): `Sym<f64>`,
+    /// ([`ParamBoxError::AxisUnrepresentable`],
+    /// [`ParamBoxError::AxisNeedsSession`]): `Sym<f64>`,
     /// `Dual<Interval>`. Not [`geom_core::Real::NAME`], which names the
     /// arithmetic family a scalar's operations run in (every `Sym<T>` is
     /// "symbolic"), and so cannot say which `Sym` refused — the one
     /// thing this refusal turns on, since `Sym<Interval>` binds the span
     /// `Sym<f64>` refuses.
     fn scalar_name() -> String;
+}
+
+/// **Why an axis door does not bind a span** ([`AxisScalar`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AxisRefusal {
+    /// The scalar has no value for the span: a point scalar (`f64`,
+    /// `Probe`, `Interval`, `Dual<Interval>`) over a span of width, or
+    /// `Sym<T>` over one `T` has no value for
+    /// ([`ParamBoxError::AxisUnrepresentable`]).
+    Unrepresentable,
+    /// `Sym<T>`'s named doors over a span of width with no symbolic
+    /// session installed: the scalar carries the span, but over a width a
+    /// value is read through its expression, and only a session reads one
+    /// ([`ParamBoxError::AxisNeedsSession`]).
+    NeedsSession,
 }
 
 /// **The value channel an axis's carrier is built in**: the tightest
@@ -520,8 +559,8 @@ impl AxisValue for f64 {
 }
 
 impl AxisScalar for f64 {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
-        Self::span(lo, hi)
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
+        Self::span(lo, hi).ok_or(AxisRefusal::Unrepresentable)
     }
 
     fn scalar_name() -> String {
@@ -540,8 +579,8 @@ impl AxisValue for geom_core::Probe {
 
 #[cfg(feature = "probe")]
 impl AxisScalar for geom_core::Probe {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
-        Self::span(lo, hi)
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
+        Self::span(lo, hi).ok_or(AxisRefusal::Unrepresentable)
     }
 
     fn scalar_name() -> String {
@@ -558,8 +597,10 @@ impl AxisValue for geom_core::Interval {
 
 /// One real at a point: a span of no width, by `f64`'s rule.
 impl AxisScalar for geom_core::Interval {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
-        f64::span(lo, hi).and_then(|_| Self::span(lo, hi))
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
+        f64::span(lo, hi)
+            .and_then(|_| Self::span(lo, hi))
+            .ok_or(AxisRefusal::Unrepresentable)
     }
 
     fn scalar_name() -> String {
@@ -598,27 +639,45 @@ impl<T: AxisScalar + AxisValue> AxisScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Real,
 {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
         T::axis(lo, hi).map(geom_core::Sym::opaque)
     }
 
-    fn axis_of(var: VarId, lo: f64, hi: f64) -> Option<Self> {
-        // The bracket goes with the value: it is the one value the
-        // symbolic tier reads (the decision read, `geom_core::sym`).
-        T::span(lo, hi).map(|v| {
-            geom_core::Sym::param_over(geom_core::ParamSymbol::new(var.0.digest()), v, lo, hi)
-        })
+    fn axis_of(var: VarId, lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
+        named_span::<T>(geom_core::ParamSymbol::new(var.0.digest()), lo, hi)
     }
 
-    fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Option<Self> {
-        let key = var.0.digest() ^ scope;
-        T::span(lo, hi)
-            .map(|v| geom_core::Sym::param_over(geom_core::ParamSymbol::new(key), v, lo, hi))
+    fn axis_of_in(scope: u64, var: VarId, lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
+        named_span::<T>(geom_core::ParamSymbol::new(var.0.digest() ^ scope), lo, hi)
     }
 
     fn scalar_name() -> String {
         format!("Sym<{}>", T::scalar_name())
     }
+}
+
+/// **The pair's named door**: `symbol` over the offset span `[lo, hi]`,
+/// its value channel `T`'s enclosure of the span ([`AxisValue`]). A
+/// span of no width binds with or without a session, as at `T`; a span
+/// of width binds only inside a symbolic session
+/// ([`AxisRefusal::NeedsSession`]), because with none installed nothing
+/// reads the expression and the run would decide as plain `T` over the
+/// box (ERROR-DESIGN E1).
+fn named_span<T: AxisValue>(
+    symbol: geom_core::ParamSymbol,
+    lo: f64,
+    hi: f64,
+) -> Result<geom_core::Sym<T>, AxisRefusal>
+where
+    geom_core::Sym<T>: geom_core::Real,
+{
+    let value = T::span(lo, hi).ok_or(AxisRefusal::Unrepresentable)?;
+    if lo.to_bits() != hi.to_bits() && !geom_core::sym::session_installed() {
+        return Err(AxisRefusal::NeedsSession);
+    }
+    // The bracket goes with the value: it is the one value the
+    // symbolic tier reads (the decision read, `geom_core::sym`).
+    Ok(geom_core::Sym::param_over(symbol, value, lo, hi))
 }
 
 /// **A dual carries what `T` carries** ([`AxisScalar`] at `T`), with a
@@ -637,7 +696,7 @@ impl<T: AxisScalar, D: geom_core::Tangent<T>> AxisScalar for geom_core::Dual<T, 
 where
     geom_core::Dual<T, D>: geom_core::Real,
 {
-    fn axis(lo: f64, hi: f64) -> Option<Self> {
+    fn axis(lo: f64, hi: f64) -> Result<Self, AxisRefusal> {
         T::axis(lo, hi).map(geom_core::Dual::still)
     }
 
@@ -1124,9 +1183,44 @@ pub enum ParamBoxError {
         /// The upper offset asked for.
         hi: f64,
     },
+    /// The scalar carries this axis only inside a symbolic session, and
+    /// none is installed ([`AxisRefusal::NeedsSession`]): `Sym<T>` over a
+    /// span of width, whose value is read through its expression, which
+    /// only a session reads.
+    AxisNeedsSession {
+        /// The axis the run could not bind.
+        param: SpokenVar,
+        /// The scalar, by name ([`AxisScalar::scalar_name`]).
+        scalar: String,
+        /// The lower offset asked for.
+        lo: f64,
+        /// The upper offset asked for.
+        hi: f64,
+    },
     /// The evaluation was asked to bind every variable a symbol and to
     /// widen some over a box: two environments, and a run has one.
     SymbolsOverABox,
+}
+
+impl ParamBoxError {
+    /// The refusal `door` answered for `param` over `[lo, hi]` at `T`.
+    fn of_axis<T: AxisScalar>(door: AxisRefusal, param: SpokenVar, lo: f64, hi: f64) -> Self {
+        let scalar = T::scalar_name();
+        match door {
+            AxisRefusal::Unrepresentable => Self::AxisUnrepresentable {
+                param,
+                scalar,
+                lo,
+                hi,
+            },
+            AxisRefusal::NeedsSession => Self::AxisNeedsSession {
+                param,
+                scalar,
+                lo,
+                hi,
+            },
+        }
+    }
 }
 
 impl crate::Say for ParamBoxError {
@@ -1151,6 +1245,25 @@ impl crate::Say for ParamBoxError {
                 format_args!(
                     " spans offsets [{lo}, {hi}], which the scalar {scalar} cannot represent: \
                      over a span of width a value is its expression, carried at Sym<Interval>"
+                )
+            ),
+            Self::AxisNeedsSession {
+                param,
+                scalar,
+                lo,
+                hi,
+            } => say!(
+                f,
+                "parameter ",
+                by.var(param),
+                format_args!(
+                    " spans offsets [{lo}, {hi}]; at {scalar} a value over a span of width is \
+                     read through its expression, which only a symbolic session reads, and none \
+                     is installed. {}",
+                    crate::sentence::Recourse(
+                        "evaluate inside a session (geom_core::sym::with_session and its \
+                         siblings), as a drive's leaf does"
+                    )
                 )
             ),
             Self::SymbolsOverABox => write!(
@@ -1447,13 +1560,9 @@ pub fn var_env_over<T: AxisScalar + geom_core::predicate::Decide, P>(
                 // parameter occurrences symbolically needs to know which
                 // variable this is; every other scalar's default
                 // discards the id and binds exactly what it bound before.
-                let offset =
-                    T::axis_of(id, lo, hi).ok_or_else(|| ParamBoxError::AxisUnrepresentable {
-                        param: doc.spoken_var(id),
-                        scalar: T::scalar_name(),
-                        lo,
-                        hi,
-                    })?;
+                let offset = T::axis_of(id, lo, hi).map_err(|door| {
+                    ParamBoxError::of_axis::<T>(door, doc.spoken_var(id), lo, hi)
+                })?;
                 crate::expr::ParamValue::Continuous {
                     dim,
                     value: crate::expr::authored::<T>(value) + offset,
@@ -1521,13 +1630,8 @@ pub fn var_env_symbolic_pinned<T: AxisScalar + geom_core::predicate::Decide, P>(
     for (id, p) in doc.free_vars() {
         let v = match *p {
             FreeVar::Continuous { dim, value, .. } => {
-                let offset = T::axis_of_in(scope, id, 0.0, 0.0).ok_or_else(|| {
-                    ParamBoxError::AxisUnrepresentable {
-                        param: doc.spoken_var(id),
-                        scalar: T::scalar_name(),
-                        lo: 0.0,
-                        hi: 0.0,
-                    }
+                let offset = T::axis_of_in(scope, id, 0.0, 0.0).map_err(|door| {
+                    ParamBoxError::of_axis::<T>(door, doc.spoken_var(id), 0.0, 0.0)
                 })?;
                 crate::expr::ParamValue::Continuous {
                     dim,

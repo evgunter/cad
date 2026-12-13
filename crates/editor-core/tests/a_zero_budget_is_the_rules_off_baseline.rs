@@ -1,21 +1,22 @@
-//! **The pair with its rules off, against a run that reads no
-//! expression.** A `Sym<Interval>` evaluation with no symbolic session
-//! installed computes every value at `Interval`, answers no decision
-//! from an expression and is asked no structural question
-//! (`geom_core::Expression::proves_zero` answers `None` outside a
-//! session), so over a box of width its decisions are the numeric
-//! channel's alone. The rows here hold the pair with every symbolic
-//! rule off ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)) to it, decision for
-//! decision, on the M10-3 pins' documents: the baseline the "what does
-//! the expression buy" rows are taken against decides what the numeric
-//! channel decides.
+//! **A zero budget is the rules-off baseline**
+//! ([`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off)):
+//! the pair at a budget of no terms decides the same whichever
+//! atom-algebra rules and retry ladder it names, so "every symbolic rule
+//! off" is its budget alone.
+//!
+//! That at those dials no decision over a box of width is the
+//! expression's is `m10_3_driver_interval::the_pair_with_its_rules_off_decides_every_decision_numerically`
+//! (every leaf's and the drive's `SymCounts.symbolic == 0`). That its
+//! numeric channel decides what plain `Interval` over the same box
+//! decided is no longer a row: plain `Interval` binds no span of width,
+//! and the pair binds one only in a session, so no run independent of
+//! the pair reaches a width. It stands as the measurement of PR 8496
+//! (`analysis/boxfinish/plain-box-differential/`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::sync::Arc;
 
-use editor_core::analysis::{
-    AnalysisPolicy, AxisScalar, ParamBox, ParamBoxError, analyzed_box, var_env_over,
-};
+use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::SymbolicDials;
 use editor_core::{CancelToken, EvalOptions, Evaluation, NodeResult, ProfileDoc, evaluate};
 use geom_core::{Interval, Sym, Tol};
@@ -65,21 +66,6 @@ fn pins() -> [(&'static str, ProfileDoc); 4] {
     ]
 }
 
-/// **With its rules off the pair decides what a run with no session
-/// decides**: every node's standing, verdict rows, escalation log and
-/// failure, over each pin's whole box. Red with the rules-off dials'
-/// budget at the shipped one (the macroscopic slab's extrude then
-/// builds where the run with no session refuses).
-#[test]
-fn the_pair_with_its_rules_off_decides_what_a_run_with_no_session_decides() {
-    for (label, doc) in pins() {
-        let bare: Evaluation<Sym<Interval>> =
-            evaluate(&doc, None, &CancelToken::new(), &over(&doc), Tol::witness());
-        let off = at(&doc, editor_core::drive::SymbolicDials::rules_off());
-        assert_eq!(decided(&bare), decided(&off), "{label}");
-    }
-}
-
 /// **At a zero term budget the rules and the retry ladder decide
 /// nothing**: the pair at a budget of no terms with the SHIPPED rules
 /// and ladder decides what it decides with none, so the rules-off
@@ -98,24 +84,4 @@ fn at_a_zero_budget_the_rules_and_the_ladder_decide_nothing() {
         let off = at(&doc, editor_core::drive::SymbolicDials::rules_off());
         assert_eq!(decided(&shipped_rules), decided(&off), "{label}");
     }
-}
-
-/// **The pair over a point scalar refuses a named span of width, naming
-/// itself**: `Sym<f64>`'s named door builds its value half at `f64`,
-/// which has no value for a span of width, so the environment refuses
-/// `AxisUnrepresentable` naming `Sym<f64>`; a span of no width binds.
-/// Red where `Sym<T>`'s named door binds a width `T` has no value for.
-#[test]
-fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
-    let var = editor_core::VarId::new(0, 7);
-    assert!(<Sym<f64> as AxisScalar>::axis_of(var, -1.0, 1.0).is_none());
-    assert!(<Sym<f64> as AxisScalar>::axis_of(var, 1.5, 1.5).is_some());
-    let doc = crate::m10_3_driver_interval::slab(1.0, 0.05);
-    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let Err(ParamBoxError::AxisUnrepresentable { scalar, .. }) =
-        var_env_over::<Sym<f64>, _>(&doc, &ParamBox::of(&analyzed))
-    else {
-        panic!("Sym<f64> binds a span of width");
-    };
-    assert_eq!(scalar, "Sym<f64>");
 }
