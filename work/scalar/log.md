@@ -557,3 +557,19 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 2. The hosted runner queue: at 08:15Z, 38 runs were queued and 64 in progress, repo-wide.
 
 A merge of PR 9137 over its still-queued run was refused by the session's permission classifier, so merges here wait for a green run.
+**2026-12-13 08:15Z, PR 9137 (a dual over an enclosure squares a frame through its base) ready to merge.** Tier SINGLE FULL, on Opus 5.5 as logged at dispatch. The review ran on the frozen head `21dcb80d67`: APPROVE-WITH-FIXES, 2 MINOR and 3 NOTE. It executed probes on nine box shapes and a slotted tangent, and two mutants; its probe branch is `scalar/review-a-dual-squares-through-its-base-probes`.
+
+Adjudication:
+- TAKEN: the stale `topo::copy_out` module doc; an end-to-end tangent row (the reviewer's zero-tangent mutant was green everywhere but the unit row); `squared_about_stated`'s name; the `dual.rs` doc sentence; why the row's box is narrow; the probes into the suite as rows.
+- STYLE: S1, the class below, is TAKEN as a filed P2 issue (`a-real-door-interval-overrides-and-a-dual-leaves-at-the-default-is-found-by-no-guard`). ARGUED DOWN: S7 (`Sym` is outside DL1 and no `Sym` text promised the plain run here) and S8 (an unmeasured cost).
+- NOTE 4: a meaning conflict with BOXFINISH's PR 9047. It states as intended the dual reading a face's anchor whole, which this PR's filed row calls a DL1 gap. The row goes to P2, and the seam note is on 9047.
+
+The fix pass ran in the implementer's own session (unarchived), on Opus 5.5; head `5cc3eb651f`.
+
+The stop's remainder moves to `a-frame-squared-from-stated-points-at-a-dual-is-not-its-bases-mint` (P2): closing it needs a read the "Crossing scalars" contract forbids, and no reader compares.
+
+**Class (the review's S1, mine to home):** a `Real` door that `Interval` overrides and `Dual` leaves at the default is found by no guard. This unit found its door by a one-off script, and the dual writes the same "value through `T`, tangent by the plain chain rule" shape by hand four times. It is filed as above.
+
+Usage, per `get_session` at each phase's end:
+- implementation and fix pass, one session: 35,505 output tokens, $3.98 (implementation alone, read at its archive: 13,343 output tokens, $1.72);
+- review: 37,452 output tokens, $3.59.
