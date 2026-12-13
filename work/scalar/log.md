@@ -742,3 +742,12 @@ Usage, per `get_session` at each phase's end:
 - The implementer session was archived after its usage was read.
 - The second review runs under the unit's dual tier (sequential): the whole unit, at frozen head `d684340a1`, in `session_013mPGJ4gpmvtL4EHamAKwso`. Brief `briefs/review-2-edge-door-folds-into-the-bridge.md` @ `08cf106178`.
 - 11:06Z: the pick lane (9170) was archived during its review. It confirmed nothing unpushed was worth keeping: the throwaway counter was reverted, and the PR body describes it well enough to rebuild. Usage at archive, Opus 5.5: 88,444 output tokens, $13.74. It also added "Where this meets other open PRs" (9108, 7537) to the PR body, with no code change.
+
+### 2026-12-13 11:11Z — 9136: the closure run is red on its fix head, and the PR conflicts with main
+- The gate jobs on the fix head `9a2c67f05` are all green (app, kernel, slow set, corrupt input, lint, mesh budget). The closure run (49098728404, outside the gate) is red on one row: `sweep` `a_revolves_latitude_identity_is_symbolic_without_a_registration`. The full washer counts (true, 535, 466) against the pinned (true, 527, 466), eight more symbolic decisions, and the partial washer is unchanged.
+- That fits the fix pass routing `cylinder_rim_axial` through `class_gate`, so I read it as the PR's own red. The lane (unarchived) is asked to:
+  - confirm the row passes on main;
+  - name the eight decisions;
+  - re-baseline the pin with a sentence in its count history, or stop if a count moves for a reason it cannot explain;
+  - merge main.
+- 9136 does not merge until that lands and the closure row is green.
