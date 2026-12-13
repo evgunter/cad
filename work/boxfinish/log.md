@@ -3519,3 +3519,50 @@ only on PR 9016's branch; noted on ONEROUND's log.
 
 **Anchor-place** (PR 9047): the first reviewer estimates four to five
 hours from 04:00Z.
+
+## 2026-12-13 04:32 UTC: turn-engine reported and at review; PR 9088's question narrowed by a fourth round
+
+**Turn-engine (PR 9101, head `4d42488e6e`, hosted gate green).** The
+lane's report is in; a single full review is out on that head (brief
+`probe/briefs/review-turn-engine.md` and its dispatch message on
+`boxfinish/briefs` at `202ce60c81d`; rows to
+`boxfinish/review-turn-engine`). What the report measured on the
+finished engine: 0 resolver diagnoses changed; 0 drive verdicts changed
+in class and 2 leaves named differently (the ruled change: a check
+that turned before a choice now names the choice first); 1 failed-node
+flip newly read by the resolver; 0 of 13 parity pins moved. Its
+deviation: `lanes_at_the_nominal` returns the vectors and the first
+comparison, not the two evaluations, since the replay's scalar is
+generic inside the leaf read. The reviewer is asked whether a stack
+overflow the lane met on a clean main
+(`name_depth::a_chain_of_unions_names_past_every_stack_through_every_door_on_the_smallest_stack`)
+reproduces on the base tree; if it does it is filed on GREEN.
+
+**PR 9088 (what a parted leaf says), updated in place before Ev
+answered.** The round-3 reports left one detail to a fact the
+implementer was to enumerate. The fact: the drive builds `Parted` only
+past `classify_replay`'s failure arm, so both runs built the node at
+every construction (34 of 34 measured); differing standings and a
+missing record never reach it, and two of `step`'s three meanings are
+unreachable. That bears on more than the detail, since two of the four
+arms the PR proposed for `at` are those unreachable states, so I ran a
+fourth round rather than edit the proposal myself: one identical
+message to the three designers, the fact as the author's claim to
+check in the tree. All three checked it and agree: `at` names which
+walk parted (the choices or the checks), how (a mark with its query,
+another step, an end) and the step along that walk, which is then the
+resolver's number too; no arm for a state the drive cannot reach, no
+standing field, and the two fallbacks become a loud stop. One designer
+named a path it had not traced (a node absent because the run stopped
+short); I traced it: the leaf replay returns `Stopped` before the leaf
+is classified, and the witness is refused the same way at the drive's
+entry. The PR's body, E6's comment on the signature line, the row
+`a-parted-leaf-says-what-parted` and the fork-log row (labels only)
+carry the new shape. The decision asked of Ev is the same one line.
+
+- **Checked by me, not by a reviewer yet:** the 34-of-34 count is the
+  lane's; the turn-engine reviewer's claim 6 tries to reach `Parted`
+  with a failed or poisoned run.
+
+**Slots (PR 8532):** the lane's report for `761a512c47b` crossed my
+conflict notice; hosted gate green on that head. It is merging main.
