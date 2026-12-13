@@ -708,7 +708,7 @@ Usage, per `get_session` at each phase's end:
 
 - Merged at `abc9c4335` without waiting for the re-run (Ev's merge-judgement rule). The head `4c1d3b357` was green. Since then the branch gained only the fix pass, which touched test modules and row text, the state-sync, and main merged in with a resolved `log.md` conflict. The hosted run on `d894e02f1` was still queued. When it lands I read it: a red that is the PR's own is a red main.
 
-### 2026-12-13 10:40Z — 9142's first review: two MAJORs; fix pass sent
+### 2026-12-13 10:37Z — 9142's first review: two MAJORs; fix pass sent
 
 - First review (`session_013mPGJ2YzBfD3zL8oFrB9bL`): NOT-MERGEABLE-AS-IS.
   - F1, MAJOR, demonstrated: the closure red is this PR's. The mint's stated analytic read now runs before the pins, so an at-rest chart edge over a box reports `Incidence` with "move the geometry" where fork 259 pins the box recourse.
@@ -717,3 +717,5 @@ Usage, per `get_session` at each phase's end:
   - A NOTE that the copy-out follow-up is P2, not P3.
 - Adjudicated: all accepted. F1 and F2 share one fix: the stated read goes back into the certify half, after the pins, so the mint reads nothing certifying at any scalar. The copy-out row is raised to P2.
 - Fix pass sent to the unarchived implementer (`briefs/fix-edge-door-folds-into-the-bridge.md` @ `1387e4fe7`). The second review then runs on the fix head, under the unit's dual tier (sequential), and reviews the whole unit.
+- The implementer's session did not start on the first send (10:37:24Z). It was sent again at 10:49:37Z and began at about 10:51Z. This heading first read 10:40Z, a guessed clock time.
+- The first reviewer was archived at 10:49Z, after its usage was read (on the analysis branch).
