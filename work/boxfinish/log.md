@@ -2965,6 +2965,23 @@ also leaves them, both are asked alike.
   01:55Z (written 01:57Z). The analysis branches carry the corrected
   times.
 
+## 2026-12-13 03:30 UTC: gather-records lands (PR 9099)
+
+The delta read came back APPROVE, no MAJOR and no MINOR, on head
+`28e1259bf8`: every disposition checked against the tree, both mutants
+red on their rows, hosted run 49058417411 read at step level (`gate
+ok` green; the slow-set job ran the six gather rows). Item 1 was fixed
+differently from the review's suggestion and the reviewer accepts the
+author's reason: a constructor per value shape could name the receiver
+but could not prove the sources were read off it, so the mint is at
+the pick, which now returns the piece and its holder's record
+together. The unit row closes; what it leaves is three rows (the
+refused gather's dropped record, the measurement that found no
+decision needing a registration, and the class on ATREST's slate).
+Notes left on ATREST's and BORDERS' logs. Two style lines from the
+delta (a design argument in `Census::record`'s field doc, a causal
+account in `Census::door_closed`'s `# Panics`) are not taken up: both
+`unsure`, and neither is wrong.
 ## 2026-12-13 02:37 UTC: the E6 question is agreed and at Ev (PR 9097); four reviews in and their fix lists out; the map waits on one gate line
 
 **The E6 question (an attempt that answers over a reading its walk
@@ -3347,3 +3364,205 @@ asked for one, or for the reason no input separates the stride from
 the re-rooted chord. Mint calls per arm, by temporary counter: the
 axis arm is 291 of 1,183 at the symbolic scalar over the editor
 corpus and unreachable at a numeric scalar by construction.
+
+## 2026-12-13 03:45 UTC: two-doors, the inclusion's generic sites are bracket reads, not crossings
+
+The two-doors lane sealed the inclusion's source list to `f64` and
+`Interval` and compiled, as asked. The 22 generic sites do not stop
+there: the bound propagates through 33 functions in `geom-brep` and 9
+in `topo` and ends at the certifying lanes' own trait impls for `Sym`
+and for the probe scalar (`ScalarLanes for Sym<T>`,
+`NurbsLane<Sym<T>>::admit_stored`, `NurbsLane<Probe>::admit_stored`,
+`AtRestPolicy` for both, `FinishedBody::Scalar`,
+`CertifiedLanes::held`). Each site takes the stored geometry's own
+interval and computes an enclosure at plain `Interval`. The
+designers' agreed state had said the inclusion "is used only by
+certifying code written at concrete scalars"; that premise is false
+as measured.
+
+Decided without a further designer round, because ratified text and
+the tracker already say what these are. At `Sym` over a box a site
+like this is E12's "any bracket taken of the value", which goes
+through the read door; that tier 3's lanes take the value's own
+interval instead is the filed debt
+`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+So the generic sites keep their bound and get one named read that
+says it reads brackets, with a sentence per scalar and an owed marker
+naming that row; the eleven concrete `f64` sites keep the inclusion;
+the read's `f64` and `Interval` instances are defined through the
+inclusion unless some reader depends on the decoration; and the
+lane's built census goes on the tier-3 row, whose list until now was
+read and swept only. The alternatives the lane offered and I did not
+take: one bound covering three things with no door name; and deleting
+the inclusion in favour of the read everywhere, which leaves no door
+whose type says "stored `f64` geometry".
+
+PR 9095's text is unaffected: its sentence on the inclusion (stored
+`f64` geometry read at a lane scalar, geometry only) still holds.
+
+## 2026-12-13 03:59 UTC: fillet-radials reviewed and its fix list out; anchor-place at review; piece-sort's second delta
+
+**Fillet-radials.** The single full review (frozen head `77ccf97e79b`)
+came back APPROVE-WITH-FIXES with no MAJOR: every recorded radial it
+could probe points at its own vertex on both handednesses, geometry is
+bit-identical to base, every moved pin reproduces, and no mutant
+survived every row. Its rows are on `boxfinish/review-fillet-radials`
+at `252ad6a6e0`. Every finding is taken; the ONE fix list went at
+03:58Z. What it found that matters:
+
+- A fillet's start tangent point is spelled from the corner and the
+  chord over a root, a second spelling of the leg's direction, while
+  the radial recorded is the held director turned. So the start
+  radial is zero against its point only through its registration,
+  where the end radial is the zero form. I had ruled "the unit each
+  end was built from"; the fix builds the start point from the held
+  director.
+- A site that holds one unit (the straight leg of a mixed line and
+  arc fillet) records nothing, because the record takes the pair or
+  nothing.
+- The unit's rows run counterclockwise right angles only: the turn
+  sense dropped at the line×line fillet leaves all of them green. The
+  class (rows on one handedness) is to be swept through the
+  tangent-arc and bulge rows of the same file.
+- One exemption with no pin behind it, one pad pin left loose where
+  the bracket's was re-cut, and tracker text on GREEN's and SYM's
+  slates that describes what this unit removes.
+
+Added to the same pass, as decided when the row was banded:
+`Leg::tangent_point`'s `copysign(rho)`, the remaining site of
+`the-fillet-reads-two-signs-off-numbers-into-what-it-stores`.
+
+**Anchor-place (PR 9047).** The addendum arrived on a green gate
+(head `5d503e3cb0`): the gate is re-shaped to the census rule of
+`scripts/gates/README.md` (a `disallowed-methods` entry with a reason
+at each site, no checked-in list); `rounding_bound` is named as the
+one reader of the slid origin as a point, not admitted by the
+sentence's letter, and filed
+(`the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`);
+the tour's certified run is line for line its merge base's with 20
+places read at the symbolic scalar. The head is frozen and its first
+review dispatched, on a brief whose claims on the gate, the rounding
+bound and the measurement were re-written to the addendum first.
+
+**Piece-sort.** The second fix pass is in (`cecf1d298b`): the sort
+refuses typed where a dual cannot read a role, bodies are checked
+before any copy or walk, one classification of a refused copy, and a
+new point-in-solid arm for it. The reviewer has the one remaining
+delta read. The branch still has no PR: it is stacked on ONEROUND's
+PR 9016, open and quiet since 2026-12-12 02:27Z.
+
+**Line pair.** The red slow row on its run
+(`each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage`) is main's:
+red on a clean `origin/main`, all three pinned stages moved between
+the 12-11 and 12-12 nightlies, none to a worse stage. The lane filed
+it on GREEN at P3.
+
+## 2026-12-13 04:10 UTC: the storing door lands (PR 9106)
+
+Head `725e4d7c3f`, hosted run 49062100704 green at `gate ok`, read at
+step level by the lane. Since the delta read's APPROVE the branch
+gained the record row's relative tolerance, a merge of main (one
+conflict, a test module list, both sides kept) and one test-file
+commit the gate forced: two helper functions of the reviewer's rows
+carried a compound bound outside the bounds allowlist, and now print
+the stored value on its value channel and take the candidate's middle
+at the concrete scalar. I read all three; the differential row is
+still red under a band 1000 times looser and under a moved value.
+
+The clause the unit adds to `crates/geom-core/README.md` DL5.2 ("and
+refuses where the tangent it owes has no bound") did not wait for Ev:
+it restates DL3's own "…or the dual build refuses there" and
+`FlatSlope` predates the unit, so it decides nothing; the PR body says
+so under its own heading.
+
+The unit's row closes; `a-replay-finish-admits-a-body…` now waits on
+the piece sort alone. The second-reviewer row rides the PR
+(`docs/second-reviewer-log/rows/PR-9106.md`): sequential, the first
+review raised no MAJOR, so the drawn second review did not run. This
+commit carries a merge of main for the log; it brings other programs'
+merged work and nothing of the unit's.
+
+## 2026-12-13 04:13 UTC: the storing door lands; the slots PR conflicts with it; piece-sort's head moved
+
+Standing files re-read in full after a compaction.
+
+**Storing door, PR 9106, merged 04:10Z** (main `7bd95193cc8e`); its
+entry rode the PR. The implementer's session is archived.
+
+**Slots, PR 8532.** I read the delta fixes (`ad6feebab7..761a512c47b`)
+and have no objection: both deciding sites are named in `dual.rs` with
+the sweep and what it could not match, the `plain_constant` row is
+filed on NURBS's slate at P1, the stack-hungry row runs on a thread
+with a 64 MB stack, `seed` refuses by two variants. It did not merge:
+the storing door re-wrote the door the unit had generalised, and a
+trial merge of main conflicts in `curve_face/store.rs` and
+`store_rows.rs`. The final state is main's door (the base's own side
+on the value channel, then the tangent) at the unit's `Dual<B, D>`.
+The lane merges main; **both reviewers then read what the merge
+re-wrote**, by one identical message, since an approved delta does not
+cover it and the pair's method stays the same on both sides. The
+experiment's row waits for that.
+
+- **Sequencing, decided by me:** the storing door landed first because
+  its gate was green and its review closed; holding it for the slots
+  PR's last run would have left both waiting. The cost is this one
+  merge on the slots side, by the lane that owns the generalisation.
+
+**Piece-sort.** My 03:46Z hold crossed the lane's push: the branch is
+at `4eceea003a9`, three commits past the head I sent for review. The
+addendum commit (`c68f4b82dfc`) holds what I had asked the reviewer to
+check for, so the reviewer now reads `dd864af4a0..c68f4b82dfc` as the
+one delta. The merge of main (`0946fbab69a`) differs from
+`git merge-tree` only in `.config/nextest.toml`'s comment block, the
+one conflict. The third commit re-parks a row of ONEROUND's that lives
+only on PR 9016's branch; noted on ONEROUND's log.
+
+**Anchor-place** (PR 9047): the first reviewer estimates four to five
+hours from 04:00Z.
+
+## 2026-12-13 04:32 UTC: turn-engine reported and at review; PR 9088's question narrowed by a fourth round
+
+**Turn-engine (PR 9101, head `4d42488e6e`, hosted gate green).** The
+lane's report is in; a single full review is out on that head (brief
+`probe/briefs/review-turn-engine.md` and its dispatch message on
+`boxfinish/briefs` at `202ce60c81d`; rows to
+`boxfinish/review-turn-engine`). What the report measured on the
+finished engine: 0 resolver diagnoses changed; 0 drive verdicts changed
+in class and 2 leaves named differently (the ruled change: a check
+that turned before a choice now names the choice first); 1 failed-node
+flip newly read by the resolver; 0 of 13 parity pins moved. Its
+deviation: `lanes_at_the_nominal` returns the vectors and the first
+comparison, not the two evaluations, since the replay's scalar is
+generic inside the leaf read. The reviewer is asked whether a stack
+overflow the lane met on a clean main
+(`name_depth::a_chain_of_unions_names_past_every_stack_through_every_door_on_the_smallest_stack`)
+reproduces on the base tree; if it does it is filed on GREEN.
+
+**PR 9088 (what a parted leaf says), updated in place before Ev
+answered.** The round-3 reports left one detail to a fact the
+implementer was to enumerate. The fact: the drive builds `Parted` only
+past `classify_replay`'s failure arm, so both runs built the node at
+every construction (34 of 34 measured); differing standings and a
+missing record never reach it, and two of `step`'s three meanings are
+unreachable. That bears on more than the detail, since two of the four
+arms the PR proposed for `at` are those unreachable states, so I ran a
+fourth round rather than edit the proposal myself: one identical
+message to the three designers, the fact as the author's claim to
+check in the tree. All three checked it and agree: `at` names which
+walk parted (the choices or the checks), how (a mark with its query,
+another step, an end) and the step along that walk, which is then the
+resolver's number too; no arm for a state the drive cannot reach, no
+standing field, and the two fallbacks become a loud stop. One designer
+named a path it had not traced (a node absent because the run stopped
+short); I traced it: the leaf replay returns `Stopped` before the leaf
+is classified, and the witness is refused the same way at the drive's
+entry. The PR's body, E6's comment on the signature line, the row
+`a-parted-leaf-says-what-parted` and the fork-log row (labels only)
+carry the new shape. The decision asked of Ev is the same one line.
+
+- **Checked by me, not by a reviewer yet:** the 34-of-34 count is the
+  lane's; the turn-engine reviewer's claim 6 tries to reach `Parted`
+  with a failed or poisoned run.
+
+**Slots (PR 8532):** the lane's report for `761a512c47b` crossed my
+conflict notice; hosted gate green on that head. It is merging main.
