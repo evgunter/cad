@@ -5031,7 +5031,12 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
             })
         )
     };
-    let refused = |e| volume_refusal(e, faces[0], measure, degenerate);
+    let refused = |e| match e {
+        crate::props::MassPropsError::BaseUncopied { source } => {
+            uncopied_refusal(body, faces[0], source)
+        }
+        e => volume_refusal(e, faces[0], measure, degenerate),
+    };
     let names = crate::props::SignNames {
         walk: AT_INFINITY,
         certified: AT_INFINITY_ENCLOSURE,
@@ -5059,6 +5064,40 @@ fn at_infinity_side<T: Decide + crate::props::AtRestPolicy>(
     match role? {
         ShellRole::Outer => Ok(SolidContainment::Out),
         ShellRole::Void => Ok(SolidContainment::In),
+    }
+}
+
+/// **A refused copy at a dual, as the probe's refusal**, `first` the
+/// selection's first face: the state the base's door stopped on where
+/// `f64`'s walk of the same body stops on that state too (a face pending
+/// its surface, whether an edge on it or a row past its edge trips first;
+/// an edge with no carrier, as `MassPropsError::NullScaffoldEdge` reads),
+/// and otherwise the copy's refusal itself.
+fn uncopied_refusal<T: Decide>(
+    body: &Body<T>,
+    first: FaceKey,
+    source: Box<crate::copy_out::CopyOutError>,
+) -> PointInSolidError {
+    use crate::copy_out::CopyOutError as C;
+    match &*source {
+        C::RowOnPendingFace { face, .. } => PointInSolidError::PendingFace { face: *face },
+        C::Edge {
+            error: geom_brep::CertifyError::PendingSurface { key },
+            ..
+        } => PointInSolidError::PendingFace {
+            face: body
+                .faces()
+                .find(|(_, f)| f.surface == *key)
+                .map_or(first, |(k, _)| k),
+        },
+        C::RowCarrier {
+            error: crate::pcurves::PcurveMintError::NoCarrier { .. },
+            ..
+        } => PointInSolidError::CorruptFace { face: first },
+        _ => PointInSolidError::BaseUncopied {
+            face: first,
+            source,
+        },
     }
 }
 

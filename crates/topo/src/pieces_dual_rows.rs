@@ -471,17 +471,36 @@ fn a_refused_copy_reads_as_the_refusal_of_its_record() {
     );
 }
 
+/// A needle a solid of its own, beside a cube a solid of its own whose
+/// every plane's origin is NaN: the needle's side is its base's alone,
+/// and the base refuses the body's copy on an edge of a NaN plane.
+fn a_needle_beside_a_nan_cube() -> Body<Dual64> {
+    let w = needle_width();
+    let nan = <Dual64 as geom_core::Real>::from_f64(f64::NAN);
+    let mut body = brick::<Dual64>((0.0, 1.0), (0.0, w), (0.0, w), tol());
+    let mut poisoned = brick::<Dual64>((6.0, 7.0), (0.0, 1.0), (0.0, 1.0), tol());
+    for surface in poisoned.surfaces.values_mut() {
+        if let crate::SurfaceSlot::Described(geom::Surface::Plane { frame, .. }) = surface {
+            *frame = frame.with_origin(geom_core::Point3::new(nan, nan, nan));
+        }
+    }
+    crate::graft_disjoint_all_keyed(&mut body, &poisoned).unwrap();
+    body
+}
+
 /// **Point containment at a dual refuses a refused copy as such**: a
 /// point off a needle whose side only its base reads, on a body the base
-/// will not copy, refuses `BaseUncopied` with the copy's reason, never
-/// `VolumeUncertified` (whose words say the solid is fine). Red with the
-/// refused copy flattened into `VolumeUncertified`.
+/// will not copy (an edge on a NaN plane), refuses `BaseUncopied` with
+/// the copy's reason, never `VolumeUncertified` (whose words say the
+/// solid is fine). A pending face, the copy's other common stop, reads as
+/// `PendingFace`, as `f64`'s walk reads it. Red with the refused copy
+/// flattened into `VolumeUncertified`.
 #[test]
 fn point_containment_at_a_dual_refuses_a_refused_copy_as_such() {
     use crate::solid_contain::PointInSolidError;
-    let body = a_needle_beside_a_pending_cube();
-    let needle = body.solids().next().unwrap().0;
     let far = geom_core::Point3::new(0.5, 5.0, 5.0).map(<Dual64 as geom_core::Real>::from_f64);
+    let body = a_needle_beside_a_nan_cube();
+    let needle = body.solids().next().unwrap().0;
     let read = crate::solid_contain::point_in_solid_of(&body, needle, far, band(), tol());
     assert!(
         matches!(
@@ -489,6 +508,13 @@ fn point_containment_at_a_dual_refuses_a_refused_copy_as_such() {
             Err(PointInSolidError::BaseUncopied { source, .. })
                 if matches!(**source, CopyOutError::Edge { .. })
         ),
+        "{read:?}"
+    );
+    let body = a_needle_beside_a_pending_cube();
+    let needle = body.solids().next().unwrap().0;
+    let read = crate::solid_contain::point_in_solid_of(&body, needle, far, band(), tol());
+    assert!(
+        matches!(read, Err(PointInSolidError::PendingFace { .. })),
         "{read:?}"
     );
 }
