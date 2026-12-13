@@ -15898,7 +15898,7 @@ mod properties_pane_tests {
                 !driven.app.session.doc().bit_eq(&held),
                 "premise: the drag previews a change"
             );
-            rev_escape_only(&mut driven);
+            escape_only(&mut driven);
             driven.frame(vec![button(to, false)]);
             driven.quiet();
             assert!(
@@ -15956,13 +15956,13 @@ mod properties_pane_tests {
                 driven.frame(vec![egui::Event::PointerMoved(to)]);
             }
             assert_ne!(steps(&driven), before, "premise: the drag moved a step");
-            rev_escape_only(&mut driven);
+            escape_only(&mut driven);
             driven.frame(vec![button(to, false)]);
             driven.quiet();
             assert_eq!(steps(&driven), before, "Escape abandoned the drag");
         }
 
-        fn rev_escape_only(driven: &mut Driven) {
+        fn escape_only(driven: &mut Driven) {
             driven.frame(vec![egui::Event::Key {
                 key: egui::Key::Escape,
                 physical_key: None,
