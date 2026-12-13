@@ -1213,6 +1213,35 @@ fn the_split_top(h: f64) -> Built {
     )
 }
 
+/// **A thin face's middle is found clear however thin the face is**
+/// (the wholeness ask's search, [`crate::clearance`]'s `part_distance`
+/// `a_point_clear_of`): the split top ([`the_split_top`]) a thousandth
+/// and a ten-thousandth high, far more than the band, its boundary all
+/// shared. Every vertex and edge middle of `B` stands on `A`'s
+/// boundary, so only a station of a cell decided inside can clear, and
+/// a cell is decided inside only once it is narrower than the face is
+/// high: seven halvings each way of `B`'s window leave every cell a
+/// hundred and twenty-eighth of its length wide, wider than the face at
+/// either height. The asks pass. Red where the search stops at a count
+/// of halvings rather than at the band's scale.
+#[test]
+fn a_thin_faces_middle_is_found_clear_below_any_count_of_halvings() {
+    let band_ = Band::linear(tol()).unwrap();
+    for h in [1e-3, 1e-4] {
+        let built = the_split_top(h);
+        let read = crate::clearance::AsksOf::asks_of(
+            &built.body,
+            [built.faces["A"], built.faces["B"]],
+            band_,
+        )
+        .unwrap_or_else(|e| panic!("the split top {h}: no window: {e:?}"));
+        assert!(
+            read.is_none(),
+            "the split top {h} high at {SCALAR}: {read:?}"
+        );
+    }
+}
+
 /// **A face wholly within the band of the other is refused by the
 /// wholeness ask, and one with a point past the band is not**
 /// (`docs/DESIGN.md` `[topology.tiers]`: where a face has no part beside

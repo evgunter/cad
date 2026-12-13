@@ -550,19 +550,11 @@ fn piece_of(
     }
 }
 
-/// **How many times the wholeness ask halves the face's own window each
-/// way** for its witness points, each level halving only the cells its
-/// region leaves undecided, every cell decided inside giving its centre
-/// station; at most [`WITNESS_CELLS`] undecided cells are carried to the
-/// next level, and at most [`WITNESS_TRIES`] stations of a level are
-/// read, farthest from what the two faces share first.
-const WITNESS_HALVINGS: u32 = 7;
-
-/// The undecided cells the wholeness ask carries to its next level.
-const WITNESS_CELLS: usize = 4096;
-
-/// The witnesses of one level the wholeness ask reads.
-const WITNESS_TRIES: usize = 16;
+/// **The cells the wholeness ask reads, at most**: the budget of its
+/// search for a point away from the face's boundary, spent one cell's
+/// region at a time ([`a_point_clear_of`]). Spent with cells above the
+/// band's scale still unread, the ask refuses as [`CellBudget::RunCuts`].
+const WITNESS_CELLS: u32 = RUN_CUTS;
 
 /// **How far the part `at` stands from the face of window `face`**,
 /// bounded from below over the face's kept cells and from above by
@@ -752,11 +744,24 @@ pub(super) fn distance_to_face(
 /// **Whether the face of `mine` has a point certified more than the band
 /// from the face of `other`**: its boundary's vertices and edge middles,
 /// then the centre stations of cells of its own window decided
-/// [`CellRegion::Inside`] (points certainly on it), found by halving the
-/// undecided cells level by level ([`WITNESS_HALVINGS`]), each set tried
-/// farthest from what the two share first, each read as a part
+/// [`CellRegion::Inside`] (points certainly on it), each read as a part
 /// ([`distance_to_face`]) until one clears. A station of a cell not
 /// decided inside is never a witness.
+///
+/// **The search is best-first**, from the cells standing farthest from
+/// what the two faces share: a cell's reach is the distance in model
+/// space, in metres, from the middle of its enclosure to the nearest
+/// shared vertex, the widest first among equals (and where the two share
+/// no vertex). A cell decided [`CellRegion::Outside`] holds none of the
+/// face and is dropped. A cell is halved across its wider side while its
+/// enclosure is wider than the band (`past_the_band` of its diameter):
+/// an undecided one, and one decided inside whose station did not clear
+/// but whose every point may still stand past the band (the station's
+/// distance plus the cell's diameter, its every point's distance from
+/// above, past the band). The search stops at a station that clears,
+/// with no cell above the band's scale left (no point found: the face
+/// is read as lying within the band of the other), or at
+/// [`WITNESS_CELLS`] cells read; the last two refuse.
 fn a_point_clear_of(
     mine: (&Keyed<Interval>, &FaceRead<'_>),
     shared: &[Point3<Interval>],
@@ -774,16 +779,11 @@ fn a_point_clear_of(
             .map(|q| (p - mid(q)).norm())
             .fold(f64::INFINITY, f64::min)
     };
-    let clears = |mut witnesses: Vec<Point3<Interval>>, region: &mut Regions<'_>| {
-        witnesses.sort_by(|a, b| reach(b).total_cmp(&reach(a)));
-        witnesses.into_iter().take(WITNESS_TRIES).any(|p| {
-            matches!(
-                distance_to_face(&PartAt::Point(p), other, other_keyed, region, band),
-                Read::Clear
-            )
-        })
+    let clears = |p: Point3<Interval>, region: &mut Regions<'_>| {
+        distance_to_face(&PartAt::Point(p), other, other_keyed, region, band)
     };
-    // The boundary's vertices and edge middles first.
+    // The boundary's vertices and edge middles first, farthest from what
+    // the two share first.
     let mut boundary: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
     for part in mine.edges.values() {
         if let Some((carrier, span)) = &part.arc {
@@ -792,44 +792,61 @@ fn a_point_clear_of(
             boundary.push(carrier.eval(Interval::from_f64(t)));
         }
     }
-    if clears(boundary, region) {
+    boundary.sort_by(|a, b| reach(b).total_cmp(&reach(a)));
+    if boundary
+        .into_iter()
+        .any(|p| matches!(clears(p, region), Read::Clear))
+    {
         return true;
     }
     // Then points away from the boundary, which a face whose boundary
-    // lies wholly within the band of the other (a disc on a rim it
+    // lies wholly within the band of the other (a cap on a rim it
     // shares) needs: the centre stations of cells of the face's own
-    // window its region decides inside, found by halving the cells it
-    // leaves undecided, level by level.
-    let mut undecided = vec![mine_w.root];
-    for _ in 0..WITNESS_HALVINGS {
-        let mut inside = Vec::new();
-        let mut next = Vec::new();
-        for c in undecided {
-            let (mu, mv) = (geom::mid_param(c.u.0, c.u.1), geom::mid_param(c.v.0, c.v.1));
-            for (u, v) in [
-                ((c.u.0, mu), (c.v.0, mv)),
-                ((mu, c.u.1), (c.v.0, mv)),
-                ((c.u.0, mu), (mv, c.v.1)),
-                ((mu, c.u.1), (mv, c.v.1)),
-            ] {
-                let cell = (mine_w.cell_on)(u, v);
-                match region.ask(mine_w, cell) {
-                    CellRegion::Inside => {
-                        let (cu, cv) = centre(cell.u, cell.v);
-                        inside.push(mine_w.surface.point_jet(cu, cv).point);
-                    }
-                    CellRegion::Undecided => next.push(cell),
-                    CellRegion::Outside => {}
-                }
-            }
-        }
-        if clears(inside, region) {
-            return true;
-        }
-        if next.len() > WITNESS_CELLS {
+    // window its region decides inside, best-first.
+    let key = |cell: &Cell| (reach(&cell.enc), width(&cell.enc));
+    let mut live = vec![(key(&mine_w.root), mine_w.root)];
+    let mut read = 0;
+    while let Some(k) = live
+        .iter()
+        .enumerate()
+        .max_by(|(_, (a, _)), (_, (b, _))| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(k, _)| k)
+    {
+        if read >= WITNESS_CELLS {
             return false;
         }
-        undecided = next;
+        read += 1;
+        let (_, cell) = live.swap_remove(k);
+        let wide = past_the_band(width(&cell.enc), band);
+        let halve = match region.ask(mine_w, cell) {
+            CellRegion::Outside => false,
+            CellRegion::Undecided => wide,
+            CellRegion::Inside => {
+                let (cu, cv) = centre(cell.u, cell.v);
+                match clears(mine_w.surface.point_jet(cu, cv).point, region) {
+                    Read::Clear => return true,
+                    Read::InBand(length) => {
+                        wide && past_the_band(hi(length) + width(&cell.enc), band)
+                    }
+                    Read::Undecided => wide,
+                }
+            }
+        };
+        if !halve {
+            continue;
+        }
+        let (u, v) = (cell.u, cell.v);
+        let halves = if u.1 - u.0 >= v.1 - v.0 {
+            let m = geom::mid_param(u.0, u.1);
+            (m > u.0 && m < u.1).then_some([((u.0, m), v), ((m, u.1), v)])
+        } else {
+            let m = geom::mid_param(v.0, v.1);
+            (m > v.0 && m < v.1).then_some([(u, (v.0, m)), (u, (m, v.1))])
+        };
+        for (u, v) in halves.into_iter().flatten() {
+            let cell = (mine_w.cell_on)(u, v);
+            live.push((key(&cell), cell));
+        }
     }
     false
 }
