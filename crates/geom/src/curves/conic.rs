@@ -503,6 +503,17 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         cs
     }
 
+    /// **The length of the terms a point over `(t0, t1)` is summed
+    /// from** (metres): about a centre the semi-axes, twice
+    /// [`Self::speed_hi`]; about an anchor the offsets from it, each at most
+    /// `|t|` of its semi-axis, so `2τ·speed_hi` (`τ` the window's larger end
+    /// in magnitude), held to four times it, and beside them the anchor's
+    /// own, which its construction forms at the smaller semi-axis's scale
+    /// ([`Self::speed_lo`]).
+    fn summand_length(&self, _window: (T, T)) -> T {
+        T::from_f64(2.0) * self.speed_hi()
+    }
+
     /// A bound on the curvature over the carrier, `speed_hi / speed_lo²`:
     /// an ellipse's tightest bend, at the ends of its larger semi-axis.
     fn curvature_hi(&self) -> T {
@@ -624,6 +635,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn principal_anomaly(&self, t: T) -> (T, T) {
         (**self).principal_anomaly(t)
+    }
+    fn summand_length(&self, window: (T, T)) -> T {
+        (**self).summand_length(window)
     }
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
         (**self).running_principal_anomaly(t)
@@ -1627,6 +1641,16 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn principal_anomaly(&self, t: T) -> (T, T) {
         self.basis(t).0
+    }
+
+    fn summand_length(&self, (t0, t1): (T, T)) -> T {
+        let (two, hi) = (T::from_f64(2.0), self.speed_hi());
+        match self.held {
+            Held::Centre => two * hi,
+            Held::Arc { .. } => {
+                (two * t0.abs().max(t1.abs())).min(two + two) * hi + self.speed_lo()
+            }
+        }
     }
 
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {

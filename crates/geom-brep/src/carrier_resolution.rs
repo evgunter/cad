@@ -9,10 +9,11 @@
 //! presumes (DESIGN.md Q1, "a few ulp at the model's extent"). What is
 //! charged is what a carrier's stored form amplifies past that: its
 //! points are summed from terms as long as its semi-axes, so an
-//! ellipse whose centre lies `A` off the arc it serves (a plane `θ` off
-//! a cylinder's axis stores one about `r/θ` away) resolves the arc only
-//! to about `u·A`, however close to the origin the arc lies. Read so,
-//! the resolution is the same wherever the part sits.
+//! ellipse held at a centre `A` off the arc it serves resolves the arc
+//! only to about `u·A`, however close to the origin the arc lies; one
+//! held on that arc sums a point from its anchor by offsets as long as
+//! the arc between them, and resolves it at that scale. Read so, the
+//! resolution is the same wherever the part sits.
 
 use geom::Curve3;
 use geom_core::SpanLocate;
@@ -33,16 +34,18 @@ use geom::carrier_speed::speed_hi;
 ///   it. `the_resolution_bounds_each_section_tables_carrier` holds the
 ///   whole allowance (this bound plus the coordinates' `4ε·|p|`) at ten
 ///   times the exact miss on every kind the tables mint a conic or a line
-///   for. At 32 the worst miss is `0.080` of it (a sphere's circle; a
-///   cylinder's ellipses, far centres included, `0.023`); at 16 the
-///   sphere's reaches `0.119` and the row reds, so 32 is the smallest
+///   for. At 32 the worst miss is `0.093` of it (a cylinder's ellipse,
+///   held on its arc, beside its anchor; a sphere's circle `0.080`); at
+///   16 those reach past `0.1` and the row reds, so 32 is the smallest
 ///   power of two that keeps that tenfold margin, not a derived count.
 const RESOLUTION_ROUNDINGS: f64 = 32.0;
 
 /// **`carrier`'s resolution over `t0 ..= t1`** (metres): the
 /// [`RESOLUTION_ROUNDINGS`] roundings of the terms its points are
-/// summed from — a conic's semi-axes, twice its [`speed_hi`] at most; a
-/// line's reach `|dir|·τ` — and one of the parameter, `u·τ` times
+/// summed from — a conic's semi-axes, twice its [`speed_hi`] at most,
+/// and an ellipse held on its arc its offsets from the anchor and the
+/// anchor's own ([`geom::Conic::summand_length`]); a line's reach
+/// `|dir|·τ` — and one of the parameter, `u·τ` times
 /// [`speed_hi`], `τ` the window's larger end in magnitude. `None` for a
 /// kind with no honest bound here: a spiric, whose radial root loses
 /// its digits where the oval runs flat across the trace, and a spline,
@@ -51,12 +54,11 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     let speed = speed_hi(carrier)?;
     let tau = t0.abs().max(t1.abs());
     // `speed_hi` answers a line and the conics alone.
-    let reach = if carrier.is_curved() {
-        T::from_f64(2.0)
-    } else {
-        tau
+    let summands = match carrier.conic() {
+        Some(conic) => conic.summand_length((t0, t1)),
+        None => speed * tau,
     };
-    Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
+    Some(T::from_f64(UNIT_ROUNDOFF) * (T::from_f64(RESOLUTION_ROUNDINGS) * summands + speed * tau))
 }
 
 #[cfg(test)]
