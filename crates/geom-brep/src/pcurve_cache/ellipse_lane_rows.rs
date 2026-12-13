@@ -499,10 +499,7 @@ fn an_ellipses_form_stays_within_its_bound_on_every_chart() {
         );
     }
     for (what, carrier, at, axis, r, small) in others {
-        let Some(conic) = carrier.conic() else {
-            unreachable!("an ellipse")
-        };
-        let held = other_charts_within(conic, at, axis, r, small);
+        let held = other_charts_within(&carrier, at, axis, r, small);
         for (chart, within) in ["sphere", "cylinder", "torus"].into_iter().zip(held) {
             assert!(
                 within,

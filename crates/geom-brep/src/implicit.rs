@@ -2094,8 +2094,9 @@ mod conic_tests {
 
     /// **The torus implicit along a conic is the degree-4 polynomial
     /// formed by the polynomial's products.** Against tori in several
-    /// poses, for every ellipse here, a circle, and a frame that is not
-    /// orthonormal, [`conic_torus_form`]'s value agrees with
+    /// poses, for every ellipse here, a circle, and an ellipse whose seam
+    /// is re-chosen off its own (`Frame::new` squares it),
+    /// [`conic_torus_form`]'s value agrees with
     /// `F = (|q|² + R² − r²)² − 4R²(|q|² − (q·â)²)` evaluated at the
     /// carrier's own points to within the value's own bound and the direct
     /// reading's rounding at the form's terms; on the circle its part past
@@ -2195,8 +2196,8 @@ mod conic_tests {
 
     /// **The jet is the form's derivatives, read at the point.** For
     /// every conic and torus of
-    /// [`the_torus_form_is_the_implicit_along_the_carrier`], the skewed
-    /// frame included, [`conic_torus_jet`]'s `F⁽ʲ⁾` agrees with the form's
+    /// [`the_torus_form_is_the_implicit_along_the_carrier`], the re-seamed
+    /// ellipse included, [`conic_torus_jet`]'s `F⁽ʲ⁾` agrees with the form's
     /// own ([`geom::ConicPoly::jet_at`]) to within the two bounds. And on
     /// a circle of radius 1000 grazing the tube, where the form's noise is
     /// some `10⁻³` m⁴, the jet's bounds stay within `10⁻⁹` of its scale
