@@ -1,0 +1,18 @@
+# Review brief — PR 9209, the edge certificates admit the fitted chart image through the net entry (SCALAR)
+
+Read `briefs/reviewer-common.md` on this branch first, and `docs/prompts/reviewer-style-lane.md` by path. Tier: SINGLE FULL. Frozen head: `de9475eb00` on `scalar/the-fitted-chart-image-enters-at-its-door` (PR 9209). Review that head; the lane is building the unit's second half on the same branch meanwhile, so do not review later commits.
+
+The unit's row: `work/scalar/the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t.md`. Ground: DL5.2 and DL5.3 in `crates/geom-core/README.md` (a fitted image is a proposal, `f64` until one door admits it; PR 7641), and the unit brief `briefs/the-fitted-chart-image-enters-at-its-door.md`. Out of scope: which pcurve arm holds an admitted fit (that is `[ev]` PR 9208's), and the mint's own lift (the second half).
+
+## Claims to falsify
+
+1. **One door for a fitted net.** Every fitted net a certificate consumer reads at `T` enters through `geom_core::solved::admit_net`; the only production lift of a fit left is the marked one in `pcurve_cache::general_image_lane`. Falsify by finding a lift of a fit's net by any spelling (`from_computed`, `map_scalar`, `from_f64`, a helper several calls from its producer) outside the entry, in any crate.
+2. **No net leaves unchecked.** `admit_net` runs the check on the net it built, and returns it only beside what that check bounded; no caller can get the `T` net, or an `Admitted` net, without the check having run on that same net. Falsify with a path, a type hole, or a mutant that stays green.
+3. **The bound is the certificate's.** For each of the three consumers (`residual_nurbs_limbs`, `plane_nurbs_incidence`, `nurbs_pair_limbs`), the `B` returned is the certificate's own result, and its envelope is the one the lane then reports and a reader reads. Falsify with a consumer that reports a different envelope, or reads the net past its bound.
+4. **Nothing moves.** At `f64` every value is bit-identical to main; at `Interval` and `Sym` the only possible move is the climb's rung read (ulp-level); no verdict, refusal or row moves. Falsify with the fast sets at default ε and 1e-12, and a differential on the climb's rung where you can make one.
+5. **The climb's rung read at `f64` is a structure choice, not a certified verdict.** `general_chart_image` now reads the degree-1 image at `f64` (`straight.eval(mid(station))`) where it read the lifted image at `T`. Is the miss it compares against `GENERAL_IMAGE_MISS · band.zero()` only selecting a construction (allowed at `f64`, DL5.3), or does a certified answer now rest on an `f64` number (DL5.2)? Trace what reads the rung's outcome.
+6. **The type change is safe.** `Admitted<V, B = Reach>` leaves every existing `Admitted<T>` reader as it was, and PR 9200's `decide_admit` keeps `Reach` as the default. `admit_net` does not compile at a dual (doctest) and is right at `Interval`.
+7. **The rows pin the contract.** `net_entry_rows` and the mutant `net-entry-unchecked` (all four rows red) pin claim 2 and 3; say what a plausible wrong entry would still pass.
+8. **The sweep is complete.** Pass 2's list of fit producers (`interpolate*`, `approximate`, `broken_interpolant`) and their dispositions are right; find a producer or lift it missed.
+
+Report per `briefs/reviewer-common.md`: verdict on the ladder, findings MAJOR / MINOR / NOTE each marked DEMONSTRATED or BY-INSPECTION, claims, style, executed and not executed, deviations. Push useful rows on `scalar/review-fitted-chart-r1` (no trailers). Send the report to the orchestrator by `send_message` to `@parent`, as its text, not a file path.
