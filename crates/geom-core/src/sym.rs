@@ -5747,6 +5747,7 @@ impl<T: Decide> Sym<T> {
         #[cfg(feature = "probe")]
         let mark = crate::k_stats::sink_mark();
         note_witness(T::WITNESS);
+        // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(band);
         if let Some(deferred) =
             deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())

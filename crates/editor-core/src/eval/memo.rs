@@ -222,7 +222,7 @@ where
 {
     #[expect(
         clippy::disallowed_methods,
-        reason = "a content key hashes the value's bits beside its node; it reads no sign"
+        reason = "content key: a content key hashes the value's bits beside its node; it reads no sign"
     )]
     fn feed(&self, h: &mut KeyHasher) {
         self.value().feed(h);

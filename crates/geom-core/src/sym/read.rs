@@ -262,6 +262,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
+        // read-door: door — the intersection with the first-order enclosure
         if let Ok(decided) = x.sign_within(band) {
             sess.reads.counts.decided += 1;
             return Some(Ok(decided));
@@ -276,6 +277,7 @@ fn read_in(
             sess.reads.counts.declined += 1;
             return None;
         };
+        // read-door: door — the intersection with the normal form's enclosure
         if let Ok(decided) = x.sign_within(band) {
             sess.reads.counts.decided += 1;
             sess.reads.counts.by_form += 1;
@@ -289,6 +291,7 @@ fn read_in(
         return None;
     }
     sess.reads.counts.unsettled += 1;
+    // read-door: door — the intersection's own reading, unsettled
     at.map(|x| x.sign_within(band))
 }
 
@@ -934,14 +937,27 @@ mod tests {
 
     /// **A value that is not its expression's declines**: a
     /// `free_identity` margin's number is a measured bound, and the free
-    /// variable it holds has no enclosure.
+    /// variable it holds has no enclosure. `(f + x) − x + 1.5`, `f` free at
+    /// `[-1, 1]` and `x` over `[0, 1]`: the value straddles (`[-0.5, 3.5]`)
+    /// and the door, which reads no enclosure for `f`, leaves it so. Red
+    /// where the door reads the free variable's number as an enclosure
+    /// (then `f + 1.5` reads positive).
     #[test]
     fn a_free_variable_declines() {
-        let (out, _) = shipped(|| {
+        let ((out, counts), _) = shipped(|| {
+            let x = param("x", 0.0, 1.0);
             let free = S::free(Interval::from_bounds(-1.0, 1.0));
-            decided(free + lit(0.5))
+            (
+                decided((free + x) - x + lit(1.5)),
+                read_counts().expect("a session"),
+            )
         });
         assert!(out.is_err(), "no expression is read: {out:?}");
+        assert_eq!(
+            (counts.asks, counts.decided),
+            (1, 0),
+            "the door was asked and read nothing: {counts:?}"
+        );
     }
 
     /// **An opaque value declines**: `(x + o) − x − 1.5`, `o` an opaque
@@ -1025,8 +1041,9 @@ mod tests {
     /// **Each method encloses the real at every member.** A table of
     /// expressions over boxes, each read at a grid of members (the box's
     /// corners and interior points, every parameter at a point), whose
-    /// point readings must lie in the first-order enclosure. Red under
-    /// the mutant that shrinks the first-order remainder.
+    /// point readings must meet the first-order enclosure: each point
+    /// reading encloses the member's real, so a disjoint one is a member
+    /// outside. Red under the mutant that drops the first-order remainder.
     #[test]
     fn the_first_order_enclosure_holds_every_member() {
         type Expr = fn(S, S) -> S;
@@ -1092,10 +1109,14 @@ mod tests {
             for fx in GRID {
                 for fy in GRID {
                     let (px, py) = (xl + fx * (xh - xl), yl + fy * (yh - yl));
+                    // The point reading encloses the real at the member, so
+                    // the door's enclosure holds the member's real only if
+                    // the two meet (the contract); a point reading may poke
+                    // out of it by rounding on a correct door.
                     let at = f(S::from_f64(px), S::from_f64(py)).value();
                     assert!(
-                        enc.lo() <= at.lo() && at.hi() <= enc.hi(),
-                        "{what} at ({px}, {py}) reads [{:e}, {:e}] outside [{:e}, {:e}]",
+                        at.lo() <= enc.hi() && enc.lo() <= at.hi(),
+                        "{what} at ({px}, {py}) reads [{:e}, {:e}], disjoint from [{:e}, {:e}]",
                         at.lo(),
                         at.hi(),
                         enc.lo(),

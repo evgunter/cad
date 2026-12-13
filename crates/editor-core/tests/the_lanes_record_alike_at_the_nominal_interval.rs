@@ -228,3 +228,37 @@ fn the_witnesses_hold_every_node_kind_a_document_evaluates() {
         .collect();
     assert!(missing.is_empty(), "no witness holds a {missing:?} node");
 }
+
+/// **A zero-width replay records alike with the read door open or shut**
+/// (ERROR-DESIGN E6, and the door's opening predicate in
+/// `geom_core::sym::read`): at the nominal no parameter has width, so no
+/// margin's expression reaches a moving one and the door never opens;
+/// the box lane's record is the plain lane's whether `read_door` is on or
+/// off. Every corpus witness, driven as the tests above drive it. Red
+/// where the door opens by anything but a moving parameter in the
+/// margin's expression.
+#[test]
+fn a_zero_width_replay_records_alike_with_the_read_door_open_or_shut() {
+    let tol = Tol::witness();
+    let mut shut = DriveConfig::default();
+    shut.symbolic.rules.read_door = false;
+    let mut compared = 0;
+    for d in corpus::documents() {
+        let doc = driven(&d.doc);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let Ok([_, open]) = lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), tol)
+        else {
+            continue;
+        };
+        let [_, closed] = lanes_at_the_nominal(&doc, &analyzed, &shut, tol)
+            .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
+        assert!(
+            open == closed,
+            "{}: the zero-width replay records otherwise with the read door open: {:?}",
+            d.name,
+            first_difference(&closed, &open)
+        );
+        compared += 1;
+    }
+    assert!(compared > 10, "the corpus drives: {compared}");
+}

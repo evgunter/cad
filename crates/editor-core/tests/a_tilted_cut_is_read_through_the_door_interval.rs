@@ -107,8 +107,14 @@ fn driven(half: f64, max_leaves: usize) -> ParamBoxVerdict {
 
 /// **Every certified leaf speaks for its members' `f64` builds**: at its
 /// ends and at interior points, the cut rebuilt at `f64` takes the
-/// witness's decisions and fails no node. The soundness regression of a
-/// read that encloses more than it should.
+/// witness's decisions and fails no node. What it pins is this document:
+/// a door that certified a leaf over a member that builds otherwise.
+/// It does not pin the first-order enclosure's soundness: with the unary
+/// remainder or the product's cross term dropped this document's members
+/// still build alike (measured by the read door's review), so a too-narrow
+/// enclosure that turns no decision here passes it. Soundness at every
+/// member is `geom-core`'s `sym::read::review_probe::random_programs_hold_every_member`
+/// and `sym::read::review_rows::review_every_node_of_a_random_graph_encloses_its_members`.
 fn members_agree(v: &ParamBoxVerdict, half: f64) {
     let witness = v.witness_vector().key();
     for l in v.certified() {

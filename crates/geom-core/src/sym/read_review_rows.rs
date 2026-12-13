@@ -327,16 +327,16 @@ struct Counts {
     decision_conflicts: u64,
 }
 
+/// This run's seed and graph count: the seed drawn per process and
+/// logged by the workspace's fuzz harness (`CAD_FUZZ_SEED` replays it),
+/// the count scaled by `CAD_FUZZ_EFFORT`.
 fn seeds() -> (u64, u64) {
-    let n = std::env::var("READ_REVIEW_GRAPHS")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(300);
-    let s = std::env::var("READ_REVIEW_SEED")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(1);
-    (s, n)
+    let s = test_utils::fuzz::seed();
+    println!(
+        "[fuzz] read door review rows: seed=0x{s:016x} effort={} — replay with CAD_FUZZ_SEED=0x{s:016x}",
+        test_utils::fuzz::effort()
+    );
+    (s | 1, test_utils::fuzz::scaled(300) as u64)
 }
 
 /// **Every node of a random graph, read over a random box, encloses its

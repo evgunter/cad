@@ -317,3 +317,39 @@ fn read_door_certified_mass() {
         );
     }
 }
+
+/// R2's filleted bracket at `1e-3`, a zero-term budget, 512 leaves
+/// (`m10_7_r2_probes_interval`'s zero-budget row's document): every leaf
+/// is refused at the budget with the door open or shut, and the door
+/// decides about 400 margins a leaf on the way.
+#[test]
+#[ignore = "instrument: prints the zero-budget bracket's drive time"]
+fn read_door_zero_budget_bracket() {
+    let tol = Tol::witness();
+    let doc = crate::m10_7_r2_probes_interval::bracket(1.0e-3, tol).0;
+    let dials = editor_core::drive::SymbolicDials {
+        enabled: true,
+        max_terms: 0,
+        max_degree: 0,
+        ..editor_core::drive::SymbolicDials::default()
+    };
+    let t0 = std::time::Instant::now();
+    let v = drive(
+        &doc,
+        &analyzed_box(&doc, &AnalysisPolicy::default()),
+        &DriveConfig {
+            symbolic: dials,
+            max_leaves: 512,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        tol,
+    )
+    .expect("drives");
+    println!(
+        "COST zero-budget bracket: certified {} refused {} in {:.2} s",
+        v.certified().len(),
+        v.refused().len(),
+        t0.elapsed().as_secs_f64()
+    );
+}

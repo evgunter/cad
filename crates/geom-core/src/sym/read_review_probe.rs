@@ -195,6 +195,9 @@ struct Counts {
     checked_read: u64,
     members: u64,
     member_undefined_under_read: u64,
+    /// Members whose point enclosure does not certify and whose `f64`
+    /// reading is a number: no evidence either way.
+    member_unverified: u64,
     member_disjoint: u64,
     member_mid_outside: u64,
     meet_empty: u64,
@@ -203,6 +206,17 @@ struct Counts {
     door_decided_invalid: u64,
     door_decided_invalid_with_undefined_member: u64,
     tighter_than_value: u64,
+}
+
+/// This sweep's seed: drawn per process and logged by the workspace's
+/// fuzz harness (`CAD_FUZZ_SEED` replays it), never zero.
+fn fuzz_seed(label: &str) -> u64 {
+    let s = test_utils::fuzz::seed();
+    println!(
+        "[fuzz] {label}: seed=0x{s:016x} effort={} — replay with CAD_FUZZ_SEED=0x{s:016x}",
+        test_utils::fuzz::effort()
+    );
+    s | 1
 }
 
 fn run(seed: u64, n: u64, hulls: bool) -> Counts {
@@ -225,6 +239,11 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
                 eval(&prog, &p, &|a, b| a.enclosure_hull(b))
             })
             .collect();
+        // Whether a member is undefined: its point enclosure holds no real
+        // (empty or ill-formed). One that does not certify but holds reals
+        // (a cancellation rounding to `[-ulp, ulp]` under a root, an
+        // argument exactly at `asin`'s edge) is no evidence either way.
+        let undefined: Vec<bool> = pts.iter().map(|p| !(p.lo() <= p.hi())).collect();
         k.programs += 1;
         let ((value, held, checked, door), _) =
             with_session_rules(budget, SymRules::shipped(), || {
@@ -297,8 +316,12 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
                     k.tighter_than_value += 1;
                 }
             }
-            for (m, p) in ms.iter().zip(&pts) {
+            for ((m, p), &nan) in ms.iter().zip(&pts).zip(&undefined) {
                 k.members += 1;
+                if !p.is_certified() && !nan {
+                    k.member_unverified += 1;
+                    continue;
+                }
                 if !p.is_certified() {
                     // A hull's point evaluation is a set, and an
                     // undefined member under a certified value is a
@@ -345,9 +368,9 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
             if !value_ok {
                 k.door_decided_invalid += 1;
             }
-            for (m, p) in ms.iter().zip(&pts) {
+            for ((m, p), &nan) in ms.iter().zip(&pts).zip(&undefined) {
                 if !p.is_certified() {
-                    if !value_ok {
+                    if !value_ok && nan {
                         k.door_decided_invalid_with_undefined_member += 1;
                         eprintln!(
                             "INVALID DECIDED WITH UNDEFINED MEMBER seed {seed} it {it}: {prog:?} over {br:?} at {m:?} cut {c:e}"
@@ -383,8 +406,13 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
 #[test]
 fn random_programs_hold_every_member() {
     let mut total = Counts::default();
+    let base = fuzz_seed("read door probe: programs");
     for seed in 1..=8u64 {
-        let k = run(seed * 7919, 2500, false);
+        let k = run(
+            base ^ seed.wrapping_mul(7919),
+            test_utils::fuzz::scaled(2500) as u64,
+            false,
+        );
         eprintln!("seed {seed}: {k:?}");
         total.programs += k.programs;
         total.value_certified += k.value_certified;
@@ -393,6 +421,7 @@ fn random_programs_hold_every_member() {
         total.checked_read += k.checked_read;
         total.members += k.members;
         total.member_undefined_under_read += k.member_undefined_under_read;
+        total.member_unverified += k.member_unverified;
         total.member_disjoint += k.member_disjoint;
         total.member_mid_outside += k.member_mid_outside;
         total.meet_empty += k.meet_empty;
@@ -423,7 +452,11 @@ fn random_programs_hold_every_member() {
 /// set between its operands, so only a disjoint member is counted.
 #[test]
 fn random_programs_with_hulls_hold_every_member() {
-    let k = run(104_729, 6000, true);
+    let k = run(
+        fuzz_seed("read door probe: programs with hulls"),
+        test_utils::fuzz::scaled(6000) as u64,
+        true,
+    );
     eprintln!("hulls: {k:?}");
     assert_eq!(k.member_disjoint, 0, "{k:?}");
     assert_eq!(k.meet_empty, 0, "{k:?}");

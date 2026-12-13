@@ -3969,7 +3969,7 @@ pub(crate) mod leaf {
     /// verdict report as "not of this build".
     #[expect(
         clippy::disallowed_methods,
-        reason = "a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
+        reason = "handoff: a replayed leaf's results are handed to their consumers at the lane's interval; no margin is decided on them here, and the range a measure reports is `a-reported-measures-range-over-a-box-is-its-values-bracket`'s"
     )]
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
@@ -4656,7 +4656,7 @@ where
 {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the solver's f64 proposal reads the value's number; its admitting check runs at the lane"
+        reason = "proposal: the solver's f64 proposal reads the value's number; its admitting check runs at the lane"
     )]
     fn quoted(self) -> f64 {
         self.value().quoted()
@@ -4664,7 +4664,7 @@ where
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "the solver's f64 bound reads the value's upper end; it decides no margin"
+        reason = "sign: the solver reads the value's upper end, and `mate::solve::on_an_axis` reads it as a sign past the read door (work/msolve/a-mate-on-an-axis-reads-an-upper-end-as-a-sign-past-the-read-door.md)"
     )]
     fn upper(self) -> f64 {
         self.value().upper()
@@ -4672,7 +4672,7 @@ where
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks"
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
     )]
     fn exactly_zero(self) -> bool {
         self.value().exactly_zero()
@@ -4686,7 +4686,7 @@ where
     /// follow-up (BOXFINISH's EX1, `Expression::proves_zero`).
     #[expect(
         clippy::disallowed_methods,
-        reason = "an enclosure of exactly [0, 0] is zero at every member: a definite answer of the value, which the door never re-asks"
+        reason = "exact zero: an enclosure of exactly [0, 0] is zero at every member, a definite answer of the value, which the door never re-asks"
     )]
     fn zero_everywhere(self) -> bool {
         self.value().exactly_zero()
