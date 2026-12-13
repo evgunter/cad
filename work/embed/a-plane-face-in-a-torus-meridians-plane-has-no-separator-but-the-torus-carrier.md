@@ -81,7 +81,9 @@ carrier; on the branch the carrier arm runs first and answers them.
 What still moves only with the arm, against main's own pins: the
 coaxial seam at `Interval` (30 poses at the default ε and 1e-6; at
 1e-12 `A ∪ B` as built and on non-dyadic coordinates), the mirrored
-bar, vertex-on-the-face and notched half donut at `Interval` (and the
-notched mirrored at `f64`) at the default ε and 1e-6, the bar less the
-ring (main had embedded the ring less the bar), and the pierced ring in
-the poses `pierced_holds` names. Re-pinned per ε on main's walk.
+vertex-on-the-face and notched half donut at `Interval` at the default
+ε and 1e-6, the bar less the ring (main had embedded the ring less the
+bar), and the pierced ring in the poses `pierced_holds` names.
+Re-pinned per ε on main's walk. Merging main `8746f5475b` (its
+`corner_cut`) put the bar's mirrored poses at `Interval` back to
+refusing, and its own reading embeds the mirrored `f64` poses.
