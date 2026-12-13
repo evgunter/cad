@@ -2,12 +2,13 @@
 id: a-retrying-drives-ladder-closes-no-decision-on-main
 kind: issue
 title: The line×line fillet records no radial, so the tier lost 37 decisions a leaf on the bracket at PR 7686 (the retrying key rows are green on another fixture since PR 8382)
-status: dispatched
+status: closed
 priority: P1
 cost: M
 opened: 2026-11-29
 branch: boxfinish/fillet-radials
-blocked_on: [8365]
+closed: 2026-12-13
+pr: 9119
 ---
 
 
@@ -312,3 +313,18 @@ to take back freezes any more:
 - No document in the unit's set retries at the drive's default budget,
   so the ladder has no default-budget row: the bracket's no-rung row
   reads that budget too.
+
+## Closed (2026-12-13, PR 9119)
+
+The line×line fillet records the two radials it proved its ends by,
+built from its legs' held directors, and spells its setback with the
+corner's decided turn as a literal sign: the final state both designers
+recommended. On the bracket the tier proves 1399 and freezes 4 at the
+drive's default budget, against this row's target of at least 1,329
+proved and at most 53 frozen. The 72 margins M2 measured behind a minted
+radial are theorems with no ladder. The rung's row is the pad at 64
+terms (`sym_9_the_rule_g_rung_closes_the_pads_frozen_decisions`), and the
+bracket's no-rung row reads both budgets. Residue is filed:
+`one-end-of-a-mixed-line-arc-fillet-holds-its-radial-and-records-none`,
+`fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction`, and
+the angle-spelled leg's director on PROFILE's slate.
