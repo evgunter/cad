@@ -1,5 +1,9 @@
-//! Review probes for `DocEdit::SetDrawnOn` (PR 9164): round trips, cycles
-//! through a chain, traced faces kept or refused.
+//! **The doors that write a profile's frame** (`DocEdit::SetDrawnOn`,
+//! `DocEdit::SetParam` at its frame): a round trip that leaves the
+//! document as it was, a frame that reads the profile (through a chain,
+//! or through a space read by name) refused as a cycle, traced faces
+//! kept on a frame of their space and refused off it, and a trace step
+//! refused on a profile drawn free.
 
 #![allow(
     clippy::expect_used,
@@ -66,7 +70,7 @@ struct Rich {
 }
 
 fn rich() -> Rich {
-    let doc = ProfileDoc::empty_derived("review_set_drawn_on", Tol::witness());
+    let doc = ProfileDoc::empty_derived("set_drawn_on_doors", Tol::witness());
     let (doc, outline) = fixture::insert(
         doc,
         Node::Profile(fixture::desc(vec![vec![
@@ -129,10 +133,10 @@ fn rich() -> Rich {
     }
 }
 
-/// **Dispatcher claim 1**: free → on a datum → free leaves the whole
+/// free → on a datum → free leaves the whole
 /// document as it was (nodes, variables, mint).
 #[test]
-fn review_free_to_datum_and_back_is_the_document_it_was() {
+fn free_to_datum_and_back_is_the_document_it_was() {
     let r = rich();
     let top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.block_copy)),
@@ -148,7 +152,6 @@ fn review_free_to_datum_and_back_is_the_document_it_was() {
         Tol::witness(),
     )
     .expect("the door puts the profile on the datum");
-    eprintln!("maintenance on: {:?}", applied.maintenance);
     let drawn = applied.doc;
     let ev = fixture::run(&drawn, &editor_core::EvalOptions::default());
     for (what, node) in [
@@ -157,13 +160,11 @@ fn review_free_to_datum_and_back_is_the_document_it_was() {
         ("revolve", r.revolve),
         ("copy", r.boss_copy),
     ] {
-        eprintln!(
-            "on the datum, {what}: {:?}",
-            ev.nodes.get(&node).map(|n| matches!(n, NodeResult::Ok(_)))
+        assert!(
+            matches!(ev.nodes.get(&node), Some(NodeResult::Ok(_))),
+            "on the datum, the {what} builds: {:?}",
+            ev.node_error(node).map(|e| e.kind.to_string())
         );
-        if let Some(e) = ev.node_error(node) {
-            eprintln!("   {what} error: {}", e.kind);
-        }
     }
     let applied = editor_core::apply(
         &drawn,
@@ -174,7 +175,6 @@ fn review_free_to_datum_and_back_is_the_document_it_was() {
         Tol::witness(),
     )
     .expect("the door takes the profile off");
-    eprintln!("maintenance off: {:?}", applied.maintenance);
     let freed = applied.doc;
     for id in doc.ids() {
         assert_eq!(freed.node(id), doc.node(id), "node {id:?} as it was");
@@ -186,11 +186,11 @@ fn review_free_to_datum_and_back_is_the_document_it_was() {
     assert!(freed == doc, "the whole document is the one it was");
 }
 
-/// **Dispatcher claim 2, through a chain**: a datum flush on another
+/// a datum flush on another
 /// datum that stands on the boss's top reads the profile; drawing the
 /// profile on it is refused as a cycle.
 #[test]
-fn review_a_datum_reading_the_profile_through_a_chain_cycles() {
+fn a_datum_reading_the_profile_through_a_chain_cycles() {
     let r = rich();
     let boss_top = Operand::select(
         editor_core::BodyRead::plain(Operand::from(r.boss_copy)),
@@ -218,11 +218,11 @@ fn review_a_datum_reading_the_profile_through_a_chain_cycles() {
     );
 }
 
-/// **Dispatcher claim 2, by the space read**: a datum placed into the
+/// a datum placed into the
 /// boss's own space reads the boss's space output, so drawing the
 /// profile on it cycles.
 #[test]
-fn review_a_datum_in_the_bosss_own_space_cycles() {
+fn a_datum_in_the_bosss_own_space_cycles() {
     let r = rich();
     let space = r.doc.output(r.boss, 1).expect("an extrude's space");
     let (doc, _d, frame) = bare_datum(r.doc, space);
@@ -240,11 +240,11 @@ fn review_a_datum_in_the_bosss_own_space_cycles() {
     );
 }
 
-/// **PR claim 1**: a profile tracing its body's wall, re-pointed by the
+/// a profile tracing its body's wall, re-pointed by the
 /// slot door onto a datum in that body's space at its origin, keeps its
 /// traces and builds.
 #[test]
-fn review_a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
+fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
     let (doc, cyl) = cylinder(RADIUS, None);
     let frame = editor_core::test_support::frame_on(
         &doc,
@@ -301,16 +301,17 @@ fn review_a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
             }),
         },
     );
-    eprintln!(
-        "SetDrawnOn whole with the traced faces: {:?}",
-        whole.as_ref().map(|_| ())
+    assert!(
+        whole.is_ok(),
+        "the door writes the frame with the traced faces given whole: {:?}",
+        whole.map(|_| ())
     );
 }
 
-/// **PR claim 1's other half**: a datum in the WORLD while the traced
+/// a datum in the WORLD while the traced
 /// body is in its own space: the re-point is refused with its reason.
 #[test]
-fn review_a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
+fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
     let (doc, cyl) = cylinder(RADIUS, None);
     let frame = editor_core::test_support::frame_on(
         &doc,
@@ -329,20 +330,16 @@ fn review_a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
             fresh: Vec::new(),
         },
     );
-    eprintln!(
-        "world datum re-point: {:?}",
-        moved.as_ref().map(|_| ()).map_err(|e| format!("{e:?}"))
-    );
     assert!(
         moved.is_err(),
         "a frame in another space than the traces is refused"
     );
 }
 
-/// **PR claim 2**: Draw free on a profile whose steps read a traced face
+/// Draw free on a profile whose steps read a traced face
 /// is refused by the door.
 #[test]
-fn review_draw_free_on_a_traced_profile_is_refused() {
+fn draw_free_on_a_traced_profile_is_refused() {
     let (doc, cyl) = cylinder(RADIUS, None);
     let frame = editor_core::test_support::frame_on(
         &doc,
@@ -357,47 +354,23 @@ fn review_draw_free_on_a_traced_profile_is_refused() {
             node: scene.footprint,
             on: None,
         },
-    );
-    eprintln!(
-        "draw free on a traced profile: {:?}",
-        freed.as_ref().map(|_| ()).map_err(|e| format!("{e:?}"))
     );
     assert!(
-        matches!(freed, Err(EditError::ProfileProgramRefused { .. })),
-        "refused: {:?}",
+        matches!(
+            &freed,
+            Err(EditError::ProfileProgramRefused { refusal, .. })
+                if matches!(
+                    &**refusal,
+                    editor_core::ProgramRefusal::Trace(editor_core::TraceRefusal {
+                        fault: editor_core::TraceStepFault::Undrawn,
+                        ..
+                    })
+                )
+        ),
+        "refused, a trace read with no frame: {:?}",
         freed.map(|_| ())
     );
-}
-
-/// Follow-up: what evaluation says of a traced profile drawn free, and
-/// whether the insert door refuses a free profile with a trace step.
-#[test]
-fn review_follow_up_draw_free_traced_evaluates() {
-    let (doc, cyl) = cylinder(RADIUS, None);
-    let frame = editor_core::test_support::frame_on(
-        &doc,
-        &Operand::output(cyl, 0),
-        &editor_core::Frame::IDENTITY,
-        Tol::witness(),
-    );
-    let scene = boss_on(doc, cyl, frame, boss_steps());
-    let freed = apply(
-        &scene.doc,
-        DocEdit::SetDrawnOn {
-            node: scene.footprint,
-            on: None,
-        },
-    )
-    .expect("written");
-    let ev = eval(&freed);
-    eprintln!(
-        "FOLLOWUP freed footprint: {:?}",
-        ev.node_error(scene.footprint).map(|e| e.kind.to_string())
-    );
-    eprintln!(
-        "FOLLOWUP freed boss: {:?}",
-        ev.node_error(scene.boss).map(|e| e.kind.to_string())
-    );
+    // The insert door asks the same of a free profile with a trace step.
     let inserted = editor_core::apply(
         &scene.doc,
         &DocEdit::InsertNode {
@@ -410,47 +383,9 @@ fn review_follow_up_draw_free_traced_evaluates() {
         },
         Tol::witness(),
     );
-    eprintln!(
-        "FOLLOWUP insert of a free profile with a trace step: {:?}",
-        inserted.map(|_| ()).map_err(|e| e.to_string())
-    );
-}
-
-/// Follow-up: the datum in the boss's own space, evaluated.
-#[test]
-fn review_follow_up_datum_in_own_space_evaluates() {
-    let r = rich();
-    let space = r.doc.output(r.boss, 1).expect("an extrude's space");
-    let (doc, d, frame) = bare_datum(r.doc, space);
-    let drawn = apply(
-        &doc,
-        DocEdit::SetDrawnOn {
-            node: r.profile,
-            on: on(frame),
-        },
-    )
-    .expect("admitted");
-    let ev = fixture::run(&drawn, &editor_core::EvalOptions::default());
-    for (what, node) in [
-        ("datum", d),
-        ("profile", r.profile),
-        ("boss", r.boss),
-        ("revolve", r.revolve),
-        ("copy", r.boss_copy),
-    ] {
-        eprintln!(
-            "FOLLOWUP own-space {what}: ok={:?} err={:?}",
-            ev.nodes.get(&node).map(|n| matches!(n, NodeResult::Ok(_))),
-            ev.node_error(node).map(|e| e.kind.to_string())
-        );
-    }
-    eprintln!(
-        "FOLLOWUP spaces: boss {:?} space var {:?}",
-        drawn.node_space(r.boss),
-        space
-    );
-    eprintln!(
-        "FOLLOWUP cascade of profile: {:?}",
-        editor_core::cascade_delete_order(&drawn, r.profile)
+    assert!(
+        matches!(inserted, Err(EditError::ProfileProgramRefused { .. })),
+        "the insert door refuses it too: {:?}",
+        inserted.map(|_| ())
     );
 }

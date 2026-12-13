@@ -2555,7 +2555,9 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
 /// The first program fault in the document's profile and path nodes
 /// (module docs): a step order the program's shape refuses at every
 /// value, read off the program alone
-/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), then
+/// ([`ProfileProgram::lattice`](crate::ProfileProgram::lattice)), a
+/// step reading a trace the profile does not hold
+/// ([`ProfileProgram::trace_fault`](crate::ProfileProgram::trace_fault)), then
 /// a profile's blocks' faults in the document (`Doc::block_fault`); and
 /// a path's program that is not one chain drawn on no frame
 /// ([`crate::ProfilePayload::path_fault`]).
@@ -2565,6 +2567,7 @@ fn first_program_fault(snapshot: &ProfileDoc) -> Option<(RecipeNodeId, ProgramRe
         let checked = match node {
             Node::Profile(program) => program
                 .lattice()
+                .and_then(|()| program.trace_fault())
                 .and_then(|()| snapshot.block_fault(program).map_or(Ok(()), Err)),
             Node::Path(program) => program.path_fault(),
             _ => return None,

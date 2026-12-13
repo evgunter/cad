@@ -8842,6 +8842,43 @@ pub(crate) fn walk_readers<P: crate::ProfilePayload>(
         .collect()
 }
 
+/// **A node the frame of profile `id` reads that reads `id` back
+/// through a space it reads by name** — a datum placed into the space
+/// of the profile's own extrude. The schedule does not see it, since a
+/// placement's target is no input to its evaluation, but every other
+/// reader of the recipe does: a delete of the extrude takes the datum
+/// and then the profile ([`walk_readers`]), and the graph draws the
+/// arrow. So a door that writes a profile's frame refuses it as the
+/// cycle it is.
+fn frame_reads_its_reader<P: crate::ProfilePayload>(
+    doc: &Doc<P>,
+    id: RecipeNodeId,
+) -> Option<RecipeNodeId> {
+    let ancestors = crate::doc::strict_ancestors(doc, id);
+    let mut readers = std::collections::BTreeSet::from([id]);
+    loop {
+        let more: Vec<RecipeNodeId> = doc
+            .nodes
+            .iter()
+            .filter(|(n, _)| !readers.contains(n))
+            .filter(|&(&n, node)| {
+                doc.upstream(n)
+                    .into_iter()
+                    .chain(doc.spaces_read(node).into_iter().map(|(_, at)| at))
+                    .any(|input| readers.contains(&input))
+            })
+            .map(|(&n, _)| n)
+            .collect();
+        if more.is_empty() {
+            break;
+        }
+        readers.extend(more);
+    }
+    readers
+        .into_iter()
+        .find(|reader| *reader != id && ancestors.contains(reader))
+}
+
 /// Apply one edit to a document — pure (spec D2): the input is
 /// untouched, and the output is a function of `doc` and `edit`; on
 /// acceptance a new value comes back with the [`EditRecord`] and the
@@ -10072,7 +10109,11 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                 })
                 .transpose()?;
             let rewritten = payload.with_drawn_on(on).ok_or_else(refused)?;
-            write_reads(doc, new, reported, *node, Node::Profile(rewritten))?
+            let record = write_reads(doc, new, reported, *node, Node::Profile(rewritten))?;
+            if let Some(at) = frame_reads_its_reader(new, *node) {
+                return Err(EditError::WouldCycle { at: new.spoken(at) });
+            }
+            record
         }
         DocEdit::SetParam {
             node,
@@ -10089,6 +10130,11 @@ fn write_edit<P: Clone + crate::ProfilePayload>(
                         return Err(EditError::FreshUnread { index: 0 });
                     }
                     let record = set_operand(doc, new, reported, *node, *operand, read)?;
+                    if *operand == crate::OperandSlot::Frame
+                        && let Some(at) = frame_reads_its_reader(new, *node)
+                    {
+                        return Err(EditError::WouldCycle { at: new.spoken(at) });
+                    }
                     // A mate's pose re-pointed is a mate written: its
                     // two kinds must still agree. A value's direction
                     // re-pointed is a value written.

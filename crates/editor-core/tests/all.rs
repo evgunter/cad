@@ -335,10 +335,10 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
-#[path = "review_set_drawn_on.rs"]
-mod review_set_drawn_on;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
+#[path = "set_drawn_on_doors.rs"]
+mod set_drawn_on_doors;
 #[path = "takeover_door.rs"]
 mod takeover_door;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
