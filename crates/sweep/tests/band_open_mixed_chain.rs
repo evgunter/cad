@@ -146,16 +146,16 @@ pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
     let unread = matches!(e, BlendError::UnsupportedGeometry { detail, .. }
         if *detail == "a junction's section is not read as a row of both its bands at this tolerance");
     let refused = matches!(e, BlendError::Op { source, .. }
-        if matches!(
-            source.as_ref(),
-            topo::EulerOpError::DescriptionUncertified {
-                error: geom_brep::CertifyError::Row {
-                    refusal: geom_brep::RowRefusal::ImageEscalated { .. },
-                    ..
-                },
+    if matches!(
+        source.as_ref(),
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Row {
+                refusal: geom_brep::RowRefusal::ImageEscalated { .. },
                 ..
-            }
-        ));
+            },
+            ..
+        }
+    ));
     assert!(
         unread || refused,
         "{what}: at Interval at ε 1e-12 a slanted section's shared row does not admit, got {e:?}"
