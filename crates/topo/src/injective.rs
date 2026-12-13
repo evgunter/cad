@@ -2191,11 +2191,11 @@ fn tied_parted(
 ///   the two sides' ([`tied_parted`]'s bridge), decided one strict sign
 ///   toward `toward`.
 ///
-/// The one-sided form is decided twice, for two different things. The
-/// sign, at the enclosure's own width, says which way the excess points:
-/// a lean order toward `toward` or against it. [`parts`] then bands its
-/// size at the tie's arm. The opposite-side sum needs only the second,
-/// since both of its terms are magnitudes.
+/// The one-sided form is read for its sign alone, at the enclosure's own
+/// width: which way the excess points, a lean order toward `toward` or
+/// against it. What the first order concedes beside the contact is the
+/// depth [`tied_parted`] reads. The opposite-side sum is two magnitudes,
+/// and is returned as it is.
 ///
 /// `None` where neither holds.
 fn opening(x: &TiedSide, y: &TiedSide, toward: Interval, band: Band) -> Option<Interval> {
@@ -13686,20 +13686,20 @@ struct LensVertex {
 /// straight side is `H(t) = n̂·(C_O(t) − V)`, the formula
 /// `H″ = b_O″ − g″·a_O′² − g′·a_O″` with the straight side's graph `g`
 /// constant. At each vertex `W`, `H(t_W)` is zero to the band
-/// ([`on_vertex`]), `H′(t_W)` is decided not to point off the face beyond
-/// the band at the tie's arm, and `H″`, enclosed over the piece of `O`
-/// leaving `W` inside `reach` ([`lens_runs`]) and taken as a relative
-/// curvature `H″ / (|n|·|C_O′|²)`, is decided strictly toward the face,
-/// its sagitta at the tie's arm past the band ([`lens_bends`]). By
-/// Taylor's theorem each piece stands on the face's side of the straight
-/// side, but within the conceded first-order terms. Every other piece of
+/// ([`on_vertex`]), and `H″`, enclosed over the piece of `O` leaving `W`
+/// inside `reach` ([`lens_runs`]) and taken as a relative curvature
+/// `H″ / (|n|·|C_O′|²)`, is decided strictly toward the face, and the
+/// depth `H′(t_W)²/(2·min H″)` the piece could cross the straight side
+/// by is decided within ε ([`lens_bends`]). By Taylor's theorem each
+/// piece stands on the face's side of the straight side, but within that
+/// depth. Every other piece of
 /// `O`, on every copy by whole turns, misses `reach` (the middle), so the
 /// boundary there is the straight side and the two pieces.
 ///
 /// The tie is tier 3's, between `O` and the straight edge at `W`
 /// ([`Tie`]), and it must put `O` past that edge toward the face along
 /// its whole parting: the direction is the fact's, never chosen from the
-/// edges. The lever is the tie's arm, never the cell's. No tie at either
+/// edges. No length of the cell's enters the reading. No tie at either
 /// vertex, or anything not decided, is `Local`: a smaller cell decides
 /// nothing more, but no in-band refusal is read off a cell.
 fn lens_leaves(
@@ -23867,31 +23867,21 @@ mod presentation_rows {
         }
     }
 
-    /// **An end edge beside a pinched vertex: read, it splits; unread, it
-    /// refuses at once.** [`WITNESS`]'s face and its mirror in the wall
-    /// `x = 0`, sharing both rims on the `y` axis, rim 0 classed an end
-    /// (`WedgeEnd::Cusp`) on both, so [`departure`] asks the second-order
-    /// arm, which two planes leave undecided. With the floor's walk the
-    /// floor is presented, and the pair splits for a smaller cell to
-    /// decide. With no walk the floor is `Structural` at the vertex, and
-    /// [`end_exit`] refuses at once: a stuck face is the same in every
-    /// smaller cell holding the vertex. Red if either exit moves.
+    /// **An end beside a pinched vertex refuses at its point, walk or
+    /// not; unclassed, the pair is parted.** [`WITNESS`]'s face and its
+    /// mirror in the wall `x = 0`, sharing both rims on the `y` axis. With
+    /// rim 0 classed an end (`WedgeEnd::Cusp`) on both, [`departure`]
+    /// reads the contact's point first, where two planes have no relative
+    /// curvature, and refuses at once naming rim 0, radius infinite,
+    /// whether or not the floor has its walk. The class is the fixture's
+    /// own: the two faces meet at a right angle, which tier 3 classes no
+    /// end. Unclassed, the pair is certified, walk or not. Red if an
+    /// end's point is not read first, or the class is read off an edge it
+    /// does not name.
     #[test]
-    fn an_end_beside_a_pinched_vertex_splits_where_read_and_refuses_where_not() {
+    fn an_end_beside_a_pinched_vertex_refuses_at_its_point() {
         use crate::EdgeClass as C;
-        let wall = |t: f64| {
-            let r = t.to_radians();
-            [0.0, r.sin(), r.cos()]
-        };
         let end = C::End(geom_brep::WedgeEnd::Cusp);
-        let mirror = pinched_at_vertex_1(
-            [-1.0, 0.0, 0.0],
-            PZ,
-            WITNESS.map(|(a, b)| (wall(a), wall(b))),
-            [1, 12, 13, 4],
-            true,
-        );
-        let mirror = (mirror.0, mirror.1.with_class(edge(1), end));
         let local = four_rims_and_vertex_1();
         let about = (-0.5, 0.5);
         let none = FacePoses::default();
@@ -23899,39 +23889,50 @@ mod presentation_rows {
             edges: vec![(0, 0), (3, 3)],
             vertices: vec![vertex(1)],
         };
-        for walk in [true, false] {
-            let mut floor = floor_pinched(WITNESS);
-            if !walk {
-                floor.1.outer = None;
-            }
-            let floor = (floor.0, floor.1.with_class(edge(1), end));
-            let (x, y) = (
-                cell_keyed(1, &floor, &local, about, about),
-                cell_keyed(2, &mirror, &local, about, about),
-            );
-            let got = first_order(&x, &y, &near, band(), true, (&none, &none));
-            if walk {
-                assert!(
-                    matches!(
-                        got,
-                        Outcome::Split {
-                            arm: CertificateArm::SecondOrder,
-                            ..
-                        }
-                    ),
-                    "read: {got:?}"
+        for classed in [true, false] {
+            for walk in [true, false] {
+                let mirror = pinched_at_vertex_1(
+                    [-1.0, 0.0, 0.0],
+                    PZ,
+                    WITNESS.map(|(a, b)| (wall_at(a), wall_at(b))),
+                    [1, 12, 13, 4],
+                    true,
                 );
-            } else {
-                assert!(
-                    matches!(
-                        got,
-                        Outcome::Refuse(EngineRefusal::Uncertified {
-                            arm: CertificateArm::SecondOrder,
-                            ..
-                        })
-                    ),
-                    "unread: {got:?}"
+                let mut floor = floor_pinched(WITNESS);
+                if !walk {
+                    floor.1.outer = None;
+                }
+                let (floor, mirror) = if classed {
+                    (
+                        (floor.0, floor.1.with_class(edge(1), end)),
+                        (mirror.0, mirror.1.with_class(edge(1), end)),
+                    )
+                } else {
+                    (floor, mirror)
+                };
+                let (x, y) = (
+                    cell_keyed(1, &floor, &local, about, about),
+                    cell_keyed(2, &mirror, &local, about, about),
                 );
+                let got = first_order(&x, &y, &near, band(), true, (&none, &none));
+                if classed {
+                    assert!(
+                        matches!(
+                            got,
+                            Outcome::Refuse(EngineRefusal::TangentContact {
+                                shared: SharedCell::Edge(e),
+                                radius,
+                                ..
+                            }) if e == edge(1) && radius == f64::INFINITY
+                        ),
+                        "classed, walk {walk}: {got:?}"
+                    );
+                } else {
+                    assert!(
+                        matches!(got, Outcome::Certified { .. }),
+                        "unclassed, walk {walk}: {got:?}"
+                    );
+                }
             }
         }
     }
@@ -54485,8 +54486,8 @@ mod tied_rows {
     //! produces, because tier 3 refuses the body first or the presenter
     //! never hands them over. Only a zero on another edge than the end is
     //! a negative a real body reaches. The fixtures: two faces on one
-    //! side, a side leaving off the ray, a bend under the band at the
-    //! tie's arm, no side on the plane, an opening under the band, a zero
+    //! side, a side leaving off the ray, a bend whose depth is not within
+    //! the band, no side on the plane, an opening under the band, a zero
     //! side off the carrier, an end with no run, an end read through
     //! [`end_exit`] alone, and of a side through the vertex: a side
     //! through the ray off the vertex, one through the vertex tilted off
@@ -55291,21 +55292,36 @@ mod lens_reading_rows {
         assert!(!lens_parts(&circle(1.0), below, &[off], band()));
     }
 
-    /// **The lever is the tie's arm, and the sagitta is decided past the
-    /// band there**: a unit curvature at arms whose sagitta is a hundredth
-    /// under the band's escalation, and a hundredth past it, over a piece
-    /// a millionth wide. Red if another arm is levered, or the bend is
-    /// read short of the band.
+    /// **A lens end is read by its bend's sign and its depth within the
+    /// band**, over a piece a millionth wide at unit curvature: leaving
+    /// along the axis it is read (depth 0); leaving at a rate `r` whose
+    /// depth `r²/2` is twice the band's zero it is not, toward the face
+    /// or off it; bending off the face it is not. Red if the depth is not
+    /// read, or the bend's sign.
     #[test]
-    fn a_lens_bend_is_read_by_its_sagitta_at_the_ties_arm() {
-        let arm = |k: f64| (2.0 * band().escalate() * k).sqrt();
+    fn a_lens_end_is_read_by_its_bend_and_its_depth() {
         assert!(
-            !lens_parts(&circle(1.0), up(), &[end(1e-6, arm(0.99))], band()),
-            "a hundredth under"
+            lens_parts(&circle(1.0), up(), &[end(1e-6, 1.0)], band()),
+            "the control"
         );
+        let r = 2.0 * band().zero().sqrt();
+        for r in [r, -r] {
+            let tilted = LensEnd {
+                leaving: v3((1.0 - r * r).sqrt(), r, 0.0),
+                ..end(1e-6, 1.0)
+            };
+            assert!(
+                !lens_parts(&circle(1.0), up(), &[tilted], band()),
+                "leaving at {r:e}: a depth of twice the band's zero"
+            );
+        }
+        let off = LensEnd {
+            past: v3(0.0, -1.0, 0.0),
+            ..end(1e-6, 1.0)
+        };
         assert!(
-            lens_parts(&circle(1.0), up(), &[end(1e-6, arm(1.01))], band()),
-            "a hundredth past"
+            !lens_parts(&circle(1.0), (v3(0.0, -1.0, 0.0), 1.0), &[off], band()),
+            "bending off the face"
         );
     }
 
@@ -55411,13 +55427,29 @@ mod lens_reading_rows {
         assert!(lens_runs(&hoop(0.1), (0.0, TURN), ENDS, [false; 2], r).is_none());
     }
 
-    /// The lens of the unit circle centred `(0, 1)` on the plane `z = 0`
-    /// (chart `(x, y)`), from `V` round to `F`, both at the origin, tied
-    /// at each to a line along the `x` axis, the face above: read by
-    /// [`lens_leaves`] with the ties at `arm`, `V` placed at `at`. The tie
-    /// at `F` is stored curve first, so the reading turns its parting by
-    /// the edges' order (red if it does not).
-    fn plane_lens(_arm: f64, at: (f64, f64)) -> bool {
+    /// The unit circle centred `c`, `|c| = 1`, so through the origin.
+    fn unit_circle_about(c: (f64, f64)) -> Curve3<Interval> {
+        Curve3::Circle(geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(c.0, c.1, 0.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(1.0),
+        ))
+        .map_scalar(geom_core::lift::Embed)
+    }
+
+    /// The lens of the unit circle centred `c` (`|c| = 1`) on the plane
+    /// `z = 0` (chart `(x, y)`), from `V` once round to `F`, both at the
+    /// origin, tied at each to a line along the `x` axis, the face above:
+    /// read by [`lens_leaves`], `V` placed at `at`. At `c = (0, 1)` the
+    /// circle is tangent to the axis and bends toward the face; at
+    /// `(−sin θ, cos θ)` it leaves the origin at `θ` off the axis; at
+    /// `(0, −1)` it bends away. The tie at `F` is stored curve first, so
+    /// the reading turns its parting by the edges' order (red if it does
+    /// not).
+    fn plane_lens(c: (f64, f64), at: (f64, f64)) -> bool {
         use super::margin_rows::key;
         let surface = Surface::Plane {
             frame: geom::Frame::new(
@@ -55428,7 +55460,10 @@ mod lens_reading_rows {
         };
         let o = Rim {
             key: key(2),
-            arc: Some((circle(1.0), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0)))),
+            arc: Some((unit_circle_about(c), {
+                let t0 = (-c.1).atan2(-c.0);
+                (iv0(t0), iv0(t0 + TURN))
+            })),
             stated: None,
             ends: [key(11), key(12)],
             uses: vec![Use {
@@ -55511,15 +55546,23 @@ mod lens_reading_rows {
         .is_ok()
     }
 
-    /// **The lever is the tie's arm, as [`lens_leaves`] takes it**: the
-    /// control at a unit arm is read; tied at an arm whose sagitta is
-    /// half the band's escalation, it is not. Red if the reading levers
-    /// another arm than the tie's.
+    /// **A plane's lens is read by its bend and its depth, as
+    /// [`lens_leaves`] takes them**: the unit circle tangent to the axis
+    /// and bending toward the face is read; the same circle leaving the
+    /// origin at `sin θ = 2√ζ` off the axis (`ζ` the band's zero), a
+    /// depth `sin² θ / 2` of twice the band's zero, is not; nor is the
+    /// circle bending away from the face. Red if the depth is not read,
+    /// or the bend's sign.
     #[test]
-    fn a_lens_is_levered_at_its_ties_arm() {
-        assert!(plane_lens(1.0, (0.0, 0.0)), "the control");
-        let short = band().escalate().sqrt();
-        assert!(!plane_lens(short, (0.0, 0.0)), "the tie's short arm");
+    fn a_plane_lens_is_read_by_its_bend_and_its_depth() {
+        assert!(plane_lens((0.0, 1.0), (0.0, 0.0)), "the control");
+        let sine = 2.0 * band().zero().sqrt();
+        let cos = (1.0 - sine * sine).sqrt();
+        assert!(
+            !plane_lens((-sine, cos), (0.0, 0.0)),
+            "leaving at a depth of twice the band's zero"
+        );
+        assert!(!plane_lens((0.0, -1.0), (0.0, 0.0)), "bending away");
     }
 
     /// **The curve starts at its vertex**: `V` placed a twentieth off the
@@ -55527,7 +55570,7 @@ mod lens_reading_rows {
     /// is not decided at the vertex.
     #[test]
     fn a_lens_curve_ending_off_its_vertex_is_not_read() {
-        assert!(!plane_lens(1.0, (0.05, 0.0)));
+        assert!(!plane_lens((0.0, 1.0), (0.05, 0.0)));
     }
 
     /// **A lens corner the lens reading refuses falls through** to the
@@ -55867,21 +55910,52 @@ mod crease_rows {
         }
     }
 
-    /// **The curve's bend is decided past the band at the tie's arm**: a
-    /// circle of radius 1 whose sagitta at the arm is 1% under and 1% past
-    /// the band's escalation. Red if the bend over a curve through the
-    /// vertex is not levered at the tie's arm, or not strictly.
+    /// [`tied_parted`] of the cap's corner against the circle of radius
+    /// 1 on a face leaving along `hy`, bending toward `bend`'s sign of
+    /// `y`, its tangent turned `tilt`, the parting `+y`.
+    fn depth_of(hx: (f64, f64), hy: (f64, f64), bend: f64, tilt: f64) -> Depth {
+        let (sx, sy) = (plane(dir(hx.0, hx.1)), plane(dir(hy.0, hy.1)));
+        let (x, y) = (corner(&sx), curve(&sy, 1.0, bend, tilt));
+        tied_parted(
+            &x,
+            &y,
+            key(1),
+            origin(),
+            &tie(1.0, 1.0),
+            Sign::Positive,
+            band(),
+        )
+    }
+
+    /// The tilt whose depth over a unit curvature is twice the band's
+    /// zero: `t²/2 = 2ζ`.
+    fn twice_the_zero() -> f64 {
+        2.0 * band().zero().sqrt()
+    }
+
+    /// Whether `d` refuses naming a radius within a millionth of 1, the
+    /// circle's.
+    fn refuses_at_unit_radius(d: Depth) -> bool {
+        matches!(d, Depth::Refuse(r) if (r - 1.0).abs() < 1e-6)
+    }
+
+    /// **A crease's curve is read by its bend's sign and its depth**: the
+    /// cap and the wall with the wall's circle of radius 1 tangent to the
+    /// ray, bending toward the parting, are read; the circle's tangent
+    /// turned so its depth `t²/2` is twice the band's zero refuses at the
+    /// contact's point, naming the radius 1; the circle bending against
+    /// the parting refuses the same. Red if the depth is not read, or
+    /// the bend's sign.
     #[test]
-    fn a_curves_bend_one_band_apart_reads_by_its_true_sign() {
-        let arm = |f: f64| (2.0 * band().escalate() * f).sqrt();
+    fn a_creases_curve_is_read_by_its_bend_and_its_depth() {
+        assert_eq!(depth_of(CAP, WALL, 1.0, 0.0), Depth::Within, "the control");
+        let deep = depth_of(CAP, WALL, 1.0, twice_the_zero());
         assert!(
-            !read(CAP, WALL, 1.0, 1.0, 0.0, arm(0.99), 1.0, false),
-            "1% under"
+            refuses_at_unit_radius(deep),
+            "twice the band's zero: {deep:?}"
         );
-        assert!(
-            read(CAP, WALL, 1.0, 1.0, 0.0, arm(1.01), 1.0, false),
-            "1% past"
-        );
+        let away = depth_of(CAP, WALL, -1.0, 0.0);
+        assert!(refuses_at_unit_radius(away), "bending away: {away:?}");
     }
 
     /// **The curve leaves the vertex along the ray**: the same circle, its
@@ -56179,29 +56253,32 @@ mod crease_rows {
         }
     }
 
-    /// **Same-side leans one band apart are read by their true order**:
-    /// the first face leans `0.2` along the parting, the second `0.2 + f·e`
-    /// with `e` the escalated band. At `f = 0.99` the excess, levered at
-    /// the tie's arm, is under the band and refused; at `1.01` and `4` it
-    /// is read. Red if the same-side opening is not banded at the arm.
+    /// **Same-side leans are read by their order's sign, the curve by its
+    /// bend and its depth**: the first face leans `0.2` along the parting,
+    /// the second `0.2 + d`. With `d` the escalated band the pair is read;
+    /// with `−d`, the order against the parting, it is not; read with the
+    /// curve's tangent turned to a depth of twice the band's zero, or
+    /// bending against the parting, it refuses naming the radius 1. Red
+    /// if the lean order is not read by its sign, or the depth, or the
+    /// bend's sign.
     #[test]
-    fn same_side_leans_one_band_apart_are_read_by_their_true_order() {
+    fn same_side_leans_are_read_by_their_order_and_the_curve_by_its_depth() {
         let e = band().escalate();
-        let tilt = |l: f64| plane(dir(l, -(1.0 - l * l).sqrt()));
-        for (f, want) in [(0.99, false), (1.01, true), (4.0, true)] {
-            let (sx, sy) = (tilt(0.2), tilt(0.2 + e * f));
-            let (x, y) = (corner(&sx), curve(&sy, 1.0, 1.0, 0.0));
-            let got = tied_within(
-                &x,
-                &y,
-                key(1),
-                origin(),
-                &tie(1.0, 1.0),
-                Sign::Positive,
-                band(),
-            );
-            assert_eq!(got, want, "lean excess {f} bands");
-        }
+        let lean = |l: f64| (l, -(1.0 - l * l).sqrt());
+        let (x, y) = (lean(0.2), lean(0.2 + e));
+        assert_eq!(depth_of(x, y, 1.0, 0.0), Depth::Within, "the control");
+        assert_eq!(
+            depth_of(x, lean(0.2 - e), 1.0, 0.0),
+            Depth::Split,
+            "the order against the parting"
+        );
+        let deep = depth_of(x, y, 1.0, twice_the_zero());
+        assert!(
+            refuses_at_unit_radius(deep),
+            "twice the band's zero: {deep:?}"
+        );
+        let away = depth_of(x, y, -1.0, 0.0);
+        assert!(refuses_at_unit_radius(away), "bending away: {away:?}");
     }
 
     /// **A closed edge is a join only at the vertex, and only not
@@ -56415,8 +56492,8 @@ mod crease_rows {
     /// along the ray, inside the square case's guard. Its fold,
     /// `|f·r̂|/|f|·max|g′|/σ`, is then four escalation thresholds. The
     /// first face, a corner whose side is the ray itself, folds nothing,
-    /// and leans two thresholds less than the second: an excess past the
-    /// band at the arm but inside the fold. Unskewed the pair reads. Red
+    /// and leans two thresholds less than the second: an excess over zero
+    /// but inside the fold. Unskewed the pair reads. Red
     /// if the excess is not decided less the fold. The fold's size here is
     /// a copy of [`opening`]'s formula at the fixture's nominal values.
     #[test]
@@ -56448,12 +56525,12 @@ mod crease_rows {
         assert!(!parted(0.5 * zero), "within the fold: refused");
     }
 
-    /// **The fold reads an excess by its side of the fold** (review B's
-    /// second round): the fold row's pair, its fold `tan 1.2·|off|/σ` four
-    /// thresholds, with the first face's lean set `d` thresholds past the
-    /// fold. Half a threshold either side of it refuses (the band), `0.95`
-    /// past refuses, `1.05` past reads. Red if the fold or the band is
-    /// misplaced. The fold here is a copy of [`opening`]'s formula at the
+    /// **The fold reads an excess by its side of the fold**: the fold
+    /// row's pair, its fold `tan 1.2·|off|/σ` four escalated bands `e`, with
+    /// the first face's lean set `d·e` past the fold. Under the fold
+    /// (`d = −0.5`) the pair is not read; past it (`0.5`, `0.95`, `1.05`)
+    /// it is. Red if the fold is misplaced, or the excess's sign is not
+    /// read. The fold here is a copy of [`opening`]'s formula at the
     /// fixture's nominal values, `tan 1.2` the second face's slope.
     #[test]
     fn the_fold_reads_an_excess_by_its_side_of_the_fold() {
@@ -56482,10 +56559,10 @@ mod crease_rows {
                 band(),
             )
         };
-        assert!(!parted(0.5), "half a threshold past the fold: refused");
-        assert!(!parted(-0.5), "half a threshold under it: refused");
-        assert!(!parted(0.95), "0.95 thresholds past: refused");
-        assert!(parted(1.05), "1.05 thresholds past: reads");
+        assert!(!parted(-0.5), "half a band under the fold: refused");
+        for d in [0.5, 0.95, 1.05] {
+            assert!(parted(d), "{d} bands past the fold: reads");
+        }
     }
 
     /// A face presented on a conic `c + a·cos t + b·sin t` over `t`, its
@@ -56528,8 +56605,7 @@ mod crease_rows {
     /// the ellipse of semi-axes `4.5e-3` along `x` and `0.2` along `y`,
     /// tangent to `+x` at the origin, bending toward `−y`, over
     /// `t ∈ ±asin 0.6`, its face ruled along `(0, 0.006, −√(1−0.006²))`,
-    /// square to the ray. The tie's arm is `1e-6`; the lines run three
-    /// metres.
+    /// square to the ray. The lines run three metres.
     fn arm_end(k: f64) -> bool {
         let (lx, ly) = (-0.006f64, 0.006f64);
         let dx = unit([k, lx, -(1.0 - lx * lx).sqrt()]);
@@ -56593,8 +56669,8 @@ mod crease_rows {
     /// over `±1.2` rad, slope up to `tan 1.2`, square to the ray. The first
     /// face's lines leave their slices, and the second side bridges them,
     /// so the fold is `tan 1.2 · |off|/σ`. Folded by each face's own slope
-    /// it would be zero. The excess lies past the band at the arm by half
-    /// that fold. Red if the fold reads each face's own slope. The fold here
+    /// it would be zero. The excess is half that fold. Red if the fold
+    /// reads each face's own slope. The fold here
     /// is a copy of [`opening`]'s formula at the fixture's nominal values.
     #[test]
     fn an_excess_inside_the_bridge_by_the_steeper_side_is_not_read_apart() {
@@ -56629,14 +56705,13 @@ mod crease_rows {
         assert!(parted(k, 2.0 * esc + 2.0 * fold), "past the bridge: reads");
     }
 
-    /// **A face leaning along the ray over a long reach is not read, at
-    /// any arm**: the first face a corner on `ψ` whose lines run a
-    /// thousand metres, its chart skewed along the ray by half of what the
-    /// band admits at the tie's unit arm, so its lines run along the ray by
-    /// five hundred bands over their reach. The leans are `0.2` and
-    /// `0.5`, an excess the arm and the fold both pass. Red if the guard
-    /// levers its run along the ray at the tie's arm, not at the face's
-    /// reach.
+    /// **A face leaning along the ray over a long reach is not read**:
+    /// the first face a corner on `ψ` whose lines run a thousand metres,
+    /// its chart skewed along the ray by half of what the band admits over
+    /// a unit length, so its lines run along the ray by five hundred bands
+    /// over their reach. The leans are `0.2` and `0.5`, an excess the fold
+    /// passes. Red if the guard reads the run along the ray over a unit
+    /// length, not the face's reach.
     #[test]
     fn a_face_leaning_along_the_ray_over_a_long_reach_is_not_read() {
         let arm = 1.0;
@@ -56664,11 +56739,10 @@ mod crease_rows {
     /// The raw-cosine pair: the first face a corner on `ψ` whose side is
     /// the ray itself, its chart skewed `k` along the ray over a `1e-4`
     /// reach, leaning `0.5`; the second a unit circle over `±1e-8` rad,
-    /// so it folds next to nothing, leaning past by the band's threshold
-    /// at the unit arm plus `d`.
+    /// so it folds next to nothing, leaning past by `d`.
     fn at_threshold(k: f64, d: f64) -> bool {
         let lx = 0.5f64;
-        let ly = lx + band().escalate() + d;
+        let ly = lx + d;
         let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
         let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
         let mut x = skew(corner(&sx), k);
@@ -56689,43 +56763,43 @@ mod crease_rows {
         )
     }
 
-    /// **The lean is read square to the ray, inside the guard too**
-    /// (review B's second round). The first face's chart is skewed along
-    /// the ray by half of what the guard admits over its reach. Its raw
-    /// cosine is then its projected lean times `1/√(1+k²)`, less by
-    /// `0.5·k²/2`, which lies well past the enclosures' width at ε up to
-    /// about `1e-10`. An excess that much under the band's threshold, on
-    /// the projection, refuses; read raw, it would be over, and read. It
-    /// is a band-edge row, not a crossing: a crossing needs a raw excess
-    /// of at least the threshold over a projected one of at most zero,
-    /// and the two differ by at most `η²/2`. Red if the lean is read off
+    /// **A skewed corner's lean is read square to the ray, inside the
+    /// guard too**. The
+    /// first face's chart is skewed along the ray by half of what the
+    /// guard admits over its reach. Its raw cosine is then its projected
+    /// lean less `0.5·k²/2`, which lies well past the enclosures' width
+    /// at ε up to about `1e-10`. Square, an excess of `±1e-13` reads by
+    /// its sign. Skewed, an excess of half that shift under zero on the
+    /// projection refuses, though read raw it is over zero and would
+    /// read; half the shift over zero reads. Red if the lean is read off
     /// the raw leaving direction.
     #[test]
-    fn a_lean_at_the_bands_threshold_is_read_square_to_the_ray() {
+    fn a_skewed_corners_lean_is_read_square_to_the_ray() {
         let k = 0.5 * band().zero() / 1e-4;
         let shift = 0.5 * k * k / 2.0;
-        let gap = shift.max(1e-13);
-        assert!(at_threshold(0.0, gap), "square: just over, reads");
-        assert!(!at_threshold(0.0, -gap), "square: just under, refused");
+        assert!(at_threshold(0.0, 1e-13), "square: just over, reads");
+        assert!(!at_threshold(0.0, -1e-13), "square: just under, refused");
         assert!(
             !at_threshold(k, -0.5 * shift),
-            "skewed: under on the projection, refused"
+            "skewed: under on the projection, over raw: refused"
+        );
+        assert!(
+            at_threshold(k, 0.5 * shift),
+            "skewed: over on the projection: reads"
         );
     }
 
-    /// The raw-cosine pair the other way round (review A's second round):
-    /// the first face an unskewed corner on the ray; the second the unit
-    /// circle over `±0.01`, leaning `0.5`, on a chart skewed `1e-6` along
-    /// the ray, whose lines run over a reach half the band's zero over
-    /// that, so the guard reads half the band's zero. The first face leans
-    /// past the read threshold (the band at the unit arm, plus the fold
-    /// read off both faces' enclosures, its formula a copy of
+    /// The raw-cosine pair the other way round: the first face an
+    /// unskewed corner on the ray; the second the unit circle over
+    /// `±0.01`, leaning `0.5`, on a chart skewed `1e-6` along the ray,
+    /// whose lines run over a reach half the band's zero over that, so the
+    /// guard reads half the band's zero. The first face leans past the
+    /// fold read off both faces' enclosures (its formula a copy of
     /// [`opening`]'s) by `d_over`.
     fn raw_pair(d_over: f64) -> bool {
         let k = 1e-6;
         let off = k / (1.0 + k * k).sqrt();
-        let arm = 1.0;
-        let t = tie(arm, 1.0);
+        let t = tie(1.0, 1.0);
         let ly = 0.5f64;
         let sy = plane(dir(ly, -(1.0 - ly * ly).sqrt()));
         let mut y = skew(curve(&sy, 1.0, 1.0, 0.0), k);
@@ -56746,7 +56820,7 @@ mod crease_rows {
                 return f64::INFINITY;
             };
             let shift = |s: &TiedSide| s.off.abs() / s.sine;
-            (tx.steep.max(ty.steep) * (shift(&tx) + shift(&ty))).hi() + band().escalate() / arm
+            (tx.steep.max(ty.steep) * (shift(&tx) + shift(&ty))).hi()
         };
         let lx = ly - (threshold(0.4) + d_over);
         let sx = plane(dir(lx, -(1.0 - lx * lx).sqrt()));
@@ -56761,15 +56835,15 @@ mod crease_rows {
         )
     }
 
-    /// **The lean is read square to the ray on the skewed face too**
-    /// (review A's second round): the second face skewed `1e-6` along the
-    /// ray inside the guard. Its raw cosine is its projected lean less
-    /// `2.5e-13`. An excess `1.25e-13` past the threshold reads; read raw,
-    /// it would fall under and refuse. Under it, and well either side, the
-    /// pair reads by its true side. Red if the lean is read off the raw
-    /// leaving direction. A band-edge row, not a crossing ([`lean`]).
+    /// **A skewed curve's lean is read square to the ray**: the second
+    /// face skewed `1e-6` along the ray inside the guard. Its raw cosine
+    /// is its projected lean less `2.5e-13`. An excess `1.25e-13` past
+    /// the fold on the projection reads, though read raw it is under and
+    /// would refuse; `1.25e-13` under refuses; well either side the pair
+    /// reads by its sign. Red if the lean is read off the raw leaving
+    /// direction.
     #[test]
-    fn a_skewed_faces_lean_at_the_threshold_is_read_square_to_the_ray() {
+    fn a_skewed_curves_lean_is_read_square_to_the_ray() {
         assert!(raw_pair(1.25e-13), "1.25e-13 past: reads");
         assert!(!raw_pair(-1.25e-13), "1.25e-13 under: refused");
         assert!(raw_pair(1e-9), "well past: reads");
@@ -56835,8 +56909,7 @@ mod crease_rows {
     /// is a `±` few-`1e-4` rad arc of radius `1.8e-4`, ruled along
     /// `(−0.742, −0.547, −0.837)`: its lines run along the ray steeply,
     /// far outside the guard. Y is an ellipse of semi-axes `3.2e-3` along
-    /// `x` and `0.043` along `y`, ruled square to the ray. The tie's arm is
-    /// `0.6`. B's Newton oracle finds a common point of the two true
+    /// `x` and `0.043` along `y`, ruled square to the ray. B's Newton oracle finds a common point of the two true
     /// faces off the vertex. The head refuses it twice over: by the guard,
     /// and, with the guard dropped, by the bridge, since Y's slope over its
     /// span bridges X's run along the ray. Folded by each face's own slope
