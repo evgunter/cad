@@ -7,21 +7,21 @@
 //! build, sort or role read held against the same at its base.
 //!
 //! Red with the dual's base reading gone (the trait's default `None`):
-//! the needle stays under the brick's solid, the split's two needles stay
-//! one solid, the union with a needle refuses, the ellipse-trimmed wall
-//! refuses at the dual's own round 0, and the copy-refused bodies sort
-//! or refuse otherwise than with the copy's reason.
+//! the needle stays under the brick's solid, the ellipse-trimmed wall
+//! refuses at the dual's own round 0, and the copy-refused bodies sort or
+//! refuse otherwise than with the copy's reason. The rows that build
+//! through the Boolean and split doors are
+//! `tests/a_duals_boolean_and_split_read_a_needle_at_its_base.rs`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Decide, Dual64, Tol};
 
-use crate::FinishedBody as _;
 use crate::body::Body;
 use crate::copy_out::CopyOutError;
 use crate::pieces::{PieceSortError, sort_into_pieces};
 use crate::props::{AtRestPolicy, MassPropsError, ShellClassifyError};
-use crate::test_support_fixtures::{assert_copies_alike, brick, pieces};
+use crate::test_support_fixtures::{brick, pieces};
 
 type Range = (f64, f64);
 
@@ -54,46 +54,11 @@ fn sort<T: Decide + AtRestPolicy>(body: &mut Body<T>) -> Result<(), PieceSortErr
     sort_into_pieces(body, band(), tol(), T::quad_lane(), None)
 }
 
-/// Whether `body`, its shells filed under one solid, holds a shell that
-/// only its base reads: no aimed ray reads it, and the dual's own walk of
-/// its volume ([`crate::props::own_role_walk_set`]) decides no role. At
-/// an ε where none does, the row stands down loudly: its answers agree
-/// without the base's reading (at ε 1e-6 the dual's own sums decide a
-/// needle [`needle_width`] across).
+/// Stands the row down loudly unless `body` holds a shell only its base
+/// reads ([`crate::test_support_fixtures::base_alone_reads_a_shell`]): at
+/// an ε where none does, its answers agree without the base's reading.
 fn base_reads_a_shell<T: Decide + AtRestPolicy>(body: &Body<T>) {
-    use crate::props::{Budget, FaceWalk, SignCertificate, own_role_walk_set};
-    use crate::side_reader::{SideUnread, side_at_infinity};
-    use crate::solid_contain::{SolidContainment, SolidFaces};
-    let mut merged = body.clone();
-    merged.merge_all_solids().unwrap();
-    let base_only = |shell| {
-        let no_ray = matches!(
-            side_at_infinity(
-                &merged,
-                &SolidFaces::of_shell(&merged, shell),
-                band(),
-                || { Err::<SolidContainment, ()>(()) }
-            ),
-            Ok(Err(SideUnread::Fallback { .. }))
-        );
-        let faces = &merged.get_shell(shell).unwrap().faces;
-        let own_decides = SignCertificate::at_round_zero(
-            &merged,
-            faces,
-            band(),
-            tol(),
-            None,
-            FaceWalk::Mapped,
-            Budget::KERNEL,
-        )
-        .is_ok_and(|mut c| {
-            own_role_walk_set(&mut [&mut c], crate::validate::PLUS_V_SIGN)
-                .pop()
-                .is_some_and(|r| r.is_ok())
-        });
-        no_ray && !own_decides
-    };
-    if !merged.shells().any(|(shell, _)| base_only(shell)) {
+    if !crate::test_support_fixtures::base_alone_reads_a_shell(body, tol()) {
         test_utils::vacuity::stood_down(
             "every shell's rays or the dual's own sums read its role at this ε",
             "the row is a witness only where a role is its base's alone",
@@ -120,81 +85,11 @@ fn a_needle_beside_a_brick_sorts_at_a_dual_as_at_f64() {
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
 }
 
-/// A U, `brick ∖ notch`, whose two prongs are a needle's width thick,
-/// split by the plane that width below its top: the side above is two
-/// needles, each a piece of its own. `None` where the U or the split
-/// refuses.
-fn needles_above_a_split<T: Decide + geom_core::Bounds + AtRestPolicy>() -> Option<Body<T>> {
-    let w = needle_width();
-    let rest = |b: Body<T>| crate::finish(crate::Built::of(b), tol()).unwrap();
-    let block = rest(brick::<T>((0.0, 3.0), (0.0, 1.0), (0.0, 1.0), tol()));
-    let notch = rest(brick::<T>((w, 3.0 - w), (-1.0, 2.0), (0.5, 2.0), tol()));
-    let u = match crate::subtract(&block, &notch, tol()).ok()? {
-        crate::BooleanResult::Body(r) => r.body,
-        crate::BooleanResult::Empty => return None,
-    };
-    let plane = crate::test_support::split_plane(
-        geom_core::Point3::new(0.0, 0.0, 1.0 - w).map(T::from_f64),
-        geom_core::Vec3::new(0.0, 0.0, 1.0).map(T::from_f64),
-        tol(),
-    );
-    match crate::split(&u, &plane, tol()).ok()?.above {
-        crate::SplitPart::Body(b) => Some(b.into_body()),
-        crate::SplitPart::Empty => None,
-    }
-}
-
-/// **A split leaving two needles holds the plain build's pieces at a
-/// dual**, and its body copied out to `f64` stores what the plain
-/// build's copy stores, solids and shells included.
+/// **A needle beside a brick at `Dual<Interval>` as at `Interval`**: the
+/// dual's pieces are its base's at the enclosure scalar too (the union
+/// with a needle at that scalar is `tests/a_duals_boolean_and_split_read_a_needle_at_its_base.rs`'s).
 #[test]
-fn a_split_leaving_two_needles_copies_out_to_the_plain_builds_pieces() {
-    let Some(plain) = needles_above_a_split::<f64>() else {
-        test_utils::vacuity::stood_down(
-            "the U or its split refuses at this ε",
-            "the row reads the split's pieces",
-        );
-        return;
-    };
-    let dual = needles_above_a_split::<Dual64>().expect("the dual builds what f64 builds");
-    base_reads_a_shell(&dual);
-    assert_eq!(pieces(&plain).len(), 2, "f64: two needles, two pieces");
-    assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
-    assert_copies_alike("the split's needles", &dual, &plain, tol());
-}
-
-/// `far brick ∪ needle`, both at rest: two pieces, the needle's side read
-/// off its volume by the boolean's point-in-solid walk.
-fn far_brick_and_needle<T: Decide + geom_core::Bounds + AtRestPolicy>() -> Body<T> {
-    let w = needle_width();
-    let rest = |b: Body<T>| crate::finish(crate::Built::of(b), tol()).unwrap();
-    let far = rest(brick::<T>((3.0, 4.0), (0.0, 1.0), (0.0, 1.0), tol()));
-    let needle = rest(brick::<T>((0.0, 1.0), (0.0, w), (0.0, w), tol()));
-    match crate::union(&far, &needle, tol()).expect("the union builds") {
-        crate::BooleanResult::Body(r) => r.body.into_body(),
-        crate::BooleanResult::Empty => panic!("the union is not empty"),
-    }
-}
-
-/// **A union with a needle builds at a dual as at `f64`**: point
-/// containment reads the needle's side at the base, so the union holds
-/// two pieces, and the dual body copied out stores what the plain
-/// build's copy stores.
-#[test]
-fn a_union_with_a_needle_builds_at_a_dual_as_at_f64() {
-    let plain = far_brick_and_needle::<f64>();
-    let dual = far_brick_and_needle::<Dual64>();
-    base_reads_a_shell(&dual);
-    assert_eq!(pieces(&plain).len(), 2, "f64: two pieces");
-    assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces are f64's");
-    assert_copies_alike("the union", &dual, &plain, tol());
-}
-
-/// **A needle beside a brick, and a union with a needle, at
-/// `Dual<Interval>` as at `Interval`**: the dual's pieces are its base's
-/// at the enclosure scalar too.
-#[test]
-fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
+fn a_needle_sorts_at_dual_interval_as_at_interval() {
     use geom_core::{DualInterval, Interval};
     let w = needle_width();
     let boxes = [
@@ -208,10 +103,6 @@ fn a_needle_sorts_and_unions_at_dual_interval_as_at_interval() {
     sort(&mut dual).expect("the dual reads every role at its base");
     assert_eq!(pieces(&plain).len(), 2, "Interval: the needle is a piece");
     assert_eq!(pieces(&dual), pieces(&plain), "the dual's pieces");
-    let plain = far_brick_and_needle::<Interval>();
-    let dual = far_brick_and_needle::<DualInterval>();
-    assert_eq!(pieces(&plain).len(), 2, "Interval: two pieces");
-    assert_eq!(pieces(&dual), pieces(&plain), "the dual's union");
 }
 
 /// **A face the dual's own round 0 refuses is read at the base**: the

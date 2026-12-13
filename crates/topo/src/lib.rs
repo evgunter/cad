@@ -638,7 +638,7 @@ pub mod test_support {
         wedge_on_a_block_top,
     };
     pub use crate::test_support_fixtures::{
-        Stored, assert_copies_alike, needle_width, pieces, seamless_drum,
+        Stored, assert_copies_alike, base_alone_reads_a_shell, needle_width, pieces, seamless_drum,
     };
     pub use crate::test_support_impl::ArenaCounts;
 
