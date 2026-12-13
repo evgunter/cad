@@ -40,6 +40,10 @@ const TWO_LANES: &str =
 /// The row that holds the cup's point replay parting from its witness.
 const CUP: &str = "work/green/main-red-the-seat-digests-the-memo-race-row-and-a-witness-premise-turned-after-7686.md";
 
+/// The row that holds the box lane's Fillet refused at the mint where
+/// the witness builds it.
+const SPINE: &str = "work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md";
+
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
 type Listed = Option<(&'static str, &'static str, &'static str)>;
@@ -143,27 +147,21 @@ witnesses! {
     kitchen_sink: corpus::sink::document() => None;
     cut_cylinder: corpus::cut_cylinder::document() => None;
     measured_web: corpus::measured_web::document() => None;
-    boss_union: corpus::boss::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
+    boss_union: corpus::boss::document() => None;
     die_fillet: corpus::die_fillet::document() => None;
     die_chamfer: corpus::die_chamfer::document() => None;
-    die_pips: corpus::die_pips::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
+    die_pips: corpus::die_pips::document() => None;
     heat_sink_fins: corpus::heatsink_union::document() => None;
-    die_tool: corpus::die_tool::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
-    ));
+    die_tool: corpus::die_tool::document() => None;
     face_sketch: corpus::face_sketch::document() => None;
     part_select: corpus::part_select::document() => None;
     symmetric_plate: corpus::symmetric_plate::document() => None;
     loft_prism: corpus::loft_prism::document() => None;
     die_composed: corpus::die_composed::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
+        "fillet3_size:Positive:Choice", "end:Failed", SPINE,
     ));
     die_composed_tour: corpus::die_composed_tour::document() => Some((
-        "curve_carrier_gap:Positive:Choice", "curve_carrier_clear:Positive:Choice", TWO_LANES,
+        "fillet3_size:Positive:Choice", "end:Failed", SPINE,
     ));
     plate_param: corpus::plate_param::document() => None;
     kiss_carry: corpus::kiss_carry::document() => None;

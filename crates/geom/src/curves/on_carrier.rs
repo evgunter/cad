@@ -131,6 +131,9 @@ pub struct Foot<'c, T: Real> {
     q: Point3<T>,
     t: T,
     gap: T,
+    /// The parameter was chosen, not found: the point's angle about a
+    /// circle is undefined ([`Curve3::foot`]'s nearest kinds).
+    chosen: bool,
 }
 
 impl<'c, T: Decide> Foot<'c, T> {
@@ -157,10 +160,11 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **The parameter of the point's nearest point of the whole
     /// carrier**, where the kind makes the foot that point (module docs:
-    /// a line, a circle); `None` on every other kind. A closed carrier's
-    /// is not reduced to any branch.
+    /// a line, a circle); `None` on every other kind, and on a foot whose
+    /// parameter was chosen (a point on a circle's axis). A closed
+    /// carrier's is not reduced to any branch.
     pub fn nearest(&self) -> Option<T> {
-        self.carrier.foot_is_nearest().then_some(self.t)
+        (self.carrier.foot_is_nearest() && !self.chosen).then_some(self.t)
     }
 
     /// **Of two feet of one point on one carrier, the one whose gap is
@@ -566,6 +570,18 @@ impl<T: Decide> Curve3<T> {
             unreachable!("only a spline reads no parameter near a point")
         };
         if self.foot_is_nearest() {
+            // `gap` is `|q − C(t)|`, an upper bound on the distance at any
+            // parameter, so where the point's angle is undefined (its
+            // direction about the centre holds zero length: exactly zero
+            // at a point scalar, a window of a whole turn at an enclosure)
+            // a parameter is chosen and the gap read there, at every
+            // scalar. What is lost is the claim: `Foot::nearest` is `None`.
+            if self.azimuth(q).is_some_and(|a| !geom_core::structure_nonzero(a.length())) {
+                return Foot {
+                    chosen: true,
+                    ..self.foot_at(q, at_a_point(seed))
+                };
+            }
             return self.foot_at(q, seed);
         }
         let Some(hold) = hold else {
@@ -600,6 +616,7 @@ impl<T: Decide> Curve3<T> {
             q,
             t,
             gap: (q - self.eval(t)).norm(),
+            chosen: false,
         }
     }
 
@@ -619,15 +636,7 @@ impl<T: Decide> Curve3<T> {
             if let Some((lo, hi)) = domain {
                 t = t.max(lo).min(hi);
             }
-            if t.point_value().is_none()
-                && let Some((lo, hi)) = t.structure_bracket()
-            {
-                // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — Curve3::polish's
-                //   re-centred iterate at an enclosure scalar; OnCarrier::On admits the foot by its
-                //   gap in the band at Decide, a dual reaching it
-                t = T::from_computed(crate::mid_param(lo, hi));
-            }
-            let next = self.foot_at(q, t);
+            let next = self.foot_at(q, at_a_point(t));
             if !smaller(next.gap, best.gap) {
                 break;
             }
@@ -908,6 +917,23 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
     let two = T::from_f64(2.0);
     let g2 = gx.powi(2) + gy.powi(2);
     two * f / (g2.sqrt() + (g2 + T::from_f64(4.0) * f.abs() / small.powi(2)).sqrt())
+}
+
+/// **`t` at a point**: its bracket's middle where the scalar holds a
+/// wider value, `t` itself where it is one. A foot's parameter certifies
+/// nothing, so it encloses nothing (module docs): a polish iterate, and a
+/// circle's parameter where the point's angle is undefined.
+fn at_a_point<T: Decide>(t: T) -> T {
+    match t.structure_bracket() {
+        Some((lo, hi)) if t.point_value().is_none() => {
+            // from_computed: owed(stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door) — Curve3::polish's
+            //   re-centred iterate, and an undefined angle's chosen parameter, at an enclosure
+            //   scalar; OnCarrier::On admits the foot by its gap in the band at Decide, a dual
+            //   reaching it
+            T::from_computed(crate::mid_param(lo, hi))
+        }
+        _ => t,
+    }
 }
 
 /// Whether `a` is decided smaller than `b`: a heuristic's choice
