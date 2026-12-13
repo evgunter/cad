@@ -2658,12 +2658,9 @@ impl ProvedZero {
 /// **A scalar that transports tangents and never certifies** — the
 /// dual's side of [`Real::Carries`]' partition: its doors construct and
 /// never check, and what they hold in a record's place is
-/// [`Uncertified`]. No scalar implements both this and
-/// [`CertifiedEnclosure`].
-pub trait TangentTransport: Real {
-    /// What this scalar holds in a record's place.
-    fn uncertified<C: Clone + Debug + Send + Sync + 'static>() -> Self::Carries<C>;
-}
+/// [`Uncertified`], which its bridge ([`Real::certified`]) returns. No
+/// scalar implements both this and [`CertifiedEnclosure`].
+pub trait TangentTransport: Real {}
 
 /// `f64` refuses on NaN and only on NaN: the bracket is the value, so
 /// the value being poison is the whole of its domain-violation channel
