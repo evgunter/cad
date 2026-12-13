@@ -1054,10 +1054,12 @@ impl ViewerBehavior<'_> {
                     if row.structural {
                         ui.weak("structural");
                     }
+                    // On the row it is about, so an offer arriving
+                    // moves no row under the pointer.
+                    self.offer_doors(ui, node, &[(row, "")]);
                 });
                 self.edit_doors_ui(ui, [row]);
                 self.slot_notes_ui(ui, node, row);
-                self.offer_line_ui(ui, node, &[(row, "")]);
             }
             SlotGroup::Vector { family, rows } => {
                 let tagged: Vec<(&SlotRow, &str)> = rows
@@ -1085,6 +1087,7 @@ impl ViewerBehavior<'_> {
                     for (row, field) in fields {
                         self.slot_context_doors(node, row, &field);
                     }
+                    self.offer_doors(ui, node, &tagged);
                 });
                 self.edit_doors_ui(ui, rows.iter());
                 // The notes stay PER COMPONENT: a reading and a range
@@ -1092,7 +1095,6 @@ impl ViewerBehavior<'_> {
                 for row in rows.iter() {
                     self.slot_notes_ui(ui, node, row);
                 }
-                self.offer_line_ui(ui, node, &tagged);
             }
         }
     }
@@ -1108,19 +1110,6 @@ impl ViewerBehavior<'_> {
         let (doors, writable) = self.value_doors(node, &rows, true);
         let picked = crate::widgets::doors_context(field, &doors);
         self.door_picked(node, &rows, &writable, picked);
-    }
-
-    /// **The offer a typed value earns, on a line of its own** under
-    /// its row, drawn only while something is offered
-    /// ([`Self::offer_doors`]).
-    fn offer_line_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[(&SlotRow, &str)]) {
-        if rows
-            .iter()
-            .all(|(row, _)| self.session.offered(node, row.slot).is_empty())
-        {
-            return;
-        }
-        ui.horizontal(|ui| self.offer_doors(ui, node, rows));
     }
 
     /// **The one value field: a number AND an expression.**
@@ -3305,7 +3294,7 @@ mod layout_tests {
     }
 
     #[test]
-    fn a_variables_range_reading_is_said_over_its_stop_and_button_inside_the_pane() {
+    fn a_variables_range_reading_is_said_over_its_stop_inside_the_pane() {
         let lines = [
             "proven 0.0012345678901234567 m…12.345678901234567 m".to_owned(),
             "checked to 0 m…24.691357802469134 m".to_owned(),
@@ -3320,17 +3309,14 @@ mod layout_tests {
                     pncad::geom_core::Tol::witness(),
                 ),
                 true,
-                None,
             );
         });
-        let button = find(&painted, "restart");
         let stop = find(&painted, "stop");
         for line in &lines {
             let said = find(&painted, line);
             assert_own_lines(region, said);
             assert_under(said, stop);
         }
-        assert_under(stop, button);
     }
 }
 
@@ -4044,11 +4030,10 @@ mod verdict_tests {
             node: block,
             body: 0,
         });
-        let labelled = format!(
-            "\"base block\" ({})",
-            test_utils::refusal::tag(block.0.digest())
-        );
-        let by_tag = format!("node {}", test_utils::refusal::tag(block.0.digest()));
+        // A node is named by its label, or its kind where nothing
+        // speaks it (GUI-DESIGN G4).
+        let labelled = "base block".to_owned();
+        let by_tag = "node".to_owned();
         for selection in [picked_face, Selection::Node(block)] {
             let mut session = DocSession::inline(doc.clone(), tol);
             let named = session.perform(SessionOp::SetLabel {
@@ -4079,7 +4064,7 @@ mod verdict_tests {
                     let text = &find_opening(&bare, "this face is stranded: ").text;
                     assert!(
                         text.contains(&by_tag),
-                        "kept nothing, it is said by its tag: {text}"
+                        "kept nothing, it is said by its kind: {text}"
                     );
                 }
                 (
@@ -4103,7 +4088,7 @@ mod verdict_tests {
                             node,
                         ),
                         by_tag,
-                        "kept nothing, it is said by its tag"
+                        "kept nothing, it is said by its kind"
                     );
                 }
                 (_, other) => panic!("{selection:?} stands deleted as {other:?}"),
@@ -4119,7 +4104,6 @@ mod verdict_tests {
     fn a_selection_keeps_what_the_document_it_was_picked_in_says() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("verdict-picked-in", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let face = Selection::Face(FaceSelection {
             name: StableName {
                 kind: EntityKind::Face,
@@ -4146,7 +4130,7 @@ mod verdict_tests {
         session.perform(SessionOp::Select(face));
         assert_eq!(
             crate::tree::spelled(&session.selection_said().spoken(block)),
-            format!("\"base block\" ({t})"),
+            "base block",
             "the landed run still held the block, so the pick keeps its label"
         );
     }
@@ -4178,7 +4162,7 @@ mod verdict_tests {
             "the landed run does not hold the profile yet"
         );
         let labelled = crate::tree::spelled(&session.doc().spoken(profile));
-        assert!(labelled.contains("\"floor\""), "{labelled}");
+        assert_eq!(labelled, "floor");
         session.perform(SessionOp::Select(Selection::Node(profile)));
         let deleted = session.perform(SessionOp::DeleteNode { node: profile });
         assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
@@ -4203,7 +4187,6 @@ mod verdict_tests {
     fn a_deleted_selection_says_the_last_label_its_node_had() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("verdict-last-label", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let label = |name: &str| Some(Label::new(name).expect("a label"));
         for (what, at_pick, after) in [
             ("unlabelled, then labelled", None, "base"),
@@ -4232,7 +4215,7 @@ mod verdict_tests {
                     session.selection_said(),
                     block,
                 ),
-                format!("\"{after}\" ({t})"),
+                after.to_owned(),
                 "{what}: the deleted node is said by its last label"
             );
         }
@@ -4245,7 +4228,6 @@ mod verdict_tests {
     fn a_selected_nodes_heading_says_the_landed_label_while_a_rename_has_not_landed() {
         let tol = pncad::tolerance::witness();
         let (doc, block, _) = crate::test_support::boss_on_block("heading-landed", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let mut session = DocSession::inline(doc, tol);
         let label = |name: &str| SessionOp::SetLabel {
             node: block,
@@ -4256,13 +4238,13 @@ mod verdict_tests {
         session.perform(SessionOp::Select(Selection::Node(block)));
         assert!(session.perform(label("shown")).refusal.is_none());
         assert_eq!(
-            super::selected_node_heading(
+            crate::tree::said(&super::selected_node_heading(
                 session.landed_pair().map(|(doc, _)| doc),
                 &crate::parts::PartFiles::default(),
                 session.selection_said(),
                 block,
-            ),
-            format!("\"landed\" ({t})"),
+            )),
+            "landed",
             "the heading waits for the rename to land"
         );
     }

@@ -2102,8 +2102,7 @@ mod picked_name {
     /// **The mirror and the mate say a face clicked on a copy alike,
     /// naming that copy**: the boss's end cap clicked on the boss's
     /// placed copy is said on that copy by both lines (`HeldPick`'s one
-    /// rule); and the same cap clicked on a second copy of the boss
-    /// reads apart from the first.
+    /// rule).
     #[test]
     fn a_face_on_a_copy_is_said_alike_by_the_mirror_and_the_placement_editor() {
         let tol = pncad::tolerance::witness();
@@ -2123,14 +2122,9 @@ mod picked_name {
         };
         let evaluation = evaluated(&doc);
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
-        let tag = |id: RecipeNodeId| test_utils::refusal::tag(id.0.digest());
-        let cap = |copy| {
-            format!(
-                "the end cap of Extrude {}, on Place {}",
-                tag(boss),
-                tag(copy)
-            )
-        };
+        // Each node by its kind (GUI-DESIGN G4): the copies read alike
+        // in a line, and their names' hovers tell them apart.
+        let cap = |_copy: RecipeNodeId| "the end cap of Extrude, on Place".to_owned();
         let mut mirror = crate::combine::MirrorTool::new();
         mirror.pick_plane(&doc, cap_on(place));
         let mut editor = crate::placement::PlacementEditor::new();
@@ -2147,7 +2141,7 @@ mod picked_name {
         assert_eq!(
             editor.line(editor.active().expect("the pick started a row"), by),
             format!("on: {}; to: {}", cap(place), cap(second)),
-            "the placement editor says it alike, and the two copies apart"
+            "the placement editor says it alike"
         );
     }
 }

@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are fifteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,9 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory.
+//! memory; [`doors_context`], which hangs a menu on a field's
+//! `Response`; and [`doors_width`], which measures the `…` a row leaves
+//! room for.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -2573,6 +2575,8 @@ mod roster_tests {
             "drag_ops",
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
+            "doors_context",
+            "doors_width",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -6164,7 +6168,7 @@ mod sentence_tests {
     fn a_sentence_wraps_where_its_text_does() {
         let (doc, extrude) = plate();
         let said = said(Speaker::of(&doc), &doc, extrude);
-        let text = said.to_string();
+        let text = crate::tree::said(&said);
         for width in [200.0, 260.0, 420.0] {
             let rows = |draw: &dyn Fn(&mut egui::Ui)| {
                 let painted = crate::pane::headless::landed(|ui| {
@@ -6235,7 +6239,7 @@ mod sentence_tests {
                     }),
             );
         }
-        let text = said.to_string();
+        let text = crate::tree::said(&said);
         assert!(
             copied.iter().any(
                 |copy| copy.contains(&crate::tree::spelled(&doc.spoken(extrude)))
@@ -6301,13 +6305,14 @@ mod sentence_tests {
         );
     }
 
-    /// **A mention is drawn as the kernel spells it**: the galley of a
-    /// sentence of one mention reads `Sentence::from(mention)`'s text,
-    /// linked or not — the text `frame::Message::new`'s mark rule reads.
+    /// **A node's mention is drawn by its name alone** (GUI-DESIGN G4):
+    /// the galley of a sentence of one mention reads the viewer's
+    /// spelling of it, linked or not — the text `frame::Message::new`'s
+    /// mark rule reads — and never its tag.
     ///
-    /// *Breaks if* the widget spells a mention its own way.
+    /// *Breaks if* the widget spells a mention another way.
     #[test]
-    fn a_mention_is_drawn_as_the_kernel_spells_it() {
+    fn a_mention_is_drawn_by_its_name_alone() {
         let (doc, extrude) = plate();
         let other = doc
             .clone()
@@ -6315,10 +6320,15 @@ mod sentence_tests {
         for by in [Speaker::of(&doc), Speaker::of(&other), Speaker::TAG] {
             let said = pncad::document::sentence!(by.mention(&doc.spoken(extrude)));
             let mention = said.mentions().next().expect("one mention").clone();
+            let drawn = galley(&said, &doc).text;
             assert_eq!(
-                galley(&said, &doc).text,
-                Sentence::from(mention).to_string(),
-                "drawn as spelled"
+                drawn,
+                crate::tree::said(&Sentence::from(mention)),
+                "drawn as the viewer names it"
+            );
+            assert!(
+                !drawn.contains(&test_utils::refusal::tag(extrude.0.digest())),
+                "never its tag: {drawn}"
             );
         }
     }

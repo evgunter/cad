@@ -808,10 +808,10 @@ pub(crate) const ASSEMBLE_PARTS: &str = "Assemble";
 pub(crate) const REQUIREMENTS: &str = "Require";
 
 /// What Extrude and Revolve wait for while no profile is selected.
-const SWEEP_WAITS: &str = "select a profile with a loop";
+pub(crate) const SWEEP_WAITS: &str = "select a profile with a loop";
 
 /// What Extrude and Revolve wait for on a profile with no loop.
-const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
+pub(crate) const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
 
 /// **The chooser's answer, drawn**: the directory it read, then the
 /// parts on offer or what it has to say instead — and the entry that
@@ -3611,7 +3611,7 @@ mod sketch_face_said {
             "the landed run lost the block"
         );
         let by = crate::frame::landed_speaker(session.landed_pair());
-        let last = format!("the end cap of \"plinth\" ({t})");
+        let last = "the end cap of plinth".to_owned();
         assert_eq!(
             [&drafts.on_face, &drafts.trace_face]
                 .map(|held| crate::drafts::latch_said(held.as_ref(), by)),
@@ -3654,7 +3654,6 @@ mod tools_respeak {
     ) -> (DocSession, Tools, String) {
         let tol = pncad::tolerance::witness();
         let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak", tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let mut session = DocSession::inline(doc, tol);
         let mut tools = Tools::new();
         let perform = |session: &mut DocSession, tools: &mut Tools, op| {
@@ -3699,7 +3698,7 @@ mod tools_respeak {
             landed.node(block).is_none(),
             "the landed run lost the block"
         );
-        (session, tools, format!("\"plinth\" ({t})"))
+        (session, tools, "plinth".to_owned())
     }
 
     /// The tool's drops, as the survival step reports them.

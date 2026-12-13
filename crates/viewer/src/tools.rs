@@ -556,9 +556,7 @@ impl ToolNotice {
     /// name within its table in that document's evaluation
     /// ([`Speaker::within`]); by its tag, in full, with nothing landed.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        Said(self, crate::frame::landed_speaker(landed))
-            .sentence()
-            .to_string()
+        crate::tree::said(&Said(self, crate::frame::landed_speaker(landed)).sentence())
     }
 }
 
