@@ -1699,24 +1699,23 @@ impl ViewerBehavior<'_> {
     /// **The part chooser's door**, in the create bar: opening it asks
     /// the folder again. Nothing while it is open.
     fn add_part_door(&mut self, ui: &mut egui::Ui) {
-        if self.part_chooser.is_none() {
-            if door(ui, ADD_PART)
+        if self.part_chooser.is_none()
+            && door(ui, ADD_PART)
                 .on_hover_text("insert an instance of another document in this one's directory")
                 .clicked()
-            {
-                // NOT part of the one-modal-tool-at-a-time rule the
-                // seated tools keep, deliberately: that rule exists
-                // because they consume the same SELECTION stream, so a pick would fill two seats. A
-                // chooser consumes no picks — it reads a directory and
-                // emits its op from a button — so it neither closes a
-                // pick tool nor is closed by one, and a pick made while
-                // it is open lands exactly where it would have.
-                //
-                // Opening it is asking the folder, so the folder is read
-                // again, and the chooser follows that read once it lands.
-                *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
-                self.ops.push(SessionOp::ReadFolder);
-            }
+        {
+            // NOT part of the one-modal-tool-at-a-time rule the
+            // seated tools keep, deliberately: that rule exists
+            // because they consume the same SELECTION stream, so a pick would fill two seats. A
+            // chooser consumes no picks — it reads a directory and
+            // emits its op from a button — so it neither closes a
+            // pick tool nor is closed by one, and a pick made while
+            // it is open lands exactly where it would have.
+            //
+            // Opening it is asking the folder, so the folder is read
+            // again, and the chooser follows that read once it lands.
+            *self.part_chooser = Some(PartChooser::opened(self.session.part_census()));
+            self.ops.push(SessionOp::ReadFolder);
         }
     }
 
@@ -3814,7 +3813,6 @@ mod tools_respeak {
         let tol = pncad::tolerance::witness();
         let (doc, block, boss) = crate::test_support::boss_on_block("tools-respeak-mate", tol);
         let (doc, copy) = crate::test_support::placed(&doc, boss, tol);
-        let t = test_utils::refusal::tag(block.0.digest());
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         let mut tools = Tools::new();
@@ -3849,11 +3847,8 @@ mod tools_respeak {
         assert_eq!(
             said.first().map(String::as_str),
             Some(
-                format!(
-                    "Place: the mate 1 to pick (the end cap of \"plinth\" ({t})) no \
-                     longer resolves; the tool dropped it"
-                )
-                .as_str()
+                "Place: the mate 1 to pick (the end cap of plinth) no longer resolves; the tool \
+                 dropped it"
             ),
             "the to pick's drop names the block by its last label: {said:?}"
         );

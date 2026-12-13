@@ -216,26 +216,14 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     let session = DocSession::inline(die.doc, tol);
 
     let leaf = session.delete_affordance(die.fillets[1]);
-    assert_eq!(
-        leaf.label,
-        format!(
-            "Delete Fillet {}",
-            test_utils::refusal::tag(die.fillets[1].0.digest())
-        )
-    );
+    assert_eq!(leaf.label, "Delete Fillet");
     assert_eq!(
         leaf.hover, None,
         "nothing depends on it, so nothing to warn"
     );
 
     let mid = session.delete_affordance(die.booleans[10]);
-    assert_eq!(
-        mid.label,
-        format!(
-            "Delete Subtract {} and 12 dependent features",
-            test_utils::refusal::tag(die.booleans[10].0.digest())
-        )
-    );
+    assert_eq!(mid.label, "Delete Subtract and 12 dependent features");
     assert_eq!(
         mid.hover.as_deref(),
         Some("Also deletes 12 features that depend on it: 10 × Subtract, 2 × Fillet"),
@@ -247,10 +235,7 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     let blank_cascade = session.delete_affordance(die.booleans[0]);
     assert_eq!(
         blank_cascade.label,
-        format!(
-            "Delete Subtract {} and 22 dependent features",
-            test_utils::refusal::tag(die.booleans[0].0.digest())
-        )
+        "Delete Subtract and 22 dependent features"
     );
 
     // A fillet continues its input, so its reader is handed over and
@@ -258,11 +243,7 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     // minted, which no hand-over can return to the chain.
     let inner = session.delete_affordance(die.fillets[0]);
     assert_eq!(
-        inner.label,
-        format!(
-            "Delete Fillet {}, stranding 1 name",
-            test_utils::refusal::tag(die.fillets[0].0.digest())
-        ),
+        inner.label, "Delete Fillet, stranding 1 name",
         "the outer fillet is handed to the chain, not deleted"
     );
     assert_eq!(
@@ -273,13 +254,7 @@ fn the_delete_affordance_names_the_count_and_the_kinds() {
     // Singular reads as singular: a pip's cut continues its target once
     // the pip goes, so the cut alone goes with it.
     let one = session.delete_affordance(die.placements[3]);
-    assert_eq!(
-        one.label,
-        format!(
-            "Delete Place {} and 1 dependent feature",
-            test_utils::refusal::tag(die.placements[3].0.digest())
-        )
-    );
+    assert_eq!(one.label, "Delete Place and 1 dependent feature");
     assert_eq!(
         one.hover.as_deref(),
         Some("Also deletes 1 feature that depends on it: 1 × Subtract")

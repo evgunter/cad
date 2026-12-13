@@ -3233,9 +3233,13 @@ impl eframe::App for ViewerApp {
                     split_dragged: &mut split_dragged,
                 };
                 // Everything that can be made, on one line under the
-                // toolbar and over every pane.
+                // toolbar and over every pane. It never wraps: a window
+                // narrower than the line scrolls it sideways as one
+                // unit, as the toolbar does.
                 egui::Panel::top("create_bar").show(ui, |ui| {
-                    behavior.create_bar_ui(ui);
+                    egui::ScrollArea::horizontal()
+                        .id_salt("create_bar")
+                        .show(ui, |ui| behavior.create_bar_ui(ui));
                 });
                 self.tree.ui(&mut behavior, ui);
             });
@@ -8771,6 +8775,159 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A profile with no loops is edited by its editor and offers no
+    /// act that would make nothing** (`EditSurface`): no "carries no
+    /// parameters" line over the editor, no discard with nothing
+    /// pending, and Extrude and Revolve drawn greyed, each saying what
+    /// it waits for — the admission the create bar's entries read.
+    ///
+    /// Red if the surface is read off the slot groups again, or an act
+    /// goes live on a profile that would sweep nothing.
+    #[test]
+    fn a_profile_with_no_loops_offers_no_act_and_no_parameters_line() {
+        use crate::pane::create::{EXTRUDE, REVOLVE, SWEEP_NO_LOOP};
+        let mut driven = Driven::with(vec![SessionOp::AddProfile { loops: Vec::new() }]);
+        let profile = *driven.app.session.doc().ids().last().expect("the profile");
+        driven.select(Selection::Node(profile));
+        let quiet = driven.quiet();
+        for absent in [
+            "this feature carries no parameters",
+            crate::pane::profile::DISCARD,
+        ] {
+            assert!(
+                !quiet.iter().any(|(run, _)| run == absent),
+                "{absent:?} is not drawn: {quiet:?}"
+            );
+        }
+        assert!(
+            quiet.iter().any(|(run, _)| run == "written in"),
+            "the profile editor is: {quiet:?}"
+        );
+        let before = driven.app.session.doc().ids();
+        for verb in [EXTRUDE, REVOLVE] {
+            let at = sweep_button(&mut driven, verb);
+            let quiet = driven.quiet();
+            let hovered = Driven::gained(&quiet, driven.hovered(at));
+            assert!(
+                hovered.iter().any(|run| run == SWEEP_NO_LOOP),
+                "{verb} says what it waits for: {hovered:?}"
+            );
+            driven.click_at(at);
+            driven.settle();
+            assert_eq!(
+                driven.app.session.doc().ids(),
+                before,
+                "{verb} inserts nothing"
+            );
+        }
+    }
+
+    /// **A node nothing edits says so, and only it**: an orphan space
+    /// is the `Nothing` arm of what edits a node.
+    #[test]
+    fn a_node_nothing_edits_says_it_carries_no_parameters() {
+        let tol = pncad::tolerance::witness();
+        let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
+        let (document, space) =
+            crate::test_support::inserted(&document, pncad::document::Node::Space, tol);
+        let mut session = crate::session::DocSession::inline(document, tol);
+        session.pump();
+        let mut driven =
+            Driven::with_seams(vec![SessionOp::Select(Selection::Node(space))], |app| {
+                app.session = session;
+            });
+        driven.select(Selection::Node(space));
+        let quiet = driven.quiet();
+        assert_eq!(
+            quiet
+                .iter()
+                .filter(|(run, _)| run == "this feature carries no parameters")
+                .count(),
+            1,
+            "{quiet:?}"
+        );
+    }
+
+    /// **The selection is named by its label or its kind, and its tag
+    /// is only on the name's hover** (GUI-DESIGN G4): no run of the
+    /// frame spells the selected extrude's tag, and resting the pointer
+    /// on its name gives it.
+    #[test]
+    fn the_selection_is_named_without_its_tag_and_its_hover_gives_it() {
+        let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let tag = test_utils::refusal::tag(extrude().0.digest());
+        let quiet = driven.quiet();
+        assert!(
+            !quiet.iter().any(|(run, _)| run.contains(&tag)),
+            "no run spells the tag: {quiet:?}"
+        );
+        // The name is the label field left of the selection's Delete.
+        let delete = driven.app.session.delete_affordance(extrude()).beside;
+        assert!(
+            delete.starts_with("Delete") && !delete.contains("Extrude"),
+            "Delete beside the name does not name it again: {delete}"
+        );
+        let name = quiet
+            .iter()
+            .find(|(run, _)| *run == delete)
+            .map(|(_, rect)| rect.left_center() - egui::vec2(60.0, 0.0))
+            .expect("the selection's Delete is drawn");
+        let hovered = Driven::gained(&quiet, driven.hovered(name));
+        assert!(
+            hovered.iter().any(|run| run.contains(&tag)),
+            "the name's hover gives the tag: {hovered:?}"
+        );
+    }
+
+    /// **The Variables pane stays where it is as the selection
+    /// changes**: its heading is drawn at one height over an extrude, a
+    /// profile and nothing selected.
+    #[test]
+    fn the_variables_pane_does_not_move_with_the_selection() {
+        let mut driven = Driven::with(vec![declare_t(0.02)]);
+        let mut heights = Vec::new();
+        for selection in [
+            Selection::Node(extrude()),
+            Selection::Node(startup_node(0)),
+            Selection::None,
+        ] {
+            driven.select(selection);
+            heights.push(Driven::only(&driven.quiet(), crate::app::VARIABLES_TAB_TITLE).y);
+        }
+        assert!(
+            heights.iter().all(|y| (y - heights[0]).abs() < 1.0),
+            "the pane's heading stays put: {heights:?}"
+        );
+    }
+
+    /// **A right-click on a value's field opens the doors its `…`
+    /// does.**
+    #[test]
+    fn a_right_click_on_a_value_opens_its_doors() {
+        let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
+        let doors = pane.each(crate::widgets::DOORS)[0];
+        let field = doors - egui::vec2(40.0, 0.0);
+        let press = |pressed| egui::Event::PointerButton {
+            pos: field,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: egui::Modifiers::default(),
+        };
+        pane.frame(vec![egui::Event::PointerMoved(field)]);
+        pane.frame(vec![press(true), press(false)]);
+        let painted = pane.frame(Vec::new());
+        for door in [
+            crate::widgets::UNIT_DOOR,
+            crate::widgets::NAME_DOOR,
+            crate::widgets::RANGE_DOOR,
+        ] {
+            assert!(
+                painted.iter().any(|(run, _)| run == door),
+                "the right-click opened {door:?}: {painted:?}"
+            );
+        }
+    }
+
     /// **A profile with no loops has no extent to place an axis by**,
     /// so the revolve button is disabled and says why, and clicking it
     /// inserts nothing.
@@ -8829,12 +8986,19 @@ mod properties_pane_tests {
         }
         driven.select(Selection::Node(extrude()));
         driven.click(ADD_FEATURE);
-        let at = sweep_button(&mut driven, EXTRUDE);
-        let quiet = driven.quiet();
-        let hovered = Driven::gained(&quiet, driven.hovered(at));
+        // The bar's entry is one of the runs reading `Extrude` (the
+        // graph's box and the name field's hint are others).
+        let hovers: Vec<Vec<String>> = driven
+            .each(EXTRUDE)
+            .into_iter()
+            .map(|at| {
+                let quiet = driven.quiet();
+                Driven::gained(&quiet, driven.hovered(at))
+            })
+            .collect();
         assert!(
-            hovered.iter().any(|run| run == SWEEP_WAITS),
-            "the bar's Extrude is greyed with what it waits for: {hovered:?}"
+            hovers.iter().flatten().any(|run| run == SWEEP_WAITS),
+            "the bar's Extrude is greyed with what it waits for: {hovers:?}"
         );
         driven.frame(vec![egui::Event::Key {
             key: egui::Key::Escape,

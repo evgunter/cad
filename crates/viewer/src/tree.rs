@@ -728,14 +728,14 @@ fn cleared(
     let seat = |var: pncad::document::VarId| match doc.selection(var).and_then(|s| s.names.first())
     {
         Some(face) => crate::tree::said(&pncad::document::sentence!(by.name(face))),
-        None => by
-            .read(
+        None => crate::tree::said(&pncad::document::sentence!(
+            by.read(
                 doc.defined_by(var)
                     .and_then(|(node, _)| crate::world::copy_source(doc, node, 0))
                     .filter(|source| !source.member)
                     .map_or(var, |source| source.body_var),
             )
-            .to_string(),
+        )),
     };
     Cleared {
         a: seat(a),

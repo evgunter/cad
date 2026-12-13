@@ -2878,20 +2878,20 @@ pub fn placement_offers(
             let said = if copy == node {
                 format!(
                     "a placed copy of {}: a feature on it belongs to this copy alone",
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 )
             } else {
                 format!(
                     "on the placed copy {} of {}: it belongs to that copy alone",
-                    pncad::document::sentence!(by.node(copy)),
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(copy))),
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 )
             };
             return vec![PlacementOffer {
                 said,
                 label: format!(
                     "Go to the original body, {}",
-                    pncad::document::sentence!(by.node(original))
+                    crate::tree::said(&pncad::document::sentence!(by.node(original)))
                 ),
                 op: SessionOp::Follow(crate::session::Selection::Node(original)),
             }];
@@ -2906,7 +2906,7 @@ pub fn placement_offers(
                 said: format!(
                     "{} copies {}, which this body is built on",
                     said.counted,
-                    pncad::document::sentence!(by.read(row.body))
+                    crate::tree::said(&pncad::document::sentence!(by.read(row.body)))
                 ),
                 label: repoint_label(
                     &said.named,
