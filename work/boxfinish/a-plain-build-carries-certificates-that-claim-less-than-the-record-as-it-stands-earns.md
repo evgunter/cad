@@ -33,9 +33,15 @@ All of these are at rounding scale, eight or more orders of magnitude inside the
 - **No production reader of an edge's stored `Certificate` was found.** A grep for `.certificate()` across `topo`, `geom-brep`, `sweep`, `editor-core` and `mesh` turns up tests and `Debug` renders only.
 - **A row's stored envelope IS read in production**:
   - `topo/src/props/quad_lane.rs`: `boundary_defect += len * envelope`, the pad of a measured volume's boundary defect.
-  - `topo/src/cover.rs`: a face cover's envelope.
+  - `topo/src/clearance.rs`'s `measured_allowance`: `widest.max(row.certificate().envelope)` into a `RowAllowance`.
 
   A carried envelope smaller than the record's own under-pads those by rounding.
+
+## Why a plain edge holds no locus where its copy derives one
+
+521 of the 528 differing loci are this case. A rigid move maps every edge through `EdgeCurve::carried` (`crates/geom-brep/src/certify.rs`; `topo`'s `map_isometry` is its one caller). That door carries the certificate and the turn, and sets the locus to `None`. The locus's support names the pre-move carrier and pair, which no read of the moved edge would accept (`LocusCertificate::reads` compares the support). The copy derives the locus for the edge as it stands.
+
+Neither side is missing a claim. A locus is check 6's record kept so that a later re-certification can read it rather than derive it again. Check 6 derives it where none is held, so the plain build pays that derivation at its next re-certification, and the copy pays it at copy-out. Only the remaining 7 (a remap that reverses the pair) hold a locus no read accepts; partframes holds that row.
 
 ## The question
 

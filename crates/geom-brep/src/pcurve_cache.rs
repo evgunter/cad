@@ -5550,10 +5550,7 @@ pub struct RowImage<T: Real> {
 
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
     type At<U: Real> = RowImage<U>;
-    fn map_scalar<U: Real>(
-        &self,
-        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-    ) -> RowImage<U> {
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> RowImage<U> {
         let Self {
             pcurve,
             param_start,
@@ -5562,8 +5559,8 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
             support: _,
         } = self;
         RowImage {
-            pcurve: geom_core::scalar_map::MapScalar::map_scalar(pcurve, by),
-            params: (by.scalar(*param_start), by.scalar(*param_end)),
+            pcurve: geom_core::scalar_map::MapScalar::crossed_to(pcurve, lift),
+            params: (lift.of(*param_start), lift.of(*param_end)),
         }
     }
 }

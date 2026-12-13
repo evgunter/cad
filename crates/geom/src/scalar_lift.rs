@@ -258,8 +258,8 @@ impl<T: Real> Surface<T> {
 /// door ([`Curve3::map_scalar`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     type At<U: Real> = Curve3<U>;
-    fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Curve3<U> {
-        Curve3::map_scalar(self, &*by)
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Curve3<U> {
+        Curve3::map_scalar(self, lift)
     }
 }
 
@@ -276,30 +276,20 @@ pub enum SurfaceImage<T: Real> {
 }
 
 /// Its own door ([`Surface::map_scalar`]), but for an approximating
-/// surface: its description and fit mapped, its certificate dropped
-/// ([`SurfaceImage::Approx`]).
+/// surface: its spec at the target ([`ApproxSurface::spec_at`]), its
+/// certificate dropped ([`SurfaceImage::Approx`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
     type At<U: Real> = SurfaceImage<U>;
-    fn map_scalar<U: Real>(
-        &self,
-        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-    ) -> SurfaceImage<U> {
+    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> SurfaceImage<U> {
         match self {
-            Surface::Approx(a) => {
-                let f = |x| by.scalar(x);
-                SurfaceImage::Approx(Box::new(crate::surfaces::SurfaceSpec {
-                    description: a.description().map_scalar(f),
-                    fit: a.fit().map_scalar(f),
-                    window: a.window(),
-                }))
-            }
+            Surface::Approx(a) => SurfaceImage::Approx(Box::new(a.spec_at(|x| lift.of(x)))),
             Surface::Nurbs(_)
             | Surface::Plane { .. }
             | Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
-            | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, &*by)),
+            | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, lift)),
         }
     }
 }

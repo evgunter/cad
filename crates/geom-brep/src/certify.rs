@@ -4052,11 +4052,26 @@ impl<T: Real> EdgeCurve<T> {
     /// move an edge's DESCRIPTION without touching its geometry.
     #[must_use]
     pub fn restated_spec(&self) -> EdgeCurveSpec<T> {
+        // Every field named: what a certifying door made of the spec (the
+        // reading and turn check 2 decided, the certificate, the locus
+        // check 6 derived) is left behind, and a field added to the edge
+        // does not compile here until a spec carries it or leaves it.
+        let Self {
+            description,
+            authority,
+            stored,
+            reading: _,
+            param_start,
+            param_end,
+            turn: _,
+            certificate: _,
+            locus: _,
+        } = self;
         EdgeCurveSpec {
-            description: self.restated_description(),
-            carrier: self.stored.clone(),
-            param_start: self.param_start,
-            param_end: self.param_end,
+            description: restated_description(description, *authority),
+            carrier: stored.clone(),
+            param_start: *param_start,
+            param_end: *param_end,
         }
     }
 
@@ -4153,35 +4168,12 @@ fn restated_description<T: Real>(
 /// ([`EdgeCurve::restated_spec`]), which the target's own door mints and
 /// certifies. Nothing an edge carries from its certifying door crosses:
 /// the certificate, the turn and the reading check 2 made, and the locus
-/// check 6 made, each named here and dropped, are earned again at the
-/// target.
+/// check 6 made, each named and left behind there, are earned again at
+/// the target.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
-    fn map_scalar<U: Real>(
-        &self,
-        by: &mut geom_core::scalar_map::Mapping<'_, T, U>,
-    ) -> EdgeCurveSpec<U> {
-        use geom_core::scalar_map::MapScalar as M;
-        let Self {
-            description,
-            authority,
-            stored,
-            reading: _,
-            param_start,
-            param_end,
-            turn: _,
-            certificate: _,
-            locus: _,
-        } = self;
-        EdgeCurveSpec {
-            description: restated_description(
-                &M::map_scalar(description, by),
-                M::map_scalar(authority, by),
-            ),
-            carrier: M::map_scalar(stored, by),
-            param_start: by.scalar(*param_start),
-            param_end: by.scalar(*param_end),
-        }
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
+        geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
     }
 }
 

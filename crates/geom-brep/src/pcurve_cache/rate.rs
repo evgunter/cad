@@ -599,7 +599,7 @@ impl<T: Real> Pcurve<T> {
 /// ([`Pcurve::map_scalar`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Pcurve<T> {
     type At<U: Real> = Pcurve<U>;
-    fn map_scalar<U: Real>(&self, by: &mut geom_core::scalar_map::Mapping<'_, T, U>) -> Pcurve<U> {
-        Pcurve::map_scalar(self, &*by)
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> Pcurve<U> {
+        Pcurve::map_scalar(self, lift)
     }
 }
