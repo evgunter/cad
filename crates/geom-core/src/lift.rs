@@ -193,6 +193,55 @@ impl<T: Real> Walk<T> for ValueChannel {
     type To = T::Value;
 }
 
+/// **A target of the inclusion** ([`crate::scalar_map::Included`]):
+/// a scalar that encloses every `f64` it is handed as a point. Sealed;
+/// its one member is [`Interval`]. No dual is one: an `f64` geometry
+/// has no door into a dual (DL5.2).
+///
+/// ```compile_fail,E0277
+/// fn into<U: geom_core::lift::Encloses>() {}
+/// into::<geom_core::Dual64>();
+/// ```
+pub trait Encloses: Real + encloses_seal::Sealed {
+    /// `x`'s point enclosure: `[x, x]`, a non-finite `x` poison.
+    fn point(x: f64) -> Self;
+}
+
+mod encloses_seal {
+    pub trait Sealed {}
+    impl Sealed for crate::Interval {}
+}
+
+impl Encloses for Interval {
+    fn point(x: f64) -> Self {
+        // from_f64: concrete — the inclusion's point at Interval: a stored f64 of geometry built at
+        //   f64, which is exactly the number it encloses
+        <Interval as Real>::from_f64(x)
+    }
+}
+
+/// **The inclusion's walk** ([`crate::scalar_map::Included::included`]):
+/// every `f64` its point enclosure at `U`. Built only by that door.
+pub struct Inclusion<U>(core::marker::PhantomData<fn() -> U>);
+
+impl<U> Inclusion<U> {
+    pub(crate) fn new() -> Self {
+        Self(core::marker::PhantomData)
+    }
+}
+
+impl<U> sealed::Sealed for Inclusion<U> {}
+
+impl<U: Encloses> Lift<f64, U> for Inclusion<U> {
+    fn of(&self, x: f64) -> U {
+        U::point(x)
+    }
+}
+
+impl<U: Encloses> Walk<f64> for Inclusion<U> {
+    type To = U;
+}
+
 /// **A value without its tangent** ([`Real::view`]): the value channel
 /// a decision at the scalar reads, which this crate's scalars state for
 /// themselves.

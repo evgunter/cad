@@ -156,6 +156,34 @@ pub trait MapScalar<T: Real> {
     }
 }
 
+/// **Stored `f64` geometry read at an enclosing scalar**: the
+/// inclusion, every number its point enclosure there
+/// ([`crate::lift::Encloses`], whose one member is [`crate::Interval`]).
+/// Geometry only: a type opts in by naming itself here, and no record a
+/// body stores beside its geometry (an edge, a row, a certificate) does.
+/// Its target is the door's type parameter, sealed, and it takes no map.
+///
+/// ```compile_fail,E0599
+/// use geom_core::scalar_map::Included;
+/// let enclosed = geom_core::Point3::new(
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+///     geom_core::Interval::from_bounds(0.0, 1.0),
+/// );
+/// let _ = enclosed.included::<geom_core::Interval>();
+/// ```
+pub trait Included: MapScalar<f64> {
+    /// This geometry at `U`, every number its point enclosure.
+    fn included<U: crate::lift::Encloses>(&self) -> Self::At<U> {
+        self.walked(&crate::lift::Inclusion::new())
+    }
+}
+
+impl Included for crate::Point3<f64> {}
+impl Included for crate::Vec3<f64> {}
+impl Included for crate::UnitVec3<f64> {}
+impl Included for crate::RigidMotion<f64> {}
+
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
 /// a name. A field of a derived record whose type names no scalar must
 /// be one, and crosses unchanged ([`no_scalar`]); no certificate type is

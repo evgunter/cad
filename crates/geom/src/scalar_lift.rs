@@ -145,9 +145,9 @@ use crate::curves::Curve3;
 use crate::surfaces::Surface;
 
 #[cfg(doc)]
-use crate::curves::{Circle, Ellipse, NurbsCurve3, PeriodicNurbs3};
+use crate::curves::{Circle, Ellipse};
 #[cfg(doc)]
-use crate::surfaces::{ApproxSurface, NurbsSurface, SurfaceDescription};
+use crate::surfaces::{ApproxSurface, SurfaceDescription};
 #[cfg(doc)]
 use geom_core::KnotVector;
 
@@ -262,6 +262,50 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
         Curve3::map_scalar(self, lift)
     }
 }
+
+/// The NURBS nets, a periodic cubic and a frame in a record map: each
+/// by its own structural walk.
+macro_rules! walked_by_map_scalar {
+    ($($family:ident),* $(,)?) => {$(
+        impl<T: Real> geom_core::scalar_map::MapScalar<T> for $family<T> {
+            type At<U: Real> = $family<U>;
+            fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> $family<W::To> {
+                self.map_scalar(|x| walk.of(x))
+            }
+        }
+    )*};
+}
+
+use crate::Frame;
+use crate::curves::{NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
+use crate::surfaces::NurbsSurface;
+
+walked_by_map_scalar!(
+    NurbsCurve2,
+    NurbsCurve3,
+    PeriodicNurbs3,
+    NurbsSurface,
+    Frame
+);
+
+/// **The inclusion's geometry** ([`geom_core::scalar_map::Included`]):
+/// every family of this crate at `f64`.
+macro_rules! included {
+    ($($ty:ty),* $(,)?) => {$(
+        impl geom_core::scalar_map::Included for $ty {}
+    )*};
+}
+
+included!(
+    Curve3<f64>,
+    Surface<f64>,
+    NurbsCurve2<f64>,
+    NurbsCurve3<f64>,
+    PeriodicNurbs3<f64>,
+    NurbsSurface<f64>,
+    Frame<f64>,
+    crate::curves::Line<f64>,
+);
 
 /// **A surface in a record map** ([`geom_core::scalar_map`]): what it
 /// is at the target, before the target earns what it certifies.
