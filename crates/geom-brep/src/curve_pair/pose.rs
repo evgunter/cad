@@ -2362,10 +2362,8 @@ fn coplanar_ellipses<T: Decide>(
         f_per_metre_hi: ceiling,
         residual_reach: Some(reach),
     };
-    // Read exact, as the window reads it: the level divides by the squared
-    // semi-axes, which the admission rule does not cover, and is owed a
-    // re-posing as a length
-    // (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+    // Read exact, as the window reads it: its rounding read as a length
+    // is a short chain's ([`Level`]).
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2384,11 +2382,25 @@ fn coplanar_ellipses<T: Decide>(
 /// in `b`'s frame ([`Level::jet_at`]), never from its global harmonics.
 /// Posed about `b`'s centre those carry rounding of order `((|w| + R)/s)²`,
 /// `w` the centres' offset, `R` `a`'s size and `s` `b`'s smaller
-/// semi-axis, which at a far or thin pair reaches the band's zero. The
-/// local form drops the far centre's share, but not the thin pair's: its
-/// terms still divide by `A²` and `B²`, so its rounding as a length grows
-/// with `b`'s aspect, which the admission rule does not cover
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
+/// semi-axis, which at a far or thin pair reaches the band's zero.
+///
+/// **Its rounding read as a length is a short chain's**, so the jet is
+/// read exact (DESIGN `[simple.conditioned]`). `F` rounds by at most
+/// `|∇F|·δ + 3u`, `δ` the rounding of the point's in-plane coordinates
+/// about `b`'s stored point, and `|∇F| ≥ 2/L`, `L` the larger semi-axis:
+/// as the distance it stands for, `δ` plus `1.5u·L`: `δ` the admission
+/// rule's short chain, and `1.5u·L` under a third of ε while `L` is within
+/// the size the edge certificate admits (about `ε/(6·10⁻¹⁶)`).
+/// A reader turns `F` into a length through its gradient
+/// ([`geom::level_clearance`], the window's local bounds on `D`), or through
+/// `D ≤ L·|F|`, which is loose by `L·|∇F|/2 ≥ 1`, the factor that scales
+/// its rounding: the bound computed falls short of `D` by at most `δ`. So
+/// `F`'s rounding times `L` grows with `b`'s aspect while the distance it
+/// moves does not. Held on its arc, `b` reads `F` about its anchor, and
+/// nothing of size `L` enters
+/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`
+/// holds the measurements, and the one exposure: `F″` carries a relative
+/// rounding of `δ/s`, which a long piece's Taylor bound reads).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
 /// precision.

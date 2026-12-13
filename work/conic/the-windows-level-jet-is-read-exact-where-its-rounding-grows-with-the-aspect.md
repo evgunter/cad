@@ -4,7 +4,7 @@ kind: issue
 title: The window's and the coplanar subdivision's level jet is read exact where its rounding as a length grows with the aspect, which the admission rule does not cover
 status: open
 opened: 2026-11-21
-priority: P1
+priority: P2
 cost: M
 ---
 
@@ -152,3 +152,39 @@ its arc at that vertex, and read at the vertex and 50 m along the arc.
   - Such a carrier is past the edge certificate's size limit at that ε,
     so no built body holds it. The curve-level door `curve_pair::meet`
     answers it.
+
+## Measured within the admitted size, and the ruling (2026-12-13)
+
+The far grid was run again with `L` at each ε's admitted size,
+`ε/(6·10⁻¹⁶)`: 329 m at `EPS_MIN`, 1,667 m at 1e-12, 1.67e6 m at 1e-9.
+It was also run at 1e4 to 1e6 m at 1e-9, and one decade past each limit.
+Truth is the exact level along the circle.
+
+- Held at its centre, the jet's rounding as a distance is 2·u·L at
+  most: 0.55 ε at `EPS_MIN`'s limit and 0.4 ε at the other two. One
+  decade past, it is 4 to 5 ε.
+- Through `meet`: 2,112 reads joined to the exact truth, at every
+  size, held at its centre and on its arc, with 0 wrong. Past the limit,
+  28 crossings refused at the centre-held ellipse, and every other read
+  was right.
+- The two wrong verdicts in "Measured far" above are at `L` 1e6 at
+  `EPS_MIN`, three thousand times past that ε's admitted size, through
+  `curve_pair::meet`, which reads no size limit.
+
+So, on the CONIC orchestrator's ruling, the level stays `F`. Its two
+sites state the argument (`pose::Level`'s docs, `window::local_taylor`):
+`F`'s rounding read as the length it stands for is a short chain's plus
+`1.5u·L`, and `D ≤ L·|F|` is loose by the factor that scales its
+rounding. The row drops to P2 on what it still holds:
+
+- **The residue.** `F″` carries a relative rounding of `δ/s`, `δ` the
+  in-plane coordinates' rounding, and a long piece's Taylor bound could
+  cancel it against a large `F(m)` at a clear decision. Neither sweep met
+  it, in-box or far.
+- **The door past the size limit.** `curve_pair::meet` answers a
+  centre-held ellipse far past the size the edge certificate admits,
+  where the level's `1.5u·L` reaches the band. No built body holds such
+  a carrier.
+
+`curve_pair::thin_far_rows` holds both grids: the thin one and the far
+one up to each ε's admitted size.
