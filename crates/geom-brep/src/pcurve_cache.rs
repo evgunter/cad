@@ -5516,6 +5516,18 @@ pub struct PcurveCache<T: Real> {
 /// }
 /// ```
 ///
+/// at every count of tangent slots alike:
+///
+/// ```compile_fail,E0308
+/// use geom_brep::RowCertificate;
+/// use geom_core::{Dual64x4, Real};
+/// fn held(
+///     record: RowCertificate<Dual64x4>,
+/// ) -> <Dual64x4 as Real>::Carries<RowCertificate<Dual64x4>> {
+///     record
+/// }
+/// ```
+///
 /// A dual row's certificate is no reading either:
 ///
 /// ```compile_fail,E0599

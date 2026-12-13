@@ -1,7 +1,7 @@
 ---
-id: main-the-stated-wrong-general-row-costs-five-minutes-in-the-fast-set
+id: main-the-stated-wrong-general-rows-cost-five-minutes-each
 kind: issue
-title: Main: the stated-wrong-general row costs about five minutes at f64, and it sits in the fast set whose bar is 0.25 s
+title: Main: the stated-wrong-general rows cost about five minutes each, while their doc and the timing note still read them as a fast-set row
 status: open
 opened: 2026-12-13
 priority: P1
@@ -12,8 +12,11 @@ cost: E
 ## Measured
 
 `topo::all a_bending_carrier_on_a_spline_wall_takes_the_general_lane::a_stated_wrong_general_row_keeps_its_term_at_f64`
-is a fast-set row (`.config/nextest.toml` times it at 0.26 / 0.35 s;
-its own doc says it "runs on every pull request"). Timed on hosted CI
+is in the slow set on main: `.config/nextest.toml`'s `ci`
+`default-filter` names it, which is why main's gate is green with it.
+Its doc in the test file still says it "runs on every pull request", and
+the timing note in `.config/nextest.toml` still reads 0.26 / 0.35 s.
+Timed on hosted CI
 with `probe.yml` (`-p topo`, slow set on):
 
 - main `c7c9e8b553` (run 49066816475): **293.0 s** at `f64`, 294.2 s at
@@ -28,12 +31,11 @@ fitted lane's check 4 (`ssi::certify::chart_domain_limb`, reached from
 `topo::pcurves::mint::fitted_door` ← `derive_face` ←
 `mint_pcurves_of`, the row's last step).
 
-The gate that fails a fast-set row over 1 s did not fire on PR 9108's
-`test (kernel)`, which ran no `topo::all` row of this file: whether the
-fast set reaches it at all on a PR, and what it costs on the nightly,
-were not read.
+What it costs on the nightly, and when it turned (0.35 s to about
+300 s), were not read.
 
 ## Asks
 
-Find the turn (bisect on the row's time), and move the row to the slow
-set or make it cheap again; say which.
+Find the turn (bisect on the row's time) and make the rows cheap again,
+or say why five minutes is their cost; set the stale doc line and the
+timing note right either way.
