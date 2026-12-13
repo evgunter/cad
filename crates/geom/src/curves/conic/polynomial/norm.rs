@@ -28,7 +28,7 @@
 
 use geom_core::{Bounds, Point3, Real, Rounded, UnitVec3, Vec3};
 
-use super::{ConicPoly, Position};
+use super::{ConicPoly, Position, exact};
 use crate::curves::boxes::ArcWindow;
 
 /// The widest piece a window is first cut into: a 32nd of a turn. A
@@ -43,6 +43,10 @@ const MOST_PIECES: usize = 128;
 /// The most halvings one extreme spends past the first cut: a bound on
 /// work. A reading stopped by it is still a bound, only a looser one.
 const MOST_HALVINGS: usize = 192;
+
+/// How finely a located parameter is stated: a station of its piece's
+/// span, one of this many.
+const STATIONS: u64 = 1 << 40;
 
 /// The Newton steps that locate a piece's extreme on the heights' jets.
 /// The location is only where the component is read: any parameter of
@@ -123,7 +127,7 @@ impl<T: Bounds> Position<T> {
             origin,
             dir: d,
             beside: Norm::new(self, origin, [row(across[0]), row(across[1])]),
-            ends: [span.0, span.1].map(|s| Norm::new(self, origin + d * s, self.frame_rows())),
+            ends: [span.0, span.1].map(|s| Norm::shifted(self, origin, (d, s), self.frame_rows())),
             along: self.height(origin, d),
             span,
         };
@@ -152,7 +156,7 @@ impl<T: Bounds> Segment<'_, T> {
     fn from(&self, p: Point3<T>) -> T {
         let (s0, s1) = self.span;
         let s = (p - self.origin).dot(self.dir).max(s0).min(s1);
-        (p - (self.origin + self.dir * s)).norm()
+        ((p - self.origin) - self.dir * s).norm()
     }
 
     /// **The piece `span` from below**: the least of the regimes its reach
@@ -188,10 +192,13 @@ impl<T: Bounds> Segment<'_, T> {
     }
 }
 
-/// The heights a norm is read over, and how to form a component of them.
+/// The heights a norm is read over, and how to form a component of them:
+/// from `o + d·s`, read as heights from `o` less `s·(d·n)`, so a point
+/// along a line is never formed and rounded at its coordinates' scale.
 struct Norm<'a, T: Real, const K: usize> {
     position: &'a Position<T>,
     o: Point3<T>,
+    shift: (Vec3<T>, T),
     rows: [Vec3<T>; K],
     heights: [ConicPoly<T>; K],
 }
@@ -199,18 +206,40 @@ struct Norm<'a, T: Real, const K: usize> {
 impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// The heights of `position` from `o` along `rows`.
     fn new(position: &'a Position<T>, o: Point3<T>, rows: [Vec3<T>; K]) -> Self {
-        Self {
+        Self::shifted(position, o, (Vec3::zero(), T::zero()), rows)
+    }
+
+    /// The heights of `position` from `o + d·s` along `rows`.
+    fn shifted(
+        position: &'a Position<T>,
+        o: Point3<T>,
+        shift: (Vec3<T>, T),
+        rows: [Vec3<T>; K],
+    ) -> Self {
+        let mut norm = Self {
             position,
             o,
+            shift,
             rows,
             heights: rows.map(|n| position.height(o, n)),
-        }
+        };
+        norm.heights = rows.map(|n| norm.height(n));
+        norm
+    }
+
+    /// The height along `n` from `o + d·s`: from `o`, less `s·(d·n)`
+    /// carried with its rounding.
+    fn height(&self, n: Vec3<T>) -> ConicPoly<T> {
+        let (d, s) = self.shift;
+        let dot = exact(d.x) * exact(n.x) + exact(d.y) * exact(n.y) + exact(d.z) * exact(n.z);
+        self.position
+            .height(self.o, n)
+            .plus(exact(T::zero() - s) * dot)
     }
 
     /// The component `Σ cᵢ·hᵢ`, a height along `Σ cᵢ·nᵢ`.
     fn component(&self, c: [T; K]) -> ConicPoly<T> {
-        let n = (0..K).fold(Vec3::zero(), |acc, i| acc + self.rows[i] * c[i]);
-        self.position.height(self.o, n)
+        self.height((0..K).fold(Vec3::zero(), |acc, i| acc + self.rows[i] * c[i]))
     }
 
     /// The heights' values at `theta`, each with its bound.
@@ -219,24 +248,38 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     }
 
     /// **Where in `span` `‖h‖` is stationary near `start`**: Newton on
-    /// `g = h·h′`, `g′ = h′·h′ + h·h″`, held into the span. Each step is a
-    /// chosen point ([`Real::chosen_point`]): the reading holds at any
-    /// parameter, so an enclosure gains nothing by carrying its width.
+    /// `g = h·h′`, `g′ = h′·h′ + h·h″`, held into the span. The step is
+    /// taken on the jets' middles at `f64` and the parameter stated at
+    /// `T` as one of [`STATIONS`] stations of the span ([`Real::station`]):
+    /// the reading holds at any parameter, so an enclosure gains nothing
+    /// by carrying the steps' width, and a station of the span is one of
+    /// its points at every scalar.
     fn locate(&self, (t0, t1): (T, T), start: T) -> T {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
-        let tiny = T::from_f64(f64::MIN_POSITIVE);
-        (0..NEWTON_STEPS).fold(start, |theta, _| {
-            let (g, dg) = self
-                .heights
-                .iter()
-                .fold((T::zero(), T::zero()), |(g, dg), h| {
-                    let [v, d1, d2, _] = h.jet_at(theta).map(|j| j.value);
-                    (g + v * d1, dg + d1.powi(2) + v * d2)
-                });
-            (theta - g * dg / (dg.powi(2) + tiny))
-                .max(lo)
-                .min(hi)
-                .chosen_point()
+        let middle = |x: T| (x.lo() + x.hi()) * 0.5;
+        let (l, width) = (middle(lo), middle(hi) - middle(lo));
+        let place = |at: f64| {
+            let share = if width > 0.0 {
+                ((at - l) / width).clamp(0.0, 1.0)
+            } else {
+                0.5
+            };
+            // A share of the span in `[0, 1]` (or not a number, read as the
+            // first station), so the station is a whole number it holds.
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                clippy::cast_precision_loss
+            )]
+            let k = (share * STATIONS as f64).round() as u64;
+            T::station(lo, hi, k, STATIONS)
+        };
+        (0..NEWTON_STEPS).fold(place(middle(start)), |theta, _| {
+            let (g, dg) = self.heights.iter().fold((0.0, 0.0), |(g, dg), h| {
+                let [v, d1, d2, _] = h.jet_at(theta).map(|j| middle(j.value));
+                (g + v * d1, dg + d1.powi(2) + v * d2)
+            });
+            place(middle(theta) - g * dg / (dg.powi(2) + f64::MIN_POSITIVE))
         })
     }
 
@@ -416,3 +459,6 @@ fn pieces<T: Bounds>((t0, t1): (T, T)) -> impl Iterator<Item = (T, T)> {
     };
     (0..count).map(move |k| (at(k), at(k + 1)))
 }
+
+#[cfg(test)]
+mod norm_rows;

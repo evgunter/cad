@@ -851,9 +851,35 @@ impl<T: Real> ConicPoly<T> {
     /// reading's own rounding, each at `κ`'s and `σ`'s sups over the
     /// window rather than the turn, so a window beside the stored point
     /// carries its own small offsets' rounding.
+    ///
+    /// Short of half a turn the window holds at most one crest or trough,
+    /// and holds it where the slope ([`Self::slope`], which no position
+    /// enters) runs from one sign to the other across it; a sign misread
+    /// at an end is a crest at that end, where the end reads it. Wider,
+    /// the window's own test decides ([`ArcWindow::crest_outside`]),
+    /// which cancels to a few ulps of the swing, and is charged what a
+    /// misjudged one costs: an end read for a crest, within `4u` of the
+    /// swing.
     #[must_use]
     pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
-        let (lo, hi) = self.extent(window);
+        let (ta, tb) = window.span();
+        let (t0, t1) = (ta.min(tb), ta.max(tb));
+        let (r0, r1) = (self.at(t0), self.at(t1));
+        let (s0, s1) = (self.slope(t0), self.slope(t1));
+        let (trough, crest) = self.extremes();
+        let ends = (r0.min(r1), r0.max(r1));
+        // Rising into a fall holds the crest; falling into a rise, the trough.
+        let hi = (T::zero() - s0).max(s1).select_le_zero(crest, ends.1);
+        let lo = s0.max(T::zero() - s1).select_le_zero(trough, ends.0);
+        let (wide_lo, wide_hi) = self.extent(window);
+        let swing = self.swing();
+        let misjudged = T::from_f64(4.0 * geom_core::UNIT_ROUNDOFF) * swing;
+        let wide = (t1 - t0) - T::pi();
+        let (lo, hi, charge) = (
+            wide.select_le_zero(lo, wide_lo),
+            wide.select_le_zero(hi, wide_hi),
+            wide.select_le_zero(T::zero(), misjudged),
+        );
         let sup = |p: T, q: T| {
             let (lo, hi) = match self.held {
                 Held::Centre => window.extent(T::zero(), p, q),
@@ -861,7 +887,7 @@ impl<T: Real> ConicPoly<T> {
             };
             lo.abs().max(hi.abs())
         };
-        let error = self.first_error((sup(T::one(), T::zero()), sup(T::zero(), T::one())));
+        let error = self.first_error((sup(T::one(), T::zero()), sup(T::zero(), T::one()))) + charge;
         (charged(lo, error), charged(hi, error))
     }
 
@@ -876,17 +902,6 @@ impl<T: Real> ConicPoly<T> {
             + p.error * ks
             + q.error * ss
             + ops * unit * (h.value.abs() + self.swing() * (ks + ss))
-    }
-
-    /// **[`Self::extent`] with a first-order bound on each end**: the
-    /// bound [`Self::extremes_rounded`] states, which holds of every point
-    /// of the turn and so of the window's ends and of a crest inside it.
-    #[must_use]
-    pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
-        let (lo, hi) = self.extent(window);
-        let (bound, _) = self.extremes_rounded();
-        let bounded = |value: T| exact(value).with_charge(bound.error);
-        (bounded(lo), bounded(hi))
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
