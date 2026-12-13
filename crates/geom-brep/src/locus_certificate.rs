@@ -213,9 +213,12 @@ impl<R> Got<R> {
     not(any(test, feature = "read-pins-testing")),
     allow(unused_variables, clippy::needless_pass_by_value)
 )]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
+#[cfg_attr(
+    any(test, feature = "read-pins-testing"),
+    expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a re-derivation checked against the stored certificate; its decisions are discarded with its Sym logs"
+    )
 )]
 pub(crate) fn read_or_derive<R, E>(
     kind: Certified,

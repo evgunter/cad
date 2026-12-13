@@ -51,7 +51,7 @@ SYSTEM_LIBM = re.compile(r"`(?:f64|f32|libm)::\w+`")
 # The reader door's named items `clippy.toml` also lists: each production
 # call carries its reason at its site, which `reader-door-catches.sh`
 # holds; not reads of a conic's centre.
-READER_DOOR = re.compile(r"`geom_core::k_stats::(?:check_unlogged|unlogged|detached|map_detached)`")
+READER_DOOR = re.compile(r"`(?:geom_core::k_stats::(?:check_unlogged|unlogged|detached|map_detached)|profile::gate::check_unlogged)`")
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre; their production uses are held apart, at their own pins
 # (the module docs).
