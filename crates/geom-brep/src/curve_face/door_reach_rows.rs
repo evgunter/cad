@@ -109,6 +109,10 @@ fn alone(carrier: &Curve3<f64>, span: (f64, f64), t: f64) -> Option<OnSpan<f64>>
 /// **The row both doors share.** `speed` is the carrier's, a unit on
 /// both fixtures; `off` the point's distance from the face at a
 /// parameter, by the fixture's own equation.
+///
+/// Mutants: the door widening the enclosure by the band's zero (the
+/// reach moves, and the scalars beside the bracket are admitted), or
+/// admitting a candidate within a band outside it.
 fn a_parameter_outside_the_bracket_is_no_candidate(
     (carrier, surface, wide): (Curve3<f64>, Surface<f64>, (f64, f64)),
     off: impl Fn(Point3<f64>) -> f64,
@@ -138,9 +142,10 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         (Some(OnSpan::End(SpanEnd::Stop)), Some(OnSpan::Inside)),
         "two parameters that read ON, placed for themselves"
     );
-    // Neither is stored: the door admits no parameter outside the bracket.
+    // Neither is stored, nor the scalars beside the bracket: the door
+    // admits no parameter outside it.
     let span = Span::new(&carrier, near);
-    for t in [a, b] {
+    for t in [a, b, lo.next_down(), hi.next_up()] {
         let got = Place::Proposed(found.moved_to(&carrier, t)).stored(&span, &surface, band());
         assert!(
             matches!(

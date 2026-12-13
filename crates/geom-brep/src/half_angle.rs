@@ -768,7 +768,7 @@ where
 /// (`geom_core::solved::Encloses`): the two scalars the bisection closed
 /// on, their outer bounds ascending, and the carrier's length over them
 /// at its top speed.
-impl<T: geom_core::Certifies + geom_core::Bounds> geom_core::solved::Encloses for Bisected<T> {
+impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Bisected<T> {
     fn over(&self) -> (f64, f64) {
         let (a, b) = self.ends();
         (a.lo().min(b.lo()), a.hi().max(b.hi()))

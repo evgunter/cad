@@ -17,6 +17,8 @@
 //! that the named type has no constructor outside its search; that is
 //! each type's own doc and visibility, which review reads.
 
+#![allow(clippy::expect_used)]
+
 use test_utils::source::{code_only, repo_root, rust_sources};
 
 /// Each implementor: the file it is implemented in, the type, and the

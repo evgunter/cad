@@ -862,7 +862,7 @@ where
 /// (`geom_core::solved::Encloses`): the bracket the walk closed on, its two
 /// ends' outer bounds, and the carrier's length over it at its top speed.
 /// A span end's own bracket is the end, of length zero.
-impl<T: geom_core::Certifies + geom_core::Bounds> geom_core::solved::Encloses for Bracket<T> {
+impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Bracket<T> {
     fn over(&self) -> (f64, f64) {
         let (a, b) = self.ends();
         (a.lo().min(b.lo()), a.hi().max(b.hi()))
