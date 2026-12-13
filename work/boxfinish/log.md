@@ -2455,3 +2455,107 @@ meets this.
 **Reader door (PR 8457):** one of the pair's two reports is in
 (00:56Z); the other is due about 02:00Z. Nothing goes to the
 implementer until both are in and coded.
+
+## 2026-12-13 01:15 UTC: the turn fork closes; one line goes to Ev (PR 9088); three reports in
+
+**The fork on what turned at a node: agreed after three rounds.**
+Rounds 2 and 3 were on the one point left, what the checks' part
+holds. Round 2 crossed again. Round 3 set the two statements the
+replies rested on side by side and asked for the tree:
+
+- "A check steers nothing, so the next check is asked of the same
+  partial build" is true of the BUILD and false of the CHECKS.
+  `Role::Check` promises a check cannot change what is built;
+  `k_stats::checking`'s doc says a decision inside a check "only feeds
+  that check". The side reader (`topo/src/side_reader.rs`, `cast_aims`
+  under `checking`) casts aimed rays in turn under shared predicate
+  names: a ray that reads stops the ladder, one set aside casts the
+  next. After one check turns, later same-named entries can be
+  different questions, and naming them as turned would be false.
+- So **the checks' part is the first check difference only**, the
+  same type and rule as the branch. All three, each after reading the
+  ladder. The whole body validation (`validate.rs`, `finish.rs`
+  `validate_closed`) runs in one `checking` scope and routes on its
+  own signs the same way.
+
+**Ruled to the lane (01:12Z), the fork's answer:** one comparison;
+the drive names the turned choice first, then the checks' first
+difference if it is a turn; the resolver reads the branch only; marks
+stay out of the certificate. The row's `design` flag is cleared.
+
+**To Ev, `[ev]` PR 9088:** the one ratified line. E6's
+`Parted { node, step }` becomes `Parted { node, at }`, `at` saying
+what parted. Its row, `a-parted-leaf-says-what-parted` (P3, E), and
+the fork-log row ride that PR. Not built until Ev answers; the lane
+leaves the variant as it is.
+
+- Left to a fact, not to a round: whether `Parted` holds the standing
+  as its own field. The designers crossed on it in round 3 and each
+  named what decides it (can the choices or checks part while the
+  standings also differ). The lane enumerates the standing pairs that
+  reach a `Parted` and reports.
+
+**Residue filed or handed on:**
+
+- BAND: `a-test-recorded-only-as-a-mark-is-assumed-not-to-change-the-build`
+  (P3, M), with a note on its log.
+- DOCTAIL's log: the answer, and that the fork puts the same-named
+  skip on its open row
+  `hand-written-box-filters-steer-the-first-turn-unmarked`, with what
+  a misread turn costs meanwhile (a `FlipCrossing` that
+  `drive::contained` counts as proof).
+- For the reader door's fix pass (PR 8457): E6 says a reader that
+  tries readings in turn owns its attempts and leaves no step for
+  them, and the side reader's rays leave check verdicts on the node
+  today. Two designers raised it. It goes into that unit's
+  adjudication, where one review already raised the rays' scope.
+
+**Class:** a role says what a decision can do to the build, not what
+it can do to the decisions after it. Any reader that lines two
+records up past a difference is leaning on the second, which nothing
+promises.
+
+**Storing door: the fix pass reported (01:08Z), head `8555768843`.**
+All items taken; the delta read went to the reviewer at 01:13Z.
+
+- The proof-carrying types no longer cross scalars by any lift; the
+  one crossing is a crate-private dual-to-base view, with three
+  compile-fail pins.
+- The record row now compares the tangent and the value; four of the
+  reviewer's six mutants stay green under it, which the lane says a
+  document cannot see (all red in the store rows). The reviewer is
+  asked to judge that per mutant. The P2 row
+  `no-dual-corpus-document-stores-a-searched-crossing-at-a-dual` is
+  re-opened for the reach.
+- Filed: `an-outside-consumers-test-build-reaches-the-closure-lifts`
+  (P3, E).
+
+**Gather-carries (PR 7723): the guard is in, head `deaef16589`.**
+Read by me: `reads_proper` certifies the sign (`lo > 0`); the box of
+reflections row is red under the earlier form; the wide-box row pins
+only what carries. The lane counted 2,697 reads over topo and
+editor-core and 196 on the tour: no minted carry is lost. The
+`map_scalar` row is P2 on that count.
+
+- **Not merged yet, one trace asked (01:10Z).** Main gained PR 8455
+  after this branch's merge base. The guard reads an enclosure, so it
+  can answer differently at the two lanes of one drive: the witness's
+  frame is a point and carries; a leaf over a wide boxed turn does
+  not, and the gate derives. If the derive logs decisions the carry
+  does not, that leaf is `Parted` where main's own tree would bisect
+  or certify. The lane is asked to run it on the merged tree and say
+  which.
+
+**Gather-records: second report (01:09Z), head `e25d0bc781`;** one
+addendum still to come (about two hours). It applies the ruling: one
+record per gather. It keeps the census holding its door's record,
+with the reason at the field. The claim for review stands: no
+measured gather's decision turns on reading its sources' records (177
+session gathers, 9 unit documents).
+
+- **Red seen by two lanes, main's:** editor-core
+  `m10_5_clearance_interval::a_band_costs_the_larger_of_its_bounds_not_their_sum`
+  (slow set), red on gather-carries' merge of main and on
+  gather-records with its change on and off. Neither unit touches it.
+  GREEN holds it:
+  `main-red-m10-5-a-band-costs-the-larger-of-its-bounds-holds-at-the-root-6de718b29`.
