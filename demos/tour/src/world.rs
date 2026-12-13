@@ -277,29 +277,16 @@ fn written(
     }
 }
 
-/// **A body where it stands in its space**, for a picture or a
-/// measurement read off it: the façade's read-out door
-/// ([`pncad::export::body_in_space`]), which composes the value's body
-/// into its space's coordinates. A body computed in its space's
-/// coordinates is itself.
-pub fn finished_in_its_space(
-    body: &pncad::document::Framed<f64>,
-    tol: Tol,
-) -> pncad::topo::AtRestBody<f64> {
-    pncad::topo::AtRestBody::clone(
-        pncad::export::body_in_space(body, tol)
-            .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
-            .at_f64(),
-    )
-}
-
-/// [`finished_in_its_space`] at any scalar, as its body alone.
+/// **A body where it stands in its space**, as the evaluation holds it:
+/// the façade's read-out door ([`pncad::export::body_in_space`]), which
+/// composes the value's body into its space's coordinates. A body
+/// computed in its space's coordinates is itself. The value reads as its
+/// body, and at `f64` it is the finished body
+/// ([`pncad::document::Held::at_f64`]) a door that takes one is handed.
 pub fn in_its_space<S: crate::scalar::Scalar>(
     body: &pncad::document::Framed<S>,
     tol: Tol,
-) -> pncad::topo::Body<S> {
-    pncad::topo::Body::clone(
-        &pncad::export::body_in_space(body, tol)
-            .unwrap_or_else(|e| panic!("a body composes into its space: {e}")),
-    )
+) -> pncad::document::Held<S> {
+    pncad::export::body_in_space(body, tol)
+        .unwrap_or_else(|e| panic!("a body composes into its space: {e}"))
 }
