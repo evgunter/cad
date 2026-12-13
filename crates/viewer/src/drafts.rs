@@ -22,14 +22,13 @@ use pncad::document::{
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
 use pncad::quantity::UnitDef;
-use pncad::trace::TraceMarks;
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
-use crate::session::{FaceSelection, Refusal, SessionOp, SketchTraceFault};
+use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
 use crate::tree::HeldPick;
 
@@ -133,6 +132,15 @@ pub(crate) struct Drafts {
     /// The face the profile traces, latched the same way: the form's
     /// optional pick, without which the profile traces nothing.
     pub(crate) trace_face: Option<HeldPick>,
+    /// The last face selected while the form was open that it did not
+    /// latch, being curved ([`Self::selection_landed`]): what the form
+    /// says while that face stays the selection.
+    pub(crate) on_face_curved: Option<FaceSelection>,
+    /// What the `on` latch held before the last selection re-pointed it
+    /// ([`Self::selection_landed`]): selecting a face to latch it as the
+    /// face to trace re-points `on` first, and the trace's button puts
+    /// it back ([`Self::latch_trace`]).
+    on_face_before: Option<Option<HeldPick>>,
     /// The trace's branches: which crossing, and which sense.
     pub(crate) trace_gesture: sketch::TraceGesture,
     /// The trace the two latches show, as last read against the landed
@@ -1419,6 +1427,8 @@ impl Default for Drafts {
             on_face_open: false,
             on_face: None,
             trace_face: None,
+            on_face_curved: None,
+            on_face_before: None,
             trace_gesture: sketch::TraceGesture::default(),
             trace_shown: None,
             pattern_kind: PatternLayoutChoice::Linear,
@@ -1957,6 +1967,8 @@ impl Drafts {
             placement_value_door: _,
             on_face: _,
             trace_face: _,
+            on_face_curved: _,
+            on_face_before: _,
             trace_shown: _,
             profile_edit: _,
             label_text: _,
@@ -2087,7 +2099,7 @@ impl Drafts {
         &mut self,
         (plane, face): (FaceSelection, FaceSelection),
         landed: Option<&Arc<Evaluation<f64>>>,
-        read: Result<TraceMarks, SketchTraceFault>,
+        read: Result<SketchTrace, SketchTraceFault>,
     ) {
         self.trace_shown = Some(TraceShown {
             plane,
@@ -2097,12 +2109,87 @@ impl Drafts {
         });
     }
 
+    /// **A pick landed while the profile-on-a-face form is open**: a
+    /// flat face picked is the face drawn on, latched over whatever the
+    /// form held, as a tool takes its picks from the viewport; a curved
+    /// face is not latched, and the form says so while it stays selected
+    /// ([`Self::on_face_curved`]). Only a `Select` is a pick: a link
+    /// followed to a face moves the selection and no latch, as it seats
+    /// nothing in an open tool. Read where the pick lands, not where the
+    /// form paints, so each new pick re-points the latch once; the
+    /// form's door latches the face selected when it opens
+    /// (`CreatePanel::profile_on_face_ui`).
+    pub(crate) fn selection_landed(
+        &mut self,
+        op: &SessionOp,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) {
+        if !self.on_face_open {
+            return;
+        }
+        let SessionOp::Select(crate::session::Selection::Face(face)) = op else {
+            return;
+        };
+        let before = self.on_face.clone();
+        if self.latch_on_face(face, doc, evaluation) {
+            self.on_face_before = Some(before);
+        }
+    }
+
+    /// **`face` latched as the face to trace**, by its button: the face
+    /// selected to latch it re-pointed `on` as it landed
+    /// ([`Self::selection_landed`]), so `on` gets back what it held; a
+    /// curved face selected to latch it was refused as the face drawn on
+    /// ([`Self::on_face_curved`]), and latched here it is a refusal no
+    /// longer.
+    pub(crate) fn latch_trace(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
+        if self
+            .on_face
+            .as_ref()
+            .is_some_and(|held| held.face() == face)
+            && let Some(before) = self.on_face_before.take()
+        {
+            self.on_face = before;
+        }
+        if self.on_face_curved.as_ref() == Some(face) {
+            self.on_face_curved = None;
+        }
+        latch(&mut self.trace_face, doc, face);
+    }
+
+    /// **`face` latched as the face drawn on**, where it is flat; a
+    /// curved face is remembered instead ([`Self::on_face_curved`]).
+    /// A face whose carrier does not read is latched: the form's own
+    /// read of it says why. Whether it latched.
+    pub(crate) fn latch_on_face(
+        &mut self,
+        face: &FaceSelection,
+        doc: &Doc<ProfileProgram>,
+        evaluation: Option<&Evaluation<f64>>,
+    ) -> bool {
+        let flat = evaluation.is_none_or(|evaluation| {
+            pncad::select::face_carrier_kind(evaluation, face.node, &face.name)
+                .map_or(true, |kind| kind == pncad::prelude::SurfaceKind::Plane)
+        });
+        if flat {
+            latch(&mut self.on_face, doc, face);
+            self.on_face_curved = None;
+            self.on_face_before = None;
+        } else {
+            self.on_face_curved = Some(face.clone());
+        }
+        flat
+    }
+
     /// **The profile-on-a-face form closes**, by its commit or its
     /// Cancel, and lets its face to trace go, with the trace it showed.
     pub(crate) fn close_on_face(&mut self) {
         self.on_face_open = false;
         self.trace_face = None;
         self.trace_shown = None;
+        self.on_face_curved = None;
+        self.on_face_before = None;
     }
 
     /// **Whether the profile-on-a-face form is open**, and so reads a
@@ -2425,7 +2512,7 @@ pub(crate) struct TraceShown {
     face: FaceSelection,
     against: Weak<Evaluation<f64>>,
     /// The trace's points, or why it shows none.
-    pub(crate) read: Result<TraceMarks, SketchTraceFault>,
+    pub(crate) read: Result<SketchTrace, SketchTraceFault>,
 }
 
 /// Why a creation form's commit did not produce an op.

@@ -2,11 +2,12 @@
 id: a-section-conic-is-anchored-at-a-general-point-of-its-arc
 kind: issue
 title: A section conic can be anchored only at a principal vertex: a cylinder's shallow off-axis cut, whose in-box arc lies half a radian from any vertex, is still stored at its far centre
-status: open
+status: dispatched
 opened: 2026-11-20
 priority: P1
 cost: H
 refs: [the-section-table-admits-a-curve-on-its-resolution, a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex]
+branch: conic/anchor
 ---
 
 

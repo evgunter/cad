@@ -2,11 +2,12 @@
 id: two-conics-are-compared-through-three-doors
 kind: issue
 title: Two conics are compared through three doors of the conic: the same content, the same locus in either sense, and one's level along the other's position
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [7523, 7510]
+branch: conic/three-doors
 ---
 
 Owed by Ev's answer on PR 7523 (2026-11-23) and filed when CONIC opened. The three designers agree (their second round, and each final text in PR 7523's body) that code comparing two conics asks one of three questions, each a door of the conic and none a read of two centres:
@@ -41,3 +42,5 @@ showed the second through `one_conic`).
 
 **A second centre left on the gated door (2026-11-24, PR 7543's V pass).** `curve_pair/pose.rs` `level_on` reads `a`'s centre in `b`'s centre frame for the coplanar level's fourth-derivative bound, `x₀`. It goes through `Conic::center` of both conics under an `#[expect(clippy::disallowed_methods)]` naming this row, the derived centres' rounding charged (`rounding_charge` of the two larger semi-axes). It was formed as `gx·A²/2 + P″(0)·û_b`, the same quantity through an evaluated point and its second derivative, which the census could not see. It feeds a bound, not a verdict; `the_level_fourth_bound_holds_with_the_centres_far_apart` holds it.
 
+
+**`level_on`'s centres gone (2026-12-13, `conic/level-jet`).** The fourth-derivative bound's `|x₀|` is now read as the lesser, over two pairs of `a`'s antipodal points (parameters 0 and π, π/2 and 3π/2), of the larger `|X|` in each pair. `x₀` lies between the two values of each pair. Each `X` is read by `b` from the point it stores (`level_at`'s gradient), charged with the point's `running_point` bound and a short chain at its offset from `b`'s stored point. No centre is read, and `pose.rs`'s pin falls from 6 to 4. `Level` is door (3)'s reading as it stands: `b`'s level along `a`'s position, read point by point from the stored points. `coplanar_ellipses` reads its sign pattern. The door has not moved into `geom`: the polynomial along a conic is where its degree-2 reading belongs.
