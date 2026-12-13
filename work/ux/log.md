@@ -1264,3 +1264,19 @@ itself, since that is the alternative 9153 rejects. The refusal goes
 through the tool's existing dry-run path, if there is one. The row
 closes with this PR, and the cross-space remainder belongs to the
 holes row.
+
+## 2026-12-13: 9161 round 3 back; delta review 3 dispatched
+
+Round 3 is at 62e6c529bd. The lane built the move rule as given:
+greyed iff `replayable_prefix(moved) < replayable_prefix(now)`, in
+`pane::profile::move_refused`. It found no counterexample. Marker
+rows get their doors. Fail-open is bounded at the first Written row.
+The current prefix is replayed lazily, only while a menu or a drag is
+live. The leg map is carried by `PreviewLoop::legs` and is an identity
+at the readers. The Written phrase is structural. Only the move check
+was split out of `step_rows_ui`.
+
+**Tier:** delta review 3 on Opus 5.5, local. The move check has been
+wrong in two rounds, so it gets a brute-force check over small step
+lists in both directions, plus a judgement on Q8 (the eight shared
+mutable bindings).
