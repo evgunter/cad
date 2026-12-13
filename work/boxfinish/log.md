@@ -4136,3 +4136,19 @@ Taken:
   Parted`;
 - the parked row's stale text;
 - filing pncad-py's missing `node`/`at`.
+
+## 2026-12-13 22:15 UTC: approx-slot's review adjudicated
+
+- **Verdict:** the single Opus review of approx-slot (PR 9197 @ d766e9574c) returned APPROVE-WITH-FIXES. No forged read was found: `SurfaceSlot::offset` reads only on `Arc::ptr_eq(image, support)`, and every new image Arc comes from `carried`.
+- **Review row:** the reviewer pushed `boxfinish/review-approx-slot` @ 6a35421ca8, `a_slot_classified_at_another_band_is_not_read`. It is the only row that reds under a band-only compare.
+- **Fix list:** sent as one list, with everything taken.
+  - **MINOR-2:** "a clone is the carry under the identity" is false. `carried(&identity)` derives on a bit-identical image, against O5. Preferred fix: the identity carry keeps the Arc and reads. The test plants that staged stale certificates by riding the gap move to one named test-only forging door.
+  - **MINOR-1:** the public `SurfaceSlot::certify(spec, certifier)` now mints a slot that is read. Preferred fix: close the closure door. It goes to Ev only if production callers need the closure.
+  - **Class "the slot's value stated twice":** S1 (`Certified` image + surface), S2 (classification twice) and S6 (`MovedChart`'s twin doors), with a sweep for further instances.
+  - **The retired shape re-grown:** S3 (`CertifiedOffset`) and S4 (constant certifiers in tests).
+  - **Also on the list:** S5, S7 (a process-global tally), S8, S9, S10, N1, N2 and NOTE-1.
+- **For two-doors (PR 9104) when it resumes at the Fable reset:** the coupling with approx-slot is semantic, not textual.
+  - (a) 9104's `copy_out` hands the source certificate's `rounds` to `approx_earned`. That is the carry approx-slot deletes. The resolver drops the concept rather than re-plumbing it.
+  - (b) 9104 adds backticked prose citing `geom::SurfaceImage::Approx` (scalar_map.rs:139, approx.rs:352). It survives the merge silently and must be rewritten.
+  - (c) 9104's `SurfaceImage::geometry()` demotes Approx to Nurbs, while approx-slot lets a projection stay `Surface::Approx`. The merge decides `projected`'s type.
+  - The two-doors brief at the reset carries these three items.
