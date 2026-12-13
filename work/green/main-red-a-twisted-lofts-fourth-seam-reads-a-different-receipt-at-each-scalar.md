@@ -2,10 +2,11 @@
 id: main-red-a-twisted-lofts-fourth-seam-reads-a-different-receipt-at-each-scalar
 kind: issue
 title: main red: self_intersection_proves_injectivity::a_twisted_loft_holds_along_its_seams_at_both_scalars reads the fourth seam's receipt 95 discharged at Interval and 92 at f64
-status: open
+status: closed
 opened: 2026-12-13
 priority: P2
 cost: E
+closed: 2026-12-13
 ---
 
 
@@ -48,3 +49,14 @@ PR 8537 (`embed/no-run-gate`) restates the row. Both scalars must hold
 with one certified count, and the receipt at `f64` must discharge no
 more than at `Interval`. The row then pins what the seam's certificate
 claims rather than the split count of one separator's offer.
+
+## Closed (2026-12-13): fixed on main
+
+Green on `embed/widths-as-signs` @ `fb1a23c4c9`, whose tree carries main
+`c91b10709d`: the row passes at both scalars (sweep, test profile at
+opt 1). Main's `282c5fa2d1b` (embedsmooth, PR 9186, merged as
+`473e5b8e9c`) rewrote `spline_plane`. A spline edge's plane is now
+chosen near its control points and held to them within the band, at
+both scalars. So the separator the fourth seam lacked at `Interval` is
+offered at both. The row passes as it stands, without PR 8537's
+restatement.
