@@ -960,3 +960,18 @@ Usage, per `get_session` at each phase's end:
   - The fitted chart image lane is building its first half.
 - **The mint's-fit designers are in round 2.** B moved to A's answer for this unit and proposes a later `[ev]` on U2. A's round 2 is pending.
 - Next check-in at 22:39Z (`trig_01HXy6ceuWkYPgWQHRmZLWxf`).
+
+### 2026-12-13 22:05Z — the mint's fit: the designers agree; `[ev]` PR 9208 on the arm
+
+- **First reports** (two designers, read-only; draw and records on `analysis/design-fork/scalar-the-mints-fit`). Both put the admission where the fit is derived. They split on whether an admitted fit gets an arm of its own: B yes, A no new type.
+- **Round 2** (each shown the other's first report). B conceded scope: no new type in this unit, and the arm goes to Ev. A conceded substance: DL5.3 already requires the arm (`Real::Admits`, no values at a dual). Ended agreed.
+- **Built now** in `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`, the same PR as its first half. Sent to its lane:
+  - one lane call fits and admits, and the walk gets `ChartImage::Certified`;
+  - `iso_schedule` returns `ChartImage`;
+  - the winding read certifies through pass 2;
+  - the refusals that move are measured, including W2 on an analytic face with a spline-carrier edge (`charttail/a-loops-winding-read-certifies-a-projected-nets-row-with-no-fitted-door`).
+- **To Ev: `[ev]` PR 9208.** The question: is an admitted fit a `Pcurve` arm of its own (`Fitted` holds `T::Admits`; `General` only stated nets)? U2 (Ev, PR #514) and DL5.3 (Ev, `[ev]` PRs 7719 and 8100) conflict in spirit. The PR edits U2 and the geom-brep README's lanes sentence. Its unit is `an-admitted-fit-is-a-pcurve-arm-of-its-own` (P1, H, design), parked on 9208.
+- **Two findings, each logged as a class:**
+  - **A derivation that proposes hands its walk an unadmitted row.** The mint's fit is the instance fixed here. The iso schedule's `computed_foot` is the second, which 9200 moves onto the fitted chart row.
+  - **A loop's walk is decided on rows before their checks run.** Admitting at derivation closes it for fits. Closed-form rows keep "derive, then certify" (DL5.3's two-function door).
+- **Off the question, already on the slate:** the arc-rim lane falls to the general lane on five certificate refusal kinds. That is site 3 of `a-certificates-verdict-selects-what-is-built-at-three-sites` (PR 9170), unchanged there and measured.
