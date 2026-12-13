@@ -719,3 +719,12 @@ Usage, per `get_session` at each phase's end:
 - Fix pass sent to the unarchived implementer (`briefs/fix-edge-door-folds-into-the-bridge.md` @ `1387e4fe7`). The second review then runs on the fix head, under the unit's dual tier (sequential), and reviews the whole unit.
 - The implementer's session did not start on the first send (10:37:24Z). It was sent again at 10:49:37Z and began at about 10:51Z. This heading first read 10:40Z, a guessed clock time.
 - The first reviewer was archived at 10:49Z, after its usage was read (on the analysis branch).
+
+### 2026-12-13 11:03Z — 9170 (pick) reported; its review dispatched
+- The lane's report: head `f4040b57e`, in the PR comment (issuecomment-7671009472).
+  - Sites 1 and 2: the pick decides; a certificate's refusal is a typed finding (`PcurveMintError::Certify`, `DescriptionUncertified`, the new `BooleanError::KnownRowUncertified`). Site 3 is unchanged, measured.
+  - Count over topo, sweep and geom-brep (13,240 tests), the tour (116) and wild (7): site 1, 12 events, all in one purposely bent fixture; `row_certifies`, 5, all its own unit rows; `side_image_of`, 0; the tour and wild, 0.
+  - CI is green except the slow set, whose one red is main's own `offer_rows::every_withdrawn_tolerance_stays_withdrawn` (open row in `work/green/`).
+  - It filed two sweep rows.
+- Review: SINGLE FULL on Fable 5.2, as logged at dispatch, in `session_013mPGJ6K7ra89bh3Lo2XvJH` at frozen head `f4040b57e`. Brief `briefs/review-a-pick-decides-what-is-built.md` @ `39d683860d`.
+- PR 9181 (`[ev]`, where a searched root stands at `f64`) is open; see the 10:58Z entry on main.
