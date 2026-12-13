@@ -555,14 +555,20 @@ fn the_class_meshes_to_one_digest_at_every_eps() {
     // the bytes main pinned before it.
     let pinned: [u64; 11] = [
         0x4a35_f95f_f08f_36d8,
-        0xa9ff_f939_5870_71d4,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x8c29_c3ac_f78d_03d8,
         0x8dae_5c35_b89e_6abb,
-        0xc4aa_f59e_712f_29fa,
-        0xa812_21f7_18fc_e776,
-        0x12c1_ce7a_18ff_f50d,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x79b5_1250_0c91_ede6,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x01c7_caeb_70a1_ab9a,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x5a19_4c21_9b16_36bd,
         0x2c6f_7c0d_2fd5_66bf,
-        0x4e72_791f_c1bb_da04,
-        0x8025_9ad5_84ed_5012,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0xae22_6cab_820a_b8a4,
+        // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
+        0x6d9e_3276_a89f_4ba8,
         0x758d_081e_2182_e9dd,
         0x1867_9531_1a91_e0a1,
     ];
