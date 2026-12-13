@@ -63,3 +63,35 @@ After round 1 the three agree on everything except one point, where positions cr
 ## Round 2 (dispatched 2026-12-13T01:07Z)
 
 Each designer is shown the other two round-1 replies (by file, labelled) and `probe/briefs/fork-turn/round-2.md` (same commit), which states the one point and asks each for its `For Ev` section as it stands now.
+
+## Round 2 replies (in by 2026-12-13T01:08Z)
+
+Verbatim: `probe/briefs/fork-turn/round-2/{A,B,C}.md` on `boxfinish/briefs` at `b6de4567f82`.
+
+Positions crossed again on the one point:
+
+- **A** held "every turned check", narrowed to each distinct (predicate, from, to) once; kept `Parted { node, standing, at }`.
+- **B** moved BACK to "every turned check until the sequences fall out of step" (its round-1 reason was about rendering, a count); held `Parted { node, standing, at }` weakly.
+- **C** moved BACK to "the first check difference only", on a new argument: `Role::Check` promises a check cannot change what is built, not which checks follow (`k_stats::checking`'s doc: a decision inside a check "only feeds that check"), so later entries under a shared predicate name can be different questions. Held `Parted { node, at }`.
+
+## Round 3 (dispatched 2026-12-13T01:09Z; replies in by 01:10:32Z)
+
+Each designer shown the other two round-2 replies and `probe/briefs/fork-turn/round-3.md` (same commit), which set the two incompatible statements side by side and asked each to settle against the tree: after a check turns, are the following checks the same questions in both runs; what does naming a later entry claim; what the checks' part then holds.
+
+Verbatim replies: `probe/briefs/fork-turn/round-3/{A,B,C}.md` at `414e94df4d6`.
+
+- **A** moved to the first check difference only (read `topo/src/side_reader.rs` `cast_aims` / `climb`: `Aimed::Side` answers, `Aimed::SetAside` casts the next face's ray under the same names); conceded `Parted { node, at }`.
+- **B** moved to the first check difference only ("my round-2 argument was wrong"; read the side reader and the `checking` scopes in `validate.rs` and `finish.rs`); moved to `Parted { node, at }`.
+- **C** unchanged on the first check difference; moved to `Parted { node, standing, at }`.
+
+**Agreed after round 3:** everything, the checks' part included (the first check difference only, same type and rule as the branch). The one remaining difference is a detail each stated as resting on a fact for the implementer to enumerate: whether a parting in the branch or in the checks can come with differing standings (then the standing is its own field; A and B say it cannot, C says a branch-end parting with built→failed can). The turn-engine lane was asked for that enumeration at 01:12Z.
+
+## Totals at the end (`get_session`, 2026-12-13T01:11Z)
+
+| label | last served | cost_usd | output | cache read | cache write | input |
+|---|---|---|---|---|---|---|
+| A | `claude-opus-5-5` | 3.18 | 31,096 | 7,137,100 | 140,723 | 1,711 |
+| B | `claude-fable-5-2` | 5.24 | 42,356 | 5,505,766 | 151,792 | 1,680 |
+| C | `claude-opus-5-5` | 3.38 | 37,715 | 7,480,090 | 139,730 | 1,715 |
+
+Token count used in the row (input + output + cache write; cache reads left out and stated): first report A 107,935, B 119,783, C 103,571; total A 173,530, B 195,828, C 179,160.
