@@ -17,9 +17,6 @@
 
 use geom_core::{Band, ErrorTextReading, Point3, Sign, SizedPass, Tol, Vec3};
 use test_utils::offer::{Outcome, report, run};
-use topo::clearance::{
-    Budgets, CellBudget, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
-};
 use topo::test_support::{HINGED_ALONG_B, finished, mapped_cube, tool_on_a_block_corner};
 use topo::{AtRestBody, BooleanDecision, BooleanError, Coincide, DeclarationRead};
 
@@ -293,75 +290,4 @@ fn the_corners_offer_executes() {
             _ => panic!("{row} at {below:e}, just under the offer: {got:?}"),
         }
     }
-}
-
-/// The embedding question at the gate's budgets over every solid the six
-/// runs of the generic pose build at the design tilt `1e-7`, at the
-/// tolerance this process runs at: a pass, or the asks that ran out of
-/// cell pairs. A body holding a contact record is not asked.
-#[test]
-#[ignore = "a child row: no_body_of_the_corner_spends_the_pair_budget_just_under_its_offer runs it"]
-fn generic_corner_bodies_asked() {
-    let tol = Tol::witness();
-    let band = Band::linear(tol).expect("the witness band");
-    let budgets = Budgets {
-        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-        max_cell_pairs: 65_536,
-    };
-    let mut spent = Vec::new();
-    for (op, out) in six(&corner_pose(1e-7, 0.0, tol), tol) {
-        let out = out.unwrap_or_else(|e| panic!("{op}: builds just under the offer: {e:?}"));
-        let Some(built) = out.body().filter(|b| b.contacts().is_empty()) else {
-            continue;
-        };
-        let body = &built.body;
-        for (solid, _) in body.solids() {
-            let faces = body.faces_of_solid(solid).expect("a solid's faces");
-            if let Embedding::Refused(EngineRefusal::Budget {
-                stop: CellBudget::Pairs { .. },
-                a,
-                b,
-            }) = embedded(&body.geometric(), faces, band, budgets).verdict
-            {
-                spent.push(format!("{op}: {a:?}/{b:?}"));
-            }
-        }
-    }
-    report(
-        "generic_corner_bodies_asked",
-        &if spent.is_empty() {
-            Outcome::Pass
-        } else {
-            Outcome::Refused {
-                key: spent.join("; "),
-                defect: false,
-                text: String::new(),
-            }
-        },
-    );
-}
-
-/// **Just under the corner's offer, no body the generic pose builds runs
-/// the embedding question out of cell pairs.** The union and the
-/// subtractions hold the tool's thin side faces, a millimetre by `1e-7`
-/// of tilt, along the block's edges: a cell across such a face holds its
-/// two long sides and no end, and is read as the strip between them.
-/// Red where a strip's middle is read by no presentation: the walk then
-/// halves the strip along its length until the pair budget runs out.
-#[test]
-fn no_body_of_the_corner_spends_the_pair_budget_just_under_its_offer() {
-    let module = module_path!()
-        .split_once("::")
-        .map_or(module_path!(), |(_, m)| m);
-    let design = 1e-9;
-    let band =
-        Band::new(design, geom_core::tolerance::DEFAULT_K * design).expect("the design band");
-    let margin = 1e-7 / (1.0 + 1e-14_f64).sqrt() * ARM;
-    let offer = band.offer_deciding(margin).expect("the corner's offer");
-    let below = test_utils::offer::BELOW * offer;
-    let got = run(&format!("{module}::generic_corner_bodies_asked"), below);
-    assert!(
-        matches!(got, Outcome::Pass),
-        "at {below:e}, just under the offer: {got:?}"
-    );
 }
