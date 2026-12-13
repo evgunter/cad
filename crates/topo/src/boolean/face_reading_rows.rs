@@ -1318,7 +1318,7 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     );
     let (lo, hi) = proposal.bracket();
     assert!(
-        hi - lo <= 4.0 * f64::EPSILON,
+        hi.to_bits() - lo.to_bits() <= 4,
         "closed to a few scalars: [{lo}, {hi}]"
     );
     let (t, p, candidates) = m
@@ -1387,8 +1387,8 @@ fn a_lines_crossing_a_spline_charts_parameters_do_not_resolve_is_unstored() {
     };
     let (lo, hi) = proposal.bracket();
     assert!(
-        lo <= 1.0 && 1.0 <= hi && hi - lo > 1e3 * f64::EPSILON,
-        "the bracket holds the crossing, wider than a closed one: [{lo}, {hi}]"
+        lo <= 1.0 && 1.0 <= hi && hi.to_bits() - lo.to_bits() > 1000,
+        "the bracket holds the crossing, a thousand scalars wider than a closed one: [{lo}, {hi}]"
     );
     assert!(
         matches!(

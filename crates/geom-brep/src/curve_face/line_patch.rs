@@ -1664,10 +1664,10 @@ mod rows {
                 panic!("{base:e}: one crossing: {found:?}");
             };
             let (lo, hi) = c.advance.ends();
-            // The oracle's own rounding, a few steps of the scalar.
-            let slack = 4.0 * f64::EPSILON;
+            // Within a few scalars of the bracket: the oracle's own rounding.
+            let steps = |a: f64, b: f64| b.to_bits().saturating_sub(a.to_bits());
             assert!(
-                lo - slack <= at && at <= hi + slack,
+                steps(at, lo) <= 4 && steps(hi, at) <= 4,
                 "{base:e}: [{lo}, {hi}] holds {at}"
             );
             if closes {
@@ -1675,7 +1675,7 @@ mod rows {
                     matches!(m.closing, Some(Closing::Spread)) && m.unclosed == 0,
                     "{base:e}: closed to the spread: {m:?}"
                 );
-                assert!(hi - lo <= 4.0 * f64::EPSILON, "{base:e}: [{lo}, {hi}]");
+                assert!(steps(lo, hi) <= 4, "{base:e}: [{lo}, {hi}]");
             } else {
                 assert!(
                     matches!(m.closing, Some(Closing::Unread(_))) && m.unclosed == 1,
