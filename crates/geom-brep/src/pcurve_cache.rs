@@ -9635,7 +9635,7 @@ pub(crate) fn run_fitted_checks<T: geom_core::Certifies>(
 /// of one is recorded.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F47)"
+    reason = "reader door, dropped (ledger row F47): checks 1-3 of the fitted lane at a scalar that holds none, where no certificate is stated and the row is refused whatever they read"
 )]
 pub(crate) fn fitted_refusal_without_lane<T: Decide>(
     image: &Arc<NurbsCurve2<T>>,

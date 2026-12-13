@@ -2189,7 +2189,7 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// decisions still steer.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F48)"
+    reason = "reader door, dropped (ledger row F48): a closed-form face asked a second time at the interval scalar for check 7, its premises already on the log"
 )]
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,

@@ -728,7 +728,7 @@ fn check_carrier<T: Decide>(
 /// along an axis and which way is undecided over the box.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F43)"
+    reason = "reader door, dropped (ledger row F43): a direction component read at the least band only where the other component proves zero"
 )]
 fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let proved = |c: T| {
