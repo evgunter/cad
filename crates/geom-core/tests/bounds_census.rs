@@ -350,6 +350,15 @@ const ROSTER: &[Site] = &[
     },
     Site {
         path: "crates/sweep/src/blend/battery.rs",
+        subject: "impl<T: Bounds> NotRegulated<T>",
+        why: Payload(
+            "a link predicate 3 did not regulate, told as the request's refusal: \
+             `refusal` reads the lower bracket of a radius already decided into the \
+             refusal's `radius` field, and stops",
+        ),
+    },
+    Site {
+        path: "crates/sweep/src/blend/battery.rs",
         subject: "classified",
         why: Payload(
             "the edge-blend battery's margin-payload constructor. It reads no bracket \
