@@ -287,7 +287,7 @@ impl MemoDial {
 /// | --- | --- | --- | --- |
 /// | slab, macroscopic box, 32 leaves | 17.9 ms, **certifies** | 25.1 ms, certifies nothing | `m10_3_driver_interval::a_macroscopic_box_certifies_at_the_shipped_depth_budget`; its rules-off row |
 /// | slab, macroscopic box, 256 leaves | 14.6 ms, **certifies** | 158.8 ms, certifies nothing | (the 32-leaf rows; the budget only lets the zero budget subdivide further) |
-/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | `m10_7_probe_interval::the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget` |
+/// | filleted bracket (CURVED), 32 leaves | 230.8 ms, **certifies** | 44.8 ms, certifies nothing | `m10_3_driver_interval::the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget` |
 ///
 /// Where the tier certifies in one leaf, the zero budget subdivides to
 /// its leaf budget and certifies nothing, so a larger leaf budget makes

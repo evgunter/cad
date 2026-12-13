@@ -761,6 +761,48 @@ fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
     }
 }
 
+/// **The curved bracket certifies at the pair, and at a zero budget
+/// certifies nothing** — the bracket line of the cost table in
+/// `drive.rs` (`SymbolicDials`'s docs), held as a row: R1's filleted
+/// bracket at 0.5 mm, 32 leaves, at the shipped dials and at
+/// [`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off).
+/// The table's times are not held; what it says each run buys is.
+/// Red if the tier stops certifying a leaf of the curved bracket, or
+/// if a decision at a zero budget is answered by an expression.
+#[test]
+fn the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget() {
+    let tol = Tol::witness();
+    let (bracket, _, _) = crate::m10_7_r1_probes_interval::bracket_pub(0.5e-3, false, tol);
+    let analyzed = analyzed_box(&bracket, &AnalysisPolicy::default());
+    let at = |dials: SymbolicDials| {
+        drive(
+            &bracket,
+            &analyzed,
+            &DriveConfig {
+                max_leaves: 32,
+                symbolic: dials,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            tol,
+        )
+        .expect("the bracket drives")
+    };
+    let shipped = at(SymbolicDials::default());
+    assert!(
+        shipped.receipt().certified > 0,
+        "the shipped dials certify: {:?}",
+        shipped.receipt()
+    );
+    let off = at(SymbolicDials::rules_off());
+    assert_eq!(
+        off.receipt().certified,
+        0,
+        "a zero budget certifies nothing: {:?}",
+        off.receipt()
+    );
+}
+
 /// **Evidence: the two-parameter fixture's whole-certifying half-width
 /// at this ε**, bisected the way the slab's row does — the number the
 /// two bisection rows below are scaled against.
