@@ -936,6 +936,11 @@ Usage, per `get_session` at each phase's end:
 - **PR 9148 merged** at `c8df048b75` (merge `b23f638789`), with its state-sync as the last commit. The inherited slow-set reds are annotated on the PR with their GREEN rows.
 - The lane is archived.
 - One slip: the state-sync commit's `Claude-Session` trailer names the lane's session instead of the orchestrator's. It is pushed, and history is not rewritten.
+### 2026-12-13 22:35Z — 9142 (the edge door folds into the certify bridge): fix pass 2 in; state-sync
+
+- Fix pass 2 at `dc3c095d58`: the second review's A–D and style items taken, its row ported; main merged with PR 9108, keeping this PR's shape (under it a dual holds no edge certificate, so `HeldLocus`, `certify_carrying`, `locus_certificate`, `EdgeCurve::uncertified` and `TangentTransport::uncertified` go); `d789b14355`'s lint red (a row read knots through the interim accessor) fixed; `work/green/` row filed for main's seat4/7/8 digest pins.
+- Row `the-edge-door-folds-into-the-certify-bridge` closed. BOXFINISH's design row on what a dual's edge door owes checks 3–6 stays open; this PR's interim gap is recorded there and on the PR body.
+- The experiment row rides this commit.
 ### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
 
 - **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
