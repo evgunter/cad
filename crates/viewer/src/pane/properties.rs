@@ -1247,7 +1247,7 @@ impl ViewerBehavior<'_> {
     /// variable in the document, which moves the program the draft was
     /// loaded from, and the draft would reload over what it holds.
     /// While the draft is not `untouched` the menu draws no name
-    /// buttons and no offers, and the notes are only readings.
+    /// doors, no offers are drawn, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1256,6 +1256,15 @@ impl ViewerBehavior<'_> {
         untouched: bool,
     ) {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
+        // The offers stand on the row's doors line, as a slot row's do,
+        // so taking one moves no row (README, `same value as`).
+        if untouched {
+            let tagged: Vec<(&SlotRow, &str)> = rows
+                .iter()
+                .map(|(row, name)| (row, name.as_str()))
+                .collect();
+            ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+        }
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.
@@ -1271,9 +1280,9 @@ impl ViewerBehavior<'_> {
     /// menu**: the doors menu's list ([`crate::widgets::doors_list`])
     /// once per dimension the row's fields share, so a unit door writes
     /// only fields it can (a point's two coordinates, not the angle
-    /// beside them), then the offers ([`Self::offer_doors`]). Naming
-    /// and offers wait on held edits, as [`Self::held_slot_doors_ui`]
-    /// says.
+    /// beside them). Naming waits on held edits, as
+    /// [`Self::held_slot_doors_ui`] says; the offers stand under the row
+    /// there.
     pub(crate) fn held_slot_door_menu_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1296,13 +1305,6 @@ impl ViewerBehavior<'_> {
             let (doors, writable) = self.value_doors(node, &tagged, untouched);
             let picked = crate::widgets::doors_list(ui, &doors);
             self.door_picked(ui.ctx(), node, &tagged, &writable, picked);
-        }
-        if untouched {
-            let tagged: Vec<(&SlotRow, &str)> = rows
-                .iter()
-                .map(|(row, name)| (row, name.as_str()))
-                .collect();
-            ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
         }
     }
 

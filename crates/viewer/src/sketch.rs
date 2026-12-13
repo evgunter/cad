@@ -1421,9 +1421,10 @@ pub enum PreviewError {
 
 // The preview's sentence is about the step the author is looking at,
 // so both halves of the (state, verb) pair are named in the author's
-// vocabulary: the verb through `profile::Verb`'s own `Display` — the
-// same word the row's combo shows, so a verb cannot be picked under
-// one name and refused under another — and the state through
+// vocabulary: the verb by the viewer's phrase for it at that tip
+// ([`step_phrase`]) — the same words the row's menu shows, so a verb
+// cannot be picked under one name and refused under another — and the
+// state through
 // [`tip_state_words`], in the sentence the form's pickers grey a
 // refused choice with ([`not_well_typed`]). `profile`'s `ReplayError`
 // renders the same pair as the table's COORDINATE and says there why
@@ -3844,21 +3845,11 @@ mod tests {
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
 
-    /// **Legs picked one after another at a chain's open end draw a
-    /// square**: off a lone `at` on the origin the first runs along `+x`
-    /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
-    /// off the leg before and runs as long, and the fourth, landing on
-    /// the start, closes on it: the loop previews whole and valid.
-    /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
-    /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
-    /// which draws none); the same chain left open draws only its
-    /// authored legs, steps 1 and 2; a circle's two halves are both its
-    /// one step; and a point on an arc's flattening is on the arc's
-    /// step ([`super::step_of_segment`]), not on the next leg's.
-    /// REVIEW (PR 9161): every leg the preview draws is mapped to a step,
-    /// for the fillet family, the far end, the seam close and the
-    /// whole-loop carriers; prints each loop's owners and where its
-    /// vertex 0 sits beside the `at` point.
+    /// **Every leg the preview draws is mapped to a step**
+    /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
+    /// family, the far end, the seam close and the whole-loop carriers.
+    /// Each loop's owners and where its vertex 0 sits beside its `at`
+    /// point are printed, for a reader checking the numbers by eye.
     #[test]
     fn leg_steps_map_every_drawn_leg_of_every_kind() {
         use core::f64::consts::{FRAC_PI_2, PI};
@@ -4062,6 +4053,12 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
+    /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
+    /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
+    /// which draws none); the same chain left open draws only its
+    /// authored legs, steps 1 and 2; a circle's two halves are both its
+    /// one step; and a point on an arc's flattening is on the arc's
+    /// step ([`super::step_of_segment`]), not on the next leg's.
     #[test]
     fn each_drawn_leg_is_the_step_that_drew_it() {
         let tol = Tol::witness();
@@ -4140,6 +4137,11 @@ mod tests {
         }
     }
 
+    /// **Legs picked one after another at a chain's open end draw a
+    /// square**: off a lone `at` on the origin the first runs along `+x`
+    /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
+    /// off the leg before and runs as long, and the fourth, landing on
+    /// the start, closes on it: the loop previews whole and valid.
     #[test]
     fn line_to_rows_picked_at_the_open_end_draw_a_square() {
         let tol = Tol::witness();

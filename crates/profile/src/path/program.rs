@@ -629,7 +629,8 @@ macro_rules! transition_table {
             /// algebra calls the verb (`line_to`, `arc_fillet`), declared
             /// on the row beside the variant so the two cannot disagree
             /// and neither outlives the row. That is the word for a
-            /// sentence about the step a person wrote; `Debug` is the
+            /// sentence about the step an API reader wrote (a GUI words
+            /// a verb for a person itself); `Debug` is the
             /// variant identifier, for a sentence about the table
             /// coordinate ([`ReplayError`]'s rendering states which is
             /// which).
@@ -709,9 +710,9 @@ macro_rules! transition_table {
 
         impl Verb {
             /// **What the verb does, in one sentence** — the reader's
-            /// gloss on the [`Display`](core::fmt::Display) word, declared on
-            /// the verb's row beside that word so every place that names
-            /// the verb to a person explains it the same way.
+            /// gloss on the verb, declared on the verb's row beside its
+            /// [`Display`](core::fmt::Display) word so every place that
+            /// explains the verb to a person explains it the same way.
             #[must_use]
             pub fn meaning(self) -> &'static str {
                 match self {
@@ -2703,10 +2704,11 @@ impl<T: Real> ReplayError<T> {
 // refusal's class: no authoring surface produces a `Step` program off
 // the lattice, so it is the corrupt-or-hand-edited-file class.
 //
-// A sentence about the STEP A PERSON WROTE in the typed surface's
+// A sentence about the STEP an API reader WROTE in the typed surface's
 // vocabulary is the other case and takes the other rendering: `Verb`'s
 // own `Display` gives the authoring spelling (the method name the row
-// declares). The sketch preview's refusal is that case.
+// declares). A GUI words a verb for a person itself; the viewer's
+// phrases are its own (`viewer::sketch::verb_phrase`).
 impl<T: Real> core::fmt::Display for ReplayError<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         geom_core::Tell::tell(self, geom_core::Notation::CANONICAL, f)

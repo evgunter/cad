@@ -13889,7 +13889,7 @@ mod properties_pane_tests {
             for (name, edit_of) in [
                 ("remove heading row 1", crate::drafts::RowEdit::Remove(1)),
                 (
-                    "swap trace row 2 up with 1",
+                    "move row 1 down past the trace run",
                     crate::drafts::RowEdit::Move(1, 2),
                 ),
                 (
@@ -17017,7 +17017,8 @@ mod properties_pane_tests {
     /// puts the keyboard in a field of that step's row — the row the
     /// editor then lights, and the picture with it. Each step's number
     /// is drawn at the vertex it ends on; and a pointer over a row
-    /// lights that row's step.
+    /// lights that row's step. A click that only selects the profile
+    /// opens no row.
     #[test]
     fn a_click_on_a_side_of_the_edited_profile_opens_its_step() {
         let (mut driven, profile) = with_profile_added(vec![
@@ -17034,8 +17035,21 @@ mod properties_pane_tests {
                 )],
             },
         ]);
+        // A click that selects the profile is read on its own frame, when
+        // no editor holds it yet: it opens no row then or on any frame
+        // after, when the editor has opened.
+        driven
+            .app
+            .perform_batch(vec![SessionOp::Select(Selection::None)]);
+        driven.quiet();
+        driven.click_at(window_pos_of(&driven, [0.030, 0.010, 0.0]));
+        driven.quiet();
         driven.quiet();
         assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+        assert_eq!(
+            driven.app.drafts.step_lit, None,
+            "the selecting click opens no row on a later frame"
+        );
         for (world, step) in [
             ([0.030, 0.010, 0.0], 1),
             ([0.050, 0.020, 0.0], 2),

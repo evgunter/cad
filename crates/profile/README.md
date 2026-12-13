@@ -51,9 +51,10 @@ the typed `PartialPath` value, and applies a step by a match on
 there. Typed method, driver arm, `Step` variant and `Verb` tag are
 projected from one `transition_table!` row, so a transition cannot exist
 in one surface and not the other. The row also carries the word the verb
-is CALLED, which is `Verb`'s `Display` — the authoring spelling, for a
-sentence about the step a person wrote; `Debug` is the variant
-identifier, which the table-coordinate sentence renders.
+is CALLED, which is `Verb`'s `Display` — the authoring spelling (the
+method name), for a sentence an API reader reads about a step they
+wrote; `Debug` is the variant identifier, which the table-coordinate
+sentence renders. A GUI words a verb for a person itself.
 
 The typed surface records as it lowers: a closing verb returns
 `ClosedLoop { loop_, program, structure }`. Replay is the only path from

@@ -97,6 +97,12 @@ pub(crate) struct Drafts {
     /// edited profile's drawing: the step being edited, else the one
     /// whose row the pointer is over. Written by the editor each frame
     /// it draws.
+    ///
+    /// Not the app's `step_edited`, which lights the walls a committed
+    /// step swept: that one names a committed step by its id and follows
+    /// the keyboard only, while this one names a row by its place —
+    /// a step the draft made has no id yet — and follows the pointer
+    /// too, on the profile's own drawing rather than on a body.
     pub(crate) step_lit: Option<(usize, usize)>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the

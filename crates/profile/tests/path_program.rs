@@ -739,10 +739,10 @@ fn every_table_verb_is_replayed_by_the_corpus() {
 /// **Every verb names itself in the authoring spelling, and no two
 /// verbs name themselves the same.**
 ///
-/// `Verb`'s `Display` is what a surface writing a sentence about the
-/// step a person authored renders it through
-/// (`crates/viewer/src/sketch.rs`'s preview refusal is the one in the
-/// tree), so the two ways it can silently stop being that are the two
+/// `Verb`'s `Display` is what a sentence about a step an API reader
+/// authored renders it through (the kernel's own refusals that name a
+/// step's verb; a GUI words a verb for a person itself), so the two
+/// ways it can silently stop being that are the two
 /// this row pins, both anchored on [`Verb::ALL`] so a verb the table
 /// gains arrives pinned:
 ///
