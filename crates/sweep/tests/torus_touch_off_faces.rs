@@ -11,14 +11,15 @@
 //! level function keeps its refusal wherever it stands. Each pose moved
 //! off the touch by `±100ε` and `±1e-4` answers by the closed-form
 //! distance between the carriers: apart, it builds; across, it builds
-//! when the faces stay apart and refuses typed when they meet. And an
+//! when the faces stay apart, and where they meet each op builds against
+//! the lens the two share or refuses typed. And an
 //! edge standing within the band of the torus beside an off-face touch,
 //! on the side the touch's argument needs the sweep to see it (the
 //! section certificate's S′), refuses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{PI, TAU};
+use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
@@ -26,8 +27,10 @@ use topo::{Body, BooleanError, BooleanOp};
 
 use super::extent_scan_off_face_tangency::{
     Pose, assert_every_op, assert_every_op_refuses, ball, boolean, built, dir, rod_z,
+    validated_props,
 };
-use crate::common::oracles::{ball_volume, cap_volume};
+use crate::common::oracles::{ball_volume, cap_volume, volume_slack};
+use crate::common::quadrature::gk15;
 
 /// The donut of the torus doors at scale `l`: the circle of radius
 /// `0.5·l` about `(2l, 0)` in the xy-plane, revolved about y.
@@ -432,56 +435,195 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// the carriers' distance is `δ`. Apart, every op builds against the
 /// operands' volumes. Across, a pose whose faces stay apart (the off-face
 /// brick, ball and rod; the hole's brick and ball, whose faces hold none
-/// of the section) builds the same way, and one whose faces meet (the
-/// brick over the touch, the whole ball, the rod along it) refuses typed.
+/// of the section) builds the same way, and in one whose faces meet (the
+/// brick over the touch, the whole ball, the rod along it) each op in
+/// each order builds against the operands' volumes and the [`lens`] they
+/// share, or refuses typed. The whole ball sunk `1e-4` builds every op.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
-    // Pinned red at 1e-6 and 1e-12: at δ = −1e-4 the whole ball's union
-    // with the donut builds across the faces' crossing
-    // (`work/lathe/a-whole-ball-sunk-into-the-donut-builds-its-union-across-the-faces-crossing-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6, 1e-12],
-        "the torus near misses",
-        &[
-            "whole ball, δ = -",
-            "Union A·B: built across a crossing of the faces",
-        ],
-        near_misses_answer_by_the_closed_form_distance_row,
-    );
-}
-
-/// The row [`near_misses_answer_by_the_closed_form_distance`] runs, under its pin.
-fn near_misses_answer_by_the_closed_form_distance_row() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
-    let poses: [(&str, Fixture, bool); 8] = [
-        ("off-face brick", |t| plane_brick(false, t, 1.0), false),
-        ("brick over the touch", |t| plane_brick(true, t, 1.0), true),
-        ("trimmed ball", |t| top_ball(false, t, 1.0), false),
-        ("whole ball", |t| top_ball(true, t, 1.0), true),
-        ("short rod", |t| top_rod(false, t, 1.0), false),
-        ("rod along the touch", |t| top_rod(true, t, 1.0), true),
-        ("brick in the hole", hole_brick, false),
-        ("ball in the hole", hole_ball, false),
+    let poses: [(&str, Fixture, Option<Meet>); 8] = [
+        ("off-face brick", |t| plane_brick(false, t, 1.0), None),
+        (
+            "brick over the touch",
+            |t| plane_brick(true, t, 1.0),
+            Some(Meet::Plane),
+        ),
+        ("trimmed ball", |t| top_ball(false, t, 1.0), None),
+        ("whole ball", |t| top_ball(true, t, 1.0), Some(Meet::Ball)),
+        ("short rod", |t| top_rod(false, t, 1.0), None),
+        (
+            "rod along the touch",
+            |t| top_rod(true, t, 1.0),
+            Some(Meet::Rod),
+        ),
+        ("brick in the hole", hole_brick, None),
+        ("ball in the hole", hole_ball, None),
     ];
-    for (label, pose, faces_meet) in poses {
+    for (label, pose, meet) in poses {
         for delta in [100.0 * eps, -100.0 * eps, 1e-4, -1e-4] {
             let (b, vb) = pose(delta);
             let label = format!("{label}, δ = {delta:e}");
-            if delta < 0.0 && faces_meet {
-                for op in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
-                    for (order, x, y) in [("A·B", &d, &b), ("B·A", &b, &d)] {
-                        assert!(
-                            boolean(op, x, y).is_err(),
-                            "{label} {op:?} {order}: built across a crossing of the faces"
-                        );
+            match meet {
+                Some(meet) if delta < 0.0 => {
+                    let count = assert_every_op_crossed(&label, &d, &b, vb, lens(meet, delta));
+                    if matches!(meet, Meet::Ball) && delta == -1e-4 {
+                        assert_eq!(count, 6, "{label}: every op in both orders builds");
                     }
                 }
-            } else {
-                assert_every_op(&label, &d, &b, (DONUT_VOLUME, vb), Pose::Apart);
+                _ => assert_every_op(&label, &d, &b, (DONUT_VOLUME, vb), Pose::Apart),
             }
+        }
+    }
+}
+
+/// Every op in both operand orders of the donut and a partner `b` of
+/// volume `vb` that shares the volume `meet` with it: each builds against
+/// the volumes that gives, within [`volume_slack`], or refuses typed. The
+/// count of ops that built.
+fn assert_every_op_crossed(label: &str, d: &Body<f64>, b: &Body<f64>, vb: f64, meet: f64) -> usize {
+    let mut count = 0;
+    for (op, order, x, y, want) in [
+        (BooleanOp::Union, "A·B", d, b, DONUT_VOLUME + vb - meet),
+        (BooleanOp::Union, "B·A", b, d, DONUT_VOLUME + vb - meet),
+        (BooleanOp::Intersect, "A·B", d, b, meet),
+        (BooleanOp::Intersect, "B·A", b, d, meet),
+        (BooleanOp::Subtract, "A·B", d, b, DONUT_VOLUME - meet),
+        (BooleanOp::Subtract, "B·A", b, d, vb - meet),
+    ] {
+        let name = format!("{label} {op:?} {order}");
+        let Ok(result) = boolean(op, x, y) else {
+            continue;
+        };
+        let body = result
+            .body()
+            .unwrap_or_else(|| panic!("{name}: empty against the closed form {want:e}"));
+        let m = validated_props(&name, &body.body, want).enclosure;
+        assert!(
+            (m.volume - want).abs() <= volume_slack(&m, want),
+            "{name}: volume {:e} against the closed form {want:e}, slack {:e}",
+            m.volume,
+            volume_slack(&m, want)
+        );
+        count += 1;
+    }
+    count
+}
+
+/// The partner whose face holds the touch, as [`lens`] slices it.
+#[derive(Clone, Copy)]
+enum Meet {
+    /// The brick's bottom, the plane `z = 2.5 + δ`.
+    Plane,
+    /// The whole ball of radius ½ about `(0, 0, 3 + δ)`.
+    Ball,
+    /// The rod of radius ½ along y through `(0, 3 + δ)`.
+    Rod,
+}
+
+/// **The volume a partner moved `δ < 0` past its touch shares with the
+/// donut**, slice by slice along the donut's axis: at height `y` the
+/// tube's outer circle, radius `R = 2 + s` with `s = √(¼ − y²)`, against
+/// the plane's chord (a segment) or the ball's disc of radius `s` or the
+/// rod's of radius ½ about `(0, 3 + δ)` (a lens, two segments on one
+/// chord). The overlap's depth is written from `y₀² − y²`, exact at the
+/// slices' end `y₀`, and each segment's `u − sin u` by its series where
+/// `u` is small, so the volume keeps its relative accuracy down to
+/// `δ = −1e-10`. The slices run under `y = y₀ sin φ`, which reads their
+/// `(y₀ − y)^{3/2}` ends as smooth.
+fn lens(meet: Meet, delta: f64) -> f64 {
+    assert!(delta < 0.0, "a lens needs the partner past its touch");
+    let (s0, y0_sq, k) = match meet {
+        Meet::Plane | Meet::Rod => (0.5 + delta, -delta * (1.0 + delta), 1.0),
+        Meet::Ball => (0.5 * (1.0 + delta), -0.25 * delta * (2.0 + delta), 2.0),
+    };
+    let (y0, c) = (y0_sq.sqrt(), 3.0 + delta);
+    let segment = |rho: f64, a: f64| 0.5 * rho * rho * u_less_sin(2.0 * (a / rho).asin());
+    let slice = |phi: f64| {
+        let y = y0 * phi.sin();
+        let s = (0.25 - y * y).sqrt();
+        let big = 2.0 + s;
+        let depth = k * y0_sq * phi.cos().powi(2) / (s + s0);
+        match meet {
+            Meet::Plane => segment(big, (depth * (2.0 * big - depth)).sqrt()),
+            Meet::Ball | Meet::Rod => {
+                let r = if matches!(meet, Meet::Ball) { s } else { 0.5 };
+                let a = (depth * (big + r + c) * (c - big + r) * (c + big - r)).sqrt() / (2.0 * c);
+                segment(big, a) + segment(r, a)
+            }
+        }
+    };
+    let f = |phi: f64| 2.0 * slice(phi) * y0 * phi.cos();
+    let (whole, _) = gk15(&f, 0.0, FRAC_PI_2);
+    halved(&f, (0.0, FRAC_PI_2), 1e-13 * whole, 0)
+}
+
+/// `u − sin u`, by its series below `u = ½`, where the difference cancels.
+fn u_less_sin(u: f64) -> f64 {
+    if u >= 0.5 {
+        return u - u.sin();
+    }
+    let mut term = u.powi(3) / 6.0;
+    let mut sum = 0.0;
+    for n in [3.0_f64, 5.0, 7.0, 9.0, 11.0, 13.0] {
+        sum += term;
+        term *= -u * u / ((n + 1.0) * (n + 2.0));
+    }
+    sum
+}
+
+/// `∫ f` over `(a, b)` by 7–15 panels, halved until each meets its share
+/// of `tol`.
+fn halved(f: &dyn Fn(f64) -> f64, (a, b): (f64, f64), tol: f64, depth: u32) -> f64 {
+    let (k, e) = gk15(f, a, b);
+    if e <= tol {
+        return k;
+    }
+    assert!(
+        depth < 40,
+        "the lens panel [{a}, {b}] reads error {e:e} past {tol:e}"
+    );
+    let m = 0.5 * (a + b);
+    halved(f, (a, m), 0.5 * tol, depth + 1) + halved(f, (m, b), 0.5 * tol, depth + 1)
+}
+
+/// **The lens oracle reads the slices as a 60-digit quadrature does**:
+/// the same slices' circle-circle areas, integrated over `y` at 60
+/// digits by tanh–sinh, without the depth's or the segment's rewriting.
+#[test]
+fn the_lens_oracle_reads_the_slices_at_high_precision() {
+    for (delta, plane, ball, rod) in [
+        (
+            -1e-4,
+            3.512_290_284_747_959e-8,
+            1.013_906_927_248_880_5e-8,
+            1.433_872_562_869_564_5e-8,
+        ),
+        (
+            -1e-7,
+            3.512_407_248_440_117e-14,
+            1.013_944_631_252_128_7e-14,
+            1.433_934_240_647_530_4e-14,
+        ),
+        (
+            -1e-10,
+            3.512_407_365_403_283e-20,
+            1.013_944_668_955_661_7e-20,
+            1.433_934_302_324_630_3e-20,
+        ),
+    ] {
+        for (label, meet, want) in [
+            ("plane", Meet::Plane, plane),
+            ("ball", Meet::Ball, ball),
+            ("rod", Meet::Rod, rod),
+        ] {
+            let got = lens(meet, delta);
+            assert!(
+                (got - want).abs() <= 1e-12 * want,
+                "the {label}'s lens at δ = {delta:e}: {got:e} against {want:e}"
+            );
         }
     }
 }
