@@ -134,7 +134,10 @@ fn a_drive_is_the_same_with_its_node_store_on_or_off_on_one_thread_or_many() {
         };
         let reference = driven(&doc, capped(max_leaves, false, MemoDial::Off), tol);
         let leaves = reference.certified().len() + reference.refused().len();
-        assert!(leaves > 1, "{label}: the drive has more than one leaf");
+        assert!(
+            leaves > 1,
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
+        );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,
             "premise: the retrying drive retries; re-cut the fixture if it stops"
@@ -820,7 +823,7 @@ fn every_held_entry_forced_into_a_duplicate_changes_nothing_a_reader_sees() {
         .expect("drives");
         assert!(
             off.certified().len() + off.refused().len() > 1,
-            "{label}: more than one leaf"
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
         );
         assert_eq!(off.serialize(), forced.serialize(), "{label}");
         assert_eq!(off.certified(), forced.certified(), "{label}");

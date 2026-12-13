@@ -119,6 +119,45 @@ pub(super) struct Memo {
     moving: IdMap<bool>,
     held: IdMap<Option<Arc<Affine>>>,
     checked: IdMap<Option<Arc<Affine>>>,
+    counts: ReadCounts,
+}
+
+impl Memo {
+    /// What a moved bracket leaves: the counts, and nothing read over
+    /// the old bracket.
+    pub(super) fn forget(&mut self) {
+        *self = Self {
+            counts: self.counts,
+            ..Self::default()
+        };
+    }
+}
+
+/// **What the door did in this leaf**: a count of each outcome of an
+/// ask, and of the nodes its walks computed. A receipt of the leaf's
+/// session, read through [`read_counts`]; the door's cost is guarded in
+/// these counts and not in seconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ReadCounts {
+    /// Asks the door took (it was open).
+    pub asks: u64,
+    /// Asks it settled with a definite sign or a measured zero.
+    pub decided: u64,
+    /// Of those, settled by the normal form's enclosure.
+    pub by_form: u64,
+    /// Asks it read and left unsettled.
+    pub unsettled: u64,
+    /// Asks no method read, or whose two enclosures missed.
+    pub declined: u64,
+    /// Nodes its walks computed: the opening predicate's and each
+    /// domain rule's first-order walk, each node at most once a leaf.
+    pub walked: u64,
+}
+
+/// **This leaf's door counts**, `None` outside a session.
+#[must_use]
+pub fn read_counts() -> Option<ReadCounts> {
+    SESSION.with(|s| s.borrow().as_ref().map(|sess| sess.reads.counts))
 }
 
 /// One moving parameter: its indeterminate and its bracket.
@@ -139,21 +178,21 @@ enum Domain {
 
 /// **The read door**: the sign of the margin `node`, whose value reads
 /// `value` over the box and no definite sign, read on the intersection
-/// of `value` (where it is valid) and each method's enclosure. `climbed`
-/// says the identity test built the margin's plain form for this ask.
+/// of `value` (where it is valid) and each method's enclosure.
 ///
-/// `None` where no method gave an enclosure (the value's answer stands);
-/// otherwise the intersection's own reading, settled or not.
+/// `None` where the door is shut or declines: no method gave an
+/// enclosure, or the two enclosures miss each other (a value made before
+/// its bracket moved; [`meet`]). The value's answer stands there.
+/// Otherwise the intersection's own reading, settled or not.
 pub(super) fn read(
     node: SymId,
     value: Interval,
     band: Band,
-    climbed: bool,
 ) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
-        read_in(sess, node, value, band, climbed)
+        read_in(sess, node, value, band)
     })
 }
 
@@ -166,7 +205,7 @@ pub(super) fn read(
 /// lane reads it, so a witness and its zero-width replay record alike by
 /// construction (ERROR-DESIGN E6).
 fn opens(sess: &mut Session, node: SymId) -> bool {
-    sess.rules.read && moves(sess, node)
+    sess.rules.read_door && moves(sess, node)
 }
 
 /// Whether `root`'s expression reaches a parameter of real width in this
@@ -187,6 +226,7 @@ fn moves(sess: &mut Session, root: SymId) -> bool {
             stack.extend(n.kids().iter().map(|k| (*k, false)));
             continue;
         }
+        sess.reads.counts.walked += 1;
         let own = n.op == SymOp::Param
             && sess
                 .params
@@ -208,140 +248,73 @@ fn read_in(
     node: SymId,
     value: Interval,
     band: Band,
-    climbed: bool,
 ) -> Option<Result<Decided, Indeterminate>> {
     if !opens(sess, node) {
         return None;
     }
+    sess.reads.counts.asks += 1;
     let held = value.is_certified();
     let domain = if held { Domain::Held } else { Domain::Checked };
-    #[cfg(feature = "sym-profile-testing")]
-    let t0 = std::time::Instant::now();
-    #[cfg(feature = "sym-profile-testing")]
-    let before = sess.reads.held.len() + sess.reads.checked.len();
     let mut at = held.then_some(value);
-    let mut read_any = false;
-    let mut answer = None;
-    for method in [Method::FirstOrder, Method::NormalForm] {
-        let enclosure = match method {
-            Method::FirstOrder => first_order(sess, node, domain),
-            Method::NormalForm if climbed && held => form_enclosure(sess, node),
-            Method::NormalForm | Method::Declined => None,
+    // 1. The first-order enclosure.
+    if let Some(e) = first_order(sess, node, domain) {
+        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+            sess.reads.counts.declined += 1;
+            return None;
         };
-        let Some(e) = enclosure else { continue };
-        read_any = true;
-        let x = match at {
-            Some(v) => meet(v, e)?,
-            None => e,
-        };
-        at = Some(x);
         if let Ok(decided) = x.sign_within(band) {
-            #[cfg(feature = "sym-profile-testing")]
-            if method == Method::NormalForm {
-                tally::door_form();
-            }
-            answer = Some((method, Ok(decided)));
-            break;
+            sess.reads.counts.decided += 1;
+            return Some(Ok(decided));
         }
+        at = Some(x);
     }
-    if answer.is_none() && read_any {
-        answer = at.map(|x| (Method::Declined, x.sign_within(band)));
+    // 2. The normal form's enclosure, where the value is valid (the form
+    // is an exact rewrite where the expression is defined, so it says
+    // nothing about an invalid value's domain).
+    if held && let Some(e) = form_enclosure(sess, node) {
+        let Some(x) = at.map_or(Some(e), |v| meet(v, e)) else {
+            sess.reads.counts.declined += 1;
+            return None;
+        };
+        if let Ok(decided) = x.sign_within(band) {
+            sess.reads.counts.decided += 1;
+            sess.reads.counts.by_form += 1;
+            return Some(Ok(decided));
+        }
+        at = Some(x);
     }
-    #[cfg(feature = "sym-profile-testing")]
-    tally::asked(
-        answer.as_ref().map_or(Method::Declined, |(m, r)| {
-            if r.is_ok() { *m } else { Method::Declined }
-        }),
-        t0.elapsed(),
-        axes(sess).is_empty() && answer.as_ref().is_some_and(|(_, r)| r.is_ok()),
-    );
-    #[cfg(feature = "sym-profile-testing")]
-    if tally::reach_on() {
-        let walked = sess.reads.held.len() + sess.reads.checked.len() - before;
-        tally::reached(reach(sess, node), walked, t0.elapsed());
+    // Neither method narrowed an invalid value: no read.
+    if !held && at.is_none() {
+        sess.reads.counts.declined += 1;
+        return None;
     }
-    answer.map(|(_, r)| r)
+    sess.reads.counts.unsettled += 1;
+    at.map(|x| x.sign_within(band))
 }
 
-impl super::Sym<Interval> {
-    /// **This value's enclosure over the leaf's box, through the door**:
-    /// its value's enclosure met with its expression's first-order one,
-    /// memoized per node for the leaf, so every reader of one node over
-    /// one leaf reads the same bits. `None` where the value is invalid
-    /// and the expression shows no member defined; the value where the
-    /// door is shut, outside a session, or where the value is a point
-    /// (nothing to narrow, nothing walked).
-    #[must_use]
-    pub fn enclosure_over_the_box(self) -> Option<Interval> {
-        let value = self.own_number();
-        let held = value.is_certified();
-        if held && value.lo() == value.hi() {
-            return Some(value);
-        }
-        let read = SESSION.with(|s| {
-            let mut slot = s.borrow_mut();
-            let sess = slot.as_mut()?;
-            if !opens(sess, self.node()) {
-                return None;
-            }
-            let domain = if held { Domain::Held } else { Domain::Checked };
-            Some(first_order(sess, self.node(), domain))
-        });
-        match (read, held) {
-            (Some(Some(e)), true) => meet(value, e),
-            (Some(Some(e)), false) => Some(e),
-            (_, true) => Some(value),
-            (_, false) => None,
-        }
-    }
-}
-
-/// The number of nodes under `root`, itself included (the instrument's
-/// measure of a margin's history).
-#[cfg(feature = "sym-profile-testing")]
-fn reach(sess: &Session, root: SymId) -> usize {
-    let mut seen = super::IdSet::default();
-    let mut stack = vec![root];
-    while let Some(id) = stack.pop() {
-        if seen.insert(id, ()).is_some() {
-            continue;
-        }
-        if let Some(n) = sess.node_of(id) {
-            stack.extend(n.kids().iter().copied());
-        }
-    }
-    seen.len()
-}
-
-/// The methods behind the door, in the order asked, and what the
-/// instrument counts an ask under.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Method {
-    FirstOrder,
-    NormalForm,
-    /// Asked, and no method settled it.
-    Declined,
-}
-
-/// `a ∩ b` of two certified enclosures of one real. Empty is a kernel
-/// bug (ERROR-DESIGN E12: one of them does not enclose the real),
-/// asserted in debug builds; a release build reads no expression.
+/// **`a ∩ b`**, the door's one intersection: of the value's enclosure
+/// and a method's, and of an operation's natural enclosure and its
+/// first-order range ([`make`]). `None` where they miss.
+///
+/// Two enclosures of one real over one box cannot miss. They can over
+/// two boxes: a value made before its bracket moved ([`Sym::param_over`]
+/// twice in one session) encloses its real over the first bracket, and
+/// its expression is read over the second. That value is read only
+/// where it straddles zero (a definite one is never re-asked), so an
+/// intersection that settles is the new enclosure's own sign, and where
+/// the two miss the door declines: the value's answer stands. Not
+/// `Interval::meet_readings`, whose two readings are of one real by
+/// contract and whose miss is a defect it asserts.
+///
+/// [`Sym::param_over`]: super::Sym::param_over
 fn meet(a: Interval, b: Interval) -> Option<Interval> {
     let (lo, hi) = (a.lo().max(b.lo()), a.hi().min(b.hi()));
-    debug_assert!(
-        lo <= hi,
-        "`{}`: the read door's enclosure [{:e}, {:e}] misses the value's [{:e}, {:e}]",
-        crate::k_stats::current_predicate(),
-        b.lo(),
-        b.hi(),
-        a.lo(),
-        a.hi(),
-    );
     (lo <= hi).then(|| Interval::from_bounds(lo, hi))
 }
 
-/// The normal form's enclosure over the brackets, where the identity
-/// test built the plain form for this ask (so this reads a memo).
+/// The normal form's enclosure over the brackets: the margin's plain
+/// form, built within the session's budget (or read from its memo where
+/// the identity test built it), enclosed through its atoms.
 fn form_enclosure(sess: &mut Session, node: SymId) -> Option<Interval> {
     let form = plain_form(sess, node);
     signed::enclose_form(&form, sess)
@@ -388,7 +361,9 @@ fn first_order(sess: &mut Session, node: SymId, domain: Domain) -> Option<Interv
         Domain::Held => &mut sess.reads.held,
         Domain::Checked => &mut sess.reads.checked,
     });
+    let before = memo.len();
     let out = walk(sess, &mut memo, node, &axes, domain);
+    sess.reads.counts.walked += (memo.len() - before) as u64;
     *match domain {
         Domain::Held => &mut sess.reads.held,
         Domain::Checked => &mut sess.reads.checked,
@@ -454,11 +429,7 @@ fn make(c: Interval, k: &[Interval], r: Interval, nat: Interval) -> Option<Affin
     let rad = radius(&ks, r);
     let range = Interval::from_bounds((iv(cm) - iv(rad)).lo(), (iv(cm) + iv(rad)).hi());
     let v = if nat.is_certified() {
-        let (lo, hi) = (nat.lo().max(range.lo()), nat.hi().min(range.hi()));
-        if lo > hi {
-            return None;
-        }
-        Interval::from_bounds(lo, hi)
+        meet(nat, range)?
     } else {
         range
     };
@@ -552,7 +523,10 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
 /// first, without recursion. A `select` reads its decision first and
 /// then only the arm the decision takes over the box (both where it
 /// straddles).
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one stack walk whose `select` arm reads the decision before the arms"
+)]
 fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
@@ -608,7 +582,10 @@ fn select_arms(d: Option<&Affine>) -> &'static [usize] {
 }
 
 /// One node's first-order form from its children's.
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one arm per `SymOp`, the walk's whole rule table in one match"
+)]
 fn node(
     n: &SymNode,
     memo: &IdMap<Option<Arc<Affine>>>,
@@ -626,7 +603,7 @@ fn node(
                     let (lo, hi) = axes[i].1;
                     let mut k = vec![Interval::zero(); np];
                     k[i] = (iv(hi) - iv(lo)) * iv(0.5);
-                    let c = crate::mid_param(iv(lo), iv(hi));
+                    let c = crate::bracket_mid((iv(lo), iv(hi)));
                     make(c, &k, Interval::zero(), Interval::from_bounds(lo, hi))
                 }
                 // A parameter of no width is its point; one with no
@@ -822,192 +799,14 @@ impl Affine {
     }
 }
 
-/// **The door's instrument** (test builds of the profile feature): asks
-/// by the method that settled them and the time each took.
-#[cfg(feature = "sym-profile-testing")]
-pub mod tally {
-    use super::Method;
-    use std::time::Duration;
-
-    /// Asks the door settled by the first-order enclosure, by the
-    /// normal form, and those it read and left unsettled, with the
-    /// time spent in each.
-    /// The path that settled one decision of a `Sym` lane.
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-    pub enum Path {
-        /// The value's own definite sign.
-        Value,
-        /// Deferred by a deferring session.
-        Deferred,
-        /// The identity test's `Zero`.
-        Symbolic,
-        /// The value's in-band zero, the identity test proving nothing.
-        ValueZero,
-        /// The door, by the first-order enclosure.
-        FirstOrder,
-        /// The door, by the normal form's enclosure.
-        Form,
-        /// Left undecided or invalid, the door asked or not.
-        Unsettled,
-    }
-
-    /// What the door's instrument has counted since it was last taken.
-    #[derive(Clone, Debug, Default, PartialEq, Eq)]
-    pub struct Tally {
-        /// Every decision of a `Sym` lane by the path that settled it:
-        /// how many, and the time `decide_sign` took over them.
-        pub paths: std::collections::BTreeMap<Path, (u64, Duration)>,
-        /// Door asks by the log₂ bucket of the node count under the
-        /// margin (its history): asks, nodes the walk computed (memo
-        /// misses), time. Filled only while [`measure_reach`] is armed.
-        pub reach: std::collections::BTreeMap<u32, (u64, u64, Duration)>,
-        /// Asks the door answered on a leaf with no moving parameter (a
-        /// zero-width replay), by predicate.
-        pub zero_width: std::collections::BTreeMap<&'static str, u64>,
-        /// Settled by the first-order enclosure.
-        pub first_order: (u64, Duration),
-        /// Settled by the normal form's enclosure.
-        pub form: (u64, Duration),
-        /// Read and left unsettled, or declined.
-        pub declined: (u64, Duration),
-    }
-
-    /// Every thread's tally, so a drive's worker threads are summed.
-    static ALL: std::sync::Mutex<Vec<std::sync::Arc<std::sync::Mutex<Tally>>>> =
-        std::sync::Mutex::new(Vec::new());
-
-    std::thread_local! {
-        static MINE: std::sync::Arc<std::sync::Mutex<Tally>> = {
-            let mine = std::sync::Arc::new(std::sync::Mutex::new(Tally::default()));
-            ALL.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push(std::sync::Arc::clone(&mine));
-            mine
-        };
-    }
-
-    /// `f` over this thread's tally.
-    fn with_mine(f: impl FnOnce(&mut Tally)) {
-        MINE.with(|m| f(&mut m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)));
-    }
-
-    pub(super) fn asked(m: Method, spent: Duration, at_zero_width: bool) {
-        with_mine(|t| {
-            if at_zero_width {
-                *t.zero_width
-                    .entry(crate::k_stats::current_predicate())
-                    .or_default() += 1;
-            }
-            let slot = match m {
-                Method::FirstOrder => &mut t.first_order,
-                Method::NormalForm => &mut t.form,
-                Method::Declined => &mut t.declined,
-            };
-            slot.0 += 1;
-            slot.1 += spent;
-        });
-    }
-
-    std::thread_local! {
-        static LAST: core::cell::Cell<Path> = const { core::cell::Cell::new(Path::Unsettled) };
-    }
-
-    /// Notes the path the decision being taken settled on.
-    pub(in crate::sym) fn path(p: Path) {
-        let p = if p == Path::FirstOrder && FORM.with(|f| f.replace(false)) {
-            Path::Form
-        } else {
-            p
-        };
-        LAST.with(|l| l.set(p));
-    }
-
-    /// Notes that the form settled the door's ask (read by the caller's
-    /// path, which says the door answered).
-    pub(super) fn door_form() {
-        FORM.with(|f| f.set(true));
-    }
-
-    std::thread_local! {
-        static FORM: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
-    }
-
-    /// Whether no path was noted since the decision began.
-    pub(in crate::sym) fn last_is_unsettled() -> bool {
-        LAST.with(|l| l.get() == Path::Unsettled)
-    }
-
-    /// Records the decision just taken under the path last noted.
-    pub(in crate::sym) fn decided(spent: Duration) {
-        let p = LAST.with(|l| l.replace(Path::Unsettled));
-        with_mine(|t| {
-            let e = t.paths.entry(p).or_default();
-            e.0 += 1;
-            e.1 += spent;
-        });
-    }
-
-    static REACH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-    /// Arms (or disarms) the reach instrument: each door ask then walks
-    /// its margin's whole graph once more to count it.
-    pub fn measure_reach(on: bool) {
-        REACH.store(on, std::sync::atomic::Ordering::Relaxed);
-    }
-
-    /// Whether the reach instrument is armed ([`measure_reach`]).
-    pub(super) fn reach_on() -> bool {
-        REACH.load(std::sync::atomic::Ordering::Relaxed)
-    }
-
-    pub(super) fn reached(nodes: usize, walked: usize, spent: Duration) {
-        let bucket = usize::BITS - nodes.leading_zeros();
-        with_mine(|t| {
-            let e = t.reach.entry(bucket).or_default();
-            e.0 += 1;
-            e.1 += walked as u64;
-            e.2 += spent;
-        });
-    }
-
-    /// Every thread's tally since the last call, summed, which resets them.
-    #[must_use]
-    pub fn take() -> Tally {
-        let mut out = Tally::default();
-        for t in ALL
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .iter()
-        {
-            let t =
-                core::mem::take(&mut *t.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
-            for (k, v) in t.paths {
-                let e = out.paths.entry(k).or_default();
-                e.0 += v.0;
-                e.1 += v.1;
-            }
-            for (k, v) in t.reach {
-                let e = out.reach.entry(k).or_default();
-                e.0 += v.0;
-                e.1 += v.1;
-                e.2 += v.2;
-            }
-            for (k, v) in t.zero_width {
-                *out.zero_width.entry(k).or_default() += v;
-            }
-            for (a, b) in [
-                (&mut out.first_order, t.first_order),
-                (&mut out.form, t.form),
-                (&mut out.declined, t.declined),
-            ] {
-                a.0 += b.0;
-                a.1 += b.1;
-            }
-        }
-        out
-    }
-}
-
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::pedantic, clippy::indexing_slicing)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::pedantic,
+    clippy::indexing_slicing
+)]
 #[path = "read_review_rows.rs"]
 mod review_rows;
 
@@ -1328,9 +1127,99 @@ mod tests {
         assert!(cold.is_some());
         assert_eq!(cold, warm);
     }
+
+    /// **An invalid value whose expression the door shows defined at
+    /// every member, and straddling, is undecided and not invalid.**
+    /// `sqrt(x² − 2x + 1.02) − 0.15` over `[0.9, 1.1]`: the value's
+    /// radicand straddles zero, so the value is invalid; at every member
+    /// the radicand is `(x − 1)² + 0.02 ≥ 0.02` and the margin lies in
+    /// about `[-0.009, 0.023]`. The door shows the root defined and the
+    /// margin straddling, so the decision is undecided over a defined
+    /// expression. Red where the door's unsettled read falls back to the
+    /// value's invalid answer.
+    #[test]
+    fn an_invalid_value_read_defined_and_straddling_is_undecided() {
+        let (out, _) = shipped(|| {
+            let x = param("x", 0.9, 1.1);
+            let m = (x * x - lit(2.0) * x + lit(1.02)).sqrt() - lit(0.15);
+            (m.value().is_certified(), decided(m))
+        });
+        assert!(!out.0, "the value is invalid");
+        let e = out.1.expect_err("the margin straddles over the box");
+        assert!(
+            !e.margin.is_invalid(),
+            "the expression is defined at every member: {e:?}"
+        );
+    }
+
+    /// **A margin the first-order read leaves unsettled is read on its
+    /// normal form**: `x·y − x·y + x − ½` over `x` in `[1, 2]`, `y` in
+    /// `[3, 5]` is `x − ½`, in `[½, 3/2]` at every member. The point
+    /// reading refutes it as an identity, so the identity test is not
+    /// asked; the first-order read keeps both products' remainders and
+    /// straddles; the normal form `x − ½` reads it positive. Red where the
+    /// normal form is read only on an ask that climbed.
+    #[test]
+    fn a_margin_the_first_order_read_leaves_unsettled_is_read_on_its_normal_form() {
+        let ((out, counts), _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", 3.0, 5.0));
+            let m = x * y - x * y + x - lit(0.5);
+            (decided(m), read_counts().expect("a session"))
+        });
+        assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive));
+        assert_eq!((counts.decided, counts.by_form), (1, 1), "{counts:?}");
+    }
+
+    /// **The door's cost, in counts** (the guard a regression turns red):
+    /// over one leaf, each node of a margin's expression is walked at
+    /// most once by the opening predicate and once by each domain rule's
+    /// first-order walk, however many margins over it are asked, and an
+    /// ask the leaf already read walks nothing. A chain of `N` products
+    /// and sums over two parameters, every prefix asked as a margin.
+    #[test]
+    fn the_door_walks_each_node_once_a_leaf() {
+        const N: usize = 64;
+        let (counts, _) = shipped(|| {
+            let (x, y) = (param("x", 1.0, 2.0), param("y", -0.5, 0.5));
+            let mut m = x;
+            let mut margins = Vec::new();
+            for i in 0..N {
+                m = m * y + x - lit(i as f64);
+                margins.push(m);
+            }
+            let wide = Interval::from_bounds(-1e300, 1e300);
+            for m in &margins {
+                let _ = read(m.node(), wide, band());
+            }
+            let once = read_counts().expect("a session");
+            for m in &margins {
+                let _ = read(m.node(), wide, band());
+            }
+            (once, read_counts().expect("a session"))
+        });
+        let (once, twice) = counts;
+        // Each link mints `· y`, `+ x`, the literal and `− lit`: four
+        // nodes, over the two parameters.
+        let nodes = (4 * N + 2) as u64;
+        assert_eq!(once.asks, N as u64, "{once:?}");
+        assert!(
+            once.walked <= 2 * nodes,
+            "{} nodes walked over {nodes} distinct nodes: {once:?}",
+            once.walked
+        );
+        assert_eq!(
+            twice.walked, once.walked,
+            "a second ask walks nothing: {twice:?}"
+        );
+    }
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::pedantic)]
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::pedantic
+)]
 #[path = "read_review_probe.rs"]
 mod review_probe;

@@ -1,7 +1,7 @@
 //! **What the read door costs**: drives of the documents its brief names,
-//! timed, with the decisions of each by the path that settled them and,
-//! with `READ_DOOR_REACH` set, the door's asks by the size of the
-//! expression beneath them. An instrument, not a gate: it prints.
+//! timed, leaves and splits. An instrument, not a gate: it prints. The
+//! door's cost is guarded in counts by `geom-core`'s
+//! `sym::read::tests::the_door_walks_each_node_once_a_leaf`.
 //!
 //! `cargo nextest run -p editor-core read_door_cost --run-ignored all --no-capture`
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -72,10 +72,8 @@ fn read_door_cost() {
         ("plate3 ± 0.05".into(), three_parameter_plate(0.05), 256),
         ("plate3 ± 0.1".into(), three_parameter_plate(0.1), 256),
     ];
-    geom_core::sym::read_tally::measure_reach(std::env::var_os("READ_DOOR_REACH").is_some());
     for (name, doc, max_leaves) in docs {
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-        let _ = tally();
         let t0 = std::time::Instant::now();
         let v = drive(
             &doc,
@@ -98,43 +96,7 @@ fn read_door_cost() {
             r.splits,
             1e3 * secs / leaves as f64
         );
-        println!("COST {name}: {}", tally());
     }
-}
-
-/// The door's instrument since the last call: the decisions by path
-/// (count, µs each), the door's methods and its asks by reach.
-fn tally() -> String {
-    let t = geom_core::sym::read_tally::take();
-    let paths: Vec<String> = t
-        .paths
-        .iter()
-        .map(|(p, (n, d))| {
-            format!(
-                "{p:?} {n} ({:.2} µs)",
-                d.as_secs_f64() * 1e6 / (*n).max(1) as f64
-            )
-        })
-        .collect();
-    let reach: Vec<String> = t
-        .reach
-        .iter()
-        .map(|(b, (n, w, d))| {
-            format!(
-                "<2^{b}: {n} asks, {w} walked, {:.2} µs",
-                d.as_secs_f64() * 1e6 / (*n).max(1) as f64
-            )
-        })
-        .collect();
-    format!(
-        "paths [{}]; door first-order {:?} form {:?} unsettled {:?}; zero-width {:?}; reach [{}]",
-        paths.join(", "),
-        t.first_order,
-        t.form,
-        t.declined,
-        t.zero_width,
-        reach.join("; ")
-    )
 }
 
 /// Where the tilted cut's `f64` build changes its decisions between
@@ -303,5 +265,55 @@ fn read_door_cut_refusals() {
     for l in v.refused() {
         let span: Vec<(f64, f64)> = l.box_.varying().map(|(_, lo, hi)| (lo, hi)).collect();
         println!("REFUSED {span:?}: {:?}", l.reason);
+    }
+}
+
+/// **What each document certifies, and what it refuses by reason**: the
+/// tilted cut at five widths and the three-parameter plate at two, at
+/// 256 leaves. The table main is read against.
+#[test]
+#[ignore = "instrument: prints each document's leaves by reason"]
+fn read_door_certified_mass() {
+    let mut docs: Vec<(String, ProfileDoc)> = [0.025, 0.05, 0.1, 0.2, 0.4]
+        .iter()
+        .map(|&h| (format!("cut ± {h}"), tilted_cut(0.5, h)))
+        .collect();
+    docs.push(("plate3 ± 0.05".into(), three_parameter_plate(0.05)));
+    docs.push(("plate3 ± 0.1".into(), three_parameter_plate(0.1)));
+    for (name, doc) in docs {
+        let v = drive(
+            &doc,
+            &analyzed_box(&doc, &AnalysisPolicy::default()),
+            &DriveConfig {
+                max_leaves: 256,
+                ..DriveConfig::default()
+            },
+            &editor_core::Stop::default(),
+            Tol::witness(),
+        )
+        .expect("the document's nominal builds");
+        let mut by = std::collections::BTreeMap::<String, (usize, f64)>::new();
+        for l in v.refused() {
+            let reason = format!("{:?}", l.reason);
+            let class = reason
+                .split(|c: char| !c.is_alphanumeric())
+                .next()
+                .unwrap_or("")
+                .to_owned();
+            let width: f64 = l.box_.varying().map(|(_, lo, hi)| hi - lo).product();
+            let e = by.entry(class).or_default();
+            e.0 += 1;
+            e.1 += width;
+        }
+        let certified: f64 = v
+            .certified()
+            .iter()
+            .map(|l| l.box_.varying().map(|(_, lo, hi)| hi - lo).product::<f64>())
+            .sum();
+        println!(
+            "MASS {name}: certified {} (measure {certified:.6}); refused {:?}",
+            v.certified().len(),
+            by
+        );
     }
 }

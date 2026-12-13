@@ -50,7 +50,7 @@ pub(super) const BUDGET: SymBudget = SymBudget {
 const RULES: SymRules = SymRules {
     decision_read: false,
     registered: false,
-    read: false,
+    read_door: false,
     ..SymRules::shipped()
 };
 

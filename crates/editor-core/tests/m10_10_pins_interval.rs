@@ -129,7 +129,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: false,
             decision_read: false,
             registered: true,
-            read: true,
+            read_door: true,
         },
         "`without_the_algebra` is M10-9's tier: A0 and the early walk and the door, and \
          nothing of the algebra; the read door, which is no algebra, stays open"
@@ -151,7 +151,7 @@ fn m10_10_the_shipped_set_carries_the_algebra() {
             root_quotient: true,
             decision_read: true,
             registered: true,
-            read: true,
+            read_door: true,
         },
         "`shipped` is `without_the_algebra` with the twelve algebra dials on, and nothing else"
     );
@@ -322,7 +322,7 @@ fn m10_10_the_plate_needs_no_door() {
         }
     }
     let m10_9 = SymRules {
-        read: false,
+        read_door: false,
         ..SymRules::without_the_algebra()
     };
     assert!(

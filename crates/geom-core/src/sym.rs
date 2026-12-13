@@ -1061,10 +1061,7 @@ mod read;
 pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
-pub use read::LaneBox;
-/// The read door's instrument: asks by the method that settled them.
-#[cfg(feature = "sym-profile-testing")]
-pub use read::tally as read_tally;
+pub use read::{LaneBox, ReadCounts, read_counts};
 pub use scalar::Sym;
 
 // ---------------------------------------------------------------- ids
@@ -1784,11 +1781,13 @@ pub struct SymRules {
     /// **The READ DOOR** ([`read`], ERROR-DESIGN E12): a margin the value
     /// and the identity test leave unsettled, or whose value is invalid,
     /// over a box, is read on its expression's enclosures. Not a rewrite
-    /// and not the tier's: a read of the box, beside it. Off, a decision
-    /// at `Sym<T>` reads its value's interval and the identity test and
-    /// nothing else, so [`Self::none`] with a budget of no terms decides
-    /// as the plain lane does.
-    pub read: bool,
+    /// and not the tier's: a read of the box, beside it, and not the
+    /// decision read ([`Self::decision_read`], which [`Self::without_the_reads`]
+    /// shuts and this does not). Off, a decision at `Sym<T>` reads its
+    /// value's interval and the identity test and nothing else, so
+    /// [`Self::none`] with a budget of no terms decides as the plain lane
+    /// does.
+    pub read_door: bool,
 }
 
 impl SymRules {
@@ -1810,7 +1809,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
-            read: true,
+            read_door: true,
         }
     }
 
@@ -1859,7 +1858,7 @@ impl SymRules {
             root_quotient: true,
             decision_read: true,
             registered: true,
-            read: true,
+            read_door: true,
         }
     }
 
@@ -1882,7 +1881,7 @@ impl SymRules {
             root_quotient: false,
             decision_read: false,
             registered: false,
-            read: false,
+            read_door: false,
         }
     }
 
@@ -2097,7 +2096,7 @@ impl SymRules {
             root_quotient: self.root_quotient && mask.root_quotient,
             decision_read: self.decision_read && mask.decision_read,
             registered: self.registered && mask.registered,
-            read: self.read && mask.read,
+            read_door: self.read_door && mask.read_door,
         }
     }
 }
@@ -5211,7 +5210,7 @@ impl<T> Sym<T> {
             if let Some(sess) = s.borrow_mut().as_mut() {
                 if sess.params.insert(indet_param(symbol.0), (lo, hi)) != Some((lo, hi)) {
                     sess.points.clear();
-                    sess.reads = read::Memo::default();
+                    sess.reads.forget();
                 }
                 if !sess.outer.is_empty() {
                     // One scope holds at most one environment (a part's
@@ -5752,8 +5751,6 @@ impl<T: Decide> Sym<T> {
         if let Some(deferred) =
             deferred::defer(self.node(), numeric, self.own_number().enclosure_probe())
         {
-            #[cfg(feature = "sym-profile-testing")]
-            read::tally::path(read::tally::Path::Deferred);
             count_decision(false);
             return deferred;
         }
@@ -5764,8 +5761,6 @@ impl<T: Decide> Sym<T> {
                 ..
             })
         ) {
-            #[cfg(feature = "sym-profile-testing")]
-            read::tally::path(read::tally::Path::Value);
             count_decision(false);
             report::record(&numeric, false, None, self.own_number().enclosure_probe());
             return numeric;
@@ -5782,29 +5777,10 @@ impl<T: Decide> Sym<T> {
         } else {
             discharge_checked(self.node(), self.own_number().enclosure_probe())
         };
-        // **The read door**, for a margin the value and the identity test
-        // leave unsettled, or whose value is invalid, over a box
-        // ([`read`]). A value's in-band zero stands, as a definite sign does.
-        if answered.is_none()
-            && numeric.is_err()
-            && let Some(over) = self.own_number().over_a_box()
-            && let Some(read) = read::read(self.node(), over, band, !(domain_violation || refuted))
-        {
-            #[cfg(feature = "sym-profile-testing")]
-            read::tally::path(match &read {
-                Ok(_) => read::tally::Path::FirstOrder,
-                Err(_) => read::tally::Path::Unsettled,
-            });
-            count_decision(false);
-            report::record(&read, false, None, self.own_number().enclosure_probe());
-            return read;
-        }
         count_decision(answered.is_some());
         if answered.is_some() {
             #[cfg(feature = "probe")]
             crate::k_stats::retag_at(mark, crate::k_stats::SampleOutcome::Symbolic);
-            #[cfg(feature = "sym-profile-testing")]
-            read::tally::path(read::tally::Path::Symbolic);
             report::record(&numeric, true, None, self.own_number().enclosure_probe());
             // The form decided; what the numeric channel saw is still
             // the reading a refusal reports.
@@ -5816,21 +5792,42 @@ impl<T: Decide> Sym<T> {
                 margin: margin.as_proven(),
             });
         }
+        // **The read door**, for a margin the value and the identity test
+        // leave unsettled, or whose value is invalid, over a box
+        // ([`read`]). A value's in-band zero stands, as a definite sign
+        // does. Its answer is the decision's: settled, it is returned; not
+        // settled, it is what the shape report records beside the
+        // residual that blocked, as the value's answer is where the door
+        // is shut. An invalid value whose expression the door shows
+        // defined at every member and straddling is undecided, not
+        // invalid (`sym::read`'s `an_invalid_value_read_defined_and_straddling_is_undecided`).
+        let outcome = if numeric.is_err()
+            && let Some(over) = self.own_number().over_a_box()
+            && let Some(read) = read::read(self.node(), over, band)
+        {
+            if read.is_ok() {
+                report::record(&read, false, None, self.own_number().enclosure_probe());
+                return read;
+            }
+            read
+        } else {
+            numeric
+        };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
         // never pays for it. A refuted margin has none: no form blocked
         // it, and the report records its numeric outcome alone.
         if report::active() && refuted {
-            report::record(&numeric, false, None, self.own_number().enclosure_probe());
+            report::record(&outcome, false, None, self.own_number().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]
             let origin = profile::set_origin(profile::Origin::Report);
             let text = report::render_node(self.node());
             #[cfg(feature = "sym-profile-testing")]
             profile::set_origin(origin);
-            report::record(&numeric, false, text, self.own_number().enclosure_probe());
+            report::record(&outcome, false, text, self.own_number().enclosure_probe());
         }
-        numeric
+        outcome
     }
 }
 

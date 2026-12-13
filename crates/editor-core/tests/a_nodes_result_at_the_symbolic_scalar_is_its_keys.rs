@@ -297,7 +297,7 @@ fn two_drives_are_the_same_on_one_thread_or_many_and_with_the_table_or_without()
         let reference = driven(&doc, max_leaves, false, editor_core::MemoDial::Table, tol);
         assert!(
             reference.certified().len() + reference.refused().len() > 1,
-            "{label}: the drive has more than one leaf"
+            "premise: the {label} drive splits (re-cut it where the read door certifies it whole)"
         );
         assert!(
             label != "retrying" || reference.decisions().retried > 0,

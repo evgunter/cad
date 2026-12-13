@@ -610,20 +610,7 @@ impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, band: Band) -> Result<Decided, Indeterminate> {
         #[cfg(feature = "sym-revalue-testing")]
         let noted = super::revalue::note(self.node(), self.own_number());
-        #[cfg(feature = "sym-profile-testing")]
-        let t0 = std::time::Instant::now();
-        #[cfg(feature = "sym-profile-testing")]
-        super::read::tally::path(super::read::tally::Path::Unsettled);
         let decided = self.decide_sign(band);
-        #[cfg(feature = "sym-profile-testing")]
-        {
-            if matches!(decided, Ok(Decided { sign: crate::predicate::Sign::Zero, margin }) if !margin.proven())
-                && super::read::tally::last_is_unsettled()
-            {
-                super::read::tally::path(super::read::tally::Path::ValueZero);
-            }
-            super::read::tally::decided(t0.elapsed());
-        }
         #[cfg(feature = "sym-revalue-testing")]
         super::revalue::settle(noted, &decided);
         decided

@@ -187,4 +187,16 @@ decided 18 asks on the root's path (`bool_join_nearest` 6,
 and definite, each the witness's sign, every member agreeing. The door
 carries the root leaf to the glue query; with it shut the root splits
 on an undecided margin first and the narrower boxes miss the pair. This
-row's pair walk is the cause. (BOXFINISH read-door lane)
+row's pair walk is the cause. The same holds on `boxfinish/read-door`
+alone at main `231e87eb8c`: ± 0.1 parts in both halves, ± 0.2 in three
+leaves (three certify), and the ± 0.4 drive's leaves `[-0.1, 0]`, `[0,
+0.1]`, `[0.1, 0.2]`, `[0.2, 0.3]` each part at step 1718 at the same
+query, where main certifies all of them.
+
+**Acceptance for this row's pair walk**: the tilted cut certifies whole
+at ± 0.05, ± 0.1 and ± 0.2 and the four ± 0.4 leaves certify, with the
+read door open (`editor-core`'s
+`a_tilted_cut_is_read_through_the_door_interval::the_cut_parts_at_the_subtracts_glue_query_where_the_door_carries_it`
+and the `± 0.4` row's `parted_at_the_subtract` assertion, which pin
+today's `Parted` leaves and turn red when the walk stops parting them).
+(BOXFINISH read-door lane)

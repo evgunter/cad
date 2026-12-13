@@ -151,42 +151,84 @@ fn evalf(g: &[Op], p: &[f64]) -> Vec<f64> {
             Op::Sub(a, b) => v[a] - v[b],
             Op::Mul(a, b) => v[a] * v[b],
             Op::Div(a, b) => {
-                if v[b] == 0.0 { f64::NAN } else { v[a] / v[b] }
+                if v[b] == 0.0 {
+                    f64::NAN
+                } else {
+                    v[a] / v[b]
+                }
             }
             Op::Neg(a) => -v[a],
             Op::Sqrt(a) => {
-                if v[a] < -TOL * (1.0 + v[a].abs()) { f64::NAN } else { v[a].max(0.0).sqrt() }
+                if v[a] < -TOL * (1.0 + v[a].abs()) {
+                    f64::NAN
+                } else {
+                    v[a].max(0.0).sqrt()
+                }
             }
             Op::Powi(a, e) => {
-                if e < 0 && v[a] == 0.0 { f64::NAN } else { v[a].powi(e) }
+                if e < 0 && v[a] == 0.0 {
+                    f64::NAN
+                } else {
+                    v[a].powi(e)
+                }
             }
             Op::Sin(a) => v[a].sin(),
             Op::Cos(a) => v[a].cos(),
             Op::Tan(a) => v[a].tan(),
             Op::Atan(a) => v[a].atan(),
             Op::Asin(a) => {
-                if v[a].abs() > 1.0 + TOL { f64::NAN } else { v[a].clamp(-1.0, 1.0).asin() }
+                if v[a].abs() > 1.0 + TOL {
+                    f64::NAN
+                } else {
+                    v[a].clamp(-1.0, 1.0).asin()
+                }
             }
             Op::Acos(a) => {
-                if v[a].abs() > 1.0 + TOL { f64::NAN } else { v[a].clamp(-1.0, 1.0).acos() }
+                if v[a].abs() > 1.0 + TOL {
+                    f64::NAN
+                } else {
+                    v[a].clamp(-1.0, 1.0).acos()
+                }
             }
             Op::LessSin(a) => v[a] - v[a].sin(),
             Op::Abs(a) => v[a].abs(),
             Op::Min(a, b) => {
-                if v[a].is_nan() || v[b].is_nan() { f64::NAN } else { v[a].min(v[b]) }
+                if v[a].is_nan() || v[b].is_nan() {
+                    f64::NAN
+                } else {
+                    v[a].min(v[b])
+                }
             }
             Op::Max(a, b) => {
-                if v[a].is_nan() || v[b].is_nan() { f64::NAN } else { v[a].max(v[b]) }
+                if v[a].is_nan() || v[b].is_nan() {
+                    f64::NAN
+                } else {
+                    v[a].max(v[b])
+                }
             }
             Op::Sel(c, a, b) => {
-                if v[c].is_nan() { f64::NAN } else if v[c] <= 0.0 { v[a] } else { v[b] }
+                if v[c].is_nan() {
+                    f64::NAN
+                } else if v[c] <= 0.0 {
+                    v[a]
+                } else {
+                    v[b]
+                }
             }
             Op::Floor(a) => v[a].floor(),
             Op::Copysign(a, b) => {
-                if v[b].is_nan() { f64::NAN } else { v[a].abs().copysign(v[b]) }
+                if v[b].is_nan() {
+                    f64::NAN
+                } else {
+                    v[a].abs().copysign(v[b])
+                }
             }
             Op::Atan2(a, b) => {
-                if v[a] == 0.0 && v[b] == 0.0 { f64::NAN } else { v[a].atan2(v[b]) }
+                if v[a] == 0.0 && v[b] == 0.0 {
+                    f64::NAN
+                } else {
+                    v[a].atan2(v[b])
+                }
             }
         };
         v.push(x);
@@ -227,7 +269,13 @@ fn members(rng: &mut Rng, bx: &[(f64, f64)]) -> Vec<Vec<f64>> {
     for corner in 0..(1usize << np) {
         out.push(
             (0..np)
-                .map(|i| if corner >> i & 1 == 1 { bx[i].1 } else { bx[i].0 })
+                .map(|i| {
+                    if corner >> i & 1 == 1 {
+                        bx[i].1
+                    } else {
+                        bx[i].0
+                    }
+                })
                 .collect(),
         );
     }
@@ -483,8 +531,9 @@ fn review_a_decision_over_the_box_is_every_members() {
 }
 
 /// **A bracket moved inside one session re-reads every node over the new
-/// bracket.** `100·(x·x − x·x) + (x − 5)`: over `[0, 1]` the door reads it and
-/// leaves it undecided, filling the leaf's memo; the same nodes over `[10, 10.01]` are about `+5`, where the
+/// bracket.** `100·(x·x − x·x) + (x − 5)`: over `[0, 1]` the door reads it,
+/// filling the leaf's memo with its first-order forms (the normal form
+/// settles it Negative); the same nodes over `[10, 10.01]` are about `+5`, where the
 /// value straddles zero and the door must read the NEW bracket. Red
 /// where `Sym::param_over` leaves the door's memo standing (the stale
 /// forms leave it undecided).
@@ -508,7 +557,13 @@ fn review_a_moved_bracket_is_read_anew() {
             m.own_number().sign_within(band()),
         )
     });
-    assert!(first.is_err(), "the wide leaf is read through the door and left undecided: {first:?}");
+    // `x − 5` over [0, 1]: the normal form reads it (the first-order read
+    // keeps the cancelled products' remainders and straddles).
+    assert_eq!(
+        first.map(|d| d.sign),
+        Ok(Sign::Negative),
+        "the first leaf: {first:?}"
+    );
     assert!(alone.is_err(), "the value alone straddles: {alone:?}");
     assert_eq!(second.map(|d| d.sign), Ok(Sign::Positive));
 }
@@ -531,10 +586,7 @@ fn review_the_first_order_enclosure_is_second_order_narrow() {
             SESSION.with(|s| {
                 let mut slot = s.borrow_mut();
                 let sess = slot.as_mut().expect("a session");
-                (
-                    first_order(sess, m.node(), Domain::Held),
-                    m.own_number(),
-                )
+                (first_order(sess, m.node(), Domain::Held), m.own_number())
             })
         });
         let (e, value) = (enc.0.expect("read"), enc.1);

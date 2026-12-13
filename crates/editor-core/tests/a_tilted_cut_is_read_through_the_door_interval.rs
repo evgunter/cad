@@ -197,6 +197,16 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
             );
         }
     }
+    assert_eq!(
+        parted_at_the_subtract(&v, 0.4),
+        [
+            (-0.1, 0.0),
+            (0.0, 0.1),
+            (0.1, 0.2),
+            (0.2, 0.30000000000000004)
+        ],
+        "± 0.4: the leaves the pair walk parts (see the row below)"
+    );
     let reach = v
         .certified()
         .iter()
@@ -207,4 +217,62 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
         "a certified leaf reaches {reach}, past the change at {change}"
     );
     members_agree(&v, 0.4);
+}
+
+/// The boxes of `v`'s leaves refused `Parted` at the cut's subtract (its
+/// last node), in order; any other `Parted` leaf is a panic here.
+fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
+    let subtract = *crate::blocks::run(&tilted_cut(0.5, half))
+        .order
+        .last()
+        .expect("the cut has nodes");
+    v.refused()
+        .iter()
+        .filter_map(|l| match &l.reason {
+            editor_core::drive::RefusalReason::Parted { node, .. } => {
+                assert_eq!(
+                    *node, subtract,
+                    "± {half}: a leaf parts elsewhere: {:?}",
+                    l.reason
+                );
+                Some(span(&l.box_))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// **The cut's leaves the read door carries to the subtract part from
+/// their witness there, and the row turns when the pair walk stops
+/// parting them**: where the door decides the leaf's earlier margins,
+/// the leaf builds to the subtract, whose glue query (`bool_glue_pairs`)
+/// hands on one face pair more over the leaf's box than at the
+/// witness's point, and the leaf is refused `Parted` naming the subtract
+/// (`work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`,
+/// which takes these documents as its acceptance). Main, without the
+/// door, certifies ± 0.05 whole in 8 leaves, ± 0.1 in 16 and ± 0.2 in 58.
+/// Red, and to be re-cut as certified, when the pair walk's fix lands.
+#[test]
+fn the_cut_parts_at_the_subtracts_glue_query_where_the_door_carries_it() {
+    for (half, certified, parted) in [
+        (0.05, 0, vec![(-0.05, 0.05)]),
+        (0.1, 0, vec![(-0.1, 0.0), (0.0, 0.1)]),
+        (0.2, 3, vec![(-0.1, 0.0), (0.0, 0.1), (0.1, 0.2)]),
+    ] {
+        let v = driven(half, 256);
+        assert_eq!(
+            (v.certified().len(), parted_at_the_subtract(&v, half)),
+            (certified, parted),
+            "± {half}: certified, and the leaves parted at the subtract"
+        );
+        assert_eq!(
+            v.refused().len(),
+            v.refused()
+                .iter()
+                .filter(|l| matches!(l.reason, editor_core::drive::RefusalReason::Parted { .. }))
+                .count(),
+            "± {half}: every refused leaf is parted"
+        );
+        members_agree(&v, half);
+    }
 }

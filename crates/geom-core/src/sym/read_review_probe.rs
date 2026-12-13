@@ -226,54 +226,55 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
             })
             .collect();
         k.programs += 1;
-        let ((value, held, checked, door), _) = with_session_rules(budget, SymRules::shipped(), || {
-            let p: Vec<S> = br
-                .iter()
-                .enumerate()
-                .map(|(i, &(lo, hi))| {
-                    Sym::param_over(
-                        ParamSymbol::new(test_utils::symbol_id(&format!("p{i}"))),
-                        Interval::from_bounds(lo, hi),
-                        lo,
-                        hi,
-                    )
-                })
-                .collect();
-            let root = eval(&prog, &p, &|a, b| a.hull(b));
-            let value = root.value();
-            let (held, checked) = SESSION.with(|s| {
-                let mut slot = s.borrow_mut();
-                let sess = slot.as_mut().expect("a session");
-                let held = value
-                    .is_certified()
-                    .then(|| first_order(sess, root.node(), Domain::Held))
-                    .flatten();
-                let checked = first_order(sess, root.node(), Domain::Checked);
-                (held, checked)
-            });
-            // The door itself, on margins cut at thresholds inside and
-            // near the ends of what was read.
-            let mut door = Vec::new();
-            let base = held.or(checked).or(value.is_certified().then_some(value));
-            if let Some(e) = base {
-                let w = e.hi() - e.lo();
-                for c in [
-                    e.lo() - 0.01 * w - 1e-6,
-                    e.lo() + 0.3 * w,
-                    e.hi() + 0.01 * w + 1e-6,
-                    0.0,
-                ] {
-                    if !c.is_finite() {
-                        continue;
+        let ((value, held, checked, door), _) =
+            with_session_rules(budget, SymRules::shipped(), || {
+                let p: Vec<S> = br
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(lo, hi))| {
+                        Sym::param_over(
+                            ParamSymbol::new(test_utils::symbol_id(&format!("p{i}"))),
+                            Interval::from_bounds(lo, hi),
+                            lo,
+                            hi,
+                        )
+                    })
+                    .collect();
+                let root = eval(&prog, &p, &|a, b| a.hull(b));
+                let value = root.value();
+                let (held, checked) = SESSION.with(|s| {
+                    let mut slot = s.borrow_mut();
+                    let sess = slot.as_mut().expect("a session");
+                    let held = value
+                        .is_certified()
+                        .then(|| first_order(sess, root.node(), Domain::Held))
+                        .flatten();
+                    let checked = first_order(sess, root.node(), Domain::Checked);
+                    (held, checked)
+                });
+                // The door itself, on margins cut at thresholds inside and
+                // near the ends of what was read.
+                let mut door = Vec::new();
+                let base = held.or(checked).or(value.is_certified().then_some(value));
+                if let Some(e) = base {
+                    let w = e.hi() - e.lo();
+                    for c in [
+                        e.lo() - 0.01 * w - 1e-6,
+                        e.lo() + 0.3 * w,
+                        e.hi() + 0.01 * w + 1e-6,
+                        0.0,
+                    ] {
+                        if !c.is_finite() {
+                            continue;
+                        }
+                        let m = root - S::from_f64(c);
+                        let before = m.value().sign_within(band);
+                        let got = m.sign_within(band);
+                        door.push((c, m.value().is_certified(), before.is_ok(), got));
                     }
-                    let m = root - S::from_f64(c);
-                    let before = m.value().sign_within(band);
-                    let got = m.sign_within(band);
-                    door.push((c, m.value().is_certified(), before.is_ok(), got));
                 }
-            }
-            (value, held, checked, door)
-        });
+                (value, held, checked, door)
+            });
         if value.is_certified() {
             k.value_certified += 1;
             if held.is_some() {
@@ -315,7 +316,12 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
                     if k.member_disjoint <= 10 {
                         eprintln!(
                             "DISJOINT under {what} seed {seed} it {it}: {prog:?} over {br:?} at {m:?}: point [{:e}, {:e}] enc [{:e}, {:e}] value [{:e}, {:e}]",
-                            p.lo(), p.hi(), enc.lo(), enc.hi(), value.lo(), value.hi()
+                            p.lo(),
+                            p.hi(),
+                            enc.lo(),
+                            enc.hi(),
+                            value.lo(),
+                            value.hi()
                         );
                     }
                 } else {
@@ -402,9 +408,15 @@ fn random_programs_hold_every_member() {
     assert_eq!(total.meet_empty, 0, "{total:?}");
     assert_eq!(total.door_wrong_sign, 0, "{total:?}");
     assert_eq!(total.member_undefined_under_read, 0, "{total:?}");
-    assert_eq!(total.door_decided_invalid_with_undefined_member, 0, "{total:?}");
+    assert_eq!(
+        total.door_decided_invalid_with_undefined_member, 0,
+        "{total:?}"
+    );
     // The probe is no probe if the door never reads.
-    assert!(total.held_read > 2000 && total.door_decided > 500, "{total:?}");
+    assert!(
+        total.held_read > 2000 && total.door_decided > 500,
+        "{total:?}"
+    );
 }
 
 /// The same with hulls in the programs: a hull's point evaluation is the
@@ -454,13 +466,37 @@ fn session<R>(f: impl FnOnce() -> R) -> R {
 #[test]
 fn a_posed_readings_value_meets_its_formulas_enclosure() {
     use super::super::scalar::readings as r;
-    type Row = (&'static str, fn(S, S) -> S, fn(Interval, Interval) -> Interval);
+    type Row = (
+        &'static str,
+        fn(S, S) -> S,
+        fn(Interval, Interval) -> Interval,
+    );
     let rows: [Row; 5] = [
-        ("difference_dot", r::difference_dot::<S>, r::difference_dot::<Interval>),
-        ("harmonic_belly", r::harmonic_belly::<S>, r::harmonic_belly::<Interval>),
-        ("quartic_disc", r::quartic_disc::<S>, r::quartic_disc::<Interval>),
-        ("quartic_depth", r::quartic_depth::<S>, r::quartic_depth::<Interval>),
-        ("sin_of_a_twelfth", r::sin_of_a_twelfth::<S>, r::sin_of_a_twelfth::<Interval>),
+        (
+            "difference_dot",
+            r::difference_dot::<S>,
+            r::difference_dot::<Interval>,
+        ),
+        (
+            "harmonic_belly",
+            r::harmonic_belly::<S>,
+            r::harmonic_belly::<Interval>,
+        ),
+        (
+            "quartic_disc",
+            r::quartic_disc::<S>,
+            r::quartic_disc::<Interval>,
+        ),
+        (
+            "quartic_depth",
+            r::quartic_depth::<S>,
+            r::quartic_depth::<Interval>,
+        ),
+        (
+            "sin_of_a_twelfth",
+            r::sin_of_a_twelfth::<S>,
+            r::sin_of_a_twelfth::<Interval>,
+        ),
     ];
     let mut checked = 0;
     for (what, at_sym, at_point) in rows {
@@ -486,7 +522,10 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
             assert!(
                 enc.lo().max(value.lo()) <= enc.hi().min(value.hi()),
                 "{what} over x [{xl}, {xh}] y [{yl}, {yh}]: the formula's enclosure [{:e}, {:e}] misses the reading's value [{:e}, {:e}]",
-                enc.lo(), enc.hi(), value.lo(), value.hi()
+                enc.lo(),
+                enc.hi(),
+                value.lo(),
+                value.hi()
             );
             for fx in [0.0, 0.3, 0.5, 1.0] {
                 for fy in [0.0, 0.5, 0.77, 1.0] {
@@ -499,7 +538,10 @@ fn a_posed_readings_value_meets_its_formulas_enclosure() {
                     assert!(
                         !(p.lo() > enc.hi() || p.hi() < enc.lo()),
                         "{what} at ({px}, {py}): [{:e}, {:e}] outside [{:e}, {:e}]",
-                        p.lo(), p.hi(), enc.lo(), enc.hi()
+                        p.lo(),
+                        p.hi(),
+                        enc.lo(),
+                        enc.hi()
                     );
                 }
             }
@@ -523,7 +565,11 @@ fn a_met_reading_is_read_on_its_first_readings_expression() {
             // (x − 1)² − 1/8·x·x + 1/8·x·x + 1/8: positive at every member.
             let eighth = S::from_f64(0.125);
             let m = met - eighth * x * x + eighth * x * x + eighth;
-            (m.value(), first_order_of(m, Domain::Held), m.sign_within(band))
+            (
+                m.value(),
+                first_order_of(m, Domain::Held),
+                m.sign_within(band),
+            )
         });
         let enc = enc.expect("read");
         assert!(
@@ -539,12 +585,11 @@ fn a_met_reading_is_read_on_its_first_readings_expression() {
 
 /// **A bracket moved under a node already built** (claim 5): the node's
 /// value was made over the first bracket and the door reads its
-/// expression over the second. What the door does there is recorded
-/// here: the two enclosures are of different boxes, and where they miss
-/// each other the door's own debug assertion ("a kernel bug") is reached
-/// through `param_over` and `sign_within` alone.
+/// expression over the second. The two enclosures are of different
+/// boxes; where they miss each other the door declines and the value's
+/// answer stands (`read::meet`), with no assertion reached.
 #[test]
-fn a_bracket_moved_under_a_built_node_reaches_the_doors_assertion() {
+fn a_bracket_moved_under_a_built_node_declines() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
     let out = std::panic::catch_unwind(|| {
         session(|| {
@@ -556,13 +601,8 @@ fn a_bracket_moved_under_a_built_node_reaches_the_doors_assertion() {
             m.sign_within(band).map(|d| d.sign)
         })
     });
-    // Recorded as it stands: the value over [0, 1] and the expression
-    // over [5, 6] miss each other, and the door reports a kernel bug.
-    assert_eq!(
-        out.is_err(),
-        cfg!(debug_assertions),
-        "a moved bracket under a built node: {out:?}"
-    );
+    let out = out.expect("no assertion is reached");
+    assert!(out.is_err(), "the value's undecided answer stands: {out:?}");
 }
 
 /// **The first-order enclosure is not vacuous** (claim 14: a row that
@@ -570,19 +610,62 @@ fn a_bracket_moved_under_a_built_node_reaches_the_doors_assertion() {
 /// enclosure is no wider than a stated multiple of the true range.
 #[test]
 fn the_first_order_enclosure_is_within_a_stated_width_of_the_range() {
-    type Row = (&'static str, fn(S, S) -> S, (f64, f64), (f64, f64), f64, f64);
+    type Row = (
+        &'static str,
+        fn(S, S) -> S,
+        (f64, f64),
+        (f64, f64),
+        f64,
+        f64,
+    );
     // (expression, x, y, the true range's width, the factor allowed)
     let rows: [Row; 5] = [
-        ("3x − 2x", |x, _| S::from_f64(3.0) * x - S::from_f64(2.0) * x, (1.0, 2.0), (3.0, 5.0), 1.0, 1.0 + 1e-9),
-        ("(x + y) − y", |x, y| (x + y) - y, (0.0, 1.0), (-4.0, 4.0), 1.0, 1.0 + 1e-9),
+        (
+            "3x − 2x",
+            |x, _| S::from_f64(3.0) * x - S::from_f64(2.0) * x,
+            (1.0, 2.0),
+            (3.0, 5.0),
+            1.0,
+            1.0 + 1e-9,
+        ),
+        (
+            "(x + y) − y",
+            |x, y| (x + y) - y,
+            (0.0, 1.0),
+            (-4.0, 4.0),
+            1.0,
+            1.0 + 1e-9,
+        ),
         // A node read twice keeps both remainders: sin's does not cancel.
-        ("sin(x) − sin(x) + y", |x, y| x.sin() - x.sin() + y, (0.0, 1.0), (0.0, 0.5), 0.5, 2.0),
-        ("x² over [1, 1.1]", |x, _| x * x, (1.0, 1.1), (0.0, 1.0), 0.21, 1.1),
-        ("sqrt(x) over [4, 4.4]", |x, _| x.sqrt(), (4.0, 4.4), (0.0, 1.0), 0.097_617_696_340_303_1, 1.1),
+        (
+            "sin(x) − sin(x) + y",
+            |x, y| x.sin() - x.sin() + y,
+            (0.0, 1.0),
+            (0.0, 0.5),
+            0.5,
+            2.0,
+        ),
+        (
+            "x² over [1, 1.1]",
+            |x, _| x * x,
+            (1.0, 1.1),
+            (0.0, 1.0),
+            0.21,
+            1.1,
+        ),
+        (
+            "sqrt(x) over [4, 4.4]",
+            |x, _| x.sqrt(),
+            (4.0, 4.4),
+            (0.0, 1.0),
+            0.097_617_696_340_303_1,
+            1.1,
+        ),
     ];
     for (what, f, (xl, xh), (yl, yh), width, factor) in rows {
-        let enc = session(|| first_order_of(f(bound("x", xl, xh), bound("y", yl, yh)), Domain::Held))
-            .unwrap_or_else(|| panic!("{what}: declined"));
+        let enc =
+            session(|| first_order_of(f(bound("x", xl, xh), bound("y", yl, yh)), Domain::Held))
+                .unwrap_or_else(|| panic!("{what}: declined"));
         assert!(
             enc.hi() - enc.lo() <= width * factor,
             "{what}: [{:e}, {:e}] is wider than {factor} × {width}",
@@ -681,23 +764,29 @@ fn a_moved_bracket_is_read_afresh() {
     assert_eq!(second, Ok(Sign::Positive), "x − 1/2 over [5, 6]");
 }
 
-/// **A margin the point reading refutes is never read on its normal
-/// form** (recorded as the head stands): `x·y − x·y + x − 1/2` over `x`
-/// in `[1, 2]`, `y` in `[3, 5]` is `x − 1/2`, in `[1/2, 3/2]` at every
-/// member. The first-order enclosure keeps both products' remainders
-/// and reads `[-1/2, 5/2]`; the point reading shows the margin is no
-/// identity, so the ask does not climb, the door is told so, and the
-/// normal form (`x − 1/2`) is not asked. The margin stays undecided.
-/// Red where the door reads the normal form on such an ask.
+/// **A margin the point reading refutes is read on its normal form
+/// where the first-order read leaves it unsettled**: `x·y − x·y + x −
+/// 1/2` over `x` in `[1, 2]`, `y` in `[3, 5]` is `x − 1/2`, in `[1/2,
+/// 3/2]` at every member. The first-order enclosure keeps both
+/// products' remainders and reads `[-1/2, 5/2]`; the point reading shows
+/// the margin is no identity, so the ask does not climb; the normal form
+/// (`x − 1/2`) reads it positive. (Recorded at the review head as
+/// undecided; the fix pass made the normal form reachable.)
 #[test]
-fn a_refuted_margin_is_not_read_on_its_normal_form() {
+fn a_refuted_margin_is_read_on_its_normal_form() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
     let (first, decided) = session(|| {
         let (x, y) = (bound("x", 1.0, 2.0), bound("y", 3.0, 5.0));
         let m = x * y - x * y + x - S::from_f64(0.5);
-        (first_order_of(m, Domain::Held), m.sign_within(band).map(|d| d.sign))
+        (
+            first_order_of(m, Domain::Held),
+            m.sign_within(band).map(|d| d.sign),
+        )
     });
     let first = first.expect("read");
-    assert!(first.lo() < 0.0, "the first-order enclosure alone straddles: {first:?}");
-    assert!(decided.is_err(), "{decided:?}");
+    assert!(
+        first.lo() < 0.0,
+        "the first-order enclosure alone straddles: {first:?}"
+    );
+    assert_eq!(decided, Ok(Sign::Positive));
 }

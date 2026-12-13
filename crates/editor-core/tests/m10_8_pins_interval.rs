@@ -79,7 +79,7 @@ fn m10_8_the_a0_set_is_a0_alone() {
 fn a0_alone() -> SymRules {
     SymRules {
         registered: false,
-        read: false,
+        read_door: false,
         ..SymRules::without_the_algebra()
     }
 }
