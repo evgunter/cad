@@ -47,12 +47,6 @@
 //! The margin is the gap less both faces' [`sweep_pad_width`], the pad the
 //! reach boxes' gap takes, a tolerance: a placement misread within the
 //! band, and the boundary's vertices certified within ε of the face.
-//! Each depth is formed from offsets of the face's points from the
-//! site's datum, so it is charged the rounding of a short chain at the
-//! faces' reach from that datum ([`reach_from`]): a site proposed far
-//! from both faces (the axis of a conic whose centre lies far from its
-//! arc) reads depths of its own size, rounded at that size, and clears
-//! nothing its rounding could move.
 //! Only a definite Positive clears; a Zero, a Negative, a bound that is
 //! not a number, an escalation or a face with no cover says nothing of
 //! the pair, which goes on to its reader's other arms (arm 1's refusal;
@@ -172,7 +166,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a boundary conic's axis line proposed as a depth site, whose gaps are charged their rounding at the faces' reach: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "a boundary conic's axis line proposed as a depth site, read rightly up to the size limit: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
@@ -257,27 +251,9 @@ pub(super) fn greatest<T: Decide>(bounds: impl Iterator<Item = Option<T>>) -> Op
     acc
 }
 
-/// `lo − hi`, less both faces' pads and the depths' rounding at `reach`
-/// ([`reach_from`]).
-fn gap<T: Decide>(hi: T, lo: T, reach: T, band: Band) -> T {
-    lo - hi
-        - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
-        - geom_core::running::rounding_charge(reach)
-}
-
-/// **How far the face covered by `cover` reaches from `around`'s
-/// datum**: its cover's ball's distance from the site's point (a line's origin, a
-/// centre, a core's centre) plus the ball's radius, and a core's radius.
-/// No point of the face, and no offset a depth about the site is formed
-/// from, is longer.
-fn reach_from<T: Decide>(cover: &Cover<T>, around: &Around<T>) -> T {
-    let (c, r) = cover.ball();
-    let (o, past) = match *around {
-        Around::Line(geom::Line { origin, .. }) => (origin, T::zero()),
-        Around::Point(p) => (p, T::zero()),
-        Around::Circle(core) => (core.axis.origin, core.radius.abs()),
-    };
-    (c - o).norm() + r.abs() + past
+/// `lo − hi`, less both faces' pads.
+fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
+    lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
 }
 
 /// Whether a gap is definitely positive.
@@ -367,10 +343,9 @@ pub(crate) fn gaps_in_depth<'r, T: geom_brep::ScalarLanes>(
         ]
         .into_iter()
         .filter_map(move |((body, f, lo, lo_at), (hi, hi_at))| {
-            let reach = reach_from(&hi.cover, &hi_at) + reach_from(&lo.cover, &lo_at);
             let hi = greatest_on(hi, &hi_at)?;
             let lo = least_on(body, f, lo, &lo_at, band)?;
-            Some(gap(hi, lo, reach, band))
+            Some(gap(hi, lo, band))
         })
     })
 }
@@ -568,28 +543,22 @@ mod tests {
     fn a_gap_clears_only_past_the_pad() {
         let band = band();
         let pad = 2.0 * sweep_pad_width(band).get();
-        assert!(clears(gap(0.85, 0.95, 1.9, band), band), "0.1 clears");
+        assert!(clears(gap(0.85, 0.95, band), band), "0.1 clears");
         assert!(
-            !clears(gap(0.95 - band.zero(), 0.95, 1.9, band), band),
+            !clears(gap(0.95 - band.zero(), 0.95, band), band),
             "a band's width is a touch"
         );
+        assert!(!clears(gap(0.95, 0.95, band), band), "no gap is a touch");
         assert!(
-            !clears(gap(0.95, 0.95, 1.9, band), band),
-            "no gap is a touch"
-        );
-        assert!(
-            !clears(gap(0.95 - 0.5 * pad, 0.95, 1.9, band), band),
+            !clears(gap(0.95 - 0.5 * pad, 0.95, band), band),
             "inside the pads"
         );
         assert!(
-            !clears(gap(0.95 - pad, 0.95, 1.9, band), band),
+            !clears(gap(0.95 - pad, 0.95, band), band),
             "exactly the pads, a Zero"
         );
-        assert!(!clears(gap(1.05, 0.95, 1.9, band), band), "an overlap");
-        assert!(
-            !clears(gap(f64::NAN, 0.95, 1.9, band), band),
-            "not a number"
-        );
+        assert!(!clears(gap(1.05, 0.95, band), band), "an overlap");
+        assert!(!clears(gap(f64::NAN, 0.95, band), band), "not a number");
     }
 
     /// **A coaxial circle reads at its radius from both sides**, and one
@@ -983,21 +952,25 @@ mod tests {
         );
     }
 
-    /// **A far conic's axis clears no gap its rounding could move**: the
-    /// axis a conic proposes, through a centre `far` from its arc, read on
-    /// two short segments parallel to it beside the arc, `pad + m·ε`
-    /// apart radially. The oracle is the radial gap factored as
+    /// **A far conic's axis clears no gap it should not, up to the size
+    /// limit**: the axis a conic proposes, through a centre `far` from its
+    /// arc, read on two short segments parallel to it beside the arc,
+    /// `pad + m·ε` apart radially, for `far` up to the edge certificate's
+    /// size limit for a conic (about `ε/6e-16` of semi-axis), past which
+    /// no built body holds one. The oracle is the radial gap factored as
     /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)`, right to a few ulps of the
     /// gap itself, so its margin's sign holds wherever it is past
-    /// `1e-20` m. Red at `ε = 1e-12`, `far ≥ 1e5` (and in the band's gap
-    /// from `far = 1e4`) where the depths are not charged their rounding
-    /// at the axis's reach.
+    /// `1e-20` m. Past the limit the depths, of the axis's size, round
+    /// past the band: at `ε = 1e-12` a gap is cleared inside the band's
+    /// gap from `far = 1e4` and with none from `1e5`.
     #[test]
-    fn a_far_axis_clears_only_past_its_rounding() {
+    fn a_far_axis_clears_rightly_up_to_the_size_limit() {
         for eps in [1e-9, 1e-12] {
             let band = Band::new(eps, 10.0 * eps).unwrap();
             let pad = 2.0 * sweep_pad_width(band).get();
-            for far in [1e3, 1e4, 1e5, 1e6, 1e7] {
+            let limit = eps / 6e-16;
+            let fars = [1e3, 1e4, 1e5, 1e6, limit];
+            for far in fars.into_iter().filter(|&far| far <= limit) {
                 let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
                 for k in 0..400 {
                     let phi = 0.1 + 0.031 * f64::from(k);
@@ -1024,9 +997,8 @@ mod tests {
                         let up = v(0.0, 0.0, 1.0);
                         let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
                         let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
-                        let reach = reach_from(&s1, &axis) + reach_from(&s2, &axis);
                         let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
-                        if clears(gap(hi, lo, reach, band), band) {
+                        if clears(gap(hi, lo, band), band) {
                             cleared += 1;
                             if margin <= 0.0 {
                                 wrong += 1;
@@ -1042,12 +1014,9 @@ mod tests {
                     "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} with no gap \
                      and {in_gap} inside the band's gap"
                 );
-                // A gap of `50ε` clears wherever its charge at the
-                // axis's reach leaves it past the band.
-                let charge = geom_core::running::rounding_charge(2.0 * far);
                 assert!(
-                    cleared > 0 || 50.0 * eps - charge <= band.escalate(),
-                    "eps {eps:e}, far {far:e}: cleared nothing"
+                    cleared > 0,
+                    "eps {eps:e}, far {far:e}: a gap of 50ε cleared nowhere"
                 );
             }
         }
