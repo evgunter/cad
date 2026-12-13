@@ -2183,7 +2183,7 @@ fn same_site<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Leave<T: Real> {
     /// Each matched half and the direction at its site.
-    pub(crate) at: [(HalfEdgeKey, Vec3<T>); 2],
+    pub(crate) at: [(HalfEdgeKey, Vec3<T::Value>); 2],
     /// Which quantity the directions are.
     pub(crate) datum: Datum,
 }
@@ -2205,8 +2205,9 @@ pub(crate) enum Datum {
 /// One end's departure, as a chord reads it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Departure<T: Real> {
-    /// The section's direction at the chord's start.
-    pub(crate) dir: Vec3<T>,
+    /// The section's direction at the chord's start, on the value
+    /// channel: a chord decides its candidate by it.
+    pub(crate) dir: Vec3<T::Value>,
     /// What `dir` measures.
     pub(crate) datum: Datum,
 }
@@ -2267,15 +2268,20 @@ fn arc_leaving_as<T: Decide>(
         what: "the section's direction of departure handed to a chord end has no \
                component along the section there",
     };
-    let tangent = conic.tangent(conic.param(p1));
+    // Decided on the value channel, where the departure is.
+    let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
+    let conic_lever = conic.lever().without_tangent();
     const CHORD_LEAVE_GERM: &str = "chord_arc_leave_germ";
     const CHORD_LEAVE_SECTION: &str = "chord_arc_leave_section";
     let (name, margin) = match leave.datum {
-        Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic.lever())),
+        Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1)),
+            Margin::levered(
+                along,
+                geom_brep::curvature_lever_arm(wall, p1).without_tangent(),
+            ),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {
@@ -2286,7 +2292,7 @@ fn arc_leaving_as<T: Decide>(
                 let cosine = along / leave.dir.norm();
                 match decide(
                     "chord_arc_leave_section_aligned",
-                    Margin::levered(cosine, conic.lever()),
+                    Margin::levered(cosine, conic_lever),
                     band,
                 )
                 .map_err(escalated)?
@@ -3264,10 +3270,11 @@ fn carried_chord_spec<T: Decide>(
     let up = match at_end {
         Some(up) => up,
         None => {
+            let tangent = tangent.map(Real::without_tangent);
             let along = leave.dir.dot(tangent) / tangent.norm();
             match decide(
                 "chord_carried_leave",
-                Margin::levered(along, ctx.lever),
+                Margin::levered(along, ctx.lever.without_tangent()),
                 band,
             )
             .map_err(escalated)?
