@@ -1300,25 +1300,17 @@ impl<T: Real> LoopSplit<T> {
         n: Vec3<T>,
     ) -> Option<Self> {
         match section {
+            // The section mints its first loop on the split's positive
+            // side about the plane's own normal `n`, which both callers
+            // hand here: the first meridian circle centred along `n × a`,
+            // the first oval on the `a × n` side ([`geom_brep::PlaneTorusSection`]).
             geom_brep::PlaneTorusSection::MeridianCircles {
-                c1: geom::Curve3::Circle(first),
+                c1: geom::Curve3::Circle(_),
                 ..
-            } => {
-                // The first circle stands wholly to one side of the split,
-                // `R − r` and more off it: its side is the sign of its
-                // height's mid-range there.
-                let split = axis.cross(n).normalize();
-                let (lo, hi) = first.height_along(centre, split).extremes();
-                let side = lo + hi;
-                Some(Self::Side {
-                    origin: centre,
-                    dir: Vec3::new(
-                        side.select_le_zero(-split.x, split.x),
-                        side.select_le_zero(-split.y, split.y),
-                        side.select_le_zero(-split.z, split.z),
-                    ),
-                })
-            }
+            } => Some(Self::Side {
+                origin: centre,
+                dir: n.cross(axis).normalize(),
+            }),
             geom_brep::PlaneTorusSection::SpiricOvals { .. } => Some(Self::Side {
                 origin: centre,
                 dir: axis.cross(n).normalize(),
@@ -4171,6 +4163,54 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked} paths");
+    }
+
+    /// **A plane×torus section's split puts its first loop positive**
+    /// ([`LoopSplit::plane_torus`]): planes through the torus's axis (two
+    /// meridian circles) and beside it (two spiric ovals), each with its
+    /// normal both ways round, the split read off the plane's own normal
+    /// as the join and the chord hand it. Every point of `c1` sampled
+    /// reads positive and every point of `c2` negative. Red where either
+    /// arm's convention is the other's.
+    #[test]
+    fn a_plane_torus_splits_first_loop_reads_positive() {
+        let frame = geom::Frame::new(
+            Point3::new(0.1, 0.2, -0.3),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        );
+        let ring = geom::RingTorus::fixture(2.0, 0.5, geom_core::Tol::witness());
+        let torus = geom::Surface::Torus { frame, ring };
+        let (c, a) = (frame.origin(), frame.axis());
+        for (off, normal) in [
+            (0.0, Vec3::new(0.0, 0.0, 1.0)),
+            (0.0, Vec3::new(0.6, 0.0, -0.8)),
+            (0.4, Vec3::new(0.0, 0.0, 1.0)),
+            (0.4, Vec3::new(-0.6, 0.0, 0.8)),
+        ] {
+            for n in [normal, -normal] {
+                let u = a.cross(n);
+                let cut = geom::Surface::Plane {
+                    frame: geom::Frame::new(c + n * off, n, u),
+                };
+                let arm = geom_core::test_support::fixture_lever(3.0);
+                let section = geom_brep::plane_torus_section(&cut, &torus, arm, band()).unwrap();
+                let split = LoopSplit::plane_torus(&section, (c, a, 2.0), n).expect("two loops");
+                let (c1, c2) = match &section {
+                    geom_brep::PlaneTorusSection::MeridianCircles { c1, c2 }
+                    | geom_brep::PlaneTorusSection::SpiricOvals { s1: c1, s2: c2 } => (c1, c2),
+                    other => panic!("off {off}, n {n:?}: {other:?}"),
+                };
+                for k in 0..16 {
+                    let t = f64::from(k) * core::f64::consts::TAU / 16.0;
+                    let (m1, m2) = (split.margin(c1.eval(t)), split.margin(c2.eval(t)));
+                    assert!(
+                        m1 > 0.1 && m2 < -0.1,
+                        "off {off}, n {n:?}, t {t}: c1 at {m1}, c2 at {m2}"
+                    );
+                }
+            }
+        }
     }
 
     /// **A section arc's plane stands at the point its conic stores**
