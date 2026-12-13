@@ -267,7 +267,7 @@ pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
 pub enum OutlineKind {
     /// A profile's loops.
     Profile,
-    /// A datum's square ([`crate::sketch::DATUM_HALF`]).
+    /// A datum's square ([`crate::sketch::ShownDatum`]).
     Datum,
 }
 
