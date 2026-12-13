@@ -2221,3 +2221,14 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - `at_rest` and `turned` are unchanged ask for ask.
   - **The `parting_dir` premise checked:** on a plane face the whole parting lies in the plane, so it is the horn's part.
   - **The base's reds** (four 1e-6 presentation rows, and the census at 373/147) are filed on EMBED's slate and noted on EMBED's log.
+
+- 2026-12-13 00:10Z — **PR 8844: both reviews in**, each APPROVE-WITH-FIXES with no MAJOR. The adjudicated union is `briefs/fix-coincident-tie-to-gate.md` (`7d89e9a8e8`), and the fix pass is with the lane.
+  - **Taken, notably:**
+    - `Settled::SubBand` takes decided-sense, in-band-angle pairs of any arm length. It is renamed, and the P2 row is re-scoped.
+    - The M10 pin is built from a sliver-corner prism, and the P3 row closes.
+    - Two movers are added to the table: that prism, and the tier-3-only doors now passing an unrecorded curved coincidence.
+    - The handed-on list is returned beside `Tier3Facts`, not inside it.
+    - The p10 and `bool5r2` pins are tightened.
+    - `line_overlap`'s symmetry is checked.
+  - **Filed by the fix pass:** the test-gap class (about 307 sites re-finish a side bare) goes on heldrecords. It is a CLASS: a re-finished side drops its records silently.
+  - **Argued down:** the census on the merge with main is main's red (PR 8898), and PR 9056 re-pins it.
