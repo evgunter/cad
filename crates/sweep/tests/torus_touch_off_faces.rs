@@ -29,6 +29,7 @@ use super::extent_scan_off_face_tangency::{
     Pose, assert_every_op, assert_every_op_refuses, ball, boolean, built, dir, rod_z,
     validated_props,
 };
+use crate::common::donut_slices::{self, adapt};
 use crate::common::oracles::{ball_volume, cap_volume, volume_slack};
 use crate::common::quadrature::gk15;
 
@@ -331,7 +332,9 @@ fn a_parallel_touch_off_its_exact_pose_refuses() {
 /// edge stands inside the cap, a ball trimmed through it, and a rod tilted
 /// by a turn the band admits whose end stands in it. Each pair's faces
 /// cross, and every op refuses: a build would move some 1e-19 of volume
-/// against the operands apart, no volume check sees it.
+/// against the operands apart, no volume check sees it. A crossing may
+/// build only where its intersection's volume check resolves the lens
+/// (the near misses, [`near_misses_answer_by_the_closed_form_distance`]).
 #[test]
 fn a_point_touch_off_its_exact_pose_refuses() {
     let eps = Tol::witness().eps();
@@ -435,43 +438,71 @@ fn an_edge_within_the_band_beside_an_off_face_touch_refuses() {
 /// the carriers' distance is `δ`. Apart, every op builds against the
 /// operands' volumes. Across, a pose whose faces stay apart (the off-face
 /// brick, ball and rod; the hole's brick and ball, whose faces hold none
-/// of the section) builds the same way, and in one whose faces meet (the
-/// brick over the touch, the whole ball, the rod along it) each op in
-/// each order builds against the operands' volumes and the [`lens`] they
-/// share, or refuses typed. The whole ball sunk `1e-4` builds every op.
+/// of the section) builds the same way. One whose faces meet (the brick
+/// over the touch, the whole ball, the rod along it) shares a [`lens`] `L`
+/// with the donut, and builds only where its intersection resolves the
+/// lens: both orders of it build, each with [`volume_slack`] under `L/2`,
+/// and every op that builds matches the operands' volumes and `L`;
+/// otherwise every op refuses `FallbackExtentUnsupported`. The other ops'
+/// slack, under `L/2` only where their surface times ε is (all of them at
+/// ε 1e-12, `B − A` too at the default ε), leaves the rest validated
+/// only: there a build across the crossing that lost the lens would pass
+/// their volume check, and only the intersections' catch it.
 #[test]
 fn near_misses_answer_by_the_closed_form_distance() {
     let eps = Tol::witness().eps();
     let d = donut(1.0);
     type Fixture = fn(f64) -> (Body<f64>, f64);
-    let poses: [(&str, Fixture, Option<Meet>); 8] = [
-        ("off-face brick", |t| plane_brick(false, t, 1.0), None),
+    // The label, the partner, the face that meets the touch if one does,
+    // and whether the pose sunk 1e-4 builds every op (the row's witness
+    // that a crossing's closed form is read at all).
+    let poses: [(&str, Fixture, Option<Meet>, bool); 8] = [
+        (
+            "off-face brick",
+            |t| plane_brick(false, t, 1.0),
+            None,
+            false,
+        ),
         (
             "brick over the touch",
             |t| plane_brick(true, t, 1.0),
             Some(Meet::Plane),
+            false,
         ),
-        ("trimmed ball", |t| top_ball(false, t, 1.0), None),
-        ("whole ball", |t| top_ball(true, t, 1.0), Some(Meet::Ball)),
-        ("short rod", |t| top_rod(false, t, 1.0), None),
+        ("trimmed ball", |t| top_ball(false, t, 1.0), None, false),
+        (
+            "whole ball",
+            |t| top_ball(true, t, 1.0),
+            Some(Meet::Ball),
+            true,
+        ),
+        ("short rod", |t| top_rod(false, t, 1.0), None, false),
         (
             "rod along the touch",
             |t| top_rod(true, t, 1.0),
             Some(Meet::Rod),
+            false,
         ),
-        ("brick in the hole", hole_brick, None),
-        ("ball in the hole", hole_ball, None),
+        ("brick in the hole", hole_brick, None, false),
+        ("ball in the hole", hole_ball, None, false),
     ];
-    for (label, pose, meet) in poses {
-        for delta in [100.0 * eps, -100.0 * eps, 1e-4, -1e-4] {
+    for (label, pose, meet, sunk_builds) in poses {
+        for (delta, sunk) in [
+            (100.0 * eps, false),
+            (-100.0 * eps, false),
+            (1e-4, false),
+            (-1e-4, true),
+        ] {
             let (b, vb) = pose(delta);
             let label = format!("{label}, δ = {delta:e}");
             match meet {
                 Some(meet) if delta < 0.0 => {
-                    let count = assert_every_op_crossed(&label, &d, &b, vb, lens(meet, delta));
-                    if matches!(meet, Meet::Ball) && delta == -1e-4 {
-                        assert_eq!(count, 6, "{label}: every op in both orders builds");
-                    }
+                    let built = assert_every_op_crossed(&label, &d, &b, vb, lens(meet, delta));
+                    assert!(
+                        !(sunk && sunk_builds) || built,
+                        "{label}: the row's witness that a crossing's closed form is read \
+                         refused; a refusal here is the guard's to re-state, not a door's to fix"
+                    );
                 }
                 _ => assert_every_op(&label, &d, &b, (DONUT_VOLUME, vb), Pose::Apart),
             }
@@ -479,37 +510,69 @@ fn near_misses_answer_by_the_closed_form_distance() {
     }
 }
 
+/// The crossing's one refusal, the no-crossings path's.
+fn extent_unsupported(e: &BooleanError) -> bool {
+    matches!(e, BooleanError::FallbackExtentUnsupported { .. })
+}
+
 /// Every op in both operand orders of the donut and a partner `b` of
-/// volume `vb` that shares the volume `meet` with it: each builds against
-/// the volumes that gives, within [`volume_slack`], or refuses typed. The
-/// count of ops that built.
-fn assert_every_op_crossed(label: &str, d: &Body<f64>, b: &Body<f64>, vb: f64, meet: f64) -> usize {
-    let mut count = 0;
-    for (op, order, x, y, want) in [
+/// volume `vb` that shares the volume `meet` with it, by the rule of
+/// [`near_misses_answer_by_the_closed_form_distance`]: either both
+/// intersections build with their slack under `meet/2`, and every op
+/// that builds matches the volumes that gives within its slack, or every
+/// op refuses. Whether the pose built.
+fn assert_every_op_crossed(label: &str, d: &Body<f64>, b: &Body<f64>, vb: f64, meet: f64) -> bool {
+    let cells = [
         (BooleanOp::Union, "A·B", d, b, DONUT_VOLUME + vb - meet),
         (BooleanOp::Union, "B·A", b, d, DONUT_VOLUME + vb - meet),
         (BooleanOp::Intersect, "A·B", d, b, meet),
         (BooleanOp::Intersect, "B·A", b, d, meet),
         (BooleanOp::Subtract, "A·B", d, b, DONUT_VOLUME - meet),
         (BooleanOp::Subtract, "B·A", b, d, vb - meet),
-    ] {
-        let name = format!("{label} {op:?} {order}");
-        let Ok(result) = boolean(op, x, y) else {
-            continue;
+    ]
+    .map(|(op, order, x, y, want)| {
+        (
+            format!("{label} {op:?} {order}"),
+            op,
+            boolean(op, x, y),
+            want,
+        )
+    });
+    let built = cells.iter().any(|(_, _, r, _)| r.is_ok());
+    let resolved = cells
+        .iter()
+        .all(|(_, op, r, _)| !matches!(op, BooleanOp::Intersect) || r.is_ok());
+    assert!(
+        !built || resolved,
+        "{label}: built with an intersection refused, so nothing resolves the lens"
+    );
+    for (name, op, r, want) in cells {
+        let result = match r {
+            Err(e) => {
+                assert!(extent_unsupported(&e), "{name}: got {e:?}");
+                continue;
+            }
+            Ok(result) => result,
         };
         let body = result
             .body()
             .unwrap_or_else(|| panic!("{name}: empty against the closed form {want:e}"));
         let m = validated_props(&name, &body.body, want).enclosure;
+        let slack = volume_slack(&m, want);
         assert!(
-            (m.volume - want).abs() <= volume_slack(&m, want),
-            "{name}: volume {:e} against the closed form {want:e}, slack {:e}",
+            (m.volume - want).abs() <= slack,
+            "{name}: volume {:e} against the closed form {want:e}, slack {slack:e}",
             m.volume,
-            volume_slack(&m, want)
         );
-        count += 1;
+        if matches!(op, BooleanOp::Intersect) {
+            assert!(
+                slack < 0.5 * meet,
+                "{name}: built where its slack {slack:e} cannot resolve the lens {meet:e}: \
+                 no volume check tells it from a build across the crossing"
+            );
+        }
     }
-    count
+    built
 }
 
 /// The partner whose face holds the touch, as [`lens`] slices it.
@@ -519,7 +582,9 @@ enum Meet {
     Plane,
     /// The whole ball of radius ½ about `(0, 0, 3 + δ)`.
     Ball,
-    /// The rod of radius ½ along y through `(0, 3 + δ)`.
+    /// The rod of radius ½ along y through `(0, 3 + δ)`, which
+    /// [`the_rods_lens_is_the_slicing_oracles_intersection`] holds to the
+    /// donut slicing oracle's reading.
     Rod,
 }
 
@@ -557,7 +622,7 @@ fn lens(meet: Meet, delta: f64) -> f64 {
     };
     let f = |phi: f64| 2.0 * slice(phi) * y0 * phi.cos();
     let (whole, _) = gk15(&f, 0.0, FRAC_PI_2);
-    halved(&f, (0.0, FRAC_PI_2), 1e-13 * whole, 0)
+    adapt(&f, 0.0, FRAC_PI_2, 1e-13 * whole, 0)
 }
 
 /// `u − sin u`, by its series below `u = ½`, where the difference cancels.
@@ -572,21 +637,6 @@ fn u_less_sin(u: f64) -> f64 {
         term *= -u * u / ((n + 1.0) * (n + 2.0));
     }
     sum
-}
-
-/// `∫ f` over `(a, b)` by 7–15 panels, halved until each meets its share
-/// of `tol`.
-fn halved(f: &dyn Fn(f64) -> f64, (a, b): (f64, f64), tol: f64, depth: u32) -> f64 {
-    let (k, e) = gk15(f, a, b);
-    if e <= tol {
-        return k;
-    }
-    assert!(
-        depth < 40,
-        "the lens panel [{a}, {b}] reads error {e:e} past {tol:e}"
-    );
-    let m = 0.5 * (a + b);
-    halved(f, (a, m), 0.5 * tol, depth + 1) + halved(f, (m, b), 0.5 * tol, depth + 1)
 }
 
 /// **The lens oracle reads the slices as a 60-digit quadrature does**:
@@ -626,6 +676,27 @@ fn the_lens_oracle_reads_the_slices_at_high_precision() {
             );
         }
     }
+}
+
+/// **The rod's lens is the donut slicing oracle's intersection**: the
+/// rod along the touch sunk `1e-4`, read by [`donut_slices::volume`]
+/// line by line across each slice, to that oracle's absolute `1e-13` a
+/// panel.
+#[test]
+fn the_rods_lens_is_the_slicing_oracles_intersection() {
+    let delta = -1e-4;
+    let rod = donut_slices::Rod::AlongZ {
+        at: (3.0 + delta, 0.0),
+        rc: 0.5,
+    };
+    let (got, want) = (
+        donut_slices::volume(donut_slices::Op::Intersect, rod),
+        lens(Meet::Rod, delta),
+    );
+    assert!(
+        (got - want).abs() <= 1e-12,
+        "the slicing oracle's {got:e} against the lens {want:e}"
+    );
 }
 
 /// **The off-face touches build at ×1e-3 and ×250**: the brick, the
