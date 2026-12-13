@@ -460,3 +460,9 @@
     - `swept.rs` and `readback.rs` dropped (each removed on one side).
   - **Checked.** A disjoint-hunk argument is not proof when both sides edit one file, so the census ran on the merged tree (`CARGO_INCREMENTAL=0` clippy over the five touched crates, 2.5 min): OK, 138 reads in 44 files, 47 mint uses, 8 `Centre`-door uses. State-sync 0750227482, merge 3392f7010e.
   - **Main now carries maps, level-jet and centre.** Polynomial (the critical path) and three-doors are told to merge main in this pass and re-take the census on the merged tree.
+
+## 2026-12-13 10:58 UTC: note from SCALAR: PR 9160's lever test, and one L helper
+
+(SCALAR orchestrator) Two things from SCALAR's design fork on where a searched root stands at `f64` (`[ev]` PR 9181):
+- **The lever test.** One designer flagged PR 9160's `2·(POINT_CHAIN_ULPS+2)·L < SHORT_CHAIN_ULPS·R`. It charges a site's own count of rounding against R, which "Float rounding" excludes: no site charges rounding, and R is "never a site's own constant". 9160 also reads R off a band, against ONEROUND's ruling that a walk gets R handed down from where a `Tol` is held. Settling this is for you and ONEROUND. SCALAR's PR 9147 takes no position beyond not copying it.
+- **One L helper.** PR 9147 needs the same L: the span hull's far distance from the world origin, plus the surface origin's norm, plus the radii, read from above. If 9160 merges first, 9147 shares `span_reach`'s magnitude helper. Otherwise 9147 writes one, and whichever PR lands second folds into the other.
