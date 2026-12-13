@@ -763,3 +763,13 @@ Tier for round 2's delta review: the same, FULL on Opus. The Escape
 rule is now on its second design and is cross-cutting, but the
 reviewer's probes and mutation hooks give a second Opus round a
 concrete instrument.
+
+## 2026-12-13: 9161 delta review
+
+Profile-rows' fix pass is at 9ae2f4f2cc. It covers should-fix 1–6,
+the nits, and merges of ux/inspector (which carries ux/editing); each
+step row gets its own hold block. The delta review runs here on Opus,
+the same tier as the first round. The first review ran no app-level
+tests (its target hit the budget), so this round is told to test app
+behaviour by running it. It also checks whether the lane's
+`raw_door_census` red is on main's own tree.
