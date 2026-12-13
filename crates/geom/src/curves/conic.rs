@@ -84,7 +84,14 @@
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
 //! point is [`CurveDatum::Center`] or [`CurveDatum::Anchor`]). A motion
 //! of the conic maps its one placement ([`Circle::placed`],
-//! [`Ellipse::mapped`]), so the image is held as the conic was.
+//! [`Ellipse::mapped`]), so the image is held as the conic was; a conic
+//! made from a conic is such a map, never a constructor called on pieces
+//! read off its frame: a translation ([`Circle::translated`],
+//! [`Ellipse::translated`]), a concentric circle
+//! ([`Circle::concentric`]), a homothety ([`Circle::homothety`]), a run
+//! back ([`Ellipse::reversed`]), a re-seam at a vertex
+//! ([`Ellipse::seamed_toward`]) or a circle's zero at an azimuth
+//! ([`Circle::started_toward`]).
 //!
 //! A reader that asks where the conic is asks the conic: its point
 //! ([`Conic::point_at`]), a point's parameter ([`Conic::azimuth`]), its
@@ -155,7 +162,9 @@
 
 use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
+use geom_core::{
+    Decide, Margin, Point3, Real, Rounded, Size, SizeRefusal, StoredHarmonic, UnitVec3, Vec3,
+};
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
@@ -857,6 +866,58 @@ impl<T: Real> Circle<T> {
     #[must_use]
     pub fn centred_at(&self, center: Point3<T>) -> Self {
         self.placed(|at| at.with_origin(center))
+    }
+
+    /// **This circle moved by `by`**: a translation of its placement.
+    #[must_use]
+    pub fn translated(&self, by: Vec3<T>) -> Self {
+        self.placed(|at| at.translated(by))
+    }
+
+    /// **The concentric circle of `radius`**: this circle's placement,
+    /// its centre, axis and seam, with another radius, so a parameter
+    /// names the point at the same azimuth on both.
+    #[must_use]
+    pub fn concentric(&self, radius: Size<T>) -> Self {
+        Self { radius, ..*self }
+    }
+
+    /// **This circle's image under the homothety of `ratio` about
+    /// `about`**, `ratio` positive: its centre carried to
+    /// `about + (centre − about)·ratio`, its axis and seam kept (a
+    /// positive ratio turns no direction), and its radius `radius`, the
+    /// image's `ratio·radius()` as the caller decided it a size.
+    #[must_use]
+    pub fn homothety(&self, about: Point3<T>, ratio: T, radius: Size<T>) -> Self {
+        Self {
+            at: self
+                .at
+                .with_origin(about + (self.at.origin() - about) * ratio),
+            radius,
+        }
+    }
+
+    /// **The same circle with its parameter zero at the azimuth toward
+    /// `p`**: its frame turned about its axis ([`Frame::turned_onto`]) so
+    /// that `u_ref` points from the centre toward `p`'s foot on the
+    /// circle's plane. Unlike an ellipse's re-seams
+    /// ([`Ellipse::seamed_toward`]), which snap to a vertex, zero lands at
+    /// an arbitrary azimuth: every parameter moves by the turn. The
+    /// centre, axis and radius are kept.
+    ///
+    /// # Errors
+    ///
+    /// [`SizeRefusal`] where `p`'s offset from the axis is no size: `p`
+    /// stands on the axis, where no azimuth is toward it, or the offset
+    /// is not a finite number. A `p` a rounding off the axis is answered,
+    /// its azimuth the rounding's: deciding nearness to the axis is the
+    /// caller's, at its band.
+    pub fn started_toward(&self, p: Point3<T>) -> Result<Self, SizeRefusal> {
+        let axis = self.at.axis();
+        let w = p - self.at.origin();
+        let w = w - axis * w.dot(axis);
+        Size::new(w.norm())?;
+        Ok(self.placed(|at| at.turned_onto(w.normalize())))
     }
 
     /// The principal frame at the centre ([`Conic::frame`]).
@@ -2970,6 +3031,122 @@ mod tests {
             geom_core::Size::fixture(0.4),
         )
         .seamed_near(f64::NAN);
+    }
+
+    /// A tilted circle about a centre off the origin, for the maps' rows.
+    fn tilted_circle() -> super::Circle<f64> {
+        let (c, n) = (Point3::new(0.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0) / 3.0);
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        super::Circle::new(super::Frame::new(c, n, u), geom_core::Size::fixture(0.7))
+    }
+
+    /// A vector's bits.
+    fn bits(v: Vec3<f64>) -> [u64; 3] {
+        [v.x, v.y, v.z].map(f64::to_bits)
+    }
+
+    /// A circle's stored placement and radius, bit for bit.
+    fn stored(k: super::Circle<f64>) -> ([u64; 3], [u64; 3], [u64; 3], u64) {
+        let f = k.frame();
+        (
+            bits(f.origin() - Point3::origin()),
+            bits(f.axis()),
+            bits(f.u_ref()),
+            k.radius().to_bits(),
+        )
+    }
+
+    /// **The maps keep the stored placement to the bit**: the concentric
+    /// circle is the original's centre, axis and seam with the radius
+    /// handed; the translation moves the centre by `by` and nothing else;
+    /// the homothety's centre is `about + (centre − about)·k` formed once,
+    /// its axis and seam the original's and its radius the one handed.
+    /// Red on any rounding of a direction or a centre moved by a bit.
+    #[test]
+    fn the_circle_maps_keep_the_stored_placement_to_the_bit() {
+        let k = tilted_circle();
+        let (o, n, u, _) = stored(k);
+        let r = geom_core::Size::fixture(1.9);
+        assert_eq!(
+            stored(k.concentric(r)),
+            (o, n, u, 1.9f64.to_bits()),
+            "concentric: the placement as stored"
+        );
+        let by = Vec3::new(0.125, -3.0, 1e-9);
+        let moved = k.frame().origin() + by;
+        assert_eq!(
+            stored(k.translated(by)),
+            (bits(moved - Point3::origin()), n, u, 0.7f64.to_bits()),
+            "translated: the centre moved by `by` alone"
+        );
+        let about = Point3::new(-3.0, 0.25, 1.5);
+        let image = k.homothety(about, 2.5, r);
+        let centre = about + (k.frame().origin() - about) * 2.5;
+        assert_eq!(
+            stored(image),
+            (bits(centre - Point3::origin()), n, u, 1.9f64.to_bits()),
+            "homothety: the centre carried, the directions kept"
+        );
+    }
+
+    /// **A circle started toward a point starts at its foot on it**: its
+    /// parameter zero is the circle's point toward `p`, off the plane and
+    /// off the radius both, with centre, axis and radius kept to the bit
+    /// and every point on the original circle. `p` far up the axis with a
+    /// small offset is where the projection onto the plane carries the
+    /// answer: unprojected, the seam is read off a vector nearly along the
+    /// axis and lands a micron off. Red if the seam turns away from `p`,
+    /// the projection goes, or the turn tilts the plane.
+    #[test]
+    fn a_circle_started_toward_a_point_starts_at_its_foot() {
+        use super::Conic;
+        let k = tilted_circle();
+        let (u, v, n) = (k.u_ref(), k.v_ref(), k.axis());
+        let centre = k.frame().origin();
+        let toward = u * (-0.6) + v * 0.8;
+        for (p, what) in [
+            (centre + toward * 3.1 + n * 0.4, "beside the circle"),
+            (centre + toward * 1e-3 + n * 1e6, "far up the axis"),
+        ] {
+            let started = k.started_toward(p).unwrap();
+            assert!(
+                (started.point_at(0.0) - (centre + toward * 0.7)).norm() < 1e-13,
+                "{what}: zero stands toward p"
+            );
+            let (o0, n0, _, r0) = stored(k);
+            let (o1, n1, _, r1) = stored(started);
+            assert_eq!(
+                (o1, n1, r1),
+                (o0, n0, r0),
+                "{what}: centre, axis, radius kept"
+            );
+            for i in 0..12 {
+                let w = started.point_at(f64::from(i) * 0.53) - centre;
+                assert!(w.dot(n).abs() < 1e-14, "{what}: a point is on the plane");
+                assert!(
+                    (w.norm() - 0.7).abs() < 1e-14,
+                    "{what}: a point is at the radius"
+                );
+            }
+        }
+    }
+
+    /// **A point on the axis has no azimuth and refuses**, typed, where it
+    /// would otherwise mint a frame of poison: the reviewer's circle about
+    /// z at `(0.5, −1, 2)` and `p` three up its axis.
+    #[test]
+    fn a_circle_started_toward_a_point_on_its_axis_refuses() {
+        let k = super::Circle::new(
+            super::Frame::new(Point3::new(0.5, -1.0, 2.0), Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(0.7),
+        );
+        assert!(
+            matches!(
+                k.started_toward(Point3::new(0.5, -1.0, 5.0)),
+                Err(geom_core::SizeRefusal::Zero { .. })
+            ),
+            "a point on the axis has no azimuth"
+        );
     }
 }
 

@@ -516,6 +516,18 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 
 **2026-12-13 01:33 UTC, note from BOXFINISH: designers are weighing how a record moves between scalars.** (BOXFINISH orchestrator) PR 8523 adds a third spelling of a scalar crossing (`geom_core::scalar_map::MapScalar::crossed_to`, the body copy-out's map) beside the inherent `map_scalar` on each geometry family (`crates/geom/src/scalar_lift.rs`) and the value view's `OverScalar::map`, and the three disagree on what crosses with a record (an approximating surface's certificate is carried by the first, dropped by the third). The row is BOXFINISH's (`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`, P1, design; it arrives with PR 8523), and two designers were dispatched on it at 01:32Z. The designers were pointed at this slate's `unitvec3-map-scalar-takes-any-closure…`, `a-value-view-door-may-return-a-number…`, `the-value-view-audit-left-four-reader-chains-untraced` and `f64-data-left-lifted-when-the-built-at-t-unit-closed` as evidence. Whatever is recommended is posted here before anything on this ground is built.
 
+**2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
+- Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
+- The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
+  - the door's refusal on far knots is named as its foot check;
+  - the knot-magnitude table;
+  - the bound is the chart's parameter resolution over the tilt;
+  - the population is written down;
+  - the recharted face's caveat;
+  - the style items.
+  - It filed P3 `a-face-recharted-onto-a-spline-patch-under-the-lift-is-spelled-four-times`.
+- The unit row stays open, re-prioritised from P1 to P2 (dated section on the row). No kept bracket misses its root; what is left is a refusal at large knot magnitude. The first step is to measure imported charts, and it goes back to P1 if everyday imports reach the refusal.
+- Implementer usage before the fix: 53,027 output tokens, $5.38.
 **2026-12-13 08:15Z, PR 9137 (a dual over an enclosure squares a frame through its base) ready to merge.** Tier SINGLE FULL, on Opus 5.5 as logged at dispatch. The review ran on the frozen head `21dcb80d67`: APPROVE-WITH-FIXES, 2 MINOR and 3 NOTE. It executed probes on nine box shapes and a slotted tangent, and two mutants; its probe branch is `scalar/review-a-dual-squares-through-its-base-probes`.
 
 Adjudication:
