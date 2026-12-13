@@ -164,10 +164,101 @@ pub fn fillet_edges<F: topo::FinishedBody>(
 where
     F::Scalar: Bounds,
 {
-    fillet_edges_inner(body, edges, radius, tol).map_err(|error| BlendRefusal {
-        verb: BlendKind::Fillet,
+    fillet_edges_inner(body, edges, radius, tol)
+        .map_err(|error| {
+            bound_that_holds(error, |size| {
+                fillet_edges_inner(
+                    body,
+                    edges,
+                    <F::Scalar as geom_core::Real>::from_f64(size),
+                    tol,
+                )
+                .map(drop)
+            })
+        })
+        .map_err(|error| BlendRefusal {
+            verb: BlendKind::Fillet,
+            error,
+        })
+}
+
+/// How many times a stated clearance bound is tried before it is given
+/// up ([`bound_that_holds`]).
+const BOUND_ROUNDS: usize = 4;
+
+/// The fraction of a stated bound a size is tried at: the size a person
+/// typing "under" it would be refused at if the bound did not hold.
+const JUST_UNDER: f64 = 0.999;
+
+/// The fraction a bound steps down by when clearance refuses just under
+/// it and states no smaller bound of its own: a decided face-clearance
+/// predicate that a screen's metered pairs do not cover.
+const STEP_DOWN: f64 = 0.98;
+
+/// **A clearance refusal's bound, kept only where the whole clearance
+/// decision takes it**: the bound a screen states covers the pairs that
+/// screen metered, and the decision is two screens and the rings the
+/// surgery reads, so the request is run again just under it (`retry`, at
+/// a size in metres). Where it passes, or another decision refuses
+/// first, the bound stands; where clearance refuses again, the smaller
+/// of its own bound and this one stepped down ([`STEP_DOWN`]) is tried
+/// in its place, and where the rounds run out the refusal states no
+/// number. A bound stated is therefore one a size just under was built
+/// past every clearance predicate at. The refusal returned is the one
+/// the request itself met.
+fn bound_that_holds(
+    mut error: BlendError,
+    retry: impl Fn(f64) -> Result<(), BlendError>,
+) -> BlendError {
+    let mut bound = stated_bound(&error);
+    for _ in 0..BOUND_ROUNDS {
+        let Some(at) = bound else {
+            return error;
+        };
+        match retry(at * JUST_UNDER) {
+            Ok(()) => return error,
+            Err(again) if !is_clearance(&again) => return error,
+            Err(again) => {
+                let smaller = stated_bound(&again).filter(|smaller| *smaller < at * STEP_DOWN);
+                bound = Some(smaller.unwrap_or(at * STEP_DOWN));
+                set_bound(&mut error, bound);
+            }
+        }
+    }
+    set_bound(&mut error, None);
+    error
+}
+
+/// The bound a clearance refusal states, in metres.
+fn stated_bound(error: &BlendError) -> Option<f64> {
+    match error {
+        BlendError::FaceClearanceUncertified { fit: Some(fit), .. } => fit.bound,
+        _ => None,
+    }
+}
+
+/// States `bound` on a clearance refusal; nothing on any other.
+fn set_bound(error: &mut BlendError, bound: Option<f64>) {
+    if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = error {
+        fit.state_bound(bound);
+    }
+}
+
+/// Whether `error` is the clearance decision's: a face the band's
+/// material may take or reach, a ring it crosses, or that decision left
+/// undecided.
+fn is_clearance(error: &BlendError) -> bool {
+    matches!(
         error,
-    })
+        BlendError::FaceClearanceUncertified { .. }
+            | BlendError::FaceClearance { .. }
+            | BlendError::RingClearance { .. }
+            | BlendError::WhollyInside { .. }
+            | BlendError::Escalated {
+                decision: BlendDecision::FaceClearance,
+                ..
+            }
+    )
 }
 
 /// [`fillet_edges`] behind the door: the whole request, refusing
@@ -491,10 +582,22 @@ pub fn chamfer_edges<F: topo::FinishedBody>(
 where
     F::Scalar: Bounds,
 {
-    chamfer_edges_inner(body, edges, distance, tol).map_err(|error| BlendRefusal {
-        verb: BlendKind::Chamfer,
-        error,
-    })
+    chamfer_edges_inner(body, edges, distance, tol)
+        .map_err(|error| {
+            bound_that_holds(error, |size| {
+                chamfer_edges_inner(
+                    body,
+                    edges,
+                    <F::Scalar as geom_core::Real>::from_f64(size),
+                    tol,
+                )
+                .map(drop)
+            })
+        })
+        .map_err(|error| BlendRefusal {
+            verb: BlendKind::Chamfer,
+            error,
+        })
 }
 
 /// [`chamfer_edges`] behind the door: the whole request, refusing

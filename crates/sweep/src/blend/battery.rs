@@ -696,7 +696,7 @@ pub fn face_clearance<T: Decide + Bounds>(
     let setback = setback_here + setback_there;
     let claim = ClearanceClaim {
         size: None,
-        setback: setback.lo(),
+        setback: setback.hi(),
         room: gap.lo(),
         room_kind: super::Room::BetweenEdges,
     };
@@ -721,9 +721,10 @@ pub(crate) fn scaling_size<T: Real>(arm: BlendArm, record: &ArmRecord<T>) -> Opt
 /// rectangle rather than one subtraction (`surgery::strip_clearance`),
 /// and the reach's, whose margin is a support vertex's depth inside the
 /// strip its band replaces (`reach::screened`). `gap` is the
-/// measurement the refusal reports beside it, and `gap − margin` the
-/// setback it was compared against; `fits_under` is the blend size
-/// under which the face clears, where the caller can state one.
+/// measurement the refusal reports beside it, and `claim` what the pair
+/// says in the blend's own terms where the caller can state it: the
+/// refusal's size, setback and room, and the pair's size bound, which
+/// the screen it is metered through ([`ClearanceScreen`]) states.
 ///
 /// # Errors
 ///
@@ -756,8 +757,10 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
 /// **What a clearance pair can say in the blend's own terms**, where
 /// its caller's margin is the room less the setback: the size the
 /// request set where the setback scales with it, the setback, and the
-/// room, each read off its enclosure's low end (a reading for a
-/// sentence, never a decision).
+/// room. The setback is read off its enclosure's high end and the size
+/// and room off their low ends, so the bound their ratio forms errs
+/// small; they are readings for a sentence and a bound the blend door
+/// then tries ([`super::build`]), never a decision.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ClearanceClaim {
     /// The blend size, where the setback is it times a factor of the
@@ -784,53 +787,15 @@ impl ClearanceClaim {
     /// whole screen's bound is set when the screen ends
     /// ([`ClearanceScreen::finish`]).
     fn fit(self) -> super::ClearanceFit {
-        let length =
-            |x: f64| geom_core::Told::computed(&significant(x, 4), geom_core::Dimension::Length);
+        let about = |x: f64| geom_core::Told::about(&x, geom_core::Dimension::Length, 4);
         super::ClearanceFit {
-            size: self
-                .size
-                .map(|size| geom_core::Told::given(&size, geom_core::Dimension::Length)),
-            setback_beside_room: length(self.setback).beside(&length(self.room)),
+            size: self.size.map(about),
+            setback_beside_room: about(self.setback).beside(&about(self.room)),
             room: self.room_kind,
             fits_under: None,
+            bound: None,
         }
     }
-}
-
-/// `x` to `digits` significant figures, rounded to nearest: a number a
-/// sentence describes, never one it offers.
-fn significant(x: f64, digits: i32) -> f64 {
-    if x == 0.0 || !x.is_finite() {
-        return x;
-    }
-    let scale = 10f64.powi(digits - 1 - decade(x.abs()));
-    (x * scale).round() / scale
-}
-
-/// `x` to three significant figures, rounded toward zero: an offered
-/// bound that stays on the side that passes once it is read back.
-fn significant_below(x: f64) -> f64 {
-    if x <= 0.0 || !x.is_finite() {
-        return x;
-    }
-    let scale = 10f64.powi(2 - decade(x));
-    (x * scale).floor() / scale
-}
-
-/// The decade a positive finite `x` lies in: the `e` with
-/// `10^e ≤ x < 10^(e+1)`, found by scaling rather than by the system's
-/// logarithm (DESIGN D9).
-fn decade(x: f64) -> i32 {
-    let (mut e, mut at) = (0, 1.0_f64);
-    while x >= at * 10.0 {
-        at *= 10.0;
-        e += 1;
-    }
-    while x < at {
-        at /= 10.0;
-        e -= 1;
-    }
-    e
 }
 
 /// **A clearance screen run whole**: every pair is metered, and the
@@ -901,10 +866,7 @@ impl ClearanceScreen {
                 });
         let mut binding = self.failed.swap_remove(at).0;
         if let BlendError::FaceClearanceUncertified { fit: Some(fit), .. } = &mut binding {
-            fit.fits_under = Some(geom_core::Told::at_most(
-                &significant_below(least),
-                geom_core::Dimension::Length,
-            ));
+            fit.state_bound(Some(least));
         }
         Err(binding)
     }

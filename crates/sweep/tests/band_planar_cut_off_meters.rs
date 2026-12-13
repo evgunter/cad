@@ -158,10 +158,27 @@ fn a_spike_into_the_strip_refuses_at_the_strip_meter() {
         .map(|h| body.get_loop(h.parent_loop).expect("its loop").face);
     for verb in [Verb::Chamfer, Verb::Fillet] {
         match verb.run(&body, &[e]) {
-            Err(BlendError::FaceClearanceUncertified {
-                face, cross_chain, ..
-            }) => {
+            Err(error) => {
+                let BlendError::FaceClearanceUncertified {
+                    face,
+                    cross_chain,
+                    ref fit,
+                    ..
+                } = error
+                else {
+                    panic!("{verb:?}: the spike refuses at the strip, got {error:?}")
+                };
                 assert!(!cross_chain, "{verb:?}: one band's strip");
+                assert_eq!(
+                    fit.as_ref().map(|fit| fit.room),
+                    Some(sweep::blend::Room::ToAnotherEdge),
+                    "{verb:?}: the strip meter refuses, measuring to the spike"
+                );
+                let headline = error.story().expect("a told refusal").headline.to_string();
+                assert!(
+                    headline.contains("to another edge of this face"),
+                    "{verb:?}: the headline says the room is to another edge: {headline}"
+                );
                 let other = body
                     .get_half_edge(body.get_edge(e).expect("e").he_minus)
                     .map(|h| body.get_loop(h.parent_loop).expect("loop").face);
@@ -170,7 +187,7 @@ fn a_spike_into_the_strip_refuses_at_the_strip_meter() {
                     "{verb:?}: the refusal names a support of the band"
                 );
             }
-            other => panic!("{verb:?}: the spike refuses at the strip, got {other:?}"),
+            Ok(_) => panic!("{verb:?}: the spike refuses at the strip"),
         }
     }
 }

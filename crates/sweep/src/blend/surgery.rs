@@ -3332,10 +3332,11 @@ fn strip_clearance<T: Decide + Bounds>(
                 .max(-hi_m)
                 .max(lo_d - high_d)
                 .max(low_d - hi_d);
-            // A failing margin has every term at most zero, so the edge
-            // lies no further than `lo_m` across, within the setback; and
-            // under `size · lo_m / across` the first term is positive, so
-            // the margin is, whatever the other three read.
+            // The claim's room is the first term's, `lo_m`: the strip's
+            // near side from the edge, against the setback `across`. Under
+            // `size · lo_m / across` that term is positive; the other three
+            // may still refuse there, so the bound is a candidate the blend
+            // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
                 size: size.map(|size| size.lo()),
                 setback: across.hi(),

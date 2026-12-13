@@ -2374,10 +2374,24 @@ pub struct ClearanceFit {
     pub setback_beside_room: geom_core::Compared,
     /// What the room is measured to.
     pub room: Room,
-    /// The blend size under which every pair the screen metered clears,
-    /// where every failing pair's setback scales with the size;
-    /// `None` where one does not.
+    /// The blend size under which the whole clearance decision passes:
+    /// every pair both screens meter, and the rings the surgery reads,
+    /// checked by running the decision just under it
+    /// (`build::bound_that_holds`); `None` where it cannot be stated.
     pub fits_under: Option<Told>,
+    /// The bound `fits_under` tells, in metres, before it is rounded for
+    /// a reader.
+    pub(crate) bound: Option<f64>,
+}
+
+impl ClearanceFit {
+    /// States `bound` (metres) as the size under which the clearance
+    /// decision passes, offered at three figures of the reader's unit,
+    /// rounded down; `None` states none.
+    pub(crate) fn state_bound(&mut self, bound: Option<f64>) {
+        self.bound = bound;
+        self.fits_under = bound.map(|b| Told::at_most_figures(&b, geom_core::Dimension::Length, 3));
+    }
 }
 
 /// **What a clearance screen's room is measured to** ([`ClearanceFit`]).
@@ -3180,6 +3194,7 @@ mod recourse_tests {
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
                     fits_under: Some(Told::at_most(&0.16, Dimension::Length)),
+                    bound: Some(0.16),
                 })),
                 cross_chain: false,
             },
@@ -3193,6 +3208,7 @@ mod recourse_tests {
                         .beside(&Told::computed(&0.2, Dimension::Length)),
                     room: super::Room::BetweenEdges,
                     fits_under: None,
+                    bound: None,
                 })),
                 cross_chain: true,
             },
