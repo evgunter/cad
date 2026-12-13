@@ -18,8 +18,7 @@ use std::collections::BTreeSet;
 use geom_core::{Band, Tol};
 use step_import::{ImportOptions, StepImport, import_step};
 use topo::clearance::{
-    BoundVerdict, Budgets, CertificateArm, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, EngineRefusal,
-    SharedCell, Side, Sweep, Which,
+    BoundVerdict, Budgets, ClearanceBound, DEFAULT_MAX_CELL_DEPTH, Side, Sweep, Which,
 };
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
 
@@ -45,8 +44,7 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
         .collect()
 }
 
-/// **Two quarters that share only the pole hold, and two that share an
-/// edge refuse typed at it, each within a few hundred cell pairs.** A
+/// **Every pair of quarters holds, each within a hundred splits.** A
 /// cell holding the pole is near the pole on both quarters, and the pole
 /// is a whole side of each chart (`v` at the knot domain's top), so no
 /// split moves a cell off it. Read as a collapsed side of the chart
@@ -58,10 +56,17 @@ fn edges_of(body: &Body<f64>, f: FaceKey) -> BTreeSet<EdgeKey> {
 /// pole-only pair and 89-113 s on each edge-sharing one). Red if the
 /// departure arm reads a collapsed side on the analytic charts alone.
 ///
-/// The quarters meeting along a meridian or a knot line meet tangent
-/// there, and refuse `Uncertified` on the departure arm at that edge
-/// (`work/embedsmooth/two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there.md`);
-/// that half turns with that row.
+/// Two quarters that share a meridian meet tangent along it, a stated
+/// one or a knot line, and part by the plane it lies in: its control
+/// points are on one plane exactly (`topo::injective`'s `spline_plane`).
+/// Beside the pole each quarter is presented by its corner of the
+/// meridian and the collapsed side, the meridian read on its edge.
+/// Without the plane the pairs refuse `Uncertified` on the departure arm
+/// at the meridian, at the depth floor beside the pole: the shared
+/// edge's graph is the only separator through a spline edge, and it
+/// reads no cell by value; without the meridian read on its edge at the
+/// corner they refuse the same way, as no plane signs a corner whose
+/// regular side is a spline's row.
 #[test]
 fn a_spline_domes_quarters_part_at_their_pole() {
     let tol = Tol::witness();
@@ -103,6 +108,12 @@ fn a_spline_domes_quarters_part_at_their_pole() {
                 true,
                 |_| Err::<(), _>("no witness confirmed".to_owned()),
             );
+            assert!(
+                r.receipt.splits <= 100,
+                "{x:?} and {y:?} are read within a hundred splits: {:?} {:?}",
+                r.verdict,
+                r.receipt
+            );
             if edges_of(b, x).is_disjoint(&edges_of(b, y)) {
                 pole_only += 1;
                 assert!(
@@ -114,16 +125,8 @@ fn a_spline_domes_quarters_part_at_their_pole() {
             } else {
                 edge_sharing += 1;
                 assert!(
-                    matches!(
-                        r.verdict,
-                        BoundVerdict::Refused(EngineRefusal::Uncertified {
-                            shared: SharedCell::Edge(_),
-                            arm: CertificateArm::Departure,
-                            ..
-                        })
-                    ),
-                    "{x:?} and {y:?} share an edge and refuse typed at it, not at the budget: \
-                     {:?} {:?}",
+                    matches!(r.verdict, BoundVerdict::Holds),
+                    "{x:?} and {y:?} share a meridian and part by its plane: {:?} {:?}",
                     r.verdict,
                     r.receipt
                 );

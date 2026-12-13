@@ -2289,3 +2289,68 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **CLASS, to be filed by the fix pass:** no guard catches a new `Vacuous` return ahead of the convexity decision; the PR's sweep table is a hand-kept instance list.
   - My review brief stated the rk move as "from `1v1/5v1`"; it was from `1v1/3v1`.
   - Reviewer session archived (Fable 5.2: 79,201 output tokens, 34 min).
+
+- 2026-12-13 01:55Z — **PR 8844: fix pass accepted, second-reviewer row committed last.** The new head `56d0a9be77` is green with `gate ok`, closure and the slow set (49050621289). The row `docs/second-reviewer-log/rows/PR-8844.md` is committed at `d5de275cc9`, and the fix pass is added to `analysis/second-reviewer/embedcorner-coincident-tie` (`4b6b44c2c4`).
+  - Every TAKEN item is fixed or argued. The `SubBand` reading is renamed `StraightNotOneLine`. A `#[must_use]` `rest_facts::Coincidences` is returned beside tier 3's facts. A sliver-corner row is red under M10.
+  - Filed: heldrecords P3 `a-door-side-re-finished-bare-loses-its-records`.
+  - Merge on green. The PR closes the unit row and the rim row (`a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses`).
+- 2026-12-13 01:55Z — **PR 9076: fix pass accepted at `b87846f59b`.**
+  - `test (kernel)` is red only on the base's four ε 1e-6 `presentation_rows`, checked in the job log.
+  - **Item 2 (step 1's other direction) is not built: it STOPPED, as the brief allows.** Reading the corner from an unshared arc needs a zero that does not exist: a curve through a vertex alone, or a one-run reading with nothing shared. It is filed as P2 design `a-straight-corner-bending-off-its-lines-face-side-is-read-by-nothing-where-the-line-is-unshared`, which cites design report B and step 1. The bend-away leg pins `Local`.
+  - The refused line reads are broken down by cause; the dominant cause is 9069's horn reading. Row 1's closure stands.
+  - The PR stays stacked on `embed/corner-order-up` beside 9069. Its lane is idle until EMBED lands.
+
+- 2026-12-13 02:10Z — **PR 9056 (strip middle) merged** at `738f1c9ddd` (frozen head `502f636d2d`, `gate ok` green with the slow set).
+  - Every TAKEN item is done.
+  - The body pin asserts each ask's verdict as measured. The 8-, 11- and 9-face asks read `Embedded` and the two unions' 12-face asks `Budget(Depth)`; with the arm off it is red.
+  - `capped` returns `Option<Interval>`.
+  - The cap's span is asked over the reach.
+  - One shared `rectangle_holds`, with slack set by the strip's width, which a cap forced to height zero reds.
+  - The base `e1` is argued immaterial.
+  - The strip row is back to `open`, re-titled to the tight rim's in-band strip.
+  - On the merge with main: main had re-pinned the bracket row independently, and main's row was taken. The endpoint census is pinned to 368/143 and is green on the merge, **which clears main's `injective.rs` red (366 against 364)**.
+  - Filed:
+    - P3 `a-vacuous-presentation-can-be-returned-before-the-faces-convexity-is-decided` (here);
+    - P3 `work/embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk` (EMBEDWALK's slate). The rk move on the tilted-plane asks is the distance walk at two faces Kε apart sharing nothing, not the arm's cost. Noted in EMBEDWALK's log.
+  - The lane is done.
+
+- 2026-12-13 02:15Z — **PR 8844 conflicts with main**, after BOXFINISH's gather-carries landed, in the `⊔` gate in `validate.rs`.
+  - Main's `⊔` gate now takes a carried tier-3 verdict (`Self::carried`) without re-deriving it. 8844 has tier 3 return its `Coincidences` beside the facts.
+  - The conflict is semantic, so the orchestrator aborted its own merge attempt. The lane is to merge main in and decide what the carried path does with the coincidences, keeping the `#[must_use]` discipline. It then re-runs its sets plus main's gather-carries rows, and reports.
+  - The second-reviewer row is then re-committed last and the PR merged.
+
+- 2026-12-13 04:25Z — **PR 8844 merged** at `b1a1945e26`, head `88a85bec15`.
+  - The unit row `tier-3-hands-a-coincident-tie-to-the-gate` and the rim row `a-rim-shared-along-an-arc-ties-its-ends-at-higher-order-and-the-union-refuses` close with it.
+  - The second-reviewer row `docs/second-reviewer-log/rows/PR-8844.md` rode last, re-committed after each of three branch moves:
+    - the lane's slow-set routing commit;
+    - the lane's merge with BOXFINISH gather-carries (`73ca8fd0fb`): a carried tier-3 verdict hands on no coincidence;
+    - the orchestrator's merge of main for one `nextest.toml` line (`eb19af33f5`).
+  - The lane is archived.
+- 2026-12-13 04:25Z — **EMBEDSMOOTH's evidence on `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`** (03:35Z, on main). Eight of the 20 Plane/Cylinder `Crosses` at `6v1` were the wedge-0 end vertex's asks, which PR 8900 now reads apart. The row stays parked on EMBED's near-run.
+- 2026-12-13 04:28Z — **The strip row's remainder is a design question, and a fork is dispatched.**
+  - PR 9056 left `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` open at P1, on the tight rim's strip. That strip is `1e-8` wide, Kε, so its cap's rise is never decided past the band. The body is admitted and refuses `Budget(Pairs)`.
+  - Whether a face within the band can be certified, and if not what answers the body, has several viable answers. The row is set `design: true`.
+  - **The fork:** brief `briefs/design-strip-in-the-band.md` (`f9d01e6a21`). Arm byte 205 gives two designers. The label byte is committed to `analysis/design-fork/a-strip-in-the-band` (`a747519a89`); protocol `01b2fbcb3f`.
+  - Dispatched concurrently, 04:27Z: designer A (session_013QoYWUNaJk9UVa1go7Y8ak) and designer B (session_013QoYWYPagE7BsKXGoFYu7d).
+- 2026-12-13 05:00Z — **The strip fork converged after one round, with no `[ev]` PR.** Designers A and B; the record is `analysis/design-fork/a-strip-in-the-band` (`6abb443aa1`).
+  - **The premise was wrong.** The tight rim is a slab exactly K·ε thick, on the band's edge, not a thin-face limit. A probed it: 1.01·Kε certifies in 6 ms.
+  - **Decided** (ratified text applied):
+    1. The strip middle's rise is a sign, via EMBED's filed row with PR 9120.
+    2. A share-nothing face pair's distance is one bracket, refined against the band, and refuses typed when it is in band or stuck on the edge. It lives in the distance walk.
+    3. The witnesses move off the edge.
+  - **Provenance checked.** The `[topology.tiers]` route of face distances to `[tolerance.measure]` came through `[ev]` PR 8452, and the floor exit through `[ev]` PR 5574. So the mechanism is Ev's ratified text and needs no ruling, and per rule 1 the fork is no DESIGN-FORK-LOG row.
+  - **The strip row is parked** on EMBEDWALK's `a-slabs-two-caps-k-eps-apart-…` (the walk's home, `clearance.rs`). EMBEDWALK is told and asked to re-band it.
+  - **Filed:**
+    - P2 `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (A's measured specks);
+    - P3 design `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another`: the one text question, optional, for Ev.
+  - Both designers are archived.
+- 2026-12-13 06:55Z — **EMBED's `embed/corner-order-up` moved** (06:29Z, `79b73784fd`: widths-as-signs merged in, census `injective.rs` 377/160). It also carries `3b6b60477e`, "rows at 1e-6: the acute corners' in-band legs read not presented …", which likely clears the four base reds our stacked PRs listed.
+  - **PR 9076 now conflicts with its base**, in `work/embedcorner/` rows only (add/add on `a-plane-corner-is-read-whatever-the-pair-shares` and `valid-fillet-junction-boxes-…`, plus `a-plane-cell-holding-a-line-arc-vertex-…`); the code merges clean.
+  - PR 9069 merges clean.
+  - No action while the base is still moving. Both lanes merge their base, or main, once 9110 lands, and the census is re-run then.
+
+## 2026-12-13 15:25Z — Ev answered [ev] PR 9070
+
+- Ev approved tier 3 keeping the edge-into-a-face's-corner fact, side only (Q2). On Q1 Ev said to just fix the wording if it was unclear. Ev also asked for one unifying principle in place of item 3's list of cases.
+- b070e71c15: item 3 now states a tied vertex as the body's tangency: two of the body's cells leave the vertex along one tangent ray, and the fact keeps the side one bends to past the other. The body's tangency gives the cases as examples in one sentence, not a closed list. E7 now reads "two cells, faces or edges".
+- PR body updated in place; reply posted asking Ev to confirm. Still owed before merging: the DESIGN-FORK-LOG row's second half, rounds.md on the fork branch, and archiving designers A/B/C.

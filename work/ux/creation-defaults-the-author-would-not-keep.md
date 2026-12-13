@@ -2,11 +2,11 @@
 id: creation-defaults-the-author-would-not-keep
 kind: issue
 title: the revolve's default axis stands a profile-width clear, so a first revolve makes a ring
-status: parked
+status: closed
+closed: 2026-12-11
 opened: 2026-12-10
 priority: P1
 cost: M
-blocked_on: [8952]
 ---
 
 ## The rule (Ev, in chat, 2026-12-10)
@@ -39,3 +39,10 @@ design fork, `[ev]` PR 8952; this row waits on it.
 
 The other fixed creation sizes a sweep found (shell, tubes, loft,
 traced profile) are `creation-defaults-the-first-sweep-left-fixed`.
+
+## Closed
+
+The fixed-number defaults landed in PR 8959. The residue, the revolve's
+default axis, was ruled on PR 8952 (Ev, 2026-12-11): there is no default
+axis, and Revolve opens the axis pick. That is built with the axis pick
+under `the-revolve-axis-is-not-drawn`, so this row closes.
