@@ -11,10 +11,8 @@ use geom_core::{Bounds, Interval};
 
 use super::*;
 
-/// A cylinder chart image: the azimuth `0.3 + t` winding once, and the
-/// axial channel `0.2 + a·cos t + b·sin t`.
 /// A unit cylinder about `z`, the chart the rows' images are read on.
-#[allow(clippy::disallowed_methods)]
+#[expect(clippy::disallowed_methods, reason = "a test fixture mints its chart's frame")]
 fn wall<S: geom_core::Decide>() -> geom::Surface<S> {
     geom::Surface::Cylinder {
         frame: geom::Frame::new(
@@ -26,6 +24,8 @@ fn wall<S: geom_core::Decide>() -> geom::Surface<S> {
     }
 }
 
+/// A cylinder chart image: the azimuth `0.3 + t` winding once, and the
+/// axial channel `0.2 + a·cos t + b·sin t`.
 fn wall_image<S: geom_core::Real>(f: impl Fn(f64) -> S, a: f64, b: f64) -> Pcurve<S> {
     Pcurve::Harmonic {
         u: Channel::Angle {
