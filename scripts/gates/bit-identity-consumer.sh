@@ -20,7 +20,7 @@
 #    same value and decides nothing, so it is not a coincidence
 #    decision (D10's clause governs whether cells coincide; reviewed
 #    on #5123);
-#  - geom-brep certify.rs — side_row_certifies' same_span: eq_bits of
+#  - geom-brep certify.rs — certify_side_row's same_span: eq_bits of
 #    a chart-image certificate's interval against the one asked of it.
 #    It picks the certificate over certifying again, two sound paths,
 #    and decides nothing: a false "no" costs the certify (#6728);

@@ -141,7 +141,7 @@ pub(crate) fn volume<T: Decide + Bounds + CertifiedBounds + topo::CertifiedPolic
 pub(crate) fn assert_shared_row_unadmitted(what: &str, e: &BlendError) {
     assert!(
         matches!(e, BlendError::UnsupportedGeometry { detail, .. }
-            if *detail == "a junction's section does not certify as the shared row of its two bands"),
+            if *detail == "a junction's section is not read as a row of both its bands at this tolerance"),
         "{what}: at Interval at ε 1e-12 a slanted section's shared row does not admit, got {e:?}"
     );
 }

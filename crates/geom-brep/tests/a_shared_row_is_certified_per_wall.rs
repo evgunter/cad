@@ -458,13 +458,14 @@ fn both_operand_orders_recover_one_description() {
     );
 }
 
-/// **A rim a few bands off the row is no shared row.** Two hundred ε
+/// **A rim a few bands off the row is picked as a shared row, and its
+/// certificate refuses it.** Two hundred ε
 /// outside the unit circle, a score of escalation bands, the rim is no
 /// row of the cylinder. Handed the walls' rows, D2's question picks them
 /// (the pick reads the images, not the carrier), and the shared row's
 /// certificate refuses typed on the wall whose row it is not.
 #[test]
-fn a_rim_off_the_row_is_no_shared_row() {
+fn a_rim_off_the_row_is_picked_as_a_shared_row_its_certificate_refuses() {
     let params = (0.0, TURN);
     let pair = Pair::of(cylinder(1, TURN), annulus(1, TURN));
     let on = rim(1.0);
@@ -563,13 +564,14 @@ fn a_line_row_is_shared_only_on_both_walls_sides() {
     }
 }
 
-/// **The sheet: a closed chart.** On rings that close (a whole turn), a
+/// **The sheet: a closed chart, where a picked row's certificate
+/// refuses.** On rings that close (a whole turn), a
 /// rim across the closure line lies on no single arc of a row, and a row
 /// shifted a period along the carrier states another arc. Handed as the
 /// walls' images, each is picked as a shared row, and its certificate
 /// refuses it.
 #[test]
-fn a_rim_across_a_closed_charts_closure_is_no_shared_row() {
+fn a_rim_across_a_closed_charts_closure_is_picked_as_a_shared_row_its_certificate_refuses() {
     let tau = std::f64::consts::TAU;
     let carrier = rim(1.0);
     let pair = Pair::of(cylinder(4, tau), annulus(4, tau));

@@ -6377,7 +6377,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         .ok_or_else(|| {
             unbuilt_geometry(
                 EntityId::Edge(link),
-                "a junction's section does not certify as the shared row of its two bands",
+                "a junction's section is not read as a row of both its bands at this tolerance",
             )
         })?;
         EdgeDescriptionSpec::Intersection { pair, selector }

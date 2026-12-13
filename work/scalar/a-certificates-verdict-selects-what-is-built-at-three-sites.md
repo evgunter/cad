@@ -43,16 +43,21 @@ source-scope guards that read the counter's own lines) and over the
 - **Site 1** (an `f64` arc rim the pick shows and the certificate
   refuses): 6 events at `f64` and 6 at `Interval`, all in one test,
   `a_circle_no_row_holds_ends_alike_in_every_form`, whose fixture bends
-  the ring's bottom row on purpose: 4 at a bend in band (the general
-  image used to certify; the mint now refuses in band, in the incidence
-  read's lever) and 2 at a bend past the band (refused before and now,
-  off the wall). No everyday body.
+  the ring's bottom row on purpose: 4 at a bend in band and 2 at a bend
+  past the band. Only the derive-only door `pcurve_of` moved: at the
+  bend in band it used to answer a `General` image and now refuses in
+  band. The mint already refused that ring at base (the general image's
+  certificate refused, in the incidence read's lever), and it refuses
+  past the band before and after. No body that built before refuses
+  now.
 - **Site 2** (`row_certifies`): 5 events, all in
   `geom-brep/tests/a_shared_row_is_certified_per_wall.rs`, the class's
   own unit rows. `side_image_of`: none. The boolean's spline pair never
   met a picked row whose certificate refused.
-- `exact_arc_rim` (not a construction site; see the PR's sweep): 3
-  events, all its own unit rows.
+- `exact_arc_rim` (not a construction site; see the PR's sweep): 6
+  events, all its own unit rows (`onpair_plane_nurbs` ×2,
+  `spline_pair_arc_rim` ×3, `edge_nurbs::in_band_rim_rows` ×1; the
+  first count said 3, the review counted 6).
 
 **Site 3.** No change needed, read against the ratified text and the
 designers' amendment. The measured feet are evidence (`FittedLane::
@@ -64,8 +69,10 @@ verdict selects a row there. A foot that will not converge proposes
 nothing and the schedule goes on (a search's own answer, DL5.2). The
 lane's absence is a dual's alone (`Dual`'s `fitted_lane` is `None`;
 `f64`, `Interval`, `Probe` and `Sym` hold it); there the measured step
-is skipped and the general lane refuses with
-`PcurveCertifyError::FittedLaneUnsupported`, so a dual's body never
-holds a different row, it refuses. Whether that refusal should name
+is skipped and the general lane answers
+`PcurveCertifyError::FittedLaneUnsupported`, which is not owed at a
+scalar with no fitted door (`not_owed`): the whole face is carried
+rowless, not refused, so a dual's body never holds a different row,
+it holds none there. Whether that refusal should name
 the measured step rather than the general lane is the only residue,
 and is naming, not construction.
