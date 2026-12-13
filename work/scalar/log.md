@@ -987,3 +987,16 @@ Usage, per `get_session` at each phase's end:
 - **Moved and re-baselined:** `arc_held_rows`' Interval census (two ellipse poses answer at 1e-12, a refusal moves from gap to straddle at 1e-6, the in-plane circle answers at 1e-9). Also 5 of 1619 tour uv charts, by a float step in a closure-gap label.
 - **Asked of the lane:** one line per census move in the PR body, saying whether the new answer is right, not only what caused it.
 - **The F1 build is next.** Its head goes to 9176 (items 10–12), 9200 and 9203.
+
+### 2026-12-13 22:18Z — 9147's F1: the slope is posed as well
+
+- **The lane stopped on F1's measurement (c), before building.** Its measurement is on the row, at head `1bd44a2de`.
+  - The fixtures: a straight cubic leaving a torus's equator at sine 0.5 down to 1e-6, with rings at the origin and 900 m out.
+  - The f64 monotone verdict (`spline_composite_slope`) is proved at Interval up to L÷s ≈ 2e6. From L÷s ≈ 2e7 on (1.8e8–1.8e9 for the far rings) its own arithmetic does not support it. That threshold does not depend on ε.
+  - So the unsupported region lies past R at 1e-9 and 1e-12, and inside R at 1e-6. The box is 1e3.
+  - No misread was shown: no proved sign disagreed, and the f64 walk found both crossings on all 64 double-crossing fixtures.
+- **Ruled (mine, by the brief's own branch): "can" — the slope is posed too.**
+  - The slope verdict is decided only where its own lever (rounding magnitude from above over slope from below) is within the box, in the same named place as the root's `L ÷ s`.
+  - Past that lever, the shallow tier does not place the root (`Stretch`, the brief's "slope not decided" case), with no new refusal kind.
+  - Rows, a mutant, and the slope's `Stretch` answers counted apart in (a). F1 then continues.
+- **Class, logged:** an f64 verdict that a placement premise rests on (here "one meeting in the bracket") needs its own pose, not only the quotient it guards. An instance's quotient can be well posed while the premise's own verdict is not.
