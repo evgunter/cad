@@ -26,7 +26,7 @@ use crate::fixture;
 
 /// A circle of radius 1 about `centre`, extruded 1: its extrude
 /// registers.
-fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn cylinder(doc: ProfileDoc, centre: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     use editor_core::{LoopProgram, Node, ProfileProgram};
     let (doc, profile) = fixture::insert(
         doc,
@@ -54,7 +54,7 @@ fn empty(label: &str, tol: Tol) -> ProfileDoc {
 
 /// **The plain read**: one cylinder placed in the world, the product
 /// its copy.
-fn one_cylinder(label: &str, tol: Tol) -> ProfileDoc {
+pub(crate) fn one_cylinder(label: &str, tol: Tol) -> ProfileDoc {
     let (doc, body) = cylinder(empty(label, tol), [0.0, 0.0]);
     fixture::place(doc, body).0
 }
@@ -62,7 +62,7 @@ fn one_cylinder(label: &str, tol: Tol) -> ProfileDoc {
 /// **A door's census**: two cylinders apart, each placed in the world,
 /// the product the `⊔` of the two copies. Answers the doc and the
 /// first copy.
-fn two_cylinders(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn two_cylinders(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
     let (doc, a) = cylinder(empty(label, tol), [0.0, 0.0]);
     let (doc, b) = cylinder(doc, [3.0, 0.0]);
     let (doc, first) = fixture::place(doc, a);
@@ -71,7 +71,7 @@ fn two_cylinders(label: &str, tol: Tol) -> (ProfileDoc, RecipeNodeId) {
 
 /// **A pick**: [`two_cylinders`]' `⊔` copied into the world, the
 /// product a pick of the first cylinder's piece of that copy.
-fn a_pick(tol: Tol) -> ProfileDoc {
+pub(crate) fn a_pick(tol: Tol) -> ProfileDoc {
     let (doc, first) = two_cylinders("gather-records-pick", tol);
     let assemble = doc
         .product()
@@ -121,7 +121,7 @@ fn instancing(part: &ProfileDoc, count: usize, tol: Tol) -> ProfileDoc {
     fixture::assemble_world_copies(doc)
 }
 
-fn budget() -> SymBudget {
+pub(crate) fn budget() -> SymBudget {
     SymBudget {
         max_terms: DEFAULT_SYM_MAX_TERMS,
         max_degree: DEFAULT_SYM_MAX_DEGREE,
@@ -131,7 +131,7 @@ fn budget() -> SymBudget {
 /// One leaf over the document's whole box at `Sym<Interval>`, in a
 /// session of its own on a fresh table, and the product gathered in
 /// it.
-fn gather(
+pub(crate) fn gather(
     doc: &ProfileDoc,
     resolver: Option<Arc<dyn editor_core::PartResolver>>,
     tol: Tol,
