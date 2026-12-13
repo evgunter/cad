@@ -39978,6 +39978,52 @@ mod presentation_rows {
         assert!(!one_plane((o, wide), (o, wide)), "one bracket twice");
     }
 
+    /// **A spline edge's plane is built only where its control points are
+    /// one plane exactly** ([`spline_plane`]): a cubic on the plane
+    /// `x = y` gets that plane, which holds every control point; with one
+    /// point an ulp off it, with every point on one line, or with a point
+    /// held as an enclosure wider than a point, it gets none. Red if the
+    /// points are compared at `f64` or within the band, if three points
+    /// on a line are read as spanning a plane, or if a bracket is read by
+    /// its middle.
+    #[test]
+    fn a_spline_edge_has_a_plane_only_where_its_points_are_one_plane_exactly() {
+        let net = |ctrl: &[[f64; 3]]| {
+            geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(
+                    vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0],
+                    3,
+                )
+                .expect("knots"),
+                ctrl.iter().map(|&[x, y, z]| Point3::new(x, y, z)).collect(),
+                vec![1.0; 4],
+            )
+            .expect("the curve")
+            .map_scalar(geom_core::lift::Embed)
+        };
+        let t = 0.3;
+        let on = [[1.0, 1.0, 0.0], [1.2, 1.2, 0.5], [0.6, 0.6, 1.0], [t, t, 1.0]];
+        let curve = net(&on);
+        let (q, n) = spline_plane(&curve).expect("a plane");
+        for p in curve.control() {
+            let v = n.dot(*p - q);
+            assert!(
+                v.lo() <= 0.0 && 0.0 <= v.hi(),
+                "the plane holds {p:?}: n {n:?}"
+            );
+        }
+        let mut off = on;
+        off[3][0] = t.next_up();
+        assert!(spline_plane(&net(&off)).is_none(), "a point an ulp off");
+        let line = [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]];
+        assert!(spline_plane(&net(&line)).is_none(), "every point on a line");
+        let wide = curve.map_points(|p| Point3 {
+            x: p.x + Interval::from_bounds(-1e-12, 1e-12),
+            ..p
+        });
+        assert!(spline_plane(&wide).is_none(), "a point held as a bracket");
+    }
+
     /// **Two line edges are parallel where a point-scalar body states
     /// their directions one or opposed, and may hold one line where their
     /// lifts meet** ([`stated_parallel`], [`line_alike`]): two seams of a

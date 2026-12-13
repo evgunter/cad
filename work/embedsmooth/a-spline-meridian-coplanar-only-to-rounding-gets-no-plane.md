@@ -1,7 +1,7 @@
 ---
-id: the-spline-domes-quarter-pairs-are-unread-at-interval
+id: a-spline-meridian-coplanar-only-to-rounding-gets-no-plane
 kind: issue
-title: The spline dome's quarter pairs are measured at f64 only; at Interval the meridian plane needs point control points
+title: A spline meridian whose control points are one plane only to rounding (a moved dome, a meridian at 30°) gets no plane, so its pairs refuse as before
 status: open
 opened: 2026-12-13
 priority: P3
@@ -34,3 +34,16 @@ It has not been asked with the body held as enclosures (`Interval`).
   family: a plane that holds the edge only to the band
   ([`Banded`], read by value) does not serve the corner beside the
   pole, whose reading needs the side's zero exactly.
+- **A meridian off the axes.** The same test also refuses a meridian
+  whose control points are coplanar in ℝ but not as stored. Take a
+  meridian at 30°, its points `(ρ·cos 30°, ρ·sin 30°, z)` rounded to
+  `f64`: generally no four of them lie on one plane exactly.
+
+  The dome reads only because its meridians lie at 0°, 90°, 180° and
+  270°, so its control points carry exact zeros. A revolved spline
+  stated at any other quadrant boundary would refuse at its meridians
+  as the dome did on main.
+- **What a fix needs.** A plane for which, for every member, the
+  meridian's side is zero exactly. One route is the face's own
+  revolution: the side is a meridian of a surface of revolution whose
+  axis the net states. That is not built.

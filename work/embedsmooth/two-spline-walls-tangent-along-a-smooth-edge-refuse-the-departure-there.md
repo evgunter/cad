@@ -8,7 +8,7 @@ closed: 2026-12-13
 priority: P2
 cost: M
 branch: embedsmooth/spline-seam
-refs: [the-spline-domes-quarter-pairs-are-unread-at-interval, a-spline-face-short-of-its-collapsed-side-is-not-run-on, two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator, a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm, no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth, the-second-order-arm-certifies-a-declared-wedge-0-edge, a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate]
+refs: [a-spline-meridian-coplanar-only-to-rounding-gets-no-plane, a-spline-face-short-of-its-collapsed-side-is-not-run-on, two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator, a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm, no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth, the-second-order-arm-certifies-a-declared-wedge-0-edge, a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate]
 ---
 
 ## Finding
@@ -49,7 +49,7 @@ This row is the next stop once that self-pair is certified.
 ## Also left by the collapsed-side fix (2026-12-10)
 
 Both readings now have rows of their own (2026-12-13):
-`the-spline-domes-quarter-pairs-are-unread-at-interval` and
+`a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and
 `a-spline-face-short-of-its-collapsed-side-is-not-run-on`.
 
 
@@ -123,7 +123,7 @@ alone the edge pairs refuse `Uncertified Departure` at the edge in 539
 splits. The other half was checked the same way: see the PR.
 
 **Left open, filed:**
-- `the-spline-domes-quarter-pairs-are-unread-at-interval`: with
+- `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane`: with
   enclosure-held control points no plane is built.
 - `a-spline-face-short-of-its-collapsed-side-is-not-run-on`.
 - `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator`:
