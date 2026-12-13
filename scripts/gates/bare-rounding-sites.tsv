@@ -24,9 +24,8 @@ crates/geom-brep/src/chart_singularity.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	prod	3	re-pose
 crates/geom-brep/src/curve_face/circle_roots.rs	test	4	oracle
 crates/geom-brep/src/curve_face/circle_torus.rs	prod	3	re-pose
-crates/geom-brep/src/curve_face/conic_quadric.rs	prod	5	re-pose
+crates/geom-brep/src/curve_face/conic_quadric.rs	prod	1	re-pose
 crates/geom-brep/src/curve_face/conic_quadric/circle_sphere_rows.rs	test	3	oracle
-crates/geom-brep/src/curve_face/conic_quadric/circle_wall_rows.rs	test	1	oracle
 crates/geom-brep/src/curve_face/conic_quadric/cone_rows.rs	test	4	oracle
 crates/geom-brep/src/curve_face/conic_quadric/in_band_sweep.rs	test	1	oracle
 crates/geom-brep/src/curve_face/cull_rows.rs	test	1	oracle
@@ -44,7 +43,7 @@ crates/geom-brep/src/extent.rs	prod	1	re-pose
 crates/geom-brep/src/extent.rs	test	1	oracle
 crates/geom-brep/src/half_angle.rs	prod	1	re-pose
 crates/geom-brep/src/half_angle.rs	test	8	oracle
-crates/geom-brep/src/implicit.rs	prod	54	re-pose,far-centre
+crates/geom-brep/src/implicit.rs	prod	55	re-pose,far-centre
 crates/geom-brep/src/implicit.rs	test	12	oracle
 crates/geom-brep/src/intersect.rs	prod	8	re-pose
 crates/geom-brep/src/intersect.rs	test	1	oracle
@@ -58,7 +57,7 @@ crates/geom-brep/src/pair_section/torus.rs	prod	2	re-pose
 crates/geom-brep/src/pair_section/torus_arms.rs	prod	2	re-pose
 crates/geom-brep/src/pcurve_cache.rs	prod	14	re-pose
 crates/geom-brep/src/pcurve_cache.rs	test	5	oracle
-crates/geom-brep/src/pcurve_cache/circle_lane_rows.rs	test	8	oracle
+crates/geom-brep/src/pcurve_cache/circle_lane_rows.rs	test	6	oracle
 crates/geom-brep/src/pcurve_cache/cone_line_rows.rs	test	3	oracle
 crates/geom-brep/src/pcurve_cache/cylinder_line_rows.rs	test	2	oracle
 crates/geom-brep/src/pcurve_cache/ellipse_lane_rows.rs	test	1	oracle
@@ -125,7 +124,7 @@ crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	13	far-centre
 crates/geom/src/curves/conic.rs	test	9	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
-crates/geom/src/curves/conic/polynomial.rs	prod	3	re-pose,far-centre
+crates/geom/src/curves/conic/polynomial.rs	prod	6	re-pose,far-centre
 crates/geom/src/curves/conic/polynomial_rows.rs	test	1	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose

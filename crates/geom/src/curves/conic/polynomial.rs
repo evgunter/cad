@@ -266,18 +266,47 @@ fn jet_mul<T: Real>(f: [Rounded<T>; 4], g: [Rounded<T>; 4]) -> [Rounded<T>; 4] {
 /// The truncated product of two majorant series of order four, every
 /// term a magnitude.
 fn major_mul<T: Real>(f: [T; 5], g: [T; 5]) -> [T; 5] {
-    let binom = [
-        [1.0, 0.0, 0.0, 0.0, 0.0],
-        [1.0, 1.0, 0.0, 0.0, 0.0],
-        [1.0, 2.0, 1.0, 0.0, 0.0],
-        [1.0, 3.0, 3.0, 1.0, 0.0],
-        [1.0, 4.0, 6.0, 4.0, 1.0],
+    let binom: [[u8; 5]; 5] = [
+        [1, 0, 0, 0, 0],
+        [1, 1, 0, 0, 0],
+        [1, 2, 1, 0, 0],
+        [1, 3, 3, 1, 0],
+        [1, 4, 6, 4, 1],
     ];
     core::array::from_fn(|n| {
         (0..=n).fold(T::zero(), |acc, k| {
-            acc + T::from_f64(binom[n][k]) * f[k] * g[n - k]
+            acc + T::integer(binom[n][k]) * f[k] * g[n - k]
         })
     })
+}
+
+/// The product of two trigonometric polynomials by their cosine and sine
+/// coefficients, truncated at degree four (the factors' degrees sum to at
+/// most four).
+#[allow(clippy::type_complexity)]
+fn trig_product<T: Real>(
+    a: &([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]),
+    b: &([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]),
+) -> ([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]) {
+    let half = T::from_f64(0.5);
+    let (mut cos, mut sin) = ([T::zero(); MAX_DEGREE + 1], [T::zero(); MAX_DEGREE + 1]);
+    for k in 0..=MAX_DEGREE {
+        for m in 0..=MAX_DEGREE - k {
+            let (ck, sk, cm, sm) = (a.0[k], a.1[k], b.0[m], b.1[m]);
+            let (cc, ss) = (ck * cm * half, sk * sm * half);
+            let (cs, sc) = (ck * sm * half, sk * cm * half);
+            let (sum, diff) = (k + m, k.abs_diff(m));
+            cos[sum] = cos[sum] + cc - ss;
+            cos[diff] = cos[diff] + cc + ss;
+            sin[sum] = sin[sum] + cs + sc;
+            match m.cmp(&k) {
+                core::cmp::Ordering::Greater => sin[diff] = sin[diff] + cs - sc,
+                core::cmp::Ordering::Less => sin[diff] = sin[diff] + sc - cs,
+                core::cmp::Ordering::Equal => {}
+            }
+        }
+    }
+    (cos, sin)
 }
 
 /// **The one polynomial along a conic** ([module docs](self)):
@@ -328,11 +357,12 @@ impl<T: Real> ConicPoly<T> {
         self.degree
     }
 
-    /// **This polynomial plus the exact constant `k`**.
+    /// **This polynomial plus the constant `k`**, carried with its own
+    /// bound.
     #[must_use]
-    pub fn plus(mut self, k: T) -> Self {
-        self.c[0][0] = self.c[0][0] + exact(k);
-        self.mag[0][0] = self.mag[0][0] + k.abs();
+    pub fn plus(mut self, k: Rounded<T>) -> Self {
+        self.c[0][0] = self.c[0][0] + k;
+        self.mag[0][0] = self.mag[0][0] + k.magnitude();
         self
     }
 
@@ -458,21 +488,27 @@ impl<T: Real> ConicPoly<T> {
         f
     }
 
-    /// **A bound on the exact `|F⁗|` at every angle**, read off the
-    /// coefficients with `|κ|`, `|σ|` at their sups over the turn and
-    /// every derivative of each at most `1`.
+    /// **A bound on the exact `|F⁗|` at every angle**
+    /// ([`Self::derivative_bound`] of order four).
     #[must_use]
     pub fn fourth_bound(&self) -> T {
-        self.majorant(turn_sups(self.held), [T::one(); 4])[4]
+        self.derivative_bound(4)
     }
 
     /// **A bound on the exact `|F⁗|` over the window `(t0, t1)`**:
-    /// [`Self::fourth_bound`] with `κ`, `σ` and their derivatives bounded
-    /// on the window from its middle (each moves by at most the
-    /// half-width), so a window beside the stored point reads its own
-    /// small offsets.
+    /// [`Self::derivative_over`] of order four.
     #[must_use]
-    pub fn fourth_over(&self, (t0, t1): (T, T)) -> T {
+    pub fn fourth_over(&self, window: (T, T)) -> T {
+        self.derivative_over(4, window)
+    }
+
+    /// **A bound on the exact `|F⁽ᵏ⁾|` over the window `(t0, t1)`**, `k`
+    /// at most four: the coefficients' majorant with `κ`, `σ` and their
+    /// derivatives bounded on the window from its middle (each moves by
+    /// at most the half-width), so a window beside the stored point reads
+    /// its own small offsets.
+    #[must_use]
+    pub fn derivative_over(&self, order: usize, (t0, t1): (T, T)) -> T {
         let half = T::from_f64(0.5);
         let m = (t0 + t1) * half;
         let w = (t1 - t0).abs() * half;
@@ -483,7 +519,7 @@ impl<T: Real> ConicPoly<T> {
         let sups = ((k.abs() + w).min(turn_k), (s.abs() + w).min(turn_s));
         // κ′, κ‴ are ∓sin; κ″ is −cos; σ′, σ‴ are ±cos; σ″ is −sin.
         let (rs, rc) = (cap(sin.abs() + w), cap(cos.abs() + w));
-        self.majorant(sups, [rs, rc, rs, rc])[4]
+        self.majorant(sups, [rs, rc, rs, rc])[order.min(4)].min(self.derivative_bound(order))
     }
 
     /// **The magnitude the coefficients' rounding is metered against**,
@@ -497,11 +533,11 @@ impl<T: Real> ConicPoly<T> {
         })
     }
 
-    /// **A bound on `|F|` over the whole turn**: each coefficient at its
-    /// magnitude plus its bound, times its monomial's sup.
+    /// **A bound on `|F|` over the whole turn** ([`Self::range_over_turn`]).
     #[must_use]
     pub fn sup(&self) -> T {
-        self.majorant(turn_sups(self.held), [T::one(); 4])[0]
+        let (lo, hi) = self.range_over_turn();
+        lo.abs().max(hi.abs())
     }
 
     /// **The `(lo, hi)` of the exact `F` over the window `(t0, t1)`**: its
@@ -553,6 +589,149 @@ impl<T: Real> ConicPoly<T> {
         })
     }
 
+    /// **This polynomial over the exact `d`**, each coefficient divided
+    /// and charged its quotient's rounding.
+    #[must_use]
+    pub fn divided(mut self, d: T) -> Self {
+        for (i, j) in monomials(self.degree) {
+            self.c[i][j] = self.c[i][j].div_exact(d);
+            self.mag[i][j] = self.mag[i][j] / d.abs();
+        }
+        self
+    }
+
+    /// **A bound on the distance of the computed `F` from the exact one
+    /// at any angle**: the coefficients' bounds at their monomials' sups,
+    /// and the evaluation's rounding charged against [`Self::terms`].
+    #[must_use]
+    pub fn noise(&self) -> T {
+        let (ks, ss) = turn_sups(self.held);
+        monomials(self.degree).fold(rounding_charge(self.terms()), |acc, (i, j)| {
+            acc + self.c[i][j].error * ks.powi(i as i32) * ss.powi(j as i32)
+        })
+    }
+
+    /// **The polynomial's harmonics**: `F = Σₖ cos[k]·cos kθ + sin[k]·sin kθ`,
+    /// expanded from `(κ, σ)` in the reals with `κ = cos θ − k_c`,
+    /// `σ = sin θ − k_s`. A whole-turn statement: about an anchor its
+    /// constant gathers terms of the semi-axes' size, so it is read only
+    /// for bounds over the turn, each charged [`Self::noise`].
+    fn harmonics(&self) -> ([T; MAX_DEGREE + 1], [T; MAX_DEGREE + 1]) {
+        type H<X> = ([X; MAX_DEGREE + 1], [X; MAX_DEGREE + 1]);
+        let (kc, ks) = match self.held {
+            Held::Centre => (T::zero(), T::zero()),
+            Held::Arc { phase } => phase,
+        };
+        let z = T::zero();
+        let one: H<T> = ([T::one(), z, z, z, z], [z; 5]);
+        let kappa: H<T> = ([T::zero() - kc, T::one(), z, z, z], [z; 5]);
+        let sigma: H<T> = ([T::zero() - ks, z, z, z, z], [z, T::one(), z, z, z]);
+        let d = usize::from(self.degree);
+        let mut kp = [one; MAX_DEGREE + 1];
+        let mut sp = [one; MAX_DEGREE + 1];
+        for i in 1..=d {
+            kp[i] = trig_product(&kp[i - 1], &kappa);
+            sp[i] = trig_product(&sp[i - 1], &sigma);
+        }
+        monomials(self.degree).fold(([z; 5], [z; 5]), |(mut cos, mut sin), (i, j)| {
+            let (mc, ms) = trig_product(&kp[i], &sp[j]);
+            let c = self.c[i][j].value;
+            for k in 0..=MAX_DEGREE {
+                cos[k] = cos[k] + c * mc[k];
+                sin[k] = sin[k] + c * ms[k];
+            }
+            (cos, sin)
+        })
+    }
+
+    /// The harmonics' amplitudes `Aₖ = |(cos[k], sin[k])|`, `k ≥ 1`, and
+    /// the constant.
+    fn amplitudes(&self) -> (T, [T; MAX_DEGREE + 1]) {
+        let (cos, sin) = self.harmonics();
+        let amp = core::array::from_fn(|k| {
+            if k == 0 {
+                T::zero()
+            } else {
+                (cos[k].powi(2) + sin[k].powi(2)).sqrt()
+            }
+        });
+        (cos[0], amp)
+    }
+
+    /// **The `(lo, hi)` of the exact `F` over the whole turn**: the
+    /// constant less and plus every harmonic's amplitude, widened by
+    /// [`Self::noise`] and by the expansion's own rounding, charged at the
+    /// coefficients' magnitudes.
+    #[must_use]
+    pub fn range_over_turn(&self) -> (T, T) {
+        let (c0, amp) = self.amplitudes();
+        let swing = amp.iter().fold(T::zero(), |acc, &a| acc + a);
+        let slack = self.noise() + rounding_charge(self.terms());
+        (c0 - swing - slack, c0 + swing + slack)
+    }
+
+    /// **A bound on the exact `|F⁽ⁿ⁾|` at every angle**, `n ≤ 4`: `Σ kⁿ·Aₖ`
+    /// over the harmonics, and the whole-turn slack of
+    /// [`Self::range_over_turn`] at `Nⁿ` (Bernstein's inequality at the
+    /// degree `N`).
+    #[must_use]
+    pub fn derivative_bound(&self, n: usize) -> T {
+        let (c0, amp) = self.amplitudes();
+        let order = i32::try_from(n.min(4)).unwrap_or(4);
+        let slack = self.noise() + rounding_charge(self.terms());
+        let top = T::integer(self.degree).powi(order);
+        let base = if n == 0 { c0.abs() } else { T::zero() };
+        amp.iter()
+            .enumerate()
+            .fold(base + top * slack, |acc, (k, &a)| {
+                acc + T::integer(u8::try_from(k).unwrap_or(u8::MAX)).powi(order) * a
+            })
+    }
+
+    /// **A degree-two polynomial split into its first degree and its
+    /// second harmonic**: `F = F₁ + A·(κ² − σ²)/2 + B·κσ`, `A = c₂₀ − c₀₂`,
+    /// `B = c₁₁`, with `F₁` of degree one about the same stored point. The
+    /// part `m·(κ² + σ²)`, `m = (c₂₀ + c₀₂)/2`, is first-degree exactly:
+    /// `m` about a centre, `−2m·(k_c·κ + k_s·σ)` about an anchor of phase
+    /// `k`, so nothing is re-based. Returned with the second harmonic's
+    /// amplitude `|(A/2, B/2)|` and a bound on the remainder's `|·|` over
+    /// the turn, its coefficients' rounding left to [`Self::noise`].
+    #[must_use]
+    pub fn split_second(&self) -> (Self, T, T) {
+        let half = T::from_f64(0.5);
+        let two = T::from_f64(2.0);
+        let c = |i: usize, j: usize| self.c[i][j];
+        let m = (c(2, 0) + c(0, 2)).div_exact(two);
+        let mut first = Self::zero(self.held);
+        first.degree = 1;
+        let (k_c, k_s) = match self.held {
+            Held::Centre => (T::zero(), T::zero()),
+            Held::Arc { phase } => phase,
+        };
+        let shift = |k: T| (m * exact(k)).doubled();
+        first.c[0][0] = match self.held {
+            Held::Centre => c(0, 0) + m,
+            Held::Arc { .. } => c(0, 0),
+        };
+        first.c[1][0] = c(1, 0) - shift(k_c);
+        first.c[0][1] = c(0, 1) - shift(k_s);
+        let m_mag = (self.mag[2][0] + self.mag[0][2]) * half;
+        first.mag[0][0] = self.mag[0][0] + m_mag;
+        first.mag[1][0] = self.mag[1][0] + two * m_mag * k_c.abs();
+        first.mag[0][1] = self.mag[0][1] + two * m_mag * k_s.abs();
+        let (a, b) = ((c(2, 0) - c(0, 2)).value * half, c(1, 1).value);
+        let amp = (a.powi(2) + (b * half).powi(2)).sqrt();
+        let (ks, ss) = turn_sups(self.held);
+        // About a centre the remainder is the second harmonic itself, of
+        // amplitude `amp`; about an anchor it is bounded term by term. Its
+        // coefficients' rounding is [`Self::noise`]'s, not charged here.
+        let rest = match self.held {
+            Held::Centre => amp,
+            Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
+        };
+        (first, amp, rest)
+    }
+
     /// The first-degree coefficients `(c₀, p, q)`.
     pub(super) fn first(&self) -> (T, T, T) {
         (self.c[0][0].value, self.c[1][0].value, self.c[0][1].value)
@@ -575,6 +754,15 @@ impl<T: Real> ConicPoly<T> {
             Held::Centre => h + p * k + q * s,
             Held::Arc { .. } => h + (p * k + q * s),
         }
+    }
+
+    /// **The first degree's pair `(p, q)`**: the cosine and sine parts of
+    /// its harmonic, the same about either placement (the placement moves
+    /// only the constant), so its crest lies at `atan2(q, p)`.
+    #[must_use]
+    pub fn pair(&self) -> (T, T) {
+        let (_, p, q) = self.first();
+        (p, q)
     }
 
     /// `dH/dθ` at `theta`, `q·cos θ − p·sin θ`: no position enters it.
