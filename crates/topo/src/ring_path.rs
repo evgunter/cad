@@ -1170,15 +1170,23 @@ impl<T: Decide> LoopArc<T> {
     /// normal), the arc's span, the least speed of its parameter (metres
     /// per radian: a conic's minor semi-axis, an oval's tube radius),
     /// which levers an in-span reading, and the side of its plane's two
-    /// loops its own lies on. `None` for a ruling or a crest.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// loops its own lies on. `None` for a ruling or a crest. A conic's
+    /// plane is stated through its point at the span's middle, which lies
+    /// in it to that point's own rounding, with its stored axis and seam:
+    /// never through its centre, which an ellipse held on its arc derives
+    /// at its semi-axes' rounding.
     fn plane(&self) -> Option<SectionArc<T>> {
         match self {
             Self::Conic(c) => Some(SectionArc {
-                plane: c.conic().frame(),
+                plane: {
+                    let conic = c.conic();
+                    let at = conic.point_at(geom::mid_param(c.span.0, c.span.1));
+                    geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                        at,
+                        conic.axis_unit(),
+                        conic.u_ref(),
+                    ))
+                },
                 span: c.span,
                 speed: c.conic().speed_lo(),
                 own: c.own,
@@ -1280,10 +1288,6 @@ impl<T: Real> LoopSplit<T> {
     ///
     /// `None` for a section with no two loops, or a meridian section
     /// whose first loop is no circle.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub(crate) fn plane_torus(
         section: &geom_brep::PlaneTorusSection<T>,
         (centre, axis, major): (Point3<T>, Vec3<T>, T),
@@ -1291,14 +1295,22 @@ impl<T: Real> LoopSplit<T> {
     ) -> Option<Self> {
         match section {
             geom_brep::PlaneTorusSection::MeridianCircles {
-                c1: geom::Curve3::Circle(the_circle @ geom::Circle { .. }),
+                c1: geom::Curve3::Circle(first),
                 ..
             } => {
-                let frame = the_circle.frame();
-                let center = frame.origin();
+                // The first circle stands wholly to one side of the split,
+                // `R − r` and more off it: its side is the sign of its
+                // height's mid-range there.
+                let split = axis.cross(n).normalize();
+                let (lo, hi) = first.height_along(centre, split).extremes();
+                let side = lo + hi;
                 Some(Self::Side {
                     origin: centre,
-                    dir: (center - centre).normalize(),
+                    dir: Vec3::new(
+                        side.select_le_zero(-split.x, split.x),
+                        side.select_le_zero(-split.y, split.y),
+                        side.select_le_zero(-split.z, split.z),
+                    ),
                 })
             }
             geom_brep::PlaneTorusSection::SpiricOvals { .. } => Some(Self::Side {
@@ -1799,7 +1811,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     if arrival {
                         return Ok(Some(flip));
                     }
-                    let s = p.circle.axis().dot(p.circle.frame().origin() - origin) / across;
+                    let s = -p.circle.height_of(origin) / across;
                     let t = p.param(origin + dir.get() * s);
                     // The plane moved by δ moves the root by δ over the
                     // slope the ruling crosses it at, `|m̂·d̂|`.

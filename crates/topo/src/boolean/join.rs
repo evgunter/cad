@@ -1302,10 +1302,6 @@ pub(super) struct Connected {
 /// The lockstep joining sweep (module docs). Mutates both annotated
 /// clones in `red` in place; returns the completed polygon pairs in
 /// completion order, with [`NullFacePair::Boolean`] records set.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
     red: &mut BooleanReduction<T>,
     a_pristine: &Body<T>,
@@ -1475,17 +1471,29 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
                 Operand::A => &gb,
                 Operand::B => &ga,
             };
-            let Some(frame) = along.carrier.conic().map(geom::Conic::frame) else {
+            let Some(conic) = along.carrier.conic() else {
                 return Err(no_arm());
             };
-            let (center, axis) = (frame.origin(), frame.axis());
             if matches!(holder, Sf::Plane { .. }) {
                 return Err(no_arm());
             }
+            // The edge's plane through the conic's own point at the germ
+            // site's parameter, which lies in it to that point's rounding.
+            let (body, he) = match along.on {
+                Operand::A => (&red.a, ea),
+                Operand::B => (&red.b, eb),
+            };
+            let site = body
+                .half_edge_start_point(he)
+                .ok_or(desync("germ site has no point"))?;
+            let origin = conic.point_at(conic.azimuth(site).near(T::zero()));
             Ok(GermLane::EdgePlane {
                 on: along.on,
                 root: along.root,
-                plane: (center, germ_normal(germ_reach(&red.a)?, center, axis)?),
+                plane: (
+                    origin,
+                    germ_normal(germ_reach(&red.a)?, origin, conic.axis())?,
+                ),
             })
         };
         let lane = if let Some(k) = carried {

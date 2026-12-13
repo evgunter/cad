@@ -5213,10 +5213,6 @@ impl<T: Decide> MovedWall<T> {
 
     /// [`Self::cut`] with a point on `L` (a Zero side) counted with the
     /// positive side when `zero_up`, else with the negative one.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn cut_counting(
         &self,
         line: geom::Line<T>,
@@ -5265,18 +5261,14 @@ impl<T: Decide> MovedWall<T> {
                 let Some(conic) = carrier.conic() else {
                     unreachable!("a conic edge's carrier is a circle or an ellipse")
                 };
-                // The side of `L` along the conic is the sinusoid
-                // `sc + A·cos θ + B·sin θ`, monotone between its extremes
-                // at `φ` and `φ + π`: split there, and each piece crosses
-                // once exactly when its two ends' sides differ, at the
-                // root of its own half-turn.
-                let (a, b) = conic.along(m);
-                let sc = (conic.frame().origin() - line.origin).dot(m);
-                let phi = b.atan2(a);
-                let root = (-sc / (a.powi(2) + b.powi(2)).sqrt())
-                    .max(-T::one())
-                    .min(T::one())
-                    .acos();
+                // The side of `L` along the conic is its height along
+                // `m`, a first harmonic monotone between its extremes at
+                // its crest `φ` and `φ + π`: split there, and each piece
+                // crosses once exactly when its two ends' sides differ, at
+                // the root of its own half-turn.
+                let height = conic.height_along(line.origin, m);
+                let phi = height.crest();
+                let [falling, rising] = height.roots(T::zero());
                 let at = |theta: T| conic.point_at(theta);
                 let mut ends: Vec<(T, bool)> = vec![(from.0, side_of((Some(from.1), at(from.0)))?)];
                 // Parameters are compared as arc lengths on the larger
@@ -5308,11 +5300,11 @@ impl<T: Decide> MovedWall<T> {
                     if s_lo == s_hi {
                         continue;
                     }
-                    // A piece in the half-turn after `φ` holds `φ + root`,
-                    // one in the half-turn before it `φ − root`.
+                    // A piece in the half-turn after `φ` holds the falling
+                    // root, one in the half-turn before it the rising one.
                     let half =
                         geom_core::period::Period::angle().run_from(phi, geom::mid_param(lo, hi));
-                    let theta = (half - T::pi()).select_le_zero(phi + root, phi - root);
+                    let theta = (half - T::pi()).select_le_zero(falling, rising);
                     crossings.push(line.height(at(theta)));
                 }
                 continue;
