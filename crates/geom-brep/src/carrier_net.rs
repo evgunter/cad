@@ -1643,101 +1643,11 @@ mod tests {
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod stored_curve_rows {
     //! A conic's net against the exact curve its stored numbers state,
-    //! read in exact dyadics with the sine and cosine to `2^-380`.
+    //! read in exact dyadics ([`crate::exact_dyadic`]).
 
+    use crate::exact_dyadic::{Dy, sin_cos};
     use geom_core::{Bounds, Interval, Point3, Real, Vec3};
-    use num_bigint::BigInt;
     use test_utils::fuzz;
-
-    /// The fixed point the exact sine and cosine are summed in.
-    const FRAC: usize = 400;
-
-    /// An exact dyadic `m·2^e`.
-    #[derive(Clone)]
-    struct Dy {
-        m: BigInt,
-        e: i64,
-    }
-
-    impl Dy {
-        fn of(x: f64) -> Self {
-            let bits = x.to_bits();
-            let sign: i64 = if bits >> 63 == 1 { -1 } else { 1 };
-            let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap();
-            let frac = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
-            let (m, e) = if exp == 0 {
-                (frac, -1074)
-            } else {
-                (frac | (1 << 52), exp - 1075)
-            };
-            Self {
-                m: BigInt::from(sign * m),
-                e,
-            }
-        }
-
-        fn zero() -> Self {
-            Self {
-                m: BigInt::from(0),
-                e: 0,
-            }
-        }
-
-        fn add(&self, o: &Self) -> Self {
-            let e = self.e.min(o.e);
-            let at = |d: &Self| &d.m << usize::try_from(d.e - e).unwrap();
-            Self {
-                m: at(self) + at(o),
-                e,
-            }
-        }
-
-        fn sub(&self, o: &Self) -> Self {
-            self.add(&Self { m: -&o.m, e: o.e })
-        }
-
-        fn mul(&self, o: &Self) -> Self {
-            Self {
-                m: &self.m * &o.m,
-                e: self.e + o.e,
-            }
-        }
-
-        /// Whether this is at most `o`.
-        fn le(&self, o: &Self) -> bool {
-            o.sub(self).m >= BigInt::from(0)
-        }
-    }
-
-    /// `(sin x, cos x)` to within `2^-380`, `|x| ≤ 8`.
-    fn sin_cos(x: f64) -> (Dy, Dy) {
-        assert!(x.abs() <= 8.0);
-        let xd = Dy::of(x);
-        // `x` in fixed point at `2^-FRAC`, exactly (its bits sit above
-        // `2^-FRAC` for every `|x| ≥ 2^-347`; a smaller one is held at zero).
-        let shift = i64::try_from(FRAC).unwrap() + xd.e;
-        let fx: BigInt = match usize::try_from(shift) {
-            Ok(up) => &xd.m << up,
-            Err(_) => BigInt::from(0),
-        };
-        let mut term: BigInt = BigInt::from(1) << FRAC;
-        let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
-        for n in 0..160_u32 {
-            match n % 4 {
-                0 => cos += &term,
-                1 => sin += &term,
-                2 => cos -= &term,
-                _ => sin -= &term,
-            }
-            term = (&term * &fx) >> FRAC;
-            term /= BigInt::from(n + 1);
-        }
-        let fixed = |m: BigInt| Dy {
-            m,
-            e: -i64::try_from(FRAC).unwrap(),
-        };
-        (fixed(sin), fixed(cos))
-    }
 
     fn d3(v: Vec3<f64>) -> [Dy; 3] {
         [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)]

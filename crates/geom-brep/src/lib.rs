@@ -74,6 +74,8 @@ pub mod edge_nurbs;
 pub mod edge_wedge;
 pub mod enters;
 #[cfg(test)]
+mod exact_dyadic;
+#[cfg(test)]
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
