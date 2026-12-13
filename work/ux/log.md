@@ -728,3 +728,38 @@ reviewer's mutant showed. The second round sent to the lane:
   outside placement.rs; a bool parameter; and `format!`-built English;
 - file a row for the pre-existing gap that a written seat is never
   checked for loss.
+
+## 2026-12-13: 9146 delta review and its second fix round
+
+The delta review ran at 86a1ef0848. It found one MAJOR, which the fix
+pass introduced: `properties.rs` consumes Escape through
+`take_escape`, so every Escape reader drawn later in the frame misses
+it. egui's `DragValue` and `drag_gesture_ops` then commit an edit or a
+drag the user meant to abandon. The reviewer showed it with two
+probes, and a third showed that label selection is no longer cleared.
+Its tests are on `ux/chrome-tail-reviewer-tests-2` (f1eaeeb0a3: three
+red at head).
+
+Round 2 sent to the lane:
+- **Escape design:** no reader consumes Escape; a reader that acts
+  records a claim; the window-closer runs last in the frame and acts
+  only on an unclaimed press; presses are counted one way. A held
+  button claims only during a real drag.
+- **Tests:** a test per reader that bites, and the source scan made
+  structural (one home for Escape reads).
+- **Invariants as types:** the document's name becomes one enum
+  field, and the floating windows become one list.
+- **Names and docs:** `.`, `..` and Windows-reserved names and
+  characters are refused; four stale docs are fixed.
+
+Class finding: **a consumed input event is gone for every later
+reader in the frame**, not only for the one the consumer meant to
+starve. In an immediate-mode UI, the order readers draw in is the
+order they read in, and a widget drawn later (egui's own included)
+cannot know a reader before it ate the key. Arbitrate by a per-frame
+claim read at frame end, never by consuming.
+
+Tier for round 2's delta review: the same, FULL on Opus. The Escape
+rule is now on its second design and is cross-cutting, but the
+reviewer's probes and mutation hooks give a second Opus round a
+concrete instrument.
