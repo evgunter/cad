@@ -630,3 +630,28 @@
     - On the held head, all 74 gates pass, clippy over 7 crates is clean, and the census is OK at 139 reads.
   - **The issue row** `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre` goes from `dispatched` to `parked`, blocked_on ONEROUND's `a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol` (both P1). A "Parked" section says what the hold costs and where the swap is. The far-touch implementer is archived.
   - **Class (coverage).** At EPS_MIN (about 1.95e-13), eight `curve_pair::arc_held_rows` rows red with a `curve_pair_pose_level_arc` refusal that their ε-keyed census does not list. They red identically with the door disabled, so they are not 9160's. No CI leg runs EPS_MIN: ci.yml runs 1e-6 and 1e-12, and the nightly runs the same pair. So a suite pinned at named ε says nothing about the least admissible ε, where R = box. No row is filed until the rows are reproduced on main itself.
+- 2026-12-13, 21:03Z — (CONIC orchestrator) **polynomial's two missed items are done at 686f510837, on top of the frozen review head.**
+  - **(g)** `ConicPoly::extent_rounded(&ArcWindow) -> (Rounded, Rounded)` is new and additive. Each end is bounded by `extremes_rounded`'s bound. `extent` keeps its values, which are Height's bits. Row: `a_heights_extent_holds_its_window_within_its_bound`, red with the bound dropped. Poly-sweep is told to merge it and read the bound rather than state its own.
+  - **(h)** The squared-distance sweep has 7 hits in the diff, and none is a distance newly squared.
+    - The sphere/wall residual (|⊥q|²−r²)/2r, the cone's Q, and the axis-distance floor are each the base's own squared form, moved.
+    - The README's re-posing owed on the quadric residual stands as it did on main.
+    - The cone's √sup and √inf are an upper scale and the base's own floor.
+    - The zero lane decides on the same squared residual the base did.
+    - The class poly-sweep hit is not in this diff.
+  - The implementer is archived until the dual review's fix pass.
+- 2026-12-13, 21:09Z — (CONIC orchestrator) **chart-image (9152)'s delta read is APPROVE-WITH-FIXES, and a small pass goes to its own lane.**
+  - **Closed and demonstrated.** Both of r1's MAJORs: the centre-held refusals, and `conic_in_a_plane_chart_is_exact`. So are r2's MINOR-1 to MINOR-3.
+  - **Item M (the memo keyed by jet_at(0)) costs time but gives no wrong answer.** Planes route planar and never key pcurves, and the carrier's stored data are in the key byte for byte.
+  - **Owed.**
+    - M and the compact `Debug` need a home: the three-line key change, or a P3 row.
+    - Two terms of `plane_along_envelope` have no row. A mutant zeroing the off-plane component survives, and so does one zeroing the frame-rounding charge.
+    - The doc of `PcurveCertificate::envelope` ("always ≥ the true sup") is untrue under item A's values-only reading: 4 of 199 rows read below the 60-digit sup at rounding level.
+    - Two body figures: `injective.rs`'s risen pin is a new call site, and the envelope ceiling is 1.1101e-14.
+  - **Tier for the pass:** the orchestrator's read.
+  - **Class.** A values-only envelope can sit below the true sup at rounding level, so a doc that promises a bound is a claim to re-check whenever a reading moves from charged to values-only.
+- 2026-12-13, 21:10Z — (CONIC orchestrator) **check-in: poly-torus's `PastReach` is typed, which adds to the seam list.**
+  - Poly-torus (75cfe0be52) adds `AnalyticRung3Refusal::PastReach`, a typed variant.
+    - It has its own recourse lever, `Lever::PastReach` → `PAST_REACH_RECOURSE`, which reads as `Refusal::Unsettled`.
+    - Its callers are named in pcurve_cache, offset_axial and validate, with no catch-all.
+    - The far-sphere cull row reads the run's reach through its `Tol`.
+  - **Seam list.** Far-touch's held door refuses `KernelLimit` for the same reason poly-torus's door refuses `PastReach`. When 9160 is un-held, its door converts to poly-torus's named place AND to the `PastReach` refusal, so one cause has one type.
