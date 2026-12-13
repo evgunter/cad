@@ -224,10 +224,6 @@ pub(super) fn scope_members<'c, T: Decide>(
 /// # Panics
 ///
 /// As [`unmated_boundary`], on a torn hop past a resolved member.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn wrap_rims_within<T: Decide>(
     body: &Body<T>,
     members: &[FaceKey],
@@ -253,7 +249,7 @@ pub(super) fn wrap_rims_within<T: Decide>(
     Ok(Some(
         found
             .into_iter()
-            .map(|(_, circle)| Rim::on_frame(circle.frame(), circle.radius_size()))
+            .map(|(_, circle)| Rim::of_circle(&circle))
             .collect(),
     ))
 }
