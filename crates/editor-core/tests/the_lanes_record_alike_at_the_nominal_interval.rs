@@ -23,10 +23,11 @@
 
 use std::collections::BTreeSet;
 
-use editor_core::test_support::lanes_at_the_nominal;
+use editor_core::resolve::{RecordStep, RunStatus};
+use editor_core::test_support::{Lanes, lanes_at_the_nominal};
 use editor_core::{
-    AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, ProfileDoc, VarRef, VerdictRow,
-    VerdictVector, analyzed_box, apply,
+    AnalysisPolicy, Distribution, DocEdit, DriveConfig, FreeVar, ProfileDoc, VarRef, analyzed_box,
+    apply,
 };
 use geom_core::Tol;
 
@@ -67,44 +68,45 @@ fn driven(doc: &ProfileDoc) -> ProfileDoc {
         .doc
 }
 
-/// One entry of a record: a decision with its sign and role, or the
+/// One run's entry where the two records first differ: a decision with
+/// its sign and role, a candidate by the query that handed it on, or the
 /// record's end and the node's standing.
-fn entry(row: Option<&VerdictRow>, step: usize) -> String {
-    match row {
-        None => "no row".to_owned(),
-        Some(row) => row.verdicts.get(step).map_or_else(
-            || format!("end:{:?}", row.outcome),
-            |v| format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role),
-        ),
+fn entry(step: Option<RecordStep>, standing: RunStatus) -> String {
+    match step {
+        Some(RecordStep::Decision(v)) => format!("{}:{:?}:{:?}", v.predicate, v.sign, v.role),
+        Some(RecordStep::Candidate { site, .. }) => format!("candidate:{}", site.name),
+        None => format!("end:{standing:?}"),
     }
 }
 
-/// The first difference of two vectors, as `(f64's entry, the box
-/// lane's)`; `None` where they are equal.
-fn first_difference(theirs: &VerdictVector, ours: &VerdictVector) -> Option<(String, String)> {
-    let rows = theirs.rows.len().max(ours.rows.len());
-    let k = (0..rows).find(|&k| theirs.rows.get(k) != ours.rows.get(k))?;
-    let (a, b) = (theirs.rows.get(k), ours.rows.get(k));
-    let step = match (a, b) {
-        (Some(a), Some(b)) => a
-            .verdicts
-            .iter()
-            .zip(&b.verdicts)
-            .position(|(x, y)| x != y)
-            .unwrap_or(a.verdicts.len().min(b.verdicts.len())),
-        _ => 0,
-    };
-    Some((entry(a, step), entry(b, step)))
+/// What the comparison of the first differing node's records names, as
+/// `(f64's entry, the box lane's)`; `None` where the vectors are equal.
+///
+/// The gate is the certificate's, equal certifying vectors (E6), which
+/// leave the candidate marks out: a mark is not scalar-independent, so
+/// the box lane's queries can hand on candidates the `f64` witness
+/// prunes and decide nothing about them. The naming reads the whole
+/// record, marks included ([`editor_core::resolve::FirstDifference`]),
+/// since a difference the gate found may first show as a candidate.
+fn named(lanes: &Lanes) -> Option<(String, String)> {
+    let (_, compared) = lanes.first?;
+    let (a, b) = compared.standings;
+    Some(match compared.records {
+        None => ("no record".to_owned(), "no record".to_owned()),
+        Some(records) => match records.first {
+            Some(first) => (entry(first.old, a), entry(first.new, b)),
+            None => (entry(None, a), entry(None, b)),
+        },
+    })
 }
 
 /// Holds `d`'s witness to `listed`.
 fn holds(d: &CorpusDoc, listed: Listed) {
     let doc = driven(&d.doc);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let [theirs, ours] =
-        lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness())
-            .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
-    let found = first_difference(&theirs, &ours);
+    let lanes = lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness())
+        .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
+    let found = named(&lanes);
     let listed = listed.map(|(a, b, _)| (a.to_owned(), b.to_owned()));
     assert_eq!(
         found, listed,

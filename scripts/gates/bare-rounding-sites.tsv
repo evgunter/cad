@@ -154,6 +154,7 @@ crates/profile/src/seg.rs	prod	6	far-centre
 crates/profile/src/seg.rs	test	2	oracle
 crates/profile/src/seg_reach_fuzz.rs	test	2	oracle
 crates/profile/src/sugar.rs	prod	1	re-pose
+crates/profile/tests/a_recorded_radial_points_at_its_own_vertex.rs	test	3	oracle
 crates/profile/tests/arc_fillet.rs	test	2	oracle
 crates/profile/tests/arc_read_back_sweep.rs	test	1	oracle
 crates/profile/tests/bool11_probes.rs	test	1	oracle
