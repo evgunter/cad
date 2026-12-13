@@ -35,6 +35,8 @@ use super::{
 use crate::azimuth::Azimuth;
 use crate::curves::boxes::ArcWindow;
 
+mod norm;
+
 /// The highest degree a [`ConicPoly`] holds: a torus's implicit.
 pub const MAX_DEGREE: usize = 4;
 
@@ -240,6 +242,12 @@ impl<T: Real> Position<T> {
 /// A stored number or a constant entered exactly.
 fn exact<T: Real>(x: T) -> Rounded<T> {
     Rounded::exact(x)
+}
+
+/// A reading `value` with the first-order bound `error` its formation
+/// states.
+fn charged<T: Real>(value: T, error: T) -> Rounded<T> {
+    exact(value).with_charge(error)
 }
 
 /// `(κ(θ), σ(θ))` for the placement `held`, as the evaluator forms them.
@@ -834,16 +842,40 @@ impl<T: Real> ConicPoly<T> {
     #[must_use]
     pub fn extremes_rounded(&self) -> (Rounded<T>, Rounded<T>) {
         let (lo, hi) = self.extremes();
+        let error = self.first_error(turn_sups(self.held));
+        (charged(lo, error), charged(hi, error))
+    }
+
+    /// **[`Self::extent`] with a first-order bound on each end**, read
+    /// over `window`: the bounds of the three coefficients and the
+    /// reading's own rounding, each at `κ`'s and `σ`'s sups over the
+    /// window rather than the turn, so a window beside the stored point
+    /// carries its own small offsets' rounding.
+    #[must_use]
+    pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
+        let (lo, hi) = self.extent(window);
+        let sup = |p: T, q: T| {
+            let (lo, hi) = match self.held {
+                Held::Centre => window.extent(T::zero(), p, q),
+                Held::Arc { phase } => offset_extent(window, p, q, phase),
+            };
+            lo.abs().max(hi.abs())
+        };
+        let error = self.first_error((sup(T::one(), T::zero()), sup(T::zero(), T::one())));
+        (charged(lo, error), charged(hi, error))
+    }
+
+    /// The first-order bound on a first-degree reading where `|κ| ≤ ks`
+    /// and `|σ| ≤ ss`: the coefficients' bounds there, and a few
+    /// operations' rounding at the terms' magnitude.
+    fn first_error(&self, (ks, ss): (T, T)) -> T {
         let (h, p, q) = (self.c[0][0], self.c[1][0], self.c[0][1]);
-        let (ks, ss) = turn_sups(self.held);
         let unit = T::from_f64(geom_core::UNIT_ROUNDOFF);
         let ops = T::from_f64(8.0);
-        let error = h.error
+        h.error
             + p.error * ks
             + q.error * ss
-            + ops * unit * (h.value.abs() + self.swing() * (ks + ss));
-        let bounded = |value: T| exact(value).with_charge(error);
-        (bounded(lo), bounded(hi))
+            + ops * unit * (h.value.abs() + self.swing() * (ks + ss))
     }
 
     /// **The `(lo, hi)` of the height over `window`**: an end reads as

@@ -54,10 +54,9 @@ use crate::blend::battery::cap_incidence;
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
-    ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, conic_pieces,
-    conic_range, disagrees, halves_of, op, piece_along, piece_distance, point_of, retire_fragment,
-    root, split_fragment, split_param_in_span, stored_piece, surface_missed, unbuilt_end,
-    unbuilt_geometry, unresolved,
+    ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, disagrees,
+    halves_of, op, piece_along, piece_distance, point_of, retire_fragment, split_fragment,
+    split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
 };
 use crate::blend::{
     BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
@@ -396,13 +395,22 @@ impl<T: Bounds> SectionFrame<T> {
         self.conic().speed_lo()
     }
 
-    /// `d` in the section's unit coordinates.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic restated on a frame the caller holds, or a point read about a centre an arc-held ellipse derives: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// **The section's unit coordinates as two rows**: `d`'s are
+    /// `(d·r₀, d·r₁)`. The section conic's own offset door
+    /// ([`geom::Conic::unit_of`]) read on the three basis vectors, so a
+    /// point ([`Self::unit`]) and a conic ([`Self::scaled_over`]) are
+    /// read through the one linear map; the section is held at the
+    /// origin, so no centre enters it.
+    fn rows(self) -> [Vec3<T>; 2] {
+        let conic = self.conic();
+        let [x, y, z] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|e| conic.unit_of(e));
+        [Vec3::new(x.0, y.0, z.0), Vec3::new(x.1, y.1, z.1)]
+    }
+
+    /// `d` in the section's unit coordinates ([`Self::rows`]).
     fn unit(self, d: Vec3<T>) -> (T, T) {
-        self.conic().unit_in_plane(Point3::origin() + d)
+        let [r0, r1] = self.rows();
+        (d.dot(r0), d.dot(r1))
     }
 
     /// The section's scaled radius at `d`: below one inside it.
@@ -412,19 +420,11 @@ impl<T: Bounds> SectionFrame<T> {
     }
 
     /// **The least and the greatest scaled radius of the conic `k` over
-    /// `window`**, about `center`: `ρ² = X² + Y²`, `X` and `Y` the
-    /// conic's heights from `center` along the section's two axes over
-    /// their semi-axes, a polynomial along `k` posed about the point `k`
-    /// stores ([`geom::Position::height`]) and ranged piece by piece
-    /// ([`conic_range`]).
+    /// `window`**, about `center`: the norm of `k`'s heights from
+    /// `center` along [`Self::rows`], read as a distance in the scaled
+    /// frame from the point `k` stores ([`geom::Position::norm_over`]).
     fn scaled_over(self, k: &dyn geom::Conic<T>, window: (T, T), center: Point3<T>) -> (T, T) {
-        let section = self.conic();
-        let (a, b) = section.semi_axes();
-        let position = k.position();
-        let x = position.height(center, section.u_ref() * (T::one() / a));
-        let y = position.height(center, section.v_ref() * (T::one() / b));
-        let (lo, hi) = conic_range(&x.square().sum(&y.square()), window);
-        (root(lo), root(hi))
+        k.position().norm_over(center, self.rows(), window)
     }
 
     /// **How far inside the section an edge stays**, in meters: positive
@@ -664,92 +664,27 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
     };
     match (a.0.conic(), b.0.conic()) {
         (Some(_), Some(_)) => rounds_apart(a, b),
-        (Some(k), None) => conic_off_segment(k, a.1, b, n),
-        (None, Some(k)) => conic_off_segment(k, b.1, a, n),
+        (Some(k), None) => conic_off_segment(k, a.1, b),
+        (None, Some(k)) => conic_off_segment(k, b.1, a),
         (None, None) => Some(side(a, b)?.max(side(b, a)?)),
     }
 }
 
 /// **A lower bound on the distance between the conic `k` over `window`
-/// and a segment, both in the plane of unit normal `n`** (`None` when
-/// the piece is not a segment). A point of the plane is its distance
-/// from the segment's line where its foot falls on the segment, and its
-/// distance from the nearer end where it falls past it. So on each of
-/// [`conic_pieces`] the reading is the least of: how far the piece
-/// stays to one side of the line, where its reach along the line meets
-/// the segment's; and its least distance from each end it runs past.
-/// Each is a polynomial along the conic posed about the point it
-/// stores: a height ([`geom::Position::height`], read in closed form by
-/// [`geom::ConicPoly::extent`]) or a squared distance
-/// ([`geom::Position::squared_distance`], read by [`conic_range`]).
+/// and a segment** (`None` when the piece is not a segment), read as a
+/// distance from the point the conic stores
+/// ([`geom::Position::segment_distance_over`]).
 fn conic_off_segment<T: Bounds>(
     k: &dyn geom::Conic<T>,
     window: (T, T),
-    (carrier, (sa, sb)): Piece<'_, T>,
-    n: Vec3<T>,
+    (carrier, span): Piece<'_, T>,
 ) -> Option<T> {
-    let line @ geom::Line { origin, dir } = carrier.as_line()?;
-    let (s0, s1) = (sa.min(sb), sa.max(sb));
-    let position = k.position();
-    let reads = SegmentReads {
-        across: position.height(origin, n.cross(dir.get()).normalize()),
-        along: position.height(origin, dir.get()),
-        ends: [line.at(s0), line.at(s1)].map(|e| position.squared_distance(e, None)),
-        span: (s0, s1),
-    };
-    conic_pieces(window)
-        .map(|piece| reads.least(piece, 0))
-        .reduce(|m, x| m.min(x))
+    let geom::Line { origin, dir } = carrier.as_line()?;
+    Some(
+        k.position()
+            .segment_distance_over(origin, dir, span, window),
+    )
 }
-
-/// [`conic_off_segment`]'s polynomials along the conic: its height
-/// across the segment's line and along it, its squared distance from
-/// each end, and the segment's span along the line.
-struct SegmentReads<T: Real> {
-    across: geom::ConicPoly<T>,
-    along: geom::ConicPoly<T>,
-    ends: [geom::ConicPoly<T>; 2],
-    span: (T, T),
-}
-
-impl<T: Bounds> SegmentReads<T> {
-    /// The least distance of the conic over `(t0, t1)` from the segment,
-    /// from below: a piece whose reach along the line straddles an end
-    /// of the span is halved, `depth` times so far, so each half is read
-    /// on one side of it.
-    fn least(&self, (t0, t1): (T, T), depth: u32) -> T {
-        let (s0, s1) = self.span;
-        let piece = geom::curves::boxes::ArcWindow::new(t0, t1);
-        let (lo, hi) = self.along.extent(&piece);
-        let (before, past) = (lo.lo() < s0.hi(), hi.hi() > s1.lo());
-        let meets = hi.hi() >= s0.lo() && lo.lo() <= s1.hi();
-        if meets && (before || past) && depth < STRADDLE_DEPTH {
-            let mid = geom::mid_param(t0, t1);
-            return self
-                .least((t0, mid), depth + 1)
-                .min(self.least((mid, t1), depth + 1));
-        }
-        let mut least: Option<T> = None;
-        let mut take = |x: T| least = Some(least.map_or(x, |l| l.min(x)));
-        if meets {
-            let (left, right) = self.across.extent(&piece);
-            take(left.max(T::zero() - right).max(T::zero()));
-        }
-        if before {
-            take(root(conic_range(&self.ends[0], (t0, t1)).0));
-        }
-        if past {
-            take(root(conic_range(&self.ends[1], (t0, t1)).0));
-        }
-        least.unwrap_or_else(|| unreachable!("a piece's reach along the line falls somewhere"))
-    }
-}
-
-/// How many times [`conic_off_segment`] halves a piece whose reach
-/// along the segment's line straddles one of its ends, so that each
-/// half falls on one side of it: past this, the piece is read as it
-/// stands.
-const STRADDLE_DEPTH: u32 = 40;
 
 /// **A lower bound on the distance between two conic pieces in one
 /// plane**, each read whole: every point of the other piece is
