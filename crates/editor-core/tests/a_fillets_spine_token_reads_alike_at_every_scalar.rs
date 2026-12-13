@@ -5,7 +5,7 @@
 //! is a computed number with rounding width at an enclosure scalar.
 //! Predicate 3 decides the
 //! spine regular and the post-battery mint makes the band's ring from
-//! its token. At `f64` and at plain `Interval` the fillet builds; at
+//! its token. At `f64` and at plain `Interval` (at the nominal) the fillet builds; at
 //! `Sym<Interval>` it refused `SurgeryInvariant` ("a band reached the
 //! mint with no spine-regularity token ..."), with nothing logged,
 //! because the token was matched to its record by a value equality that
@@ -167,25 +167,19 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 
 /// Over a box of real width on the radius (half-width 1e-11) the spine
 /// is an enclosure as wide as the box makes it, and the radius a symbol
-/// of the replay. The fillet builds at `Interval`; at `Sym<Interval>` it
-/// passes the post-battery mint, and either builds or refuses after it,
+/// of the replay. At `Sym<Interval>` the fillet passes the post-battery
+/// mint, and either builds or refuses after it,
 /// in the surgery: today its contact edge's description escalates on
 /// `pcurve_map_residual` (a reading over a box of real width where plain
 /// `Interval` decides, the BOXFINISH read door's ground). Red on main,
 /// where `Sym<Interval>` refused at the mint (`SurgeryInvariant`,
-/// nothing logged).
+/// nothing logged). Plain `Interval` built it over the same box until
+/// `boxfinish/plain-box-lane`; it no longer binds a span of width
+/// (ERROR-DESIGN E1), so the row reads the pair alone.
 #[test]
-fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_both_box_scalars() {
+fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
     let (doc, fillet, radius) = filleted_lantern();
     let box_ = on_radius(radius, 1e-11);
-    let iv: Evaluation<Interval> = evaluate(
-        &doc,
-        None,
-        &CancelToken::new(),
-        &opts(Some(box_.clone())),
-        Tol::witness(),
-    );
-    assert_eq!(standing(&iv, fillet), Ok(()), "Interval over the box");
     let sy = at_sym(&doc, box_);
     match sy.nodes.get(&fillet) {
         Some(NodeResult::Ok(_)) => {}

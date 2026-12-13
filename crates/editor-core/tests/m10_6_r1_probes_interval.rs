@@ -868,8 +868,7 @@ fn a_wall_against_itself_reads_zero_and_violates_its_at_least_bound() {
         .certified()
         .first()
         .expect("the assertion builds, so the leaf certifies");
-    let ev = eval_over::<geom_core::Interval>(&doc, Some(leaf.box_.clone()));
-    let v = assertion_verdict(&ev, assertion);
+    let v = on_lane(&doc, &verdict, leaf, assertion);
     assert_eq!(v.holds(), Some(false), "{v:?}");
 }
 
