@@ -1995,6 +1995,8 @@ pub use validate::{
 #[cfg(test)]
 mod narrow_faces_rows;
 #[cfg(test)]
+mod review_narrow_probes;
+#[cfg(test)]
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;

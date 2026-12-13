@@ -1522,6 +1522,62 @@ fn enclosure_sign_as(x: Interval, row: &'static str) -> Option<Sign> {
     definite_as(row, Margin::sign_of(x), Band::enclosure_sign())
 }
 
+/// REVIEW PROBE (not for merge): the mutant keyed at run time by
+/// `WAS_MUTANT=<site>:<flip|mid|zero|lever>`.
+pub(crate) fn review_mutant() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("WAS_MUTANT").unwrap_or_default())
+}
+
+/// REVIEW PROBE: `enclosure_sign_as(x, row)` at `site`, mutated when the
+/// run's key names the site. `levered` is main's reading at the site.
+fn site_sign(
+    site: &'static str,
+    x: Interval,
+    row: &'static str,
+    levered: Option<(Interval, Band)>,
+) -> Option<Sign> {
+    let honest = || enclosure_sign_as(x, row);
+    let Some((s, kind)) = review_mutant().split_once(':') else {
+        return honest();
+    };
+    if s != site && s != "all" {
+        return honest();
+    }
+    match kind {
+        "flip" => honest().map(|s| match s {
+            Sign::Positive => Sign::Negative,
+            Sign::Negative => Sign::Positive,
+            z => z,
+        }),
+        "mid" => {
+            if !x.is_certified() {
+                return None;
+            }
+            let c = 0.5 * (x.lo() + x.hi());
+            if c > 0.0 {
+                Some(Sign::Positive)
+            } else if c < 0.0 {
+                Some(Sign::Negative)
+            } else {
+                None
+            }
+        }
+        "zero" => {
+            if x.is_certified() && x.lo() <= 0.0 && 0.0 <= x.hi() {
+                Some(Sign::Positive)
+            } else {
+                honest()
+            }
+        }
+        "lever" => match levered {
+            Some((y, band)) => interval_sign_as(y, row, band),
+            None => honest(),
+        },
+        other => panic!("unknown mutant kind {other}"),
+    }
+}
+
 /// A margin's definite sign at `row`, or `None` where it is zero, in
 /// band or does not certify.
 fn definite_as(row: &'static str, margin: Margin<Interval>, band: Band) -> Option<Sign> {
@@ -7311,8 +7367,9 @@ fn present_plane<'a>(
     // a fact of one face's position, multiplied by no length and held
     // against no band. A face narrower than the band is refused by the
     // distances asked of what does not meet, not here.
-    let leans_in =
-        |x: Interval| enclosure_sign_as(x, SELF_INTERSECTION_CORNER) == Some(Sign::Positive);
+    let leans_at = |site: &'static str, x: Interval, levered: Interval| {
+        site_sign(site, x, SELF_INTERSECTION_CORNER, Some((levered, band))) == Some(Sign::Positive)
+    };
     // **The face's part of the cell where the face is convex there**: the
     // intersection of the half-planes of the line edges the cell holds,
     // read inside a parallelogram `R` two of whose sides lie on one edge
@@ -7346,7 +7403,7 @@ fn present_plane<'a>(
         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
-        if !leans_in(base) {
+        if !leans_at("cap", base, base) {
             return Err(Unpresented::Local(None));
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
@@ -7500,7 +7557,9 @@ fn present_plane<'a>(
             on1: (v1, w1),
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
-        if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
+        if !(leans_at("strip", lean(n1, bv), lean(n1, bv))
+            && leans_at("strip", lean(n2, a), lean(n2, a)))
+        {
             return Err(Unpresented::Local(None));
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
@@ -7599,6 +7658,12 @@ fn present_plane<'a>(
         // so decided (within the band of a spike or a right angle, or
         // obtuse, or reflex) is the sector's below.
         let in_quadrant = |e: [Interval; 2], n: [Interval; 2], w: [Interval; 2]| {
+            if review_mutant() == "quadrant:sign" {
+                return enclosure_sign_as(lean(n, w), SELF_INTERSECTION_CORNER)
+                    == Some(Sign::Positive)
+                    && enclosure_sign_as(lean(e, w), SELF_INTERSECTION_CORNER)
+                        == Some(Sign::Positive);
+            }
             positive(lean(n, w), SELF_INTERSECTION_CORNER)
                 && positive(lean(e, w), SELF_INTERSECTION_CORNER)
         };
@@ -7731,8 +7796,11 @@ fn present_plane<'a>(
             let (u1, u2) = (unit(n1), unit(n2));
             [u1[0] + u2[0], u1[1] + u2[1]]
         };
-        let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
-        if !(ray_inside(n1) && ray_inside(n2)) {
+        let ray_inside = |n: [Interval; 2], edge: [Interval; 2]| {
+            let l = lean(ray, unit(n));
+            leans_at("ray", l, l * length(edge))
+        };
+        if !(ray_inside(n1, a) && ray_inside(n2, bv)) {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
@@ -9935,7 +10003,7 @@ fn present_wall<'a>(
         // has no `v` part and the curve's rate on `u` multiplies zero.
         let tau = (chart.rate(Axis::V, t), chart.rate(Axis::U, t));
         let vertex = [held, along];
-        match leaves_graph(piece, th, Axis::V, tau, rising, above, vertex, (x, a), band) {
+        match leaves_graph(piece, th, Axis::V, tau, t, rising, above, vertex, (x, a), band) {
             Some(Ok(())) => {}
             Some(Err(e)) => return Err(e),
             None => return Err(Unpresented::Local(None)),
@@ -11599,6 +11667,7 @@ fn leaving(
     th: &Through,
     column: Axis,
     (tau_a, tau_b): (Interval, Interval),
+    ts: Interval,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
@@ -11620,7 +11689,10 @@ fn leaving(
     let (da, db) = (a.of((d[0], d[1])), b.of((d[0], d[1])));
     let side = if rising == above { 1.0 } else { -1.0 };
     let rate = (db * tau_a - da * tau_b) * at(side);
-    let leaves = match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
+    let scale = (ts.hi() - ts.lo()) * speed[0].max(speed[1])
+        / mid((d[0].powi(2) + d[1].powi(2)).sqrt());
+    let levered = (scale.is_finite() && scale > 0.0).then(|| (rate * at(scale), band));
+    let leaves = match site_sign("leaving", rate, SELF_INTERSECTION_CORNER_DEPARTS, levered) {
         Some(Sign::Positive) => Leaves::Face,
         Some(Sign::Negative) => Leaves::Reflex,
         _ => Leaves::Undecided,
@@ -11643,13 +11715,14 @@ fn leaves_graph(
     th: &Through,
     column: Axis,
     tau: (Interval, Interval),
+    ts: Interval,
     rising: bool,
     above: bool,
     vertex: [Interval; 2],
     r: ((f64, f64), (f64, f64)),
     band: Band,
 ) -> Option<Result<(), Unpresented>> {
-    match leaving(piece, th, column, tau, rising, above, vertex, r, band)?.leaves {
+    match leaving(piece, th, column, tau, ts, rising, above, vertex, r, band)?.leaves {
         Leaves::Face => Some(Ok(())),
         Leaves::Reflex => Some(Err(Unpresented::Structural(Stuck::at(th.corner.vertex)))),
         Leaves::Undecided => None,
@@ -11687,7 +11760,7 @@ fn toward(up: bool) -> Sign {
 /// ([`enclosure_sign_as`]), no length of the edge's or the cell's
 /// multiplying it.
 fn column_advance(rate: Interval) -> Option<Sign> {
-    enclosure_sign_as(rate, SELF_INTERSECTION_COLUMN)
+    site_sign("column", rate, SELF_INTERSECTION_COLUMN, None)
 }
 
 /// **A straight other edge advances along the column axis `toward` one
@@ -11773,7 +11846,12 @@ fn leaves_curve(
         let (ha, hb) = (h.rate(a, t) * away, h.rate(b, t) * away);
         let on = column_advance(ha);
         let rise = (hb * tau_a - ha * tau_b) * at(side);
-        match enclosure_sign_as(rise, SELF_INTERSECTION_CORNER_DEPARTS) {
+        let levered = {
+            let tau = (mid(tau_a).powi(2) + mid(tau_b).powi(2)).sqrt();
+            let w = (t.hi() - t.lo()) * speed[0].max(speed[1]) / tau;
+            (w.is_finite() && w > 0.0).then(|| (rise * at(w), band))
+        };
+        match site_sign("rise", rise, SELF_INTERSECTION_CORNER_DEPARTS, levered) {
             Some(Sign::Positive) => match on {
                 // The advance along the columns, one strict sign over
                 // the whole run.
@@ -12659,7 +12737,7 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_dir(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
+    match site_sign("vcorner", side, SELF_INTERSECTION_CORNER, Some((side * len, band))) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local(None)),
@@ -13650,7 +13728,14 @@ fn leaves_line(
     }
     let up = at(sigma * end.away());
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t| {
-        enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS)
+        let x = h.rate(held, t) * up;
+        let levered = x * at((t.hi() - t.lo()) * speed[held.index()]);
+        site_sign(
+            "line",
+            x,
+            SELF_INTERSECTION_CORNER_DEPARTS,
+            Some((levered, band)),
+        )
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -14450,7 +14535,7 @@ fn graph_read(
                 }))
             };
             let run = if let Some((_, ends)) = straight(surface, o, th.corner.vertex) {
-                let l = leaving(piece, th, column, tau, rising, above, vertex, (x, y), band)?;
+                let l = leaving(piece, th, column, tau, ts, rising, above, vertex, (x, y), band)?;
                 // The fold-back. Two stated defences, which no row
                 // reaches: under `run` the shared cell is the line's,
                 // which a zero of the curve alone does not hold (such a
@@ -19287,7 +19372,13 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    enclosure_sign_as(least, SELF_INTERSECTION_MONOTONE) == Some(Sign::Positive)
+    let band = Band::linear(geom_core::Tol::witness()).ok();
+    site_sign(
+        "monotone",
+        least,
+        SELF_INTERSECTION_MONOTONE,
+        band.map(|b| (least, b)),
+    ) == Some(Sign::Positive)
 }
 
 /// **One face's sign against a separator at a stated extent**, as the
@@ -24816,6 +24907,64 @@ mod presentation_rows {
     /// legs, at the default ε and at 1e-6), if a lean holding zero is
     /// read as a side (the rounding legs), or if the ray's decision is
     /// not asked.
+    /// REVIEW PROBE: what each spike or slit angle reads, by rim and cell.
+    #[test]
+    fn review_probe_spike_scan() {
+        let local = both_rims_and_vertex_1();
+        for reach in [1e-2, 1.0, 1e3] {
+            for sign in [1.0, -1.0] {
+                let mut line = String::new();
+                for e in -40..=-8 {
+                    let e = f64::from(e) * 0.5;
+                    let angle = sign * 10f64.powf(e);
+                    let cell = 0.1 * angle.abs() * reach;
+                    let f =
+                        sector_of_reach(PZ, PX, [angle.cos(), angle.sin(), 0.0], (1, 2), reach);
+                    let got = read(present_plane(
+                        &cell_of(&f, &local, (-cell, cell), (-cell, cell)),
+                        &[],
+                        &[vertex(1)],
+                        band(),
+                    ));
+                    let c = match got {
+                        Read::Pair(..) => 'P',
+                        Read::Of(..) => 'O',
+                        Read::Structural => 'S',
+                        Read::Local => 'L',
+                        Read::Vacuous => 'V',
+                        Read::Collapsed => 'C',
+                    };
+                    line.push(c);
+                }
+                println!(
+                    "PROBE spike scan reach {reach:e} sign {sign} 1e-20..1e-4 by half decades: {line}"
+                );
+            }
+        }
+    }
+
+    /// REVIEW PROBE: a strip's end at and about a straight angle.
+    #[test]
+    fn review_probe_strip_end_at_a_straight_angle() {
+        for w in [0.0, 1e-300, -1e-300, 1e-18, -1e-18, 1e-12, -1e-12] {
+            let (plane, b) = segments(&[
+                (1, (0.0, 0.0), (10.0, 0.0), [1, 2]),
+                (2, (10.0, 0.0), (10.5, w), [2, 3]),
+                (3, (10.5, w), (0.0, 1.0), [3, 4]),
+            ]);
+            let end = holding(&[0, 1, 2], &[2, 3]);
+            let got = present_in(&plane, &b, ((9.99, 10.6), (-1.0, 1.0)), &end, &[1]);
+            println!(
+                "PROBE strip end, second edge turned by w={w:e} over 0.5: {}",
+                match &got {
+                    Ok(Presentation::Of(q)) => format!("Of x {:?} y {:?}", q.x, q.y),
+                    Ok(_) => "other Ok".to_string(),
+                    Err(e) => format!("{e:?}"),
+                }
+            );
+        }
+    }
+
     #[test]
     fn a_spike_or_a_slit_is_cut_by_its_sides_sign_and_not_at_a_rounding() {
         let local = both_rims_and_vertex_1();
@@ -48555,6 +48704,29 @@ mod posed_rows {
     /// under the band, holds; a cell `2e-6` tall across the pole, where
     /// the chart folds, does not, however small. Red if the eigenvalue is
     /// held against the band, or its sign is not read.
+    /// REVIEW PROBE: cells of a sphere's chart at and across its pole,
+    /// off centre, where the chart is not one-to-one.
+    #[test]
+    fn review_probe_monotone_off_centre_at_the_pole() {
+        let s = sphere();
+        let pole = core::f64::consts::FRAC_PI_2;
+        let mut wrong = Vec::new();
+        for (u, v) in [
+            ((0.0, 1e-6), (pole - 3e-6, pole + 1e-6)),
+            ((0.0, 1e-6), (pole - 2e-6, pole)),
+            ((0.0, 1.0), (pole - 0.3, pole + 0.1)),
+            ((0.0, 1.0), (pole - 0.2, pole)),
+            ((0.0, 1e-12), (pole - 3e-12, pole + 1e-12)),
+        ] {
+            let got = super::monotone(&s, u, v);
+            println!("PROBE monotone u {u:?} v-pole ({:e}, {:e}): {got}", v.0 - pole, v.1 - pole);
+            if got {
+                wrong.push((u, v));
+            }
+        }
+        assert!(wrong.is_empty(), "read one-to-one on the pole: {wrong:?}");
+    }
+
     #[test]
     fn the_monotone_arm_holds_by_its_eigenvalues_sign_however_small() {
         let s = sphere();

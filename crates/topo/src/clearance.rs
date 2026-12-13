@@ -6846,6 +6846,28 @@ pub fn embedded<
     band: Band,
     budgets: Budgets,
 ) -> EmbeddingReport {
+    // REVIEW PROBE: the door's verdict and receipt, logged under REVIEW_LOG.
+    let n = faces.len();
+    let report = embedded_inner(of, faces, band, budgets);
+    if std::env::var_os("REVIEW_LOG").is_some() {
+        eprintln!(
+            "REVIEWLOG {} faces={n} | {:?} | {:?}",
+            core::any::type_name::<T>(),
+            report.verdict,
+            report.receipt
+        );
+    }
+    report
+}
+
+fn embedded_inner<
+    T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
+>(
+    of: &crate::Geometric<'_, T>,
+    faces: Vec<FaceKey>,
+    band: Band,
+    budgets: Budgets,
+) -> EmbeddingReport {
     let lane = ClearanceLane::<T>::certified();
     let side = Side {
         body: of.body(),

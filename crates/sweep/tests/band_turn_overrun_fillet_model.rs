@@ -742,3 +742,153 @@ fn arc_between(body: &Body<f64>, p: V, q: V) -> Option<EdgeKey> {
             || (norm(sub(a, q)) < 1e-9 && norm(sub(b, p)) < 1e-9)
     })
 }
+
+/// REVIEW PROBE (PR 9120's review): the filleted box corner leaning
+/// square, the door asked of the pair `2v1` × `9v1`, of `2v1` × `12v1`
+/// and of the body; and, measured off the built body's own curves, how
+/// the edges of each face of the pair meet at each vertex, and how far
+/// `9v1`'s edges stand off `2v1`'s plane from a vertex both hold.
+#[test]
+fn review_probe_fillet_corner() {
+    let z = geom_core::Band::linear(tol()).expect("band").zero() / 1e-9;
+    let (square, turn) = leaning_turn(-(3e-5 * z).to_radians().tan());
+    for order in [[0, 1], [1, 0]] {
+        let ord = [turn[order[0]], turn[order[1]]];
+        let out = build(&square, &ord, D, "probe").expect("builds");
+        let g = out.body.geometric();
+        let b = g.body();
+        let name = |k: topo::FaceKey| format!("{k:?}").replace("FaceKey(", "").replace(')', "");
+        let all: Vec<topo::FaceKey> = b.faces().map(|(k, _)| k).collect();
+        let pick = |names: &[&str]| -> Vec<topo::FaceKey> {
+            all.iter().copied().filter(|k| names.contains(&name(*k).as_str())).collect()
+        };
+        for (what, faces) in [
+            ("pair 2v1x9v1", pick(&["2v1", "9v1"])),
+            ("pair 2v1x12v1", pick(&["2v1", "12v1"])),
+            ("body", all.clone()),
+        ] {
+            let rep = topo::clearance::embedded(
+                &g,
+                faces,
+                geom_core::Band::linear(tol()).expect("band"),
+                topo::clearance::Budgets {
+                    max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            println!(
+                "PROBE fillet mutant={:?} order {order:?} {what}: {:?} | {}",
+                std::env::var("WAS_MUTANT").unwrap_or_default(),
+                rep.verdict,
+                format!("{:?}", rep.receipt).chars().take(300).collect::<String>()
+            );
+        }
+        let face_of = |h: topo::HalfEdgeKey| {
+            b.get_loop(b.get_half_edge(h).unwrap().parent_loop).unwrap().face
+        };
+        let pt = |v: topo::VertexKey| point_at(b, v);
+        // An edge's point at a share `s` of its span from the vertex `v`.
+        let along = |e: EdgeKey, v: topo::VertexKey, s: f64| -> V {
+            let (v0, _) = b.edge_vertices(e).unwrap();
+            let c = b.get_curve_geom(b.get_edge(e).unwrap().curve).unwrap();
+            let c = c.certified().unwrap();
+            let (t0, t1) = c.params();
+            let t = if v == v0 { t0 + s * (t1 - t0) } else { t1 - s * (t1 - t0) };
+            let p = c.carrier().eval(t);
+            [p.x, p.y, p.z]
+        };
+        let edges: Vec<(EdgeKey, [topo::FaceKey; 2])> = topo::query::all_edges(b)
+            .into_iter()
+            .map(|e| {
+                let r = b.get_edge(e).unwrap();
+                (e, [face_of(r.he_plus), face_of(r.he_minus)])
+            })
+            .collect();
+        let pair = pick(&["2v1", "9v1"]);
+        let (plane, cyl) = (pair[0], pair[1]);
+        println!("PROBE fillet faces {} {}", name(plane), name(cyl));
+        // 2v1's plane off three of its vertices farthest apart.
+        let pv: Vec<V> = edges
+            .iter()
+            .filter(|(_, f)| f.contains(&plane))
+            .flat_map(|(e, _)| {
+                let (a, c) = b.edge_vertices(*e).unwrap();
+                [pt(a), pt(c)]
+            })
+            .collect();
+        let mut best = (0.0, [0.0; 3], [0.0; 3]);
+        for i in &pv {
+            for j in &pv {
+                let n = cross(sub(*i, pv[0]), sub(*j, pv[0]));
+                if norm(n) > best.0 {
+                    best = (norm(n), unit(n), pv[0]);
+                }
+            }
+        }
+        let off_plane = |p: V| dot(sub(p, best.2), best.1);
+        for f in [plane, cyl] {
+            let mine: Vec<&(EdgeKey, [topo::FaceKey; 2])> =
+                edges.iter().filter(|(_, fs)| fs.contains(&f)).collect();
+            let mut verts: Vec<topo::VertexKey> = Vec::new();
+            for (e, _) in &mine {
+                let (a, c) = b.edge_vertices(*e).unwrap();
+                for v in [a, c] {
+                    if !verts.contains(&v) {
+                        verts.push(v);
+                    }
+                }
+            }
+            for v in verts {
+                let at_v: Vec<&&(EdgeKey, [topo::FaceKey; 2])> = mine
+                    .iter()
+                    .filter(|(e, _)| {
+                        let (a, c) = b.edge_vertices(*e).unwrap();
+                        a == v || c == v
+                    })
+                    .collect();
+                let mut line = format!("PROBE fillet face {} vertex {v:?} at {:?}:", name(f), pt(v));
+                let tans: Vec<V> = at_v
+                    .iter()
+                    .map(|(e, _)| unit(sub(along(*e, v, 1e-7), pt(v))))
+                    .collect();
+                for (i, (e, fs)) in at_v.iter().enumerate() {
+                    let (a, c) = b.edge_vertices(*e).unwrap();
+                    let other = if fs[0] == f { fs[1] } else { fs[0] };
+                    line.push_str(&format!(
+                        " [{e:?} with {} chord {:.3e} tan {:?}]",
+                        name(other),
+                        norm(sub(pt(a), pt(c))),
+                        tans[i].map(|x| (x * 1e9).round() / 1e9)
+                    ));
+                }
+                if tans.len() == 2 {
+                    let ang = norm(cross(tans[0], tans[1])).atan2(dot(tans[0], tans[1]));
+                    line.push_str(&format!(
+                        " angle {ang:.6e} rad (pi-angle {:.6e})",
+                        core::f64::consts::PI - ang
+                    ));
+                }
+                println!("{line}");
+                if f == cyl {
+                    for (e, fs) in &at_v {
+                        if fs.contains(&plane) {
+                            continue;
+                        }
+                        let d: Vec<String> = [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 0.5, 1.0]
+                            .iter()
+                            .map(|&s| {
+                                let p = along(*e, v, s);
+                                format!("{s:e}: gone {:.3e} off {:.3e}", norm(sub(p, pt(v))), off_plane(p))
+                            })
+                            .collect();
+                        println!(
+                            "PROBE fillet   9v1's {e:?} from {v:?} (vertex off 2v1's plane {:.3e}): {}",
+                            off_plane(pt(v)),
+                            d.join("; ")
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
