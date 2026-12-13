@@ -514,7 +514,9 @@ curve pairs.
   on a choice inside the band that its answer cannot depend on, it is
   posed so that the choice does not arise (a ray within the band of an
   edge meets the edge, half a crossing for each face the edge bounds;
-  within the band of a vertex it reads nothing).
+  within the band of a vertex it reads nothing). Being within the band
+  is itself a reading, decided where the distance lies below Kε at
+  every member and undecided only where it straddles Kε.
 - At `T = f64` predicates are total: margins within K·ε escalate (the
   *sliver band* — semantically indeterminate even under exact
   arithmetic). K is a policy dial — refusal rate and f64 noise headroom
