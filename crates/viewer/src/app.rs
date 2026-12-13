@@ -18127,6 +18127,295 @@ mod properties_pane_tests {
             );
         }
     }
+
+    /// Review probes for PR 9164 (uncommitted).
+    mod review_draw_on {
+        use super::*;
+        use pncad::document::{DrawnOn, ProfileProgram, VarId};
+
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> RecipeNodeId {
+            let doc = driven.app.session.doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .expect("the node")
+        }
+
+        fn drawn_on(driven: &Driven, profile: RecipeNodeId) -> Option<DrawnOn> {
+            match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(program)) => program.on.clone(),
+                other => panic!("a profile: {other:?}"),
+            }
+        }
+
+        /// Whether `text` holds a node tag: 12 hex digits in a run.
+        fn has_tag(text: &str) -> bool {
+            let chars: Vec<char> = text.chars().collect();
+            chars.windows(12).any(|w| {
+                w.iter().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    && w.iter().any(|c| c.is_ascii_alphabetic())
+            })
+        }
+
+        fn runs(driven: &mut Driven) -> Vec<String> {
+            driven.quiet().into_iter().map(|(t, _)| t).collect()
+        }
+
+        /// **G4**: the Draw on panel's lines name nodes without their tag.
+        #[test]
+        fn review_the_draw_on_panel_shows_no_tag() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(vec![
+                SessionOp::AddRevolve {
+                    profile,
+                    axis_through: [
+                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                        pncad::document::Formula::zero(pncad::document::Dimension::Length),
+                    ],
+                    axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+                    angle: crate::test_support::ang(1.0),
+                },
+                SessionOp::AddDatum {
+                    space: VarId::WORLD,
+                },
+            ]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            let before = runs(&mut driven);
+            for run in before.iter().filter(|r| r.contains("drawn free") || r.contains("Draw")) {
+                eprintln!("properties run: {run:?}");
+            }
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            let painted = runs(&mut driven);
+            let mut leaks = Vec::new();
+            for run in &painted {
+                if run.contains("Draw on") || run.contains("moves with it") || run.starts_with("frame") || run.contains("drawn on") {
+                    eprintln!("panel run: {run:?}");
+                    if has_tag(run) {
+                        leaks.push(run.clone());
+                    }
+                }
+            }
+            assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
+        }
+
+        /// **Dispatcher claim 2**: a datum downstream of the profile (in its
+        /// extrude's own space) picked in the graph is not held, and no
+        /// commit is offered for it.
+        #[test]
+        fn review_a_downstream_datum_is_not_offered() {
+            let profile = startup_node(0);
+            let (plate_doc, _) = crate::scene::plate_with_hole(pncad::tolerance::witness())
+                .expect("the plate fixture");
+            let space = plate_doc.output(extrude(), 1).expect("the extrude's space");
+            let mut driven = Driven::with(vec![SessionOp::AddDatum { space }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            let tool = driven.app.tools.repick().cloned().expect("the tool is open");
+            let held = !matches!(tool.held_picks(), crate::combine::Repicking::Frame(None));
+            let op = tool.op();
+            eprintln!("held: {held}; op formed: {}", op.is_ok());
+            let painted = runs(&mut driven);
+            for run in painted.iter().filter(|r| r.contains("frame") || r.contains("Draw on") || r.contains("cycle") || r.contains("read")) {
+                eprintln!("run: {run:?}");
+            }
+            let before = driven.app.session.doc().clone();
+            if held {
+                driven.click(crate::combine::DRAW_ON);
+                let after = runs(&mut driven);
+                for run in after.iter().filter(|r| r.contains("cycle") || r.contains("refus") || r.contains("itself") || r.contains("reads")) {
+                    eprintln!("after commit run: {run:?}");
+                }
+                eprintln!("doc unchanged: {}", *driven.app.session.doc() == before);
+            }
+            assert!(!held && op.is_err(), "a datum downstream of the profile is offered as its frame");
+        }
+
+        /// **Dispatcher claim 1, through undo and redo**: Draw on a datum,
+        /// Draw free, then undo both and redo both.
+        #[test]
+        fn review_draw_on_and_free_round_trip_through_undo_and_redo() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum);
+            let start = driven.app.session.doc().clone();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            assert!(drawn_on(&driven, profile).is_some(), "drawn on the datum");
+            let on = driven.app.session.doc().clone();
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(drawn_on(&driven, profile), None, "free again");
+            let free = driven.app.session.doc().clone();
+            assert!(free == start, "Draw free returns the document Draw on started from");
+            driven.perform(SessionOp::Undo);
+            assert!(*driven.app.session.doc() == on, "undo returns to on the datum");
+            driven.perform(SessionOp::Undo);
+            assert!(*driven.app.session.doc() == start, "undo returns to the start");
+            driven.perform(SessionOp::Redo);
+            assert!(*driven.app.session.doc() == on, "redo returns to on the datum");
+            driven.perform(SessionOp::Redo);
+            assert!(*driven.app.session.doc() == free, "redo returns to free");
+        }
+
+        /// Each face of the plate's extrude, as a pick on its drawn copy,
+        /// with its carrier's kind.
+        fn plate_faces(driven: &Driven) -> Vec<(crate::session::FaceSelection, String)> {
+            let (_, ev) = driven.app.session.landed_pair().expect("landed");
+            pncad::select::all_faces(ev, extrude())
+                .into_iter()
+                .map(|name| {
+                    let kind = format!(
+                        "{:?}",
+                        pncad::select::face_carrier_kind(ev, extrude(), &name)
+                    );
+                    (
+                        crate::session::FaceSelection {
+                            name,
+                            node: placement(),
+                            body: 0,
+                        },
+                        kind,
+                    )
+                })
+                .collect()
+        }
+
+        fn new_datum_on(face: &crate::session::FaceSelection, button: &str) -> (Driven, bool, Vec<String>) {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(face.clone()));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(button);
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            let mated = constraints.iter().any(|c| c.mate().is_some());
+            let painted = runs(&mut driven);
+            (driven, mated, painted)
+        }
+
+        /// **Dispatcher claim 3**: New plane seats on every planar face of
+        /// the plate; a curved face is refused with its reason.
+        #[test]
+        fn review_new_plane_on_each_face_of_the_plate() {
+            let driven = Driven::with(Vec::new());
+            let faces = plate_faces(&driven);
+            drop(driven);
+            let mut unseated = Vec::new();
+            for (face, kind) in &faces {
+                let (_, mated, painted) = new_datum_on(face, "New plane");
+                eprintln!("New plane on {:?} ({kind}): mated {mated}", face.name.path);
+                if !mated {
+                    for run in painted.iter().filter(|r| r.contains("mate") || r.contains("plane") || r.contains("cylind") || r.contains("curved") || r.contains("flat")) {
+                        eprintln!("    run: {run:?}");
+                    }
+                    if kind.contains("Plane") {
+                        unseated.push(face.name.path.clone());
+                    }
+                }
+            }
+            assert!(unseated.is_empty(), "planar faces New plane did not seat on: {unseated:?}");
+        }
+
+        /// **Dispatcher claim 3, an instance**: New plane on a planar face
+        /// of an instance seats the datum on it.
+        #[test]
+        fn review_new_plane_on_an_instances_face() {
+            let tol = pncad::tolerance::witness();
+            let (dir, part, _) = part_workspace("review new plane instance", tol);
+            let mut driven = Driven::with(vec![
+                SessionOp::NewDocument {
+                    name: "review-new-plane-instance".to_owned(),
+                },
+                SessionOp::Save(dir.join("assembly.pncad")),
+                SessionOp::AddInstance { id: part.id() },
+            ]);
+            driven.settle();
+            driven.app.tools.close();
+            let instance = the_instance(driven.app.session.committed_doc());
+            let faces: Vec<(crate::session::FaceSelection, String)> = {
+                let (_, ev) = driven.app.session.landed_pair().expect("landed");
+                pncad::select::all_faces(ev, instance)
+                    .into_iter()
+                    .map(|name| {
+                        let kind = format!(
+                            "{:?}",
+                            pncad::select::face_carrier_kind(ev, instance, &name)
+                        );
+                        (
+                            crate::session::FaceSelection {
+                                name,
+                                node: instance,
+                                body: 0,
+                            },
+                            kind,
+                        )
+                    })
+                    .collect()
+            };
+            eprintln!("instance faces: {}", faces.len());
+            let (face, kind) = faces
+                .iter()
+                .find(|(_, k)| k.contains("Plane"))
+                .expect("a planar face")
+                .clone();
+            driven.select(Selection::Face(face.clone()));
+            driven.settle();
+            let painted = runs(&mut driven);
+            let offered = painted.iter().any(|r| r == "New plane");
+            eprintln!("New plane offered on the instance face ({kind}): {offered}");
+            if !offered {
+                driven.click(crate::pane::create::ADD_FEATURE);
+            }
+            driven.click("New plane");
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            let mated = constraints.iter().any(|c| c.mate().is_some());
+            let painted = runs(&mut driven);
+            for run in painted.iter().filter(|r| r.contains("mate") || r.contains("Place") || r.contains("plane")) {
+                eprintln!("    run: {run:?}");
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(mated, "the datum is seated on the instance's face");
+        }
+
+        /// **Choice 5**: New axis on the hole's wall reads its axis.
+        #[test]
+        fn review_new_axis_on_the_hole_wall() {
+            let driven = Driven::with(Vec::new());
+            let faces = plate_faces(&driven);
+            drop(driven);
+            for (face, kind) in faces.iter().filter(|(_, k)| !k.contains("Plane")) {
+                let (_, mated, painted) = new_datum_on(face, "New axis");
+                eprintln!("New axis on {:?} ({kind}): mated {mated}", face.name.path);
+                for run in painted.iter().filter(|r| r.contains("mate") || r.contains("axis")) {
+                    eprintln!("    run: {run:?}");
+                }
+            }
+        }
+    }
 }
 
 /// **A click in the viewport while the index seam is busy**, driven
