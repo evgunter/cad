@@ -210,3 +210,51 @@ Ev, whether a waiting draft lands by itself once it fits; the designers
 crossed twice on it, so I stopped the rounds there. On approval: two
 units (hold plus draft lifetime; failed profile's loops), and a drive of
 dragging a variable through an invalid range.
+
+## 2026-12-13: picked up in a cloud session; batch 3
+
+Picked up from the branch state (the laptop lanes' reports did not
+survive: 9033's Fable review and 8981's second round are not on
+record). Merged main into `ux/editing`, `ux/viewport` and this branch;
+all three were ~4,700 commits behind and merged clean apart from one
+tracker conflict here. The user asked for as much parallel work as
+possible (usage expires soon) and for reviews on Opus 5.5 unless a
+unit is tricky enough for a cross-model read; reviewer experiments
+are not recorded this sitting, designer rows are.
+
+- **9033 (`ux/editing`)**: re-reviewed, FULL, one Opus 5.5 (the loop
+  placement and the scroll hold carry claims reading does not settle;
+  not tricky enough to need a second model).
+- **8981 (`ux/viewport`)**: re-reviewed, FULL, one Opus 5.5, at its
+  head after the fix pass. The FaceChart verdict change is the one
+  kernel-adjacent claim and the first review's must-fix; it is named
+  as a claim.
+- **9035**: Ev's D3 comment asks whether a failed profile, being
+  representable, should simply land (undoably) instead of waiting as a
+  draft. A further round: one Opus 5.5 and one Fable 5.2 designer,
+  fresh (the first round's designers are gone), labelled C and D.
+- **Split**: `the-revolve-axis-is-not-drawn` is parked on SELFREF U7;
+  its re-seat half is `a-profile-cannot-be-re-seated-on-a-datum`.
+- **Lanes, each its own cloud session** (this container's one cargo
+  mutex would serialize four builds), all started from one merge of
+  `ux/editing`, `ux/viewport` and this branch, since each touches
+  ground those PRs change:
+  - `ux/inspector`: the 8950 surfaces (create bar, inspector order,
+    `EditSurface`, Variables pane, one-row values with `⋯` doors),
+    with `the-properties-pane-offers-what-does-nothing` and
+    `node-names-carry-their-digest`. It owns the one doors menu for a
+    slot, pushed early.
+  - `ux/profile-rows`: `the-profile-editor-reads-as-code` and
+    `clicking-a-profile-segment-does-not-open-its-step`, calling the
+    inspector lane's doors menu rather than writing a second.
+  - `ux/failure-at-site`: 8951's first unit, with
+    `a-node-failure-is-told-in-metres-whatever-the-notation` and
+    `a-failures-site-is-said-twice`.
+  - `ux/draw-on-datum`: `a-profile-cannot-be-re-seated-on-a-datum`
+    and `new-plane-ignores-the-picked-face` (P2, same ground).
+  - `ux/chrome-tail` (P2/P3, all E): the new document's name, the
+    Checks window's place and Escape, focus after a commit.
+  - Exploratory drive 2, on the same merge, for what drive 1 did not
+    reach (a datum-based part, a path sweep, loft, shell, patterns,
+    assembly).
+  Review tiers are set as each lane reports.

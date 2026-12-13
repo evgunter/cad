@@ -2,10 +2,11 @@
 id: a-failure-reads-in-kernel-vocabulary
 kind: issue
 title: a failed feature explains itself in kernel vocabulary, in metres, with nothing in the viewport saying what the colours mean
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
+branch: ux/failure-at-site
 ---
 
 ## Finding
