@@ -4,7 +4,8 @@ kind: issue
 title: A plain build carries edge and row certificates that claim a smaller residual than the record as it stands earns, and a row's carried envelope pads a measured volume
 status: open
 opened: 2026-12-06
-priority: P1
+priority: P3
+cost: M
 ---
 
 

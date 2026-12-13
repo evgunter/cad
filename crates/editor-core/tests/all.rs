@@ -806,6 +806,8 @@ mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
+#[path = "the_gather_reads_the_records_of_what_it_gathers.rs"]
+mod the_gather_reads_the_records_of_what_it_gathers;
 
 #[path = "m10_10_evidence_interval.rs"]
 mod m10_10_evidence_interval;
@@ -1023,3 +1025,5 @@ mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_gather_records.rs"]
+mod review_gather_records;
