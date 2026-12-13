@@ -270,6 +270,21 @@ Bisected to PR 8821 (lift-corners, EMBEDSMOOTH's own): the hulled corner end mad
 ## 2026-12-13 — spline-seam: PR 9131 to dual review
 
 The dome's tangent quarters needed no second-order reading: tier 3 classes no edge beside a spline face and a spline has no carrier, so 8900's arm never ran. The lane built `spline_plane` (the plane of a spline edge whose control points are exactly coplanar, decided by an exact determinant) and read a pole corner whose regular side lies on the plane's edges as zero. All six pairs hold; five mutants each red. Filed P3s: a meridian coplanar only to rounding; a face short of its collapsed side; and `design: true` `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (no witness; held until one appears). Two Opus reviewers on 9131 (A the plane's soundness, B reach and record).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **Closed `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`: a planar spline edge's plane parts the dome's quarters.**
+  - **Re-measured on main `0a692459ed`.** PR 8900 did not move the row. Tier 3 classes a spline-beside edge `None`, and a spline face has no `implicit_of`, so the tangent-seam arm never runs.
+  - **Where it stopped.** Traced: every refusal is the depth floor beside the pole. A quarter's cell along the meridian meets the other quarter's cell, which does not reach the meridian, about 1e-8 m away. No plane is built through a spline edge, and the edge's graph has no value to sign that cell.
+  - **The fix is first order.** All four shared edges are meridians: the fixture's knot lines are too, at 90° and 270°.
+    - `injective::spline_plane` builds the plane of a spline edge whose control points are points decided coplanar by an exact expansion.
+    - A corner's regular side beside a collapsed one is marked `on_edges` and read on its edges under a plane listing them.
+    - All six pairs hold in 23–28 splits. The pin turns to `Holds`. Both halves and the plane's three exactness checks are mutation-checked.
+  - **Filed:** `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` (P3), `a-spline-face-short-of-its-collapsed-side-is-not-run-on` (P3; moved out of the closed row), and `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (P3, design: the fork, no witness).
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **PR 9131's dual review answered** (both LAND-WITH-FIXES, no false `Embedded`).
+  - `spline_plane` now guards the exact products' range (reviewer A's `1e-170` probe).
+  - It returns a unit normal.
+  - A corner's side past its edge is not marked on it.
+  - The corner's ε concession is argued at its site.
+  - Each fix is pinned by a row that is red under its mutant.
+  - The rounding row is P2. The non-planar fork row drops `design: true`, since its next step is a witness.
 - 2026-12-13: (EMBEDSMOOTH lane `embedsmooth/iso-arc`) Closed `an-iso-arcs-moving-coordinate-is-read-as-affine-in-its-parameter`. No production rim reached the fail-open branch. `iso_params` is read only on a whole side, which is analytic, and an iso row certifies only on a spline chart. `affine_line` now refuses a use with no row: only a harmonic row with no cosine or sine term on its moving channel is admitted. That closes the latent wrong fit, which would have fallen short of the true parameters (the unsound direction). Pinned by `an_arc_rims_side_reads_no_parameters` on a real `IsoArc`, mutation-checked. Two fixtures now carry the harmonic rows a body stores.
 
 ## 2026-12-13 — 9133 merges (iso-arc)
