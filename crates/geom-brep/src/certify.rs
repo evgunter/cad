@@ -2447,8 +2447,8 @@ impl<T: Real> core::fmt::Debug for EdgeCurve<T> {
 }
 
 impl<T: Decide> EdgeCurve<T> {
-    /// **The edge door**, at every scalar (the crate README, "Every
-    /// scalar's edge door"): the mint, then the edge's checks over the
+    /// **The edge door**, at every scalar (the crate README, "The locus
+    /// ladder and its certificate"): the mint, then the edge's checks over the
     /// minted edge through the scalar's certify bridge
     /// ([`Real::certified`]). A certifying scalar runs every check of
     /// [`EdgeCurve::certify`] and holds the [`Certificate`]; a scalar
@@ -2460,7 +2460,10 @@ impl<T: Decide> EdgeCurve<T> {
     /// edges whose carrier, interval and surfaces the door keeps, of
     /// which check 6 reads the locus ([`Certificate::locus`]) whose
     /// support is this spec's carrier, interval, surface pair and band,
-    /// and derives it again where none is.
+    /// and derives it again where none is. At a scalar that never
+    /// certifies a kept certificate is [`geom_core::Uncertified`], which
+    /// nothing opens because no check runs there, so a door keeps what
+    /// an edge holds with one spelling at every scalar.
     ///
     /// # Errors
     ///
@@ -2541,9 +2544,9 @@ struct MintedEdge<T: Real> {
 
 impl<T: Decide> MintedEdge<T> {
     /// **Mints** `spec`: check 1 and the description's resolution,
-    /// check 2, a stated image's read on an analytic chart and the
-    /// canonical description, in that order — construction at any
-    /// scalar that decides. No sample is read and nothing is certified.
+    /// check 2 and the canonical description, in that order —
+    /// construction at any scalar that decides. No sample is read and
+    /// nothing is certified.
     ///
     /// # Errors
     ///
@@ -2565,9 +2568,6 @@ impl<T: Decide> MintedEdge<T> {
         let read = view.on_view.as_ref().unwrap_or(&spec);
         let resolved = resolve_spec(read, surfaces)?;
         let turn = view.turn(read, band)?;
-        if let Some(surface) = StatedChart::of(&resolved).analytic() {
-            stated_analytic_read(read, surface, band)?;
-        }
         let description = canonical_of(read, &resolved, band)?;
         Ok(Self {
             spec,
@@ -2731,9 +2731,9 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// operation entry via `Band::linear(tol)`).
     ///
     /// The check sequence (fixed order, D9; every check's margin is
-    /// meters against `band`). Checks 1 and 2, a stated image's read on an
-    /// analytic chart and the canonical description are the mint's, and
-    /// run first; every other check reads the minted edge:
+    /// meters against `band`). Checks 1 and 2 and the canonical
+    /// description are the mint's, and run first; every other check reads
+    /// the minted edge:
     ///
     /// 1. Implementedness: described surfaces resolve and are not
     ///    `Nurbs`, except the described NURBS wall of an `Intersection`
@@ -4051,10 +4051,13 @@ impl<T: Real> EdgeCurve<T> {
     /// description's chart image is read on the same new parameter (the
     /// caller's, [`crate::Pcurve::stretched`]).
     ///
-    /// The certificate is `{samples, max_residual}`, a distance between
+    /// The certificate's number is `max_residual`, a distance between
     /// the description and its carrier at the schedule's parameters, and
     /// the turn is the interval against one period. An isometry keeps
-    /// both. Under a stretch the schedule's parameters are the same
+    /// both. The certificate's locus ([`Certificate::locus`]) keeps its
+    /// own support, this edge's carrier, interval and surfaces: check 6
+    /// reads it only where that support is the image's by value, and
+    /// derives the image's again wherever the map moved it. Under a stretch the schedule's parameters are the same
     /// points, read on the stretched parameter, so both are the image's.
     /// That holds only where the arguments are this edge's data under one
     /// isometry, or under the family of isometries a boxed motion
@@ -5553,36 +5556,25 @@ fn stated_refusal<T: Real>(
 /// a carrier shown off its face ends as the read ([`mint_refusal`]). How
 /// much of the span the read bounds is its class's
 /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
-/// A spline net's read in band is not an ending: the certificate bounds
-/// the net over the span ([`stated_analytic_bound`]), which settles it,
-/// so the mint ends only a read that shows the net off its face.
 fn stated_analytic_read<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    match crate::read_incidence(
+    crate::read_incidence(
         &spec.carrier,
         spec.param_start,
         spec.param_end,
         surface,
         band,
-    ) {
-        Err(PcurveCertifyError::Incidence(read))
-            if spec.carrier.kind() == geom::CurveKind::Nurbs && !read.read().is_definite() =>
-        {
-            Ok(())
-        }
-        read => read.map_err(|e| mint_refusal(e, surface, &spec.carrier)),
-    }
+    )
+    .map_err(|e| mint_refusal(e, surface, &spec.carrier))
 }
 
 /// **A stated chart image's read on an analytic chart, at the
-/// certificate** (D3): a spline net read bounded over the span
-/// ([`crate::pcurve_cache::read_net_bound`]), since the mint's
-/// [`stated_analytic_read`] and the schedule's residual meter it at
-/// samples only. Every other carrier's read is the mint's, which bounds
-/// what its class bounds.
+/// certificate** (D3): [`stated_analytic_read`], save that a spline net
+/// is read bounded over the span ([`crate::pcurve_cache::read_net_bound`]),
+/// since the schedule's residual meters the image at its samples only.
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
@@ -5599,7 +5591,7 @@ fn stated_analytic_bound<T: Decide>(
         -> Result<crate::pcurve_cache::projected::OffsetRead<T>, PcurveCertifyError>,
 ) -> Result<(), CertifyError> {
     if spec.carrier.kind() != geom::CurveKind::Nurbs {
-        return Ok(());
+        return stated_analytic_read(spec, surface, band);
     }
     crate::pcurve_cache::read_net_bound(
         &spec.carrier,
@@ -6926,6 +6918,43 @@ mod tests {
     use crate::mapped::{MappedCurve, MappedSource, SketchSegment};
 
     use super::*;
+
+    /// **A minted edge has one constructor** (`MintedEdge::minted`): the
+    /// source builds a `MintedEdge` value in one place, so every edge's
+    /// read spec, turn, resolution and canonical description come from
+    /// one mint. Red under a second literal, in a `MintedEdge` impl
+    /// (`Self { .. }`) or anywhere else (`MintedEdge { .. }`).
+    #[test]
+    fn a_minted_edge_has_one_constructor() {
+        let code = test_utils::source::code_only(include_str!("certify.rs"));
+        let mut sites: Vec<usize> = code
+            .match_indices("MintedEdge {")
+            .map(|(at, _)| at)
+            .collect();
+        let mut impls = 0;
+        for (at, header) in code.match_indices("> MintedEdge<T> {") {
+            impls += 1;
+            let open = at + header.len() - 1;
+            let close = test_utils::source::balanced_end(&code, open).expect("an impl closes");
+            sites.extend(
+                code[open..close]
+                    .match_indices("Self {")
+                    .map(|(k, _)| open + k)
+                    .filter(|&k| !code[..k].trim_end().ends_with("let")),
+            );
+        }
+        assert!(impls >= 2, "the walk found {impls} `MintedEdge` impls");
+        assert_eq!(
+            sites.len(),
+            1,
+            "`MintedEdge` literals at byte offsets {sites:?}"
+        );
+        let minted = code.find("fn minted(").expect("the mint's constructor");
+        assert!(
+            sites[0] > minted && !code[minted..sites[0]].contains("\n    fn "),
+            "the one literal is `MintedEdge::minted`'s"
+        );
+    }
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
