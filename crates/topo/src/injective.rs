@@ -42092,9 +42092,15 @@ mod presentation_rows {
                 "from the start {at_start}: the share starts at the vertex {v}, read {p}..{q}"
             );
             let far = if at_start { v + 0.125 } else { v - 0.125 };
+            let reaches = if at_start {
+                far <= onward
+            } else {
+                onward <= far
+            };
             assert!(
-                (onward - far).abs() < 1e-12,
-                "from the start {at_start}: the share runs a quarter of the span, read {p}..{q}"
+                reaches && (onward - far).abs() < 1e-12,
+                "from the start {at_start}: the share runs a quarter of the span, \
+                 reaching it, read {p}..{q}"
             );
         }
     }
