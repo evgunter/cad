@@ -7,6 +7,7 @@ opened: 2026-12-13
 priority: P1
 cost: M
 branch: boxfinish/named-span
+pr: 9196
 ---
 
 (Filed 2026-12-13 by BOXFINISH's plain-box lane, PR 8496, on its
