@@ -1351,12 +1351,19 @@ picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
 offers. A status arriving or leaving there moves no row under the
-pointer, on any frame, and nor does a refused entry's sentence or a
-`Close loop` offer arriving among the rows (`pane::hold`): while the
-pointer is in the pane, room a block above it gives up is left
-reserved, and room it takes comes from that reserve and then from a
-scroll, drawn again before the frame is shown. Once the pointer leaves
-the pane the reserve and the scroll are given back. The node's recipe graph box keeps its status as a glyph at
+pointer, on any frame, and nor does anything else the pane keys as a
+block arriving, leaving or changing height above the pointer: each
+part of what is said about the selection (its header, its status, the
+display toggle, the product and placement lines, the sweep forms), a
+profile row's fields with the refused sentence under them, a
+`Close loop` offer, the profile editor's verdict, and a slot row's
+refused sentence (`pane::hold`). While the pointer is on the pane's
+rows, room a block above it gives up is left reserved, and room it
+takes comes from that reserve and then from a scroll, drawn again
+before the frame is shown. The reserve and the scroll are given back
+when the pointer leaves the pane, when it rests past the end or beside
+the widest of what the pane draws, and when the selection changes. The
+tool forms at the pane's top are not held. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the

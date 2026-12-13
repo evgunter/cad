@@ -62,15 +62,15 @@ impl ViewerBehavior<'_> {
         self.create_ui(ui);
         self.repick_tool_ui(ui);
         // What is said about the selection, between the tool forms and
-        // its rows: one block, whose arrivals and departures move no row
-        // under the pointer (`pane::hold`).
+        // its rows, after the room the hold reserves (`pane::hold`): each
+        // part a block of its own, so a pointer on one is held when
+        // another above it arrives or leaves.
         super::hold::reserved(ui);
         let standing = self.session.standing();
-        super::hold::block(ui, "said", |ui| {
-            self.standing_ui(ui, &standing);
-            // Under the node's name, above everything that edits it:
-            // what its run said, the one place a failure is put into
-            // words.
+        super::hold::block(ui, "standing", |ui| self.standing_ui(ui, &standing));
+        // Under the node's name, above everything that edits it: what
+        // its run said, the one place a failure is put into words.
+        super::hold::block(ui, "status", |ui| {
             if let Standing::Node {
                 node,
                 present: true,
@@ -78,16 +78,18 @@ impl ViewerBehavior<'_> {
             {
                 self.node_status_ui(ui, *node);
             }
+        });
+        super::hold::block(ui, "display", |ui| {
             if let Some(node) = self.session.selection().node() {
                 self.display_ui(ui, node);
             }
-            self.product_ui(ui);
-            self.placement_ui(ui);
-            // The forms whose op takes the selection, under its header
-            // and above its rows, where a reader who picked it looks
-            // first: nothing at all unless the selection is a profile.
-            self.sweep_ui(ui);
         });
+        super::hold::block(ui, "product", |ui| self.product_ui(ui));
+        super::hold::block(ui, "placement", |ui| self.placement_ui(ui));
+        // The forms whose op takes the selection, under its header and
+        // above its rows, where a reader who picked it looks first:
+        // nothing at all unless the selection is a profile.
+        super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
         match self.session.selection().clone() {
             Selection::None => {
                 ui.weak("select a feature");
@@ -2105,13 +2107,25 @@ pub(crate) fn variable_doors(
 
 /// **The two doors a slot's field has**: a bare number through
 /// `SessionOp::SetSlot`, which replaces an expression as it replaces a
-/// literal, anything else through `SessionOp::SetSlotExpression`.
+/// literal, anything else through `SessionOp::SetSlotExpression`. A
+/// bare zero is the constant `0`, through the text door.
 pub(crate) fn slot_doors(
     node: RecipeNodeId,
     slot: SlotId,
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
-        number: move |value| SessionOp::SetSlot { node, slot, value },
+        // A lone `0` is the constant zero, not a value typed
+        // (DESIGN `[variables.literals]`, GUI-DESIGN G4): it reads the
+        // constant, as the text door reads `0`, and draws no offer. A
+        // zero with a unit (`0 mm`) is text, and is the person's.
+        number: move |value| match value {
+            SlotValue::Continuous(0.0) => SessionOp::SetSlotExpression {
+                node,
+                slot,
+                text: "0".to_owned(),
+            },
+            value => SessionOp::SetSlot { node, slot, value },
+        },
         text: move |text| SessionOp::SetSlotExpression { node, slot, text },
     }
 }
