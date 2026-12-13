@@ -1814,3 +1814,8 @@ still calls the bar less the ring untraced — the carrier moves it.
 
   Two rows newly certify (the narrow sector, the cone cut 1e-6 past a graze). They are re-pinned with a validity argument. (A), the box bound, is not needed. (B), the witness count, is replaced in near-run before its freeze by a best-first search stopped at the band, since a count deciding a verdict is what that unit removes.
   - **Class: a lane diagnosing a stale copy of another unit's file.** A stacked branch's diagnosis is made after merging the current head of each unit beneath it, not on the commit it last merged.
+- 2026-12-13 11:25Z: **wedge-clears goes to the designers.** The lane measured two things, changing nothing:
+  - Every quick refusal of the crossings was the pair-depth stop, `Uncertified` with no witness.
+  - The certificate has no reading that convicts. Its outcomes are `Certified | Split | Refuse | Cusp`, and every `Violated` comes from the distance path, which the clause forbids between faces that share an edge.
+
+  So the question of what ends a routed walk on a crossing body, what the user is told, and at what cost has no answer within the ruled design. It is a fork: one stop refuses a valid body, and the other costs about 100×. Statement: `embed/w3-briefs` `briefs/design-routed-crossing.md` at `fa237002ce`. The protocol's draw is on `analysis/design-fork/embed-what-stops-a-routed-walk-on-a-crossing`; three designers, dispatched concurrently. wedge-clears holds at `b014f389d8` and does not land.
