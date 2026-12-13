@@ -3670,7 +3670,7 @@ struct ConeWinding<T: Real> {
 /// from every start: every joint off the apex is still read, cyclically.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a rim's turn is carried to the axis about the centre a circle stores: owed a reading as a datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn cone_loop_winding<T: Decide>(
     cone: &Surface<T>,
@@ -3750,8 +3750,7 @@ fn cone_loop_winding<T: Decide>(
             // The stored turn about the rim's own centre, carried to the
             // axis at each end.
             Curve3::Circle(the_circle @ geom::Circle { .. }) => {
-                let frame = the_circle.frame();
-                let (n, center) = (frame.axis(), frame.origin());
+                let (n, center) = (the_circle.axis(), the_circle.frame().origin());
                 let own = sense(n, ends_arm)? * (e.t1 - e.t0);
                 let own = if e.forward { own } else { -own };
                 Turn::Carried(EdgeTurn::carried(
@@ -3764,8 +3763,7 @@ fn cone_loop_winding<T: Decide>(
                 ))
             }
             Curve3::Ellipse(the_ellipse @ geom::Ellipse { .. }) => {
-                let frame = the_ellipse.frame();
-                let n = frame.axis();
+                let n = the_ellipse.axis();
                 let third = (e.t1 - e.t0) / T::from_f64(3.0);
                 let (q1, q2) = (e.carrier.eval(e.t0 + third), e.carrier.eval(e.t1 - third));
                 let (m1, m2) = (radial(q1), radial(q2));

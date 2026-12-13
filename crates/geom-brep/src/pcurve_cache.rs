@@ -10076,10 +10076,6 @@ pub(crate) fn iso_arc_inside<T: SpanLocate>((t0, t1): (T, T), start: T, angle: T
 /// and the margin the band admits is paid as that term's sup bound.
 #[allow(clippy::too_many_arguments)] // one parameter per named quantity
 #[allow(clippy::too_many_lines)] // one class, kept whole like its siblings
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn run_iso_arc_checks<T: Decide>(
     line: ChartLine<T>,
     g0: T,
@@ -10109,7 +10105,6 @@ fn run_iso_arc_checks<T: Decide>(
                    rational-quadratic reparameterization",
         });
     };
-    let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
     let radius = circle.radius();
 
     // ---- Check 2: the parameter interval, metered into metres. ----
@@ -10374,16 +10369,13 @@ fn run_iso_arc_checks<T: Decide>(
     // rotated, and the class certifies it as such; keying the control
     // points to absolute zero would have refused it with a message
     // blaming the weight pattern for what is really a phase.
-    let vref = axis.cross(u_ref);
-    let on = |a: T| {
-        let (s, c) = (at0 + a).sin_cos();
-        center + u_ref * (radius * c) + vref * (radius * s)
-    };
-    let tangent = |a: T| {
-        let (s, c) = (at0 + a).sin_cos();
-        let r = radius / cos_half;
-        center + u_ref * (r * c) + vref * (r * s)
-    };
+    // A tangent intersection is the arc's middle point pushed out from
+    // the centre by `1/cos(h/2)`, stated from that point as
+    // `C(m) − C″(m)·(1 − cos(h/2))/cos(h/2)` (`C″` reads no position).
+    use geom::Conic;
+    let push = sin_half.powi(2) / (cos_half * (T::one() + cos_half));
+    let on = |a: T| circle.point_at(at0 + a);
+    let tangent = |a: T| on(a) - circle.second_derivative_at(at0 + a) * push;
     let mut chat: Vec<Point3<T>> = Vec::with_capacity(2 * spans + 1);
     chat.push(on(T::zero()));
     for k in 0..spans {
