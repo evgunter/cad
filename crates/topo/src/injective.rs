@@ -10819,7 +10819,7 @@ fn present_corner<'a>(
             .or_else(|unread| run_from_line(piece, c, unread, near_edges, near_vertices, band)),
         Reading::PlaneLine(o) => {
             let r = present_plane_corner(piece, c, o, band);
-            crate::gate_measure::unshared(c.on == OnShared::Apart, r.is_ok());
+            crate::gate_measure::unshared(c.on == OnShared::Nothing, r.is_ok());
             r
         }
     })
@@ -12387,6 +12387,7 @@ fn present_plane_corner<'a>(
     h: ChartCurve,
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
+    crate::gate_measure::cause("shape");
     let b = piece.boundary;
     let surface = piece.surface;
     let &Surface::Plane { frame } = surface else {
@@ -12422,6 +12423,7 @@ fn present_plane_corner<'a>(
             (w[0] * bv[0] + w[1] * bv[1]) / len2,
         ]
     };
+    crate::gate_measure::cause("cell uncertified");
     let cell = lin([iv(piece.u) - p[0], iv(piece.v) - p[1]]);
     if !(cell[0].is_certified() && cell[1].is_certified()) {
         return Err(Unpresented::Local(None));
@@ -12501,6 +12503,7 @@ fn present_plane_corner<'a>(
         return Ok(read);
     }
     // `R` holds the cell, so the edges and walls beside are read over `R`.
+    crate::gate_measure::cause("reach: other boundary in reach");
     let (reach, (), beside, second) = corner_reach(piece, c, o, band, |far| {
         Ok((
             if far {
@@ -12524,7 +12527,35 @@ fn present_plane_corner<'a>(
         Some(1.0 - 2.0 * vx),
         [at(vx), at(0.0)],
         band,
-    )?;
+    )
+    .map_err(|e| {
+        let hf = h.in_frame(p, lin);
+        let end = End::of(o, c.vertex);
+        let cause = match (&e, end) {
+            (Unpresented::Structural(_), _) => "leaves: reflex decided",
+            (_, None) => "leaves: no end",
+            (_, Some(end)) => {
+                let t_v = end.pick((span.0.lo(), span.1.hi()));
+                let rate = hf.rate(Axis::V, at(t_v)) * at(end.away());
+                let along = hf.rate(Axis::U, at(t_v)) * at(end.away() * (1.0 - 2.0 * vx));
+                let bend = hf.second_rate(Axis::V, at(t_v));
+                match enclosure_sign_as(rate, SELF_INTERSECTION_CORNER_DEPARTS) {
+                    Some(Sign::Positive) => "leaves: rises at first order, not held over R",
+                    Some(Sign::Negative) => "leaves: falls at first order",
+                    _ if along.hi() < 0.0 => match enclosure_sign_as(bend, SELF_INTERSECTION_CORNER_DEPARTS) {
+                        Some(Sign::Positive) => "leaves: straight angle, bends onto, order two not held over R",
+                        Some(Sign::Negative) => "leaves: straight angle, bends away",
+                        _ => "leaves: straight angle, bend undecided",
+                    },
+                    _ if along.lo() > 0.0 => "leaves: horn (along the line's own ray)",
+                    _ => "leaves: tangent, direction undecided",
+                }
+            }
+        };
+        crate::gate_measure::cause(cause);
+        e
+    })?;
+    crate::gate_measure::cause("far corner leaves");
     if let Some(f) = &second {
         let path = f.path.in_frame(p, lin);
         f.leaves(
@@ -12547,6 +12578,7 @@ fn present_plane_corner<'a>(
             at(0.0),
         )
     };
+    crate::gate_measure::cause("walls beside");
     if !walls_read(piece, &beside, band, above) {
         return Err(Unpresented::Local(None));
     }

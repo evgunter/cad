@@ -87,13 +87,26 @@ pub fn held<T>(records: usize) {
 /// and read, by share: [alone ok, alone refused, apart ok, apart refused].
 pub static UNSHARED: [std::sync::atomic::AtomicUsize; 4] = [const { std::sync::atomic::AtomicUsize::new(0) }; 4];
 
+thread_local! { static CAUSE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") }; }
+static CAUSES: std::sync::Mutex<std::collections::BTreeMap<String, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+pub fn cause(c: &'static str) { CAUSE.with(|x| x.set(c)); }
+/// MEASUREMENT ONLY: a Crossing's pair at the walk's violation.
+pub fn note(s: String) { write(&format!("NOTE\t{s}\n")); }
+
 pub fn unshared(apart: bool, ok: bool) {
+    if !ok {
+        let k = format!("{}: {}", if apart { "nothing" } else { "alone" }, CAUSE.with(std::cell::Cell::get));
+        *CAUSES.lock().unwrap().entry(k).or_default() += 1;
+    }
     UNSHARED[2 * usize::from(apart) + usize::from(!ok)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn log<T: geom_core::Real>(body: &Body<T>, faces: usize, r: &EmbeddingReport, secs: f64) {
     let u: Vec<usize> = UNSHARED.iter().map(|a| a.swap(0, std::sync::atomic::Ordering::Relaxed)).collect();
     write(&format!("UNSHARED\t{}\t{}\t{}\t{}\n", u[0], u[1], u[2], u[3]));
+    for (k, n) in std::mem::take(&mut *CAUSES.lock().unwrap()) {
+        write(&format!("CAUSE\t{k}\t{n}\n"));
+    }
     let (verdict, named): (String, Vec<FaceKey>) = match &r.verdict {
         Embedding::Embedded => ("Embedded".into(), vec![]),
         Embedding::Crosses(c) => (

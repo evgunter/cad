@@ -2874,6 +2874,10 @@ where
         };
         if let Some(Reading::Undecided(source)) = &r.below {
             if probe_here && let Ok(w) = self.offer(&at, self.below()) {
+                crate::gate_measure::note(format!(
+                    "VIOLATED depth={} fresh={} floor={} faces={:?}/{:?} source={:?}",
+                    pair.depth, pair.fresh, floor, x.face, y.face, source
+                ));
                 walk.receipt.violated += 1;
                 self.violation = Some(w);
                 return ControlFlow::Break(());
