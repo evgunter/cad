@@ -3780,6 +3780,67 @@ mod tests {
     /// authored legs, steps 1 and 2; a circle's two halves are both its
     /// one step; and a point on an arc's flattening is on the arc's
     /// step ([`super::step_of_segment`]), not on the next leg's.
+    /// REVIEW (PR 9161): every leg the preview draws is mapped to a step,
+    /// for the fillet family, the far end, the seam close and the
+    /// whole-loop carriers; prints each loop's owners and where its
+    /// vertex 0 sits beside the `at` point.
+    #[test]
+    fn review_leg_steps_map_every_drawn_leg_of_every_kind() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = Tol::witness();
+        let p = |x: f64, y: f64| Point2::new(x * 0.01, y * 0.01);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let fillet = |r: f64| Step::Fillet { radius: r * 0.01 };
+        let up = Step::Toward { dx: 0.0, dy: 1.0 };
+        let east = Step::Toward { dx: 1.0, dy: 0.0 };
+        let side = |x: f64, y: f64, theta: f64| {
+            [Step::At(Point2::new(x, y)), Step::Angle(theta), Step::Fillet { radius: 0.004 }]
+        };
+        let mut rounded: Vec<Step<f64>> = [
+            side(0.01, 0.0, 0.0),
+            side(0.02, 0.01, FRAC_PI_2),
+            side(0.01, 0.02, PI),
+            side(0.0, 0.01, -FRAC_PI_2),
+        ]
+        .concat();
+        rounded.push(Step::CloseTo);
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            ("rounded square, seam close", rounded),
+            ("far end", vec![Step::At(p(0.0, 0.0)), east, fillet(0.5), up, Step::FarEndTo(p(2.0, 2.0)), lt(0.0, 2.0), Step::LineTo(Target::Start)]),
+            ("far end, exact fit", vec![Step::At(p(0.0, 0.0)), east, fillet(2.0), up, Step::FarEndTo(p(2.0, 2.0)), lt(0.0, 2.0), Step::LineTo(Target::Start)]),
+            ("rides on", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 10.0)), Step::Angle(FRAC_PI_2), Step::Line(0.03), lt(0.0, 13.0), Step::LineTo(Target::Start)]),
+            ("line_to arrival", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 5.0)), lt(10.0, 10.0), lt(0.0, 10.0), Step::LineTo(Target::Start)]),
+            ("two fillets", vec![Step::At(p(0.0, 0.0)), Step::Angle(0.0), fillet(1.0), Step::At(p(10.0, 5.0)), Step::Angle(FRAC_PI_2), fillet(1.0), Step::At(p(0.0, 10.0)), Step::Angle(PI), Step::Line(0.01), Step::LineTo(Target::Start)]),
+            ("fused arrival, exact fit", vec![Step::At(p(0.0, 2.0)), lt(0.0, 0.0), Step::Toward { dx: 2.0, dy: 0.0 }, Step::FilletArc { radius: 0.01, spec: ArcData::Center { c: p(0.0, 0.0), winding: pncad::profile::ArcSweep::Ccw, target: Target::Start } }]),
+            ("arc leg, fillet", vec![Step::At(p(0.0, 0.0)), Step::ArcTo(ArcData::Bulge { target: Target::Point(p(10.0, 0.0)), b: 0.2 }), fillet(1.0), up, Step::FarEndTo(p(12.0, 10.0)), lt(0.0, 10.0), Step::LineTo(Target::Start)]),
+            ("seam", vec![Step::At(p(4.0, 0.0)), lt(10.0, 0.0), lt(10.0, 10.0), lt(5.0, 5.0), fillet(1.0), Step::CloseTo]),
+            ("continue", vec![Step::At(p(0.0, 0.0)), lt(10.0, 0.0), Step::ContinueTo(Target::Point(p(20.0, 0.0))), lt(20.0, 10.0), Step::LineTo(Target::Start)]),
+            ("fused entry", test_support::fused_entry_then(Step::LineTo(Target::Start))),
+            ("circle split", vec![Step::CircleSplit { centre: p(0.0, 0.0), radius: 0.01, n: 5, phase: 0.3 }]),
+            ("rectangle", vec![Step::Rectangle { centre: p(0.0, 0.0), width: 0.02, height: 0.01 }]),
+        ];
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let drawn = previewed(vec![steps.clone()]);
+            let legs = super::leg_steps(&[steps.clone()], tol);
+            match (&drawn, &legs[0]) {
+                (Ok(d), Some(owners)) => {
+                    let lp = &d.loops[0];
+                    let legs_drawn = if lp.end.closes() { lp.vertices.len() } else { lp.vertices.len() - 1 };
+                    let verbs: Vec<String> = owners.iter().map(|&s| format!("{s}:{:?}", steps[s].verb())).collect();
+                    let first = steps.first().and_then(|s| match s { Step::At(at) => Some([at.x, at.y]), _ => None });
+                    println!("{name}: end {:?}, {legs_drawn} legs, owners {verbs:?}; vertex 0 at {:?}, the `at` at {first:?}", lp.end.closes(), lp.points[0]);
+                    if owners.len() != legs_drawn {
+                        bad.push(format!("{name}: {} owners for {legs_drawn} legs", owners.len()));
+                    }
+                }
+                (Ok(_), None) => bad.push(format!("{name}: drawn but unmapped")),
+                (Err(e), _) => bad.push(format!("{name}: preview refused {e}")),
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
     #[test]
     fn each_drawn_leg_is_the_step_that_drew_it() {
         let tol = Tol::witness();
