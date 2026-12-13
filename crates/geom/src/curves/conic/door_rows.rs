@@ -478,7 +478,10 @@ fn a_straddling_slope_encloses_every_members_roots() {
 /// `r/3` with its centre `r` off the origin, and a circle of radius `r`
 /// likewise, at `r` from 1 m to 1e9 m in six directions, held at the
 /// centre and on the arc with the seam turned under the anchor to eight
-/// phases.
+/// phases. Held on the arc at the seam's own vertex, phase `(1, 0)`, the
+/// point is summed from the anchor with no cancellation, and its bound is
+/// read over `|anchor| + |P − anchor|` instead: the length
+/// `curve_pair::read_within_rounding_reach` reads that placement by.
 #[test]
 fn the_point_evaluators_chain_is_within_its_stated_ulps() {
     let dirs = [
@@ -503,6 +506,17 @@ fn the_point_evaluators_chain_is_within_its_stated_ulps() {
                 Curve3::Ellipse(Ellipse::new(Frame::new(centre, n, u), a, b)),
                 Curve3::circle(centre, n, a, u),
             ];
+            for at in [centre + u * r, Point3::new(1.3, -0.7, 0.4)] {
+                let seam = Ellipse::anchored(at, n, u, a, b);
+                for j in -64..=64 {
+                    let t = f64::from(j) * 0.11;
+                    let p = seam.running_point(t);
+                    let bound = p.iter().map(|x| x.error.powi(2)).sum::<f64>().sqrt();
+                    let anchor = seam.at.origin() - Point3::origin();
+                    let reach = anchor.norm() + (seam.point_at(t) - seam.at.origin()).norm();
+                    worst = worst.max(bound / (0.5 * f64::EPSILON * reach));
+                }
+            }
             for k in 0..8 {
                 let turn = f64::from(k) * FRAC_PI_2 / 2.0 + 0.1;
                 conics.push(Curve3::Ellipse(

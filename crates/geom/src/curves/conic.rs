@@ -582,19 +582,23 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
 }
 
-/// **The point evaluator's chain, in unit roundoffs of the conic's far
-/// reach**: [`Conic::running_point`]'s bound, as the Euclidean norm of
+/// **The point evaluator's chain, in unit roundoffs of the length it
+/// rounds at**: [`Conic::running_point`]'s bound, as the Euclidean norm of
 /// its three coordinates' bounds, is at most this many unit roundoffs of
-/// the conic's far reach `|stored| + 2·s`: the distance from the origin
-/// of the point it stores (its centre, or an anchor on its arc) plus
-/// twice the larger semi-axis `s` ([`Conic::speed_hi`]), at every
-/// parameter and for every placement. That length bounds every point of
-/// the conic and its centre from above. A ROUNDING estimate, as
-/// [`geom_core::running::SHORT_CHAIN_ULPS`] is: its guard
+/// that length, at every parameter. The length is the conic's far reach
+/// `|stored| + 2·s`: the distance from the origin of the point it stores
+/// (its centre, or an anchor on its arc) plus twice the larger semi-axis
+/// `s` ([`Conic::speed_hi`]), which bounds every point of the conic and
+/// its centre from above. Held on its arc at the seam's own vertex,
+/// phase `(1, 0)`, where the point is summed from the anchor with no
+/// cancellation, it is the shorter `|anchor| + |P − anchor|`. A ROUNDING
+/// estimate, as [`geom_core::running::SHORT_CHAIN_ULPS`] is: its guard
 /// (`conic::door_rows::the_point_evaluators_chain_is_within_its_stated_ulps`)
-/// reads the bound at sampled parameters of both placements and every
-/// seam phase. Random orientations and phases have read up to 9.3.
-pub const POINT_CHAIN_ULPS: f64 = 12.0;
+/// reads the bound over both lengths at sampled parameters of both
+/// placements and every seam phase. Random orientations, sizes and
+/// anchors have read up to 9.3 over the far reach and 12.3 over the
+/// seam-phase length.
+pub const POINT_CHAIN_ULPS: f64 = 16.0;
 
 /// A frame's origin, `u_ref` and `v_ref` entered exactly into running
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.

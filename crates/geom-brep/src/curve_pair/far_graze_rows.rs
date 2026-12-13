@@ -450,3 +450,119 @@ fn a_circle_crossing_a_far_centre_held_ellipse_is_refused() {
         );
     }
 }
+
+/// How the probe's ellipse is held: at its centre, on its arc at the
+/// seam's own vertex (phase `(1, 0)`), or on its arc with the seam turned
+/// under the anchor.
+#[derive(Clone, Copy, Debug)]
+enum Holding {
+    Centre,
+    Seam,
+    Turned,
+}
+
+/// **The door's counterexample search**
+/// ([`super::read_within_rounding_reach`]): `[wrong, definite, refused]`
+/// of `n` line grazes ([`line_graze`]) read at `far`, `eps`, the
+/// ellipse held as `holding`, the graze at its anchor's vertex
+/// (`at_anchor`) or at an angle a quarter to three quarters of a turn
+/// from it, the conic read over its whole turn or (`short`) a stretch of
+/// `±20` m of arc about the graze. Judged against the exact belly on the
+/// stored data ([`judge`]).
+fn door_probe(
+    rng: &mut test_utils::fuzz::Rng,
+    (far, eps, n): (f64, f64, usize),
+    holding: Holding,
+    at_anchor: bool,
+    short: bool,
+) -> [usize; 3] {
+    let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+    let mut got = [0; 3];
+    for _ in 0..n {
+        let theta = if at_anchor {
+            0.0
+        } else {
+            rng.range(0.25, 0.75) * TAU
+        };
+        // `graze_drawn`'s seventh draw is the graze's angle and its
+        // eleventh (held on the arc) the seam's turn: pinned here.
+        let mut count = 0;
+        let mut draw = |lo: f64, hi: f64| {
+            count += 1;
+            match (count, holding) {
+                (7, _) => theta,
+                (11, Holding::Seam) => 0.0,
+                _ => rng.range(lo, hi),
+            }
+        };
+        let pose = line_graze(&mut draw, far, !matches!(holding, Holding::Centre), band);
+        let span = if short {
+            let half = 20.0 / (far / 3.0);
+            let t = pose.graze.conic.foot(pose.graze.crest, theta).seed();
+            (t - half, t + half)
+        } else {
+            (0.0, TAU)
+        };
+        let read = match pose_on(&pose, span, band) {
+            Ok(Pose::Apart) => Some(false),
+            Ok(Pose::Generic(found)) if found.iter().any(|c| c.bound.is_none()) => Some(true),
+            Err(PoseRefusal::Closed(MeetFault::Unsettled(Unsettled::KernelLimit))) => {
+                got[2] += 1;
+                None
+            }
+            _ => None,
+        };
+        if let Some(meets) = read {
+            got[1] += 1;
+            got[0] += usize::from(judge(pose.graze.stored, pose.plane(), meets, band).0);
+        }
+    }
+    got
+}
+
+fn pose_on(pose: &LineGraze, span: (f64, f64), band: Band) -> Result<Pose<f64>, PoseRefusal> {
+    super::pose::pose(
+        &Span::new(&pose.line, (-10.0, 10.0)),
+        &Span::new(&pose.graze.conic, span),
+        band,
+    )
+}
+
+/// **The door reads nothing wrong at any size or holding**: the line
+/// graze of [`door_probe`] on ellipses of semi-axes 1e6 to 1e9, held at
+/// the centre, at the seam's vertex and with the seam turned, the graze
+/// at the anchor and away from it, over the whole turn and a short
+/// stretch, at ε 1e-12, 1e-9 and 1e-6. No definite reading is wrong
+/// against the exact belly; the refused fraction of each cell is printed.
+#[test]
+fn the_door_reads_nothing_wrong_at_any_size_or_holding() {
+    let mut rng = test_utils::fuzz::start("curve_pair::door_probe");
+    let n = test_utils::fuzz::scaled(25);
+    let mut got = Vec::new();
+    for eps in [1e-12, 1e-9, 1e-6] {
+        for far in [1e6, 1e7, 1e8, 1e9] {
+            for holding in [Holding::Centre, Holding::Seam, Holding::Turned] {
+                for (at_anchor, short) in
+                    [(true, true), (true, false), (false, true), (false, false)]
+                {
+                    if matches!(holding, Holding::Centre) && at_anchor {
+                        continue;
+                    }
+                    let cell = door_probe(&mut rng, (far, eps, n), holding, at_anchor, short);
+                    got.push(((eps, far, holding, at_anchor, short), cell));
+                }
+            }
+        }
+    }
+    for g in &got {
+        println!(
+            "{:?}: wrong {}, definite {}, refused {}/{n}",
+            g.0, g.1[0], g.1[1], g.1[2]
+        );
+    }
+    assert!(
+        got.iter().all(|g| g.1[0] == 0),
+        "read wrong: {got:?}; {}",
+        test_utils::fuzz::replay()
+    );
+}
