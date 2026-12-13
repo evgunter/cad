@@ -643,7 +643,7 @@ pub enum SessionOp {
     /// ([`pncad::workspace::random_document_id`]), never derived from
     /// the name, so two documents created under one name are two parts
     /// to every store. A blank name refuses [`Refusal::EmptyName`],
-    /// and one holding a path separator [`Refusal::NotAFileName`];
+    /// and one that is not one file's name [`Refusal::NotAFileName`];
     /// an OS entropy source that refuses answers
     /// [`Refusal::Workspace`] carrying
     /// `WorkspaceError::RandomnessUnavailable`. Either refusal leaves
@@ -656,8 +656,7 @@ pub enum SessionOp {
     /// by the table ([`SessionOp::permitted_during_value_gesture`]).
     NewDocument {
         /// The name typed at the New form. It decides no identity: the
-        /// session keeps it
-        /// ([`crate::session::DocSession::typed_name`]) as the
+        /// session keeps it ([`crate::session::Backing::Named`]) as the
         /// document's name until a save gives it a file.
         name: String,
     },

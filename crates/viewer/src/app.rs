@@ -72,7 +72,7 @@ use crate::pickindex::{EdgeNamesRefused, PickIndex, PictureKey};
 use crate::platform;
 use crate::prefs::{self, Prefs, PrefsStore};
 use crate::scene::{self, DisplayTolerance, SceneError, SceneMesh};
-use crate::session::{DocSession, Refusal, SessionOp, Step};
+use crate::session::{Backing, DocSession, Refusal, SessionOp, Step};
 use crate::sketch::{self, PreviewError, ProfilePreview};
 use crate::theme::{Polarity, Theme};
 use crate::tools::Tools;
@@ -761,15 +761,12 @@ pub struct ViewerApp {
     /// composed, and closing the window abandons nothing. It survives
     /// re-evaluation on purpose — a window opened to read a finding
     /// should still be open when the edit made to answer it lands, so
-    /// the reader can see whether the finding went away. An Escape no
-    /// text field takes closes it, as it closes the controls guide.
+    /// the reader can see whether the finding went away. It is one of
+    /// the [`Floating`] windows.
     checks_shown: bool,
     /// Whether the controls guide window is open. Chrome state, as
     /// [`Self::checks_shown`] is.
     controls_shown: bool,
-    /// Whether a text field held the keyboard when the last frame
-    /// ended: the Escape of the frame after is that field's.
-    typing: bool,
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
     pending_fit: bool,
@@ -1354,7 +1351,6 @@ impl ViewerApp {
             step_note: None,
             checks_shown: false,
             controls_shown: false,
-            typing: false,
             camera,
             input,
             theme,
@@ -2242,9 +2238,7 @@ impl ViewerApp {
         let path = match kind {
             FileDialog::Open => dialog.pick_file(),
             FileDialog::SaveAs => {
-                if let Some(name) =
-                    save_as_file_name(self.session.path(), self.session.typed_name())
-                {
+                if let Some(name) = save_as_file_name(self.session.backing()) {
                     dialog = dialog.set_file_name(name);
                 }
                 dialog.save_file().map(with_doc_extension)
@@ -2272,13 +2266,16 @@ impl ViewerApp {
         frame::apply(&mut self.status, verdict);
     }
 
-    /// **Every floating window, closed** — what an Escape nothing
-    /// else took does. The one list of them: a floating window added
-    /// to the chrome is added here.
+    /// **Every [`Floating`] window, closed**: what an Escape nothing
+    /// else took does.
     fn close_floating_windows(&mut self) {
-        self.checks_shown = false;
-        self.controls_shown = false;
-        self.part_chooser = None;
+        for window in Floating::ALL {
+            match window {
+                Floating::Checks => self.checks_shown = false,
+                Floating::Controls => self.controls_shown = false,
+                Floating::AddPart => self.part_chooser = None,
+            }
+        }
     }
 
     /// **The advisory-check findings, in a window a reader can keep
@@ -2308,7 +2305,7 @@ impl ViewerApp {
         }
         let mut open = true;
         let mut taken = None;
-        egui::Window::new("Checks")
+        egui::Window::new(Floating::Checks.title())
             .open(&mut open)
             .constrain_to(room)
             .vscroll(true)
@@ -2430,7 +2427,7 @@ impl ViewerApp {
             return;
         }
         let mut open = true;
-        egui::Window::new(CONTROLS)
+        egui::Window::new(Floating::Controls.title())
             .open(&mut open)
             .constrain_to(room)
             .vscroll(true)
@@ -2629,13 +2626,7 @@ impl ViewerApp {
         if named >= ui.spacing().interact_size.y {
             let height = ui.available_height();
             ui.allocate_ui(egui::vec2(named, height), |ui| {
-                ui.add(
-                    egui::Label::new(document_name(
-                        self.session.path(),
-                        self.session.typed_name(),
-                    ))
-                    .truncate(),
-                );
+                ui.add(egui::Label::new(document_name(self.session.backing())).truncate());
             });
         }
         if form {
@@ -2662,7 +2653,7 @@ impl ViewerApp {
 
     /// **The New… form**: one name field, `width` points wide. The field
     /// is a draft; the op is emitted only by its commit, gated on
-    /// `Refusal::new_document_name`, the door's own blank check, so the
+    /// `Refusal::new_document_name`, the door's own name check, so the
     /// button cannot offer a click the door refuses. Out of it the
     /// button shows that refusal's own words.
     fn new_document_form(&mut self, ui: &mut egui::Ui, ops: &mut Vec<SessionOp>, width: f32) {
@@ -3057,12 +3048,6 @@ impl eframe::App for ViewerApp {
         // same frame) is the change the person made first: Undo, Redo or
         // Save act on the document with it.
         let mut toolbar_ops: Vec<SessionOp> = Vec::new();
-        // Who egui gives this frame's first Escape to, read before
-        // anything draws (egui has already let go of a focused field by
-        // now, so the field is the one that held the keyboard when the
-        // frame before ended). The rest of the frame's Escape readers
-        // are this crate's, and each consumes what it takes.
-        let escape_claimed = self.typing || escape_held_by_egui(ui.ctx());
         let toolbar = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
             self.toolbar_ui(ui, &mut toolbar_ops, &mut chosen);
         });
@@ -3242,11 +3227,6 @@ impl eframe::App for ViewerApp {
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
-        // After the panes and the viewport: an Escape one of them took
-        // is gone from the input by now.
-        if unclaimed_escape(ui.ctx(), escape_claimed) {
-            self.close_floating_windows();
-        }
         self.checks_window(ui.ctx(), below_toolbar, &mut ops);
         self.controls_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
@@ -3327,7 +3307,11 @@ impl eframe::App for ViewerApp {
         );
 
         self.perform_batch(ops);
-        self.typing = ui.ctx().text_edit_focused();
+        // Last in the frame, after every other reader of Escape has
+        // drawn (`widgets::escape`).
+        if crate::widgets::escape::unclaimed_at_end(ui.ctx()) {
+            self.close_floating_windows();
+        }
     }
 
     /// What the window is cleared to before a single panel paints.
@@ -3675,56 +3659,73 @@ pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
     })
 }
 
-/// The toolbar's name for the open document: the file stem of the
-/// path it is saved at; while it has none, the name typed at New…
-/// (`typed`), or [`UNTITLED`] where nothing was typed.
+/// The toolbar's name for the open document ([`Backing`]): the stem of
+/// its file, the name New… gave it, or [`UNTITLED`].
 ///
 /// The STEM, not the full path — the path is already shown in full in
 /// the View pane, and a toolbar is where a user glances for which of
-/// several documents they are in. A path whose bytes are not UTF-8 is
-/// shown lossily rather than dropped: a name with a replacement
-/// character in it still identifies the document.
-pub fn document_name(path: Option<&std::path::Path>, typed: Option<&str>) -> String {
-    match path.and_then(std::path::Path::file_stem) {
-        Some(stem) => stem.to_string_lossy().into_owned(),
-        None => typed.unwrap_or(UNTITLED).to_owned(),
-    }
+/// several documents they are in. A name New… gave is shown as the
+/// stem of the file Save As… would offer for it
+/// ([`save_as_file_name`]), so `bracket.pncad` reads `bracket` before
+/// the save as after it. A path whose bytes are not UTF-8 is shown
+/// lossily rather than dropped: a name with a replacement character in
+/// it still identifies the document.
+pub fn document_name(backing: &Backing) -> String {
+    let file = match backing {
+        Backing::Untitled => return UNTITLED.to_owned(),
+        Backing::Named(name) => with_doc_extension(name.into()),
+        Backing::File(path) => path.clone(),
+    };
+    file.file_stem().map_or_else(
+        || UNTITLED.to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
 }
 
 /// **The file name Save As… offers**: the saved file's own, or, for a
-/// document New… named that has no file yet, that name as a document
-/// file ([`with_doc_extension`], so `bracket.pncad` is offered as
-/// itself). `None` offers nothing; a file name that is not UTF-8 is not
-/// offered, since the dialog takes text.
-pub fn save_as_file_name(path: Option<&std::path::Path>, typed: Option<&str>) -> Option<String> {
-    let file = match path {
-        Some(path) => path.to_path_buf(),
-        None => with_doc_extension(typed?.into()),
+/// document New… named, that name as a document file
+/// ([`with_doc_extension`], so `bracket.pncad` is offered as itself).
+/// `None` offers nothing; a file name that is not UTF-8 is not offered,
+/// since the dialog takes text.
+pub fn save_as_file_name(backing: &Backing) -> Option<String> {
+    let file = match backing {
+        Backing::Untitled => return None,
+        Backing::Named(name) => with_doc_extension(name.into()),
+        Backing::File(path) => path.clone(),
     };
     file.file_name()?.to_str().map(str::to_owned)
 }
 
-/// The palette picker's label: what it chooses, then the choice.
 fn theme_label(theme: &Theme) -> String {
     format!("Theme: {}", theme.name)
 }
 
-/// **Whether egui itself takes this frame's first Escape**, read
-/// before anything draws: an open popup or menu closes on it, and a
-/// held pointer button means a drag the Escape abandons.
-fn escape_held_by_egui(ctx: &egui::Context) -> bool {
-    egui::Popup::is_any_open(ctx) || ctx.input(|input| input.pointer.any_down())
+/// **The chrome's floating windows**: the one list that drawing them
+/// (each takes its title from here), closing them on Escape
+/// ([`ViewerApp::close_floating_windows`]) and their tests read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Floating {
+    /// The advisory checks' findings.
+    Checks,
+    /// The controls guide.
+    Controls,
+    /// The `Add part…` chooser.
+    AddPart,
 }
 
-/// **Whether an Escape is left for the floating windows**, consuming
-/// every press still in the input: one press is egui's when it
-/// `claimed` one ([`escape_held_by_egui`], a field typed into), and
-/// every Escape this crate reads elsewhere has been consumed by its
-/// reader ([`crate::widgets::take_escape`]) before this is asked.
-fn unclaimed_escape(ctx: &egui::Context, claimed: bool) -> bool {
-    let presses = ctx
-        .input_mut(|input| input.count_and_consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    presses > usize::from(claimed)
+impl Floating {
+    /// Every floating window.
+    pub const ALL: [Self; 3] = [Self::Checks, Self::Controls, Self::AddPart];
+
+    /// The title on the window.
+    #[must_use]
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Checks => "Checks",
+            Self::Controls => CONTROLS,
+            Self::AddPart => "Add part",
+        }
+    }
 }
 
 /// **Where the floating windows may sit**: the window's content below
@@ -5485,7 +5486,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("long-name-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let path = dir.join(format!("{name}.pncad"));
-        let shown = super::document_name(Some(&path), None);
+        let shown = super::document_name(&crate::session::Backing::File(path.clone()));
         let row = toolbar_drawn(
             NARROW,
             |app| {
@@ -15153,6 +15154,26 @@ mod properties_pane_tests {
             );
         }
 
+        /// **The profile editor's revert claims the Escape** it acts
+        /// on, so the floating windows do not close on it too.
+        #[test]
+        fn escape_reverting_a_profile_fields_refused_text_leaves_checks_open() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            driven.app.checks_shown = true;
+            driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "premise: the text stands"
+            );
+            rev_escape(&mut driven);
+            assert_eq!(
+                driven.app.drafts.expr_target, None,
+                "Escape put back the value"
+            );
+            assert!(driven.app.checks_shown, "and only that: Checks stays open");
+        }
+
         /// **A formula typed over a held edit lands with it as one
         /// step.** The far corner is moved in the draft; `w/7` typed
         /// into the anchor's x and committed with Enter offers the
@@ -15856,9 +15877,11 @@ mod properties_pane_tests {
         }
     }
 
-    /// REVIEW (9146 delta): an Escape a `take_escape` reader above
-    /// takes is gone for the field below it.
-    mod review_escape_order {
+    /// **One Escape, every reader**: refused text standing in a field
+    /// above claims an Escape pressed with no field focused, and never
+    /// takes the key from a field, a drag or a selection drawn after it
+    /// (`widgets::escape`).
+    mod escape_order {
         use eframe::egui;
         use pncad::document::SlotId;
 
@@ -15919,20 +15942,19 @@ mod properties_pane_tests {
         /// An edit typed into the lower field and abandoned with Escape
         /// writes nothing.
         #[test]
-        fn review_escape_abandons_a_typed_edit_below_standing_text() {
+        fn escape_abandons_a_typed_edit_below_standing_text() {
             let (mut driven, _revolve, lower, _slot) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             driven.click_at(lower);
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
             driven.frame(vec![egui::Event::Text("7".to_owned())]);
             let before = driven.app.drafts.expr_target;
-            let typing = driven.app.typing;
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
             let after = driven.app.drafts.expr_target;
             driven.quiet();
             assert!(
                 driven.app.session.committed_doc().bit_eq(&held),
-                "Escape abandoned the edit, so nothing was written (draft {before:?} -> {after:?}, typing {typing})"
+                "Escape abandoned the edit, so nothing was written (draft {before:?} -> {after:?})"
             );
         }
 
@@ -15984,13 +16006,16 @@ mod properties_pane_tests {
         /// **The `edit w` door's focus**, then an edit typed into `w`
         /// and abandoned with Escape: nothing is written.
         #[test]
-        fn review_escape_abandons_a_variable_edit_below_standing_text() {
+        fn escape_abandons_a_variable_edit_below_standing_text() {
             let (mut driven, w, _) = standing_above_w();
             let held = driven.app.session.committed_doc().clone();
             driven.app.drafts.variable_focus = Some(crate::drafts::VariableFocus::Var(w));
             driven.frame(Vec::new());
             driven.frame(Vec::new());
-            assert!(driven.ctx.text_edit_focused(), "the premise: w's field has the keyboard");
+            assert!(
+                driven.ctx.text_edit_focused(),
+                "the premise: w's field has the keyboard"
+            );
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
             driven.frame(vec![egui::Event::Text("9".to_owned())]);
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
@@ -16004,7 +16029,7 @@ mod properties_pane_tests {
 
         /// A drag on `w`'s field abandoned with Escape writes nothing.
         #[test]
-        fn review_escape_abandons_a_variable_drag_below_standing_text() {
+        fn escape_abandons_a_variable_drag_below_standing_text() {
             let (mut driven, _, from) = standing_above_w();
             let held = driven.app.session.committed_doc().clone();
             let button = |at, pressed| egui::Event::PointerButton {
@@ -16035,7 +16060,7 @@ mod properties_pane_tests {
         /// A label's text selection is let go of on Escape (egui's
         /// `LabelSelectionState`, read at the end of the pass).
         #[test]
-        fn review_escape_lets_go_of_a_label_selection() {
+        fn escape_lets_go_of_a_label_selection() {
             let mut driven = Driven::with(Vec::new());
             let painted = driven.quiet();
             let rect = painted
@@ -16043,7 +16068,10 @@ mod properties_pane_tests {
                 .find(|(run, _)| run == "untitled")
                 .map(|(_, rect)| *rect)
                 .unwrap_or_else(|| panic!("a label: {painted:?}"));
-            let (from, to) = (rect.left_center() + egui::vec2(1.0, 0.0), rect.right_center() - egui::vec2(1.0, 0.0));
+            let (from, to) = (
+                rect.left_center() + egui::vec2(1.0, 0.0),
+                rect.right_center() - egui::vec2(1.0, 0.0),
+            );
             let button = |at, pressed| egui::Event::PointerButton {
                 pos: at,
                 button: egui::PointerButton::Primary,
@@ -16053,7 +16081,9 @@ mod properties_pane_tests {
             driven.frame(vec![egui::Event::PointerMoved(from)]);
             driven.frame(vec![button(from, true)]);
             for step in 1..=4 {
-                driven.frame(vec![egui::Event::PointerMoved(from.lerp(to, step as f32 / 4.0))]);
+                driven.frame(vec![egui::Event::PointerMoved(
+                    from.lerp(to, step as f32 / 4.0),
+                )]);
             }
             driven.frame(vec![button(to, false)]);
             driven.frame(Vec::new());
@@ -16064,15 +16094,63 @@ mod properties_pane_tests {
                         state.has_selection()
                     })
             };
-            assert_eq!(selected(&driven), Some(true), "the premise: the label's text is selected");
+            assert_eq!(
+                selected(&driven),
+                Some(true),
+                "the premise: the label's text is selected"
+            );
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
             driven.frame(Vec::new());
-            assert_eq!(selected(&driven), Some(false), "Escape lets go of the selection");
+            assert_eq!(
+                selected(&driven),
+                Some(false),
+                "Escape lets go of the selection"
+            );
+        }
+
+        /// **A label's selection takes the Escape** that lets go of it:
+        /// the Checks window stays open.
+        #[test]
+        fn escape_letting_go_of_a_label_selection_leaves_checks_open() {
+            let mut driven = Driven::with(Vec::new());
+            driven.app.checks_shown = true;
+            let painted = driven.quiet();
+            let rect = painted
+                .iter()
+                .find(|(run, _)| run == "untitled")
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("a label: {painted:?}"));
+            let (from, to) = (
+                rect.left_center() + egui::vec2(1.0, 0.0),
+                rect.right_center() - egui::vec2(1.0, 0.0),
+            );
+            let button = |at, pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(from)]);
+            driven.frame(vec![button(from, true)]);
+            for step in 1..=4 {
+                driven.frame(vec![egui::Event::PointerMoved(
+                    from.lerp(to, step as f32 / 4.0),
+                )]);
+            }
+            driven.frame(vec![button(to, false)]);
+            driven.frame(Vec::new());
+            assert!(driven.app.checks_shown, "the premise: Checks is open");
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(Vec::new());
+            assert!(
+                driven.app.checks_shown,
+                "the selection took the Escape, so Checks stays open"
+            );
         }
 
         /// Control: the same edit with Enter lands.
         #[test]
-        fn review_control_enter_lands_the_typed_edit_below() {
+        fn control_enter_lands_the_typed_edit_below() {
             let (mut driven, _, lower, _) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             driven.click_at(lower);
@@ -16089,7 +16167,7 @@ mod properties_pane_tests {
         /// A drag on the lower field abandoned with Escape writes
         /// nothing.
         #[test]
-        fn review_escape_abandons_a_drag_below_standing_text() {
+        fn escape_abandons_a_drag_below_standing_text() {
             let (mut driven, _, lower, _) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             let button = |at, pressed| egui::Event::PointerButton {

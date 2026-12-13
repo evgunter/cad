@@ -532,7 +532,7 @@ fn part_window(opener: &egui::Ui, room: egui::Rect) -> egui::Window<'static> {
     let width = opener
         .available_width()
         .max(crate::widgets::message_floor(opener));
-    egui::Window::new("Add part")
+    egui::Window::new(crate::app::Floating::AddPart.title())
         .constrain_to(room)
         .collapsible(false)
         .resizable(false)

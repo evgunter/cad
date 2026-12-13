@@ -502,14 +502,15 @@ impl InputMap {
 /// represented.
 ///
 /// **One key is bound all the same, hard-coded and outside any
-/// preset: Escape**, through [`crate::widgets::take_escape`]. Most of
-/// its readers follow the toolkit: [`crate::widgets::drag_gesture_ops`]
-/// asks whether Escape ended a drag (`egui` ends a drag on Escape and
-/// on nothing else, and the chrome would otherwise report that as a
-/// release), and a field holding refused text puts back the held
-/// value. One is a binding in its own right: an Escape nothing else
-/// took closes the floating windows (`ViewerApp::close_floating_windows`).
-/// None of it is something a preset can change.
+/// preset: Escape**, every read of it in [`crate::widgets::escape`].
+/// Most of its readers follow the toolkit:
+/// [`crate::widgets::drag_gesture_ops`] asks whether Escape ended a
+/// drag (`egui` ends a drag on Escape and on nothing else, and the
+/// chrome would otherwise report that as a release), and a field
+/// holding refused text puts back the held value. One is a binding in
+/// its own right: an Escape nothing else took closes the floating
+/// windows (`app::Floating`). None of it is something a preset can
+/// change.
 ///
 /// What this reserves is the door and the naming: a preferences file
 /// may say which preset it wants, an unknown name is refused rather

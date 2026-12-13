@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are sixteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are fifteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,9 +30,8 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory, [`open_door`], which leaves word in it for a door field,
-//! and [`take_escape`], which consumes the frame's Escape from its
-//! input.
+//! memory, and [`open_door`], which leaves word in it for a door field.
+//! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -40,6 +39,8 @@
 //! frame.
 //!
 //! Module kind: **driver** (`crates/viewer/README.md`, The drivers).
+
+pub(crate) mod escape;
 
 use eframe::egui;
 use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
@@ -1006,7 +1007,7 @@ pub(crate) fn drag_gesture_ops<Value, Op>(
         ops.push(preview(value));
     }
     if widget.drag_stopped() {
-        let escaped = take_escape(&widget.ctx);
+        let escaped = escape::pressed(&widget.ctx);
         ops.push(if escaped { cancel } else { commit });
         return true;
     }
@@ -1071,14 +1072,6 @@ pub(crate) struct FieldShowing {
     /// ([`crate::props::field_source`]). `None` is an edit seeded with
     /// what the field shows, which is egui's own seed.
     pub(crate) source: Option<String>,
-}
-
-/// **Take this frame's Escape**, if one was pressed: answers whether
-/// it was, and consumes it, so the floating windows (which close on an
-/// Escape nothing else took) do not act on it too. Every reader of
-/// Escape in this crate reads it through here.
-pub(crate) fn take_escape(ctx: &egui::Context) -> bool {
-    ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
 }
 
 /// **Let go of the focused field's keyboard edit, unwritten** — what a
@@ -2384,7 +2377,6 @@ mod roster_tests {
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
             "open_door",
-            "take_escape",
         ];
         found.sort_unstable();
         let mut named_sorted = named;

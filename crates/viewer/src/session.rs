@@ -105,8 +105,8 @@ pub use op::{
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    AnywayChoice, BundleRefusal, GestureFrameFault, HeadChoice, NodeKindWanted, ParseRefusal,
-    Refusal, SaveChoice, Step, admits, admits_read,
+    AnywayChoice, BundleRefusal, FileNameFault, GestureFrameFault, HeadChoice, NodeKindWanted,
+    ParseRefusal, Refusal, SaveChoice, Step, admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -523,11 +523,8 @@ pub struct DocSession {
     /// it — one value, so that replacing that document is one
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
-    path: Option<PathBuf>,
-    /// The name typed at **New…** for the document it made, while that
-    /// document has no file: a save or an open clears it, so it and
-    /// [`Self::path`] are never both set.
-    typed_name: Option<String>,
+    /// What the document is called and where it lives.
+    backing: Backing,
     /// Layer-3 display state — hide and free-move — with its one home
     /// here (the seam-friction inventory rule). Never persisted; reset
     /// by `Open`; pruned against every new document value.
@@ -1297,8 +1294,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             derived: Derived::none(),
-            path: None,
-            typed_name: None,
+            backing: Backing::Untitled,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
             held_layout: None,
@@ -1875,13 +1871,15 @@ impl DocSession {
 
     /// The file this session is backed by, if any.
     pub fn path(&self) -> Option<&Path> {
-        self.path.as_deref()
+        match &self.backing {
+            Backing::File(path) => Some(path),
+            Backing::Untitled | Backing::Named(_) => None,
+        }
     }
 
-    /// The name typed at **New…** for this document, trimmed, while it
-    /// has no file ([`Self::path`] is `None` whenever this is `Some`).
-    pub fn typed_name(&self) -> Option<&str> {
-        self.typed_name.as_deref()
+    /// What the document is called and where it lives.
+    pub fn backing(&self) -> &Backing {
+        &self.backing
     }
 
     /// The layer-3 display state (hide, free-move).
@@ -3821,8 +3819,7 @@ impl DocSession {
                 // resolution (DirResolver's docs carry the posture).
                 self.resolver = Some(Arc::new(DirResolver::new(docio::file_dir(path))));
                 self.history = history;
-                self.path = Some(path.to_path_buf());
-                self.typed_name = None;
+                self.backing = Backing::File(path.to_path_buf());
                 self.read_head = Some(self.committed_pin());
                 self.clear_for_new_document();
                 self.reread_store(None);
@@ -3895,12 +3892,7 @@ impl DocSession {
     /// where the session read none.
     fn replaces_at(&self, path: &Path) -> Replaces {
         match self.read_head {
-            Some(pin)
-                if self
-                    .path
-                    .as_deref()
-                    .is_some_and(|own| docio::same_file(own, path)) =>
-            {
+            Some(pin) if self.path().is_some_and(|own| docio::same_file(own, path)) => {
                 Replaces::Head(pin)
             }
             _ => Replaces::Overwrite,
@@ -4042,8 +4034,7 @@ impl DocSession {
     /// may resolve there (the memo serves the rest), and the name typed
     /// at New… gives way to the file's. Answers whether it rebound.
     fn bind_file(&mut self, path: &Path) -> bool {
-        self.path = Some(path.to_path_buf());
-        self.typed_name = None;
+        self.backing = Backing::File(path.to_path_buf());
         let dir = docio::file_dir(path);
         let rebinds = self.resolver.as_deref().map(DirResolver::dir) != Some(dir.as_path());
         if rebinds {
@@ -4063,7 +4054,7 @@ impl DocSession {
     /// [`DocSession::clear_for_new_document`] — with the file-shaped
     /// fields going the other way: no path and no resolver, because
     /// nothing backs this document until it is saved — only the name it
-    /// was given, kept as [`DocSession::typed_name`] until then.
+    /// was given ([`Backing::Named`]) until then.
     fn new_document(&mut self, name: &str) -> OpOutcome {
         let name = match Refusal::new_document_name(name) {
             Ok(name) => name.to_owned(),
@@ -4077,8 +4068,7 @@ impl DocSession {
         };
         self.history = History::new(Doc::empty(id, self.tol), self.tol)
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
-        self.path = None;
-        self.typed_name = Some(name);
+        self.backing = Backing::Named(name);
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
         self.read_head = None;
@@ -7686,6 +7676,20 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
     }
 }
 
+/// **What a session's document is called and where it lives** — one
+/// value, so the toolbar's name and the file Save As… offers read the
+/// same answer and no reader decides which of two fields wins.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Backing {
+    /// No file and no name: the document the viewer starts on.
+    Untitled,
+    /// No file yet, and the name **New…** was given, trimmed and one
+    /// file's name ([`Refusal::new_document_name`]).
+    Named(String),
+    /// The file it was opened from or last saved to.
+    File(PathBuf),
+}
+
 /// Exhaustive by destructuring; the shared rule is
 /// `crates/viewer/README.md`'s. [`Derived`] renders as ONE field, so
 /// its members travel with their declaration rather than being listed
@@ -7721,8 +7725,7 @@ impl core::fmt::Debug for DocSession {
             requested_doc: _,
             requested_resolver: _,
             derived,
-            path,
-            typed_name,
+            backing,
             display: _,
             landed_withdrawals: _,
             held_layout: _,
@@ -7748,8 +7751,7 @@ impl core::fmt::Debug for DocSession {
                 "gesture",
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
-            .field("path", path)
-            .field("typed_name", typed_name)
+            .field("backing", backing)
             .field(
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),

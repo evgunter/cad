@@ -1032,14 +1032,12 @@ impl ViewerBehavior<'_> {
         );
         // Escape at a field holding refused text gives it back the
         // value the document holds: in the field, or with nothing
-        // focused once Enter has left it.
+        // focused once Enter has left it. An Escape typed into ANOTHER
+        // field is that field's.
         if draft.is_some()
-            && ui.memory(|memory| {
-                memory
-                    .focused()
-                    .is_none_or(|id| field.as_ref().is_some_and(|field| field.id == id))
-            })
-            && crate::widgets::take_escape(ui.ctx())
+            && crate::widgets::escape::focused_before(ui.ctx())
+                .is_none_or(|id| field.as_ref().is_some_and(|field| field.id == id))
+            && crate::widgets::escape::take(ui.ctx())
         {
             self.drafts.expr_target = None;
             self.drafts.expr_text.clear();

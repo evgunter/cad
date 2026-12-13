@@ -746,9 +746,9 @@ door writes anything, and the reset re-checks nothing — a check there
 could only fire with the session already half-replaced. `path` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both. The third is `typed_name`,
-the name New… was given, which stands in for the file until there is
-one: `NewDocument` sets it, `Open` (and a save) clears it.
+`Open` sets both, `NewDocument` clears both. The path is one case of
+`Backing` (untitled, the name New… was given, or a file): `NewDocument`
+makes it `Named`, and `Open` and a save make it `File`.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a
@@ -2280,13 +2280,16 @@ drag's.
 `egui` aborts a drag on Escape and on nothing else, by clearing the
 dragged widget — so the abort arrives at `widgets::drag_gesture_ops` as
 an ordinary `drag_stopped` frame, and the chrome that does not read the
-key reports an abandonment as a release. That branch is the whole of
-what this crate reads a key for: which of the two things the toolkit
-already did is being reported. It decides no key→operation vocabulary
-(`input::PRESETS` states what one would have to decide first), and it
-is read directly from the key rather than inferred from the absence of
-a pointer release, because a long touch also ends a drag with no
-release and means something else.
+key reports an abandonment as a release. That branch decides which of
+the two things the toolkit already did is being reported, and it is
+read directly from the key rather than inferred from the absence of a
+pointer release, because a long touch also ends a drag with no release
+and means something else. It is one of the crate's readers of Escape,
+all of which are `widgets::escape`'s: refused text put back is
+another, and the floating windows close on an Escape none of them, and
+none of egui's own takers, took. None of it is a key→operation
+vocabulary a preset could change (`input::PRESETS` states what one
+would have to decide first).
 
 A drag has two ends and they mean opposite things, so the emitted
 operation is a parameter of the mapping beside the commit — and a

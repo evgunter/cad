@@ -271,6 +271,77 @@ fn parse_said(f: &mut core::fmt::Formatter<'_>, error: &ParseError) -> core::fmt
     write!(f, "the expression did not parse: {error}")
 }
 
+/// **Why a name is not one file's name** on every system a document
+/// may travel to — what [`Refusal::NotAFileName`] says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileNameFault {
+    /// It holds a `/` or a `\`, which name folders.
+    Separator,
+    /// It is `.` or `..`, which name folders.
+    Dots,
+    /// It is a name Windows keeps for a device (`CON`, `NUL`, `COM1`…),
+    /// with or without an extension.
+    Reserved,
+    /// It holds a character no Windows file name may hold.
+    Character(char),
+    /// It ends in a dot, which Windows drops.
+    TrailingDot,
+}
+
+impl FileNameFault {
+    /// The fault in `name` (already trimmed), if it has one.
+    #[must_use]
+    pub fn of(name: &str) -> Option<Self> {
+        const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+        if name.contains(['/', '\\']) {
+            return Some(Self::Separator);
+        }
+        if name == "." || name == ".." {
+            return Some(Self::Dots);
+        }
+        if let Some(bad) = name
+            .chars()
+            .find(|c| c.is_control() || ['<', '>', ':', '"', '|', '?', '*'].contains(c))
+        {
+            return Some(Self::Character(bad));
+        }
+        if name.ends_with('.') {
+            return Some(Self::TrailingDot);
+        }
+        let stem = name.split('.').next().unwrap_or(name).trim_end();
+        let upper = stem.to_ascii_uppercase();
+        let numbered = |prefix: &str| {
+            upper
+                .strip_prefix(prefix)
+                .is_some_and(|digit| digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()))
+        };
+        (DEVICES.contains(&upper.as_str()) || numbered("COM") || numbered("LPT"))
+            .then_some(Self::Reserved)
+    }
+}
+
+impl core::fmt::Display for FileNameFault {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const LEAD: &str = "a document's name is the name of one file on every system";
+        match self {
+            Self::Separator => write!(f, "{LEAD}, so it cannot hold a / or a \\"),
+            Self::Dots => write!(f, "{LEAD}, so it cannot be . or .., which name folders"),
+            Self::Reserved => write!(
+                f,
+                "{LEAD}, and Windows keeps that one for a device (CON, PRN, AUX, NUL, COM1 to \
+                 COM9, LPT1 to LPT9)"
+            ),
+            Self::Character(c) if c.is_control() => {
+                write!(f, "{LEAD}, so it cannot hold a control character")
+            }
+            Self::Character(c) => write!(f, "{LEAD}, so it cannot hold {c}"),
+            Self::TrailingDot => {
+                write!(f, "{LEAD}, so it cannot end in a dot, which Windows drops")
+            }
+        }
+    }
+}
+
 /// Why an operation did not happen. Every arm is a value the chrome
 /// renders; none is a message this layer composed about someone else's
 /// failure.
@@ -355,10 +426,10 @@ pub enum Refusal {
     },
     /// The New door was asked for a blank name.
     EmptyName,
-    /// The New door was asked for a name that is not one file name — it
-    /// holds a path separator — so it cannot be offered as the file the
-    /// document is saved to.
-    NotAFileName,
+    /// The New door was asked for a name that is not one file's name on
+    /// every system the document may travel to, so it cannot be offered
+    /// as the file it is saved to.
+    NotAFileName(FileNameFault),
     /// A creation op named a node that is not the kind its seat
     /// requires — absent, or of another kind. Refusing here keeps
     /// "that is not a profile/axis" a fact stated at the door rather
@@ -738,7 +809,7 @@ impl Refusal {
             unspoken @ (Self::NoSuchVariable(_)
             | Self::NotABodyRead { .. }
             | Self::EmptyName
-            | Self::NotAFileName
+            | Self::NotAFileName(_)
             | Self::Dimension(_)
             | Self::Frame(_)
             | Self::Parse(_)
@@ -771,7 +842,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
-            | Self::NotAFileName
+            | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -833,7 +904,7 @@ impl Refusal {
             | Self::NotOffered(_)
             | Self::OfferIsNamed(_)
             | Self::EmptyName
-            | Self::NotAFileName
+            | Self::NotAFileName(_)
             | Self::WrongNodeKind { .. }
             | Self::PickedMember { .. }
             | Self::NotABodyRead { .. }
@@ -960,7 +1031,8 @@ impl Refusal {
 
     /// **The new-document name rule, and its one home**: the name a
     /// [`super::SessionOp::NewDocument`] is built from, or the refusal
-    /// a blank one is answered with.
+    /// a blank one, or one that is not one file's name
+    /// ([`FileNameFault`]), is answered with.
     ///
     /// Both consumers call this — `DocSession::new_document`, which
     /// refuses, and the New-document form's Create button, which
@@ -978,8 +1050,8 @@ impl Refusal {
         let name = typed.trim();
         if name.is_empty() {
             Err(Self::EmptyName)
-        } else if name.contains(['/', '\\']) {
-            Err(Self::NotAFileName)
+        } else if let Some(fault) = FileNameFault::of(name) {
+            Err(Self::NotAFileName(fault))
         } else {
             Ok(name)
         }
@@ -1200,10 +1272,7 @@ impl Refusal {
                  the offer without giving it another"
             ),
             Self::EmptyName => say!(out, "a new document needs a name"),
-            Self::NotAFileName => say!(
-                out,
-                "a document's name is the name of one file, so it cannot hold a / or a \\"
-            ),
+            Self::NotAFileName(fault) => say!(out, format_args!("{fault}")),
             Self::WrongNodeKind {
                 node: held,
                 wanted,

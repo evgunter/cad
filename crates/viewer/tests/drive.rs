@@ -549,8 +549,8 @@ mod document_name_and_checks_window {
             .expect("the document is made");
         driver.settle().expect("settles");
         assert_eq!(
-            driver.session().typed_name(),
-            Some("bracket"),
+            driver.session().backing(),
+            &viewer::session::Backing::Named("bracket".to_owned()),
             "the session keeps the trimmed name"
         );
         assert!(driver.shows("bracket"), "{}", driver.dump());
@@ -787,10 +787,10 @@ mod document_name_and_checks_window {
         );
     }
 
-    /// **Two Escapes in one frame with a field focused**: the field
-    /// takes the first, and the second closes the windows.
+    /// **A frame's Escape is one, however many presses it holds**: two
+    /// in the frame a focused field takes Escape are both the field's.
     #[test]
-    fn a_second_escape_in_the_frame_a_field_took_one_closes_the_windows() {
+    fn two_escapes_in_one_frame_are_one_escape() {
         let mut driver = started_empty("escape-twice");
         open_checks(&mut driver);
         driver.click("Find a node", 0).expect("the search field");
@@ -802,50 +802,56 @@ mod document_name_and_checks_window {
         ]);
         driver.settle().expect("settles");
         assert!(
-            !driver.shows("Checks"),
-            "the second Escape is the windows': {}",
+            driver.shows("Checks"),
+            "the field took the frame's Escape: {}",
             driver.dump()
         );
     }
 
-    /// **Escape closes every floating window**: the Controls guide and
-    /// the Add part chooser with the Checks window.
+    /// **Escape closes every floating window** (`app::Floating`).
     #[test]
     fn escape_closes_every_floating_window() {
+        use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
-        open_checks(&mut driver);
-        driver.click("Controls", 0).expect("the guide opens");
-        driver
-            .click("Assemble parts", 0)
-            .expect("the section opens");
-        driver.settle().expect("settles");
-        driver.click("Add part…", 0).expect("the chooser opens");
-        driver.settle().expect("settles");
-        for title in ["Checks", "Controls", "Add part"] {
-            assert!(
-                driver.shows(title),
-                "the premise, {title}: {}",
-                driver.dump()
-            );
+        for window in Floating::ALL {
+            match window {
+                Floating::Checks => open_checks(&mut driver),
+                Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
+                Floating::AddPart => {
+                    driver
+                        .click("Assemble parts", 0)
+                        .expect("the section opens");
+                    driver.settle().expect("settles");
+                    driver.click("Add part…", 0).expect("the chooser opens");
+                }
+            }
+            driver.settle().expect("settles");
         }
+        // A window's title is painted once by the window; the guide's is
+        // also the toolbar button that opens it.
+        let painted = |driver: &Driver, title: &str| {
+            driver
+                .screen()
+                .iter()
+                .filter(|landed| landed.text == title)
+                .count()
+        };
+        let closed: Vec<usize> = Floating::ALL
+            .iter()
+            .map(|window| painted(&driver, window.title()))
+            .collect();
         driver
             .key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("Escape");
         driver.settle().expect("settles");
-        for title in ["Checks", "Add part"] {
-            assert!(!driver.shows(title), "{title} closed: {}", driver.dump());
+        for (window, open) in Floating::ALL.iter().zip(closed) {
+            assert_eq!(
+                painted(&driver, window.title()),
+                open - 1,
+                "{window:?} closed: {}",
+                driver.dump()
+            );
         }
-        // The guide's title is also the toolbar button that opens it.
-        assert_eq!(
-            driver
-                .screen()
-                .iter()
-                .filter(|landed| landed.text == "Controls")
-                .count(),
-            1,
-            "the guide closed, its button stays: {}",
-            driver.dump()
-        );
     }
 
     /// **The theme picker says what it picks**, on its face and on
@@ -859,43 +865,25 @@ mod document_name_and_checks_window {
         assert!(driver.shows("choose the colour theme"), "{}", driver.dump());
     }
 
-    /// **Every Escape this crate reads goes through `take_escape`**,
-    /// which consumes it: the floating windows close on an Escape left
-    /// in the input after the panes have drawn, so a reader that only
-    /// LOOKS at the key would leave it there and close them too.
-    ///
-    /// The pattern is `key_pressed(` naming Escape; a reader that walks
-    /// the raw events or asks `key_down` is not matched.
+    /// **Every read of Escape in the crate's production code is
+    /// `widgets::escape`'s**, which no reader removes the key through:
+    /// any other spelling of the key (`key_pressed`, `num_presses`,
+    /// `consume_key`, a shortcut, an alias) names `Escape` and is found
+    /// here, wherever it sits. Test code is not read.
     #[test]
-    fn no_escape_reader_leaves_the_key_for_the_windows() {
-        fn sources(dir: &std::path::Path, into: &mut Vec<std::path::PathBuf>) {
-            for entry in std::fs::read_dir(dir).expect("the source tree reads") {
-                let path = entry.expect("an entry").path();
-                if path.is_dir() {
-                    sources(&path, into);
-                } else if path.extension().is_some_and(|ext| ext == "rs") {
-                    into.push(path);
-                }
-            }
-        }
-        let mut files = Vec::new();
-        sources(
-            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-            &mut files,
-        );
-        assert!(files.len() > 10, "the premise: the crate's sources");
-        let peeking: Vec<_> = files
-            .iter()
-            .filter(|path| {
-                let text = std::fs::read_to_string(path).expect("a source file reads");
-                let code = test_utils::source::code_only(&text).replace(char::is_whitespace, "");
-                code.contains("key_pressed(egui::Key::Escape)")
-                    || code.contains("key_pressed(Key::Escape)")
-            })
+    fn every_escape_read_is_the_escape_modules() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let elsewhere: Vec<String> = test_utils::source::production_sites(&src, &["Escape"])
+            .into_iter()
+            .filter(|site| !site.starts_with("widgets/escape.rs:"))
             .collect();
         assert!(
-            peeking.is_empty(),
-            "read Escape with `widgets::take_escape`, not `key_pressed`: {peeking:?}"
+            elsewhere.is_empty(),
+            "read Escape through `widgets::escape`: {elsewhere:?}"
+        );
+        assert!(
+            !test_utils::source::production_sites(&src, &["Escape"]).is_empty(),
+            "the premise: the escape module reads the key"
         );
     }
 }
