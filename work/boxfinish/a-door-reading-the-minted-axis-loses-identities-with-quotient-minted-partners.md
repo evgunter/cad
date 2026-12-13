@@ -246,12 +246,24 @@ wait for its merge.
 A validated line side and a constructed line segment hold one
 `profile::Stride`, the director and the signed length minted together
 (`seg::mint_stride`; a verb that states a side records what it was
-given), and every sweep door, the verbs' junction checks, the straight
-leg's arm and the open chain's `Leg::length` read it. The edge's
-description is the one reader it did not reach:
+given). A stride reaches the chain only as its head holds it
+(`path::held::HeadStride`: a side measured from the pen keeps its
+stride only where its segment starts at the pen), and the door that
+built a chain reads every stride back against its segment's end. The
+sweep doors read it (the edge carrier, the line walls' frames and
+origins, the cosurface margin, the loft's line pieces, the revolve's
+cone apex), as do the verbs' junction arms, the straight leg's arm, the
+seam's first-leg arm, a tangent arc lowered to a line, and the open
+chain's `Leg::length`. The revolve's line wall still reads its radial
+and axial deltas off its two stored vertices: the wall passes through
+both, and a collapsed run's stride misses its last by up to the
+cosurface margin. The edge's description is the one reader it did not
+reach:
 `a-line-edges-description-lerps-its-two-points-beside-a-carrier-that-reads-its-stride`.
-The closing tests, the gate
-(`scripts/gates/swept-lines-read-their-stride.sh`) and `sym_9`'s
-receipt (1510 → 1490, accounted in
-`fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction`)
-are in the PR.
+
+Of the closing tests, the width-box slab
+(`a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls`)
+and the driven-leaf rows are on the tree. The third
+(`a_tables_director_is_stored_as_a_walls_normal_at_its_own_length`) is
+unrepresentable since a director became a `UnitVec2` and a table
+records none. `sym_9`'s receipt (1510 → 1490) is accounted in its pin.
