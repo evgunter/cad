@@ -22,7 +22,6 @@
 
 use geom_core::Tol;
 use geom_core::k_stats::{Bracket, Recorded};
-use topo::Body;
 
 use crate::common;
 use common::*;
@@ -32,7 +31,7 @@ use common::*;
 /// escalations' predicates. The bracket is opened and finished on
 /// whatever thread this runs on, which is the point of every case
 /// below.
-fn bracketed(body: &Body<f64>, delta: f64) -> (Vec<String>, Vec<String>) {
+fn bracketed(body: &topo::AtRestBody<f64>, delta: f64) -> (Vec<String>, Vec<String>) {
     let bracket = Bracket::open();
     let _ = mesh::tessellate(body, delta, Tol::witness());
     render(bracket.finish())

@@ -151,6 +151,7 @@ test_utils::gated_to![
     "crates/pncad-py/src/",
     "crates/profile/src/",
     "crates/quantity/src/",
+    "crates/scalar-map-derive/src/",
     "crates/source-scope/src/",
     "crates/speed-reference/src/",
     "crates/step-export/src/",
@@ -550,11 +551,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/geom-brep/src/props/trig.rs",
-        8,
+        2,
         0,
-        "`cos_step`/`sin_step` (2 and 4) and the two half-angle clamps (`trig_over` and \
-         `spread_cos`, 1 each) build from `pt` of a finite f64 with nonzero exact divisors, so \
-         no operand can leave a domain (argued at each)",
+        "the two half-angle clamps (`trig_over` and `spread_cos`, 1 each) build from `pt` of a \
+         finite f64 with nonzero exact divisors, so no operand can leave a domain (argued at \
+         each)",
     ),
     (
         "crates/geom-brep/src/ssi.rs",
@@ -856,8 +857,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        368,
-        143,
+        366,
+        141,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
