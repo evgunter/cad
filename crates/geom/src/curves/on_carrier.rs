@@ -14,53 +14,54 @@
 //! - a line: in closed form;
 //! - a circle: the angle of the point about the centre, exact, the
 //!   radius's sign read into it;
-//! - an ellipse: the angle of the point's unit-coordinate image, then
-//!   Gauss–Newton. The unit-coordinate angle alone is not a foot: its
-//!   point lies up to `(1 + a/b)·d` from a point `d` off the ellipse;
-//! - a spiric oval: [`Curve3::param_near`]'s angle, then Gauss–Newton;
-//! - a spline: Gauss–Newton from the caller's seed, clamped into the
-//!   interval. Over the whole carrier, a clamped spline's foot is held
-//!   to its domain, and a periodic cubic's is free to leave its turn,
-//!   since the loop runs on.
+//! - an ellipse, a spiric oval, a spline: the one foot
+//!   ([`Curve3::settle_foot`], [`super::one_foot`]) from a seed (an
+//!   ellipse's unit-coordinate angle, a spiric's [`Curve3::param_near`]
+//!   angle, a spline's caller's seed), searched at `f64`, its bracket
+//!   posed and shown, and admitted at `T` with its reach along the
+//!   carrier. The unit-coordinate angle alone is not a foot: its point
+//!   lies up to `(1 + a/b)·d` from a point `d` off the ellipse. Over the
+//!   whole carrier, a clamped spline's foot is held to its domain, and a
+//!   periodic cubic's is free to leave its turn, since the loop runs on.
 //!
 //! Over an interval, a line's and a circle's foot is the whole carrier's
 //! nearest point, which the interval's own reading of its ends places
 //! (the interval's nearest point is it, or an end); every other kind's
 //! seed is read on the branch about the interval's middle and clamped
-//! into it, and each polish iterate is held to it. No sample is read: a
-//! foot is a place to read, and a poor one costs an escalation, never a
-//! verdict (below).
+//! into it, and the search is held to it. A held end the residual does
+//! not point into is that end, held at `T`. No sample is read: a foot is
+//! a place to read, and a poor one costs an escalation, never a verdict
+//! (below).
 //! A closed kind's angle is read relative to the seed's direction, or to
 //! its opposite where the point lies definitely behind it, so an
 //! enclosure of the point's direction never crosses the angle's own cut.
-//! Each polish step is kept only where it decides the gap smaller, so
-//! the foot's gap is never worse than its seed's. At a scalar that holds
-//! enclosures, each polish iterate is a point, its bracket's midpoint.
-//! The parameter certifies nothing, so it encloses nothing, and the gap
-//! read at a point carries only the width of `q` and of the carrier.
-//! An iterate held as an enclosure would carry that width into every
-//! later step and compound it.
+//! A settled foot whose gap is decided greater than its seed's is not
+//! taken, so the foot's gap is never worse than its seed's. Where the
+//! search shows no bracket, or the door refuses its candidate, the foot
+//! is the seed, admitted by nothing ([`Foot::unsettled`] says why).
 //!
 //! **Nearest.** On a line and a circle the foot is the point's nearest
 //! point of the whole carrier ([`Foot::nearest`]). On an ellipse, a
-//! spiric oval and a spline it is a polished stationary point, which may
-//! be a far branch's (a spline's hairpin, or a seed on the wrong side): a
-//! reading that rests on the foot being nearest — that the point lies off
-//! a span because its foot does — reads a certificate instead
-//! ([`Curve3::clear_of`]).
+//! spiric oval and a spline it is a stationary point, a minimum of the
+//! distance, which may be a far branch's (a spline's hairpin, or a seed
+//! on the wrong side): a reading that rests on the foot being nearest —
+//! that the point lies off a span because its foot does — reads a
+//! certificate instead ([`Curve3::clear_of`]).
 //!
 //! **A foot has no bare parameter.** The point's parameter is read only
-//! where something certifies it: [`OnCarrier::On`] (a gap in the band's
-//! zero) or [`Foot::nearest`] (the kind). [`Foot::seed`] is the parameter
-//! as found, for a further search, and certifies nothing. `On` certifies
-//! the point up to the band's zero: the carrier passes within the zero of
-//! it at `t`. It certifies the branch too only where the carrier's
-//! branches are decided apart. A carrier that comes within the zero of
-//! itself near the point (a hairpin narrower than the zero) reads `On` on
-//! either branch, so a reader of the branch's own geometry (a tangent)
-//! rests on the carrier's branches being apart, not on `On`. No reader
-//! rests on which of two tied polish candidates was kept, and the
-//! polish's comparisons are a heuristic's, decided outside the log.
+//! where something certifies it: [`OnCarrier::On`] (the gap, lengthened
+//! by the foot's reach, in the band's zero) or [`Foot::nearest`] (the
+//! kind). [`Foot::seed`] is the parameter as found, for a further search,
+//! and certifies nothing. `On` certifies the point up to the band's zero
+//! for every candidate the foot's admission holds: the carrier passes
+//! within the zero of it at each. It certifies the branch too only where
+//! the carrier's branches are decided apart. A carrier that comes within
+//! the zero of itself near the point (a hairpin narrower than the zero)
+//! reads `On` on either branch, so a reader of the branch's own geometry
+//! (a tangent) rests on the carrier's branches being apart, not on `On`.
+//! No reader rests on which of two candidate feet was kept, and their
+//! comparison is a heuristic's, decided outside the log
+//! (`curve_foot_nearer`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
 //! (`curve_carrier_gap`). **Off the carrier** is decided only on a lower
@@ -97,7 +98,7 @@
 //! stops at (the first, in parameter order, whose reach is within the
 //! band and that is not decided clear) is a place the carrier may come
 //! within the band of the point. So where the foot's gap does not decide
-//! zero, the polish is restarted once, from that piece's middle, and reads
+//! zero, the foot is settled again once, from that piece's middle, and reads
 //! `On` there where its gap decides zero. The seed order is the caller's
 //! seed, then the walk's kept piece: the restart reads the certificate the
 //! Off already reads rather than guessing a start, and the walk stops
@@ -159,9 +160,12 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **The parameter as found, certifying nothing**: a seed for a
     /// further search of the carrier near the point, never the point's
-    /// parameter. Where two candidates tie, which one is kept is the
-    /// polish's choice, and the two can lie on different branches of a
-    /// spline. The point's parameter is [`OnCarrier::On`]'s or
+    /// parameter. It is handed out without the reach an admitted foot
+    /// carries, so no reader decides along on it (a reader that does
+    /// reads [`OnCarrier::On`]'s `t` with its `reach`). Where two
+    /// candidates tie, which one is kept is a heuristic's choice
+    /// (`curve_foot_nearer`), and the two can lie on different branches of
+    /// a spline. The point's parameter is [`OnCarrier::On`]'s or
     /// [`Self::nearest`]'s. A closed carrier's is not reduced to any
     /// branch.
     pub fn seed(&self) -> T {
@@ -178,7 +182,7 @@ impl<'c, T: Decide> Foot<'c, T> {
 
     /// **Of two feet of one point on one carrier, the one whose gap is
     /// decided smaller**, `self` at a tie: the heuristic's choice between
-    /// sound places that the foot's own polish makes (ledger row F32), for
+    /// sound places that the foot's own search makes (ledger row F32), for
     /// a reader holding feet found over several intervals (`geom-brep`'s
     /// site reading over its tube pieces). No reader rests on which is
     /// kept: the kept foot is read as any foot is ([`Self::on_carrier`]).
@@ -310,8 +314,8 @@ impl<T: Decide> Foot<'_, T> {
         decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
     }
 
-    /// **The polish restarted from a piece the Off's walk keeps** (module
-    /// docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
+    /// **The foot settled again from a piece the Off's walk keeps**
+    /// (module docs, "Where the walk keeps a piece"): from `mid`, the kept piece's
     /// middle, held to the carrier's domain, `On` where its gap decides
     /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
@@ -615,9 +619,9 @@ impl<T: Decide> Curve3<T> {
     /// docs): on a line and a circle the whole carrier's nearest point,
     /// in closed form, whose place against the interval says whether the
     /// interval's nearest point is it or an end; on any other kind
-    /// polished from `near` clamped into the interval, each iterate held
-    /// to it. The foot is no farther from `q` than the interval's own
-    /// ends: an end nearer than the polish reached is polished in turn.
+    /// settled from `near` clamped into the interval, the search held to
+    /// it. The foot is no farther from `q` than the interval's own ends:
+    /// an end nearer than the settled foot is settled from in turn.
     /// A periodic cubic's ([`Curve3::Periodic`]) is held to the interval
     /// like any other spline's
     /// (`rows::a_periodic_cubics_foot_over_a_span_is_held_to_it`); its
@@ -676,13 +680,13 @@ impl<T: Decide> Curve3<T> {
     }
 
     /// **The foot held to `(lo, hi)`**, no farther from `q` than the
-    /// interval's own ends: polished from `seed`, and from an end whose
-    /// gap is decided smaller than the polished foot's. A seed clamped
+    /// interval's own ends: settled from `seed`, and from an end whose
+    /// gap is decided smaller than the settled foot's. A seed clamped
     /// onto an end where the distance grows into the interval does not
     /// move, though the other end be nearer
     /// (`rows::a_foot_over_an_interval_is_no_farther_than_its_ends`); an
-    /// end that wins is polished, held, so a nearer stationary point by it
-    /// is found.
+    /// end that wins is settled from, held, so a nearer stationary point
+    /// by it is found.
     fn held<'c>(&'c self, q: Point3<T>, seed: T, (lo, hi): (T, T), band: Band) -> Foot<'c, T>
     where
         T: StoresFoot,
@@ -1106,7 +1110,7 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
 /// which, since a foot's parameter is read only where something
 /// certifies it ([`OnCarrier::On`], [`Foot::nearest`]).
 fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match choose("curve_foot_polish", Margin::of(b - a), "F32") {
+    match choose("curve_foot_nearer", Margin::of(b - a), "F32") {
         Pick::Positive => true,
         Pick::Negative | Pick::Tie => false,
     }

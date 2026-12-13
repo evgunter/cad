@@ -312,7 +312,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
         !rec.recorded()
             .escalations
             .iter()
-            .any(|e| e.predicate() == "curve_foot_polish"),
+            .any(|e| e.predicate() == "curve_foot_nearer"),
         "the polish's tie-break is a heuristic's and stays out of the log"
     );
     for r in [0.05, 1e-3] {
@@ -386,26 +386,26 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
 
 /// **Below the band's zero, `On` certifies the point and not the
 /// branch**. A hairpin whose branches lie 1e-10 apart, inside the 1e-9
-/// zero, reads `On` from a seed on the far branch (`t = 0.92`, the
-/// reversed tangent). At `f64` it is the seed's branch, since the foot
-/// is searched from its seed alone and its gap there, with its
-/// enclosure's length, is in the zero. On a ±1e-10 box at `Interval`
-/// the seed's foot's enclosure is about 2e-10 wide, about 9e-10 along
-/// the carrier at its speed bound, and that with its gap is past the
-/// zero; the walk's kept piece reads `On` at the point's own branch.
-/// Both are true of the point: it lies within the band of the carrier
-/// at either parameter. A reader of the branch (a tangent) rests on the
-/// boundary being embedded at the band, which the at-rest gate
-/// certifies (`DESIGN.md` `[topology.tiers]`), not on `On`.
+/// zero, reads `On` at the seed's branch (`t = 0.92`, the reversed
+/// tangent): at `Interval` on a ±1e-10 box, and at `f64` too, since the
+/// foot is searched from its seed alone and its gap there, with the
+/// reach its admission carries, is in the zero. Both are true of the
+/// point: it lies within the band of the carrier at either parameter. A
+/// reader of the branch (a tangent) rests on the boundary being embedded
+/// at the band, which the at-rest gate certifies (`DESIGN.md`
+/// `[topology.tiers]`), not on `On`. Red at `Interval` where the seed's
+/// foot's reach grows past what its gap leaves of the zero (the walk's
+/// kept piece then reads the other branch), or where the search leaves
+/// the seed's branch.
 #[test]
-fn a_hairpin_closer_than_the_band_certifies_on_at_either_branch() {
-    use geom_core::{Interval, Real};
+fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
+    use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(1e-10);
     let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
-        matches!(on, Ok(OnCarrier::On { .. })),
-        "On below the band at Interval: {on:?}"
+        matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),
+        "On's t is the seed's branch below the band at Interval: {on:?}"
     );
     assert!(
         matches!(c.on_carrier(p, 0.92, band()), Ok(OnCarrier::On { t, .. }) if t > 0.5),
