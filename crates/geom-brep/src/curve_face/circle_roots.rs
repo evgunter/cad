@@ -174,8 +174,8 @@ pub struct FirstHarmonic<T: geom_core::Real> {
     /// The residual's first degree as the polynomial along the conic,
     /// where the door has it: its roots are then posed by its placement's
     /// own rule ([`geom::ConicPoly::roots_from`]), about the point the
-    /// conic stores, and the phase components are read for their size
-    /// alone.
+    /// conic stores; the phase components are its pair
+    /// ([`geom::ConicPoly::pair`]).
     pub posed: Option<geom::ConicPoly<T>>,
 }
 

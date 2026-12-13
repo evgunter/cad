@@ -2130,11 +2130,12 @@ pub(crate) fn lane_first_as<T: Decide>(
                 error: noise,
             };
             let (lo, hi) = first.extremes();
+            let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
                 lo: extreme(lo),
                 hi: extreme(hi),
-                cos_part: first.swing(),
-                sin_part: T::zero(),
+                cos_part,
+                sin_part,
                 phase_noise: T::zero(),
                 posed: Some(first),
             })
