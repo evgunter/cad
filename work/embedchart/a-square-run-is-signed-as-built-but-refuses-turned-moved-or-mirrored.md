@@ -2,8 +2,7 @@
 id: a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored
 kind: issue
 title: A torus run turning square at its vertex is signed square to both faces in every pose but a hundred units out, where the corner's line reaches past the vertex's reading by design; the bar less the ring refuses in every pose, untraced
-status: parked
-blocked_on: [a-plane-face-in-a-torus-meridians-plane-has-no-separator-but-the-torus-carrier]
+status: open
 opened: 2026-12-06
 priority: P2
 ---
@@ -103,3 +102,7 @@ the ring less the bar reads as PR 8575 pinned it (the hundred-out pose
 refused). The branch re-pins the row so. At 1e-12 the row stops before
 any verdict, in `moved` (`CycleSideUndecided` on the moved body), on
 main as on the branch.
+
+## 2026-12-13: the torus carrier landed (PR 8652), from EMBED
+
+PR 8652 embeds this row's residue, the bar less the ring, in all 5 poses at both scalars (the pairs the torus carrier parts there meet at a vertex alone). Re-read whether anything of the finding is left.
