@@ -850,6 +850,17 @@ impl<T: Real> ConicPoly<T> {
         (bounded(lo), bounded(hi))
     }
 
+    /// **[`Self::extent`] with a first-order bound on each end**: the
+    /// bound [`Self::extremes_rounded`] states, which holds of every point
+    /// of the turn and so of the window's ends and of a crest inside it.
+    #[must_use]
+    pub fn extent_rounded(&self, window: &ArcWindow<T>) -> (Rounded<T>, Rounded<T>) {
+        let (lo, hi) = self.extent(window);
+        let (bound, _) = self.extremes_rounded();
+        let bounded = |value: T| exact(value).with_charge(bound.error);
+        (bounded(lo), bounded(hi))
+    }
+
     /// **The `(lo, hi)` of the height over `window`**: an end reads as
     /// [`Self::at`] does, and a crest or trough inside the window as
     /// [`Self::extremes`] does.
