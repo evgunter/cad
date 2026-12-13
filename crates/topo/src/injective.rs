@@ -16518,7 +16518,10 @@ struct On {
 /// corner point ([`Zero::Point`]) on them by its value, a distance
 /// ([`side_on`]), as the carrier arm does, and a corner of a regular side
 /// on its edges and a collapsed side ([`Zero::Corner`]) by that value
-/// along its regular side. A side that may run past its edges
+/// along its regular side: a spline's meridian beside its pole, or a
+/// banded ruling beside a cone's apex, read by one bound ("The corner's
+/// concession", which needs only that value and the collapsed side's
+/// `Φ_x = 0`). A side that may run past its edges
 /// ([`Zero::Past`], a corner's side not on its edges) is not read on
 /// them.
 #[derive(Clone, Debug, Default)]
@@ -16715,7 +16718,7 @@ fn sign_on(
                         Some(p) => a.under_graph(p, on.run.as_ref()),
                         None => a.on_edges || (on.whole && a.whole),
                     })
-                    || (!whole && on.banded(a) && side_on(psi, p, s, band, true))
+                    || (!whole && a.on_edges && on.banded(a) && side_on(psi, p, s, band, true))
             },
         )
     };
@@ -16758,8 +16761,10 @@ fn sign_on(
                 zero_on(s, a, true) || (a.on_edges && on.is_some_and(|on| on.holds(a, false)))
             };
             // A regular side on its edges, held to the band, is zero
-            // where `ψ`'s value along it is ("The corner's concession");
-            // the collapsed side is the vertex it ends at.
+            // where `ψ`'s value along it is ("The corner's concession").
+            // The collapsed side's vertex is asked to be listed only so
+            // the corner's zero lies on the plane's cells; the bound
+            // reads no value there.
             let banded = || {
                 let ((r, regular), collapsed) = if a.collapsed().is_some() {
                     ((*t, b), a)
@@ -40434,11 +40439,16 @@ mod presentation_rows {
     /// unit, `δ` off the regular side, the meridian from the origin to the
     /// pole. Its edge is held to the band, the pole listed to the band. At
     /// `δ` a third and three quarters of the band it is signed departing;
-    /// a plane chosen ten bands off the edge fails the side's reading and
-    /// refuses; a regular side that is not on its edges refuses at any
-    /// `δ`. Red if the banded corner is read with no value read along its
-    /// side (ten bands), by `ψ`'s value not over its gradient's norm
-    /// (three quarters), or on a side that may run past its edges.
+    /// a plane chosen ten bands off the edge, to either side, fails the
+    /// side's reading and refuses (at `−10` bands `ψ` is negative along
+    /// the meridian while the cell's `n·Φ_xy` reads positive, so a corner
+    /// signed without the value read would sign it wrongly); a regular
+    /// side that is not on its edges refuses at any `δ`, and so does the
+    /// corner under a plane that lists no pole. Red if the banded corner
+    /// is read with no value read along its side (ten bands either way),
+    /// by `ψ`'s value not over its gradient's norm (three quarters), on a
+    /// side that may run past its edges, or beside a vertex the plane
+    /// does not list.
     #[test]
     fn a_banded_corner_beside_a_pole_is_signed_only_within_the_band() {
         use geom_core::spline::{KnotVector, Knots};
@@ -40478,16 +40488,19 @@ mod presentation_rows {
                 cache: Cache::default(),
             }
         };
-        let on = banded_on(
-            On::default(),
-            &[&Rim {
-                key: edge(1),
-                arc: None,
-                stated: None,
-                ends: [vertex(6), vertex(7)],
-                uses: Vec::new(),
-            }],
-        );
+        let banded = |pole: u64| {
+            banded_on(
+                On::default(),
+                &[&Rim {
+                    key: edge(1),
+                    arc: None,
+                    stated: None,
+                    ends: [vertex(6), vertex(pole)],
+                    uses: Vec::new(),
+                }],
+            )
+        };
+        let (on, unlisted) = (banded(7), banded(8));
         // `ψ = 2·(x + δ)`: `δ` off the meridian, positive over the cell.
         let plane = |d: f64| Psi::Linear {
             n: Vec3::new(iv0(2.0), iv0(0.0), iv0(0.0)),
@@ -40503,6 +40516,11 @@ mod presentation_rows {
                 true,
             ),
             ("a plane ten bands off the edge", 10.0 * zero, false),
+            (
+                "a plane ten bands off the edge's other side",
+                -10.0 * zero,
+                false,
+            ),
         ] {
             let got = read(d, true);
             assert_eq!(
@@ -40518,6 +40536,11 @@ mod presentation_rows {
             assert!(
                 past.is_none(),
                 "a regular side not on its edges at {what}: {past:?}"
+            );
+            let off_pole = sign_on(&plane(d), Some(&unlisted), &corner(true), None, band());
+            assert!(
+                off_pole.is_none(),
+                "a plane listing no pole at {what}: {off_pole:?}"
             );
         }
     }

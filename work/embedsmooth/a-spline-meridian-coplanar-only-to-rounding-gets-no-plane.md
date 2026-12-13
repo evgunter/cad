@@ -171,7 +171,13 @@ Pinned by the three dome rows in
 value read; a banded regular side not on its edges (both the unit row);
 the banded corner arm removed (all three dome rows).
 
-`Interval` stays unreachable, as measured above: no door imports a
-body at `Interval`. A net held as enclosures now gets a plane through
-its middles, read by value for every member.
+No import reaches `Interval`. The loft door's `Interval` spline walls
+(`sweep`'s `a_wall_against_itself_at_its_collapsed_side` and the
+`a_loft_computes_its_walls_in_t … at_interval` rows) now get a plane
+through their nets' middles, read by value for every member; review
+saw no verdict move there.
+
+The new corner reading is not the spline's alone: under a `line_alike`
+plane, a regular side on the banded second line beside a collapsed
+side (a cone's apex) reads by the same bound.
 
