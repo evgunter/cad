@@ -56,3 +56,13 @@ Predicate 1 hands on a witness of its decision (a `geom::Radius`-shaped
 it instead of deciding again, so their refusals stop existing rather
 than being unreachable. Logged decision counts per fillet then fall by
 one per straight link, per corner sphere and per mixed corner's tube.
+
+## A note for the fix (2026-12-13, the delta read of PR 9140)
+
+On a straight spine, `BlendError::Escalated { decision: SpineRegularity,
+source }` carries `source.predicate == "blend_cylinder_radius"`, so the
+refusal's decision and its predicate disagree. Nothing keys on their
+equality, and the battery cannot reach the case today, because predicate
+1 decides first. Once the request's size is handed on decided, this
+refusal is where the straight arm's decision has to be named
+consistently.
