@@ -1321,3 +1321,31 @@ families, and the same-space holes.
 The tool has no commit dry run, so a refused combine is offered (G6).
 The refusal's tag-named subtract is already
 `node-names-carry-their-digest`'s.
+
+## 2026-12-13: 9146 round 3 back; delta review 3 dispatched
+
+Round 3 is at 3f1dcdf1c1.
+- `escape::take_for_refused_text` yields to egui's drag, popup and
+  selection, and to any other field.
+- Value fields are drawn in `UiBuilder::id(key)` scopes.
+- One helper serves both panes.
+- The latch is in `raw_input_hook`.
+- `pressed` is private, and `unclaimed` is a pure query.
+- The scan reads cfgs by "true in no non-test build".
+- The device list is written once, as data. `TooLong`, dots-only and
+  `LeadingDot` are refused, and `Backing::Named(FileName)` is checked.
+- `Floating::window` is the one door.
+
+Two declines, accepted for now:
+- The preview backstop, because the README makes "Cancel drag" the
+  designed exit for a stranded drag. The reviewer checks that text.
+- The keyed open-set, because Add part's open state is its own
+  content.
+
+The lane attributes three reds to main: topo
+`no_source_file_folds_the_bit_by_hand`, and test-utils
+`hand_written_impl_census` and `reader_census`. The reviewer runs
+them on main.
+
+**Tier:** delta review 3 on Opus 5.5, in its own cloud session
+(session_013mPGJ4TR8DQywLm5q3vkJQ).
