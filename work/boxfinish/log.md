@@ -2834,3 +2834,133 @@ its invariant; the mint-arm counts go in the report.
 **Sessions reclaimed**: the pose-rate implementer, the one-walk,
 constructed-loop and storing-door reviewers, and the three reviewers
 the 12-06 outage stopped, all archived.
+
+## 2026-12-13 02:15 UTC: the scalar crossing is agreed and one sentence of it is at Ev (PR 9095); the gather's carry is on main; the E6 question after two rounds
+
+**The scalar-crossing question closed in four rounds, with the
+designers agreed on every point.** The positions crossed twice on the
+way (rounds 2 and 3), which is what the round rule is for: beneath
+"where does the offset certificate live" was whether an approximating
+face's bound is a certificate a body holds or a bound the finish
+derives on every call, and two ratified sentences answered
+differently. The provenance settled it: PR 7182 (Ev: "if just saved
+in memory, yes certainly we can trust our own caches") rewrote
+OFFSET-DESIGN O5 to "the validator reads a certificate by its
+support, per face as per edge"; DESIGN `[surfaces]`' "never trusted
+from storage" is what that redesign left behind.
+
+The agreed final state, and whose each part is:
+- **Mine, decided here** (no ratified text changes; each is the
+  dominant argument and both designers hold it):
+  - Two doors, the map fixed by the door's type: the projection
+    `T → T::Value`, derived by every stored record, and the inclusion
+    of stored `f64` geometry at `Interval` (geometry only, a sealed
+    target list). The closure-taking `map_scalar` doors go; the maps
+    that do not cross a scalar are named for what they are.
+  - No certificate crosses a scalar.
+  - No door embeds `f64` geometry into a dual (DL5.2). Import's two
+    sites are at concrete `Interval`; `sweep::skin::minted` and
+    `rigid_motion::squared_as_stated` are debts of the
+    `f64-data-left-lifted…` row.
+  - A chart row's certificate with its support, and an edge's locus,
+    become `T::Carries`; an edge's `turn` is a selection and stays,
+    renamed. Filed:
+    `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`
+    (P1, M).
+  - The storing door's proof types may derive the projection. The
+    review's privacy pin was written against the trait that took any
+    lift, so it does not forbid it; the storing-door PR lands with its
+    private views and the two-door unit decides.
+- **Ev's** (`[ev]` PR 9095): an approximating surface's certificate
+  leaves `Surface` and sits on the body's face record, read by its
+  support. That re-words DESIGN `[surfaces]` and the at-rest validity
+  row; OFFSET-DESIGN O2's sentence describes code and changes with the
+  unit that builds it. The implementing row is on the PR, parked on
+  it. The slot keeps O2's promise by privacy: three private cases and
+  constructors that certify, carry, or refuse the approximating kind;
+  the closed eight-kind surface enum stays (one designer proposed
+  splitting it and withdrew: every reader of a surface would pay for
+  a second enum).
+- **Defect the designers found**: `topo::validate` derives every
+  approximating face's bound on every call, contrary to O5 as
+  ratified. It is in the parked row.
+- The two-door unit and the bare-fields row are dispatched when the
+  body-scalar map (PR 8523) lands, stacked on it. The alternative,
+  dispatching now on the map's branch, was set aside: the map's
+  closing pass is still able to move the trait they build on.
+
+**Gather-carries (PR 7723) is merged** (`67ba86287ee`). Before
+merging I asked for one trace, because main gained `Parted` after the
+unit's base: could the handedness guard, which reads an enclosure,
+answer differently at one drive's two lanes and part them? It cannot
+be seen at a plain ⊔ (no taker runs in a drive), and under a union
+taker the guard's failure is a failed node the drive bisects on, as
+main does at every width. No regression. Merged on the lane's green
+head plus a merge of main whose one conflict was two additions to the
+slow-set filter, both kept.
+- The trace found a parting that is not this unit's, on main too:
+  `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`
+  (P1, M). The lane-partings lane is asked to say whether a site in
+  its sweep chooses the reading.
+- The moved-⊔-leaf row had no band; it is P1 (it is one of the rows
+  that keep `Parted` a typed refusal).
+- The mirror row (`rigid-motion-map-scalar-carries-a-mirror…`) stays
+  P2: the lane counted no carry the guard ends over the box-lane
+  suites and the tour.
+
+**The E6 question (an attempt that answers over an escalation it
+caught) after two rounds.** Agreed by both designers: E6's sentence
+stays and is made true at the walks; the caught readings are three
+kinds with one cause (the classifier writes an escalation before the
+code that asked has said what an undecided margin means to it).
+1. The band is the reading (a ray's distance from an edge): a reach
+   reading, past / within / unplaced, where only a straddle of Kε is
+   undecided.
+2. A one-sided test inside a search: a door that answers proved or
+   not proved and records nothing. One designer first proposed
+   recording it as superseded and withdrew: outside the reader door
+   that keeps the route's verdicts on the record, which is the
+   `Parted` defect again.
+3. A reading about a part of the ray the count never reaches.
+Then the reader door's check becomes `unreachable!`; PR 8457's head
+(keep the escalation, so the leaf bisects or refuses) is the interim.
+`curved_edges::fold` is not sound by reading (a spread straddling Kε
+is read as one meeting); as a kind-1 reading of the spread it is
+sound by construction. Round 3 is out on what they crossed on: the
+form of kind 3, and one ratified text for E6 and `[verdicts]`. It
+goes to Ev when it is one text.
+- Two measurements both designers asked for are with the reader
+  door's implementer, sent as measurements with no designer's answer
+  attached: the tilted cut's kept escalations by kind, and a needle
+  fixture for the prediction that a leaf whose answering ray meets an
+  edge in band at every member is refused `SliverTerminal` for good.
+- **Class: an escalation written at the classifier, before the asker
+  has said what undecided means.** Where else: the 349 catches outside
+  the door (two rows filed); every `decide(…) == Ok(Positive)` and
+  `!matches!(decide(…), Ok(Positive | Negative))` in the walks.
+
+**Read door (PR 8459): the first reviewer's MAJOR went to the
+implementer at once** (the node-store rows are red when built alone at
+opt 0 and 1; "it differs by build" does not reproduce), with nothing
+to push; the fix list waits for the second review. The first reviewer
+left six claims unchecked for time. I ask nothing of it until the
+second report is in, so the pair stays on one method; if the second
+also leaves them, both are asked alike.
+
+**Smaller rulings.**
+- Storing door: the lane pushed one test-only commit against my hold
+  (a relative tangent tolerance in a row). Accepted; no second delta
+  read.
+- Piece sort: the lane merged the map's head, which forced changes
+  (`Unlinked` is gone, so the `BaseUncopied` rendering is redone over
+  the map's four cases). The reviewer's one delta verdict covers the
+  merge-forced changes as well as the fix pass: an approved delta does
+  not cover what a merge re-wrote.
+- Check-in at 02:00Z: `incoming` empty; PR 9088 unanswered; fillet
+  radials, plain box, turn engine and gather-carries all mid-turn by
+  `get_session`, so none was nudged.
+- Two times in the last entry were guesses and ran ahead of the
+  machine clock: round 3 of the scalar crossing went out at about
+  01:52Z (written 01:58Z) and the lane-partings ruling at about
+  01:55Z (written 01:57Z). The analysis branches carry the corrected
+  times.
