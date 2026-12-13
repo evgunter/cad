@@ -1124,19 +1124,19 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
         "bisected to two adjacent scalars: [{lo}, {hi}]"
     );
     let stored = m.place.stored(&span, &surface, band()).expect("the door");
-    let (t, p, bounded) = stored.into_parts();
+    let (t, p, candidates) = stored.into_parts();
     assert!(
         (t - pi).abs() < 1e-12 && (p - on_rim).norm() < 1e-12,
         "the crossing is the rim's point: {t} {p:?}"
     );
     assert!(
         matches!(
-            bounded.candidates(band()),
+            candidates,
             Candidates::Within(reach)
                 if radius * (hi - lo) <= reach.along()
                     && reach.along() <= radius * (hi - lo) * (1.0 + 1e-9)
         ),
-        "stored with the circle's length over its bracket, {}, for its reach: {bounded:?}",
+        "stored with the circle's length over its bracket, {}, for its reach: {candidates:?}",
         radius * (hi - lo)
     );
     let got = face_crossings(
