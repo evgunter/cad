@@ -573,3 +573,25 @@ fn startup_error_forwards_every_payload_arm() {
         "NoWgpuRenderState",
     );
 }
+
+/// REVIEWER (PR 9151 delta 2): **a read said with no document reads as
+/// English**. `Speaker::read` with no document is a `ByTag::Read` run,
+/// which `tree::by_tag_text` words as `a read` whatever the sentence
+/// around it: here a mate fault, as the placement editor's pending line
+/// and a refusal's `Display` (both `Speaker::TAG`) say it.
+#[test]
+fn reviewer_a_read_said_with_no_document_reads_as_english() {
+    use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
+    let fault = MateFault::Reversed {
+        mate: MateRef::new(RecipeNodeId::new(0, tagged(2)), ConstraintId::placeholder(0)),
+        side: MateSide::On,
+        var: VarId::new(0, tagged(3)),
+        both: false,
+        write: MateSense::Opposed,
+    };
+    let said = plain(&fault);
+    assert!(
+        !said.contains("reads a read"),
+        "a read is a thing a side reads, not its own object: {said}"
+    );
+}
