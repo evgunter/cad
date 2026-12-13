@@ -600,3 +600,11 @@ Should-fix: `placed_among` keeps a stale outline; an S6 test is
 missing; egui's two-pass cap. The tool-form row goes in as
 `design: true`. The reviewer's tests are on
 `ux/editing-delta-reviewer-tests`.
+
+## 2026-12-13: PR 8981 merged
+
+PR 8981 (`ux/viewport`) merged to main as 62d7bc347e, after the state-sync
+commit c962edcc5c on the green head 5468770b60. Lanes stacked on
+ux/viewport (editing, inspector, mate-picks, profile-rows,
+failed-profile-loops, draw-on-datum, failure-at-site) bring main in at
+their next merge, and the branch stays until none stacks on it.
