@@ -13,8 +13,8 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::analysis::{
-    BudgetKind, CertifiedRange, DifferenceKind, RangeField, RangeRefusal, RangeSide, RefusalReason,
-    Unproven, Unsettled, range::STALL_LEVELS,
+    BudgetKind, CertifiedRange, DifferenceKind, PartedAt, Parting, RangeField, RangeRefusal,
+    RangeSide, RefusalReason, Unproven, Unsettled, range::STALL_LEVELS,
 };
 use pncad::document::{
     Doc, FreeVar, ProfileProgram, RecipeNodeId, Say, Sentence, SlotId, Speaker, SpokenVar, VarId,
@@ -429,12 +429,30 @@ impl Say for Reason<'_> {
                 RefusalReason::FlipCrossing { .. } => {
                     out.write_str("the proof could not decide this ground")
                 }
-                RefusalReason::Parted { node, .. } => {
+                RefusalReason::Parted { node, at } => {
                     out.node(by.node(*node))?;
-                    out.write_str(
-                        " decides here otherwise than at the current value, with no \
-                         decision answered the other way",
-                    )
+                    out.write_str(match at {
+                        PartedAt::Choices(_) => {
+                            " takes another path here than at the current value"
+                        }
+                        PartedAt::Checks(_) => {
+                            " checks other things here than at the current value"
+                        }
+                    })?;
+                    match at.parting() {
+                        Parting::Mark { site, .. } => {
+                            write!(
+                                out,
+                                ", where the search for {} found other candidates",
+                                site.words
+                            )?;
+                        }
+                        Parting::Step { .. } => {}
+                        Parting::Ended { .. } => {
+                            out.write_str(", one run's record ending where the other goes on")?;
+                        }
+                    }
+                    out.write_str(", with no decision answered the other way")
                 }
                 RefusalReason::Bifurcation(_) => {
                     out.write_str("the solver's solution may branch here")
@@ -477,7 +495,9 @@ mod tests {
     #![allow(clippy::expect_used)]
     #![allow(clippy::panic)]
 
-    use pncad::analysis::{BudgetKind, RangeRefusal, RefusalReason, Unproven, Unsettled};
+    use pncad::analysis::{
+        BudgetKind, PartedAt, Parting, RangeRefusal, RefusalReason, Unproven, Unsettled,
+    };
     use pncad::document::{
         Doc, DocEdit, FreeVar, NodeErrorClass, ProfileProgram, RecipeNodeId, Speaker, VarDecl,
         VarId, VarName, spoken_by,
@@ -778,13 +798,28 @@ mod tests {
             );
         }
         assert_eq!(
-            said(Unproven::Floor(RefusalReason::Parted { node, step: 3 })),
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Choices(Parting::Step { step: 3 })
+            })),
             format!(
-                "{} decides here otherwise than at the current value, with no decision \
+                "{} takes another path here than at the current value, with no decision \
                  answered the other way",
                 editor_core::sentence!(Speaker::of(&doc).node(node))
             ),
-            "a parting names its node as the document speaks it"
+            "a parting names its node as the document speaks it, and the walk that parted"
+        );
+        assert_eq!(
+            said(Unproven::Floor(RefusalReason::Parted {
+                node,
+                at: PartedAt::Checks(Parting::Ended { step: 2 })
+            })),
+            format!(
+                "{} checks other things here than at the current value, one run's record \
+                 ending where the other goes on, with no decision answered the other way",
+                editor_core::sentence!(Speaker::of(&doc).node(node))
+            ),
+            "a parting of the checks, where one record ends"
         );
     }
 }

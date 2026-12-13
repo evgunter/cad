@@ -221,13 +221,13 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
     );
     let equal = compared(&old, &old);
     assert_eq!(
-        (equal.branch, equal.checks, equal.first, equal.length),
-        (FirstTurn::Agree, FirstTurn::Agree, None, 3)
+        (equal.branch, equal.checks, equal.first),
+        (FirstTurn::Agree, FirstTurn::Agree, None)
     );
     let empty = compared(&(vec![], vec![]), &(vec![], vec![]));
     assert_eq!(
-        (empty.branch, empty.checks, empty.first, empty.length),
-        (FirstTurn::Agree, FirstTurn::Agree, None, 0)
+        (empty.branch, empty.checks, empty.first),
+        (FirstTurn::Agree, FirstTurn::Agree, None)
     );
 
     let new: Record = (vec![choice("a", true), check("k", false)], old.1.clone());
@@ -305,4 +305,28 @@ fn a_check_that_changed_sides_of_a_choice_parts() {
     assert_eq!(c.first.map(|f| f.step), Some(0));
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 0 }));
     assert_eq!(c.checks.flip(), None);
+}
+
+/// **Records whose walks each agree still part, in the checks**: one run
+/// answers a check before a choice, the other after it, with the same
+/// sign. Each walk reads the same steps; the records differ at step 0.
+/// The checks part there, at the checks the two share before it, so a
+/// difference always parts or turns in one walk.
+///
+/// Red with the checks left agreeing where only the interleaving differs.
+#[test]
+fn a_check_that_moved_against_the_choices_parts_the_checks() {
+    let c = compared(
+        &(vec![check("k", true), choice("a", true)], vec![]),
+        &(vec![choice("a", true), check("k", true)], vec![]),
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.first.map(|f| f.step), Some(0));
+    assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 0 }));
+    assert_eq!(
+        c.parted(),
+        Some(editor_core::resolve::PartedAt::Checks(Parting::Step {
+            step: 0
+        }))
+    );
 }
