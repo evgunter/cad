@@ -102,6 +102,11 @@ const AT_CREASE: &str = "spline_composite_root_at_crease";
 const STRETCH: &str = "spline_composite_end_stretch";
 /// The metred residual at a crossing's bracket end, proved one side.
 const BRACKET_SIDE: &str = "spline_composite_bracket_side";
+/// The metred residual at a shallow crossing's bracket end, decided past
+/// the band.
+const BRACKET_BAND: &str = "spline_composite_bracket_band";
+/// A lever against the session box ([`posed`]).
+const POSED: &str = "spline_composite_posed";
 
 /// **The shortest piece cut**, as a share of the span: `2⁻⁴⁰`. A piece
 /// is cut no finer, and one at the floor its readings do not settle
@@ -134,6 +139,10 @@ struct Piece<T> {
     shadow: (f64, f64),
     num: Vec<T>,
     den: Vec<T>,
+    /// The numerator's term magnitude, from the piece its rows were
+    /// composed on (`PieceRows::terms`): a part's rows are convex
+    /// combinations of its parent's, so their rounding is the parent's.
+    terms: T,
     carrier: [Vec<T>; 4],
 }
 
@@ -210,7 +219,8 @@ fn read<T: Decide>(
             "the span's ends do not read forward",
         ));
     }
-    let (pieces, divisor) = pieces(net, (t0, t1), shadow, surface)?;
+    let (pieces, divisor, meters) = pieces(net, (t0, t1), shadow, surface)?;
+    let far = span_reach(net, surface);
     let ends = match (pieces.first(), pieces.last()) {
         (Some(first), Some(last)) => [end_value(first, true), end_value(last, false)],
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
@@ -244,32 +254,53 @@ fn read<T: Decide>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            if slope_row(&piece.num, &piece.den)
-                .as_deref()
-                .and_then(one_signed)
-                .is_none()
-            {
+            let Some(slope) =
+                slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some())
+            else {
                 return cut(piece, floor, &read).map(Step::Halve);
+            };
+            // The monotone verdict is read only where its own pose holds.
+            if !posed(slope_lever(&piece, &slope)) {
+                return Err(Unsettled::Meter { row: POSED }.into());
             }
+            let shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
+                Ok(!posed(far * root_lever(part, left, meters, &read)?))
+            };
             let (ra, rb) = (
                 read(end_value(&piece, true)),
                 read(end_value(&piece, false)),
             );
             match (ra, rb) {
                 (Reading::Past(l), Reading::Past(r)) if l == r => {}
-                (Reading::Past(_), Reading::Past(_)) => {
+                (Reading::Past(l), Reading::Past(_)) => {
                     let speed = sup_speed(&piece).ok_or(Unsettled::Reach)?;
-                    let (t, bracket) = closed(net, surface, (piece.a, piece.b), speed)?;
+                    let shallow = shallow(l, &piece)?;
+                    let (t, bracket) =
+                        closed(net, surface, band, (piece.a, piece.b), (speed, shallow))?;
                     meetings.push(Meeting::Crossing(t, bracket));
                 }
                 (Reading::Near(_), Reading::Near(_)) => {
                     return cut(piece, floor, &read).map(Step::Halve);
                 }
                 (Reading::Near(_), Reading::Past(far)) if piece.shadow.0 == shadow.0 => {
-                    meetings.push(near_end(&piece, true, far, &off, (net, surface), band)?);
+                    meetings.push(near_end(
+                        &piece,
+                        true,
+                        far,
+                        &off,
+                        (net, surface),
+                        (band, &shallow),
+                    )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) if piece.shadow.1 == shadow.1 => {
-                    meetings.push(near_end(&piece, false, far, &off, (net, surface), band)?);
+                    meetings.push(near_end(
+                        &piece,
+                        false,
+                        far,
+                        &off,
+                        (net, surface),
+                        (band, &shallow),
+                    )?);
                 }
                 (Reading::Past(far), Reading::Near(_)) => {
                     // A piece still open was read by none: its run at its
@@ -308,7 +339,9 @@ fn read<T: Decide>(
                         else {
                             return Err(Unsettled::Reach.into());
                         };
-                        let (t, bracket) = closed(net, surface, run, first.max(second))?;
+                        let shallow = shallow(l, &before)? || shallow(l, &piece)?;
+                        let (t, bracket) =
+                            closed(net, surface, band, run, (first.max(second), shallow))?;
                         Meeting::Crossing(t, bracket)
                     });
                 }
@@ -369,7 +402,7 @@ fn read<T: Decide>(
 
 /// The pieces of a span ([`pieces`]) and the divisor over the net's
 /// hull.
-type Pieces<T> = (Vec<Piece<T>>, T);
+type Pieces<T> = (Vec<Piece<T>>, T, Meters<T>);
 
 /// The carrier's Bézier pieces over `[t0, t1]`, each with its composite
 /// rows, and an upper bound on the form's distance divisor over the
@@ -448,10 +481,10 @@ fn pieces<T: Decide>(
             &shadows[3],
             |v: T| v.value_channel(),
         );
-        let (num, den) = form
+        let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
             .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-            .filter(|(num, _)| {
-                2 * num.len().saturating_sub(1)
+            .filter(|rows| {
+                2 * rows.num.len().saturating_sub(1)
                     <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
             })
             .ok_or(unread(
@@ -463,13 +496,14 @@ fn pieces<T: Decide>(
             shadow,
             num,
             den,
+            terms,
             carrier: rows,
         });
     }
     if out.is_empty() {
         return Err(unread("the span holds no piece"));
     }
-    Ok((out, divisor))
+    Ok((out, divisor, meters))
 }
 
 /// An upper bound on the form's distance divisor
@@ -617,6 +651,7 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             shadow: (a, m),
             num: num_l,
             den: den_l,
+            terms: piece.terms,
             carrier: halves.clone().map(|h| h.0),
         },
         Piece {
@@ -625,6 +660,7 @@ fn split<T: Decide>(piece: &Piece<T>, k: geom_core::Lit) -> [Piece<T>; 2] {
             shadow: (m, b),
             num: num_r,
             den: den_r,
+            terms: piece.terms,
             carrier: halves.map(|h| h.1),
         },
     ]
@@ -687,45 +723,215 @@ fn cut<T: Decide>(
 /// **A crossing's bracket, closed on the metred residual** (`geom-core`
 /// README, DL5.2): `lo` and `hi`, which the form shows hold one crossing
 /// (one monotone piece, or two that meet at a knot with the same sense),
-/// are each proved one side of the surface's residual at the carrier's
-/// point (`spline_composite_bracket_side`), on opposite sides, and the
-/// residual's sign change between them is bisected
-/// ([`crate::half_angle::Bisected::closed`]: at `f64` to adjacent
-/// scalars, at an enclosure scalar to the nearest parameters either side
-/// whose sign is proved). The residual is the surface's own distance,
-/// posed where its root is decided (DESIGN `[simple.conditioned]`): the
-/// form's sign change is a search step and is not the bracket, since the
-/// form, a product of the carrier's coordinates, rounds bands of the
-/// band away at `f64` on a far or thin surface. `speed` bounds the
-/// carrier's speed over `[lo, hi]`. With the bracket, its middle: the
-/// candidate proposed.
+/// are each read one side of the surface's residual at the carrier's
+/// point, on opposite sides, and the residual's sign change between them
+/// is bisected ([`crate::half_angle::Bisected::closed`]). The residual is
+/// the surface's own distance, posed where its root is decided (DESIGN
+/// `[simple.conditioned]`): the form's sign change is a search step and
+/// is not the bracket. `speed` bounds the carrier's speed over
+/// `[lo, hi]`. With the bracket, its middle: the candidate proposed.
+///
+/// How the bracket is read is the crossing's pose ([`posed`]):
+///
+/// - **steep** (`shallow` false): each side proved
+///   (`spline_composite_bracket_side`), the change closed on adjacent
+///   scalars ([`Closing::Proved`]);
+/// - **shallow** (its place's lever passes the box): each side decided
+///   past the band (`spline_composite_bracket_band`), the ordinary `f64`
+///   verdict, and the bracket's ends moved out to where it is
+///   ([`Closing::Band`]): about two zero bands over the crossing's sine
+///   long, the root's reach. The piece's slope is posed one-signed across
+///   it ([`slope_lever`]), so it holds one meeting.
 ///
 /// # Errors
 ///
-/// [`CompositeRefusal::Escalated`] where an end's side is not proved,
-/// and [`Unsettled::Meter`] where the two ends are proved on one side
-/// (the residual parts from the form there by its rounding).
+/// [`CompositeRefusal::Escalated`] where an end's side is not read, and
+/// [`Unsettled::Meter`] where the two ends read on one side (the residual
+/// parts from the form there by its rounding).
 fn closed<T: Decide>(
     net: &NurbsCurve3<T>,
     surface: &Surface<T>,
+    band: Band,
     (lo, hi): (T, T),
-    speed: T,
+    (speed, shallow): (T, bool),
 ) -> Result<(T, Bracket<T>), CompositeRefusal> {
+    let residual = |t: T| crate::implicit_residual(surface, net.eval(t));
     let side = |t: T| {
-        prove(
-            BRACKET_SIDE,
-            Margin::sign_of(crate::implicit_residual(surface, net.eval(t))),
-        )
+        if shallow {
+            match decide(BRACKET_BAND, Margin::of(residual(t)), band) {
+                Ok(Sign::Zero) => Ok(None),
+                Ok(s) => Ok(Some(s)),
+                Err(diag) => Err(diag),
+            }
+        } else {
+            prove(BRACKET_SIDE, Margin::sign_of(residual(t))).map(Some)
+        }
     };
+    let row = if shallow { BRACKET_BAND } else { BRACKET_SIDE };
     let start = match (side(lo), side(hi)) {
-        (Ok(l @ Sign::Positive), Ok(Sign::Negative))
-        | (Ok(l @ Sign::Negative), Ok(Sign::Positive)) => l,
+        (Ok(Some(l @ Sign::Positive)), Ok(Some(Sign::Negative)))
+        | (Ok(Some(l @ Sign::Negative)), Ok(Some(Sign::Positive))) => l,
         (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag)),
-        _ => return Err(Unsettled::Meter { row: BRACKET_SIDE }.into()),
+        _ => return Err(Unsettled::Meter { row }.into()),
     };
-    let bisected = Bisected::closed(&|t| Side::of(side(t), start), (lo, hi), speed);
+    let read = |t: T| match side(t) {
+        // A side within the band is no side: the bracket's ends move
+        // out to where one is decided.
+        Ok(None) | Err(_) if shallow => Side::Unproved,
+        Ok(None) => Side::Zero,
+        Ok(Some(s)) => Side::of(Ok(s), start),
+        Err(diag) => Side::of(Err(diag), start),
+    };
+    let bisected = Bisected::closed(&read, (lo, hi), speed);
     let (lo, hi) = bisected.ends();
-    Ok((geom_core::mid_param(lo, hi), Bracket::Crossing(bisected)))
+    let closing = if shallow {
+        Closing::Band
+    } else {
+        Closing::Proved
+    };
+    Ok((
+        geom_core::mid_param(lo, hi),
+        Bracket::Crossing(bisected, closing),
+    ))
+}
+
+/// **How a crossing's bracket was read** ([`closed`]), so the storing
+/// door reads its ends again the same way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Closing {
+    /// Each end's side proved; at `f64` two adjacent scalars.
+    Proved,
+    /// Each end's side decided past the band.
+    Band,
+}
+
+/// **The run's admission read as a length** (`geom-core` README, "Float
+/// rounding", the re-posing paragraph): a quotient's lever is posed,
+/// and what it decides is read as real numbers (DESIGN
+/// `[simple.conditioned]`), where the lever is within the session box.
+/// The box stands for the run's rounding reach `R`, which every admitted
+/// run has at least the box of; `R` replaces the box here once a `Tol`
+/// reaches the walk. The one comparison the walk's poses read: a
+/// crossing's place ([`root_lever`]) and its slope's verdict
+/// ([`slope_lever`]).
+fn posed<T: Decide>(lever: T) -> bool {
+    let room = T::lit(geom_core::lit!(geom_core::tolerance::SESSION_BOX_EXTENT)) - lever;
+    matches!(
+        prove(POSED, Margin::sign_of(room)),
+        Ok(Sign::Positive | Sign::Zero)
+    )
+}
+
+/// **The far reach of a span against a surface**, `L` of a crossing's
+/// lever, read from above: the farthest control point of the span from
+/// the world's origin, plus the surface's stated origin's distance from
+/// it, plus the surface's radii (`R + r` on a torus; nothing on a plane
+/// or a cone). Every point the residual reads, and every coordinate of
+/// its form, is of at most this size.
+fn span_reach<T: Decide>(net: &NurbsCurve3<T>, surface: &Surface<T>) -> T {
+    let origin = Point3::origin();
+    let far = net
+        .control()
+        .iter()
+        .map(|&p| (p - origin).norm())
+        .fold(T::zero(), T::max);
+    let (frame, radii) = match surface {
+        Surface::Plane { frame } => (frame, T::zero()),
+        Surface::Cone { frame, .. } => (frame, T::zero()),
+        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
+            (frame, radius.get())
+        }
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = surface.revolved_radii();
+            (frame, major.abs() + minor.abs())
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => return T::lit(geom_core::lit!(f64::INFINITY)),
+    };
+    far + (frame.origin() - origin).norm() + radii
+}
+
+/// **A crossing's place's lever, per metre of `L`** ([`span_reach`]):
+/// the reciprocal of a lower bound on the crossing's sine over the part
+/// of its monotone `piece` within the band ([`within_the_band`]), `left`
+/// the piece's side at its start. A point that reads ON has
+/// `|f| ≤ zero · divisor`, `f` grows at `slope` or faster (the least
+/// coefficient of the slope row over the square of the greatest of the
+/// denominator's), and the carrier is at most `speed` fast: so the
+/// distance grows at least `slope ÷ (divisor · most² · speed)` per metre
+/// of arc, the sine's lower bound. `L` times this is the quotient's
+/// lever the re-posing paragraph reads.
+///
+/// # Errors
+///
+/// [`Unsettled::Reach`] where the carrier's speed over the part has no
+/// bound.
+fn root_lever<T: Decide>(
+    piece: &Piece<T>,
+    left: Sign,
+    meters: Meters<T>,
+    read: &impl Fn(T) -> Reading,
+) -> Result<T, CompositeRefusal> {
+    let held = within_the_band(piece, left, read);
+    let speed = sup_speed(&held).ok_or(Unsettled::Reach)?;
+    let Some(slope) = slope_row(&held.num, &held.den).filter(|row| one_signed(row).is_some())
+    else {
+        return Ok(T::lit(geom_core::lit!(f64::INFINITY)));
+    };
+    let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
+    let most = held.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
+    let length = speed * (held.b - held.a).abs();
+    Ok(piece_divisor(meters, &held) * most.powi(2) * length / least)
+}
+
+/// **The slope verdict's lever** ([`one_signed`]), as a length: the
+/// magnitude the slope row's rounding scales with over the slope's least
+/// coefficient, read against the run's admission
+/// (`geom_core::tolerance::ADMISSION_FLOOR`, sixteen units of rounding at
+/// the box). The slope row `N′D − ND′` is formed from the numerator's
+/// rows, whose coefficients each stand within a few units of rounding of
+/// the terms they are summed from (`PieceRows::terms`, `M`); the
+/// derivative's `n·(c[i+1] − c[i])` carries that `2n` times, and the
+/// product with `D` by `D`'s greatest coefficient. So the row's rounding
+/// scales with `2n · M · max|D|`, and the verdict is read only where
+/// sixteen units of it stay under the slope's least coefficient `m`:
+/// `ADMISSION_FLOOR · 2n · M · max|D| ÷ m` within the box ([`posed`]).
+/// The lever does not read ε: no band enters a sign.
+fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
+    let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
+    let most = piece.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
+    let n = T::integer(piece.num.len().saturating_sub(1));
+    T::lit(geom_core::lit!(geom_core::tolerance::ADMISSION_FLOOR))
+        * T::integer(2_usize)
+        * n
+        * piece.terms
+        * most
+        / least
+}
+
+/// **The part of a monotone piece that holds every point of it within
+/// the band**, `left` the piece's side at its start: halved while `f` at
+/// the halving reads past the band ([`Reading::Past`]), the half that
+/// holds the sign change kept.
+fn within_the_band<T: Decide>(
+    piece: &Piece<T>,
+    left: Sign,
+    read: &impl Fn(T) -> Reading,
+) -> Piece<T> {
+    halved(piece, |p| match read(value_at(p, HALF)) {
+        Reading::Past(s) if s == left => Keep::Right,
+        Reading::Past(_) => Keep::Left,
+        Reading::Near(_) => Keep::Neither,
+    })
+}
+
+/// [`divisor`] over a piece's own box: its carrier's control ratios,
+/// which hold every point of it.
+fn piece_divisor<T: Decide>(meters: Meters<T>, piece: &Piece<T>) -> T {
+    let [x, y, z, w] = &piece.carrier;
+    divisor(
+        meters,
+        (0..w.len()).map(|i| [x[i] / w[i], y[i] / w[i], z[i] / w[i]]),
+    )
 }
 
 /// **The bracket the ring composite's walk proved holds a meeting**: a
@@ -735,8 +941,9 @@ fn closed<T: Decide>(
 /// sign change for the door to read again.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Bracket<T> {
-    /// A crossing's bracket about the residual's sign change.
-    Crossing(Bisected<T>),
+    /// A crossing's bracket about the residual's sign change, and how its
+    /// ends were read.
+    Crossing(Bisected<T>, Closing),
     /// A span end, the meeting itself.
     End(T),
 }
@@ -745,7 +952,7 @@ impl<T: geom_core::Real> Bracket<T> {
     /// The parameters that hold every candidate, ascending.
     pub(crate) fn ends(&self) -> (T, T) {
         match self {
-            Self::Crossing(bisected) => bisected.ends(),
+            Self::Crossing(bisected, _) => bisected.ends(),
             Self::End(t) => (*t, *t),
         }
     }
@@ -753,7 +960,7 @@ impl<T: geom_core::Real> Bracket<T> {
     /// An upper bound on the carrier's length between them.
     pub(crate) fn length(&self) -> T {
         match self {
-            Self::Crossing(bisected) => bisected.length(),
+            Self::Crossing(bisected, _) => bisected.length(),
             Self::End(_) => T::zero(),
         }
     }
@@ -762,7 +969,7 @@ impl<T: geom_core::Real> Bracket<T> {
     /// it on a carrier of top speed `speed_hi`.
     #[cfg(test)]
     pub(crate) const fn stated(lo: T, hi: T, speed_hi: T) -> Self {
-        Self::Crossing(Bisected::stated(lo, hi, speed_hi))
+        Self::Crossing(Bisected::stated(lo, hi, speed_hi), Closing::Proved)
     }
 }
 
@@ -774,7 +981,9 @@ where
 {
     pub(crate) fn on_value_channel(&self) -> Bracket<B> {
         match self {
-            Self::Crossing(bisected) => Bracket::Crossing(bisected.on_value_channel()),
+            Self::Crossing(bisected, closing) => {
+                Bracket::Crossing(bisected.on_value_channel(), *closing)
+            }
             Self::End(t) => Bracket::End(geom_core::Real::without_tangent(*t)),
         }
     }
@@ -821,28 +1030,36 @@ fn near_end<T: Decide>(
     far: Sign,
     off: &impl Fn(T) -> (Point3<T>, Margin<T>),
     (net, surface): (&NurbsCurve3<T>, &Surface<T>),
-    band: Band,
+    (band, shallow): (
+        Band,
+        &impl Fn(Sign, &Piece<T>) -> Result<bool, CompositeRefusal>,
+    ),
 ) -> Result<Meeting<T>, CompositeRefusal> {
     let end = if at_start { piece.a } else { piece.b };
     match prove(SIDE, Margin::sign_of(end_value(piece, at_start))) {
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
-            let (t, bracket) = match closed(net, surface, (piece.a, piece.b), speed) {
-                Ok(closed) => closed,
-                // The residual at the end, within the band, reads the far
-                // side's sign: the piece holds none of the residual's
-                // change, and `f`'s, inside it, parts from it by rounding
-                // alone. The crossing is the end's own, where the end
-                // reads ON; an end read off is no meeting.
-                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
-                    return Ok(match decide(ROOT_ON, off(end).1, band) {
-                        Ok(Sign::Zero) => Meeting::End(end),
-                        Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
-                        Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
-                    });
-                }
-                Err(refusal) => return Err(refusal),
-            };
+            let shallow = shallow(if at_start { s } else { far }, piece)?;
+            let (t, bracket) =
+                match closed(net, surface, band, (piece.a, piece.b), (speed, shallow)) {
+                    Ok(closed) => closed,
+                    // The residual at the end, within the band, reads the far
+                    // side's sign, or (a shallow crossing) no side past the
+                    // band: the piece holds none of the residual's change
+                    // apart from the end, and `f`'s parts from it by rounding
+                    // alone. The crossing is the end's own, where the end
+                    // reads ON; an end read off is no meeting.
+                    Err(CompositeRefusal::Unsettled(Unsettled::Meter {
+                        row: BRACKET_SIDE | BRACKET_BAND,
+                    })) => {
+                        return Ok(match decide(ROOT_ON, off(end).1, band) {
+                            Ok(Sign::Zero) => Meeting::End(end),
+                            Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
+                            Err(diag) => Meeting::Stretch((end, end), MeetFault::Escalated(diag)),
+                        });
+                    }
+                    Err(refusal) => return Err(refusal),
+                };
             // A crossing bracketed within the band's zero of the end, by
             // its arc, where the end's own point reads ON, is the end's
             // meeting: read of the end, whichever parameter of the bracket
@@ -1010,6 +1227,7 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: geom_core::Lit) -> 
         shadow,
         num: rows(&piece.num),
         den: rows(&piece.den),
+        terms: piece.terms,
         carrier: piece.carrier.each_ref().map(|r| rows(r)),
     }
 }

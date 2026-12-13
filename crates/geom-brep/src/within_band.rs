@@ -335,11 +335,10 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
         let pose = chart
             .form
             .pose([&[mid(q.x)], &[mid(q.y)], &[mid(q.z)]], &[1.0], mid);
-        let (num, den) =
-            chart
-                .form
-                .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
-        let value = *num.first()? / *den.first()?;
+        let rows = chart
+            .form
+            .piece_rows([&[q.x], &[q.y], &[q.z]], &[Interval::one()], pose)?;
+        let value = *rows.num.first()? / *rows.den.first()?;
         Some(crate::pcurve_cache::projected::distance_floor(
             chart.meters,
             value,

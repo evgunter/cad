@@ -605,3 +605,222 @@ fn a_near_end_whose_residual_reads_the_far_side_is_the_ends_meeting() {
         walked.windows
     );
 }
+
+/// **The six fixtures of the shallow-root question hold the model's
+/// root**: the crossings one review measured standing bands from the
+/// stored root at `f64` while the stated reach was about zero. Rebuilt
+/// from the PR's own fixtures (a 1 km cylinder at sines `10⁻²` and
+/// `10⁻³`, a 100 × 0.1 ring at `10⁻³`, at ε `10⁻¹²`) and from that
+/// review's in-box fixtures (a 1 km sphere at `10⁻³`, a 1 km cylinder at
+/// `10⁻⁴` and `10⁻⁵`, at the default ε). Each the door answers, it
+/// answers with a bracket holding the exact root (the exact residual's
+/// signs at its two ends are opposite) and the stored value inside it;
+/// the others it refuses.
+#[test]
+fn the_shallow_fixtures_hold_the_models_root() {
+    let fine = Band::new(1e-12, 1e-11).unwrap();
+    let default = Band::new(1e-9, 1e-8).unwrap();
+    let cylinder = |sin: f64| {
+        let radius = 1000.0;
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(-radius, 0.0, 0.0),
+                Vec3::unit_z(),
+                Vec3::unit_x(),
+            ),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        };
+        let d = unit(Vec3::new(sin, (1.0f64 - sin * sin).sqrt(), 0.0));
+        let len = 0.5 * radius * sin;
+        (
+            wall,
+            segment(
+                3,
+                Point3::origin() - d * (0.37 * len),
+                Point3::origin() + d * (0.63 * len),
+            ),
+        )
+    };
+    let ring = |sin: f64| {
+        let n = unit(Vec3::new(0.3, 0.5, 0.81));
+        let e1 = unit(n.cross(Vec3::unit_z()));
+        let e2 = n.cross(e1);
+        let q = Point3::new(0.1, 0.2, 0.3);
+        let surface = Surface::Torus {
+            frame: geom::Frame::new(q - e1 * 100.1, n, e1),
+            ring: geom::RingTorus::fixture(100.0, 0.1, Tol::witness()),
+        };
+        let d = unit(e2 * (1.0f64 - sin * sin).sqrt() + e1 * sin);
+        let len = 0.5 * 100.1 * sin;
+        (
+            surface,
+            segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
+        )
+    };
+    // The review's in-box recipe: a straight cubic through `q`, the
+    // surface's normal there at the sine to it.
+    let inbox = |kind: &str, sin: f64| {
+        let q = Point3::new(0.13, -0.27, 0.41);
+        let d = unit(Vec3::new(0.61, 0.33, -0.2));
+        let side = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+        let n = d * sin + side * (1.0f64 - sin * sin).sqrt();
+        let len = 0.5 * 1000.0 * sin;
+        (
+            through(kind, q, n, (1000.0, 0.0)),
+            segment(3, q - d * (0.37 * len), q + d * (0.63 * len)),
+        )
+    };
+    let fixtures = [
+        ("cylinder 1 km, sine 1e-3, ε 1e-12", fine, cylinder(1e-3)),
+        ("cylinder 1 km, sine 1e-2, ε 1e-12", fine, cylinder(1e-2)),
+        ("torus 100 × 0.1, sine 1e-3, ε 1e-12", fine, ring(1e-3)),
+        ("sphere 1 km, sine 1e-3", default, inbox("sphere", 1e-3)),
+        ("cylinder 1 km, sine 1e-4", default, inbox("cylinder", 1e-4)),
+        ("cylinder 1 km, sine 1e-5", default, inbox("cylinder", 1e-5)),
+    ];
+    for (label, band, (surface, net)) in fixtures {
+        let side = |t: f64| exact_side(&net, &surface, t);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let found = match crate::curve_face::cross(&span, &surface, band) {
+            Ok(found) => found,
+            Err(refusal) => {
+                eprintln!("SIX {label}: refused: {refusal:?}");
+                continue;
+            }
+        };
+        let [meeting] = &found.meetings[..] else {
+            panic!("{label}: one meeting: {:?}", found.meetings);
+        };
+        let Place::Proposed(proposal) = meeting.place else {
+            panic!("{label}: proposed");
+        };
+        let (lo, hi) = proposal.bracket();
+        let (t, _, _) = meeting
+            .place
+            .stored(&span, &surface, band)
+            .unwrap_or_else(|e| panic!("{label}: stored: {e:?}"))
+            .into_parts();
+        assert!(
+            lo <= t && t <= hi && side(lo) * side(hi) <= 0,
+            "{label}: the bracket ({lo:e}, {hi:e}) holds the exact root and the stored {t:e}: \
+             exact signs ({}, {})",
+            side(lo),
+            side(hi)
+        );
+        eprintln!(
+            "SIX {label}: bracket {:e} floats wide, ({lo:e}, {hi:e}), stored {t:e}",
+            hi.to_bits() - lo.to_bits()
+        );
+    }
+}
+
+/// A cylinder of radius `R` about the `z` axis, and a circle of the
+/// same radius in the plane `z = 0` whose centre stands `d` off the
+/// axis, carried from angle `from` to `to` (radians, about its own
+/// centre) on two rational quadratic spans: the circle crosses the
+/// cylinder where `cos φ = d ÷ 2R`, at the sine `d ÷ R` or so. The
+/// residual's terms stand at `R²` and its slope at `R · d`.
+fn offset_circle(radius: f64, d: f64, (from, to): (f64, f64)) -> (Surface<f64>, NurbsCurve3<f64>) {
+    let wall = Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture(radius, Tol::witness()),
+    };
+    let half = (to - from) / 4.0;
+    let at = |phi: f64, r: f64| Point3::new(d + r * phi.cos(), r * phi.sin(), 0.0);
+    let control = vec![
+        at(from, radius),
+        at(from + half, radius / half.cos()),
+        at(from + 2.0 * half, radius),
+        at(from + 3.0 * half, radius / half.cos()),
+        at(to, radius),
+    ];
+    let weights = vec![1.0, half.cos(), 1.0, half.cos(), 1.0];
+    (
+        wall,
+        net(
+            2,
+            vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0],
+            control,
+            weights,
+        ),
+    )
+}
+
+/// **The slope's verdict is read only where its own pose holds**
+/// (`walk::slope_lever`). A circle crossing a cylinder of a kilometre at
+/// the shallow sine `d ÷ R`, read with a zero of `2·10⁻¹³` m: the slope
+/// row's terms stand at `R²`, its least coefficient at `R · d`. Where
+/// `d` keeps the lever within the box, the crossing is placed, its
+/// bracket holding the exact root. Where the lever is past the box, the
+/// monotone verdict is not read: the span is a window, its fault the
+/// pose's meter ([`crate::roots::Unsettled::Meter`]), and the same holds
+/// of the circle carried round to cross twice. `Interval` answers each
+/// as `f64` does, or refuses.
+#[test]
+fn a_slope_verdict_past_its_lever_is_a_window() {
+    use std::f64::consts::PI;
+    let band = Band::new(2e-13, 1e-12).unwrap();
+    let once = (PI / 3.0, 3.0 * PI / 4.0);
+    let twice = (PI / 3.0, 7.0 * PI / 4.0);
+    let read = |label: &str, (surface, net): (Surface<f64>, NurbsCurve3<f64>)| {
+        let side = |t: f64| exact_side(&net, &surface, t);
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.clone()));
+        let span = Span::new(&carrier, (0.0, 1.0));
+        let at_f64 = crate::curve_face::cross(&span, &surface, band);
+        let lift = |v: f64| Interval::from_bounds(v, v);
+        let wide_carrier = carrier.map_scalar(geom_core::lift::Stated(&lift));
+        let wide_surface = surface.map_scalar(geom_core::lift::Stated(&lift));
+        let wide_span = Span::new(&wide_carrier, (lift(0.0), lift(1.0)));
+        let at_interval = crate::curve_face::cross(&wide_span, &wide_surface, band);
+        let holds = |label: &str, lo: f64, hi: f64| {
+            assert!(
+                side(lo) * side(hi) <= 0,
+                "{label}: the bracket ({lo:e}, {hi:e}) holds the exact root"
+            );
+        };
+        let placed = at_f64.as_ref().ok().map(|found| {
+            let [meeting] = &found.meetings[..] else {
+                panic!("{label}: one meeting: {:?}", found.meetings);
+            };
+            let (lo, hi) = outer(&meeting.place, |lo, hi| (lo, hi));
+            holds(label, lo, hi);
+        });
+        // `Interval` answers as `f64` did, or refuses.
+        if let Ok(found) = &at_interval {
+            assert!(
+                placed.is_some(),
+                "{label}: Interval answers where f64 refused"
+            );
+            let [meeting] = &found.meetings[..] else {
+                panic!("{label}: one meeting at Interval: {:?}", found.meetings);
+            };
+            let (lo, hi) = outer(&meeting.place, |lo: Interval, hi: Interval| {
+                (lo.lo(), hi.hi())
+            });
+            holds(label, lo, hi);
+        }
+        fn posed_refusal(r: &impl std::fmt::Debug) -> bool {
+            format!("{r:?}").contains("spline_composite_posed")
+        }
+        (
+            placed.is_some(),
+            at_f64.as_ref().err().is_some_and(posed_refusal),
+        )
+    };
+    assert_eq!(
+        read("inside", offset_circle(1e3, 1e-9, once)),
+        (true, false),
+        "inside its lever the shallow crossing is placed"
+    );
+    assert_eq!(
+        read("past", offset_circle(1e3, 1e-11, once)),
+        (false, true),
+        "past its lever the slope's verdict is a window"
+    );
+    assert_eq!(
+        read("twice, past", offset_circle(1e3, 1e-11, twice)),
+        (false, true),
+        "a double crossing past its lever is the same window"
+    );
+}
