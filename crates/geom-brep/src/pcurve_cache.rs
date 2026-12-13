@@ -14241,10 +14241,6 @@ mod incidence {
     /// Returned as the moved carrier, the moved chart, the slack, and
     /// the shift the moved carrier's parameter is read less (`mid` for a
     /// line, zero otherwise).
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     fn anchored<T: geom_core::Real>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
@@ -14263,7 +14259,7 @@ mod incidence {
                 [ox + dx * m, oy + dy * m, oz + dz * m]
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) | Curve3::Spiric { .. } => {
-                exact_vec(carrier.frame()?.origin() - geom_core::Point3::origin())
+                exact_vec(stored_point(carrier)? - geom_core::Point3::origin())
             }
             _ => return None,
         };
@@ -14313,29 +14309,46 @@ mod incidence {
         if let Some(frame) = moved.frame_mut() {
             *frame = frame.with_origin(anchor);
         }
-        // The carrier's own anchor lands on the origin exactly: `k − k`
-        // is zero at `f64` (less the anchor's rounding, which the offset
-        // carries), and at an enclosure scalar would otherwise be twice
-        // `k`'s width wide.
+        // The carrier's own anchor lands on the origin exactly: its one
+        // placement stood there (a map that keeps the placement, so an
+        // ellipse held on its arc is held on it still), where `k − k`
+        // would be zero at `f64` and at an enclosure scalar twice `k`'s
+        // width wide.
+        let origin = geom_core::Point3::origin();
         let carrier = match *carrier {
-            Curve3::Line(geom::Line { dir, .. }) => Curve3::line(geom_core::Point3::origin(), dir),
-            _ => {
-                let k = geom_core::Vec3::new(kx.value, ky.value, kz.value);
-                let mut moved = carrier.translated(-k)?;
-                match &mut moved {
-                    Curve3::Circle(c) => *c = c.centred_at(geom_core::Point3::origin()),
-                    Curve3::Ellipse(e) => *e = e.centred_at(geom_core::Point3::origin()),
-                    Curve3::Spiric { frame, .. } => {
-                        *frame = frame.with_origin(geom_core::Point3::origin());
-                    }
-                    _ => unreachable!(
-                        "anchored: the carrier's kind is the one its anchor was read off"
-                    ),
-                }
-                moved
-            }
+            Curve3::Line(geom::Line { dir, .. }) => Curve3::line(origin, dir),
+            Curve3::Circle(c) => Curve3::Circle(c.placed(|at| at.with_origin(origin))),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.mapped(|at| at.with_origin(origin))),
+            Curve3::Spiric {
+                frame,
+                ring,
+                offset,
+            } => Curve3::Spiric {
+                frame: frame.with_origin(origin),
+                ring,
+                offset,
+            },
+            _ => unreachable!("anchored: the carrier's kind is the one its anchor was read off"),
         };
         Some((carrier, moved, error, mid))
+    }
+
+    /// **The point a curved carrier stores**: a circle's or a spiric's
+    /// centre, an ellipse's centre or the point of its arc it is held at
+    /// ([`geom::CurveDatum::Anchor`]), read off its stored data. The
+    /// anchor of a move that keeps every distance ([`anchored`]), which
+    /// any point would serve: this one lands the carrier's placement on
+    /// the origin with no rounding.
+    fn stored_point<T: geom_core::Real>(carrier: &Curve3<T>) -> Option<geom_core::Point3<T>> {
+        use geom::{CurveDatum, DatumValue};
+        match carrier
+            .data()
+            .named(CurveDatum::Anchor)
+            .or_else(|| carrier.data().named(CurveDatum::Center))
+        {
+            Some(DatumValue::Point(p)) => Some(p),
+            _ => None,
+        }
     }
 
     /// **The chart's incidence test of `carrier`**: a carrier shown off
