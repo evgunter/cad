@@ -913,3 +913,16 @@ Usage, per `get_session` at each phase's end:
 - **Rejected alternative:** a second public exit from the table, returning walked roots before placement. It would add a second way out beside the door, the shape DL5.2 closes.
 - **Class, logged:** a refusal that drops a value its search proved loses it for every reader whose question differs from the refusal's. No other instance is known; the 9200 lane's reader list is the sweep.
 - 9147's lane is told, since `place` is on its ground.
+
+### 2026-12-13 21:48Z — the fitted chart image stopped at the mint's walk; designers weigh it
+
+- **The lane stopped before writing code.** Its measurement is on the row, on branch `scalar/the-fitted-chart-image-enters-at-its-door` at `9272aaa495`.
+  - The pcurve mint's fit is wrapped as a `Pcurve::General` at `T`. `walk_cycle` decides every joint on it before pass 2 runs its door.
+  - The winding read (`tier3::read_loop`, under `loop_windings` and W2) reads the same fit for joint room, and never certifies a `General` fit.
+  - The ruling (PR 7641: a fit is `f64` until one door admits it) does not say what the walk and the winding read become.
+- **Split, mine (sequencing).**
+  - The first half is unambiguous and is being built now: the edge certificates admit the fit through a net entry in `geom_core::solved`.
+  - The mint keeps today's behaviour, with its lift as the one owed `from_computed` marker left for a fit.
+  - The row stays open.
+- **Fork to designers.** Two designers (draw on `analysis/design-fork/scalar-the-mints-fit`), run here and read-only. The statement is `~/.local/share/cad-work/scalar-forks/design-brief-the-mints-fit.md`: the problem and where to look, with no options.
+  - If they agree, and DL5.2 and the ruling decide it, it is the row's second half and not an `[ev]` PR.
