@@ -795,6 +795,8 @@ mod tests {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
             }),

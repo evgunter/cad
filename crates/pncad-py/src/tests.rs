@@ -6064,6 +6064,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "budget",
             "flip_crossing",
             "infeasible",
+            "parted",
             "reads_no_variable",
             "sliver_terminal",
         ],
@@ -6559,6 +6560,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "invalid_chordal_tolerance",
             "missing_entity",
             "null_scaffold_edge",
+            "outer_loop_encloses_no_area",
             "pinch_wedge",
             "resolution_overflow",
             "rounding_unresolved",
@@ -6655,7 +6657,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "unproven_tag",
-        values: &["flip_unfounded", "stalled", "unfinished"],
+        values: &["stalled", "unfinished"],
         delegates: &["refusal_reason_tag"],
     },
     TagEntry {
