@@ -735,8 +735,7 @@ pub fn half_angle_roots_past<T: Decide>(
 /// holds one root, with the residual's sign proved one way at the first
 /// and the other way, or zero, at the second
 /// ([`crate::piece::sign_change`]), read on the scalars the root is
-/// reported at. At `f64` they are adjacent (or one, where the residual
-/// is zero there); at an enclosure scalar each is a parameter the
+/// reported at. At `f64` they are adjacent; at an enclosure scalar each is a parameter the
 /// residual's sign is proved at, so the two together hold every member's
 /// root. The root reported is one of them, or between them.
 ///

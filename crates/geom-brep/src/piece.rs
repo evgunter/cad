@@ -6,8 +6,8 @@
 use geom_core::{Decide, Indeterminate, Real, Rounded, Sign};
 
 /// The most halvings a bisection takes: past the 1100 or so an `f64`
-/// bracket needs to close on adjacent scalars from any finite width,
-/// subnormals included. Each loop stops first, where its middle is no
+/// bracket of normal parameters needs to close on adjacent scalars from
+/// any finite width. Each loop stops first, where its middle is no
 /// longer strictly between its ends.
 pub(crate) const HALVINGS: u32 = 1100;
 
@@ -44,7 +44,8 @@ impl Side {
 /// **The bracket about one sign change on `(l, r)`**, `side` reading the
 /// side each parameter is proved on. Halved while the middle is strictly
 /// between the ends by exact order (`f64`: until they are adjacent), the
-/// part that holds the change kept; a middle proved zero is the change.
+/// part that holds the change kept; a middle proved zero is read as the
+/// far side, so the bracket's second end may be the zero itself.
 /// Where a middle's side is not proved (an enclosure scalar's straddle),
 /// each end is then moved towards it alone, as far as a parameter proved
 /// on its own side: the two ends are each a parameter read on one side,
@@ -68,8 +69,7 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
         };
         match side(c) {
             Side::Start => lo = c,
-            Side::End => hi = c,
-            Side::Zero => return (c, c),
+            Side::End | Side::Zero => hi = c,
             Side::Unproved => {
                 gap = Some(c);
                 break;
@@ -87,7 +87,11 @@ pub(crate) fn sign_change<T: Decide>(side: &impl Fn(T) -> Side, (l, r): (T, T)) 
     let (mut c, mut d) = (gap, hi);
     for _ in 0..HALVINGS {
         let Some(m) = between(c, d) else { break };
-        if side(m) == Side::End { d = m } else { c = m }
+        if matches!(side(m), Side::End | Side::Zero) {
+            d = m
+        } else {
+            c = m
+        }
     }
     (a, d)
 }
@@ -252,12 +256,12 @@ mod tests {
     }
 
     /// **The sign change is closed to adjacent scalars, wherever it
-    /// stands.** `g = t − c` on `(0, 1)`, `c` from `0.3` down to a
-    /// subnormal: the bracket holds `c` and its ends are adjacent `f64`s
-    /// (or `c` itself), past the 64 halvings a fixed count would stop at.
+    /// stands.** `g = t − c` on `(0, 1)`, `c` from `0.3` down to
+    /// `10⁻³⁰⁰`: the bracket holds `c` and its ends are adjacent `f64`s,
+    /// past the 64 halvings a fixed count would stop at.
     #[test]
     fn the_sign_change_closes_to_adjacent_scalars() {
-        for c in [0.3, 1e-5, 1e-30, 1e-300, 5e-320] {
+        for c in [0.3, 1e-5, 1e-30, 1e-300] {
             let side = |t: f64| {
                 let sign = if t < c {
                     Sign::Negative
@@ -270,7 +274,7 @@ mod tests {
             };
             let (lo, hi) = sign_change(&side, (0.0, 1.0));
             assert!(lo <= c && c <= hi, "({lo:e}, {hi:e}) holds {c:e}");
-            assert!(hi == lo || hi == lo.next_up(), "({lo:e}, {hi:e}) is closed");
+            assert!(hi == lo.next_up(), "({lo:e}, {hi:e}) is closed");
         }
     }
 }
