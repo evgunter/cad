@@ -1081,3 +1081,45 @@ phrase derived structurally, and `step_rows_ui` split.
 Class finding: **a check judged from a replay that stops at the first
 error can see only that error.** "Does this change add a refusal?" is
 answerable only as "does it move the first refusal earlier?"
+
+## 2026-12-13: 9146 round-2 delta review and round 3
+
+The round-2 delta review (Opus 5.5, local) ran at 525b0fc8db. The
+consumption class from delta 1 is closed: nothing in viewer consumes
+input any more. Every taker the lane lists turns a test red when it
+is removed. Claims 2–4 held. The MAJOR's class is still open in its
+drag case. An abandoned drag below standing refused text is neither
+cancelled nor committed: the revert above acts on that Escape, its
+note stops being drawn, and the field below changes id. egui never
+reports `drag_stopped`, so the preview stays and New… and Open are
+refused. The same missing check lets one Escape do two things
+(should-fix 1). The profile editor's focus rule regressed so that
+Escape takes two presses (should-fix 2). The nits are the end-of-pass
+latch, two unguarded doors, the scan's stated bound and a test-only
+cfg bug, and the names. The review's tests are on
+`ux/chrome-tail-reviewer-tests-3` (5ab5742fdf, seven red).
+
+Round 3 was sent. `escape::take` yields whenever egui held a
+drag, popup or selection on the frame before. Draggable fields get ids
+salted from their slot. A backstop ends any preview that has outlived
+its gesture. The two focus rules become one helper. The device list is
+written once, as data. `Backing::Named` holds a checked `FileName`.
+`Floating` becomes one keyed set behind one opener.
+
+**Unilateral call:** a name with a leading dot is refused. The file
+would be hidden on macOS and Linux, and macOS's save panel refuses it.
+
+**Tier:** the next round is a delta review on Opus 5.5, of the MAJOR,
+both should-fixes, the latch and the doors.
+
+Class findings:
+- **"Theirs come first" is not a claim rule when theirs don't consume
+  the event.** egui sees the Escape and leaves it in the queue, so
+  every later taker has to ask whether an earlier one could have taken
+  it. Ordering alone lets one key do two things.
+- **A widget with an auto id, below content that comes and goes,
+  changes id when that content toggles.** A gesture in flight on it is
+  orphaned. Anything pointable gets an id salted from what it edits.
+- **A test that checks only the committed result cannot see a preview
+  left standing.** After an abandoned gesture, assert the whole
+  session: `doc == committed_doc`.
