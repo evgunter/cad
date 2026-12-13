@@ -4,15 +4,15 @@ kind: issue
 title: A refused gather drops its record: ProductError has no place for what the gather decided before it refused, so a replay's receipt is short by it
 status: open
 opened: 2026-12-12
-priority: P2
+priority: P3
 cost: M
 ---
 
-**Band: P2**, not P1: no replay decides differently for the missing
-record. What is dropped is the refused gather's own record, its counts
-and the record it read; nothing downstream reads a product's record
-for identities (`Product::sym` feeds no node's scope), so what is short
-is the receipt's total, not any decision.
+**Band: P3**: a missing record misleads no decision today. No replay
+decides differently for it: what is dropped is the refused gather's
+own record, its counts and the record it read, and nothing in `src`
+reads `Product::sym` (it feeds no node's scope); what is short is the
+receipt's total.
 
 Split out of `a-documents-registrations-do-not-reach-its-products-gather`
 (its "Also"), which the gather-records unit closes without it.
@@ -34,7 +34,7 @@ refused gather decided.
 record, and adding one to the four post-decision arms touches every
 match of them (35 sites across `crates/`); the other carrier, a
 `product_recorded` that returns its record beside its refusal, touches
-its 174 call sites. A door's census is a second case: a refused
+its 148 call sites in `crates/` and `demos/`. A door's census is a second case: a refused
 verdict is not kept (`Census::verdict`) and runs again at every ask,
 each run deciding again in whatever scope asked, so "the refused
 gather's record" there is one per ask, and which of them a receipt

@@ -37,6 +37,31 @@ records (`geom_core::sym::reads`) and once without.
   and `chaintol`), and the editor-core rows' gathers outside a
   session, which read no record by construction.
 
+**How the probe is built and run, to re-take it.** It is not in the
+tree. Beside `product::gather_sources`:
+
+- a thread-local `&'static str` door label, set to `"census"` around
+  `census_of`'s call, `"pick"` around `gather_pick`'s, and left
+  `"plain"` otherwise;
+- an env switch `GR_PROBE=off` that skips `geom_core::sym::reads([read])`
+  inside the `apart` closure;
+- after the closure, where `geom_core::sym::session_installed()` and
+  `GR_PROBE_DIR` is set, one line appended to `$GR_PROBE_DIR/<pid>.log`:
+  the thread's name (libtest names it after the test), the door,
+  `read.registrations() + read.read()`, `record.read()`, whether the
+  gather refused, and `record.counts()`.
+
+Run once with `GR_PROBE=on` over every row (fast and slow, no
+`--profile ci`) of the editor-core test files that open a session or
+drive (`grep -lE "with_session|Sym<|drive::|certify|Drive"
+crates/editor-core/tests/*.rs`, as a `test(/^(mod|…)::/)` filter), then
+with `GR_PROBE=off` over the tests that logged a gather; rows that
+assert a read count need that assertion bypassed under `off`. Compare
+each test's multiset of (door, sources, refused, counts): a differing
+`counts` is a decision that turned. The final head of the unit
+(`boxfinish/gather-records` 397930e29c): 193 gathers (181 plain, 10
+census, 2 pick; 26 reading registrations), counts identical.
+
 **Why no witness was built.** What registers today are a
 construction's own facts (an arc's computed landing and radial equal
 to the vertex it was asked for, `geom_core::arc`; a sweep's,
