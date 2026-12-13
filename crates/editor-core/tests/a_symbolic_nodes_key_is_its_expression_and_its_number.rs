@@ -39,10 +39,14 @@ fn toleranced(name: &'static str) -> DocEdit<ProfileProgram> {
 }
 
 /// **The tolerance: ±1 cm on the slab's 1 m depth**, a width at the
-/// part's own scale. Every row here holds to about ±0.5 m and fails at
-/// about ±2 m, where the depth can reach zero (measured 2026-12-13). It
-/// was ε/64 while one replay ran with no session over the box, which a
-/// span of width no longer binds at the pair.
+/// part's own scale. No row guards it, and none needs to: the width only
+/// has to let the slab build over its box, and no row's verdict depends
+/// on it (each compares keys of one document across replays, or across
+/// two spellings of one depth). As a dated measurement (2026-12-13):
+/// every row here held to about ±0.5 m and failed from about ±2 m, where
+/// the depth can reach zero. It was ε/64 while one replay ran with no
+/// session over the box, which a span of width no longer binds at the
+/// pair.
 fn half_width() -> f64 {
     0.01
 }
@@ -171,7 +175,7 @@ fn equal_numbers_under_two_expressions_are_one_key_at_a_number_and_two_at_a_symb
 ///
 /// Over the box of width the two replays are two sessions': with none
 /// installed the pair binds no span of width, and every node refuses at
-/// the axis door (`ParamBoxError::AxisNeedsSession`). The replay under
+/// the axis door (`ParamBoxError::AxisUnbound`, `NeedsSession`). The replay under
 /// no session is taken at the box's nominal, a box of no width, against
 /// a session's replay of that same box.
 ///
@@ -213,7 +217,10 @@ fn every_replay_of_one_document_has_one_key_per_node() {
                 Some(editor_core::NodeResult::Failed(e)) if matches!(
                     &e.kind,
                     editor_core::NodeErrorKind::ParamBox {
-                        source: editor_core::analysis::ParamBoxError::AxisNeedsSession { .. }
+                        source: editor_core::analysis::ParamBoxError::AxisUnbound {
+                            why: editor_core::analysis::SpanRefusal::NeedsSession,
+                            ..
+                        }
                     }
                 )
             ),

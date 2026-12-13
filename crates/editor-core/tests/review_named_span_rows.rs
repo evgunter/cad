@@ -3,7 +3,7 @@
 
 use editor_core::AxisScalar;
 use editor_core::VarId;
-use editor_core::analysis::AxisRefusal;
+use editor_core::analysis::SpanRefusal;
 use geom_core::{Interval, Sym};
 
 /// **The pair's named door reads a span's width by bits, as `f64`'s
@@ -16,15 +16,15 @@ fn the_pairs_named_door_reads_a_signed_zero_span_by_bits() {
     let var = VarId::new(0, 7);
     assert_eq!(
         f64::axis(-0.0, 0.0).err(),
-        Some(AxisRefusal::Unrepresentable)
+        Some(SpanRefusal::Unrepresentable)
     );
     assert_eq!(
         <Sym<Interval> as AxisScalar>::axis_of(var, -0.0, 0.0).err(),
-        Some(AxisRefusal::NeedsSession)
+        Some(SpanRefusal::NeedsSession)
     );
     assert_eq!(
         <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -0.0, 0.0).err(),
-        Some(AxisRefusal::NeedsSession)
+        Some(SpanRefusal::NeedsSession)
     );
     assert!(crate::fixture::in_session(|| {
         <Sym<Interval> as AxisScalar>::axis_of(var, -0.0, 0.0).is_ok()

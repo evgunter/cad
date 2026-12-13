@@ -507,7 +507,7 @@ fn a_closed_and_a_fixed_box_agree_on_verdicts_and_on_content_keys() {
 #[test]
 fn the_point_scalar_door_refuses_by_bits_not_by_value() {
     use editor_core::AxisScalar;
-    use editor_core::analysis::AxisRefusal::{NeedsSession, Unrepresentable};
+    use editor_core::analysis::SpanRefusal::{NeedsSession, Unrepresentable};
     assert_eq!(f64::axis(0.0, 0.0), Ok(0.0));
     assert_eq!(f64::axis(1.5, 1.5), Ok(1.5));
     assert_eq!(f64::axis(-1.0, 1.0), Err(Unrepresentable));

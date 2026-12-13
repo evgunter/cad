@@ -63,9 +63,11 @@ from ε/4 no longer builds, and moves with it.
 - 2026-12-13 — `boxfinish/named-span`: built as the typed refusal (a
   session is ambient state with no handle, so the no-spelling state
   would need one threaded through `evaluate`). `Sym<T>`'s named doors
-  answer `AxisRefusal::NeedsSession` over a span of width with no
-  session (`ParamBoxError::AxisNeedsSession`); the five rows above run
-  in a session or at a box of no width; the instrument row is deleted
-  (its zero-width successor stayed green under the mutant that reds
-  `m10_3_driver_interval`'s rules-off row) and its file is now
-  `a_zero_budget_is_the_rules_off_baseline.rs`.
+  answer `SpanRefusal::NeedsSession` over a span of width with no
+  session (`ParamBoxError::AxisUnbound`); the five rows above run
+  in a session or at a box of no width; the instrument row's
+  reference moves to a box of no width
+  (`a_zero_budget_is_the_rules_off_baseline::the_pairs_numeric_channel_decides_at_a_point_what_plain_interval_decides`,
+  numeric-channel parity; deleted at first, restored on review). A value
+  bound in a session and read after it is the filed
+  `a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval`.

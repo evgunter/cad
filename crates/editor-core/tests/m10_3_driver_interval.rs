@@ -296,21 +296,24 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let doc = two_param_plate(uniform(0.01), uniform(0.0));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let box_ = ParamBox::of(&analyzed);
-    // A span of width binds at the pair inside a symbolic session.
-    let env = fixture::in_session(|| {
-        var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>")
+    // A span of width binds at the pair inside a symbolic session, and
+    // is read there: a value read after its session ends is read as
+    // plain `Interval`
+    // (`work/boxfinish/a-sym-value-bound-in-a-session-is-read-after-it-as-plain-interval.md`).
+    let (radius, depth) = fixture::in_session(|| {
+        let env =
+            var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
+        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+            ParamValue::Continuous { value, .. } => value.value(),
+            ParamValue::Count(_) => panic!("{name} is continuous"),
+        };
+        (value("hole_r"), value("depth"))
     });
-    let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
-        ParamValue::Continuous { value, .. } => value.value(),
-        ParamValue::Count(_) => panic!("{name} is continuous"),
-    };
-    let radius = value("hole_r");
     // The nominal is added in the scalar's own arithmetic, so the
     // enclosure rounds OUTWARD: it contains the true span and is at
     // most an ulp wider on each side, never narrower.
     assert!(radius.lo() <= 0.24 && 0.26 <= radius.hi());
     assert!(radius.hi() - radius.lo() <= 0.02 + 1e-12);
-    let depth = value("depth");
     // A zero-width uniform is a FIXED axis and reaches the lane as the
     // nominal, not as a hair-wide interval.
     assert_eq!((depth.lo(), depth.hi()), (0.5, 0.5));
@@ -332,7 +335,11 @@ fn a_widened_box_at_a_point_scalar_refuses_naming_the_scalar() {
         let Err(err) = var_env_over::<T, _>(doc, box_) else {
             panic!("{scalar}: the box binds");
         };
-        let editor_core::analysis::ParamBoxError::AxisUnrepresentable { scalar: named, .. } = &err
+        let editor_core::analysis::ParamBoxError::AxisUnbound {
+            scalar: named,
+            why: editor_core::analysis::SpanRefusal::Unrepresentable,
+            ..
+        } = &err
         else {
             panic!("{scalar}: refused as {err:?}");
         };
@@ -401,20 +408,23 @@ fn a_box_of_no_width_builds_at_interval() {
 /// **The pair over a point scalar refuses a named span of width, naming
 /// itself**: `Sym<f64>`'s named door builds its value half at `f64`,
 /// which has no value for a span of width, so the environment refuses
-/// `AxisUnrepresentable` naming `Sym<f64>`; a span of no width binds.
+/// `AxisUnbound` (`Unrepresentable`) naming `Sym<f64>`; a span of no width binds.
 /// Red where `Sym<T>`'s named door binds a width `T` has no value for.
 #[test]
 fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
     let var = editor_core::VarId::new(0, 7);
     assert_eq!(
         <Sym<f64> as editor_core::AxisScalar>::axis_of(var, -1.0, 1.0).err(),
-        Some(editor_core::analysis::AxisRefusal::Unrepresentable)
+        Some(editor_core::analysis::SpanRefusal::Unrepresentable)
     );
     assert!(<Sym<f64> as editor_core::AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
     let doc = slab(1.0, 0.05);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
-    let Err(editor_core::analysis::ParamBoxError::AxisUnrepresentable { scalar, .. }) =
-        var_env_over::<Sym<f64>, _>(&doc, &ParamBox::of(&analyzed))
+    let Err(editor_core::analysis::ParamBoxError::AxisUnbound {
+        scalar,
+        why: editor_core::analysis::SpanRefusal::Unrepresentable,
+        ..
+    }) = var_env_over::<Sym<f64>, _>(&doc, &ParamBox::of(&analyzed))
     else {
         panic!("Sym<f64> binds a span of width");
     };
@@ -430,11 +440,11 @@ fn the_pair_over_a_point_scalar_refuses_a_named_span_of_width_naming_itself() {
 #[test]
 fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
     use editor_core::AxisScalar;
-    use editor_core::analysis::AxisRefusal;
+    use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(
         <Sym<Interval> as AxisScalar>::axis_of(var, -1.0, 1.0).err(),
-        Some(AxisRefusal::NeedsSession)
+        Some(SpanRefusal::NeedsSession)
     );
     assert!(<Sym<Interval> as AxisScalar>::axis_of(var, 1.5, 1.5).is_ok());
     let inside = fixture::in_session(|| {
@@ -452,11 +462,11 @@ fn the_pairs_named_door_binds_a_span_of_width_only_in_a_session() {
 #[test]
 fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
     use editor_core::AxisScalar;
-    use editor_core::analysis::AxisRefusal;
+    use editor_core::analysis::SpanRefusal;
     let var = VarId::new(0, 7);
     assert_eq!(
         <Sym<Interval> as AxisScalar>::axis_of_in(11, var, -1.0, 1.0).err(),
-        Some(AxisRefusal::NeedsSession)
+        Some(SpanRefusal::NeedsSession)
     );
     assert!(<Sym<Interval> as AxisScalar>::axis_of_in(11, var, 1.5, 1.5).is_ok());
     let inside = fixture::in_session(|| {
@@ -468,7 +478,7 @@ fn the_pairs_scoped_named_door_binds_a_span_of_width_only_in_a_session() {
 
 /// **A box of width at the pair with no session refuses on every node,
 /// naming the scalar and the parameter**: the evaluation's environment
-/// (`var_env_over`) answers `AxisNeedsSession`, whose sentence carries
+/// (`var_env_over`) answers `AxisUnbound` (`NeedsSession`), whose sentence carries
 /// its recourse, rather than an evaluation that reads no expression.
 /// Red if the refusal goes.
 #[test]
@@ -487,7 +497,12 @@ fn a_box_of_width_at_the_pair_with_no_session_refuses_on_every_node() {
             panic!("node {} built with no session", id.0);
         };
         let NodeErrorKind::ParamBox {
-            source: editor_core::analysis::ParamBoxError::AxisNeedsSession { scalar, .. },
+            source:
+                editor_core::analysis::ParamBoxError::AxisUnbound {
+                    scalar,
+                    why: editor_core::analysis::SpanRefusal::NeedsSession,
+                    ..
+                },
         } = &e.kind
         else {
             panic!("node {}: not the session refusal: {:?}", id.0, e.kind);
@@ -799,10 +814,12 @@ fn a_macroscopic_box_certifies_at_the_shipped_depth_budget() {
 /// Over a box of width this row is what holds the zero budget to the
 /// numeric channel: red where the pair reads an expression at a zero
 /// budget (measured with that mutant, 2026-12-13: the macroscopic
-/// slab's `symbolic` count goes to 440). That the numeric channel there
-/// decides what plain `Interval` decided over the same box stands as
-/// PR 8496's measurement (`analysis/boxfinish/plain-box-differential/`):
-/// no run independent of the pair binds a span of width.
+/// slab's `symbolic` count goes to 440). That the numeric channel
+/// decides what plain `Interval` decides is held at a point by
+/// `a_zero_budget_is_the_rules_off_baseline::the_pairs_numeric_channel_decides_at_a_point_what_plain_interval_decides`;
+/// over a span of width it stands as PR 8496's measurement
+/// (`analysis/boxfinish/plain-box-differential/`), since no run
+/// independent of the pair binds one.
 ///
 /// **The macroscopic slab's half is the pin**: there the zero budget
 /// comes back as this unit pinned it before E12 — nothing certified,
@@ -878,8 +895,9 @@ fn the_pair_with_its_rules_off_decides_every_decision_numerically() {
 /// bracket at 0.5 mm, 32 leaves, at the shipped dials and at
 /// [`SymbolicDials::rules_off`](editor_core::drive::SymbolicDials::rules_off).
 /// The table's times are not held; what it says each run buys is.
-/// Red if the tier stops certifying a leaf of the curved bracket, or
-/// if a decision at a zero budget is answered by an expression.
+/// Red if the tier stops certifying a leaf of the curved bracket, or if
+/// a decision at a zero budget is answered by an expression: no leaf
+/// certifies there, and the drive's `symbolic` count is zero.
 #[test]
 fn the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget() {
     let tol = Tol::witness();
@@ -911,6 +929,12 @@ fn the_curved_bracket_certifies_at_the_pair_and_nothing_at_a_zero_budget() {
         0,
         "a zero budget certifies nothing: {:?}",
         off.receipt()
+    );
+    assert_eq!(
+        off.decisions().symbolic,
+        0,
+        "no decision at a zero budget is the expression's: {:?}",
+        off.decisions()
     );
 }
 
