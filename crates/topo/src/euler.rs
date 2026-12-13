@@ -138,8 +138,8 @@
 //! description + carrier cache + parameter interval) and run the D4 ¶2
 //! certification gate *before mutating*: the spec is certified against
 //! the edge's endpoint points and the body's surfaces through the
-//! scalar's edge door ([`crate::AtRestPolicy::attach_edge`]: certified
-//! in full where the scalar certifies, minted where it never does), and
+//! edge door ([`geom_brep::EdgeCurve::attach`]: certified in full where
+//! the scalar certifies, minted where it never does), and
 //! a failure is a typed [`EulerOpError::DescriptionUncertified`] with the body
 //! untouched (atomicity extends over the geometry gate). Face-minting operators take the new
 //! face's surface as a [`FaceSurface`] spec (inherit the split face's
@@ -731,10 +731,11 @@ pub(crate) enum MevCurveMint<T: Real> {
 pub(crate) enum NewCurve<T: Real> {
     /// The caller's spec.
     Given(EdgeCurveSpec<T>),
-    /// The caller's spec, a copy of an edge whose locus certificate the
-    /// caller holds, which the edge door reads where its support is the
-    /// spec's ([`Body::certify_edge_spec`]).
-    Kept(EdgeCurveSpec<T>, geom_brep::HeldLocus<T>),
+    /// The caller's spec, a copy of an edge whose certificate the caller
+    /// holds, whose locus the edge door reads where its support is the
+    /// spec's ([`Body::certify_edge_spec`]); at a dual the certificate is
+    /// `Uncertified`, kept and never opened ([`geom_brep::EdgeCurve::attach`]).
+    Kept(EdgeCurveSpec<T>, T::Carries<geom_brep::Certificate<T>>),
     /// The chord line between the endpoints' points, or the canonical
     /// scaffolding circle when both endpoints are one vertex.
     Chord,
@@ -763,20 +764,23 @@ impl<T: Real> NewCurve<T> {
         }
     }
 
-    /// The caller's spec, held with the locus certificate of the edge it
+    /// The caller's spec, held with the certificate of the edge it
     /// copies where the caller holds one.
-    pub(crate) fn keeping(spec: EdgeCurveSpec<T>, locus: Option<geom_brep::HeldLocus<T>>) -> Self {
-        match locus {
-            Some(locus) => Self::Kept(spec, locus),
+    pub(crate) fn keeping(
+        spec: EdgeCurveSpec<T>,
+        kept: Option<T::Carries<geom_brep::Certificate<T>>>,
+    ) -> Self {
+        match kept {
+            Some(kept) => Self::Kept(spec, kept),
             None => Self::Given(spec),
         }
     }
 
-    /// The locus certificate the caller holds for the spec, where it
-    /// holds one.
-    pub(crate) fn kept(&self) -> Option<geom_brep::HeldLocus<T>> {
+    /// The certificate the caller holds for the spec, where it holds
+    /// one.
+    pub(crate) fn kept(&self) -> Option<T::Carries<geom_brep::Certificate<T>>> {
         match self {
-            Self::Kept(_, locus) => Some(locus.clone()),
+            Self::Kept(_, kept) => Some(kept.clone()),
             Self::Given(_) | Self::Chord => None,
         }
     }
@@ -3746,7 +3750,7 @@ impl<T: Decide> Body<T> {
     /// The attachment gate (D4 ¶2 at operation time): certifies an
     /// [`EdgeCurveSpec`] against its endpoint points, with surface keys
     /// resolved from this body's arena, through the scalar's edge door
-    /// ([`crate::AtRestPolicy::attach_edge`]), as `origin`'s data
+    /// ([`geom_brep::EdgeCurve::attach`]), as `origin`'s data
     /// ([`Origin`]).
     /// `edge` is the existing edge whose stored image and certificate
     /// the spec is read against (a re-description, a split child, a
@@ -3763,7 +3767,7 @@ impl<T: Decide> Body<T> {
     /// (tier 3's re-certification and check 4). The locus certificate
     /// of `edge`'s own curve, and `kept` (one a door holds for an edge it
     /// copies), are read where their support is the spec's, and derived
-    /// again where it is not ([`geom_brep::EdgeCurve::certify_carrying`]).
+    /// again where it is not ([`geom_brep::EdgeCurve::attach`]).
     /// Pure (no mutation) — ops call it inside their precondition phase.
     ///
     /// # Errors
@@ -3775,7 +3779,7 @@ impl<T: Decide> Body<T> {
         origin: Origin,
         subject: EdgeSubject,
         edge: Option<EdgeKey>,
-        kept: Option<&geom_brep::HeldLocus<T>>,
+        kept: Option<&T::Carries<geom_brep::Certificate<T>>>,
         spec: EdgeCurveSpec<T>,
         p_start: Point3<T>,
         p_end: Point3<T>,
@@ -3805,9 +3809,9 @@ impl<T: Decide> Body<T> {
         let own = edge
             .and_then(|edge| self.edge(edge))
             .and_then(crate::live::EdgeView::certified)
-            .and_then(geom_brep::EdgeCurve::locus_certificate);
+            .map(geom_brep::EdgeCurve::certificate);
         let kept: Vec<_> = kept.into_iter().chain(own).collect();
-        crate::policy_lane::certify_stated(
+        crate::policy_lane::attach(
             origin,
             spec,
             p_start,
@@ -4008,8 +4012,8 @@ impl<T: Decide> Body<T> {
     /// Every other doc that meets this question points here.
     ///
     /// **Each edge is certified again through the scalar's edge door**
-    /// ([`crate::AtRestPolicy::reattach_edge`]): every check where the
-    /// scalar certifies (its locus read by its support), its mint where it
+    /// ([`geom_brep::EdgeCurve::reattach`]): every check where the
+    /// scalar certifies (its locus read by its support), nothing where it
     /// never does. A run
     /// moving one half of a null edge is refused at the old point at
     /// every scalar, an over-refusal of a move that moves nothing. A fan split that
@@ -4054,7 +4058,7 @@ impl<T: Decide> Body<T> {
             let reach = reach_read.bounds();
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
-                crate::policy_lane::recertify(origin, curve, start, end, surfaces, reach, band)
+                crate::policy_lane::reattach(origin, curve, start, end, surfaces, reach, band, None)
             };
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
