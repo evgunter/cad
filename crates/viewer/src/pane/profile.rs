@@ -2259,6 +2259,122 @@ mod tests {
         );
     }
 
+    /// Three sides of a rounded square written as `at, angle, fillet`
+    /// (the form the lattice takes a fillet in), then a fourth fillet
+    /// straight after the third: `fillet` at `Open`, which the lattice
+    /// refuses, at step 9.
+    fn reviewer3_filleted_chain() -> Vec<Step<f64>> {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let side = |x: f64, y: f64, theta: f64| {
+            [
+                Step::At(Point2::new(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.006 },
+            ]
+        };
+        let mut steps = [
+            side(0.03, 0.0, 0.0),
+            side(0.06, 0.02, FRAC_PI_2),
+            side(0.03, 0.04, PI),
+        ]
+        .concat();
+        steps.push(Step::Fillet { radius: 0.006 });
+        steps
+    }
+
+    /// REVIEWER 3 (9161 round 2, claim 1): row 5's fillet dragged onto
+    /// row 3 stands straight after row 2's, so step 3 is refused
+    /// (`fillet` at `Open`) while step 9's old refusal stays where it
+    /// was. The move adds a refusal; it shares only its (verb, tip
+    /// state) pair with the one the list had, so the check lets it
+    /// through. Red at 65ecdeeb52.
+    #[test]
+    fn reviewer3_a_move_adding_a_refusal_of_the_same_kind_is_refused() {
+        let mut steps = reviewer3_filleted_chain();
+        let mut edits = Vec::new();
+        crate::pane::headless::dragged_between((GLYPH_HANDLE, 5), (GLYPH_HANDLE, 3), |ui| {
+            edits.extend(path_steps_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut steps,
+            ));
+        });
+        assert!(
+            edits.is_empty(),
+            "a drop adding a second `fillet at Open` refusal moved: {edits:?}"
+        );
+    }
+
+    /// REVIEWER 3 (9161 round 2, claims 1 and 5): row 1's fillet
+    /// stands before its side's `angle` (`fillet` at a plain point,
+    /// refused at step 1), and the chain ends on two fillets (a
+    /// refusal at `Open` the replay never reaches, since it stops at
+    /// step 1). Moving the `angle` earlier is the repair of step 1; the
+    /// moved list's first refusal is the trailing one this list
+    /// already has, so the move should stay live. Red at 65ecdeeb52:
+    /// the check compares first refusals only, and the list's first
+    /// refusal masks the rest.
+    #[test]
+    fn reviewer3_a_repair_is_not_greyed_for_a_refusal_the_list_already_had() {
+        let mut steps = reviewer3_filleted_chain();
+        steps.swap(1, 2);
+        let hovered =
+            painted_while_hovering_opened_nth((GLYPH_HANDLE, 2), super::MOVE_EARLIER, 0, |ui| {
+                let _hovered_only = path_steps_ui(
+                    ui,
+                    "probe",
+                    Tol::witness(),
+                    &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                    &mut steps,
+                );
+            });
+        println!("{hovered}");
+        assert!(
+            !hovered.lines().any(|line| line.starts_with("there, step")),
+            "the repair is greyed for a refusal the list already had: {hovered}"
+        );
+    }
+
+    /// REVIEWER 3 (9161 round 2): a fillet whose radius has no reading
+    /// in millimetres draws the no-reading marker, not a field, so
+    /// `path_step_fields_first` answers `None` and the handle's menu
+    /// no longer asks the row's doors (`!blank && first.is_some()`):
+    /// the unit door, which `named_field`'s doc names as the repair,
+    /// is gone. (At 9ae2f4f2cc the marker, a selectable label, likely
+    /// sensed a drag and so asked them; not run there.) Red at
+    /// 65ecdeeb52; the control row is green.
+    #[test]
+    fn reviewer3_a_row_showing_only_a_marker_still_offers_its_doors() {
+        let mm = Notation {
+            length: pncad::quantity::MM,
+            angle: pncad::quantity::DEG,
+        };
+        let asked = |radius: f64| {
+            let mut steps = vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.04, 0.0),
+                Step::Fillet { radius },
+            ];
+            crate::pane::headless::painted_after_clicking_in(&[(GLYPH_HANDLE, 2)], |ui| {
+                let _ = path_steps_ui(
+                    ui,
+                    "probe",
+                    Tol::witness(),
+                    &mut crate::widgets::WrittenIn(mm),
+                    &mut steps,
+                );
+            })
+            .contains(super::NO_DOORS)
+        };
+        assert!(asked(0.002), "control: a drawn field's row asks its doors");
+        assert!(
+            asked(1.0e308),
+            "a row whose only number is the no-reading marker asks no doors"
+        );
+    }
+
     /// **A row's handle dragged onto another row moves its step there**:
     /// on four rows, row 1's handle dropped on row 3 answers
     /// `Move(1, 3)`; and `start at`'s, dropped where the lattice refuses

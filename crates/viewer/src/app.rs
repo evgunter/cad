@@ -17608,6 +17608,187 @@ mod properties_pane_tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
+    /// REVIEWER 3 (9161 round 2, claims 3 and 4): a click at the middle
+    /// of each drawn leg of a lone circle, a lone rectangle, a far-end
+    /// row, an arc of each target and sweep form and a fillet holds the
+    /// row of the step that drew it AND puts the keyboard in a number
+    /// field (a focused `DragValue` keeps a `TextEdit` state under its
+    /// own id): not a selectable "centre" / "far end" label, not an
+    /// arc's mode combo.
+    #[test]
+    fn reviewer3_a_click_on_each_leg_puts_the_keyboard_in_a_field_of_its_row() {
+        use core::f64::consts::PI;
+        use pncad::geom_core::{Point2, Tol};
+        use pncad::profile::{ArcData, ArcSide, ArcSweep, SketchPlane, Step, Target};
+        let p = |x: f64, y: f64| Point2::new(x, y);
+        let lt = |x: f64, y: f64| Step::LineTo(Target::Point(p(x, y)));
+        let up = Target::Point(p(0.04, 0.04));
+        let arced = |spec: ArcData<f64>| {
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(0.04, 0.0),
+                Step::ArcTo(spec),
+                lt(0.0, 0.04),
+                Step::LineTo(Target::Start),
+            ]
+        };
+        // The forms a heading and a radius settle, from a bound angle.
+        let directed = |spec: ArcData<f64>| {
+            vec![
+                Step::At(p(0.0, 0.0)),
+                Step::Angle(0.0),
+                Step::ArcTo(spec),
+                Step::LineTo(Target::Start),
+            ]
+        };
+        let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
+            (
+                "circle",
+                vec![Step::Circle {
+                    centre: p(0.03, 0.02),
+                    radius: 0.015,
+                }],
+            ),
+            (
+                "rectangle",
+                vec![Step::Rectangle {
+                    centre: p(0.03, 0.02),
+                    width: 0.04,
+                    height: 0.02,
+                }],
+            ),
+            (
+                "far end",
+                vec![
+                    Step::At(p(0.0, 0.0)),
+                    Step::Toward { dx: 1.0, dy: 0.0 },
+                    Step::Fillet { radius: 0.01 },
+                    Step::Toward { dx: 0.0, dy: 1.0 },
+                    Step::FarEndTo(p(0.04, 0.04)),
+                    lt(0.0, 0.04),
+                    Step::LineTo(Target::Start),
+                ],
+            ),
+            ("arc bulge", arced(ArcData::Bulge { target: up, b: 0.5 })),
+            (
+                "arc via",
+                arced(ArcData::Via {
+                    q: p(0.05, 0.02),
+                    target: up,
+                }),
+            ),
+            (
+                "arc centre",
+                arced(ArcData::Center {
+                    c: p(0.02, 0.02),
+                    winding: ArcSweep::Ccw,
+                    target: up,
+                }),
+            ),
+            (
+                "arc sweep",
+                directed(ArcData::Sweep {
+                    r: 0.02,
+                    side: ArcSide::Left,
+                    angle: PI,
+                }),
+            ),
+            (
+                "arc length",
+                directed(ArcData::ArcLen {
+                    r: 0.02,
+                    side: ArcSide::Left,
+                    len: PI * 0.02,
+                }),
+            ),
+        ];
+        let tol = Tol::witness();
+        let mut bad = Vec::new();
+        for (name, steps) in cases {
+            let Ok(program) = crate::sketch::path_program(
+                &steps,
+                pncad::geom_core::Notation::CANONICAL,
+                &|_, _| None,
+            ) else {
+                bad.push(format!("{name}: does not lower"));
+                continue;
+            };
+            let drawn = match crate::sketch::preview(
+                SketchPlane::xy(),
+                std::slice::from_ref(&steps),
+                tol,
+                1.0e-5,
+            ) {
+                Ok(drawn) => drawn,
+                Err(refused) => {
+                    bad.push(format!("{name}: does not draw: {refused:?}"));
+                    continue;
+                }
+            };
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![program],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            let lp = &drawn.loops[0];
+            let Some(owners) =
+                crate::sketch::leg_steps(std::slice::from_ref(&steps), tol)[0].clone()
+            else {
+                bad.push(format!("{name}: unmapped"));
+                continue;
+            };
+            for (leg, &owner) in owners.iter().enumerate() {
+                // A close onto the start has no number: its verb holds
+                // the keyboard.
+                if matches!(steps[owner], Step::LineTo(Target::Start) | Step::CloseTo) {
+                    continue;
+                }
+                let points = crate::sketch::leg_points(lp, leg);
+                let mid = points[points.len() / 2];
+                let mid = if points.len() == 2 {
+                    [
+                        (points[0][0] + points[1][0]) / 2.0,
+                        (points[0][1] + points[1][1]) / 2.0,
+                    ]
+                } else {
+                    mid
+                };
+                // Off the editor first, so each click starts from no focus.
+                driven.click_at(Driven::ELSEWHERE);
+                driven.quiet();
+                driven.click_at(window_pos_of(&driven, [mid[0], mid[1], 0.0]));
+                driven.quiet();
+                let lit = driven.app.drafts.step_lit;
+                let focused = driven.ctx.memory(egui::Memory::focused);
+                let field = focused.is_some_and(|id| {
+                    egui::text_edit::TextEditState::load(&driven.ctx, id).is_some()
+                });
+                println!(
+                    "{name}: leg {leg} (step {owner}, {:?}) at {mid:?}: lit {lit:?}, focus {focused:?}, a field {field}",
+                    steps[owner].verb()
+                );
+                if lit != Some((0, owner)) {
+                    bad.push(format!(
+                        "{name}: leg {leg} drawn by step {owner}, held {lit:?}"
+                    ));
+                }
+                if !field {
+                    bad.push(format!(
+                        "{name}: leg {leg} (step {owner}): the keyboard is not in a field ({focused:?})"
+                    ));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
     /// **A lone profile is picked by its drawn outline**, by a real
     /// pointer click — and only there: a click off the line, outside
     /// the loop or inside it, picks nothing, since a profile has no
