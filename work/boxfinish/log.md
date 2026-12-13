@@ -3109,3 +3109,27 @@ its question was answered). It is split at the end of this sitting,
 along the seams the rows already show: the reader and read doors with
 the E6 units; the one-build rows (map, slots, storing door, switch,
 request); the lane partings and the turn engine.
+
+## 2026-12-13 02:42 UTC: two units dispatched on the map's ground
+
+Both on Opus 5.5, stacked on the body-scalar map (PR 8523, one gate
+line from merging), each told of the other:
+- **The two scalar doors**
+  (`a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`,
+  P1, letter H). Tier: DUAL, a concurrent pair. It retires a door
+  every geometry family has (about 900 call sites of a closure-taking
+  `map_scalar`) and fixes what may cross between number types for
+  everything built after it. Brief `probe/briefs/two-doors.md` @
+  `67b745fc633` on `boxfinish/briefs`; an opening note (the census of
+  callers by kind, the two signatures) comes first. It does not touch
+  where an approximating surface's certificate lives (PR 9095).
+- **The bare certificate fields**
+  (`a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`,
+  P1, letter M). Tier: a single FULL review on Fable 5.2. The change
+  is a type that forces what five sites do by convention, and a
+  missed site is a certificate minted at a dual. Brief
+  `probe/briefs/bare-fields.md` @ `67b745fc633`; the measurement the
+  row owes comes first. It lands first and the two-doors lane merges
+  it.
+The alternative, waiting for the map's merge before dispatching, was
+set aside: what is left on the map is one test line.
