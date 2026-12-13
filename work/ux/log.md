@@ -1302,3 +1302,22 @@ delta 3. The hold logic is the tricky part, and every other UX PR
 stacks on this one. Two claims are checked beyond the lane's own list:
 every `hold::block` call site against the rule, and positional status
 keys under an arrival at the front.
+
+## 2026-12-13: PR 9212 (pattern member pick) to FULL review
+
+PR 9212 is at 7cbef59b73, and its gate is green.
+`seats::Port::at_seat` is the one decision: a list seat reads
+`Members::Every` whatever the pick, and a one-body seat reads the
+member clicked. Fused patterns are unchanged. The finding's own
+scenario now refuses across spaces until 9153's decision 3 is built.
+The lane merged ux/orchestrator, because the row existed only there.
+
+**Tier:** a FULL review on Opus 5.5, in its own cloud session
+(session_013mPGJ4waYQRYnyKMmzN7TH). It covers whether `at_seat` is the
+only path, re-seating across operation pairs, the member row, nested
+families, and the same-space holes.
+
+**Filed:** `the-boolean-tool-offers-a-commit-the-door-refuses` (P2).
+The tool has no commit dry run, so a refused combine is offered (G6).
+The refusal's tag-named subtract is already
+`node-names-carry-their-digest`'s.
