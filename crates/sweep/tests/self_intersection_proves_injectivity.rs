@@ -10466,7 +10466,9 @@ const WALL_CUT_OFF_GRID: SplitCone = ((0.7, 0.31, 0.9), (0.43, 0.3, 0.7), true);
 /// Cut out through the top cap, the side below: the two arcs each end
 /// on the top rim and meet at one vertex on a ruling.
 const CAP_CUT: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false);
-/// [`CAP_CUT`] tilted toward a ruling.
+/// [`CAP_CUT`] tilted toward a ruling, the revolve's wrap edge: its two
+/// arcs meet at the vertex where that edge ends, its own case of the
+/// wall's two-arc run.
 const CAP_CUT_TOWARD_A_RULING: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false);
 
 /// How a split cone is placed before it is asked.
@@ -10630,8 +10632,9 @@ fn section_arcs(body: &Body<f64>) -> Vec<geom::Ellipse<f64>> {
 /// one closed ellipse, one edge. The cap cut here leaves the wall's arc
 /// cut by the wall's wrap edge into two, whose middles lie in adjacent
 /// quadrants; each is seamed on the one axis the section decides
-/// ([`geom::Ellipse::seamed_across`]), so the two are one statement, never
-/// a quarter turn apart, as are [`CAP_CUT_TOWARD_A_RULING`]'s. Counted over 1,152 splits
+/// ([`geom::Ellipse::seamed_across`]), so the two are one statement or a
+/// half turn apart (which end each takes is the seam's choice, not
+/// pinned), never a quarter turn, as are [`CAP_CUT_TOWARD_A_RULING`]'s. Counted over 1,152 splits
 /// (`a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`).
 /// The row reads the statements through the same restatements the
 /// certificate reads (`injective`'s `one_stated_conic`), so it goes red
@@ -10661,19 +10664,17 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_stateme
         let [a, b] = arcs.as_slice() else {
             panic!("the cap cut {pose:?}: two section arcs: {arcs:?}")
         };
-        assert_eq!(
-            restated(a, b),
-            [true, false, false, false],
-            "the cap cut {pose:?}: one statement: {a:?} {b:?}"
+        assert!(
+            restated(a, b)[..2].contains(&true),
+            "the cap cut {pose:?}: one statement or a half turn: {a:?} {b:?}"
         );
         let arcs = section_arcs(&split_cone::<f64>(CAP_CUT_TOWARD_A_RULING, pose));
         let [a, b] = arcs.as_slice() else {
             panic!("the cap cut toward a ruling {pose:?}: two section arcs: {arcs:?}")
         };
-        assert_eq!(
-            restated(a, b),
-            [true, false, false, false],
-            "the cap cut toward a ruling {pose:?}: one statement: {a:?} {b:?}"
+        assert!(
+            restated(a, b)[..2].contains(&true),
+            "the cap cut toward a ruling {pose:?}: one statement or a half turn: {a:?} {b:?}"
         );
     }
 }
@@ -11322,10 +11323,64 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], 0, [30, 81, 0, 0], 0),
+        ([864, 177], 0, [25, 86, 0, 0], 0),
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
          two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );
+}
+
+/// **A section's seam is chosen, never decided: a cut whose arc's
+/// middle lies on a seam rule's tie still splits at `Interval`.** Either
+/// end of a section's seam axis states the one ellipse, so the end is
+/// picked on its sign alone and a straddle keeps the stored seam
+/// ([`geom::Ellipse::seamed_across`]); a straddle hulled into the two
+/// seams' union refuses the minted edge's parameter span. Each cut here
+/// refused so under a rule that took the end through
+/// `select_le_zero`: the rod cut toward the azimuth π/8 and the pencil
+/// cut toward −π/4, whose arcs' middles lie on the eighth-turn tie line
+/// and on the diagonal a per-arc rule tied on, and a near-circular rod
+/// section (a tilt of 3e-8), whose seam axis was taken through the
+/// semi-axes' straddling difference. Both sides of each split at both
+/// scalars.
+#[test]
+fn a_section_seam_is_chosen_without_refusing_at_interval() {
+    let rod = |cut: (f64, f64, f64), above: bool| -> SplitCone { ((0.7, 0.7, 1.9), cut, above) };
+    for above in [true, false] {
+        for (what, cut) in [
+            (
+                "the rod cut toward π/8",
+                rod((0.9, 0.3, core::f64::consts::FRAC_PI_8), above),
+            ),
+            ("the near-circular rod cut", rod((0.9, 3e-8, 0.7), above)),
+        ] {
+            for (scalar, built) in [
+                (
+                    "f64",
+                    try_split_cone::<f64>(cut, SplitPose::AsBuilt).map(|_| ()),
+                ),
+                (
+                    "Interval",
+                    try_split_cone::<Interval>(cut, SplitPose::AsBuilt).map(|_| ()),
+                ),
+            ] {
+                assert!(
+                    built.is_ok(),
+                    "{what}, above {above}, at {scalar}: splits: {:?}",
+                    built.err().map(|e| format!("{e:?}"))
+                );
+            }
+        }
+        let cut = (1.0, 0.4, -core::f64::consts::FRAC_PI_4);
+        for (scalar, built) in [
+            ("f64", pencil_cut::<f64>(cut, above).map(|_| ())),
+            ("Interval", pencil_cut::<Interval>(cut, above).map(|_| ())),
+        ] {
+            assert!(
+                built.is_ok(),
+                "the pencil cut toward −π/4, above {above}, at {scalar}: splits: {built:?}"
+            );
+        }
+    }
 }
 
 /// **Tier 3's kept runs are the reading against each piece's whole

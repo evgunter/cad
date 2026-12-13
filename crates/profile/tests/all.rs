@@ -234,3 +234,6 @@ mod cusp_fillet_keeps_its_leg;
 mod fillet_radius_at_anchor;
 #[path = "fillet_run_fit.rs"]
 mod fillet_run_fit;
+
+#[path = "a_recorded_radial_points_at_its_own_vertex.rs"]
+mod a_recorded_radial_points_at_its_own_vertex;

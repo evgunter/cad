@@ -418,7 +418,7 @@ which is what actually moves the number.
 | intersect.rs `ss_frame_seam` | ss_frame_seam | `(‖n̂ × û‖ − ½)·r`, a sine levered by operand A's radius — deterministic frame tie-break, not a coincidence question | m | OK (note N5, `ps_frame_seam`'s twin) |
 | pair_section.rs (`CylinderSpherePose::decide`, read by `cylinder_sphere_section`, `cylinder_sphere_ssi`, the boolean's section table and its guard) | cs_coaxial / cs_wall_reach / cs_near_reach / cs_far_reach | the sphere centre's distance `d` from the cylinder's (unit) axis; coaxial `R − r`; off the axis `R − \|d − r\|` and `R − (d + r)` | m | OK |
 | intersect.rs:705 | ps_center_gap | r − center-plane distance | m | OK |
-| geom `surfaces/radius.rs` (`Radius::of`, the cylinder's and the sphere's radius witness; each producer's row is `geom::rows::RadiusMint`'s) | surface_radius_positive / offset_radius_floor (`geom_brep::offset_surface`) / axis_vertex_radius (`sweep`'s revolve, a profile vertex's radial coordinate) | the radius a cylinder or a sphere stores, decided positive on the run's band where the surface comes to exist (DESIGN `[sizes]`) | m | OK |
+| geom `surfaces/radius.rs` (`Radius::of`, the cylinder's and the sphere's radius witness; each producer's row is `geom::rows::RadiusMint`'s) | surface_radius_positive / offset_radius_floor (`geom_brep::offset_surface`) / axis_vertex_radius (`sweep`'s revolve, a profile vertex's radial coordinate) / blend_cylinder_radius (`sweep`'s blend, a band cylinder's radius: predicate 3 on a straight spine) | the radius a cylinder or a sphere stores, decided positive on the run's band where the surface comes to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/ring.rs` (`RingTorus::of`, the torus's ring witness, which `Surface::Torus` and its spiric `Curve3::Spiric` hold; the tube's row is the producer's, `geom::rows::RadiusMint`'s) | torus_tube_positive (a stated or derived torus: STEP import, the revolve's wall, the blend's corner) / offset_radius_floor (`geom_brep::offset_surface`) / ring_torus_convention | the tube `r`, then the ring half `R − r`, decided positive on the run's band (the file's at import) where the torus comes to exist (DESIGN `[sizes]`) | m | OK |
 | geom `surfaces/sheet.rs` (`SpindleSheet::of`, the spindle sheet's witness, which `Surface::Spindle` holds; minted by `sweep`'s revolve at a wall whose arc reaches the axis) | spindle_tube_positive / spindle_far_end / spindle_not_sphere / spindle_horn_end | the tube `r`, then the range `−r < R ≤ r`, `R ≠ 0` of the signed `R`: `R + r` decided positive, `R` decided nonzero (its sign the side the sheet keeps), `R − r` decided negative or zero, each on the run's band where the sheet comes to exist (DESIGN `[sizes]`) | m | OK |
 | intersect.rs (`plane_sphere_section_read`) | ps_center_gap | the section radius `√((r−\|s\|)(r+\|s\|))`, whose sign is the gap's; it is then minted (`geom_core::Size::new`), and a root past the range refuses there (`SectionError::Size`), not here | m | OK (GERM conic-constructions audit) |
@@ -2281,6 +2281,30 @@ Flagged, NOT fixed here (dispositions):
   `LEDGER_FLAGGED_SITES` does not move. Rows: `topo`
   `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
   `editor-core` whose glue keeps one record.
+
+- **F52** (added by CONIC's quarter-turn unit, PR 9138) `conic_seam_axis`,
+  `conic_seam_end` — `geom/src/curves/conic.rs` `Ellipse::seamed_across`,
+  which `topo`'s `chord_arc` seams every arc of a section conic by:
+  `conic_seam_axis`, on an ellipse held at its centre, whether its stored
+  `semi_u` exceeds its `semi_v` (metres), Positive turning the seam a
+  quarter onto the minor axis; `conic_seam_end`, the cosine of the arc's
+  middle in the seam's frame (dimensionless), Negative taking the
+  axis's other end. **No reader rests on either pick**: either axis and
+  either end state the ellipse's one point set, and an arc's window is
+  read on the carrier it is minted on. What a pick steers is resolution
+  (how far from parameter zero the arc's points lie) and which of a
+  section's exact restatements an arc is stated as. Both picks read the
+  ellipse's stored numbers alone for the axis, so every arc of one
+  section takes one axis, and the end is a half turn, exact; at a tie
+  either keeps the stored seam, and at `Interval` a straddle is a tie,
+  never the hull of two seams.
+
+  **Carried as `k_stats::choose(.., "F52")`**. Its K samples reach the
+  sink under `conic_seam_axis` and `conic_seam_end`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `chord_join::seam_rows`; `sweep`
+  `self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`
+  and `self_intersection_proves_injectivity::a_section_seam_is_chosen_without_refusing_at_interval`.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

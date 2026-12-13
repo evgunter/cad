@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-10
 priority: P1
 cost: M
-design: true
 ---
 
 ## Finding
@@ -84,3 +83,9 @@ node's name drawn three times (`standing_ui`, `label_ui`,
 The files are shared: `pane/{properties,create,profile}.rs` and
 `widgets.rs` with DOORS, FORMWORDS, VNEWS and CHROME; `Pane` and
 `initial_layout` with GRAPH (`model_stack`, `fit_graph_share`).
+
+## Overflow (exploratory drive 1, 2026-12-11)
+
+At 1400 px the rectangle row (`centre x y unit width unit height unit`)
+clips its height unit picker at the window edge, and `Delete "Profile 1"
+(…) and 1 dependent feature` is cut off; there is no horizontal scroll.

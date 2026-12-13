@@ -1551,7 +1551,10 @@ impl<T: Real> SectionConic<T> {
     /// arc of one section is stated as an exact restatement of every
     /// other. A circle is returned as it is: its parameter resolves to
     /// its radius everywhere.
-    fn seamed_across(self, theta: T) -> Self {
+    fn seamed_across(self, theta: T) -> Self
+    where
+        T: Decide,
+    {
         match self.carrier.seamed_across(theta).and_then(section_conic) {
             Some(seamed) => Self {
                 square: self.square,
