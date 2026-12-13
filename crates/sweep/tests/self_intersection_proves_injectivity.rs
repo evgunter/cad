@@ -10466,9 +10466,8 @@ const WALL_CUT_OFF_GRID: SplitCone = ((0.7, 0.31, 0.9), (0.43, 0.3, 0.7), true);
 /// Cut out through the top cap, the side below: the two arcs each end
 /// on the top rim and meet at one vertex on a ruling.
 const CAP_CUT: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.7), false);
-/// [`CAP_CUT`] tilted toward a ruling: its two arcs stated a half turn
-/// apart, one the other restated.
-const CAP_CUT_HALF_TURN: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false);
+/// [`CAP_CUT`] tilted toward a ruling.
+const CAP_CUT_TOWARD_A_RULING: SplitCone = ((0.7, 0.31, 0.9), (0.86, 0.3, 0.0), false);
 
 /// How a split cone is placed before it is asked.
 #[derive(Clone, Copy, Debug)]
@@ -10626,26 +10625,22 @@ fn section_arcs(body: &Body<f64>) -> Vec<geom::Ellipse<f64>> {
 }
 
 /// **A cone's split states its section as one ellipse through its wall,
-/// and as two arcs a rounded quarter turn apart through its cap.** A
-/// full revolve's wall is one band, so a cut through the wall alone
-/// leaves its section one closed ellipse, one edge: there is no second
-/// arc to restate. The cap cut here leaves the wall's arc cut by the
-/// wall's wrap edge into two, seamed at the principal vertex nearest
-/// each one's middle, which lie in adjacent quadrants: stated a quarter
-/// turn apart with the semi-axes exchanged, through a turn that rounds,
-/// so no restatement of one is the other
-/// ([`geom::Ellipse::restatements`]). Counted over 1,152 splits
-/// (`a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`):
-/// every cut through the wall alone states one ellipse, and through a cap
-/// two arcs state a quarter or a half by where their middles fall. The
-/// row pins what these three splits state, read through the same
-/// restatements the certificate reads (`injective`'s
-/// `one_stated_conic`), so it goes red when the split's statements move
-/// and not when that reading does. Asked of the `f64` body alone: a body
-/// held as enclosures stores no statement.
+/// and as two arcs of one statement through its cap.** A full revolve's
+/// wall is one band, so a cut through the wall alone leaves its section
+/// one closed ellipse, one edge. The cap cut here leaves the wall's arc
+/// cut by the wall's wrap edge into two, whose middles lie in adjacent
+/// quadrants; each is seamed on the one axis the section decides
+/// ([`geom::Ellipse::seamed_across`]), so the two are one statement, never
+/// a quarter turn apart, as are [`CAP_CUT_TOWARD_A_RULING`]'s. Counted over 1,152 splits
+/// (`a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap`).
+/// The row reads the statements through the same restatements the
+/// certificate reads (`injective`'s `one_stated_conic`), so it goes red
+/// when the split's statements move and not when that reading does.
+/// Asked of the `f64` body alone: a body held as enclosures stores no
+/// statement.
 #[test]
-fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap()
- {
+fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_statement_through_its_cap()
+{
     let restated = |a: &geom::Ellipse<f64>, b: &geom::Ellipse<f64>| {
         a.restatements()
             .map(|r| geom::Curve3::Ellipse(r).same_content(&geom::Curve3::Ellipse(*b)))
@@ -10668,13 +10663,17 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
         };
         assert_eq!(
             restated(a, b),
-            [false; 4],
-            "the cap cut {pose:?}: no restatement: {a:?} {b:?}"
+            [true, false, false, false],
+            "the cap cut {pose:?}: one statement: {a:?} {b:?}"
         );
+        let arcs = section_arcs(&split_cone::<f64>(CAP_CUT_TOWARD_A_RULING, pose));
+        let [a, b] = arcs.as_slice() else {
+            panic!("the cap cut toward a ruling {pose:?}: two section arcs: {arcs:?}")
+        };
         assert_eq!(
-            a.semi_axes(),
-            (b.semi_v(), b.semi_u()),
-            "the cap cut {pose:?}: the semi-axes exchanged"
+            restated(a, b),
+            [true, false, false, false],
+            "the cap cut toward a ruling {pose:?}: one statement: {a:?} {b:?}"
         );
     }
 }
@@ -10685,10 +10684,8 @@ fn a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quar
 /// one closed ellipse, and both wall cuts read `Embedded`. A cut out
 /// through the top cap leaves the wall's arc cut in two by its wrap edge,
 /// so the wall and the cut cap share both arcs and the vertex `V` between
-/// them, where the wrap edge ends: [`CAP_CUT`]'s two stated a rounded
-/// quarter turn apart
-/// (`a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_a_rounded_quarter_apart_through_its_cap`),
-/// [`CAP_CUT_HALF_TURN`]'s a half turn apart. The wall reads its two focal
+/// them, where the wrap edge ends: [`CAP_CUT`]'s two are one statement
+/// (`a_cones_split_states_one_ellipse_through_its_wall_and_two_arcs_of_one_statement_through_its_cap`). The wall reads its two focal
 /// arcs as one run through `V` across its seam (`injective`'s
 /// `ruled_run`), which no one-conic reading enters, so both cap cuts read
 /// `Embedded` at `f64` and at `Interval`, as built, turned, a hundred
@@ -10717,7 +10714,7 @@ fn a_split_cone_holds_through_its_wall_and_out_through_its_cap() {
             ("the wall cut on the grid", WALL_CUT),
             ("the wall cut off the grid", WALL_CUT_OFF_GRID),
             ("the cap cut", CAP_CUT),
-            ("the cap cut a half turn", CAP_CUT_HALF_TURN),
+            ("the cap cut toward a ruling", CAP_CUT_TOWARD_A_RULING),
         ] {
             read.push(verdict(
                 format!("{what} {pose:?} at f64"),
@@ -11253,20 +11250,20 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
 }
 
 /// **A split states its section as one ellipse through the wall, and
-/// through a cap as one or two arcs, counted over 1,152 splits.** A
-/// frustum and a rod, each a full revolve whose wall is one band, cut at
-/// six heights, three tilts and sixteen azimuths, either side kept.
-/// Every cut through the wall alone states one closed ellipse. A cut out
-/// through a cap states one arc, or two where the wall's wrap edge cuts
-/// it, and two arcs are stated a half turn apart
-/// ([`geom::Ellipse::restatements`]) or a quarter turn with the
-/// semi-axes exchanged, by where their middles fall; none states two
-/// arcs otherwise, and no split refuses. The counts are pinned as
-/// measured, so the row goes red when the split's seaming moves,
+/// through a cap as one or two arcs of one conic, counted over 1,152
+/// splits.** A frustum and a rod, each a full revolve whose wall is one
+/// band, cut at six heights, three tilts and sixteen azimuths, either
+/// side kept. Every cut through the wall alone states one closed
+/// ellipse. A cut out through a cap states one arc, or two where the
+/// wall's wrap edge cuts it, and two arcs are seamed on one axis of the
+/// section ([`geom::Ellipse::seamed_across`]): one statement, or a half
+/// turn apart ([`geom::Ellipse::restatements`]), never a quarter turn
+/// with the semi-axes exchanged; no split refuses. The counts are pinned
+/// as measured, so the row goes red when the split's seaming moves,
 /// whichever way.
 #[test]
 fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap() {
-    let (mut one, mut wall, mut cap, mut rest) = ([0usize; 2], [0usize; 2], [0usize; 3], 0usize);
+    let (mut one, mut wall, mut cap, mut rest) = ([0usize; 2], 0usize, [0usize; 4], 0usize);
     for shape in [(0.7, 0.31, 0.9), (0.7, 0.7, 1.9)] {
         for qi in 0..6 {
             let q = 0.2 + 0.13 * f64::from(qi);
@@ -11307,14 +11304,16 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
                             geom::Curve3::Ellipse(r).same_content(&geom::Curve3::Ellipse(*b))
                         });
                         let exchanged = a.semi_axes() == (b.semi_v(), b.semi_u());
-                        let half = restated == [false, true, false, false];
-                        let quarter = restated == [false; 4] && exchanged;
-                        match (wall_alone, half, quarter) {
-                            (true, true, _) => wall[0] += 1,
-                            (true, false, _) => wall[1] += 1,
-                            (false, true, _) => cap[0] += 1,
-                            (false, false, true) => cap[1] += 1,
-                            (false, false, false) => cap[2] += 1,
+                        let kind = match restated {
+                            [true, false, false, false] => 0,
+                            [false, true, false, false] => 1,
+                            [false, false, false, false] if exchanged => 2,
+                            _ => 3,
+                        };
+                        if wall_alone {
+                            wall += 1;
+                        } else {
+                            cap[kind] += 1;
                         }
                     }
                 }
@@ -11323,9 +11322,9 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], [0, 0], [53, 58, 0], 0),
-        "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone \
-         [half, other]; two arcs through a cap [half, quarter, other]; the rest"
+        ([864, 177], 0, [25, 86, 0, 0], 0),
+        "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
+         two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );
 }
 

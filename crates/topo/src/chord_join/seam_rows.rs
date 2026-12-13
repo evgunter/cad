@@ -95,7 +95,11 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
                     .restatements()
                     .iter()
                     .any(|r| geom::Curve3::Ellipse(*r).same_content(&s.carrier)
-                        && r.frame().motion().v().get().equals_exactly(e.frame().motion().v().get())),
+                        && r.frame()
+                            .motion()
+                            .v()
+                            .get()
+                            .equals_exactly(e.frame().motion().v().get())),
                 "on arc {on_arc}: {e:?} is no restatement of {first:?}"
             );
         }
