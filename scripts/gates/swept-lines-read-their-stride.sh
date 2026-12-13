@@ -22,11 +22,19 @@
 # segment's (`s.end - s.start`). There is no exemption: a door that
 # needs a point along a line reads it as `stride.part(f).end_from(a)`.
 #
+# The chord is also matched with its operands reversed (`s.a - s.b`),
+# read as a distance (`s.a.distance(s.b)`), and component by component
+# (`s.b.x - s.a.x`).
+#
 # KNOWN GAPS. What a token scan cannot see: the two points bound to
-# other names first (`let (p, q) = (s.a, s.b); q - p`), a chord read
-# through a helper outside this crate, and a reader in another crate
-# (`editor-core`, `topo`), whose segments are not the sweep's. A `lerp`
-# between the two points is a chord read too and is not matched.
+# other names first (`let (p, q) = (s.a, s.b); q - p`); the two points
+# through a function first (`frame.axial(s.b) - frame.axial(s.a)`, which
+# `revolve::axis`'s line wall reads on purpose: the wall passes through
+# both stored vertices, and a collapsed run's stride misses the last);
+# the two points placed first (`place(b) - q_from`); a chord read
+# through a helper outside this crate; a reader in another crate
+# (`editor-core`, `topo`), whose segments are not the sweep's; and a
+# `lerp` between the two points.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -40,7 +48,14 @@ PATH_="$NAME(\\.$NAME)*"
 ACCESSORS="(^|[^A-Za-z0-9_.])($PATH_)\\.b\\(\\)[[:space:]]*-[[:space:]]*\\2\\.a\\(\\)"
 FIELDS="(^|[^A-Za-z0-9_.])($PATH_)\\.b[[:space:]]*-[[:space:]]*\\2\\.a([^A-Za-z0-9_(]|$)"
 VALIDATED="(^|[^A-Za-z0-9_.])($PATH_)\\.end[[:space:]]*-[[:space:]]*\\2\\.start([^A-Za-z0-9_(]|$)"
-SHAPES=("$ACCESSORS" "$FIELDS" "$VALIDATED")
+# The same chord with its operands reversed, read as a distance, or
+# read component by component.
+P='(^|[^A-Za-z0-9_.])'
+REVERSED="$P($PATH_)\\.a(\\(\\))?[[:space:]]*-[[:space:]]*\\2\\.b(\\(\\))?([^A-Za-z0-9_(]|$)"
+REVERSED_VALIDATED="$P($PATH_)\\.start[[:space:]]*-[[:space:]]*\\2\\.end([^A-Za-z0-9_(]|$)"
+DISTANCE="$P($PATH_)\\.(a|b)(\\(\\))?\\.distance\\([[:space:]]*\\2\\.(a|b)(\\(\\))?[[:space:]]*\\)"
+COMPONENTS="$P($PATH_)\\.(a|b)(\\(\\))?\\.(x|y)[[:space:]]*-[[:space:]]*\\2\\.(a|b)(\\(\\))?\\.(x|y)"
+SHAPES=("$ACCESSORS" "$FIELDS" "$VALIDATED" "$REVERSED" "$REVERSED_VALIDATED" "$DISTANCE" "$COMPONENTS")
 
 gate() {
   if [ ! -d "$SWEEP" ]; then
@@ -79,6 +94,9 @@ plant_accessors() { plant "$1" 'pub fn d(seg: &S) -> V { seg.b() - seg.a() }'; }
 plant_indexed() { plant "$1" 'pub fn d(segs: &[S], j: usize) -> V { segs[j].b() - segs[j].a() }'; }
 plant_fields() { plant "$1" 'pub fn d(s: S, u: f64) -> P { s.a + (s.b - s.a) * u }'; }
 plant_validated() { plant "$1" 'pub fn d(s: &Seg) -> V { UnitVec2::chord(s.end - s.start).0 }'; }
+plant_reversed() { plant "$1" 'pub fn d(seg: &S) -> V { seg.a() - seg.b() }'; }
+plant_distance() { plant "$1" 'pub fn d(s: S) -> f64 { s.a.distance(s.b) }'; }
+plant_components() { plant "$1" 'pub fn d(s: S) -> V { V::new(s.b.x - s.a.x, s.b.y - s.a.y) }'; }
 plant_wrapped() {
   plant "$1" $'pub fn d(seg: &S) -> V {\n    UnitVec2::chord(\n        seg.b()\n            - seg.a(),\n    )\n}'
 }
@@ -90,11 +108,12 @@ gate_selftest() {
   local want="reads a line's chord off its two points" planter
   gate_selftest_clean
   gate_selftest_without_tool grep "it is grep saying it could not search"
-  for planter in plant_accessors plant_indexed plant_fields plant_validated plant_wrapped; do
+  for planter in plant_accessors plant_indexed plant_fields plant_validated plant_wrapped \
+    plant_reversed plant_distance plant_components; do
     gate_selftest_case "$want" "$planter"
   done
   gate_selftest_passes "prose, a string literal, bare points, two segments' points, longer field names and a #[cfg(test)] module" plant_tests_and_prose
-  printf '%s selftest OK: fires on the accessors (indexed and rustfmt-wrapped), the fields and a validated segment'"'"'s chord; passes prose, a string, bare points, two segments'"'"' points, longer names and a test module; stays RED, with a diagnosis, when grep cannot run\n' "$(gate_name)"
+  printf '%s selftest OK: fires on the accessors (indexed and rustfmt-wrapped), the fields, a validated segment'"'"'s chord, the reversed operands, a distance and the components; passes prose, a string, bare points, two segments'"'"' points, longer names and a test module; stays RED, with a diagnosis, when grep cannot run\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
