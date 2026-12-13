@@ -1440,6 +1440,8 @@ const REACHES_OUT: TestSite = TestSite::new(
 mod line_meter_fuzz;
 #[cfg(test)]
 mod poly_rows;
+#[cfg(test)]
+mod review_probe;
 
 #[cfg(test)]
 mod tests {

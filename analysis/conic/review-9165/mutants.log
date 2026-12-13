@@ -1,0 +1,94 @@
+M01 scaled_over drops y => KILLED Summary [  28.030s] 100 tests run: 97 passed, 3 failed, 18 skipped
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::tests::a_cycle_reads_inside_crossing_or_bound_with_its_depth
+     offer_rows::every_sphere_offer_passes_just_below_it
+M02 scaled_over y over a not b => KILLED Summary [  26.192s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M03 scaled_over ignores window (whole turn) => KILLED Summary [  27.515s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M04 scaled_over swaps lo/hi roots => KILLED Summary [  26.268s] 100 tests run: 97 passed, 3 failed, 18 skipped
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::tests::a_cycle_reads_inside_crossing_or_bound_with_its_depth
+     offer_rows::every_sphere_offer_passes_just_below_it
+M05 straddle never halves => KILLED Summary [  25.392s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M06 straddle depth 1 => KILLED Summary [  28.736s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M07 before reads far end => KILLED Summary [  28.500s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M08 past arm dropped => KILLED Summary [  28.585s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M09 before arm dropped when meets => KILLED Summary [  28.331s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M10 end arm reads greatest not least => KILLED Summary [  25.300s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M11 across without max(0) -> abs unsound: takes -right only => KILLED Summary [  27.381s] 100 tests run: 97 passed, 3 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::tests::a_cycle_reads_inside_crossing_or_bound_with_its_depth
+     offer_rows::every_sphere_offer_passes_just_below_it
+M12 across read when not meets instead of ends => KILLED Summary [  31.656s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M13 least takes max not min across pieces (off_segment) => KILLED Summary [  28.034s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::tests::a_cycle_reads_inside_crossing_or_bound_with_its_depth
+     offer_rows::every_sphere_offer_passes_just_below_it
+M14 conic_least no halving => KILLED Summary [  24.015s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M15 conic_least gap 1e-3 => KILLED Summary [  25.016s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M16 conic_least stop without noise => KILLED Summary [  24.721s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M17 piece_least middle only => KILLED Summary [  23.039s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M18 piece_least ends only => KILLED Summary [  23.964s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M19 piece_least third not charged (unsound) => KILLED Summary [  21.498s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M20 piece_least v_hi for v_lo (unsound) => KILLED Summary [  22.953s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M21 quadratic_least ignores vertex (unsound) => KILLED Summary [  24.290s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M22 conic_range hi = -least(f,false) => KILLED Summary [  23.269s] 100 tests run: 97 passed, 3 failed, 18 skipped
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M23 conic_pieces single piece => KILLED Summary [  22.302s] 100 tests run: 99 passed, 1 failed, 18 skipped
+     offer_rows::every_sphere_offer_passes_just_below_it
+M24 piece_least back slope uses s_lo (unsound) => KILLED Summary [  23.311s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M25 piece_distance ellipse arm = base (old centre reading) => KILLED Summary [  24.647s] 100 tests run: 98 passed, 2 failed, 18 skipped
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M26 conic_least returns point value not bound (unsound) => KILLED Summary [  21.929s] 100 tests run: 96 passed, 4 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     offer_rows::every_sphere_offer_passes_just_below_it
+M27 flip sign not applied to curve bound => KILLED Summary [  22.682s] 100 tests run: 95 passed, 5 failed, 18 skipped
+     blend::open::end_face::poly_rows::a_segments_clearance_of_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::an_ellipses_distance_from_a_point_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::poly_rows::the_sections_scaled_radius_over_an_ellipse_holds_its_closed_form_to_the_size_limit
+     blend::open::end_face::tests::a_cycle_reads_inside_crossing_or_bound_with_its_depth
+     offer_rows::every_sphere_offer_passes_just_below_it
