@@ -620,3 +620,17 @@ Usage, per `get_session` at each phase's end:
     - editor-core's site words.
   - **NOTED:** the one-sided `or` branch is unreachable; `square_search`'s red seed is main's own (filed under green).
 - Fix pass in the implementer's session, unarchived (Opus 5.5). Its usage before the fix: 39,866 output tokens, $4.16.
+
+**2026-12-13 09:55Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow): review in, fix pass sent.**
+- Tier SINGLE FULL, on Fable 5.2 (`session_013mPGJ2cCQSFMSs9UMuvC4H`), frozen head `4c1d3b357`: APPROVE-WITH-FIXES, no MAJOR. No bracket misses its root, on the reviewer's probes or in its instrumented fast set at two ε.
+- All TAKEN. Three of the PR's sentences are false when measured, so they are re-worded:
+  - **The door's refusal at knots of 1e10 is its foot check, not the wide bracket.** A mutant that closes those brackets to two scalars leaves all 16 crossings refused `Off`.
+  - **"A few ulps wide" holds for unit knots only.** The width grows with knot magnitude: at ε 1e-12, knots at 1e6 are already `Unstored`.
+  - **"Within a few times the band's escalation"** does not hold off the two fixtures.
+- Also TAKEN:
+  - the population, written down: unit-knot kernel bodies, with imported charts unmeasured;
+  - the recharted fixture's caveat;
+  - six text and row fixes;
+  - a P3 row for the fourth spelling of the recharting helper.
+- The unit row stays open. At merge it is re-prioritised: what is left is a refusal at large knot magnitude (the closing's narrowing, plus the door's foot check), not a wrong answer.
+- The fix pass runs in the implementer's session, unarchived (Opus 5.5). Its usage before the fix: 53,027 output tokens, $5.38.
