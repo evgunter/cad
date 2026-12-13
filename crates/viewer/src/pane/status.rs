@@ -83,13 +83,15 @@ pub(crate) fn status_ui(
 ) -> StatusClicks {
     let mut clicks = StatusClicks::default();
     // Each piece of the section is a block of its own (`pane::hold`),
-    // keyed by its place in the section: what a piece changes moves no
-    // link or button in a piece under it.
-    let mut pieces = Pieces::default();
+    // keyed by what it is (a carried line by its level, a site line by
+    // its entry), never by its place among the pieces, which an arrival
+    // above it shifts: what a piece changes moves no link or button in a
+    // piece under it.
+    let mut pieces = Pieces;
     let standing = row.standing.and_then(crate::parts::Standing::badge);
     let headline = !matches!(row.status, RowStatus::Ok) || row.readout.is_some();
     if headline || standing.is_some() {
-        pieces.add(ui, |ui| {
+        pieces.add(ui, "headline", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.weak(STATUS_LEAD);
                 verdict(ui, row, theme, notation);
@@ -100,8 +102,12 @@ pub(crate) fn status_ui(
         });
     }
     let mut followed = None;
-    let mut said = |ui: &mut egui::Ui, pieces: &mut Pieces, level: usize, line: &Sentence| {
-        pieces.add(ui, |ui| {
+    let mut said = |ui: &mut egui::Ui,
+                    pieces: &mut Pieces,
+                    key: (&'static str, usize),
+                    level: usize,
+                    line: &Sentence| {
+        pieces.add(ui, key, |ui| {
             let link = said_at(ui, level, line, on_screen, theme);
             followed = followed.take().or(link);
         });
@@ -112,26 +118,26 @@ pub(crate) fn status_ui(
         site,
     } = &row.status
     {
-        said(ui, &mut pieces, 0, message);
+        said(ui, &mut pieces, ("message", 0), 0, message);
         // The refusals the words point at, each one step further in:
         // the traceback reads down the way the failure reaches in, each
         // level headed by the document its node is in.
         for (level, carried) in carried.iter().enumerate() {
             let nesting = 1 + level;
-            pieces.add(ui, |ui| {
+            pieces.add(ui, ("document", level), |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(nested_indent(ui, nesting));
                     ui.weak(&carried.document);
                 });
             });
-            said(ui, &mut pieces, nesting, &carried.line);
+            said(ui, &mut pieces, ("carried", level), nesting, &carried.line);
         }
         // Every entry of its site: the ones the viewport lights on a
         // stand-in and the ones it cannot, said.
-        for entry in site {
-            said(ui, &mut pieces, 1, &entry.line);
+        for (at, entry) in site.iter().enumerate() {
+            said(ui, &mut pieces, ("site", at), 1, &entry.line);
             if let Some(unlit) = entry.unlit {
-                pieces.add(ui, |ui| {
+                pieces.add(ui, ("unlit", at), |ui| {
                     ui.horizontal(|ui| {
                         ui.add_space(nested_indent(ui, 2));
                         ui.weak(unlit);
@@ -140,14 +146,14 @@ pub(crate) fn status_ui(
             }
         }
     }
-    let pointed = pieces.add(ui, |ui| pointers(ui, row).map(Selection::Node));
+    let pointed = pieces.add(ui, "pointers", |ui| pointers(ui, row).map(Selection::Node));
     match &row.readout {
         Some(Readout::Asserted(asserted)) => match &asserted.verdict {
             AssertionVerdict::Unevaluated {
                 reason: reason @ UnevaluatedReason::Indeterminate { .. },
             } => {
                 let reason = reason.render(pncad::geom_brep::recourse::Reading::AtRest);
-                pieces.add(ui, |ui| {
+                pieces.add(ui, "readout", |ui| {
                     crate::widgets::message_toned(ui, reason, theme, frame::Tone::Advisory);
                 });
             }
@@ -158,13 +164,13 @@ pub(crate) fn status_ui(
         // A clearance's third state is a sentence with its recourse.
         Some(Readout::Clearance(cleared)) => {
             if let Some(sentence) = cleared.sentence() {
-                said(ui, &mut pieces, 0, &sentence);
+                said(ui, &mut pieces, ("readout", 0), 0, &sentence);
             }
         }
         Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
     }
     if !row.offers.is_empty() {
-        clicks.offered = pieces.add(ui, |ui| {
+        clicks.offered = pieces.add(ui, "offers", |ui| {
             crate::widgets::offer_controls(ui, &row.offers, theme)
         });
     }
@@ -173,18 +179,18 @@ pub(crate) fn status_ui(
 }
 
 /// **The pieces of a status section**, each drawn as a block of its own
-/// (`pane::hold`), keyed by its place in the section.
-#[derive(Default)]
-struct Pieces {
-    /// How many pieces are drawn so far.
-    at: usize,
-}
+/// (`pane::hold`), keyed by what it is.
+struct Pieces;
 
 impl Pieces {
-    /// Draw the next piece.
-    fn add<R>(&mut self, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-        self.at += 1;
-        super::hold::block(ui, ("status", self.at), add)
+    /// Draw the piece `key`.
+    fn add<R>(
+        &mut self,
+        ui: &mut egui::Ui,
+        key: impl std::hash::Hash + core::fmt::Debug,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        super::hold::block(ui, ("status", key), add)
     }
 }
 
@@ -599,16 +605,15 @@ mod tests {
         );
     }
 
-    /// REV4 (claim 1): the status block as the Properties pane draws it
-    /// (`properties_ui`: `hold::block(ui, "status", ...)` between
-    /// `hold::reserved` and `hold::settle`, in the pane's scroll area),
-    /// over the real hold. The pointer rests on the failure's link to
-    /// the node to repair, the last line of the status; then the
-    /// failure's traceback (two carried refusals) arrives above the
-    /// link, inside the same block. Red if the link moves under the
-    /// pointer.
+    /// **A traceback arriving above a status's link moves no link under
+    /// the pointer**: the status as the Properties pane draws it (its
+    /// pieces its blocks, between `hold::reserved` and `hold::settle`, in
+    /// the pane's scroll area), over the real hold. The pointer rests on
+    /// the failure's link to the node to repair, the last line of the
+    /// status; then the failure's traceback (two carried refusals)
+    /// arrives above it. Red if the link moves under the pointer.
     #[test]
-    fn rev4_a_traceback_arriving_above_the_statuss_link_moves_the_link() {
+    fn a_traceback_arriving_above_a_statuss_link_moves_no_link() {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
@@ -651,11 +656,11 @@ mod tests {
                     .show(ui, |ui| {
                         crate::pane::hold::reserved(ui);
                         crate::pane::hold::block(ui, "standing", |ui| ui.label("Mate 7"));
-                        crate::pane::hold::block(ui, "status", |ui| {
-                            if drawn(ui, row).is_some() {
-                                followed.set(true);
-                            }
-                        });
+                        // As `properties_ui` draws it: the status's
+                        // own pieces are its blocks.
+                        if drawn(ui, row).is_some() {
+                            followed.set(true);
+                        }
                         // The status's last line is the link.
                         link_bottom.set(ui.cursor().top());
                         row_top.set(ui.label("ROW").rect.top());
@@ -683,7 +688,6 @@ mod tests {
             modifiers: egui::Modifiers::default(),
         };
         let after = *bottoms.last().expect("frames ran");
-        eprintln!("REV4 status link bottom: {before} then {bottoms:?}");
         assert!(
             bottoms.iter().all(|now| (now - before).abs() < 1.0),
             "the link under the pointer stays put: {before} then {bottoms:?}"
@@ -691,10 +695,10 @@ mod tests {
         let _ = (press, after);
     }
 
-    /// REV4: the control for the test above — the same arrival with the
-    /// pointer on the row UNDER the status block is held.
+    /// **The control for the test above**: the same arrival with the
+    /// pointer on the row under the status is held.
     #[test]
-    fn rev4_control_a_traceback_arriving_above_the_row_under_the_status_is_held() {
+    fn a_traceback_arriving_above_the_row_under_the_status_is_held() {
         use core::cell::Cell;
         let placer = RecipeNodeId::new(0, test_utils::refusal::tagged(3));
         let short = placer_refused_row(Some(spoken(placer, Some("Extrude"))));
@@ -730,9 +734,7 @@ mod tests {
                     .show(ui, |ui| {
                         crate::pane::hold::reserved(ui);
                         crate::pane::hold::block(ui, "standing", |ui| ui.label("Mate 7"));
-                        crate::pane::hold::block(ui, "status", |ui| {
-                            drawn(ui, row);
-                        });
+                        drawn(ui, row);
                         row_top.set(ui.label("ROW").rect.top());
                         ui.add_space(600.0);
                         crate::pane::hold::settle(ui, &Selection::None);

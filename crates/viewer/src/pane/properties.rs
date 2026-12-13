@@ -82,7 +82,7 @@ impl ViewerBehavior<'_> {
         if let Some(node) = self.session.selection().node() {
             self.display_ui(ui, node);
         }
-        super::hold::block(ui, "product", |ui| self.product_ui(ui));
+        self.product_ui(ui);
         self.placement_ui(ui);
         // The forms whose op takes the selection, under its header and
         // above its rows, where a reader who picked it looks first:
@@ -900,19 +900,30 @@ impl ViewerBehavior<'_> {
         let read = crate::world::body_read(doc, node, body)
             .and_then(|read| crate::world::read_var(doc, &read));
         let standing = self.session.run_standing();
-        if let Some(var) = read.filter(|var| crate::world::product_reads(doc).contains(var)) {
-            crate::widgets::message(ui, "in the product");
-            if ui.button(TAKE_OUT_OF_THE_PRODUCT).clicked() {
-                self.ops.push(SessionOp::SetProduct {
-                    bodies: crate::world::product_without(doc, var),
-                });
+        let in_product = read.filter(|var| crate::world::product_reads(doc).contains(var));
+        let addable = in_product.is_none()
+            && crate::world::has_a_body_to_add(doc, &standing, node, body)
+            && crate::world::is_drawn(doc, &standing, node);
+        // What the body's standing says and the button that changes it
+        // are blocks apart (`pane::hold`): the sentence arriving moves
+        // no button under the pointer.
+        super::hold::block(ui, "product said", |ui| {
+            if in_product.is_some() {
+                crate::widgets::message(ui, "in the product");
             }
-        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
-            && crate::world::is_drawn(doc, &standing, node)
-            && ui.button(ADD_TO_THE_PRODUCT).clicked()
-        {
-            self.ops.push(SessionOp::AddToProduct { node, body });
-        }
+        });
+        let op = super::hold::block(ui, "product act", |ui| match in_product {
+            Some(var) => {
+                ui.button(TAKE_OUT_OF_THE_PRODUCT)
+                    .clicked()
+                    .then(|| SessionOp::SetProduct {
+                        bodies: crate::world::product_without(doc, var),
+                    })
+            }
+            None => (addable && ui.button(ADD_TO_THE_PRODUCT).clicked())
+                .then_some(SessionOp::AddToProduct { node, body }),
+        });
+        self.ops.extend(op);
     }
 
     /// One PANEL ROW: a scalar slot on its own, or a 3-vector's three
@@ -2139,7 +2150,8 @@ pub(crate) fn slot_doors(
 ) -> FieldVocabulary<impl Fn(SlotValue) -> SessionOp, impl Fn(String) -> SessionOp> {
     FieldVocabulary {
         // A lone `0` reads the constant, as the text door reads `0`
-        // (`props::is_lone_zero`).
+        // (`props::is_lone_zero`): a count's `0` too, the integer
+        // constant.
         number: move |value| {
             if props::is_lone_zero(value) {
                 SessionOp::SetSlotExpression {
@@ -3071,6 +3083,38 @@ mod tests {
     use pncad::document::RecipeNodeId;
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, test_utils::refusal::tagged(4));
+
+    /// **A slot's number door reads a lone `0` as the constant, a
+    /// count's too** (intended: G4's lone `0` is the constant at any
+    /// dimension, and a count's zero is the integer constant): a zero,
+    /// of either sign or a count, goes through the text door as `0`; any
+    /// other number, and so `0 mm` too, which is text before it reaches
+    /// either door, does not.
+    #[test]
+    fn a_slots_number_door_reads_a_lone_zero_as_the_constant() {
+        use crate::props::SlotValue;
+        use pncad::document::SlotId;
+        let doors = super::slot_doors(NODE, SlotId::Distance);
+        for zero in [
+            SlotValue::Continuous(0.0),
+            SlotValue::Continuous(-0.0),
+            SlotValue::Count(0),
+        ] {
+            assert!(
+                matches!(
+                    (doors.number)(zero),
+                    SessionOp::SetSlotExpression { ref text, .. } if text == "0"
+                ),
+                "{zero:?} is the constant"
+            );
+        }
+        for value in [SlotValue::Continuous(0.002), SlotValue::Count(3)] {
+            assert!(
+                matches!((doors.number)(value), SessionOp::SetSlot { .. }),
+                "{value:?} is a value typed"
+            );
+        }
+    }
 
     /// **An assertion's shape row answers the shape a click chose**: a
     /// clearance's row offers every shape, and a click on `between`

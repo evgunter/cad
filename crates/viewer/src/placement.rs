@@ -2263,10 +2263,10 @@ fn typed_at(
     wanted: Dimension,
 ) -> Result<Result<Formula, Dimension>, TypedValueError> {
     let by = crate::session::parse_text(doc, text).map_err(TypedValueError::Parse)?;
-    // A lone `0` is every dimension's zero (`props::reads_lone_zero`):
-    // the text a zero value's field shows ([`value_text`]) reads back as
-    // that zero.
-    if by.dim() != wanted && crate::props::reads_lone_zero(&by) {
+    // A lone `0` is every dimension's zero (`Formula::is_zero`): the
+    // text a zero value's field shows ([`value_text`]) reads back as that
+    // zero.
+    if by.dim() != wanted && by.is_zero() {
         return Ok(Ok(Formula::zero(wanted)));
     }
     Ok(if by.dim() == wanted {
@@ -4166,23 +4166,25 @@ mod side_tests {
         }
     }
 
-    /// REV4 (claim 7): what `typed_offset` (a length seat) makes of each
-    /// spelling of a zero, and `props::reads_lone_zero` of the parse.
+    /// **Every spelling of a lone zero is the zero of a length seat**
+    /// (`Formula::is_zero`, the one home of the rule), and a zero with a
+    /// unit is that unit's: `0 deg` is no length.
     #[test]
-    fn rev4_each_spelling_of_zero_at_a_length_seat() {
+    fn each_spelling_of_zero_at_a_length_seat() {
         let doc = Doc::<ProfileProgram>::empty_derived(
-            "rev4-zero",
+            "zero-spellings",
             pncad::geom_core::Tol::witness(),
         );
         let mut said = Vec::new();
         for text in ["0", "0.0", "-0", "0.", "00", "0e0", "0 mm", "0 deg", "0 m"] {
             let parsed = crate::session::parse_text(&doc, text);
-            let lone = parsed.as_ref().ok().map(crate::props::reads_lone_zero);
+            let lone = parsed.as_ref().ok().map(Formula::is_zero);
             let unit = parsed.as_ref().ok().map(|f| f.display_unit().is_some());
             let typed = typed_offset(&doc, text).map(|f| f.map(|f| f.dim()));
-            said.push(format!("{text:?}: lone {lone:?} unit {unit:?} typed {typed:?}"));
+            said.push(format!(
+                "{text:?}: lone {lone:?} unit {unit:?} typed {typed:?}"
+            ));
         }
-        eprintln!("REV4 zero:\n{}", said.join("\n"));
         for text in ["0", "0.0", "-0"] {
             assert!(
                 matches!(typed_offset(&doc, text), Ok(Some(_))),

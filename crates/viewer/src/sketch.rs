@@ -4101,11 +4101,13 @@ mod tests {
         super::preview(SketchPlane::xy(), &loops, Tol::witness(), 1.0e-4)
     }
 
-    /// REV4 (claims 5 and 6): the slot, written as the lane's issue
-    /// writes it (`tangent` before each arc), and the previous review's
-    /// spelling (no `tangent`): what each previews to.
+    /// **A slot closing on an undeclared tangent seam is refused there,
+    /// and one whose seam is declared closes with its closing arc drawn
+    /// as an arc**: `tangent_arc_to(Start)` at a tangent seam draws the
+    /// prefix; `tangent_arc_to(StartArriving)` closes, the closing cap
+    /// reaching x = 15 mm.
     #[test]
-    fn rev4_what_a_slot_previews_to() {
+    fn a_slot_closes_with_its_arc_only_where_its_seam_is_declared() {
         let p = Point2::new;
         let pt = |x, y| Target::Point(p(x, y));
         let typed = vec![
@@ -4115,13 +4117,6 @@ mod tests {
             Step::TangentArcTo(pt(0.040, 0.025)),
             Step::Line(0.020),
             Step::Tangent,
-            Step::TangentArcTo(Target::Start),
-        ];
-        let untyped = vec![
-            Step::At(p(0.020, 0.015)),
-            Step::LineTo(pt(0.040, 0.015)),
-            Step::TangentArcTo(pt(0.040, 0.025)),
-            Step::LineTo(pt(0.020, 0.025)),
             Step::TangentArcTo(Target::Start),
         ];
         let span = |loops: Vec<Vec<Step<f64>>>| {
@@ -4135,18 +4130,14 @@ mod tests {
                 )
             })
         };
-        let untyped = span(vec![untyped]);
-        eprintln!("REV4 slot untyped: {untyped:?}");
         let mut declared = typed.clone();
         declared[6] = Step::TangentArcTo(Target::StartArriving);
         let typed = span(vec![typed]).expect("the typed slot previews");
-        eprintln!("REV4 slot typed: {typed:?}");
         assert!(
             typed.2.starts_with("Refused"),
             "the issue's slot does not close: its close is refused, and the prefix is drawn: {typed:?}"
         );
         let declared = span(vec![declared]).expect("the declared slot previews");
-        eprintln!("REV4 slot declared: {declared:?}");
         assert!(
             declared.2 == "Closed" && declared.0 < 0.0155,
             "a slot whose seam is declared closes, its closing cap drawn to x = 15 mm: {declared:?}"

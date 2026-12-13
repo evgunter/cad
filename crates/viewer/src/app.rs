@@ -8026,12 +8026,14 @@ mod properties_pane_tests {
             assert!(inside, "inside the outline the rows hold: ({x}, {y}) r {r}");
         }
 
-        /// REV4 (claims 5, 6): the previous review's slot, written
-        /// well-typed (`tangent` before each arc), landed; then an open
-        /// path loop and `Add circle loop`. Red if the circle crosses the
-        /// slot (the points within 5 mm of the segment (20,20)-(40,20)).
+        /// **A circle added beside a slot hole clears its arcs**: a slot
+        /// written well-typed (`tangent` before each arc), landed; then an
+        /// open path loop and `Add circle loop`. Each loop is placed
+        /// against as the preview draws it alone, arcs as arcs. Red if the
+        /// circle crosses the slot (the points within 5 mm of the segment
+        /// (20, 20)–(40, 20)).
         #[test]
-        fn rev4_a_circle_added_beside_a_well_typed_slot_hole_clears_its_arcs() {
+        fn a_circle_added_beside_a_slot_hole_clears_its_arcs() {
             let mut driven = Driven::in_window(Vec::new(), |_| {}, egui::vec2(1600.0, 3000.0));
             driven.select(Selection::Node(startup_node(0)));
             driven.settle();
@@ -8071,11 +8073,6 @@ mod properties_pane_tests {
                     .is_some_and(|edit| edit.pending().is_none()),
                 "premise: the slot lands"
             );
-            eprintln!(
-                "REV4 slot differs from base {:?} status {:?}",
-                driven.app.drafts.profile_edit.as_ref().map(crate::drafts::ProfileEdit::differs_from_base),
-                driven.app.status.as_ref().map(|s| s.text().to_owned())
-            );
             driven.click(&add_loop_label(ShapeKind::Path));
             driven.settle();
             driven.click(&add_loop_label(ShapeKind::Circle));
@@ -8084,87 +8081,9 @@ mod properties_pane_tests {
             let along = x.clamp(0.020, 0.040);
             let to_spine = ((x - along).powi(2) + (y - 0.020).powi(2)).sqrt();
             let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
-            eprintln!("REV4 slot circle: ({x}, {y}) r {r}, {to_spine} from the spine");
             assert!(
                 in_plate && to_spine > r + 0.005,
                 "clear of the slot's arcs: ({x}, {y}) r {r}, {to_spine} from its spine"
-            );
-        }
-
-        /// **A circle added beside a hole with an arc clears the arc**: the
-        /// hole is a D, a chain 20..40 × 15..25 mm whose right side is a
-        /// tangent arc bulging to x = 45 mm, landed; then an open path
-        /// loop leaves the preview drawing nothing, and `Add circle loop`.
-        /// Each loop is placed against as the preview's replay draws it
-        /// alone, the arc as an arc. Red if the circle crosses the D.
-        /// (A closing tangent arc is drawn as its chord by the preview
-        /// itself, `work/ux/a-closing-arc-is-drawn-as-its-chord.md`, so
-        /// the arc here is not the close.)
-        #[test]
-        fn a_circle_added_beside_a_hole_with_an_arc_clears_the_arc() {
-            // A tall window, so the add-loop row is on screen under five
-            // more rows.
-            let mut driven = Driven::in_window(Vec::new(), |_| {}, egui::vec2(1600.0, 3000.0));
-            driven.select(Selection::Node(startup_node(0)));
-            driven.settle();
-            let p = pncad::geom_core::Point2::new;
-            let pt = |x, y| pncad::profile::Target::Point(p(x, y));
-            {
-                let edit = driven
-                    .app
-                    .drafts
-                    .profile_edit
-                    .as_mut()
-                    .expect("the editor holds the profile");
-                edit.remove_loop(1);
-                edit.add_loop(
-                    vec![
-                        pncad::profile::Step::At(p(0.020, 0.015)),
-                        pncad::profile::Step::LineTo(pt(0.040, 0.015)),
-                        pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
-                        pncad::profile::Step::Line(0.020),
-                        pncad::profile::Step::LineTo(pncad::profile::Target::Start),
-                    ],
-                    None,
-                    crate::props::Notation::CANONICAL,
-                )
-                .expect("the D is a loop");
-            }
-            driven.settle_draft();
-            driven.settle();
-            assert!(
-                driven
-                    .app
-                    .drafts
-                    .profile_edit
-                    .as_ref()
-                    .is_some_and(|edit| edit.pending().is_none()),
-                "premise: the D lands"
-            );
-            eprintln!(
-                "REV4 D differs from base {:?}",
-                driven.app.drafts.profile_edit.as_ref().map(crate::drafts::ProfileEdit::differs_from_base)
-            );
-            driven.click(&add_loop_label(ShapeKind::Path));
-            driven.settle();
-            driven.click(&add_loop_label(ShapeKind::Circle));
-            driven.settle();
-            let (x, y, r) = last_circle(&driven);
-            // How far the circle's centre is from the D: its rectangle
-            // 20..40 × 15..25 mm and the cap of radius 5 mm on (40, 20).
-            let off_d = if x > 0.040 {
-                (x - 0.040).hypot(y - 0.020) - 0.005
-            } else {
-                (0.020 - x)
-                    .max(0.0)
-                    .hypot((0.015 - y).max(y - 0.025).max(0.0))
-            };
-            let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
-            eprintln!("REV4 D circle: ({x}, {y}) r {r}, {off_d} from the D");
-            assert!(
-                in_plate && off_d > r,
-                "clear of the D and its arc: ({x}, {y}) r {r}, {off_d} from the D"
             );
         }
 
@@ -10167,6 +10086,38 @@ mod properties_pane_tests {
             product_of(&driven),
             [copy],
             "the unused finding's door adds the copy"
+        );
+    }
+
+    /// **The product's sentence arriving above its button moves no
+    /// button under the pointer**: the cap's copy taken out of the
+    /// product, the pointer resting on **Add to the product**, and the
+    /// copy put back in by an op (as an undo would): `in the product`
+    /// arrives above the button, which becomes **Take out of the
+    /// product** where the pointer is. The sentence and the button are
+    /// blocks apart (`pane::hold`).
+    #[test]
+    fn the_products_sentence_arriving_moves_no_button_under_the_pointer() {
+        use crate::pane::properties::{ADD_TO_THE_PRODUCT, TAKE_OUT_OF_THE_PRODUCT};
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+        driven.quiet();
+        driven.click(TAKE_OUT_OF_THE_PRODUCT);
+        let painted = driven.quiet();
+        let at = Driven::only(&painted, ADD_TO_THE_PRODUCT);
+        driven.hovered(at);
+        driven.app.perform_batch(vec![SessionOp::Undo]);
+        let painted = driven.settled(quiescent, Some(at));
+        assert!(
+            painted.iter().any(|(run, _)| run == "in the product"),
+            "premise: the copy is back in the product: {painted:?}"
+        );
+        let painted = driven.hovered(at);
+        let after = Driven::only(&painted, TAKE_OUT_OF_THE_PRODUCT);
+        assert!(
+            (after.y - at.y).abs() < 1.0,
+            "the button under the pointer stays put: {at:?} then {after:?}"
         );
     }
 

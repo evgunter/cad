@@ -545,8 +545,6 @@ pub(crate) fn edit_door_ui(
         .iter()
         .map(|ids| ids.iter().flatten().next().copied())
         .collect();
-    let outlines: Vec<Option<Vec<[f64; 2]>>> =
-        views.iter().map(|steps| drawn_alone(steps, tol)).collect();
     remember_drawn(ui, node, preview, &loop_keys);
     let last_circle =
         views
@@ -738,6 +736,13 @@ pub(crate) fn edit_door_ui(
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
         .chain(added.and_then(|kind| {
+            // Only an add reads the loops drawn alone: replayed here, on
+            // its click.
+            let outlines: Vec<Option<Outline>> = edit
+                .steps(landed, tol)
+                .iter()
+                .map(|steps| drawn_alone(steps, tol))
+                .collect();
             let drawn = placed_among(ui, node, preview, (&outlines, &loop_keys));
             let change = new_loop(kind, edit, last_circle, &drawn, (notation, landed));
             if change.is_none() {
@@ -896,7 +901,9 @@ const PLACING_CHORD: f64 = 1.0e-5;
 /// **A loop as the preview's replay draws it alone**
 /// ([`sketch::preview`], the viewport's geometry): every verb, an arc as
 /// the arc it is. `None` for a loop with a row that has no view at plain
-/// numbers, or that draws nothing.
+/// numbers, or drawn as fewer than three points (nothing, or a prefix of
+/// one leg, which bounds no room): such a loop is placed against as it
+/// was last drawn whole, where it was ([`placed_among`]).
 fn drawn_alone(
     steps: &[Result<Step<f64>, sketch::HeldStepFault>],
     tol: Tol,

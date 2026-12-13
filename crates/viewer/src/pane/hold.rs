@@ -29,9 +29,13 @@
 //! what changed and is not held, so a button drawn under a sentence in
 //! one block would move under the pointer when the sentence arrives.
 //! Draw such a sentence as a block of its own, and the controls under
-//! it outside it. The one exception is a profile row's fields, one
-//! block per row: a field's own text rewraps the row, which is where
-//! the hand typing it is.
+//! it outside it, or in a block of their own. Where a block holds
+//! several pointables, they change together, as one thing, and a pointer
+//! on one is on what changed: a profile row's fields (a field's own text
+//! rewraps the row, where the hand typing it is), a status's pointers
+//! and its offers (each set the failure's own), and the selection's
+//! header (its link, its delete door and its label field, which change
+//! with the selection, never under it).
 //!
 //! **Adding a block.** Wrap what can arrive, leave or change height in
 //! [`block`], under a key that names the same block on every frame it
@@ -39,9 +43,11 @@
 //! drawn per item, what it belongs to — a slot's (`("refused", node,
 //! slot)`), or a position where the item has no identity of its own (a
 //! profile row's fields and sentence, keyed by the editor's loop and
-//! row index, a loop's `Close loop` by its index, a status's pieces by
-//! their place in it, and a placement offer's sentence and button by
-//! the offer's). A positional key
+//! row index, a loop's `Close loop` by its index, and a placement
+//! offer's sentence and button by the offer's). A status's pieces are
+//! keyed by what each is (a carried line by its level, a site line by
+//! its entry), and the product's sentence and button apart. A
+//! positional key
 //! names whatever stands at that position: after a row is inserted or
 //! removed it names the next row, which the person's own click moved.
 //! Never the `Ui`'s id, which shifts when something arrives above it.
@@ -92,6 +98,10 @@ struct Hold {
     base: Vec<(egui::Id, Placed)>,
     /// Each block as the latest pass placed it.
     last: Vec<(egui::Id, Placed)>,
+    /// How far the correction the latest pass asked for moves every
+    /// block, which a pass after it draws: where the frame's last pass
+    /// asked, the next frame's first pass is the one that does.
+    last_moves: f32,
     /// Each block as this pass places it.
     now: Vec<(egui::Id, Placed)>,
     /// The change above the pointer this frame's passes have taken up
@@ -126,9 +136,10 @@ pub(crate) fn reserved(ui: &mut egui::Ui) {
 }
 
 /// **Draw `add` as a block whose height may change on its own**, keyed
-/// by `key`, which names the same block on every frame it is drawn and
-/// no other block: a key, not the `Ui`'s id, since a `Ui`'s id shifts
-/// when something arrives above it.
+/// by `key`, which names the same block on every frame it is drawn (a
+/// positional key names whatever stands at that position; the module
+/// doc says which are): a key, not the `Ui`'s id, since a `Ui`'s id
+/// shifts when something arrives above it.
 pub(crate) fn block<R>(
     ui: &mut egui::Ui,
     key: impl std::hash::Hash + core::fmt::Debug,
@@ -176,10 +187,17 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     // a change first drawn on it is taken up on top of what the earlier
     // passes took, not judged against their displaced layout.
     if ui.ctx().current_pass_index() == 0 {
-        hold.base = core::mem::take(&mut hold.last);
+        // Where the last pass asked for a correction no pass drew, the
+        // layout this frame starts from is that pass's moved by it.
+        let moves = hold.last_moves;
+        hold.base = core::mem::take(&mut hold.last)
+            .into_iter()
+            .map(|(key, (top, height))| (key, (top + moves, height)))
+            .collect();
         hold.taken = 0.0;
     }
     hold.last = now.clone();
+    let (reserved, scrolled) = (hold.reserved, hold.scrolled);
     let was = hold.base.clone();
     // On the pane's rows: in the pane and within what it draws, past
     // whose end or beside whose widest row no row comes under the
@@ -224,6 +242,9 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
                 .request_discard("a block above the pointer changed height");
         }
     }
+    // The reserve stands above every block and the scroll moves them
+    // all: what this pass asked for moves each block by the difference.
+    hold.last_moves = (hold.reserved - reserved) - (hold.scrolled - scrolled);
     let scrolled = hold.scrolled;
     store(ui.ctx(), hold);
     // A held scroll needs content to scroll over: while one is held,
@@ -252,10 +273,31 @@ fn moved_above(was: &[(egui::Id, Placed)], now: &[(egui::Id, Placed)], pointer: 
             .find(|(each, _)| *each == key)
             .map(|(_, placed)| *placed)
     };
-    // How far the layout after the last block drawn last frame too has
-    // moved, and the room the new blocks drawn since then take: neither
-    // was there last frame.
-    let (mut shift, mut inserted) = (0.0, 0.0);
+    let left: Vec<Placed> = was
+        .iter()
+        .filter(|(key, _)| !now.iter().any(|(each, _)| each == key))
+        .map(|(_, placed)| *placed)
+        .collect();
+    // The block the pointer was inside, if it has left: what is drawn
+    // where it stood is what changed under the pointer.
+    let inside_left = left
+        .iter()
+        .find(|(top, height)| (*top..top + height).contains(&pointer));
+    // Before the first block drawn last frame too there is none to read
+    // the layout's shift from: it is read back from the first one after,
+    // less the new blocks drawn before it, so a pass the hold's own
+    // correction moved is judged as the frame started.
+    let lead = now
+        .iter()
+        .scan(0.0, |inserted, &(key, (top, height))| {
+            let found = placed(key).map(|(was_top, _)| top - was_top - *inserted);
+            *inserted += height;
+            Some(found)
+        })
+        .flatten()
+        .next()
+        .unwrap_or(0.0);
+    let (mut shift, mut inserted) = (lead, 0.0);
     let mut moved = 0.0;
     for &(key, (top, height)) in now {
         match placed(key) {
@@ -267,15 +309,19 @@ fn moved_above(was: &[(egui::Id, Placed)], now: &[(egui::Id, Placed)], pointer: 
                 }
             }
             None => {
-                if top - shift - inserted < pointer {
+                let at = top - shift - inserted;
+                let replaces_the_pointers = inside_left.is_some_and(|(left_top, left_height)| {
+                    (*left_top..left_top + left_height).contains(&at)
+                });
+                if at < pointer && !replaces_the_pointers {
                     moved += height;
                 }
                 inserted += height;
             }
         }
     }
-    for &(key, (top, height)) in was {
-        if !now.iter().any(|(each, _)| *each == key) && top + height <= pointer {
+    for &(top, height) in &left {
+        if top + height <= pointer {
             moved -= height;
         }
     }
@@ -423,10 +469,13 @@ mod tests {
         );
     }
 
-    /// REV4: the row's painted top per frame under the real hold. Three
+    /// the row's painted top per frame under the real hold. Three
     /// blocks above the row (`a`, `b`, `d`), heights from
     /// `heights(frame, pass)`; the pointer rests on the row.
-    fn rev4_tops(heights: impl Fn(u32, usize) -> [f32; 3], frames: u32) -> (f32, Vec<f32>, usize) {
+    fn row_tops_three(
+        heights: impl Fn(u32, usize) -> [f32; 3],
+        frames: u32,
+    ) -> (f32, Vec<f32>, usize) {
         use std::cell::Cell;
         let ctx = egui::Context::default();
         ctx.options_mut(|options| options.max_passes = PASSES);
@@ -475,12 +524,12 @@ mod tests {
         (top, tops, most)
     }
 
-    /// REV4 claim 2: changes from three blocks on passes 1, 2 and 3 of
+    /// changes from three blocks on passes 1, 2 and 3 of
     /// one frame (frame 6). The third lands on the last pass: the doc
     /// allows that frame displaced; every later frame is held.
     #[test]
-    fn rev4_changes_on_passes_one_two_and_three() {
-        let (top, tops, passes) = rev4_tops(
+    fn changes_on_passes_one_two_and_three() {
+        let (top, tops, _passes) = row_tops_three(
             |n, pass| {
                 let on = |from: usize| n > 6 || (n == 6 && pass >= from);
                 [
@@ -491,10 +540,11 @@ mod tests {
             },
             12,
         );
-        eprintln!("REV4 p123: {top} then {tops:?} ({passes} passes)");
         // tops[0] is frame 1; frame 6 is tops[5].
         assert!(
-            tops.iter().enumerate().all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
+            tops.iter()
+                .enumerate()
+                .all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
             "held on every frame but the one whose last pass changed: {top} then {tops:?}"
         );
         assert!(
@@ -503,11 +553,11 @@ mod tests {
         );
     }
 
-    /// REV4 claim 2: changes on passes 1 and 2 only (two different
+    /// changes on passes 1 and 2 only (two different
     /// blocks), fully held within the frame.
     #[test]
-    fn rev4_changes_on_passes_one_and_two_are_held_in_the_frame() {
-        let (top, tops, passes) = rev4_tops(
+    fn changes_on_passes_one_and_two_are_held_in_the_frame() {
+        let (top, tops, _passes) = row_tops_three(
             |n, pass| {
                 let on = |from: usize| n > 6 || (n == 6 && pass >= from);
                 [
@@ -518,26 +568,30 @@ mod tests {
             },
             12,
         );
-        eprintln!("REV4 p12: {top} then {tops:?} ({passes} passes)");
-        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "{top} then {tops:?}"
+        );
     }
 
-    /// REV4 claim 2: a block that grows on pass 1 and is back on pass 2.
+    /// a block that grows on pass 1 and is back on pass 2.
     #[test]
-    fn rev4_a_block_that_grows_on_one_pass_and_shrinks_back_on_the_next() {
-        let (top, tops, passes) = rev4_tops(
+    fn a_block_that_grows_on_one_pass_and_shrinks_back_on_the_next() {
+        let (top, tops, _passes) = row_tops_three(
             |n, pass| [if n == 6 && pass == 0 { 50.0 } else { 10.0 }, 10.0, 10.0],
             12,
         );
-        eprintln!("REV4 grow-shrink: {top} then {tops:?} ({passes} passes)");
-        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "{top} then {tops:?}"
+        );
     }
 
-    /// REV4 claim 2: a block that shrinks on pass 1 (room reserved) and
+    /// a block that shrinks on pass 1 (room reserved) and
     /// another that grows on pass 2 (takes the reserve).
     #[test]
-    fn rev4_a_shrink_on_pass_one_and_a_growth_on_pass_two() {
-        let (top, tops, passes) = rev4_tops(
+    fn a_shrink_on_pass_one_and_a_growth_on_pass_two() {
+        let (top, tops, _passes) = row_tops_three(
             |n, pass| {
                 let on = |from: usize| n > 6 || (n == 6 && pass >= from);
                 [
@@ -548,15 +602,17 @@ mod tests {
             },
             12,
         );
-        eprintln!("REV4 shrink-grow: {top} then {tops:?} ({passes} passes)");
-        assert!(tops.iter().all(|now| (now - top).abs() < 1.0), "{top} then {tops:?}");
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "{top} then {tops:?}"
+        );
     }
 
-    /// REV4 claim 2: a transient on the last pass only, then a transient
+    /// a transient on the last pass only, then a transient
     /// on the first pass of the next frame.
     #[test]
-    fn rev4_a_change_on_the_last_pass_is_held_from_the_next_frame() {
-        let (top, tops, passes) = rev4_tops(
+    fn a_change_on_the_last_pass_is_held_from_the_next_frame() {
+        let (top, tops, _passes) = row_tops_three(
             |n, pass| {
                 let on = |from: usize| n > 6 || (n == 6 && pass >= from);
                 [
@@ -569,31 +625,36 @@ mod tests {
             },
             12,
         );
-        eprintln!("REV4 last-pass transient: {top} then {tops:?} ({passes} passes)");
         assert!(
-            tops.iter().enumerate().all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
+            tops.iter()
+                .enumerate()
+                .all(|(i, now)| i == 5 || (now - top).abs() < 1.0),
             "{top} then {tops:?}"
         );
     }
 
-    /// REV4: a block leaving while another arrives at the same y, and
+    /// a block leaving while another arrives at the same y, and
     /// new blocks with no block drawn before them that was drawn last
     /// frame.
     #[test]
-    fn rev4_moved_above_edges() {
+    fn moved_above_edges() {
         // 1 leaves, 2 arrives where it was; the pointer is under both.
         let was = [(key(9), (50.0, 10.0)), (key(1), (100.0, 20.0))];
         let now = [(key(9), (50.0, 10.0)), (key(2), (100.0, 20.0))];
         assert_eq!(moved_above(&was, &now, 150.0), 0.0);
         // The pointer inside the one that left: nothing under it moved.
-        assert_eq!(moved_above(&was, &now, 110.0), 0.0, "pointer inside the leaving block");
+        assert_eq!(
+            moved_above(&was, &now, 110.0),
+            0.0,
+            "pointer inside the leaving block"
+        );
     }
 
-    /// REV4: two new blocks, one above the pointer's row and one just
+    /// two new blocks, one above the pointer's row and one just
     /// under it, with no block before them that was drawn last frame —
     /// judged again on the pass after the hold scrolled by the first.
     #[test]
-    fn rev4_new_blocks_judged_after_the_holds_own_scroll() {
+    fn new_blocks_judged_after_the_holds_own_scroll() {
         // Last frame: only block 9, far below. Row at 120..145, pointer 130.
         let was = [(key(9), (400.0, 10.0))];
         // Pass 1: A (new, 20) at 100; row at 140; X (new, 16) at 165; 9 at 436.
@@ -609,6 +670,10 @@ mod tests {
             (key(2), (145.0, 16.0)),
             (key(9), (416.0, 10.0)),
         ];
-        assert_eq!(moved_above(&was, &pass2, 130.0), 20.0, "X is under the row on every pass");
+        assert_eq!(
+            moved_above(&was, &pass2, 130.0),
+            20.0,
+            "X is under the row on every pass"
+        );
     }
 }

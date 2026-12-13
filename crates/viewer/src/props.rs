@@ -2037,27 +2037,17 @@ pub fn slot_typed_edit(
     ))
 }
 
-/// **A lone `0` is the constant zero, not a value typed** (DESIGN
-/// `[variables.literals]`, GUI-DESIGN G4): a zero with no unit, of
-/// either sign, reads the constant of whatever dimension it stands at
-/// and draws no offer. The one home of the rule; a zero with a unit
-/// (`0 mm`) is a value like any other. [`reads_lone_zero`] is the rule
-/// over a parsed text.
+/// **A bare number typed at a field is the lone `0`** — the rule is the
+/// kernel's own (`Formula::is_zero`, "the lone constant `0`, at any
+/// dimension"; DESIGN `[variables.literals]`, GUI-DESIGN G4): every
+/// spelling of a zero with no unit (`0`, `0.0`, `-0`, `0e0`) parses to
+/// it, and a bare number is one of those exactly when its value is zero.
+/// The number door's reading of that rule, for a value that reaches it
+/// with no text: a count's `0` too, which reads the integer constant. A
+/// zero with a unit (`0 mm`) never reaches the number door.
 #[must_use]
 pub fn is_lone_zero(value: SlotValue) -> bool {
     matches!(value, SlotValue::Continuous(0.0) | SlotValue::Count(0))
-}
-
-/// [`is_lone_zero`] over a parsed `formula`: a bare number, no unit.
-#[must_use]
-pub fn reads_lone_zero(formula: &Formula) -> bool {
-    if *formula == Formula::count(0) {
-        return true;
-    }
-    formula.display_unit().is_none()
-        && formula
-            .literal_value()
-            .is_some_and(|value| is_lone_zero(SlotValue::Continuous(value)))
 }
 
 /// **The literal a number typed at `slot` writes**, remembering `unit`
