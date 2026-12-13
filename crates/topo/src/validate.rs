@@ -7014,7 +7014,7 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
 /// along one carrier, a line or one curve, are a coincidence, not a tie
 /// (`[topology.tiers]` item 3): tier 3 hands them to the gate
-/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
 /// the sides of one a record backs. This door runs tier 3 alone and
 /// refuses no coincidence.
 ///
@@ -7148,7 +7148,7 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
 /// along one carrier, a line or one curve, are a coincidence, not a tie
 /// (`[topology.tiers]` item 3): tier 3 hands them to the gate
-/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
 /// the sides of one a record backs. This door runs tier 3 alone and
 /// refuses no coincidence.
 ///
@@ -7224,7 +7224,7 @@ fn kept_via<C, T: geom_core::Real>(
 /// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
 /// along one carrier, a line or one curve, are a coincidence, not a tie
 /// (`[topology.tiers]` item 3): tier 3 hands them to the gate
-/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
 /// the sides of one a record backs. This door runs tier 3 alone and
 /// refuses no coincidence.
 ///
