@@ -296,3 +296,30 @@ both lanes were told.
 Filed from the designers' side findings:
 `placement-hold-predates-the-door-rule` (P3, design) and
 `a-door-refused-draft-has-three-stale-behaviours` (P3).
+
+## 2026-12-13: exploratory drive 2 adopted; three design forks
+
+Drive 2's findings (cherry-picked as 6482c8a03b) filed ten rows. Four
+are P1:
+- `a-loft-between-a-rectangle-and-a-circle-refuses`
+- `a-mate-reads-as-unpicked-once-it-lands`
+- `a-part-with-no-product-is-offered-then-fails`
+- `a-row-of-holes-lights-the-checks`
+
+It also added evidence to three existing rows. Re-banded
+`a-profile-cannot-be-re-seated-on-a-datum` to P0 and widened it to
+creation: no part can be started on a datum, which the drive hit on its
+first revolve. The draw-on-datum lane was told to do creation first.
+`doors/the-viewer-cannot-author-a-sweep` reads P0 from the window too,
+but its band is DOORS' call; noted there, not changed.
+
+`a-mate-reads-as-unpicked-once-it-lands` is dispatched to `ux/mate-picks`
+(session_013mPGJ3AGxXXp9hNnvHUmyC). Review tier at report.
+
+Three P1 rows are design forks, and their designers were dispatched
+together (draws on `analysis/design-fork/<id>`, protocol 97a6ab3606):
+- `a-row-of-holes-lights-the-checks`: two designers.
+- `a-part-with-no-product-is-offered-then-fails`: three.
+- `a-loft-between-a-rectangle-and-a-circle-refuses`: three.
+
+Each was handed the problem and where to look, not options.
