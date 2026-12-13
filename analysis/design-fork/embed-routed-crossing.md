@@ -1,0 +1,12 @@
+# Design fork: what ends a routed walk on a body whose faces cross beside a shared edge
+
+Program EMBED. Protocol `01b2fbcb3f` (`docs/DESIGN-FORK-PROTOCOL.md`).
+Item: `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`, with `work/embed/a-crossing-between-faces-that-share-an-edge-is-refused-without-a-witness.md`, both on `embed/wedge-clears` (PR 8359, head `b014f389d8`).
+
+## Draw
+
+Drawn 2026-12-13T11:23Z: two `/dev/urandom` bytes (`od -An -N2 -tu1 /dev/urandom`), **73, 139**.
+- First byte 73 is below 86, so **three designers**.
+- Second byte 139 is not 255. 139 mod 3 = 1, so **Fable is B**, and the two Opus designers are A and C.
+
+All three are fresh cloud sessions with no context of earlier forks. They get one identical statement: `embed/w3-briefs` `briefs/design-routed-crossing.md` at `fa237002ce`, dispatched concurrently. Exact versions are read from each session at its report.
