@@ -464,9 +464,12 @@ fn place_callouts(
 ) -> Vec<Option<egui::Rect>> {
     let room = rect.shrink(CALLOUT_GAP);
     let mut taken: Vec<egui::Rect> = reserved.to_vec();
-    taken.extend(wanted.iter().filter_map(|w| w.anchor).map(|at| {
-        egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE))
-    }));
+    taken.extend(
+        wanted
+            .iter()
+            .filter_map(|w| w.anchor)
+            .map(|at| egui::Rect::from_center_size(at, egui::Vec2::splat(CALLOUT_CLEARANCE))),
+    );
     let inside = |r: egui::Rect| {
         let dx = (room.left() - r.left()).max(0.0) - (r.right() - room.right()).max(0.0);
         let dy = (room.top() - r.top()).max(0.0) - (r.bottom() - room.bottom()).max(0.0);
@@ -484,8 +487,16 @@ fn place_callouts(
         .collect();
     let mut order: Vec<usize> = (0..wanted.len()).collect();
     order.sort_by(|&a, &b| {
-        (wanted[a].anchor.is_some(), desired[a].top(), desired[a].left())
-            .partial_cmp(&(wanted[b].anchor.is_some(), desired[b].top(), desired[b].left()))
+        (
+            wanted[a].anchor.is_some(),
+            desired[a].top(),
+            desired[a].left(),
+        )
+            .partial_cmp(&(
+                wanted[b].anchor.is_some(),
+                desired[b].top(),
+                desired[b].left(),
+            ))
             .unwrap_or(std::cmp::Ordering::Equal)
     });
     let mut placed = vec![None; wanted.len()];
@@ -539,7 +550,11 @@ fn place_callouts(
         let best = candidates
             .into_iter()
             .filter(|c| free(c, &taken))
-            .min_by(|a, b| away(a).partial_cmp(&away(b)).unwrap_or(std::cmp::Ordering::Equal));
+            .min_by(|a, b| {
+                away(a)
+                    .partial_cmp(&away(b))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
         if let Some(best) = best {
             taken.push(best);
             placed[i] = Some(best);
@@ -2032,7 +2047,9 @@ impl ViewerBehavior<'_> {
             }
         }
         if remeasure {
-            ctx.request_discard("a failure callout was drawn at another size than it was placed at");
+            ctx.request_discard(
+                "a failure callout was drawn at another size than it was placed at",
+            );
         }
     }
 

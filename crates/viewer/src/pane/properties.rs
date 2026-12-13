@@ -1418,14 +1418,17 @@ impl ViewerBehavior<'_> {
     /// told in the frame's working notation: read off the lead its
     /// failed row offers for the slot ([`ViewerBehavior::failed_rows`]).
     fn slot_bound(&self, node: RecipeNodeId, slot: pncad::document::SlotId) -> Option<String> {
-        self.failed_row(node)?.offers.iter().find_map(|offer| match offer {
-            crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
-                if *at == slot =>
-            {
-                offer.bound(*self.notation)
-            }
-            _ => None,
-        })
+        self.failed_row(node)?
+            .offers
+            .iter()
+            .find_map(|offer| match offer {
+                crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot: at, .. })
+                    if *at == slot =>
+                {
+                    offer.bound(*self.notation)
+                }
+                _ => None,
+            })
     }
 
     /// The notes a slot says under its row ([`slot_notes`]), with the

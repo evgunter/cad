@@ -10340,7 +10340,10 @@ mod properties_pane_tests {
         // or is counted in the one overflow line, whose words are drawn
         // with the callouts and so are checked against them too.
         assert_eq!(titles.len(), 4 + zero_extrudes, "the premise: the failures");
-        let overflow = format!("and {more} more failure{}:", if more == 1 { "" } else { "s" });
+        let overflow = format!(
+            "and {more} more failure{}:",
+            if more == 1 { "" } else { "s" }
+        );
         let said = painted.iter().find(|(run, _)| *run == overflow);
         assert_eq!(
             said.is_some(),
