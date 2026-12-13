@@ -3481,3 +3481,41 @@ the piece sort alone. The second-reviewer row rides the PR
 review raised no MAJOR, so the drawn second review did not run. This
 commit carries a merge of main for the log; it brings other programs'
 merged work and nothing of the unit's.
+
+## 2026-12-13 04:13 UTC: the storing door lands; the slots PR conflicts with it; piece-sort's head moved
+
+Standing files re-read in full after a compaction.
+
+**Storing door, PR 9106, merged 04:10Z** (main `7bd95193cc8e`); its
+entry rode the PR. The implementer's session is archived.
+
+**Slots, PR 8532.** I read the delta fixes (`ad6feebab7..761a512c47b`)
+and have no objection: both deciding sites are named in `dual.rs` with
+the sweep and what it could not match, the `plain_constant` row is
+filed on NURBS's slate at P1, the stack-hungry row runs on a thread
+with a 64 MB stack, `seed` refuses by two variants. It did not merge:
+the storing door re-wrote the door the unit had generalised, and a
+trial merge of main conflicts in `curve_face/store.rs` and
+`store_rows.rs`. The final state is main's door (the base's own side
+on the value channel, then the tangent) at the unit's `Dual<B, D>`.
+The lane merges main; **both reviewers then read what the merge
+re-wrote**, by one identical message, since an approved delta does not
+cover it and the pair's method stays the same on both sides. The
+experiment's row waits for that.
+
+- **Sequencing, decided by me:** the storing door landed first because
+  its gate was green and its review closed; holding it for the slots
+  PR's last run would have left both waiting. The cost is this one
+  merge on the slots side, by the lane that owns the generalisation.
+
+**Piece-sort.** My 03:46Z hold crossed the lane's push: the branch is
+at `4eceea003a9`, three commits past the head I sent for review. The
+addendum commit (`c68f4b82dfc`) holds what I had asked the reviewer to
+check for, so the reviewer now reads `dd864af4a0..c68f4b82dfc` as the
+one delta. The merge of main (`0946fbab69a`) differs from
+`git merge-tree` only in `.config/nextest.toml`'s comment block, the
+one conflict. The third commit re-parks a row of ONEROUND's that lives
+only on PR 9016's branch; noted on ONEROUND's log.
+
+**Anchor-place** (PR 9047): the first reviewer estimates four to five
+hours from 04:00Z.
