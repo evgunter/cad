@@ -24092,9 +24092,10 @@ mod presentation_rows {
     /// certified: no length gates a cell's certificate
     /// (`docs/DESIGN.md` `[topology.tiers]`), and the rate across the rim
     /// is signed. A part of one face within the band of the other is
-    /// refused by the asks (`clearance::part_distance`), naming it: the
-    /// whole body holding this contact is
-    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_is_refused_by_the_asks_by_name`.
+    /// read by the asks (`clearance::part_distance`), and the whole body
+    /// holding this contact is rejected by the walk's crossing in the band
+    /// that outranks the held part:
+    /// `near_run_bodies::no_lever::a_rim_lying_a_rounding_off_another_face_reads_the_walks_crossing_in_the_band`.
     /// Red where a length gates the cell's certificate again.
     #[test]
     fn pinched_faces_meeting_a_rounding_apart_are_the_asks() {
