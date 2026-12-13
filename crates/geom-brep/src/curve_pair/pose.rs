@@ -2479,8 +2479,8 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
     // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
     // (`Level::fourth`).
-    let read = |theta: f64| {
-        let [px, py, pz] = ka.running_point(T::from_f64(theta));
+    let read = |theta: T| {
+        let [px, py, pz] = ka.running_point(theta);
         let p = Point3::new(px.value, py.value, pz.value);
         let (_, (gx, gy)) = kb.level_at(p);
         let (x, y) = (gx.abs() * squares.0 / two, gy.abs() * squares.1 / two);
@@ -2491,8 +2491,8 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
         (x, y, charge)
     };
-    let turn = std::f64::consts::FRAC_PI_2;
-    let [r0, r1, r2, r3] = [0.0, turn, 2.0 * turn, 3.0 * turn].map(read);
+    let (half, quarter) = (T::pi(), T::pi() / two);
+    let [r0, r1, r2, r3] = [T::zero(), quarter, half, half + quarter].map(read);
     let charge = r0.2.max(r1.2).max(r2.2).max(r3.2);
     let x0 = (
         r0.0.max(r2.0).min(r1.0.max(r3.0)) + charge,
