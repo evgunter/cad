@@ -110,17 +110,14 @@ pub type TrigRoots<T> = Roots<T, { 2 * MAX_DEGREE }>;
 
 /// Where [`certified_subdivision`] works: the arc `[t0, t1]` its roots
 /// are reported about, the carrier's top speed `|C′|` (metres per
-/// radian), `noise`, a bound on the `f64` evaluation error of the
-/// ladder's form (in `F`'s units), and `F`'s units per metre of the
-/// residual `residual` reads: `f_per_metre`, a FLOOR on
-/// `|F| / |residual|` (which turns `noise` into metres), and
+/// radian), and `F`'s units per metre of the residual `residual` reads:
+/// `f_per_metre`, a FLOOR on `|F| / |residual|` (which turns the
+/// ladder's noise into metres, [`HalfAngleFrame::noise_reading`]), and
 /// `f_per_metre_hi`, a CEILING on it wherever `|residual|` is below
 /// `residual_reach`, so that `|residual| ≥ min(residual_reach,
 /// |F| / f_per_metre_hi)` everywhere — the lower bound a clear piece is
 /// read in. A door whose `F` IS that residual passes exactly `1` for
 /// both ratios and no reach (`None`: the ceiling holds everywhere).
-///
-/// `noise` is read only by the ladder's noise meter.
 pub struct SubdivisionFrame<T> {
     /// The arc's start.
     pub t0: T,
@@ -128,9 +125,6 @@ pub struct SubdivisionFrame<T> {
     pub t1: T,
     /// The carrier's top speed, metres per radian.
     pub speed_hi: T,
-    /// The bound on the ladder's form's `f64` evaluation error, in `F`'s
-    /// units.
-    pub noise: T,
     /// The floor on `|F| / |residual|`.
     pub f_per_metre: T,
     /// The ceiling on `|F| / |residual|` below `residual_reach`.
@@ -244,45 +238,27 @@ pub struct Touch<T> {
     pub spread: T,
 }
 
-/// **What the ladder reads its quartic from**: a polynomial along the
-/// conic of degree at most two, whose half-angle coefficients it forms
-/// about each candidate anchor ([`geom::ConicPoly::half_angle_about`]).
-#[derive(Clone, Copy)]
-pub enum LadderForm<'a, T: geom_core::Real> {
-    /// The polynomial along the conic, of degree at most two.
-    Poly(&'a geom::ConicPoly<T>),
-}
-
-impl<T: geom_core::Real> LadderForm<'_, T> {
-    /// A bound on `|F|` over the turn.
-    fn amplitude(&self) -> T {
-        match self {
-            Self::Poly(f) => f.sup(),
-        }
-    }
-
-    /// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first.
-    fn quartic_about(&self, anchor: T) -> [T; 5] {
-        match self {
-            Self::Poly(f) => {
-                let a = f.half_angle_about(anchor);
-                // A polynomial of degree below two is lifted to two by
-                // the `(1 + t²)` it was formed without.
-                match f.degree() {
-                    0 => [a[0], T::zero(), T::from_f64(2.0) * a[0], T::zero(), a[0]],
-                    1 => [a[0], a[1], a[0] + a[2], a[1], a[2]],
-                    _ => [a[0], a[1], a[2], a[3], a[4]],
-                }
-            }
-        }
+/// `F·(1 + t²)²` in `t = tan((θ − anchor)/2)`, low coefficient first:
+/// the ladder's quartic, its half-angle coefficients formed about the
+/// candidate anchor ([`geom::ConicPoly::half_angle_about`]) from a
+/// polynomial along the conic of degree at most two. A polynomial of
+/// degree below two is lifted to two by the `(1 + t²)` it was formed
+/// without.
+fn quartic_about<T: geom_core::Real>(f: &geom::ConicPoly<T>, anchor: T) -> [T; 5] {
+    let a = f.half_angle_about(anchor);
+    match f.degree() {
+        0 => [a[0], T::zero(), T::from_f64(2.0) * a[0], T::zero(), a[0]],
+        1 => [a[0], a[1], a[0] + a[2], a[1], a[2]],
+        _ => [a[0], a[1], a[2], a[3], a[4]],
     }
 }
 
 /// Where [`half_angle_roots_past`] works: the subdivision's frame (`walk`)
 /// and its local reading of `F` where the door has one (`jet`),
 /// the carrier's least speed `|C′|` (a circle's radius; an ellipse's
-/// semi-minor axis; the top speed is `walk`'s), and the ladder's `lever`
-/// (a length).
+/// semi-minor axis; the top speed is `walk`'s), the ladder's `lever`
+/// (a length), and `noise`, a bound on the `f64` evaluation error of the
+/// ladder's form (in `F`'s units), which the ladder's noise meter reads.
 pub struct HalfAngleFrame<'a, T> {
     /// The subdivision's frame.
     pub walk: SubdivisionFrame<T>,
@@ -293,13 +269,16 @@ pub struct HalfAngleFrame<'a, T> {
     pub speed_lo: T,
     /// The length the ladder's roots spread over.
     pub lever: T,
+    /// The bound on the ladder's form's `f64` evaluation error, in `F`'s
+    /// units.
+    pub noise: T,
 }
 
 impl<T: Decide> HalfAngleFrame<'_, T> {
     /// The ladder's noise meter's reading: its form's evaluation
     /// error, `noise / f_per_metre`, in metres of residual.
     pub fn noise_reading(&self) -> T {
-        self.walk.noise / self.walk.f_per_metre
+        self.noise / self.walk.f_per_metre
     }
 }
 
@@ -318,7 +297,7 @@ const POLE_CANDIDATES: u32 = 32;
 /// decides the roots in the residual's own metres.
 #[allow(clippy::too_many_lines)] // the anchor search and the quartic, one walk
 fn ladder_roots<T: Decide>(
-    f: &LadderForm<'_, T>,
+    f: &geom::ConicPoly<T>,
     residual: &impl Fn(T) -> T,
     frame: &HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows,
@@ -346,7 +325,7 @@ fn ladder_roots<T: Decide>(
     }
     let two = T::from_f64(2.0);
     let four = T::from_f64(4.0);
-    let amplitude = f.amplitude();
+    let amplitude = f.sup();
     let mid = (t0 + t1) / two;
     // An arc length that must be a LOWER bound (the root variable, the
     // conditioning margin) is metered at `speed_lo`; one that must be an
@@ -382,7 +361,7 @@ fn ladder_roots<T: Decide>(
         }
         // `F·(1 + t²)²` in `t = tan(φ/2)`, low coefficient first,
         // formed about the anchor.
-        let a = f.quartic_about(anchor);
+        let a = quartic_about(f, anchor);
         let lead = a[4];
         // A pole conditioned past the floor goes on; one at or under it
         // passes.
@@ -614,7 +593,7 @@ pub fn certified_subdivision_past<T: Decide>(
 /// [`RootRefusal::Escalated`], the ladder's in-band sign, and what
 /// [`certified_subdivision_past`] refuses for the turn as a whole.
 pub fn half_angle_roots_past<T: Decide>(
-    f: &LadderForm<'_, T>,
+    f: &geom::ConicPoly<T>,
     residual: impl Fn(T) -> T,
     frame: HalfAngleFrame<'_, T>,
     rows: &HalfAngleRows,
@@ -622,10 +601,7 @@ pub fn half_angle_roots_past<T: Decide>(
     band: Band,
 ) -> Result<ReadPast<T>, RootRefusal> {
     ladder_roots(f, &residual, &frame, rows, band)?;
-    let terms = match (frame.jet, f) {
-        (Some(local), _) => Terms::Local(local),
-        (None, LadderForm::Poly(f)) => Terms::Poly(f),
-    };
+    let terms = frame.jet.map_or(Terms::Poly(f), Terms::Local);
     certified_subdivision_past(
         terms,
         &residual,
@@ -1111,20 +1087,75 @@ mod subdivision_guard_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
         };
-        let jet = |t| f.taylor_at(t, noise);
-        certified_subdivision(
-            Terms::Local(f.local(&jet, noise)),
-            residual,
-            &frame,
-            &ROWS,
-            None,
-            Band::new(eps, 10.0 * eps).unwrap(),
+        f.read(noise, |terms| {
+            certified_subdivision(
+                terms,
+                residual,
+                &frame,
+                &ROWS,
+                None,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        })
+    }
+
+    /// **The walk reads the polynomial along the conic at the point**
+    /// ([`Terms::Poly`]): an ellipse of semi-axes `1e4` and `3e3`, held on
+    /// its arc at its vertex, against a sphere of radius `0.5` whose
+    /// centre stands `0.3` off the vertex across the ellipse's plane. Its
+    /// form's coefficients are of the semi-axes' size, so its whole-turn
+    /// noise stands past the band (asserted), while each value read
+    /// beside the vertex carries the bound that holds there. The walk
+    /// certifies the two crossings, each on the sphere. Red where the
+    /// arm reads a whole-turn noise in place of the point's bound.
+    #[test]
+    fn the_walk_reads_the_polynomial_at_the_point() {
+        let (a, b) = (1e4, 3e3);
+        let anchor = geom_core::Point3::new(3.0, -2.0, 1.0);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let ellipse = geom::Curve3::ellipse_anchored(
+            anchor,
+            n,
+            geom_core::Vec3::new(1.0, 0.0, 0.0),
+            (geom_core::Size::fixture(a), geom_core::Size::fixture(b)),
         )
+        .unwrap();
+        let conic = ellipse.conic().unwrap();
+        let (centre, r) = (anchor + n * 0.3, 0.5);
+        let sphere = geom::Surface::Sphere {
+            frame: geom::Frame::new(centre, n, geom_core::Vec3::new(1.0, 0.0, 0.0)),
+            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+        };
+        let form = crate::conic_sphere_form(conic, centre, r);
+        assert!(
+            form.f.noise() > 1e-12,
+            "the whole-turn noise {:e} stands past the band",
+            form.f.noise()
+        );
+        let wa = 4.0 / b;
+        let frame = SubdivisionFrame {
+            t0: -wa,
+            t1: wa,
+            speed_hi: conic.speed_hi(),
+            f_per_metre: 1.0,
+            f_per_metre_hi: 1.0,
+            residual_reach: None,
+        };
+        let residual = |t: f64| crate::implicit_residual(&sphere, conic.point_at(t));
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let got = certified_subdivision(Terms::Poly(&form.f), &residual, &frame, &ROWS, None, band);
+        let Ok(Roots::Certified(found)) = got else {
+            panic!("the walk did not certify the two crossings: {got:?}")
+        };
+        assert_eq!(found.count(), 2, "{:?}", found.roots());
+        for &t in found.roots() {
+            assert!(residual(t).abs() <= band.zero(), "a root off the sphere at {t}");
+            assert!((t.abs() * b - 0.4).abs() < 1e-3, "a root at {t}, not at ±0.4/b");
+        }
     }
 
     /// The residual's sign changes round the turn, read on a grid fine
@@ -1233,15 +1264,14 @@ mod subdivision_guard_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise: 0.0,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
         };
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let jet = |t| f.taylor_at(t, 0.0);
-        let terms = Terms::Local(f.local(&jet, 0.0));
-        match certified_subdivision(terms, &value, &frame, &ROWS, None, band) {
+        match f.read(0.0, |terms| {
+            certified_subdivision(terms, &value, &frame, &ROWS, None, band)
+        }) {
             Ok(Roots::Certified(found)) => {
                 let count = found.count();
                 assert_eq!(count, truth, "certified {count} roots of {truth}");
@@ -1326,7 +1356,6 @@ mod subdivision_guard_rows {
                 t0: -0.5,
                 t1: 0.5,
                 speed_hi: 1.0,
-                noise: 0.0,
                 f_per_metre: 1.0,
                 f_per_metre_hi: 1.0,
                 residual_reach: None,
@@ -1381,7 +1410,6 @@ mod subdivision_guard_rows {
                 t0: -0.5,
                 t1: 0.5,
                 speed_hi: 1.0,
-                noise: 0.0,
                 f_per_metre: 1.0,
                 f_per_metre_hi: 1.0,
                 residual_reach: None,
@@ -1449,7 +1477,6 @@ mod subdivision_guard_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise: 0.0,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
@@ -1513,7 +1540,6 @@ mod subdivision_guard_rows {
                 t0: Interval::from_f64(-0.5),
                 t1: Interval::from_f64(0.5),
                 speed_hi: Interval::one(),
-                noise: zero,
                 f_per_metre: Interval::one(),
                 f_per_metre_hi: Interval::one(),
                 residual_reach: None,
@@ -1661,7 +1687,6 @@ mod review_5993_recut_rows {
             t0: -0.5,
             t1: 0.5,
             speed_hi: 1.0,
-            noise: 0.0,
             f_per_metre: 1.0,
             f_per_metre_hi: 1.0,
             residual_reach: None,
@@ -1673,15 +1698,16 @@ mod review_5993_recut_rows {
                 + f.cos[2] * (2.0 * t).cos()
                 + f.sin[2] * (2.0 * t).sin()
         };
-        let jet = |t| f.taylor_at(t, 0.0);
-        certified_subdivision(
-            Terms::Local(f.local(&jet, 0.0)),
-            &value,
-            &frame,
-            &ROWS,
-            None,
-            Band::new(eps, 10.0 * eps).unwrap(),
-        )
+        f.read(0.0, |terms| {
+            certified_subdivision(
+                terms,
+                &value,
+                &frame,
+                &ROWS,
+                None,
+                Band::new(eps, 10.0 * eps).unwrap(),
+            )
+        })
     }
 
     fn sign_changes(f: &TrigPoly<f64>) -> usize {
@@ -1906,7 +1932,6 @@ mod review3_fault_rows {
                     t0: -0.5,
                     t1: 0.5,
                     speed_hi: 1.0,
-                    noise: 16.0 * f64::EPSILON * sum,
                     f_per_metre: 1.0,
                     f_per_metre_hi: 1.0,
                     residual_reach: None,
@@ -1915,15 +1940,10 @@ mod review3_fault_rows {
                     ((s[2] * (2.0 * t).sin() + c[2] * (2.0 * t).cos()) + s[1] * t.sin())
                         + (c[1] * t.cos() + c[0])
                 };
-                let jet = |t| f.taylor_at(t, frame.noise);
-                let got = certified_subdivision(
-                    Terms::Local(f.local(&jet, frame.noise)),
-                    &residual,
-                    &frame,
-                    &ROWS,
-                    None,
-                    band,
-                );
+                let noise = 16.0 * f64::EPSILON * sum;
+                let got = f.read(noise, |terms| {
+                    certified_subdivision(terms, &residual, &frame, &ROWS, None, band)
+                });
                 let key = match &got {
                     Ok(Roots::Certified(found)) => format!("certified {}", found.count()),
                     Ok(other) => format!("{other:?}").chars().take(12).collect(),
@@ -1948,7 +1968,7 @@ mod review3_fault_rows {
 /// to within a declared `noise`, read as [`Local`].
 #[cfg(test)]
 pub(crate) mod fixture {
-    use super::{Jet, Local, MAX_DEGREE};
+    use super::{Local, MAX_DEGREE, Terms};
     use geom_core::Rounded;
 
     /// A trigonometric polynomial `Σₖ cos[k]·cos kθ + sin[k]·sin kθ` of
@@ -1983,15 +2003,17 @@ pub(crate) mod fixture {
             })
         }
 
-        /// **The polynomial read as [`Local`]**: its jet `at` (its
-        /// [`Self::taylor_at`] under `noise`), its `|F⁗|` bound under the same
-        /// noise and its degree.
-        pub(crate) fn local<'a>(&self, at: &'a Jet<'a, T>, noise: T) -> Local<'a, T> {
-            Local {
-                at,
+        /// **The polynomial read as the walk's [`Terms`] under `noise`**:
+        /// [`Terms::Local`] with its jet ([`Self::taylor_at`]), its `|F⁗|`
+        /// bound ([`Self::fourth_bound`]) and its degree, each under the
+        /// one `noise`, handed to `go`.
+        pub(crate) fn read<R>(&self, noise: T, go: impl FnOnce(Terms<'_, T>) -> R) -> R {
+            let jet = |t| self.taylor_at(t, noise);
+            go(Terms::Local(Local {
+                at: &jet,
                 fourth: self.fourth_bound(noise),
                 degree: self.degree.min(4),
-            }
+            }))
         }
 
         /// **`F` and its first three derivatives at `t`**, each with a bound

@@ -426,14 +426,13 @@ fn circle_walk<T: Decide>(
     let noise = second.noise() + rest;
     let fourth = second.fourth_bound() + T::from_f64(256.0) * rest;
     let found = crate::half_angle::half_angle_roots_past(
-        &crate::half_angle::LadderForm::Poly(&second),
+        &second,
         |theta| crate::implicit_residual(torus, point_at(theta)),
         HalfAngleFrame {
             walk: SubdivisionFrame {
                 t0,
                 t1,
                 speed_hi: radius,
-                noise,
                 f_per_metre: floor,
                 // The clear margin is read through the torus's ceiling on
                 // `|F|` per metre, as the ellipse × torus door reads it:
@@ -449,6 +448,7 @@ fn circle_walk<T: Decide>(
             }),
             speed_lo: radius,
             lever,
+            noise,
         },
         &CIRCLE_TORUS_ROWS,
         &RootSlack {

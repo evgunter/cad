@@ -181,7 +181,7 @@ use super::circle_roots::{CircleRoots, DoorRefusal};
 use super::cross::Walked;
 use crate::curve_pair::MeetFault;
 use crate::half_angle::half_angle_roots_past;
-use crate::half_angle::{HalfAngleFrame, HalfAngleRows, LadderForm, RootSlack, SubdivisionFrame};
+use crate::half_angle::{HalfAngleFrame, HalfAngleRows, RootSlack, SubdivisionFrame};
 #[cfg(test)]
 use crate::roots::OnCarrier;
 use crate::roots::{Roots, Unsettled};
@@ -404,7 +404,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 Walked::of_walk(
                     (t0, t1),
                     half_angle_roots_past(
-                        &LadderForm::Poly(&h.f),
+                        &h.f,
                         |theta| crate::implicit_residual(surface, conic.point_at(theta)),
                         frame,
                         &LADDER_ROWS,
@@ -494,7 +494,6 @@ fn ladder_frame<T: Decide>(
             t0,
             t1,
             speed_hi: conic.speed_hi(),
-            noise,
             f_per_metre: floor,
             f_per_metre_hi: T::one(),
             residual_reach: None,
@@ -502,6 +501,7 @@ fn ladder_frame<T: Decide>(
         jet: None,
         speed_lo: conic.speed_lo(),
         lever: T::from_f64(2.0) * conic.speed_lo(),
+        noise,
     }
 }
 
@@ -558,7 +558,7 @@ fn cone_ladder<T: Decide>(
     Walked::of_walk(
         (t0, t1),
         half_angle_roots_past(
-            &LadderForm::Poly(&h.f),
+            &h.f,
             |theta| crate::implicit_residual(surface, conic.point_at(theta)),
             ladder_frame(conic, (t0, t1), noise, h.floor),
             &LADDER_ROWS,

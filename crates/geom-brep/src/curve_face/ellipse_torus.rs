@@ -149,7 +149,6 @@ fn torus_walk_metered<T: Decide>(
                 t0,
                 t1,
                 speed_hi: conic.speed_hi(),
-                noise: h.f.noise(),
                 f_per_metre: floor,
                 f_per_metre_hi: h.f_per_metre_surface,
                 residual_reach: Some(minor_radius / T::from_f64(2.0)),
