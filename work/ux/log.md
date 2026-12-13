@@ -938,3 +938,13 @@ Round 3 is at 7df55fec5b:
 Delta review 3 runs on Fable 5.2, as the round-2 entry set out: a
 cross-model read of `pane::hold`. It is told to enumerate every
 `hold::block` site against the rule.
+
+## 2026-12-13: 9155 round 2 done; its ux/inspector merge waits
+
+9155 is at d78b682001, with `gate ok` green on every job. The rename
+asked for is in: `tree::entities_said`. 9151's round 2 is in progress
+at c1cd0c6bc and reworks `PlacementEditor::line` and the plain-text
+door, which is where 9155 conflicts. 9155 holds until 9151's round 2
+is final, then merges that head once and routes `entities_said`
+through the typed plain-text door. Merging twice would resolve the
+same conflict twice.
