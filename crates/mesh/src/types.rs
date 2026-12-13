@@ -342,9 +342,10 @@ pub enum TessellateError {
     /// `f64::MAX` (`CAD_TOLERANCE_EPS`), and then on EVERY body, the
     /// empty one included, because the band is minted once at
     /// operation entry (its documented calling convention) rather
-    /// than on the first curved face. Minting lazily would let an
-    /// all-planar body mesh under an ε no predicate could decide with,
-    /// and make the refusal depend on face order; a run configured
+    /// than at the first face that decides against it. Minting lazily
+    /// would let a body with no face (the empty one) mesh under an ε no
+    /// predicate could decide with, and make the refusal depend on face
+    /// order; a run configured
     /// past `f64` is refused before it meshes anything, uniformly.
     /// Kept as a typed arm because `Band::linear` is fallible by
     /// contract and `Tol` promises only a finite positive ε.
@@ -676,9 +677,10 @@ impl TessellateError {
             Self::OuterLoopEnclosesNoArea { error, .. } => write!(
                 f,
                 "tessellate: a planar face's outer loop encloses no area the run's \
-                 tolerance decides ({error}) — it is narrower than the tolerance, \
-                 returns along itself, or its chord points lie on one line or at one \
-                 place, so it has no normal to chart the face by",
+                 tolerance decides, or the whole face lies within the tolerance of its \
+                 first point, so there is no frame to chart it by: it is narrower than \
+                 the tolerance, returns along itself, has its chord points on one line \
+                 or at one place, or is smaller than the tolerance — {error}",
             ),
             Self::Band { error } => write!(
                 f,

@@ -404,9 +404,12 @@ impl ChartFrame {
 ///
 /// [`OrthonormalizeError`] under [`OrthoAxis::U`] for a loop whose
 /// width the band does not decide positive (a sliver, a lamina whose
-/// walk returns along itself, collinear points, every point at the
-/// anchor), under [`OrthoAxis::V`] for one whose farthest point has
-/// no decided reach off the normal.
+/// walk returns along itself, collinear points: `Degenerate`, or
+/// `Escalated` in the band), or has no width at all (every point at
+/// the anchor, or an extent whose square underflows: the width is
+/// 0/0, `NonFiniteLength`); under [`OrthoAxis::V`] for one whose
+/// farthest point has no decided reach off the normal (a compact loop
+/// within the band of its anchor, which can still clear U).
 ///
 /// [`OrthoAxis::U`]: geom_core::OrthoAxis::U
 /// [`OrthoAxis::V`]: geom_core::OrthoAxis::V
@@ -1367,7 +1370,13 @@ mod tests {
         let mut rng = Lcg(0x5eed_1421);
         let mut worst: f64 = 0.0;
         let mut worst_case = String::new();
-        let mut refused = 0;
+        // Where a refusal is predicted: the loop's width (twice its area
+        // over its reach) is at least 0.04·scale — its xy shadow alone
+        // has area ≥ ½·3·0.3²·sin 120°·scale², and its reach is at most
+        // ~4.9·scale under the tilt and the largest noise — so a loop
+        // refuses at the frame only where 0.04·scale ≤ K·ε.
+        let tol = geom_core::Tol::witness().get();
+        let narrow = |scale: f64| 0.04 * scale <= tol.k * tol.eps;
         for trial in 0..4000 {
             let n = 3 + (trial % 9);
             // Scale spans 1e-8 .. 1e8; noise law varies per trial.
@@ -1384,9 +1393,10 @@ mod tests {
                 .collect();
             #[allow(clippy::cast_possible_truncation)]
             let outer: Vec<u32> = (0..pts.len() as u32).collect();
-            let Ok(f) = super::chart_frame(&outer, &pts, band()) else {
-                refused += 1;
-                continue; // narrower than the band: refused at the frame
+            let f = match super::chart_frame(&outer, &pts, band()) {
+                Ok(f) => f,
+                Err(_) if narrow(scale) => continue,
+                Err(e) => panic!("trial {trial}: scale {scale:e} refused at the frame: {e}"),
             };
             let w = f.far_at - f.origin;
             let raw = w.dot(f.v_ref);
@@ -1405,10 +1415,6 @@ mod tests {
                 "trial {trial}: far v not written"
             );
         }
-        assert!(
-            refused < 1000,
-            "PROBE1: {refused} of 4000 loops refused at the frame"
-        );
         assert!(
             worst < 1e-14,
             "far point's raw v is NOT rounding-level anywhere: worst relative {worst:e} ({worst_case}) \
@@ -1437,13 +1443,13 @@ mod tests {
             Point3::new(0.0, 1.0, 0.0),
         ];
         let f = frame_of(&pts);
-        let a = f.project(pts[1]);
-        let b = f.project(pts[2]);
+        let a = f.project(pts[2]);
+        let b = f.project(pts[3]);
         println!("PROBE2: far_at={:?} a={a:?} b={b:?}", f.far_at);
         println!(
             "PROBE2: Point3::same_bits(p1,p2) = {}, p1 == p2 (float) = {}",
-            Point3::same_bits(pts[1], pts[2]),
-            pts[1].x == pts[2].x && pts[1].y == pts[2].y && pts[1].z == pts[2].z
+            Point3::same_bits(pts[2], pts[3]),
+            pts[2].x == pts[3].x && pts[2].y == pts[3].y && pts[2].z == pts[3].z
         );
         // Documented, not asserted as a defect: record whether the two
         // representations of one point still project alike.
@@ -1755,6 +1761,19 @@ mod tests {
                     UnitVec3Error::NonFiniteLength,
                 ),
             ];
+            // The near-collinear row's premise: its Newell sum is rounding
+            // residue, not zero, so an undecided normalize would mint a
+            // finite frame from it.
+            let near = &rows[0].1;
+            let o = Point3::new(near[0].0, near[0].1, near[0].2);
+            let at = |p: (f64, f64, f64)| Point3::new(p.0, p.1, p.2) - o;
+            let sum = (0..near.len()).fold(geom_core::Vec3::zero(), |acc, i| {
+                acc + at(near[i]).cross(at(near[(i + 1) % near.len()]))
+            });
+            assert!(
+                sum.norm() > 0.0,
+                "the near-collinear Newell sum is not zero: {sum:?}"
+            );
             for (name, pts, want) in rows {
                 let got = refusal(&pts);
                 assert_eq!(

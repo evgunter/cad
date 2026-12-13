@@ -1440,6 +1440,17 @@ comparands anything else reads. The first `k-lint` sweep after the
 merge is what reads the new distribution, as the maintenance note above
 says for every roster change.
 
+**Roster change (CHORD, 2026-12-13): one name added.** The planar
+tessellation lane's chart frame (`mesh`'s `planar::chart_frame`) is
+minted by `RigidMotion::gram_schmidt` under `tess_chart_frame`, two
+decisions per plane face per run: the outer loop's width (its Newell
+sum over its farthest reach from its first point, a length), then the
+far point's residual off the normal. Positive on every face wider than
+the band; a sliver, a lamina, a chorded-flat loop or a face within the
+band of its first point refuses (`TessellateError::OuterLoopEnclosesNoArea`). A memo hit records
+neither. Not in the sweep's corpus: the sweep runs no mesh lane. Its
+samples are pinned by `crates/mesh/tests/route_rows.rs`'s K streams.
+
 **Why no per-predicate margin data in this snapshot.** The recording
 mechanism is the `Probe` scalar: per-predicate CSVs require running a
 corpus end-to-end at `T = Probe` with `CAD_K_REPORT_OUT` set, one
@@ -1462,6 +1473,7 @@ near-band-definite classes and the counterfactual-K table — no per-K
 reruns needed). The natural trigger remains the one Finding 4 named:
 refusal-path and near-coincidence statistics want an adversarial
 corpus, whose first real instance is D7 import adoption.
+
 
 ## M4 addendum — the Band 4 + demo-scene telemetry run (2026-07-26, M4 PR 8b)
 
