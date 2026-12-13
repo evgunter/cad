@@ -13,9 +13,10 @@ cost: H
 Found by the reader door's unit
 (`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`,
 2026-12-05), from its census of catches of an undecided outcome
-(`scripts/gates/reader-door-catches.sh`; its register,
-`scripts/gates/reader-door-catches.counts`, names every site below by
-file and function against this row).
+(`scripts/gates/reader-door-catches.sh`). The ladders are held by
+`any-climb-pins`; each held run (`detached`, `map_detached`) carries its
+`#[expect(clippy::disallowed_methods, reason = …)]` at its site, naming
+this row where it is one of the sites below.
 
 ## What happens
 

@@ -1445,7 +1445,7 @@ Flagged, NOT fixed here (dispositions):
   escalation (the unlogged door hands it on there), the ray is set
   aside, and nothing of it reaches the node. Under the point-in-solid
   rows the next schedule ray is read past it outside the door,
-  registered in `scripts/gates/reader-door-catches.counts` beside
+  `ray_walk::walk`'s cast, marked at its site (`// reader_door:`) with
   `work/boxfinish/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
   F18, F20 and F21. Not a `decide_flagged` site;

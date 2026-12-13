@@ -14,7 +14,8 @@ Found by the reader door's unit
 (`an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log`,
 2026-12-05), from its census of catches of an undecided outcome
 (`scripts/gates/reader-door-catches.sh`, shape `logged`; counted per
-file in `scripts/gates/reader-door-catches.counts`).
+file on the merge base's tree and the change's, red where a file's
+count rises).
 
 ## What such a catch costs
 
