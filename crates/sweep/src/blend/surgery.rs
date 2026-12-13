@@ -2593,13 +2593,10 @@ pub(super) fn stored_piece<T: Real>(
 /// On a LINE the distance is convex, so `far` is the larger end and
 /// `near` the distance to `c`'s foot clamped into the window, read on
 /// the carrier, so a window of one point reads that point. On a
-/// CIRCLE it is [`ArcReads::arc_distance`]. On an ELLIPSE it is a bound,
-/// not the extremes: every point lies within the semi-major axis of
-/// the centre, so within that of the centre's distance to `c`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
+/// CIRCLE it is [`ArcReads::arc_distance`]. On an ELLIPSE it is the
+/// range of its squared distance from `c` over the window, posed about
+/// the point the ellipse stores ([`geom::Position::squared_distance`],
+/// [`conic_range`]).
 pub(super) fn piece_distance<T: Decide + Bounds>(
     carrier: &Curve3<T>,
     (ta, tb): (T, T),
@@ -2611,11 +2608,150 @@ pub(super) fn piece_distance<T: Decide + Bounds>(
             (line.at(ta) - c).norm().max((line.at(tb) - c).norm()),
         )),
         Curve3::Ellipse(ref e) => {
-            let (d, major) = ((e.frame().origin() - c).norm(), geom::Conic::speed_hi(e));
-            Some(((d - major).max(T::zero()), d + major))
+            let squared = e.position().squared_distance(c, None);
+            let (lo, hi) = conic_range(&squared, (ta, tb));
+            Some((root(lo), root(hi)))
         }
         _ => carrier.as_circle().map(|k| k.arc_distance((ta, tb), c)),
     }
+}
+
+/// `√x` of a square read as a range end, a negative end read as zero.
+pub(super) fn root<T: Real>(x: T) -> T {
+    x.max(T::zero()).sqrt()
+}
+
+/// The widest piece [`conic_pieces`] cuts a window into: a 32nd of a
+/// turn, over which [`piece_least`]'s curvature moves by at most `π/16`
+/// of the third derivative's bound.
+const PIECE_TURN: f64 = core::f64::consts::PI / 16.0;
+
+/// The most pieces [`conic_pieces`] cuts a window into: eight turns'.
+const MOST_PIECES: f64 = 128.0;
+
+/// **The window `(ta, tb)` cut into equal pieces of at most
+/// [`PIECE_TURN`]**, each sharing its ends with its neighbours and the
+/// last ending at `tb` itself, so the pieces cover the window.
+pub(super) fn conic_pieces<T: Bounds>((ta, tb): (T, T)) -> impl Iterator<Item = (T, T)> {
+    let width = (tb - ta).abs().hi();
+    let n = (width / PIECE_TURN).ceil().clamp(1.0, MOST_PIECES);
+    // `n` is a whole number from 1 to 128, which `usize` holds exactly.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = n as usize;
+    let at = move |k: usize| {
+        if k == count {
+            tb
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            let f = T::from_f64(k as f64 / n);
+            ta + (tb - ta) * f
+        }
+    };
+    (0..count).map(move |k| (at(k), at(k + 1)))
+}
+
+/// **The `(lo, hi)` of a polynomial along a conic over the window
+/// `(ta, tb)`**: each end its [`conic_least`] over [`conic_pieces`], the
+/// greatest as the least of `−F`.
+pub(super) fn conic_range<T: Bounds>(f: &geom::ConicPoly<T>, window: (T, T)) -> (T, T) {
+    (
+        conic_least(f, window, false),
+        T::zero() - conic_least(f, window, true),
+    )
+}
+
+/// How many halvings [`conic_least`] spends past [`conic_pieces`]' cut.
+const MOST_HALVINGS: usize = 96;
+
+/// The gap, as a fraction of the least a point reads, at which
+/// [`conic_least`] stops halving.
+const LEAST_GAP: f64 = 1.0e-9;
+
+/// **A lower bound on `±F` over the window**, `−` when `flip`: each of
+/// [`conic_pieces`] read from below by [`piece_least`], and the piece
+/// holding the least halved while that least stands further below the
+/// least a point of the window reads than [`LEAST_GAP`] of it and the
+/// polynomial's own noise ([`geom::ConicPoly::noise`]), at most
+/// [`MOST_HALVINGS`] times.
+fn conic_least<T: Bounds>(f: &geom::ConicPoly<T>, window: (T, T), flip: bool) -> T {
+    let read = |piece: (T, T)| (piece, piece_least(f, piece, flip));
+    let mut pieces: Vec<((T, T), (T, T))> = conic_pieces(window).map(read).collect();
+    let noise = f.noise().hi();
+    for _ in 0..MOST_HALVINGS {
+        let (at, &(piece, (bound, _))) = pieces
+            .iter()
+            .enumerate()
+            .min_by(|a, b| a.1.1.0.lo().total_cmp(&b.1.1.0.lo()))
+            .unwrap_or_else(|| unreachable!("a window is cut into at least one piece"));
+        let point = pieces
+            .iter()
+            .map(|(_, (_, p))| p.hi())
+            .fold(f64::INFINITY, f64::min);
+        if point - bound.lo() <= noise + LEAST_GAP * point.abs() {
+            break;
+        }
+        let (t0, t1) = piece;
+        let mid = (t0 + t1) * T::from_f64(0.5);
+        pieces.swap_remove(at);
+        pieces.push(read((t0, mid)));
+        pieces.push(read((mid, t1)));
+    }
+    pieces
+        .into_iter()
+        .map(|(_, (bound, _))| bound)
+        .reduce(|a, b| a.min(b))
+        .unwrap_or_else(|| unreachable!("a window is cut into at least one piece"))
+}
+
+/// **`±F` over one piece from below**, and the least it reads at a
+/// point: `(bound, point)`. `F(x + t) = F + F′·t + F″(ξ)·t²/2` about
+/// each of the piece's middle and two ends, `F`, `F′`, `F″` read there
+/// within their bounds ([`geom::ConicPoly::jet_at`]) and `F″(ξ)` within
+/// the third derivative's bound over the piece times the reach
+/// ([`geom::ConicPoly::derivative_over`]). Each expansion's least over
+/// the piece bounds it from below, so the greatest of the three does: a
+/// least at an end keeps its digits as one in the middle does.
+fn piece_least<T: Bounds>(f: &geom::ConicPoly<T>, (ta, tb): (T, T), flip: bool) -> (T, T) {
+    let (t0, t1) = (ta.min(tb), ta.max(tb));
+    let half = T::from_f64(0.5);
+    let w = (t1 - t0) * half;
+    let third = f.derivative_over(3, (t0, t1));
+    let sign = |(lo, hi): (T, T)| {
+        if flip {
+            (T::zero() - hi, T::zero() - lo)
+        } else {
+            (lo, hi)
+        }
+    };
+    // About `x`, reaching `back` before it and `ahead` after.
+    let about = |x: T, back: T, ahead: T| {
+        let [value, slope, curve, _] = f.jet_at(x).map(|j| sign((j.lower_end(), j.upper_end())));
+        let ((v_lo, v_hi), (s_lo, s_hi), (k_lo, _)) = (value, slope, curve);
+        let k = k_lo - third * back.max(ahead);
+        let bound =
+            v_lo + quadratic_least(s_lo, k, ahead).min(quadratic_least(T::zero() - s_hi, k, back));
+        (bound, v_hi)
+    };
+    let two = w + w;
+    let middle = about((t0 + t1) * half, w, w);
+    let start = about(t0, T::zero(), two);
+    let end = about(t1, two, T::zero());
+    (
+        middle.0.max(start.0).max(end.0),
+        middle.1.min(start.1).min(end.1),
+    )
+}
+
+/// **The least of `a·u + k·u²/2` over `0 ≤ u ≤ w`**: at an end, or for
+/// `k > 0` at the vertex `−a/k` held into the span.
+fn quadratic_least<T: Real>(a: T, k: T, w: T) -> T {
+    let half = T::from_f64(0.5);
+    let end = (a * w + k * w.powi(2) * half).min(T::zero());
+    let u = (T::zero() - a / k.max(T::from_f64(f64::MIN_POSITIVE)))
+        .max(T::zero())
+        .min(w);
+    let vertex = a * u + k * u.powi(2) * half;
+    k.select_le_zero(end, vertex.min(end))
 }
 
 /// **How low and how high one boundary piece reaches along a unit

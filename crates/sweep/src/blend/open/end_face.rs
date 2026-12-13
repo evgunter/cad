@@ -54,9 +54,10 @@ use crate::blend::battery::cap_incidence;
 use crate::blend::naming::BlendNaming;
 use crate::blend::reach::{EDGE_SAMPLES, sure};
 use crate::blend::surgery::{
-    ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, disagrees,
-    halves_of, op, piece_along, piece_distance, point_of, retire_fragment, split_fragment,
-    split_param_in_span, stored_piece, surface_missed, unbuilt_end, unbuilt_geometry, unresolved,
+    ContactCarrier, Piece, SourceFaces, SplitFragments, arc_window, chord_site, conic_pieces,
+    conic_range, disagrees, halves_of, op, piece_along, piece_distance, point_of, retire_fragment,
+    root, split_fragment, split_param_in_span, stored_piece, surface_missed, unbuilt_end,
+    unbuilt_geometry, unresolved,
 };
 use crate::blend::{
     BlendDecision, BlendError, BlendSite, ClassifiedMargin, UnbuiltEnd, carrier_frame_refused,
@@ -121,10 +122,6 @@ impl<T: Decide + Bounds> EndCut<T> {
     /// [`BlendError::BodyNotIntact`] when the end is not the incidence
     /// the verdict classified or the end face is not a plane.
     #[allow(clippy::too_many_arguments)] // the band's own reads, one per argument.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
     pub(in crate::blend) fn plan(
         body: &Body<T>,
         vertex: VertexKey,
@@ -167,15 +164,9 @@ impl<T: Decide + Bounds> EndCut<T> {
             let unbuilt = || unbuilt_geometry(EntityId::Vertex(vertex), "a cut-off's section");
             let placed = placed.ok_or_else(unbuilt)?;
             let turn = (foot_a - center).cross(foot_b - center);
-            let backward = match placed {
-                ref conic @ (Curve3::Circle(_) | Curve3::Ellipse(_)) => {
-                    let axis = conic
-                        .frame()
-                        .unwrap_or_else(|| unreachable!("a circle and an ellipse have a frame"))
-                        .axis();
-                    turn.dot(axis).hi() < 0.0
-                }
-                _ => return Err(unbuilt()),
+            let backward = match placed.conic() {
+                Some(conic) => turn.dot(conic.axis()).hi() < 0.0,
+                None => return Err(unbuilt()),
             };
             Ok(EndCurve::Round(if backward {
                 placed.reversed().ok_or_else(unbuilt)?
@@ -420,25 +411,36 @@ impl<T: Bounds> SectionFrame<T> {
         (x.powi(2) + y.powi(2)).sqrt()
     }
 
+    /// **The least and the greatest scaled radius of the conic `k` over
+    /// `window`**, about `center`: `ρ² = X² + Y²`, `X` and `Y` the
+    /// conic's heights from `center` along the section's two axes over
+    /// their semi-axes, a polynomial along `k` posed about the point `k`
+    /// stores ([`geom::Position::height`]) and ranged piece by piece
+    /// ([`conic_range`]).
+    fn scaled_over(self, k: &dyn geom::Conic<T>, window: (T, T), center: Point3<T>) -> (T, T) {
+        let section = self.conic();
+        let (a, b) = section.semi_axes();
+        let position = k.position();
+        let x = position.height(center, section.u_ref() * (T::one() / a));
+        let y = position.height(center, section.v_ref() * (T::one() / b));
+        let (lo, hi) = conic_range(&x.square().sum(&y.square()), window);
+        (root(lo), root(hi))
+    }
+
     /// **How far inside the section an edge stays**, in meters: positive
     /// when every point of `carrier` over `window` lies inside it. The
     /// scaled radius is convex in the point, so a segment's largest is
-    /// at an end; a circle or ellipse of semi-axis at most `a` about
-    /// `c` stays within `a/minor` of `c`'s, the scaling stretching no
-    /// length by more than `1/minor`. A scaled radius `ρ < 1` is at
-    /// least `minor·(1 − ρ)` from the section, which shrinks no length
-    /// by less than `minor`. `None` for a carrier with no closed form.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// at an end; a circle's or an ellipse's is the greatest
+    /// [`Self::scaled_over`] reads over the window. A scaled radius
+    /// `ρ < 1` is at least `minor·(1 − ρ)` from the section, which
+    /// shrinks no length by less than `minor`. `None` for a carrier with no closed form.
     fn depth(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => self
                 .scaled(origin + dir.get() * ta - center)
                 .max(self.scaled(origin + dir.get() * tb - center)),
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin() - center) + k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).1,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -449,15 +451,11 @@ impl<T: Bounds> SectionFrame<T> {
     /// **How far outside the section an edge stays**, in meters:
     /// positive when every point of `carrier` over `window` lies outside
     /// it. The least scaled radius of a segment is its distance from the
-    /// origin in the scaled frame, the scaling being linear; a circle or
-    /// an ellipse of semi-axis at most `a` about `c` stays at least
-    /// `a/minor` short of `c`'s. A scaled radius `ρ > 1` is at least
-    /// `minor·(ρ − 1)` from the section, as in [`Self::depth`]. `None`
-    /// for a carrier with no closed form.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-    )]
+    /// origin in the scaled frame, the scaling being linear; a circle's
+    /// or an ellipse's is the least [`Self::scaled_over`] reads over the
+    /// window. A scaled radius `ρ > 1` is at least `minor·(ρ − 1)` from
+    /// the section, as in [`Self::depth`]. `None` for a carrier with no
+    /// closed form.
     fn outside(self, carrier: &Curve3<T>, (ta, tb): (T, T), center: Point3<T>) -> Option<T> {
         let rho = match *carrier {
             Curve3::Line(geom::Line { origin, dir }) => {
@@ -470,7 +468,7 @@ impl<T: Bounds> SectionFrame<T> {
                 ((a.0 + ex * s).powi(2) + (a.1 + ey * s).powi(2)).sqrt()
             }
             Curve3::Circle(_) | Curve3::Ellipse(_) => match carrier.conic() {
-                Some(k) => self.scaled(k.frame().origin() - center) - k.speed_hi() / self.minor(),
+                Some(k) => self.scaled_over(k, (ta, tb), center).0,
                 None => unreachable!("a circle or an ellipse is a conic"),
             },
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => return None,
@@ -653,18 +651,117 @@ impl<T: Decide + Bounds> CapSliver<T> {
 /// plane** of unit normal `n`: positive certifies that they do not meet;
 /// `None` for a carrier with no closed form here.
 ///
-/// A circle is read whole: every point of the other piece is
+/// A segment and a circle or an ellipse are read on the conic
+/// ([`conic_off_segment`]); two conics by their discs
+/// ([`rounds_apart`]). Two segments are read by each one's line: two
+/// segments that do not meet always leave one of them wholly on one
+/// side of the other's line.
+fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
+        let geom::Line { origin, dir } = x.as_line()?;
+        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
+        Some(low.max(T::zero() - high))
+    };
+    match (a.0.conic(), b.0.conic()) {
+        (Some(_), Some(_)) => rounds_apart(a, b),
+        (Some(k), None) => conic_off_segment(k, a.1, b, n),
+        (None, Some(k)) => conic_off_segment(k, b.1, a, n),
+        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
+    }
+}
+
+/// **A lower bound on the distance between the conic `k` over `window`
+/// and a segment, both in the plane of unit normal `n`** (`None` when
+/// the piece is not a segment). A point of the plane is its distance
+/// from the segment's line where its foot falls on the segment, and its
+/// distance from the nearer end where it falls past it. So on each of
+/// [`conic_pieces`] the reading is the least of: how far the piece
+/// stays to one side of the line, where its reach along the line meets
+/// the segment's; and its least distance from each end it runs past.
+/// Each is a polynomial along the conic posed about the point it
+/// stores: a height ([`geom::Position::height`], read in closed form by
+/// [`geom::ConicPoly::extent`]) or a squared distance
+/// ([`geom::Position::squared_distance`], read by [`conic_range`]).
+fn conic_off_segment<T: Decide + Bounds>(
+    k: &dyn geom::Conic<T>,
+    window: (T, T),
+    (carrier, (sa, sb)): Piece<'_, T>,
+    n: Vec3<T>,
+) -> Option<T> {
+    let line @ geom::Line { origin, dir } = carrier.as_line()?;
+    let (s0, s1) = (sa.min(sb), sa.max(sb));
+    let position = k.position();
+    let reads = SegmentReads {
+        across: position.height(origin, n.cross(dir.get()).normalize()),
+        along: position.height(origin, dir.get()),
+        ends: [line.at(s0), line.at(s1)].map(|e| position.squared_distance(e, None)),
+        span: (s0, s1),
+    };
+    conic_pieces(window)
+        .map(|piece| reads.least(piece, 0))
+        .reduce(|m, x| m.min(x))
+}
+
+/// [`conic_off_segment`]'s polynomials along the conic: its height
+/// across the segment's line and along it, its squared distance from
+/// each end, and the segment's span along the line.
+struct SegmentReads<T: Real> {
+    across: geom::ConicPoly<T>,
+    along: geom::ConicPoly<T>,
+    ends: [geom::ConicPoly<T>; 2],
+    span: (T, T),
+}
+
+impl<T: Decide + Bounds> SegmentReads<T> {
+    /// The least distance of the conic over `(t0, t1)` from the segment,
+    /// from below: a piece whose reach along the line straddles an end
+    /// of the span is halved, `depth` times so far, so each half is read
+    /// on one side of it.
+    fn least(&self, (t0, t1): (T, T), depth: u32) -> T {
+        let (s0, s1) = self.span;
+        let piece = geom::curves::boxes::ArcWindow::new(t0, t1);
+        let (lo, hi) = self.along.extent(&piece);
+        let (before, past) = (lo.lo() < s0.hi(), hi.hi() > s1.lo());
+        let meets = hi.hi() >= s0.lo() && lo.lo() <= s1.hi();
+        if meets && (before || past) && depth < STRADDLE_DEPTH {
+            let mid = (t0 + t1) * T::from_f64(0.5);
+            return self
+                .least((t0, mid), depth + 1)
+                .min(self.least((mid, t1), depth + 1));
+        }
+        let mut least: Option<T> = None;
+        let mut take = |x: T| least = Some(least.map_or(x, |l| l.min(x)));
+        if meets {
+            let (left, right) = self.across.extent(&piece);
+            take(left.max(T::zero() - right).max(T::zero()));
+        }
+        if before {
+            take(root(conic_range(&self.ends[0], (t0, t1)).0));
+        }
+        if past {
+            take(root(conic_range(&self.ends[1], (t0, t1)).0));
+        }
+        least.unwrap_or_else(|| unreachable!("a piece's reach along the line falls somewhere"))
+    }
+}
+
+/// How many times [`conic_off_segment`] halves a piece whose reach
+/// along the segment's line straddles one of its ends, so that each
+/// half falls on one side of it: past this, the piece is read as it
+/// stands.
+const STRADDLE_DEPTH: u32 = 40;
+
+/// **A lower bound on the distance between two conic pieces in one
+/// plane**, each read whole: every point of the other piece is
 /// `‖x − o‖ ∈ [near, far]` from its centre ([`piece_distance`]), so at
 /// least `near − radius` from it outside and `radius − far` inside. An
 /// ellipse is read the same way through the disc of its major
 /// semi-axis, which holds it, and the disc of its minor, which it holds.
-/// Two segments are read by each one's line: two segments that do not
-/// meet always leave one of them wholly on one side of the other's line.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "two conics compared through one's centre: owed one's level along the other's position (work/conic/two-conics-are-compared-through-three-doors.md)"
 )]
-fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Option<T> {
+fn rounds_apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>) -> Option<T> {
     let round = |c: &Curve3<T>| {
         c.conic()
             .map(|k| (k.frame().origin(), k.speed_hi(), k.speed_lo()))
@@ -673,17 +770,7 @@ fn apart<T: Decide + Bounds>(a: Piece<'_, T>, b: Piece<'_, T>, n: Vec3<T>) -> Op
         let (near, far) = piece_distance(carrier, window, o)?;
         Some((near - outer).max(inner - far))
     };
-    let side = |(x, _): Piece<'_, T>, (y, window): Piece<'_, T>| {
-        let geom::Line { origin, dir } = x.as_line()?;
-        let (low, high) = piece_along(y, window, origin, n.cross(dir.get()).normalize())?;
-        Some(low.max(T::zero() - high))
-    };
-    match (round(a.0), round(b.0)) {
-        (Some(ra), Some(rb)) => Some(about(ra, b)?.max(about(rb, a)?)),
-        (Some(ra), None) => about(ra, b),
-        (None, Some(rb)) => about(rb, a),
-        (None, None) => Some(side(a, b)?.max(side(b, a)?)),
-    }
+    Some(about(round(a.0)?, b)?.max(about(round(b.0)?, a)?))
 }
 
 impl<T: Decide + Bounds> CapSliver<T> {
@@ -1351,6 +1438,8 @@ const REACHES_OUT: TestSite = TestSite::new(
 
 #[cfg(test)]
 mod line_meter_fuzz;
+#[cfg(test)]
+mod poly_rows;
 
 #[cfg(test)]
 mod tests {
