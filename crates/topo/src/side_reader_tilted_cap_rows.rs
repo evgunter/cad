@@ -431,3 +431,59 @@ fn a_side_read_on_another_aim_is_every_members_side() {
         "some box answers on another aim than its witness"
     );
 }
+
+/// The side the reader reads off `body`'s first solid, its volume
+/// refusing, which attempt answered, and the record the read left.
+fn side_route_and_record<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    band: Band,
+) -> (
+    Option<SolidContainment>,
+    Option<usize>,
+    geom_core::k_stats::Recorded,
+) {
+    let watch = geom_core::k_stats::door_watch::watch();
+    let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
+        .expect("the solid's faces select");
+    let scope = geom_core::k_stats::Bracket::open();
+    let read = side_at_infinity(body, &sel, band, || {
+        Err::<SolidContainment, _>("the volume")
+    });
+    let log = scope.finish();
+    let at = watch.finish().first().map(|a| a.at);
+    (read.ok().and_then(Result::ok), at, log)
+}
+
+/// **A box that answers on another aim than its witness holds its
+/// witness's record** (a reviewer's row; ERROR-DESIGN E6): where the
+/// tilted cap over a box answers on a later aim than its nominal `f64`
+/// body does, the frame open around the reader holds what the `f64`
+/// body's holds, verdict for verdict, with no escalation and no mark: the
+/// leaf's record does not part from its witness's on the reader's route.
+/// Red on the merge base and wherever an attempt's steps reach the frame
+/// (an attempt run on the caller's frame, or relogged superseded).
+#[test]
+fn review_a_box_answering_on_another_aim_holds_its_witness_record() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let mut rerouted = 0;
+    for tilt in TILTS {
+        let (_, witness_at, witness_log) =
+            side_route_and_record(&tilted::<f64>(1.0, tilt, false, tol), band);
+        for half in [0.0125, 0.05, 0.35] {
+            let (side, at, log) = over_tilted(half, tilt, false, side_route_and_record);
+            if side.is_none() || at == witness_at {
+                continue;
+            }
+            rerouted += 1;
+            assert_eq!(
+                log, witness_log,
+                "{tilt:?} ±{half}: the box answered on aim {at:?}, its witness on {witness_at:?}"
+            );
+        }
+    }
+    assert!(
+        rerouted >= 3,
+        "boxes that answer on another aim than their witness: {rerouted}"
+    );
+}
