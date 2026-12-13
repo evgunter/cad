@@ -1012,3 +1012,10 @@ Usage, per `get_session` at each phase's end:
   - Reading the rows' Interval width at f64: that is `[ev]` 9181's open question, not to be presumed.
   - A geometric bound from the frame's origin: sound, but on a torus posed about its core it sends provable crossings to `Stretch` by orders of magnitude.
 - **Slip:** the 22:18Z log commit's and the 9148 state-sync commit's `Claude-Session` trailers name a lane's session instead of the orchestrator's. Both are pushed, and history is not rewritten.
+
+### 2026-12-13 22:32Z — the fitted chart image: first half is PR 9209; its review dispatched; 9142's row LAST
+
+- The fitted-chart lane opened its first half as PR 9209 (head `de9475eb00`): `geom_core::solved::admit_net`, the net entry beside `decide_admit`, with `Admitted<V, B = Reach>`; the three edge-certificate consumers admit the fit through it; `on_carrier_domain` gone; the mint's lift stays marked owed in `pcurve_cache::general_image_lane`. Gate ok green; the lane builds the second half on the same branch.
+- **Sequencing call, mine:** the unit's SINGLE FULL review (Fable 5.2, as logged at dispatch) runs on the first half's frozen head now, while the second half builds; the second half gets a delta read by the same reviewer. The alternative, one review after both halves, costs the review's wall-clock on the critical path. Brief `briefs/review-the-fitted-chart-image-enters-at-its-door.md` @ `b9af6c45aa7`; session `session_013mPGJ3yfGe4MDpnQ86p4Bc`.
+- (Slip: the first dispatch, `session_013mPGJ45Wk1vwJ5eW8iUxeL`, named a padded commit id, not the real one, and failed at init with `ref_not_found`; archived and re-dispatched within a minute on the full id read from the API.)
+- PR 9142: the row, the closure and the log ride `d8e5b16ba7` as the LAST commit; it merges when that head's CI shows only main's known reds.
