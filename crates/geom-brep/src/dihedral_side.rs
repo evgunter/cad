@@ -922,11 +922,9 @@ mod tests {
     /// normal it returns carries a non-zero tangent on this fixture: the
     /// number no reader may take for the normal's derivative, and the
     /// reason the fixture can tell the two paths apart. No change to
-    /// [`chart_point_normal_at`] reddens it. The row that goes red when
-    /// a dual is let through to a normal is `topo`'s
-    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_holds_no_normal`
-    /// (PR 8165's review dropped the lane and entered the chart point as
-    /// a `T`; hosted run 47309529600 reds it).
+    /// [`chart_point_normal_at`] reddens it. `topo`'s
+    /// `vtxfac_spline_rows::at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build`
+    /// reads a dual's pierce of a spline face end to end.
     #[test]
     fn a_placed_chart_normal_is_the_value_channels_at_a_dual() {
         use geom_core::Dual64;

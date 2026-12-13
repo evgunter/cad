@@ -240,21 +240,18 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
     );
 }
 
-/// **A dual's pierce of a spline face answers as its base build
-/// does** (DUAL-DESIGN DL1): the normal is read at a chart point the
-/// sweep placed, a place, so it and every side and germ built on it are
-/// the value channel's, and the chart's arm is read there too. On the
-/// bump the dual build classes and mints every edge as the `f64` build
-/// does; on the ridge's crease it refuses the crease by name, as the
-/// `f64` build does. Both dual bodies carry the tangent
-/// `1e3·(0.37 − x)·(0.9 + x)` on every stored number `x`, so a reading
-/// that took a number with its tangent folded in moves by hundreds. Red
-/// where a dual refuses where its base answers, or answers otherwise.
-#[test]
-fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
-    use geom_core::{Dual64, lift::Stated, spline::KnotVector};
-    let seeded = |x: Dual64| Dual64::new(x.value, 1e3 * (0.37 - x.value) * (0.9 + x.value));
-    let restated = |mut body: Body<Dual64>| {
+/// The pierce of `chart` at `uv` by a thin prism's corner (the dual
+/// rows' pose), at `T`: the cube with its top on `chart` and the prism,
+/// every stored number entered by `constant` and then restated through
+/// `seeded`, and the corner's classes as [`classify`] reads them.
+fn pierce_at<T: crate::props::AtRestPolicy>(
+    chart: &geom::NurbsSurface<f64>,
+    uv: (f64, f64),
+    constant: impl Fn(f64) -> T,
+    seeded: impl Fn(T) -> T + Copy,
+) -> Result<Vec<SideCode>, BooleanError> {
+    use geom_core::lift::Stated;
+    let restated = |mut body: Body<T>| {
         for (_, point) in &mut body.points {
             *point = point.map(seeded);
         }
@@ -265,6 +262,46 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
         }
         body
     };
+    let p = chart.eval(uv.0, uv.1);
+    let profile = [(p.x, p.y), (p.x - 0.2, p.y + 0.06), (p.x - 0.2, p.y - 0.06)];
+    let cube = crate::test_support_fixtures::prism::<T>(
+        &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+        1.0,
+        Tol::witness(),
+    );
+    let (mut pierced, top) = (cube.body, cube.top_face);
+    pierced
+        .set_face_surface_unvouched_for_tests(
+            top,
+            crate::construction::FaceSurface::New {
+                surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.map_scalar(&constant))),
+                sense: true,
+            },
+        )
+        .unwrap();
+    let prism =
+        crate::test_support_fixtures::prism_z::<T>(&profile, p.z, p.z + 0.2, Tol::witness());
+    let (mut piercing, corner) = (restated(prism.body), prism.bottom[0]);
+    classify(&mut piercing, corner, (&restated(pierced), top), Some(uv))
+}
+
+/// **A dual's pierce of a spline face answers as its base build
+/// does** (DUAL-DESIGN DL1): the normal is read at a chart point the
+/// sweep placed, a place, so it and every side and germ built on it are
+/// the value channel's, and the chart's arm is read there too. On the
+/// bump a `Dual64` build classes and mints every edge as the `f64` build
+/// does, and a `Dual<Interval>` build answers as the `Interval` build
+/// does (which refuses the lever there, `Poisoned`: the sectors' reach
+/// is an enclosure wider than a point,
+/// `work/encl/an-interval-pierce-of-a-spline-face-reads-its-arm-over-a-reach-that-is-no-point.md`);
+/// on the ridge's crease each refuses the crease by name, as its base
+/// does. Both dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
+/// on every stored number `x`, so a reading that took a number with its
+/// tangent folded in moves by hundreds. Red where a dual refuses where
+/// its base answers, or answers otherwise.
+#[test]
+fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
+    use geom_core::{Dual64, DualInterval, Interval, Real, spline::KnotVector};
     let ridge = {
         let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0], 2).unwrap();
         let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
@@ -274,28 +311,10 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
             .collect();
         geom::NurbsSurface::new(ku, kv, control, vec![1.0; 10]).unwrap()
     };
+    let point = |x: f64| Interval::from_bounds(x, x);
+    let tangent = |x: f64| 1e3 * (0.37 - x) * (0.9 + x);
     for (chart, uv, what) in [(bump(), UV, "the bump"), (ridge, (0.5, 0.5), "the crease")] {
-        let p = chart.eval(uv.0, uv.1);
-        let profile = [(p.x, p.y), (p.x - 0.2, p.y + 0.06), (p.x - 0.2, p.y - 0.06)];
-        let at_f64 = {
-            let (mut cube, top) = bumped_cube(true);
-            cube.set_face_surface_unvouched_for_tests(
-                top,
-                crate::construction::FaceSurface::New {
-                    surface: geom::Surface::Nurbs(std::sync::Arc::new(chart.clone())),
-                    sense: true,
-                },
-            )
-            .unwrap();
-            let prism = crate::test_support_fixtures::prism_z::<f64>(
-                &profile,
-                p.z,
-                p.z + 0.2,
-                Tol::witness(),
-            );
-            let (mut body, corner) = (prism.body, prism.bottom[0]);
-            classify(&mut body, corner, (&cube, top), Some(uv))
-        };
+        let at_f64 = pierce_at::<f64>(&chart, uv, |x| x, |x| x);
         match what {
             "the bump" => assert!(
                 at_f64.as_ref().is_ok_and(|classes| classes.len() == 3),
@@ -306,35 +325,29 @@ fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
                 "{what} at f64: {at_f64:?}"
             ),
         }
-        let cube = crate::test_support_fixtures::prism::<Dual64>(
-            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
-            1.0,
-            Tol::witness(),
-        );
-        let (mut pierced, top) = (cube.body, cube.top_face);
-        pierced
-            .set_face_surface_unvouched_for_tests(
-                top,
-                crate::construction::FaceSurface::New {
-                    surface: geom::Surface::Nurbs(std::sync::Arc::new(
-                        chart.map_scalar(Dual64::constant),
-                    )),
-                    sense: true,
-                },
-            )
-            .unwrap();
-        let prism = crate::test_support_fixtures::prism_z::<Dual64>(
-            &profile,
-            p.z,
-            p.z + 0.2,
-            Tol::witness(),
-        );
-        let (mut piercing, corner) = (restated(prism.body), prism.bottom[0]);
-        let at_dual = classify(&mut piercing, corner, (&restated(pierced), top), Some(uv));
+        let at_dual = pierce_at::<Dual64>(&chart, uv, Dual64::constant, |x| {
+            Dual64::new(x.value, tangent(x.value))
+        });
         assert_eq!(
             format!("{at_dual:?}"),
             format!("{at_f64:?}"),
-            "{what}: the dual build answers as its base build"
+            "{what}: Dual64 answers as f64"
+        );
+        let at_interval = pierce_at::<Interval>(&chart, uv, point, |x| x);
+        let at_dual_interval = pierce_at::<DualInterval>(
+            &chart,
+            uv,
+            |x| DualInterval::constant(point(x)),
+            |x| {
+                let v = x.without_tangent();
+                let mid = geom_core::SpanLocate::point_value(v).unwrap_or(f64::NAN);
+                DualInterval::new(v, point(tangent(mid)))
+            },
+        );
+        assert_eq!(
+            format!("{at_dual_interval:?}"),
+            format!("{at_interval:?}"),
+            "{what}: Dual<Interval> answers as Interval"
         );
     }
 }
