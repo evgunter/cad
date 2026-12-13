@@ -405,6 +405,36 @@ mod tests {
         );
     }
 
+    /// **A factor past the range the exact arithmetic is exact over
+    /// decides no locus, and one on its edge does** (reviewer row, PR
+    /// 9157): an axis-aligned ellipse against its exact quarter turn, one
+    /// point set in ℝ at every size. With its smaller semi-axis at `2⁻⁹⁰`
+    /// or its larger at `2⁹⁰` the door reads one; a factor of two past
+    /// either edge it reads `None`. A statement against itself is one by
+    /// restatement at any size. Red if the range check is dropped (the
+    /// review's mutant M8, which every other row here passes).
+    #[test]
+    fn a_factor_past_the_exact_range_decides_no_locus() {
+        let f = Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        for (a, b, decided) in [
+            (2f64.powi(-89), 2f64.powi(-90), true),
+            (2f64.powi(-90), 2f64.powi(-91), false),
+            (2f64.powi(90), 2f64.powi(89), true),
+            (2f64.powi(91), 2f64.powi(90), false),
+        ] {
+            let e = Ellipse::new(f, size(a), size(b));
+            let turned = e.quarter_turned_where(1.0);
+            assert!(!e.restates(&turned));
+            assert_eq!(
+                e.same_locus(&turned),
+                decided.then_some(true),
+                "semi-axes {a:e}, {b:e}"
+            );
+            assert_eq!(turned.same_locus(&e), decided.then_some(true));
+            assert_eq!(e.same_locus(&e), Some(true), "itself, by restatement");
+        }
+    }
+
     /// **An enclosure wider than a point decides nothing**: the same
     /// ellipse with a semi-axis widened reads `None` against itself
     /// unwidened, and its point lift reads as its `f64` does.

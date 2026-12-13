@@ -3461,6 +3461,63 @@ mod tests {
         }
     }
 
+    /// **A piece on a circle tilted out of the arc's plane is not read
+    /// as on the arc's circle** (reviewer row, PR 9157;
+    /// **`split_ring_path_same_circle`**): one centre and one radius
+    /// `1e3`, the piece's plane turned `1e-6` rad about the seam, so the
+    /// two circles stand `1e-3` m apart at their widest. The same-circle
+    /// reading counts the tilt ([`geom::Conic::locus_gap`]), and the
+    /// pair is not decided by its spans. Red against the reading from
+    /// the centres' distance and the radii alone (the review's mutant
+    /// M6, which every other row of this file passes).
+    #[test]
+    fn a_piece_tilted_off_an_arcs_plane_is_not_read_on_its_circle() {
+        let (o, x, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_z());
+        let r = 1e3;
+        let frame = |w: Vec3<f64>| geom::Frame::new(o, w, x);
+        let conic = ConicArc::of_frame(frame(z), (r, r), (0.5, 1.0), None);
+        let tilt = 1e-6_f64;
+        let piece = CircleArc {
+            circle: geom::Circle::new(
+                frame(Vec3::new(0.0, tilt.sin(), tilt.cos())),
+                geom_core::Size::fixture(r),
+            ),
+            span: (1.2, 2.0),
+        };
+        assert!(
+            !misses_in_plane(&piece, &conic, resolution(&[o, o]), band()).unwrap(),
+            "a circle 1e-3 m off the arc's is read as the arc's"
+        );
+    }
+
+    /// **A piece on an arc's own circle misses it where their spans are
+    /// disjoint, at every radius** (reviewer row, PR 9157): the stored
+    /// circle itself, to the bit, the piece over `(1.2, 2)` and the arc
+    /// over `(0.5, 1)`. Main answers `true` at every radius here. At PR
+    /// 9157's head `f1446bfe7` the same-circle reading carries
+    /// `rounding_charge` of the two radii (`3.6e-15·r`), which passes
+    /// `ε = 1e-9` near `r = 2.8e5`: the reading escalates at `1e6` and
+    /// reads "not one circle" at `1e7`. RED AT THAT HEAD, for the fix
+    /// pass to decide.
+    #[test]
+    fn a_piece_on_an_arcs_own_circle_misses_it_at_every_radius() {
+        let band = Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
+        let (o, x, z) = (Point3::new(1.0, 2.0, 3.0), Vec3::unit_x(), Vec3::unit_z());
+        for r in [1.0, 1e3, 1e5, 1e6, 1e7] {
+            let frame = geom::Frame::new(o, z, x);
+            let conic = ConicArc::of_frame(frame, (r, r), (0.5, 1.0), None);
+            let piece = CircleArc {
+                circle: geom::Circle::new(frame, geom_core::Size::fixture(r)),
+                span: (1.2, 2.0),
+            };
+            assert_eq!(
+                misses_in_plane(&piece, &conic, resolution(&[o, o]), band),
+                Ok(true),
+                "radius {r:e}"
+            );
+        }
+    }
+
     /// **Two arcs of different circles that cross are never read
     /// apart**, though each end of either lies outside the other's span:
     /// the unit circle over `(0.25, 5.2)` and the circle of radius 2
