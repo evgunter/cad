@@ -2393,10 +2393,13 @@ is its preview.
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
   square with its x and y axes and a z leg, a fixed size on screen at
-  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres,
-  sized through the view the viewport sets each frame
-  (`DisplayView::screen`; a reader with none draws it at
-  `sketch::DATUM_HALF_UNSEEN`), and
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres.
+  The frame's one view sizes it (`FramedCamera::view`, the camera the
+  viewport's fold settles on): the drawing, and the lit square of a
+  selected datum through the display the viewport sees through that
+  view (`DisplayView::screen`); a reader with no view draws it at
+  `sketch::DATUM_HALF_UNSEEN`. The pick sizes it against the picking
+  camera (`PickIndex::near`), and
   that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the

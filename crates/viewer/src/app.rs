@@ -3189,7 +3189,7 @@ impl eframe::App for ViewerApp {
                     theme: self.theme,
                     notation: &mut notation,
                     drafts: &mut self.drafts,
-                    display,
+                    unseen_display: &display,
                     site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
@@ -3361,10 +3361,15 @@ pub(crate) struct ViewerBehavior<'a> {
     /// and the preferences after the layout.
     pub(crate) notation: &'a mut crate::props::Notation,
     pub(crate) drafts: &'a mut Drafts,
-    /// The display snapshot this frame draws and picks under, seen
-    /// through the camera the viewport settles on
-    /// ([`DisplayView::screen`]).
-    pub(crate) display: DisplayView,
+    /// **The display snapshot this frame draws and picks under, before
+    /// any camera sees it**: its [`DisplayView::screen`] is `None`. The
+    /// viewport reads it as it stands only for what is drawn at its own
+    /// size ahead of the camera's fold (the committed outlines and the
+    /// datums' unit drawings), and every reader after the fold reads the
+    /// snapshot the viewport sees through the settled camera
+    /// ([`DisplayView::seen_through`]), a binding that exists only once
+    /// the camera does.
+    pub(crate) unseen_display: &'a DisplayView,
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
@@ -13515,7 +13520,9 @@ mod properties_pane_tests {
 
         /// **The wall picked to draw on is no plane**: it has no chart,
         /// which the trace's read refuses, so the form does not latch it,
-        /// by pick or by button, and says it is curved.
+        /// by pick or by button, and says it is curved. Latched then as
+        /// the face to trace, the wall is traced from no plane, so no
+        /// trace is read.
         #[test]
         fn a_wall_picked_to_draw_on_is_refused_as_no_plane() {
             let (session, _, cylinder) = cylinder(0.0);
@@ -13539,19 +13546,35 @@ mod properties_pane_tests {
             pane.settle();
             pane.click(crate::pane::create::ADD_FEATURE);
             pane.app
-                .perform_batch(vec![SessionOp::Select(Selection::Face(wall))]);
+                .perform_batch(vec![SessionOp::Select(Selection::Face(wall.clone()))]);
             let at = pane.each(USE_THE_PICKED_FACE);
             assert_eq!(at.len(), 2, "one button per latch");
             pane.click_at(at[0]);
             let said = pane.quiet();
             assert!(
-                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
-                "the wall is not latched, and no trace is read"
+                pane.app.drafts.on_face.is_none(),
+                "the wall is not latched to draw on"
             );
             assert!(
                 said.iter()
                     .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED),
                 "{said:?}"
+            );
+            let at = pane.each(USE_THE_PICKED_FACE);
+            pane.click_at(at[1]);
+            pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .trace_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&wall),
+                "the wall is latched to trace"
+            );
+            assert!(
+                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
+                "with no face drawn on, no trace is read"
             );
         }
 
