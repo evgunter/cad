@@ -804,7 +804,7 @@ impl ProfileEdit {
     /// most of the profile's arguments of that quantity read in
     /// ([`props::rendering_unit`], the one choice every reader makes),
     /// the working `notation`'s on a tie or where none has the
-    /// quantity. A profile whose numbers were typed in `mm` under a
+    /// quantity. A literal zero does not count. A profile whose numbers were typed in `mm` under a
     /// notation of `m` takes a new loop's numbers in `mm` too, so one
     /// loop does not read `0.015` beside `5`; one hole typed in `in`
     /// does not turn the rest's `mm`. A row made in a field is written
@@ -814,7 +814,9 @@ impl ProfileEdit {
         let working = props::rendering_unit(dimension, None, notation)?;
         let mut counts: Vec<(UnitDef, usize)> = Vec::new();
         for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
-            if each.dimension() != dimension {
+            // A zero reads the same in every unit, and says nothing
+            // of the one its author writes in.
+            if each.dimension() != dimension || formula.literal_value() == Some(0.0) {
                 continue;
             }
             let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
@@ -2352,6 +2354,16 @@ fn free_spot(
         let last = (to / step).floor() as i64;
         first..=last
     };
+    // A loop spanning the outline's own box is the outline drawn again
+    // (the last preview's beside the rows' own), not a hole in it.
+    let size = (hi[0] - lo[0]).max(hi[1] - lo[1]);
+    let holds_out = |other: &Vec<[f64; 2]>| {
+        sketch::span(other.iter().map(|&at| [at, at])).is_none_or(|[a, b]| {
+            [a[0] - lo[0], a[1] - lo[1], b[0] - hi[0], b[1] - hi[1]]
+                .iter()
+                .any(|gap| gap.abs() > 1e-6 * size)
+        })
+    };
     let mut best: Option<([f64; 2], f64, f64)> = None;
     for i in span(lo[0], hi[0]) {
         for j in span(lo[1], hi[1]) {
@@ -2359,7 +2371,7 @@ fn free_spot(
             if !inside(outer, at)
                 || drawn
                     .iter()
-                    .any(|other| !core::ptr::eq(other.as_slice(), outer) && inside(other, at))
+                    .any(|other| holds_out(other) && inside(other, at))
             {
                 continue;
             }
@@ -2945,6 +2957,34 @@ mod tests {
         ];
         let placed = rev_try_place(&full, None);
         assert_eq!(placed, None, "no room: no circle");
+    }
+
+    /// **A loop added while the preview draws nothing is placed among
+    /// the last preview's loops and the rows' own shapes**, which draw
+    /// the outline and the hole twice: the copy of the outline is not a
+    /// hole, and the circle lands inside it, clear of the hole.
+    #[test]
+    fn a_loop_placed_among_the_outline_drawn_twice_lands_inside_it() {
+        let drawn = vec![
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+            rev_rect(0.0, 0.0, 0.08, 0.05),
+            rev_circle(0.0, 0.0, 0.012),
+        ];
+        let (x, y, r, _) = rev_place(&drawn, None);
+        let clear = drawn
+            .iter()
+            .map(|l| rev_dist(l, [x, y]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            super::inside(&drawn[0], [x, y]),
+            "inside the outline: ({x}, {y})"
+        );
+        assert!(
+            !super::inside(&drawn[1], [x, y]),
+            "outside the hole: ({x}, {y})"
+        );
+        assert!(r < clear, "clear: ({x}, {y}) r {r}, {clear} away");
     }
 
     /// REVIEW: an L-shaped outline: inside, clear.
