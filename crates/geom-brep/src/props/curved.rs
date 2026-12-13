@@ -2899,7 +2899,11 @@ fn require_cone_ellipse<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     let axis = axis.get();
-    let (center, n, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+    let (center, n, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.axis(),
+        conic_k.plane_basis().0,
+    );
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let (a, b) = (u_ref * semi_u, n.cross(u_ref) * semi_v);
     let (cos2, sin2) = (cos_a.powi(2), sin_a.powi(2));
@@ -2912,7 +2916,8 @@ fn require_cone_ellipse<T: Decide>(
     let mut middle = T::from_f64(0.5);
     let (mut h_low, mut elevation) = (T::zero(), T::zero());
     for k in 0..128 {
-        let (st, ct) = (e.t0 + piece * middle).sin_cos();
+        // The principal anomaly at the piece's middle parameter.
+        let (st, ct) = geom::Conic::principal_anomaly(&conic_k, e.t0 + piece * middle);
         let (am, bm) = (a * ct + b * st, b * ct - a * st);
         let w = (center - apex) + am;
         let (hm, ha, hb) = (w.dot(axis), am.dot(axis), bm.dot(axis));

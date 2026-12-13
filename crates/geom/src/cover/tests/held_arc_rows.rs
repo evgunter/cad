@@ -89,7 +89,7 @@ fn cases(rng: &mut Rng, n: usize) -> Vec<Case> {
                 lo,
                 hi,
                 scale: (anchor - Point3::origin()).norm() + a.max(b),
-                skew: e.u_ref().dot(e.axis()).abs() + e.v_ref().dot(e.axis()).abs(),
+                skew: e.plane_basis().0.dot(e.axis()).abs() + e.plane_basis().1.dot(e.axis()).abs(),
                 what: format!(
                     "#{i} a {a:e} b {b:e} seam {seam:?} rev {rev} window [{lo}, {hi}] anchor {anchor:?}"
                 ),
@@ -145,8 +145,8 @@ fn an_arc_held_cover_holds_its_stored_points_at_f64() {
         ];
         let dirs = [
             c.e.axis(),
-            c.e.u_ref(),
-            c.e.v_ref(),
+            c.e.plane_basis().0,
+            c.e.plane_basis().1,
             -c.e.axis(),
             unit(&mut rng),
             unit(&mut rng),
@@ -227,8 +227,8 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             }),
         ];
         let dirs = [
-            c.e.u_ref(),
-            c.e.v_ref(),
+            c.e.plane_basis().0,
+            c.e.plane_basis().1,
             unit(&mut rng),
             unit(&mut rng),
             Vec3::new(1.0, 0.0, 0.0),
@@ -356,10 +356,10 @@ fn an_arc_held_extent_holds_both_its_ends() {
         let pts = samples(&c, 400);
         let o = point(&mut rng, c.scale);
         let dirs = [
-            c.e.u_ref(),
-            c.e.v_ref(),
-            -c.e.u_ref(),
-            -c.e.v_ref(),
+            c.e.plane_basis().0,
+            c.e.plane_basis().1,
+            -c.e.plane_basis().0,
+            -c.e.plane_basis().1,
             unit(&mut rng),
             unit(&mut rng),
             Vec3::new(0.0, 1.0, 0.0),

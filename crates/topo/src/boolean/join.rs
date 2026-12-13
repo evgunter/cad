@@ -7235,8 +7235,11 @@ mod frame_dispatch_tests {
                     let geom::Curve3::Ellipse(conic_k) = *e else {
                         panic!("{deg}°, {name}: the section carried a non-ellipse");
                     };
-                    let (center, axis, u_ref) =
-                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+                    let (center, axis, u_ref) = (
+                        conic_k.frame().origin(),
+                        conic_k.axis(),
+                        conic_k.plane_basis().0,
+                    );
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The eccentric anomaly of the pinch point, read
                     // off the ellipse's own frame, then evaluated back:

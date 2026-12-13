@@ -138,7 +138,11 @@ pub fn ellipse_pcurve_on_plane(
             expected: "an Ellipse carrier into a Plane chart",
         });
     };
-    let (center, axis, u_ref) = (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+    let (center, axis, u_ref) = (
+        conic_k.frame().origin(),
+        conic_k.axis(),
+        conic_k.plane_basis().0,
+    );
     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
     let &Surface::Plane {
         frame: carrier_frame,
@@ -168,6 +172,10 @@ pub fn ellipse_pcurve_on_plane(
     let c2 = Point2::new(w0.dot(pu), w0.dot(pv));
     let a2 = Point2::new(u_ref.dot(pu) * semi_u, u_ref.dot(pv) * semi_u);
     let b2 = Point2::new(e_v.dot(pu) * semi_v, e_v.dot(pv) * semi_v);
+    // Formed in the principal anomaly and restated in the parameter.
+    let (ax, bx) = geom::Conic::harmonic_in_parameter(&conic_k, 1, (a2.x, b2.x));
+    let (ay, by) = geom::Conic::harmonic_in_parameter(&conic_k, 1, (a2.y, b2.y));
+    let (a2, b2) = (Point2::new(ax, ay), Point2::new(bx, by));
     // D9: all trig through the geom_core::Real routes (libm) — std
     // f64 trig differs cross-platform in the last ulp, and PR 6 will
     // STORE these caches (M2 fix, adversarial review).

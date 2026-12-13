@@ -2762,7 +2762,11 @@ fn cone_v_range<T: Decide>(
             (c - amp, c + amp)
         }
         Curve3::Ellipse(ellipse) => {
-            let (center, ca, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
+            let (center, ca, u_ref) = (
+                ellipse.frame().origin(),
+                ellipse.axis(),
+                ellipse.plane_basis().0,
+            );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             let v_ref = ca.cross(u_ref);
             let amp = ((u_ref.dot(axis.get()) * semi_u).powi(2)

@@ -912,11 +912,9 @@ impl<T: Decide + Bounds> CapSliver<T> {
                     ),
                     Curve3::Ellipse(the_ellipse) => {
                         // Turned where the major semi-axis is the second,
-                        // its phase a quarter turn on (`MajorFrame::phase`).
-                        let Some(major) = arc.major_frame() else {
-                            unreachable!("an Ellipse carrier has a major frame")
-                        };
-                        let major_first = the_ellipse.quarter_turned_where(major.phase);
+                        // as `Conic::major_frame` reads it.
+                        let (semi_u, semi_v) = the_ellipse.semi_axes();
+                        let major_first = the_ellipse.quarter_turned_where(semi_v - semi_u);
                         (
                             the_ellipse.frame().origin(),
                             the_ellipse.axis(),
@@ -951,7 +949,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
         let toward = (pv - center).normalize();
         let mut directions = vec![toward];
         if let Some((frame, _)) = round {
-            let (u, w) = (frame.conic().u_ref(), frame.conic().v_ref());
+            let (u, w) = frame.conic().plane_basis();
             directions.extend([u, -u, w, -w]);
         }
         // `reach` and the floors over the rim pieces alone: `A` adds no

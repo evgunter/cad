@@ -3011,7 +3011,11 @@ mod tests {
         ) else {
             panic!("a reference 1e-6 off the normal mints")
         };
-        assert!((e.u_ref() - off).norm() < 1e-9, "{:?}", e.u_ref());
+        assert!(
+            (e.plane_basis().0 - off).norm() < 1e-9,
+            "{:?}",
+            e.plane_basis().0
+        );
     }
 
     /// **The conic doors decide their frames dimensionless**

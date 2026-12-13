@@ -90,7 +90,7 @@ fn a_points_height_over_the_plane_is_read_from_the_stored_point() {
     let ei = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ei.conic().unwrap();
     for h in [1e-12, -3e-11, 0.0] {
-        let p = s + e.v_ref() * 0.3 + e.axis() * h;
+        let p = s + e.plane_basis().1 * 0.3 + e.axis() * h;
         let want = (p - s).dot(e.axis());
         let got = e.height_of(p);
         assert!(
@@ -197,7 +197,7 @@ fn the_height_along_a_direction_is_read_about_the_stored_point() {
         }
         // The crest along the seam's direction stands at the seam's
         // vertex, which is the anchor or a quarter turn from it.
-        let u = e.u_ref();
+        let u = e.plane_basis().0;
         let crest = (beside(&e, -theta0) - o).dot(u);
         let (lo, hi) = e.height_along(o, u).extremes();
         assert!(
@@ -353,7 +353,7 @@ fn an_exact_touch_at_the_anchor_reads_the_anchor() {
         );
         let at_vertex = centred.point_at(0.0);
         for sign in [-1.0, 1.0] {
-            let n = e.u_ref() * sign;
+            let n = e.plane_basis().0 * sign;
             let roots = e.height_along(s, n).roots(0.0);
             assert!(
                 roots.iter().all(|r| wrap(*r).abs() <= 1e-12),
@@ -405,7 +405,7 @@ fn roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero() 
     );
     let (s, _) = stored(&e);
     let a = e.semi_axes().0;
-    let u = e.u_ref();
+    let u = e.plane_basis().0;
     let o = s - u * (a * (1.0 - 1f64.cos()));
     let ki = Curve3::Ellipse(e).map_scalar(geom_core::lift::Embed);
     let ki = ki.conic().unwrap();

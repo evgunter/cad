@@ -132,7 +132,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
                 ),
                 _ => return None,
             };
-            let (u, v) = lifted.conic()?.semi_axis_vectors();
+            let (u, v) = lifted.conic()?.semi_diameters();
             Some(Harmonic {
                 p0: pt(carrier.conic()?.frame().origin()),
                 u: vc(u),

@@ -2149,7 +2149,7 @@ impl<T: Decide> ConicArc<T> {
     /// ([`geom::Curve3::distance_within`], whose reading of a box is a
     /// floor under each of its points: `ring_path::arc_floor_rows`), less
     /// `|a − b|`, which bounds how far a conic point lies from the
-    /// circle's at the same parameter.
+    /// circle's at the same principal anomaly.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -2158,7 +2158,12 @@ impl<T: Decide> ConicArc<T> {
         let k = self.conic();
         let (f, (a, b)) = (k.frame(), k.semi_axes());
         let circle = geom::Curve3::Circle(geom::Circle::new(f, k.semi_sizes().1));
-        let Some(arc) = circle.distance_within(x, self.span) else {
+        // The circle's parameter is the conic's principal anomaly, the
+        // parameter itself save on an ellipse held on its arc off its
+        // vertex, where it is the anchor's anomaly on.
+        let (s0, c0) = k.principal_anomaly(T::zero());
+        let turn = s0.atan2(c0);
+        let Some(arc) = circle.distance_within(x, (self.span.0 + turn, self.span.1 + turn)) else {
             unreachable!("a circle's arc distance is closed-form")
         };
         arc - (a - b).abs()

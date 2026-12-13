@@ -105,7 +105,10 @@ impl<T: Real> Position<T> {
     /// `·(cos t − 1) + ·sin t`. At `θ₀ = 0` it is the pair to the bit.
     fn turned<X>(&self, (x, y): (X, X)) -> (X, X)
     where
-        X: Copy + core::ops::Add<Output = X> + core::ops::Sub<Output = X> + core::ops::Mul<T, Output = X>,
+        X: Copy
+            + core::ops::Add<Output = X>
+            + core::ops::Sub<Output = X>
+            + core::ops::Mul<T, Output = X>,
     {
         match self.held {
             Held::Centre => (x, y),
@@ -119,10 +122,9 @@ impl<T: Real> Position<T> {
     fn turned_magnitudes(&self, (mx, my): (T, T)) -> (T, T) {
         match self.held {
             Held::Centre => (mx, my),
-            Held::Arc { phase: (c0, s0) } => (
-                mx * c0.abs() + my * s0.abs(),
-                my * c0.abs() + mx * s0.abs(),
-            ),
+            Held::Arc { phase: (c0, s0) } => {
+                (mx * c0.abs() + my * s0.abs(), my * c0.abs() + mx * s0.abs())
+            }
         }
     }
 

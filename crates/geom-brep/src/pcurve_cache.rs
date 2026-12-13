@@ -6575,7 +6575,7 @@ fn carrier_harmonic<T: Real>(carrier: &Curve3<T>) -> Option<Harmonic3<T>> {
             l: dir.get(),
         }),
         Curve3::Circle(_) | Curve3::Ellipse(_) => carrier.conic().map(|k| {
-            let (a, b) = k.semi_axis_vectors();
+            let (a, b) = k.semi_diameters();
             Harmonic3 {
                 c: k.frame().origin(),
                 a,
@@ -12671,8 +12671,11 @@ fn derive_class_zero<T: Decide>(
                     ))
                 }
                 Curve3::Ellipse(conic_k) => {
-                    let (center, e_axis, seam) =
-                        (conic_k.frame().origin(), conic_k.axis(), conic_k.u_ref());
+                    let (center, e_axis, seam) = (
+                        conic_k.frame().origin(),
+                        conic_k.axis(),
+                        conic_k.plane_basis().0,
+                    );
                     let (semi_u, semi_v) = (conic_k.semi_u(), conic_k.semi_v());
                     // The tilted-section class: the exact
                     // [`Pcurve::FocalSection`] image (variant docs for
@@ -12748,12 +12751,22 @@ fn derive_class_zero<T: Decide>(
                     // near a parabola and would turn any off-plane
                     // rounding in the centre by `1/k²`.
                     let start = ra * ns;
+                    // The slant's harmonic, formed in the principal anomaly
+                    // and restated in the parameter.
+                    let (va, vb) = geom::Conic::harmonic_in_parameter(
+                        &conic_k,
+                        1,
+                        (
+                            seam.dot(axis) * semi_u / c_ha,
+                            e_axis.cross(seam).dot(axis) * semi_v / c_ha,
+                        ),
+                    );
                     let image = |u0| FocalImage {
                         u0,
                         t0: frame.phase,
                         v0: h / c_ha,
-                        va: seam.dot(axis) * semi_u / c_ha,
-                        vb: e_axis.cross(seam).dot(axis) * semi_v / c_ha,
+                        va,
+                        vb,
                         vl: T::zero(),
                         beta,
                         sense,

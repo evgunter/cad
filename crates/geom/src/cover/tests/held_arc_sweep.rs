@@ -237,7 +237,7 @@ fn anchored(a: f64, b: f64) -> (Stored, Ellipse<f64>, Ellipse<Interval>) {
     );
     let stored = Stored {
         anchor,
-        u: e.u_ref(),
+        u: e.plane_basis().0,
         n: e.axis(),
         ab: (a, b),
         phase: (1.0, 0.0),

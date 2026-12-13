@@ -11244,7 +11244,7 @@ fn one_conic_read(e: &Rim, o: &Rim) -> Option<bool> {
         }
         (Curve3::Ellipse(a), Curve3::Ellipse(b)) => {
             let (plane, framed) = framed(&a.frame(), &b.frame());
-            let (ua, ub) = (a.u_ref(), b.u_ref());
+            let (ua, ub) = (a.plane_basis().0, b.plane_basis().0);
             let semi = [a.semi_u(), b.semi_u(), a.semi_v(), b.semi_v()];
             (
                 plane

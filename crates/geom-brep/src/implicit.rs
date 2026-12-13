@@ -688,7 +688,8 @@ fn quadric_harmonics<T: Real>(
     let (a, b) = conic.semi_axes();
     let d = conic.frame().origin() - origin;
     let e = perp(d);
-    let (up, vp) = (perp(conic.u_ref()), perp(conic.v_ref()));
+    let (u, v) = conic.plane_basis();
+    let (up, vp) = (perp(u), perp(v));
     let (aa, bb) = (a.powi(2) * up.norm_squared(), b.powi(2) * vp.norm_squared());
     let per = two * r;
     #[cfg(test)]
@@ -699,12 +700,17 @@ fn quadric_harmonics<T: Real>(
     };
     #[cfg(not(test))]
     let c2_bb = bb;
+    // Formed in the principal anomaly and restated in the parameter.
+    let (c1, s1) =
+        conic.harmonic_in_parameter(1, (two * a * e.dot(up) / per, two * b * e.dot(vp) / per));
+    let (c2, s2) =
+        conic.harmonic_in_parameter(2, ((aa - c2_bb) * half / per, a * b * up.dot(vp) / per));
     ConicHarmonics {
         c0: (e.norm_squared() + (aa + bb) * half - r.powi(2)) / per,
-        c1: two * a * e.dot(up) / per,
-        s1: two * b * e.dot(vp) / per,
-        c2: (aa - c2_bb) * half / per,
-        s2: a * b * up.dot(vp) / per,
+        c1,
+        s1,
+        c2,
+        s2,
         terms: (d.norm() + conic.speed_hi()).powi(2) + r.powi(2),
         per,
         floor: T::one(),
@@ -781,7 +787,7 @@ pub fn conic_cone_harmonics<T: Real>(
     let (sin_a, cos_a) = half_angle.sin_cos();
     let (cc, ss) = (cos_a.powi(2), sin_a.powi(2));
     let (a, b) = conic.semi_axes();
-    let (u, v) = (conic.u_ref(), conic.v_ref());
+    let (u, v) = conic.plane_basis();
     let d = conic.frame().origin() - apex;
     let perp = |x: Vec3<T>| {
         let along = c_axis.get().dot(x);
@@ -854,7 +860,7 @@ pub fn conic_cone_harmonics<T: Real>(
     // its radius.
     let abs_dot =
         |x: Vec3<T>, y: Vec3<T>| (x.x * y.x).abs() + (x.y * y.y).abs() + (x.z * y.z).abs();
-    let (n, uu_ref) = (conic.axis(), conic.u_ref());
+    let (n, uu_ref) = (conic.axis(), conic.plane_basis().0);
     let v_abs = Vec3::new(
         (n.y * uu_ref.z).abs() + (n.z * uu_ref.y).abs(),
         (n.z * uu_ref.x).abs() + (n.x * uu_ref.z).abs(),
@@ -887,12 +893,15 @@ pub fn conic_cone_harmonics<T: Real>(
         - harmonic_sup_scalar((uu - vv) * half, a * b * u.dot(v))
         - rounding_charge(reach_m.powi(2));
     let near = near_sq.max(T::zero()).sqrt();
+    // Formed in the principal anomaly and restated in the parameter.
+    let (c1, s1) = conic.harmonic_in_parameter(1, (form(1), form(2)));
+    let (c2, s2) = conic.harmonic_in_parameter(2, (form(3), form(4)));
     ConicHarmonics {
         c0: form(0),
-        c1: form(1),
-        s1: form(2),
-        c2: form(3),
-        s2: form(4),
+        c1,
+        s1,
+        c2,
+        s2,
         terms,
         per,
         floor: sin_a.min(cos_a) * near / per,
@@ -1017,7 +1026,8 @@ pub(crate) fn conic_axis_distance_floor<T: Real>(conic: &dyn Conic<T>, axis: geo
         x - axis.get() * along
     };
     let d = conic.frame().origin() - origin;
-    let (e, up, vp) = (perp(d), perp(conic.u_ref()), perp(conic.v_ref()));
+    let (u, v) = conic.plane_basis();
+    let (e, up, vp) = (perp(d), perp(u), perp(v));
     let (aa, bb) = (a.powi(2) * up.norm_squared(), b.powi(2) * vp.norm_squared());
     // `speed_hi` bounds both semi-axes: the invariant `ConicHarmonics::terms`
     // states.
@@ -1185,7 +1195,7 @@ pub fn conic_torus_harmonics<T: Real>(
     } = torus;
     let (two, half) = (T::from_f64(2.0), T::from_f64(0.5));
     let (a, b) = conic.semi_axes();
-    let (u, v) = (conic.u_ref(), conic.v_ref());
+    let (u, v) = conic.plane_basis();
     let w = conic.frame().origin() - t_center;
     let (aa, bb) = (a.powi(2) * u.norm_squared(), b.powi(2) * v.norm_squared());
     let rr = major_radius.powi(2);
@@ -1226,8 +1236,14 @@ pub fn conic_torus_harmonics<T: Real>(
     let four_rr = T::from_f64(4.0) * rr;
     let (mut cos, mut sin) = ([zero; 5], [zero; 5]);
     for j in 0..5 {
-        cos[j] = pp_c[j] - four_rr * (s.0[j] - hh_c[j]);
-        sin[j] = pp_s[j] - four_rr * (s.1[j] - hh_s[j]);
+        // Formed in the principal anomaly and restated in the parameter.
+        (cos[j], sin[j]) = conic.harmonic_in_parameter(
+            j as u32,
+            (
+                pp_c[j] - four_rr * (s.0[j] - hh_c[j]),
+                pp_s[j] - four_rr * (s.1[j] - hh_s[j]),
+            ),
+        );
     }
     let abs_sum = |c: [T; 5], s: [T; 5]| {
         c.iter()
@@ -1381,18 +1397,14 @@ pub fn conic_torus_jet<T: Real>(
         dir: t_axis,
     } = torus;
     use geom_core::running::{cross, dot, exact_vec};
-    let ulp = T::from_f64(2.0 * geom_core::UNIT_ROUNDOFF);
-    let (sin, cos) = theta.sin_cos();
-    let transcendental = |x: T| Rounded {
-        value: x,
-        error: ulp * x.abs(),
-    };
-    let (sin, cos) = (transcendental(sin), transcendental(cos));
+    // The principal anomaly at the parameter, each sine and cosine
+    // charged an ulp.
+    let (sin, cos) = conic.running_principal_anomaly(theta);
     let (a, b) = {
         let (a, b) = conic.semi_axes();
         (Rounded::exact(a), Rounded::exact(b))
     };
-    let (n, u) = (exact_vec(conic.axis()), exact_vec(conic.u_ref()));
+    let (n, u) = (exact_vec(conic.axis()), exact_vec(conic.plane_basis().0));
     let v = cross(n, u);
     let c = exact_vec(Vec3::new(
         conic.frame().origin().x,

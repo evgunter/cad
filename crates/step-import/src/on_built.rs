@@ -399,7 +399,7 @@ impl Conic {
                 })
             }
             Curve3::Ellipse(e) => {
-                let (u, n) = (e.u_ref(), e.axis());
+                let (u, n) = (e.plane_basis().0, e.axis());
                 Some(Self {
                     center: e.frame().origin(),
                     a: u * e.semi_u(),

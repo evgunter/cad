@@ -97,8 +97,11 @@
 //! extent along a direction over a span ([`Conic::extent_along`]) and
 //! its cover over a span ([`Conic::cover_over`]), each stated from the
 //! stored point. The directions ([`Conic::axis`], and as its unit
-//! witness [`Conic::axis_unit`]; [`Conic::u_ref`], [`Conic::v_ref`])
-//! are stored and derive nothing.
+//! witness [`Conic::axis_unit`]; the principal directions,
+//! [`Conic::plane_basis`], which state no parameter) are stored and
+//! derive nothing; the parameter is paired with directions only by the
+//! conic's own readings ([`Conic::semi_diameters`],
+//! [`Conic::major_frame`]).
 //!
 //! Each conic evaluates one way, [`Conic::point_at`], and
 //! [`Conic::running_point`] is that evaluation operation for operation
@@ -258,11 +261,15 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// as a witness.
     fn axis_unit(&self) -> UnitVec3<T>;
 
-    /// The unit seam, as stored: the direction `θ = 0` lies along.
-    fn u_ref(&self) -> Vec3<T>;
-
-    /// `axis × u_ref`, crossed on each read as [`Frame::v_ref`] is.
-    fn v_ref(&self) -> Vec3<T>;
+    /// **A unit basis of the conic's plane along its principal
+    /// directions**, `(û, axis × û)` as stored, the second crossed on each
+    /// read as [`Frame::v_ref`] is. It states no parameter: on a circle and
+    /// on an ellipse held at its centre the parameter's zero lies along
+    /// `û`, and on an ellipse held on its arc at its anchor, wherever on
+    /// the turn that is. A reader that pairs a direction with the
+    /// parameter reads [`Self::semi_diameters`], [`Self::major_frame`] or
+    /// the conic's own evaluators.
+    fn plane_basis(&self) -> (Vec3<T>, Vec3<T>);
 
     /// `(semi_u, semi_v)` in stored order: a circle's are its radius
     /// twice. Both are [`Size`]s; an enclosure may reach below zero, and
@@ -404,12 +411,16 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// rather than a point.
     fn unit_of(&self, w: Vec3<T>) -> (T, T) {
         let (a, b) = self.semi_axes();
-        (w.dot(self.u_ref()) / a, w.dot(self.v_ref()) / b)
+        let (u, v) = self.plane_basis();
+        (w.dot(u) / a, w.dot(v) / b)
     }
 
-    /// **The conic's harmonic along `n`**: `(a·(u_ref·n), b·(v_ref·n))`,
-    /// so `(P(θ) − center)·n = first·cos θ + second·sin θ`. `n` need not
-    /// be unit: the pair is linear in it.
+    /// **The conic's harmonic along `n`**: its semi-diameters'
+    /// ([`Self::semi_diameters`]) components along `n`, so
+    /// `(P(θ) − center)·n = first·cos θ + second·sin θ` in the parameter:
+    /// `(a·(û·n), b·(v̂·n))` on a circle and on an ellipse held at its
+    /// centre, turned by the anchor's anomaly on one held on its arc. `n`
+    /// need not be unit: the pair is linear in it.
     ///
     /// Read off `n`'s part across the conic's plane, `(â × n) × â`, which
     /// the frame's directions see as `n` itself, formed with no
@@ -448,11 +459,48 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         self.azimuth(p).near(crate::mid_param(t0, t1))
     }
 
-    /// The semi-axis vectors `semi_u·u_ref` and `semi_v·v_ref`, in stored
-    /// order: the conic is `center + cos θ·first + sin θ·second`.
-    fn semi_axis_vectors(&self) -> (Vec3<T>, Vec3<T>) {
+    /// **The conjugate semi-diameters at the parameter's zero and a
+    /// quarter turn on**: the conic is `center + cos θ·first + sin θ·second`.
+    /// On a circle and on an ellipse held at its centre they are the
+    /// semi-axis vectors `semi_u·û` and `semi_v·(axis × û)` in stored order
+    /// ([`Self::plane_basis`]); on an ellipse held on its arc at the
+    /// anomaly `θ₀` they are those turned by it,
+    /// `(U·cos θ₀ + V·sin θ₀, V·cos θ₀ − U·sin θ₀)`, which are not
+    /// perpendicular off a vertex.
+    fn semi_diameters(&self) -> (Vec3<T>, Vec3<T>) {
         let (a, b) = self.semi_axes();
-        (self.u_ref() * a, self.v_ref() * b)
+        let (u, v) = self.plane_basis();
+        (u * a, v * b)
+    }
+
+    /// **`(sin θ, cos θ)` of the eccentric anomaly from the principal
+    /// direction `û` ([`Self::plane_basis`]) at the parameter `t`**: `t`'s
+    /// own on a circle and on an ellipse held at its centre, and those of
+    /// `θ₀ + t` on one held on its arc at the anomaly `θ₀`. For a reader
+    /// that states the conic about its centre in its principal frame
+    /// ([`Self::frame`], `centre + û·a·cos θ + v̂·b·sin θ`) and evaluates
+    /// that statement at a parameter; it leaves with the frame.
+    fn principal_anomaly(&self, t: T) -> (T, T) {
+        t.sin_cos()
+    }
+
+    /// [`Self::principal_anomaly`] in running arithmetic: each sine and
+    /// cosine charged an ulp, and on an ellipse held on its arc the angle
+    /// sum's products and sums their rounding, the stored phase exact.
+    fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
+        running_sin_cos(t)
+    }
+
+    /// **A harmonic of order `k` written in the principal anomaly,
+    /// `c·cos kθ + s·sin kθ`, restated in the parameter**: the pair as
+    /// given on a circle and on an ellipse held at its centre, and on one
+    /// held on its arc at `θ₀`, `θ = θ₀ + t`, the pair turned by `kθ₀`
+    /// (to the bit at a vertex anchor, `θ₀ = 0`). For a reader that forms
+    /// a harmonic about the centre in the principal frame
+    /// ([`Self::frame`]) and reads or solves it at parameters; it leaves
+    /// with the frame.
+    fn harmonic_in_parameter(&self, _k: u32, cs: (T, T)) -> (T, T) {
+        cs
     }
 
     /// A bound on the curvature over the carrier, `speed_hi / speed_lo²`:
@@ -489,11 +537,8 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     fn axis_unit(&self) -> UnitVec3<T> {
         (**self).axis_unit()
     }
-    fn u_ref(&self) -> Vec3<T> {
-        (**self).u_ref()
-    }
-    fn v_ref(&self) -> Vec3<T> {
-        (**self).v_ref()
+    fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
+        (**self).plane_basis()
     }
     fn semi_axes(&self) -> (T, T) {
         (**self).semi_axes()
@@ -574,8 +619,17 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     {
         (**self).param_in(p, span)
     }
-    fn semi_axis_vectors(&self) -> (Vec3<T>, Vec3<T>) {
-        (**self).semi_axis_vectors()
+    fn semi_diameters(&self) -> (Vec3<T>, Vec3<T>) {
+        (**self).semi_diameters()
+    }
+    fn principal_anomaly(&self, t: T) -> (T, T) {
+        (**self).principal_anomaly(t)
+    }
+    fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
+        (**self).running_principal_anomaly(t)
+    }
+    fn harmonic_in_parameter(&self, k: u32, cs: (T, T)) -> (T, T) {
+        (**self).harmonic_in_parameter(k, cs)
     }
     fn curvature_hi(&self) -> T {
         (**self).curvature_hi()
@@ -892,13 +946,13 @@ impl<T: Real> Circle<T> {
         self.at.axis_unit()
     }
 
-    /// The unit seam ([`Conic::u_ref`]).
+    /// The unit seam, `θ = 0` along it.
     #[must_use]
     pub fn u_ref(&self) -> Vec3<T> {
         self.at.u_ref()
     }
 
-    /// `axis × u_ref` ([`Conic::v_ref`]).
+    /// `axis × u_ref`.
     #[must_use]
     pub fn v_ref(&self) -> Vec3<T> {
         self.at.v_ref()
@@ -981,12 +1035,8 @@ impl<T: Real> Conic<T> for Circle<T> {
         self.at.axis_unit()
     }
 
-    fn u_ref(&self) -> Vec3<T> {
-        self.at.u_ref()
-    }
-
-    fn v_ref(&self) -> Vec3<T> {
-        self.at.v_ref()
+    fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.at.u_ref(), self.at.v_ref())
     }
 
     fn semi_axes(&self) -> (T, T) {
@@ -1334,16 +1384,11 @@ impl<T: Real> Ellipse<T> {
         self.at.axis_unit()
     }
 
-    /// The unit seam ([`Conic::u_ref`]).
+    /// The unit principal directions, stating no parameter
+    /// ([`Conic::plane_basis`]).
     #[must_use]
-    pub fn u_ref(&self) -> Vec3<T> {
-        self.at.u_ref()
-    }
-
-    /// `axis × u_ref` ([`Conic::v_ref`]).
-    #[must_use]
-    pub fn v_ref(&self) -> Vec3<T> {
-        self.at.v_ref()
+    pub fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.at.u_ref(), self.at.v_ref())
     }
 
     /// **This ellipse at another scalar, where the sealed `lift` has an
@@ -1565,12 +1610,45 @@ impl<T: Real> Conic<T> for Ellipse<T> {
         self.at.axis_unit()
     }
 
-    fn u_ref(&self) -> Vec3<T> {
-        self.at.u_ref()
+    fn plane_basis(&self) -> (Vec3<T>, Vec3<T>) {
+        Ellipse::plane_basis(self)
     }
 
-    fn v_ref(&self) -> Vec3<T> {
-        self.at.v_ref()
+    fn semi_diameters(&self) -> (Vec3<T>, Vec3<T>) {
+        let (u, v) = (
+            self.at.u_ref() * self.semi_u.get(),
+            self.at.v_ref() * self.semi_v.get(),
+        );
+        match self.held {
+            Held::Centre => (u, v),
+            Held::Arc { phase: (c0, s0) } => (u * c0 + v * s0, v * c0 - u * s0),
+        }
+    }
+
+    fn principal_anomaly(&self, t: T) -> (T, T) {
+        self.basis(t).0
+    }
+
+    fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
+        let (s, c) = running_sin_cos(t);
+        match self.held {
+            Held::Centre => (s, c),
+            Held::Arc { phase: (c0, s0) } => {
+                let (c0, s0) = (Rounded::exact(c0), Rounded::exact(s0));
+                (s0 * c + c0 * s, c0 * c - s0 * s)
+            }
+        }
+    }
+
+    fn harmonic_in_parameter(&self, k: u32, (c, s): (T, T)) -> (T, T) {
+        match self.held {
+            Held::Centre => (c, s),
+            // `cos k(θ₀ + t)` and `sin k(θ₀ + t)` by the angle sum, `kθ₀`
+            // turned in `k` exact-phase steps.
+            Held::Arc { phase: (c0, s0) } => {
+                (0..k).fold((c, s), |(c, s), _| (c * c0 + s * s0, s * c0 - c * s0))
+            }
+        }
     }
 
     fn semi_axes(&self) -> (T, T) {
@@ -1679,10 +1757,7 @@ impl<T: Real> Conic<T> for Ellipse<T> {
                 // added back, `y` itself (its zero's sign too) at the
                 // seam's own vertex.
                 let (x, y) = (a * c0 + wu, wv - (T::zero() - b * s0));
-                Azimuth::of(
-                    c0 * (wv * a) - s0 * (wu * b),
-                    c0 * (x * b) + s0 * (y * a),
-                )
+                Azimuth::of(c0 * (wv * a) - s0 * (wu * b), c0 * (x * b) + s0 * (y * a))
             }
         }
     }
@@ -2076,7 +2151,10 @@ mod tests {
                         "run back at {theta}: {x:?}"
                     );
                     assert!(
-                        same(Conic::point_at(&both, theta), Conic::point_at(&half, -theta)),
+                        same(
+                            Conic::point_at(&both, theta),
+                            Conic::point_at(&half, -theta)
+                        ),
                         "both against the half turn at {theta}: {x:?}"
                     );
                     // Held at its centre the half turn is `θ ↦ θ + π`, and
@@ -2728,8 +2806,7 @@ mod tests {
                     );
                 }
                 let lift = Interval::from_f64;
-                let wide =
-                    |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
+                let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
                 let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
                 let width = |p: Point3<Interval>| {
                     [p.x, p.y, p.z]
@@ -2769,7 +2846,10 @@ mod tests {
         let frame = crate::Frame::new(at, n, toward);
         let own = (at - Point3::origin()).norm();
         for a in [1e4, 1e5, 1e6] {
-            let semi = (geom_core::Size::fixture(a), geom_core::Size::fixture(0.37 * a));
+            let semi = (
+                geom_core::Size::fixture(a),
+                geom_core::Size::fixture(0.37 * a),
+            );
             let worst = |k: &Ellipse<f64>| {
                 let speed = k.derivative_at(0.0);
                 [-3e-10, -1e-10, 7e-11, 2e-10, 3.3e-10]
@@ -2777,7 +2857,13 @@ mod tests {
                     .map(|d: f64| (k.point_at(d) - (at + speed * d)).norm())
                     .fold(0.0, f64::max)
             };
-            for phase in [(1.0, 0.0), (0.0, -1.0), (0.6, 0.8), (-0.28, 0.96), (-0.8, -0.6)] {
+            for phase in [
+                (1.0, 0.0),
+                (0.0, -1.0),
+                (0.6, 0.8),
+                (-0.28, 0.96),
+                (-0.8, -0.6),
+            ] {
                 let e = Ellipse::anchored_at(frame, semi, phase);
                 for (what, k) in [
                     ("as minted", e),

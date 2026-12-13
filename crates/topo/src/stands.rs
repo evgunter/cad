@@ -542,7 +542,11 @@ fn line_meetings<T: Decide>(
             conic(center, axis, u_ref, radius, radius)
         }
         geom::Curve3::Ellipse(ellipse) => {
-            let (center, axis, u_ref) = (ellipse.frame().origin(), ellipse.axis(), ellipse.u_ref());
+            let (center, axis, u_ref) = (
+                ellipse.frame().origin(),
+                ellipse.axis(),
+                ellipse.plane_basis().0,
+            );
             let (semi_u, semi_v) = (ellipse.semi_u(), ellipse.semi_v());
             conic(center, axis, u_ref, semi_u, semi_v)
         }

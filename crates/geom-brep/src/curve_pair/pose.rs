@@ -2061,7 +2061,13 @@ pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T 
 /// coincident conics' `d1` and `d2` enclose zero, and their self-dots
 /// read as interval products reach below it.
 fn frame_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let ((e1, e2), (f1, f2)) = (e.semi_axis_vectors(), f.semi_axis_vectors());
+    // The semi-axis vectors: the map's own, whatever the parameter's
+    // phase (a conjugate pair's cross cancels off a vertex).
+    let principal = |k: &dyn Conic<T>| {
+        let ((u, v), (a, b)) = (k.plane_basis(), k.semi_axes());
+        (u * a, v * b)
+    };
+    let ((e1, e2), (f1, f2)) = (principal(e), principal(f));
     let up = e1.cross(e2).dot(f1.cross(f2));
     let f2 = f2 * (up / up.abs());
     let (x, y) = (f1.dot(e1) + f2.dot(e2), f2.dot(e1) - f1.dot(e2));
@@ -2257,8 +2263,8 @@ fn coplanar_circles<T: Decide>(
     let (near, far) = ((ra - d).abs(), ra + d);
     let (lo, hi) = (near - rb, far - rb);
     let swing = T::from_f64(4.0) * ra * d;
-    let toward =
-        Azimuth::of(w.dot(ka.v_ref()), w.dot(ka.u_ref())).principal_as(row::BRANCH, Band::least());
+    let toward = Azimuth::of(w.dot(ka.plane_basis().1), w.dot(ka.plane_basis().0))
+        .principal_as(row::BRANCH, Band::least());
     let range = Range {
         lo,
         hi,
@@ -2467,8 +2473,9 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
 )]
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
-    let (ub, vb) = (kb.u_ref(), kb.v_ref());
-    let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
+    let (ub, vb) = kb.plane_basis();
+    // `ρ` below is a whole turn's swing, the same along any conjugate pair.
+    let (ua, va) = ka.semi_diameters();
     let squares = (big_a.powi(2), big_b.powi(2));
     let d = ka.center() - kb.center();
     // A derived centre rounds at its semi-axes' scale: charged on each
@@ -2897,7 +2904,7 @@ mod held_bound_rows {
                 geom_core::Size::fixture(b),
             );
             let (ka, kb): (&dyn Conic<f64>, &dyn Conic<f64>) = (&arc, &held);
-            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.u_ref());
+            let (s, u) = ([anchor.x, anchor.y, anchor.z], ka.plane_basis().0);
             let c = kb.center();
             let gap = [(s[0], u.x, c.x), (s[1], u.y, c.y), (s[2], u.z, c.z)]
                 .iter()
