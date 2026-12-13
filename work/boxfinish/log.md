@@ -3907,3 +3907,14 @@ Closed: `two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`.
 Next on this ground: `a-parted-leaf-says-what-parted` (P3, E; E6 signed
 in PR 9088), dispatched to the same lane as an easy follow-up this
 sitting's context makes cheap.
+
+## 2026-12-13 19:15 UTC: a parted leaf says what parted, dispatched
+
+`a-parted-leaf-says-what-parted` (P3, E) goes to turn-engine's
+implementer on `boxfinish/parted-at`. It is a follow-up this sitting's
+context makes cheap: E6's `Parted { node, at }` was signed in PR 9088,
+and `at` is the comparison's own parting value, which PR 9101 just
+built. The row is the spec.
+Tier: single FULL review on Opus 5.5. The change is a refusal's
+signature, its rendering and goldens, plus one loud stop for a state
+measured unreachable. A missed defect would be cheap, and Fable is out.
