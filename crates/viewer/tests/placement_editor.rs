@@ -2006,16 +2006,13 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
         tool.line(row, pncad::document::Speaker::of(session.committed_doc()))
     };
     let line = said(&tool, 0);
-    let top = Said(&post_top, pncad::document::Speaker::of(doc))
-        .sentence()
-        .to_string();
     assert!(
         line.starts_with("on: ") && line.contains("; to: ") && !line.contains("none picked"),
         "mate 1 says both sides: {line}"
     );
     assert!(
         !line.contains("as written"),
-        "mate 1 names the faces it reads, not `as written`: {line} (the on pick read {top})"
+        "mate 1 names the faces it reads, not `as written`: {line}"
     );
 
     // A second row begun (one pick), then mate 1 struck: the strike
