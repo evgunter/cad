@@ -4,8 +4,9 @@ kind: issue
 title: A line edge's description lerps its two points while its carrier reads the line's recorded stride, so the edge holds the line twice
 status: open
 opened: 2026-12-13
-priority: P2
+priority: P1
 cost: M
+refs: [a-door-reading-the-minted-axis-loses-identities-with-quotient-minted-partners]
 ---
 
 
@@ -38,6 +39,44 @@ authority (`SketchSegment::point` is exact at `s = 0` and `s = 1` by
 the lerp), so moving it to `start + t·director` changes what a split
 edge's ends are as well as what every one of those readers takes in.
 That is its own unit, sized by its readers.
+
+## The sentence it leaves untrue
+
+The agreed final state's "Every reader reads the pair and none reads
+the two points: … the edge's own description (`start + t·director`,
+`t` in `[0, length]`)". Today a swept line edge's carrier reads the
+pair; its description reads the two points.
+
+## Endpoint authority, today and after the line pair
+
+A split edge's ends are its description's: `SketchSegment::point` at
+the range's ends (`MappedCurve::eval`), the lerp exact at `s = 0` and
+`s = 1`, so the authored vertices. The line pair did not move that. What
+it moved is the carrier: before it, `UnitVec2::chord(b − a)` (unit and
+norm from one read); after it, the side's stride. On the quotient arm
+those are the same arithmetic. On the axis arm the stride holds the
+exact axis and the other component signed, where the chord read gave
+the quotient and `√(x²)`. The carrier's end against `b` is held by
+`sweep` `swept::tests::a_placed_lines_carrier_ends_at_its_far_vertex_from_the_minted_stride`
+(within rounding at `f64`, enclosing at `Interval`, `Zero` with no rule
+and no numeric decision at `Sym<Interval>` on the axis arm).
+
+## The description's readers (production, at the line pair's merge)
+
+Pattern `SketchSegment::Line` over `crates/*/src`. Its blind spot is a
+reader through `SketchSegment::point`/`MappedCurve::eval`, which
+interpolates by construction.
+
+| site | reads `a`, `b` to |
+|---|---|
+| `geom_brep::mapped::SketchSegment::point` | only-interpolates (the lerp: the endpoint authority) |
+| `sweep::skin::segment_curve`, the line arm | **derives** an extent (`a.distance(b).structure_positive()`, the zero-length gate) and lays a degree-1 NURBS through the two points |
+| `topo::offset_axial` (`PlacedSegment` re-described from moved ends) | only-interpolates (rewrites `{ a, b }` from the edge's placed ends) |
+| `topo::replace_face::move_mapped_endpoint` | only-interpolates (moves one end, reads the other by `eval`) |
+| `topo::transform`, `topo::split`, `topo::replace_face` (`PlacedSegment` carried) | only-interpolates (passes the segment through) |
+| `geom_brep::certify` (`PlacedSegment` evaluated) | only-interpolates (samples by `eval`) |
+| `sweep::swept::sketch_segment` | writes `{ a, b }` from the swept segment's vertices |
+| `step-import::adopt` | writes `{ (t0, 0), (t1, 0) }` from an adopted carrier's frame |
 
 ## What would close it
 

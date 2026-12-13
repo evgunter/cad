@@ -3533,10 +3533,17 @@ impl<T: Real> Core<T> {
         let [a, b, ..] = self.verts.as_slice() else {
             unreachable!("two vertices, checked above")
         };
-        Ok(leg_arm(
-            carrier_of(a.leaving.arc()),
-            (b.at - a.at).norm_squared().sqrt(),
-        ))
+        Ok(match a.leaving {
+            Leaving::Line {
+                stride: Some(stride),
+            } => stride.length(),
+            Leaving::Line { stride: None } => {
+                unreachable!("a stored line holds its stride")
+            }
+            Leaving::Arc(built) => {
+                leg_arm(carrier_of(Some(built)), (b.at - a.at).norm_squared().sqrt())
+            }
+        })
     }
 }
 
@@ -3632,6 +3639,29 @@ impl<T: Decide> Core<T> {
     fn chord_stride(&self, to: Point2<T>) -> Result<Stride<T>, PathError<T>> {
         seg::mint_stride(to - self.head()?)
             .map_err(|unsigned| PathError::escalated(unsigned.source))
+    }
+
+    /// **A tangent arc verb's leg, as it is stored, and its arm**: the
+    /// arc it built and the lever on its chord, or, where its target lies
+    /// on the departure ray and the leg is a line, the line's stride from
+    /// the head to `to` and that stride's length.
+    fn tangent_leg(
+        &self,
+        g: &TangentArcGeom<T>,
+        to: Point2<T>,
+    ) -> Result<(Leaving<T>, T), PathError<T>> {
+        Ok(match g.arc {
+            Some(built) => (Leaving::Arc(built), leg_arm(g.carrier, g.chord)),
+            None => {
+                let stride = self.chord_stride(to)?;
+                (
+                    Leaving::Line {
+                        stride: Some(stride),
+                    },
+                    stride.length(),
+                )
+            }
+        })
     }
 
     /// The stride stored for the segment leaving vertex `k`, where it
@@ -6391,9 +6421,9 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tol: Tol,
     ) -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>> {
         let g = self.tangent_arc_geom(p, tol)?;
+        let (leaving, arm) = self.core.tangent_leg(&g, p)?;
         self.core
-            .push(p, Emitted::ArcLeg(Leaving::of(g.arc)), PieceRole::Leg)?;
-        let arm = leg_arm(g.carrier, g.chord);
+            .push(p, Emitted::ArcLeg(leaving), PieceRole::Leg)?;
         Ok(in_state(self.core, leg_end_tip(p, g.end_ang, arm)))
     }
 
@@ -6417,7 +6447,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             site: "close before the entry direction is bound",
         })?;
         let g = self.tangent_arc_geom(start_pos, tol)?;
-        let arm = leg_arm(g.carrier, g.chord);
+        let (leaving, arm) = self.core.tangent_leg(&g, start_pos)?;
         seam_joint(
             &mut self.core,
             seam,
@@ -6426,7 +6456,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
             tol,
         )?;
         self.core
-            .close_leaving(Emitted::ArcLeg(Leaving::of(g.arc)), PieceRole::Leg)?;
+            .close_leaving(Emitted::ArcLeg(leaving), PieceRole::Leg)?;
         self.core.build(tol)
     }
 }
