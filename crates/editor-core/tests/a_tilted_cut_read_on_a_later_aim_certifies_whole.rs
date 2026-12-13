@@ -6,8 +6,8 @@
 //! ±0.2 a few side reads answer on a later aim, past an earlier ray the
 //! box left undecided: the record holds the side read once and nothing
 //! of the abandoned ray, so those leaves certify on the witness's
-//! record. Where an abandoned ray's steps reach the record, they part
-//! from the witness and the box does not certify whole.
+//! record. Where an abandoned ray's steps reach the record, the leaves
+//! part from the witness or bisect further.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, slid, step};
@@ -140,9 +140,10 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// the drive answered on an aim after its first (the door watch), so the
 /// row cannot go vacuous, in 25 leaves (24 splits; 3 of 207 side reads on
 /// a later aim). Red where an abandoned attempt leaves the leaf's record
-/// something its witness's does not: an escalation the leaf bisects on
-/// (more splits), or a verdict its certifying vector reads (a parted
-/// leaf, refused).
+/// something its witness's does not: its escalations, which the leaf
+/// bisects on (the door's mutant M1: 58 leaves, 57 splits), or its
+/// verdicts, which part the leaf from its witness (M5: two leaves
+/// refused `Parted`).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
     let half = 0.2;
