@@ -2,11 +2,12 @@
 id: a-nodes-op-and-its-keys-walk-its-reads-separately
 kind: issue
 title: A node's op and its keys walk its reads separately: run_op re-resolves each member read that wire::seen_reads already resolved, and rows hold the two equal
-status: dispatched
+status: closed
 opened: 2026-11-23
 priority: P1
 cost: H
 branch: boxfinish/one-walk
+closed: 2026-12-06
 ---
 
 
@@ -46,3 +47,18 @@ Not local, so not done in PR 7512.
 
 **Owed:** the op reading through the list, or the reason the two walks
 stay, written at `seen_reads`.
+
+## Closed
+
+PR 8456 (2026-12-06). The op reads through the list: `run_op` takes a
+node's `Reads` (`eval/wire/reads.rs`, built by `seen_reads` alone) and
+no results map, and every reader takes its operand from a `View` of
+the list, which holds what the list names and nothing past it; a
+member read's view holds that member alone. `NodeValue::whole`, the
+`family_of`/`family_holding` doors, `projected_from` and the census of
+`whole()`'s callers went with it. `pose::key_words` stays a walk of the
+recipe beside the list, its reason written at it: it reads no value.
+Making the reach unrepresentable found readers through a pick of a pick
+and a selection of a pick, which reached no operation at all
+(`work/doctail/a-pick-of-a-pick-reaches-no-operation-its-reader-reads`,
+closed by the same PR).

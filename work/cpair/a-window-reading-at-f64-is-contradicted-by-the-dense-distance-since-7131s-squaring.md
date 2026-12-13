@@ -123,3 +123,13 @@ what the PR's head draws instead):
   after: `draw 34 f64: Recedes on (1.677585821052264e-8, 2.6621070871732315e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 602.4292560893632, y: -486.4329152900221, z: -1.783177591301531e-5 }, axis: Vec3 { x: 1.220787418830171e-8, y: -1.8226067260805966e-8, z: 0.9999999999999998 }, u_ref: Vec3 { x: -0.785174878093021, y: 0.6192740999037578, z: 2.0872247525295697e-8 } }, held: Centre, semi_u: Size(854.3294441882035), semi_v: Size(471.18029679853066) }) b (83.50501528380322, 74.24878217946392)`
 - `0xb0b8f23e852c2ff1` at default, before: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464998e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
   after: `draw 17 f64: Recedes on (-4.428749733424251e-8, -4.3102197854495696e-8) ring None: a Ellipse(Ellipse { at: Frame { origin: Point3 { x: 202.05269192809396, y: -13.243226428202531, z: -1.4859569135050482e-10 }, axis: Vec3 { x: 4.723773518056451e-13, y: -1.3181218593464996e-12, z: 1.0 }, u_ref: Vec3 { x: -0.9978607217761606, y: 0.065375683066105, z: 5.575399221426342e-13 } }, held: Centre, semi_u: Size(267.8699079314072), semi_v: Size(527.8471721592031) }) b (65.38386017676014, 65.34121082433343)`
+
+## 2026-12-12: a second seed, red on main (BOXFINISH pose-rate)
+
+`curve_pair::pose::window::oracle::each_window_reading_holds_on_a_dense_distance`
+drew `CAD_FUZZ_SEED=0xb02c0d8217228265` on PR 8458's gate (run
+49026263049). At the 1e-12 band, draw 52 reads `Recedes` at `f64` on
+(−6.46e-8, −5.15e-8) of a circle of radius 583 centred about 460 m out,
+where the dense distance does not recede. The same seed reproduces on
+`origin/main` `6de718b296` with the same one contradiction, so it is
+this row's shape and not the PR's.
