@@ -57,3 +57,8 @@
   Fable's usage is out. The neighbouring FORMWORDS row on the same
   sites stays FORMWORDS's. The track goes back `ready` when this lands.
   (PYDOOR orchestrator, sitting in)
+- 2026-12-12 — **PR 9038 (`pydoor/impeller-bolt-circle`) merges**,
+  closing `the-impeller-spells-its-blade-ring-where-bolt-circle-names-it`:
+  a one-call swap to `bolt_circle`, same node. Opus 5.5 implementer;
+  merged on the orchestrator's read, as logged at dispatch.
+  **Track handed back `ready`.** (PYDOOR orchestrator, sitting in)

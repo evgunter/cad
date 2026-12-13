@@ -2921,13 +2921,9 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 /// depth floor is each cell's own (`topo::clearance`'s `at_floor`):
 /// the cylinder band and the plane across an edge it refused at the
 /// departure arm reach a certificate before either cell reaches its
-/// floor. Mirrored, every ball is still capped, but the walk runs out
-/// of pairs on another cost: the plate's side-wall planes against their
-/// fillet bands, split along their tangent lines in the touching branch,
-/// which sit on dyadic grid lines only as built. That residue is
-/// `work/embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth.md`'s;
-/// the pose is pinned at its refusal, on the side wall `25v1`, so this
-/// row goes red the day it moves either way.
+/// floor. Mirrored, it is embedded once a plane cell holding two line
+/// edges with no common end is read as the strip between them; without
+/// that reading the walk runs out of pairs.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
@@ -2948,19 +2944,13 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         &body,
         &Affine3::translation(Vec3::new(0.1, 1.0 / 3.0, 1.0 / 7.0)),
     );
-    let mirrored_refusal = "Refused Budget { stop: Pairs { max_cell_pairs: 65536 }, \
-                            a: FaceKey(4v1), b: FaceKey(25v1) }";
     let mut wrong = Vec::new();
     for (pose, posed) in FOUR_POSES
         .into_iter()
         .map(|pose| (pose, in_named_pose(body.clone(), pose)))
         .chain([("off the dyadic grid", off_grid)])
     {
-        let want = if pose == "mirrored" {
-            mirrored_refusal
-        } else {
-            "Embedded"
-        };
+        let want = "Embedded";
         let of = posed.geometric();
         let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
         println!("the bracket at 0.249, {pose}: {got}");
