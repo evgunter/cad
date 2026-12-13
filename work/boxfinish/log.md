@@ -3347,3 +3347,38 @@ asked for one, or for the reason no input separates the stride from
 the re-rooted chord. Mint calls per arm, by temporary counter: the
 axis arm is 291 of 1,183 at the symbolic scalar over the editor
 corpus and unreachable at a numeric scalar by construction.
+
+## 2026-12-13 03:45 UTC: two-doors, the inclusion's generic sites are bracket reads, not crossings
+
+The two-doors lane sealed the inclusion's source list to `f64` and
+`Interval` and compiled, as asked. The 22 generic sites do not stop
+there: the bound propagates through 33 functions in `geom-brep` and 9
+in `topo` and ends at the certifying lanes' own trait impls for `Sym`
+and for the probe scalar (`ScalarLanes for Sym<T>`,
+`NurbsLane<Sym<T>>::admit_stored`, `NurbsLane<Probe>::admit_stored`,
+`AtRestPolicy` for both, `FinishedBody::Scalar`,
+`CertifiedLanes::held`). Each site takes the stored geometry's own
+interval and computes an enclosure at plain `Interval`. The
+designers' agreed state had said the inclusion "is used only by
+certifying code written at concrete scalars"; that premise is false
+as measured.
+
+Decided without a further designer round, because ratified text and
+the tracker already say what these are. At `Sym` over a box a site
+like this is E12's "any bracket taken of the value", which goes
+through the read door; that tier 3's lanes take the value's own
+interval instead is the filed debt
+`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+So the generic sites keep their bound and get one named read that
+says it reads brackets, with a sentence per scalar and an owed marker
+naming that row; the eleven concrete `f64` sites keep the inclusion;
+the read's `f64` and `Interval` instances are defined through the
+inclusion unless some reader depends on the decoration; and the
+lane's built census goes on the tier-3 row, whose list until now was
+read and swept only. The alternatives the lane offered and I did not
+take: one bound covering three things with no door name; and deleting
+the inclusion in favour of the read everywhere, which leaves no door
+whose type says "stored `f64` geometry".
+
+PR 9095's text is unaffected: its sentence on the inclusion (stored
+`f64` geometry read at a lane scalar, geometry only) still holds.
