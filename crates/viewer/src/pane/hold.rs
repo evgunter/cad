@@ -633,6 +633,117 @@ mod tests {
         );
     }
 
+    /// **A block shrinking after the person scrolled back over a held
+    /// scroll.** Block `a` grows 40 above the row the pointer rests on:
+    /// the hold scrolls the pane by 40. The person then wheels the pane
+    /// back to its top (the pointer still in the pane, so nothing is
+    /// given back), and `a` shrinks again. The hold gives its 40 of
+    /// scroll back to a pane that has none left to give, and reserves
+    /// nothing. Red if the row under the pointer moves on the shrink.
+    #[test]
+    fn rev5_a_shrink_after_the_person_scrolled_back_over_a_held_scroll() {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = PASSES);
+        let frame = Cell::new(0u32);
+        let row = Cell::new(0.0f32);
+        let run = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let n = frame.get();
+                let a = if (6..30).contains(&n) { 50.0 } else { 10.0 };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        reserved(ui);
+                        block(ui, "a", |ui| ui.add_space(a));
+                        let said = ui.label("ROW ROW ROW ROW");
+                        row.set(said.rect.top());
+                        ui.add_space(600.0);
+                        settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            row.get()
+        };
+        let moved = |at: egui::Pos2| vec![egui::Event::PointerMoved(at)];
+        let top = run(moved(egui::pos2(390.0, 290.0)));
+        let pointer = egui::pos2(10.0, top + 5.0);
+        // Frames 1..=9: the growth at 6 is held.
+        let held: Vec<f32> = (1..10).map(|_| run(moved(pointer))).collect();
+        assert!(
+            held.iter().all(|now| (now - top).abs() < 1.0),
+            "premise: the growth is held: {top} then {held:?}"
+        );
+        let (reserved_room, scrolled) = outstanding(&ctx);
+        assert!(
+            scrolled > 39.0 && reserved_room == 0.0,
+            "premise: held by a scroll: {reserved_room} reserved, {scrolled} scrolled"
+        );
+        // The person wheels the pane back to its top.
+        run(vec![
+            egui::Event::PointerMoved(pointer),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 400.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::default(),
+            },
+        ]);
+        // Frames 11..=29: the wheel's scroll plays out.
+        let wheeled: Vec<f32> = (11..30).map(|_| run(moved(pointer))).collect();
+        let before = *wheeled.last().expect("frames ran");
+        assert!(
+            (before - (top + 40.0)).abs() < 1.0,
+            "premise: the person's wheel took the pane back to its top, \
+             the row 40 lower: {top} then {wheeled:?}"
+        );
+        // Frame 30: `a` shrinks back.
+        let after: Vec<f32> = (30..40).map(|_| run(moved(pointer))).collect();
+        assert!(
+            after.iter().all(|now| (now - before).abs() < 1.0),
+            "the row under the pointer stays where the person left it: \
+             {before} then {after:?}"
+        );
+    }
+
+    /// **The "replaces the pointer's block" rule's reach.** A new
+    /// block landing in the span of a block that left is left uncounted
+    /// only while the pointer was inside the one that left; with the
+    /// pointer on a row under it, both the departure and the arrival
+    /// count.
+    #[test]
+    fn rev5_a_new_block_in_a_departed_blocks_span() {
+        // 1 (100..160) leaves; 2, new, 20 tall, is drawn where it began.
+        let was = [(key(9), (50.0, 10.0)), (key(1), (100.0, 60.0))];
+        let now = [(key(9), (50.0, 10.0)), (key(2), (100.0, 20.0))];
+        // Pointer on a row under 1: the row moves up 40.
+        assert_eq!(moved_above(&was, &now, 170.0), -40.0);
+        // Pointer inside 1, under where 2 lands: on what changed.
+        assert_eq!(moved_above(&was, &now, 150.0), 0.0);
+        // Two blocks leave (1 above the pointer's, 3 holding the
+        // pointer) and a new one lands in 3's span: 1's departure
+        // still counts, the arrival in 3's span does not.
+        let was = [
+            (key(9), (50.0, 10.0)),
+            (key(1), (60.0, 40.0)),
+            (key(3), (100.0, 60.0)),
+        ];
+        let now = [(key(9), (50.0, 10.0)), (key(2), (60.0, 20.0))];
+        // 2 is placed back at 60, in 1's span and above the pointer:
+        // it counts, and 1's leaving counts.
+        assert_eq!(moved_above(&was, &now, 150.0), -20.0);
+    }
+
     /// a block leaving while another arrives at the same y, and
     /// new blocks with no block drawn before them that was drawn last
     /// frame.

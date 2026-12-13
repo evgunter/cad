@@ -753,6 +753,239 @@ mod tests {
         );
     }
 
+    /// The painted top, per frame, of the status line holding `marker`,
+    /// over the real hold as the Properties pane draws the status: six
+    /// frames of `before` with the pointer resting on that line, then
+    /// `after`.
+    fn rev5_line_tops(before: &TreeRow, after: &TreeRow, marker: &str) -> (f32, Vec<f32>) {
+        let (at, then) = rev5_line_at(before, after, marker);
+        (at.y, then.into_iter().map(|at| at.y).collect())
+    }
+
+    /// [`rev5_line_tops`], with where the text began across too.
+    fn rev5_line_at(
+        before: &TreeRow,
+        after: &TreeRow,
+        marker: &str,
+    ) -> (egui::Pos2, Vec<egui::Pos2>) {
+        use core::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = crate::pane::hold::PASSES);
+        let frame = Cell::new(0u32);
+        let run = |at: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 400.0),
+                )),
+                events: vec![egui::Event::PointerMoved(at)],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let row = if frame.get() >= 6 { after } else { before };
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                        crate::pane::hold::reserved(ui);
+                        crate::pane::hold::block(ui, "standing", |ui| ui.label("Mate 7"));
+                        drawn(ui, row);
+                        ui.label("ROW");
+                        ui.add_space(600.0);
+                        crate::pane::hold::settle(ui, &Selection::None);
+                    });
+            });
+            output.textures_delta.clear();
+            frame.set(frame.get() + 1);
+            output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) if text.galley.text().contains(marker) => {
+                        Some(text.pos)
+                    }
+                    _ => None,
+                })
+                .expect("the marked line is painted")
+        };
+        let top = run(egui::pos2(490.0, 390.0));
+        let pointer = top + egui::vec2(6.0, 4.0);
+        let tops = (0..12).map(|_| run(pointer)).collect();
+        (top, tops)
+    }
+
+    /// **A site entry arriving before the one under the pointer.** The
+    /// pointer rests on a failure's site line; a run lands whose failure
+    /// cites one more entity, ahead of it. Site lines are keyed by their
+    /// place in the list, so the new entry takes the pointer's key and
+    /// the line the pointer was on is drawn under a new one. Red if that
+    /// line moves under the pointer.
+    #[test]
+    fn rev5_a_site_entry_arriving_before_the_one_under_the_pointer() {
+        let said = |lines: &[&str]| TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: Vec::new(),
+                site: lines
+                    .iter()
+                    .map(|line| tree::SiteSaid {
+                        line: (*line).into(),
+                        unlit: None,
+                    })
+                    .collect(),
+            },
+            ..placer_refused_row(None)
+        };
+        let held = "the edge the pointer rests on";
+        let (top, tops) = rev5_line_tops(
+            &said(&[held]),
+            &said(&["a face cited ahead of it", held]),
+            held,
+        );
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "the site line under the pointer stays put: {top} then {tops:?}"
+        );
+    }
+
+    /// **The control**: the same entry arriving after the one under the
+    /// pointer moves nothing.
+    #[test]
+    fn rev5_a_site_entry_arriving_after_the_one_under_the_pointer() {
+        let said = |lines: &[&str]| TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: Vec::new(),
+                site: lines
+                    .iter()
+                    .map(|line| tree::SiteSaid {
+                        line: (*line).into(),
+                        unlit: None,
+                    })
+                    .collect(),
+            },
+            ..placer_refused_row(None)
+        };
+        let held = "the edge the pointer rests on";
+        let (top, tops) = rev5_line_tops(
+            &said(&[held]),
+            &said(&[held, "a face cited after it"]),
+            held,
+        );
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "control: {top} then {tops:?}"
+        );
+    }
+
+    /// **A carried level arriving before the one under the pointer.**
+    /// The pointer rests on a carried refusal; a run lands whose failure
+    /// crosses one more document, ahead of it. Carried lines are keyed by
+    /// level, so the line the pointer was on is drawn a level down. Red
+    /// if it moves under the pointer.
+    #[test]
+    fn rev5_a_carried_level_arriving_before_the_one_under_the_pointer() {
+        let said = |levels: &[(&str, &str)]| TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: levels
+                    .iter()
+                    .map(|(document, line)| CarriedLine {
+                        document: (*document).to_owned(),
+                        line: (*line).into(),
+                    })
+                    .collect(),
+                site: Vec::new(),
+            },
+            ..placer_refused_row(None)
+        };
+        let held = ("boss.pncad", "node 000000000003 failed: the inner level");
+        let (top, tops) = rev5_line_tops(
+            &said(&[held]),
+            &said(&[
+                ("bracket.pncad", "node 000000000007 failed: the outer level"),
+                held,
+            ]),
+            "the inner level",
+        );
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "the carried line under the pointer stays put: {top} then {tops:?}"
+        );
+    }
+
+    /// **A site entry's `unlit` note arriving above the entry under the
+    /// pointer is held** (the note is a block of its own, keyed by its
+    /// entry): the frame's picture lands after the run and says entry 0
+    /// lights nothing, with the pointer on entry 1.
+    #[test]
+    fn rev5_an_unlit_note_arriving_above_the_site_line_under_the_pointer() {
+        let said = |unlit: Option<&'static str>| TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: Vec::new(),
+                site: vec![
+                    tree::SiteSaid {
+                        line: "a face cited first".into(),
+                        unlit,
+                    },
+                    tree::SiteSaid {
+                        line: "the edge the pointer rests on".into(),
+                        unlit: None,
+                    },
+                ],
+            },
+            ..placer_refused_row(None)
+        };
+        let (top, tops) = rev5_line_tops(
+            &said(None),
+            &said(Some("not on the body drawn")),
+            "the edge the pointer rests on",
+        );
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "{top} then {tops:?}"
+        );
+    }
+
+    /// **A failure's offer arriving ahead of a standing's offer under
+    /// the pointer.** A row's offers are its failure's, then its
+    /// instance's standing's (`TreeRow::offers`), drawn as one wrapped
+    /// line in one block. The pointer rests on a behind instance's
+    /// **Accept updated version**; a run lands in which the instance
+    /// fails, and the failure's own offer is drawn first. Red if the
+    /// button under the pointer moves.
+    #[test]
+    fn rev5_a_failures_offer_arriving_ahead_of_the_offer_under_the_pointer() {
+        use crate::recourse::Offer;
+        use crate::session::SessionOp;
+        let accept = "Accept updated version";
+        let standing_offer = Offer::commit(accept, SessionOp::Undo);
+        let before = TreeRow {
+            offers: vec![standing_offer.clone()],
+            standing: Some(crate::parts::Standing::Behind),
+            ..instance_row()
+        };
+        let after = TreeRow {
+            status: RowStatus::Failed {
+                message: FAILURE.into(),
+                carried: Vec::new(),
+                site: Vec::new(),
+            },
+            offers: vec![
+                Offer::commit("Loosen the tolerance", SessionOp::Redo),
+                standing_offer,
+            ],
+            ..before.clone()
+        };
+        let (at, then) = rev5_line_at(&before, &after, accept);
+        assert!(
+            then.iter()
+                .all(|now| (now.x - at.x).abs() < 1.0 && (now.y - at.y).abs() < 1.0),
+            "the offer under the pointer stays put: {at:?} then {then:?}"
+        );
+    }
+
     /// And a failure with nothing to repair elsewhere is its words
     /// alone.
     #[test]

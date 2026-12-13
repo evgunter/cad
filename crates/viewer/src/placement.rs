@@ -4166,6 +4166,62 @@ mod side_tests {
         }
     }
 
+    /// **The zero rule at a length seat, spelling by spelling**
+    /// (`Formula::is_zero`): each bare spelling of zero parses to the
+    /// lone constant and is the seat's zero; a zero written in a unit is
+    /// not the lone constant — a length's stays the length written, an
+    /// angle's is refused as an angle.
+    #[test]
+    fn rev5_the_zero_rule_at_a_length_seat() {
+        let doc =
+            Doc::<ProfileProgram>::empty_derived("rev5-zero", pncad::geom_core::Tol::witness());
+        for text in ["0", "0.0", "0.", "0e0", "-0", "00", "-0.0", "0.00"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            assert!(
+                parsed.as_ref().is_ok_and(Formula::is_zero),
+                "{text:?} parses to the lone zero: {parsed:?}"
+            );
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(&typed, Ok(Some(zero)) if *zero == Formula::zero(Dimension::Length)),
+                "{text:?} is the length seat's constant zero: {typed:?}"
+            );
+        }
+        for text in ["0 mm", "0 m", "0.0 mm"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            assert!(
+                parsed.as_ref().is_ok_and(|formula| !formula.is_zero()),
+                "{text:?} is a length written, not the lone zero: {parsed:?}"
+            );
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(&typed, Ok(Some(written)) if *written != Formula::zero(Dimension::Length)),
+                "{text:?} stays the length written: {typed:?}"
+            );
+        }
+        for text in ["0 deg", "0 rad", "0.0 deg"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            let typed = typed_offset(&doc, text);
+            assert!(
+                matches!(
+                    &typed,
+                    Err(TypedValueError::OffsetDimension {
+                        found: Dimension::Angle
+                    })
+                ),
+                "{text:?} is an angle, refused at a length seat: {typed:?} (parsed {parsed:?})"
+            );
+        }
+        // Not lone: a product or a sum that happens to be zero.
+        for text in ["0 * 2", "1 - 1"] {
+            let typed = typed_offset(&doc, text);
+            assert!(
+                !matches!(&typed, Ok(Some(zero)) if *zero == Formula::zero(Dimension::Length)),
+                "{text:?} is no lone zero: {typed:?}"
+            );
+        }
+    }
+
     /// **Every spelling of a lone zero is the zero of a length seat**
     /// (`Formula::is_zero`, the one home of the rule), and a zero with a
     /// unit is that unit's: `0 deg` is no length.
