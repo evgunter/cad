@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-13
 priority: P2
 cost: M
-refs: [a-failure-reads-in-kernel-vocabulary]
+refs: [a-failure-reads-in-kernel-vocabulary, a-profile-edit-that-fails-lands-anyway]
 ---
 
 
