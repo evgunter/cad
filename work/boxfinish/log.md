@@ -3893,3 +3893,17 @@ row (87e4fa93a9); lane-partings' copy stays on main.
 **Class line:** a repair at one reader of a foot leaves its sibling
 reader in place. This is the second time today (bare-fields' edge door
 was the first), so the sweep owed is by reader, not by symbol.
+## 2026-12-13 19:14 UTC: turn-engine closes
+
+PR 9101 lands one engine for what turned at a node. The delta read's
+last fix list was sentences, `compare`'s guard spelled as the rule
+reads, and `first_of`/`stretch` reading only what they use. The rows
+also assert their premise: the lane found the suggested premise ("a
+choice directly follows the first check") false of the slab, and
+asserted the true one, six same-named checks between. I read it at
+7b77b9a33f; hosted run 49148082570 is green.
+
+Closed: `two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`.
+Next on this ground: `a-parted-leaf-says-what-parted` (P3, E; E6 signed
+in PR 9088), dispatched to the same lane as an easy follow-up this
+sitting's context makes cheap.
