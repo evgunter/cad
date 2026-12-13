@@ -74,7 +74,13 @@
 //! });
 //! ```
 //!
-//! The door is the one entry of this module, and every check states its
+//! A fitted net (a curve fitted through measured feet, one of many that
+//! would serve) enters by [`admit_net`]: the caller builds the net at
+//! `T` from the `f64` candidate with the lift the entry hands it, and the
+//! entry runs the caller's check on what was built, the certificate that
+//! admits the net, and hands back the net with what that check bounded.
+//!
+//! [`decide_admit`] is the entry of a number, and every check states its
 //! reach: a value is never admitted with no bound on its other
 //! candidates. It is spelled `decide_*` so the predicate censuses read
 //! the row each caller hands it as decided, as they read any funnel's
@@ -85,21 +91,22 @@ use crate::real::Certifies;
 
 /// **An admitted value with what its check bounded.** Only a door of
 /// this module makes one, and the value leaves it only beside the bound
-/// ([`Self::into_parts`]).
+/// ([`Self::into_parts`]): a [`Reach`] for a number ([`decide_admit`]),
+/// what the certificate bounded for a net ([`admit_net`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Admitted<V> {
+pub struct Admitted<V, B = Reach> {
     value: V,
-    bound: Reach,
+    bound: B,
 }
 
-impl<V> Admitted<V> {
+impl<V, B> Admitted<V, B> {
     /// The value and the bound its check gave.
-    pub fn into_parts(self) -> (V, Reach) {
+    pub fn into_parts(self) -> (V, B) {
         (self.value, self.bound)
     }
 
     /// What the check bounded.
-    pub const fn bound(&self) -> &Reach {
+    pub const fn bound(&self) -> &B {
         &self.bound
     }
 }
@@ -268,6 +275,56 @@ pub fn decide_admit<T: Certifies, W>(
         Ok(Sign::Positive | Sign::Negative) => Err(Unadmitted::Off { row, candidate }),
         Err(why) => Err(Unadmitted::Undecided(why)),
     }
+}
+
+/// **The one entry a fitted net enters `T` by** (the crate README,
+/// DL5.2: a fitted image is a proposal, `f64` by type until the door of
+/// the check that admits it). `enter` builds the net at `T` from the
+/// `f64` `candidate`, every computed number of it (a fit's knots and
+/// poles) through the lift it is handed, which enters a computed value
+/// (at `Sym` an opaque unknown); `check` runs the certificate that admits
+/// the net on what was built, and its `Ok` is what that certificate
+/// bounded (for a chart image, the envelope of the wall composed with
+/// it about its carrier). The built net leaves only beside that bound
+/// ([`Admitted`]), and never without the check having run.
+///
+/// The entry takes no enclosure, unlike [`decide_admit`]: a net is one of
+/// many that would serve, admitted by its certificate, not a number
+/// chosen inside a bracket a search proved. What it does not hold, all
+/// of it the caller's: that `enter` builds from `candidate` and builds
+/// every computed number through the lift, and that `check` reads the
+/// net it is handed.
+///
+/// A dual is not admitted ([`Certifies`]):
+///
+/// ```compile_fail,E0277
+/// let _ = geom_core::solved::admit_net(&[0.5_f64], |c: &[f64; 1], lift: &dyn Fn(f64) -> geom_core::Dual64| {
+///     Ok::<_, ()>(lift(c[0]))
+/// }, |_| Ok(()));
+/// ```
+///
+/// ```
+/// let admitted = geom_core::solved::admit_net(&[0.5_f64], |c: &[f64; 1], lift: &dyn Fn(f64) -> geom_core::Interval| {
+///     Ok::<_, ()>(lift(c[0]))
+/// }, |_| Ok(0.25));
+/// assert_eq!(admitted.map(|a| *a.bound()), Ok(0.25));
+/// ```
+///
+/// # Errors
+///
+/// `enter`'s refusal where the net does not build at `T`, and `check`'s
+/// where the certificate refuses it.
+pub fn admit_net<T: Certifies, C: ?Sized, N, B, E>(
+    candidate: &C,
+    enter: impl FnOnce(&C, &dyn Fn(f64) -> T) -> Result<N, E>,
+    check: impl FnOnce(&N) -> Result<B, E>,
+) -> Result<Admitted<N, B>, E> {
+    // from_computed: door — geom_core::solved::admit_net: a fitted net is built at T inside it,
+    //   and its certificate runs there
+    let lift = |x: f64| T::from_computed(x);
+    let value = enter(candidate, &lift)?;
+    let bound = check(&value)?;
+    Ok(Admitted { value, bound })
 }
 
 #[cfg(test)]

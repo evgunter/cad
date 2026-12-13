@@ -24,7 +24,7 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 58] = [
+pub(super) const SITES: [&str; 59] = [
     "class-circle",
     "zero-winding",
     "torus-parallel",
@@ -83,6 +83,7 @@ pub(super) const SITES: [&str; 58] = [
     "sphere-meridian-unprojected",
     "distance-raw-norm",
     "ruling-azimuth-unscaled",
+    "net-entry-unchecked",
 ];
 
 fn on(site: &str) -> bool {
@@ -514,4 +515,12 @@ pub(super) fn first_reading_kept(kept: bool) -> Option<bool> {
 /// (`first-reading-sym-discarded-on-pass`) where it keeps them.
 pub(super) fn first_reading_sym_discarded_on_pass() -> bool {
     on("first-reading-sym-discarded-on-pass")
+}
+
+/// The plane × NURBS incidence lane admits its fitted chart image with
+/// the certificate's limbs read as zero, its check not run
+/// (`edge_nurbs::plane_nurbs_incidence`; its rows are `edge_nurbs`'s
+/// `net_entry_rows`).
+pub(crate) fn net_entry_unchecked() -> bool {
+    on("net-entry-unchecked")
 }

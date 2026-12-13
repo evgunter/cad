@@ -3670,6 +3670,11 @@ pub(crate) fn general_image_lane<T: Decide + geom_core::Bounds + geom_core::Cert
         Some(false) => crate::edge_nurbs::chart_image(schedule, wall, |_, _| Ok(())),
         Some(true) | None => image,
     };
+    let image = image.and_then(|image| {
+        // from_computed: owed(the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t) — mint:
+        //   general_image_lane: the pcurve mint's fit, walked at T before its door certifies it
+        crate::edge_nurbs::entered_in_lane(&image, &|x| T::from_computed(x))
+    });
     image.map_err(|e| match e {
         P::FootPointInconclusive {
             sample,
