@@ -776,6 +776,21 @@ fn the_jet_charges_its_sines_rounding() {
         reached > 1e-9,
         "a sine's rounding reaches the value ({reached:e})"
     );
+    // `κ² − σ²` about a centre, where its derivatives cancel (`F″ =
+    // 4(σ² − κ²)` near `π/4`): the sines' own rounding is all of `F″`'s.
+    let p = stated_exactly(Held::Centre, &[((2, 0), 1.0), ((0, 2), -1.0)]);
+    for i in 0..256 {
+        let t = core::f64::consts::FRAC_PI_4 + f64::from(i - 128) * 1e-4;
+        let (jet, ex) = (p.jet_at(t), QPoly::values_of(&p).jet(t));
+        for k in 0..4 {
+            assert!(
+                within(jet[k].value, &ex[k], jet[k].error),
+                "κ² − σ², θ {t}: F{k} {:e} from the exact, bound {:e}",
+                distance(jet[k].value, &ex[k]),
+                jet[k].error
+            );
+        }
+    }
 }
 
 /// **A height along a conic's own axis**, its pair `(a·(u·n), b·(v·n))`
@@ -802,7 +817,7 @@ fn short_seam() -> (ConicPoly<f64>, QPoly) {
     let seams = (0..64).map(|k| Vec3::new(1.0, 0.1 * f64::from(k), -0.3));
     for seam in seams {
         let (h, e, _) = along_its_axis(seam);
-        let gap = e.c[0][1].to_f64_report().abs() - h.c[0][1].value.abs();
+        let gap = e.c[0][1].to_f64_report().abs() - h.c[1][0].value.hypot(h.c[0][1].value);
         if gap > 4.0 * f64::EPSILON * 2e5 * 1e-3 && e.c[1][0].to_f64_report().abs() < 1e-9 {
             return (h, e);
         }
@@ -833,8 +848,8 @@ fn a_heights_pair_bounds_hold_where_its_dots_cancel() {
     let past = |x: f64| q(x).sub(&q(slope)).cmp_f64(0.0).is_ge();
     let tiny = 1e-30;
     assert!(
-        slope > h.c[0][1].value.abs() + h.c[1][0].value.abs() * tiny,
-        "the exact slope at 0 ({slope:e}) stands past the values' reading"
+        slope > h.c[1][0].value.hypot(h.c[0][1].value),
+        "the exact slope at 0 ({slope:e}) stands past the values' amplitude"
     );
     assert!(
         past(h.derivative_over(1, (-tiny, tiny))),
@@ -956,6 +971,11 @@ fn derivative_bounds_hold_the_exact_derivatives() {
         for n in 0..=4 {
             let over = f.derivative_over(n, window);
             let whole = f.derivative_bound(n);
+            assert!(
+                over <= whole,
+                "degree {}: the window's F{n} bound {over:e} past the turn's {whole:e}",
+                f.degree
+            );
             for t in samples(window) {
                 let ex = e.jet(t)[n].to_f64_report().abs();
                 assert!(
@@ -1013,7 +1033,10 @@ fn a_second_harmonics_remainder_stays_within_its_bound() {
         let exact = stated_squared_distance(&pos, o, w);
         let (first, _, rest) = f.split_second();
         let e1 = QPoly::values_of(&first);
-        let (ks, ss) = super::turn_sups(first.held);
+        let (ks, ss) = match first.held {
+            Held::Centre => (1.0, 1.0),
+            Held::Arc { phase } => (1.0 + phase.0.abs(), 1.0 + phase.1.abs()),
+        };
         let carried = first.c[0][0].error + first.c[1][0].error * ks + first.c[0][1].error * ss;
         let mut worst = 0.0_f64;
         for t in turn(32) {
@@ -1032,4 +1055,129 @@ fn a_second_harmonics_remainder_stays_within_its_bound() {
             );
         }
     }
+}
+
+/// The exact half-angle coefficients of `p` about the exact `anchor`.
+fn half_angle_q(p: &QPoly, anchor: f64) -> Vec<Q> {
+    let (s, c) = sin_cos_q(anchor);
+    let two = q(2.0);
+    let poly = |x: [Q; 3]| -> Vec<Q> {
+        (0..9)
+            .map(|n| if n < 3 { x[n].clone() } else { q0() })
+            .collect()
+    };
+    let mul = |f: &[Q], g: &[Q]| -> Vec<Q> {
+        (0..9)
+            .map(|n| (0..=n).fold(q0(), |acc, k| acc.add(&f[k].mul(&g[n - k]))))
+            .collect()
+    };
+    let kt = poly([
+        c.sub(&p.phase.0),
+        q0().sub(&two.mul(&s)),
+        q0().sub(&c.add(&p.phase.0)),
+    ]);
+    let st = poly([s.sub(&p.phase.1), two.mul(&c), q0().sub(&s.add(&p.phase.1))]);
+    let lift = poly([q(1.0), q0(), q(1.0)]);
+    let pow = |b: &[Q], e: usize| (0..e).fold(poly([q(1.0), q0(), q0()]), |acc, _| mul(&acc, b));
+    let d = usize::from(p.degree);
+    let mut out = vec![q0(); 9];
+    for (i, j) in monomials(p.degree) {
+        let term = mul(&mul(&pow(&kt, i), &pow(&st, j)), &pow(&lift, d - i - j));
+        for n in 0..9 {
+            out[n] = out[n].add(&p.c[i][j].mul(&term[n]));
+        }
+    }
+    out
+}
+
+/// **The half-angle coefficients' bounds hold the exact ones** (the
+/// exact polynomial's, at the exact anchor): on [`far_difference`],
+/// whose coefficients' formation dominates, and on an arc-held ellipse's
+/// squared distance at each phase, about anchors beside the stored point
+/// and across the turn. Red where the expansion drops the coefficients'
+/// bounds, which the cone's deflated depth decides on.
+#[test]
+fn the_half_angle_bounds_hold_the_exact_coefficients() {
+    let (f, exact) = far_difference();
+    let mut cases = vec![("far difference".to_string(), f, exact)];
+    for phase in PHASES {
+        let pos = held_at(1e3, phase);
+        let o = pos.at + Vec3::new(2.0, -1.0, 0.5);
+        cases.push((
+            format!("held at {phase:?}"),
+            pos.squared_distance(o, None),
+            stated_squared_distance(&pos, o, None),
+        ));
+    }
+    for (what, f, e) in cases {
+        for anchor in [1e-3, -0.4, 2.0, 3.1] {
+            let (got, want) = (f.half_angle_rounded(anchor), half_angle_q(&e, anchor));
+            for n in 0..=2 * usize::from(f.degree) {
+                assert!(
+                    within(got[n].value, &want[n], got[n].error),
+                    "{what}, anchor {anchor}: a{n} {} is {:e} from the exact, bound {:e}",
+                    got[n].value,
+                    distance(got[n].value, &want[n]),
+                    got[n].error
+                );
+            }
+        }
+    }
+}
+
+/// **The extremes about an anchor hold the exact ones**: heights of
+/// arc-held ellipses at each phase, along a direction off every axis,
+/// from a point beside the stored point. About an anchor of phase `k`
+/// the exact extremes are `c₀ − k·(p, q) ± √(p² + q²)`; each end's bound
+/// brackets them. Red where the anchor's extremes carry no bound.
+#[test]
+fn the_extremes_about_an_anchor_hold_the_exact_ones() {
+    let mut moved = false;
+    for a in [3.0, 1e3, 1e6] {
+        for phase in PHASES {
+            let frame = Frame::new(
+                Point3::new(7.0e2, -3.0e2, 2.0e2),
+                Vec3::new(0.3, -0.7, 0.9),
+                Vec3::new(1.0, 0.4, -0.2),
+            );
+            let pos = Position::new(
+                frame.origin(),
+                (frame.u_ref(), frame.v_ref(), frame.axis()),
+                (a, 0.3 * a),
+                Held::Arc { phase },
+            );
+            let (o, n) = (
+                pos.at + Vec3::new(0.31, -0.22, 0.17),
+                Vec3::new(0.41, 0.53, -0.74),
+            );
+            let (h, e) = (pos.height(o, n), stated_height(&pos, o, n));
+            let (lo, hi) = h.extremes_rounded();
+            let p = e.c[1][0].mul(&e.c[1][0]).add(&e.c[0][1].mul(&e.c[0][1]));
+            let base = e.c[0][0]
+                .sub(&e.c[1][0].mul(&q(phase.0)))
+                .sub(&e.c[0][1].mul(&q(phase.1)));
+            let ends = [
+                (
+                    hi,
+                    q(hi.value).sub(&q(hi.error)).sub(&base),
+                    q(hi.value).add(&q(hi.error)).sub(&base),
+                    q(hi.value).sub(&base),
+                ),
+                (
+                    lo,
+                    base.sub(&q(lo.value).add(&q(lo.error))),
+                    base.sub(&q(lo.value).sub(&q(lo.error))),
+                    base.sub(&q(lo.value)),
+                ),
+            ];
+            for (end, below, above, at) in ends {
+                assert!(
+                    brackets_root(&below, &above, &p),
+                    "a {a:e}, phase {phase:?}: an extreme {end:?} misses the exact"
+                );
+                moved |= at.mul(&at).sub(&p).cmp_f64(0.0).is_ne();
+            }
+        }
+    }
+    assert!(moved, "some extreme is off the exact one");
 }
