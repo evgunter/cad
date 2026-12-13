@@ -4,6 +4,7 @@ kind: issue
 title: No body row holds a plane face sharing a curve with a torus face that crosses or touches the torus a few bands beside it, so the torus carrier's Zero::Curve and Zero::Side readings have no must-refuse body
 status: open
 opened: 2026-12-12
+priority: P3
 ---
 
 
