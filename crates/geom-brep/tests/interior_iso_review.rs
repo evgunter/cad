@@ -27,7 +27,7 @@ use geom_brep::{
     interior_iso_u,
 };
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Decide, Point3, Real};
+use geom_core::{Bounds, Point3, Real};
 use std::sync::Arc;
 
 /// The weight net: polynomial, constant along `u` (case (a)), constant
@@ -114,7 +114,7 @@ fn inserted_row(chart: &NurbsSurface<f64>, u_star: f64) -> NurbsCurve3<f64> {
 
 /// `certify` of the line `p0 + pl·t`, `t ∈ [0, 1]`, against the chart's
 /// whole domain as the window.
-fn certify_line<T: Decide>(
+fn certify_line<T: geom_core::Certifies>(
     chart: &NurbsSurface<f64>,
     carrier: &NurbsCurve3<f64>,
     p0: (f64, f64),
@@ -308,7 +308,7 @@ fn r1_c1_straddle_at_a_crease_interval() {
 /// space is bitwise, not up to a factor); case (b) non-unit accepts any
 /// constant carrier and refuses a varying one; a both-varying net
 /// refuses at the extractor.
-fn c2_body<T: Decide + Bounds>(lane: &str) {
+fn c2_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let u = 0.5;
     let row = inserted_row(&s, u);
@@ -440,7 +440,7 @@ fn r1_c2_shared_space_interval() {
 /// nothing to spare, because the stretch bound reads the chart's
 /// derivative at its boundary exactly. (A seam whose held channel drifts
 /// is unwritable: an iso image holds its line as structure.)
-fn c3_body<T: Decide + Bounds>(lane: &str) {
+fn c3_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(lane: &str) {
     let s = cubic_chart(Net::CaseA, 1.0);
     let (v0, v1) = s.knots_v_f64_interim().domain();
     let reach = s
@@ -497,7 +497,7 @@ fn r1_c3_slack_soundness_interval() {
 /// pinned behind the door (`pcurve_cache::tests::an_image_leaving_the_column_domain_refuses`).
 /// The chart is R1's at ×10 so that `1e-3` off the domain is
 /// definitely outside at every ε the matrix draws.
-fn out_of_domain_body<T: Decide + Bounds>(lane: &str) {
+fn out_of_domain_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(lane: &str) {
     for (name, net) in [
         ("poly", Net::Poly),
         ("caseA", Net::CaseA),

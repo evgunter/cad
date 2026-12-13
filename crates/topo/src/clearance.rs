@@ -4124,7 +4124,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 /// certificate's measure, read here because the engine certifies; the
 /// band of a clearance question is the question's own and need not be
 /// the band the rows were certified on, so it is no bound on them.
-fn measured_allowance<T: geom_core::Certifies>(
+fn measured_allowance<T: geom_core::Certifies + CertifiedBounds>(
     body: &Body<T>,
     f: FaceView<'_, T>,
 ) -> crate::cover::RowAllowance<T> {

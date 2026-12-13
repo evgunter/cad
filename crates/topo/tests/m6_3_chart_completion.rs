@@ -165,7 +165,9 @@ fn the_closed_form_door_answers_the_projected_image() {
 /// `Projected`, certified against the chart alone, the face is
 /// complete, and the tier-3 pass re-certifies it clean. Red if the mint
 /// stops routing the class.
-fn the_mint_derives_and_certifies_a_general_circle_row<T: topo::AtRestPolicy>() {
+fn the_mint_derives_and_certifies_a_general_circle_row<
+    T: topo::AtRestPolicy + geom_core::CertifiedBounds,
+>() {
     let (mut body, he_plus, he_minus) = spur_body(&general_circle::<T>(), tilted_plane(), ARC);
     topo::mint_pcurves(&mut body, Tol::witness()).expect("the general circle mints");
     for he in [he_plus, he_minus] {
@@ -296,7 +298,7 @@ fn pole_ended_arcs() -> [((f64, f64), geom_brep::SingularEnds); 3] {
 /// The certificate of [`pole_circle`]`(delta)`'s arc over `(a, b)` with
 /// `ends` stated, at the scalar `T`: the derivation's refusal, or the
 /// certificate's verdict.
-fn pole_verdict<T: geom_core::Decide>(
+fn pole_verdict<T: geom_core::Certifies>(
     delta: f64,
     (a, b): (f64, f64),
     ends: geom_brep::SingularEnds,
@@ -316,7 +318,7 @@ fn pole_verdict<T: geom_core::Decide>(
 /// piece holding the pole, refused or (at a tight ε) read in band: what
 /// images it is the end's statement, not a wider sector (red if the plain
 /// lane starts reading the axis).
-fn an_arc_ending_on_the_pole_certifies<T: geom_core::Decide>() {
+fn an_arc_ending_on_the_pole_certifies<T: geom_core::Certifies>() {
     let band = Band::linear(Tol::witness()).unwrap();
     let (circle, _) = pole_circle::<T>(0.0);
     let surface = sphere::<T>();

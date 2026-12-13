@@ -277,18 +277,18 @@ pub trait FittedLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
     ) -> Result<crate::PcurveCertificate<T>, PcurveCertifyError>;
 
-    /// [`crate::PcurveCache::certify_fitted`].
+    /// [`crate::PcurveCache::certify_fitted`]'s record.
     ///
     /// # Errors
     /// The door's own.
-    fn certify_fitted(
+    fn fitted_record(
         self,
-        image: std::sync::Arc<NurbsCurve2<T>>,
+        image: &std::sync::Arc<NurbsCurve2<T>>,
         span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError>;
+    ) -> Result<crate::RowRecord<T>, PcurveCertifyError>;
 
     /// [`FittedLane::general_image`].
     ///
@@ -337,15 +337,15 @@ impl<T: geom_core::Certifies> FittedLaneOf<T> for FittedLane<T> {
         crate::pcurve_cache::run_fitted_checks(image, span, carrier, surface, band, self)
     }
 
-    fn certify_fitted(
+    fn fitted_record(
         self,
-        image: std::sync::Arc<NurbsCurve2<T>>,
-        (t0, t1): (T, T),
+        image: &std::sync::Arc<NurbsCurve2<T>>,
+        span: (T, T),
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError> {
-        crate::PcurveCache::certify_fitted(image, t0, t1, carrier, surface, band, self)
+    ) -> Result<crate::RowRecord<T>, PcurveCertifyError> {
+        crate::PcurveCache::fitted_record(image, span, carrier, surface, band, self)
     }
 
     fn general_image(
@@ -391,14 +391,14 @@ impl<T: Real> FittedLaneOf<T> for geom_core::NoLane {
         match self {}
     }
 
-    fn certify_fitted(
+    fn fitted_record(
         self,
-        _image: std::sync::Arc<NurbsCurve2<T>>,
+        _image: &std::sync::Arc<NurbsCurve2<T>>,
         _span: (T, T),
         _carrier: &Curve3<T>,
         _surface: &Surface<T>,
         _band: Band,
-    ) -> Result<crate::PcurveCache<T>, PcurveCertifyError> {
+    ) -> Result<crate::RowRecord<T>, PcurveCertifyError> {
         match self {}
     }
 

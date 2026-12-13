@@ -98,7 +98,7 @@ fn description<T: Decide>(body: &Body<T>, edge: topo::EdgeKey) -> EdgeDescriptio
 /// The contact class of the shared row `edge` is stated as, read by the
 /// edge certificate's own reading over each wall's certified image at
 /// the certificate's own lever.
-fn contact<T: Decide>(body: &Body<T>, edge: topo::EdgeKey) -> RowContact {
+fn contact<T: geom_core::Certifies>(body: &Body<T>, edge: topo::EdgeKey) -> RowContact {
     let EdgeDescription::Intersection {
         selector: CurveSelector::Structural(Structural::SharedRow(shared)),
         ..
@@ -159,7 +159,7 @@ fn assert_volume(label: &str, t: &PathSwept<f64>, expected: f64) {
 /// walls, touching along it (the path is G1, so every joint is), a
 /// slab's far rims are its next slab's walls' near edges, and a run
 /// whose far rim is absent is one face with the next slab's.
-fn assert_joints<T: Decide>(label: &str, body: &Body<T>, slabs: &[PathSlab]) {
+fn assert_joints<T: geom_core::Certifies>(label: &str, body: &Body<T>, slabs: &[PathSlab]) {
     for (s, pair) in slabs.windows(2).enumerate() {
         let (slab, next) = (&pair[0], &pair[1]);
         for (li, rims) in slab.far_rims.iter().enumerate() {

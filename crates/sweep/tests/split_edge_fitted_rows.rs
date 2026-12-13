@@ -221,7 +221,7 @@ fn general_seam_at_rest<T: AtRestPolicy>() -> (Body<T>, HalfEdgeKey, EdgeKey, Su
 /// chart keep the parent's image, of the same variant, over their own
 /// sub-intervals, with the parent's check-4 certificate, and the pcurve
 /// phase of tier 3 reads the split body clean.
-fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
+fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
     mut body: Body<T>,
     parent_half: HalfEdgeKey,
     edge: EdgeKey,
@@ -318,7 +318,7 @@ fn split_carries<T: AtRestPolicy + geom_core::Bounds>(
 }
 
 /// The minted `General` row, split.
-fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn general_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (body, he, edge, chart) = general_seam_at_rest::<T>();
     assert!(
         matches!(body.pcurve(he).unwrap().pcurve(), Pcurve::General(_)),
@@ -329,19 +329,20 @@ fn general_row<T: AtRestPolicy + geom_core::Bounds>() {
 
 /// The same image stated through `certify_fitted` and attached as a
 /// caller would, split.
-fn fitted_row<T: AtRestPolicy + geom_core::Bounds>() {
+fn fitted_row<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let (mut body, he, edge, chart) = general_seam_at_rest::<T>();
     let Pcurve::General(image) = body.pcurve(he).unwrap().pcurve().clone() else {
         panic!("the mint stores the interior column's General image")
     };
     let (carrier, t0, t1) = seam_carrier(&body, edge);
-    let fitted = geom_brep::FittedLaneOf::certify_fitted(
-        T::fitted_lane().expect("the scalar holds the fitted door"),
+    let fitted = geom_brep::PcurveCache::certify_fitted(
         image,
-        (t0, t1),
+        t0,
+        t1,
         &carrier,
         body.get_surface(chart).unwrap(),
         band(),
+        geom_brep::FittedLane::certified(),
     )
     .expect("the image certifies as a Fitted row");
     body.attach_pcurve(he, fitted);
@@ -379,16 +380,7 @@ fn rows<T: Real>(body: &Body<T>) -> Vec<String> {
     let mut rows: Vec<String> = body
         .edges()
         .flat_map(|(_, e)| [e.he_plus, e.he_minus])
-        .filter_map(|h| {
-            body.pcurve(h).map(|c| {
-                format!(
-                    "{h:?} {:?} {:?} {:?}",
-                    c.pcurve(),
-                    c.params(),
-                    c.certificate()
-                )
-            })
-        })
+        .filter_map(|h| body.pcurve(h).map(|c| format!("{h:?} {c:?}")))
         .collect();
     rows.sort();
     rows

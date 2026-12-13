@@ -281,7 +281,7 @@ fn row_carrier_ending_at<T: Real>(end: f64) -> Curve3<T> {
 /// envelope.
 #[test]
 fn an_image_whose_carrier_misses_its_edges_end_is_refused() {
-    fn at<T: Decide>(scalar: &str) {
+    fn at<T: geom_core::Certifies + geom_core::CertifiedBounds>(scalar: &str) {
         let f = T::from_f64;
         let span = (T::zero(), f(0.9));
         let certify = |image: Pcurve<T>| {
@@ -351,7 +351,7 @@ fn an_image_whose_carrier_misses_its_edges_end_is_refused() {
 /// image certifies.
 #[test]
 fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
-    fn at<T: Decide>(scalar: &str) {
+    fn at<T: geom_core::Certifies + geom_core::CertifiedBounds>(scalar: &str) {
         let f = T::from_f64;
         let past = 0.75 * crate::shared::tol::eps();
         let whole = (T::zero(), T::one());
@@ -430,7 +430,7 @@ fn a_map_that_leaves_its_charts_domain_in_band_is_gated() {
 /// `u = t ∈ [0, stop]` of the unit chart (whose metric is the identity,
 /// so a chart gap is that many metres): its certificate's envelope, or
 /// the refusal.
-fn envelope_of<T: Decide + Bounds>(
+fn envelope_of<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     (from, to): (f64, f64),
     stop: f64,
 ) -> Result<f64, PcurveCertifyError> {
@@ -457,7 +457,7 @@ fn envelope_of<T: Decide + Bounds>(
 /// envelope's fold of a line carrier's reach).
 #[test]
 fn a_map_past_its_carrier_in_band_is_in_the_envelope() {
-    fn at<T: Decide + Bounds>(scalar: &str) {
+    fn at<T: geom_core::Certifies + geom_core::CertifiedBounds>(scalar: &str) {
         let delta = 0.5 * crate::shared::tol::eps();
         let envelope = envelope_of::<T>((0.0, 1.0), 1.0 - delta)
             .unwrap_or_else(|e| panic!("{scalar}: the row certifies in band: {e:?}"));

@@ -4486,17 +4486,26 @@ fn row_certifies<T: Decide>(
     }
     let certified = match image {
         crate::ChartImage::Certified(cache) if same_span(cache.params(), (t0, t1)) => true,
-        other => crate::pcurve_cache::PcurveCache::certify(
-            other.pcurve().clone(),
-            t0,
-            t1,
-            carrier,
-            wall,
-            band,
-        )
-        .is_ok(),
+        other => row_holds(other.pcurve(), (t0, t1), carrier, wall, band).is_ok(),
     };
     certified.then_some(row)
+}
+
+/// `pcurve`'s closed-form checks as the image of `carrier` over `span`
+/// on `wall`, handed to the scalar ([`crate::RowCertify::closed_form`]):
+/// their refusal where the scalar certifies; at a dual nothing runs and
+/// the pick stands (DL5.3).
+fn row_holds<T: Real>(
+    pcurve: &Pcurve<T>,
+    span: (T, T),
+    carrier: &Curve3<T>,
+    wall: &Surface<T>,
+    band: Band,
+) -> Result<(), crate::PcurveCertifyError> {
+    T::certified(crate::RowCertify::closed_form(
+        pcurve, span, carrier, wall, band,
+    ))?;
+    Ok(())
 }
 
 /// **A shared row's admission, both walls**: both are spline walls or both

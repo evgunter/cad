@@ -25,7 +25,7 @@ use geom::Curve3;
 use geom::{NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError};
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Decide, Point3, Real};
+use geom_core::{Point3, Real};
 use std::sync::Arc;
 
 /// A degree-2 × degree-1 polynomial chart, `u` knots at thirds, bowed
@@ -101,7 +101,7 @@ fn lift_curve<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
 
 /// `certify` of the column `u = u_star` traversing the whole `v`
 /// domain, carrier and chart lifted to `T`.
-fn certify_column<T: Decide>(
+fn certify_column<T: geom_core::Certifies>(
     chart: &NurbsSurface<f64>,
     carrier: &NurbsCurve3<f64>,
     u_star: f64,
@@ -126,7 +126,10 @@ fn certify_column<T: Decide>(
 /// the run's ε (the gate) and inside `1e-12` absolutely (so no cell
 /// passes on a loose ε). At the interval lane the envelope's upper end
 /// is what is bounded.
-fn assert_certified<T: Decide + Bounds>(row: &str, cache: &PcurveCache<T>) {
+fn assert_certified<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    row: &str,
+    cache: &PcurveCache<T>,
+) {
     let cert = cache.certificate();
     assert_eq!(
         cert.statement,
@@ -154,7 +157,7 @@ fn assert_certified<T: Decide + Bounds>(row: &str, cache: &PcurveCache<T>) {
 /// `S(0.5, ·)`, derived WITHOUT the extractor: inserting `u = 0.5` to
 /// multiplicity 2 (= the degree) exposes it as a control row of the
 /// refined net, the one at Greville abscissa `0.5`.
-fn a1_body<T: Decide + Bounds>(row: &str) {
+fn a1_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(row: &str) {
     let chart = polynomial_chart();
     let refined = chart
         .insert_knot_u(0.5, 2)
@@ -213,7 +216,7 @@ fn a1_an_interior_column_of_a_polynomial_chart_certifies_at_interval() {
 /// `S(u*, 0)` to `S(u*, H)` by the chart's own evaluator. Only a
 /// collapse that carries the weights through `λ` lands on the
 /// cylinder; one that does not misses it by O(R·(1 − w)).
-fn a2_body<T: Decide + Bounds>(row: &str) {
+fn a2_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(row: &str) {
     let chart = imported_wall(None);
     let u_star = 3f64.sqrt() / 2.0;
     let carrier = NurbsCurve3::new(
@@ -252,7 +255,7 @@ fn a2_an_interior_column_of_a_separable_rational_chart_certifies_at_interval() {
 /// schedule residual, are untouched): the net now varies along both
 /// parameters, no carrier can share the collapsed row's space, and the
 /// refusal names the weight net — structural, the same at every ε.
-fn a2b_body<T: Decide + Bounds>(row: &str) {
+fn a2b_body<T: geom_core::Certifies + geom_core::CertifiedBounds>(row: &str) {
     let chart = imported_wall(Some(11)); // row 5, column 1: `u ∈ [2√3, 3√3]`, far from u*
     let u_star = 3f64.sqrt() / 2.0;
     let carrier = NurbsCurve3::new(

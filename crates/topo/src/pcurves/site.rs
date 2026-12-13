@@ -202,15 +202,7 @@ pub(crate) fn split_cache<T: AtRestPolicy>(
             refusal: SplitRefusal::Certify(error),
         };
         let certify = |a: T, b: T, image: Pcurve<T>| {
-            PcurveCache::certify_stated_image(
-                &image,
-                (a, b),
-                &carrier,
-                &surface,
-                band,
-                T::fitted_lane(),
-            )
-            .map_err(refused)
+            super::mint::stated_row(image, (a, b), &carrier, &surface, band).map_err(refused)
         };
         let chart = DescribedChart::of(&surface);
         let periods = ChartPeriods::of(&surface, band);

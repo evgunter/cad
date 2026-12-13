@@ -183,7 +183,7 @@ fn minted<T: AtRestPolicy + geom_core::Bounds>(
 
 /// The row's certificate on a ring bent by `push`, the pick asserted to
 /// show the row.
-fn row_certificate<T: AtRestPolicy + geom_core::Bounds>(
+fn row_certificate<T: AtRestPolicy + geom_core::CertifiedBounds>(
     push: f64,
 ) -> Result<(), PcurveCertifyError> {
     let (body, bottom) = sheet::<T>((push, 0.0), Form::Intersection);
@@ -204,7 +204,7 @@ fn row_certificate<T: AtRestPolicy + geom_core::Bounds>(
     geom_brep::PcurveCache::certify(row, t0, t1, curve.carrier(), &surface, band()).map(|_| ())
 }
 
-fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::Bounds>() {
+fn rim_image_on_the_ring<T: AtRestPolicy + geom_core::CertifiedBounds>() {
     let refused = |got: &Result<Pcurve<T>, topo::PcurveMintError>| match got {
         Err(topo::PcurveMintError::Certify { error, .. }) => Some(error.clone()),
         _ => None,

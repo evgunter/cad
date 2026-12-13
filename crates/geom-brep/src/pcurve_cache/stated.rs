@@ -130,16 +130,40 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<Self, PcurveCertifyError> {
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let certified = T::certified(super::RowCertify::stated(
+            image,
+            (t0, t1),
+            carrier,
+            surface,
+            band,
+            fitted,
+        ))?;
+        Ok(Self::holding(image.clone(), (t0, t1), certified))
+    }
+
+    /// [`PcurveCache::certify_stated_image`]'s record.
+    pub(super) fn stated_record(
+        image: &Pcurve<T>,
+        (t0, t1): (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        fitted: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<super::RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         let door = image.certifying_door();
         if door == CertifyingDoor::ClosedForm {
-            return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
+            return Self::closed_form_record(image, (t0, t1), carrier, surface, band);
         }
         match image {
             Pcurve::Fitted(image) => match fitted {
-                Some(lane) => {
-                    lane.certify_fitted(Arc::clone(image), (t0, t1), carrier, surface, band)
-                }
+                Some(lane) => lane.fitted_record(image, (t0, t1), carrier, surface, band),
                 None => super::incidence_ended_unwitnessed(
                     carrier,
                     (t0, t1),
@@ -150,24 +174,12 @@ impl<T: Decide> PcurveCache<T> {
                     || Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME }),
                 ),
             },
-            Pcurve::General(image) => PcurveCache::certify_general(
-                Arc::clone(image),
-                t0,
-                t1,
-                carrier,
-                surface,
-                band,
-                fitted,
-            ),
-            Pcurve::Projected(image) => PcurveCache::certify_projected(
-                (**image).clone(),
-                t0,
-                t1,
-                carrier,
-                surface,
-                band,
-                fitted,
-            ),
+            Pcurve::General(image) => {
+                Self::general_record(image, (t0, t1), carrier, surface, band, fitted)
+            }
+            projected @ Pcurve::Projected(_) => {
+                Self::projected_record(projected, (t0, t1), carrier, surface, band, fitted)
+            }
             Pcurve::Harmonic { .. }
             | Pcurve::FocalSection(_)
             | Pcurve::Spiric { .. }
@@ -221,15 +233,8 @@ impl<T: Decide> PcurveCache<T> {
         }
         let (image, class, form) = match door {
             StatedDoor::Pcurve(image) => {
-                return Self::certify_stated_image(
-                    image,
-                    span.params,
-                    carrier,
-                    surface,
-                    band,
-                    Some(lane),
-                )
-                .map(|cache| cache.certificate);
+                return Self::stated_record(image, span.params, carrier, surface, band, Some(lane))
+                    .map(|record| record.certificate);
             }
             StatedDoor::Closed(image, form) => {
                 return super::closed_bound::certify((image, form), span, carrier, surface, band);

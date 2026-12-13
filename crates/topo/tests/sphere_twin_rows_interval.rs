@@ -145,7 +145,7 @@ fn the_pole_crossing_half_cap_mints_at_f64_and_at_interval() {
 /// joint on its OTHER sheet (its own twin) leaves the stored element
 /// naming a sheet the row is no longer on, which tier 3 refuses as a
 /// discontinuity.
-fn tight_k<T: Real + SpanLocate + AtRestPolicy + Bounds>(lane: &str, eps: f64) {
+fn tight_k<T: Real + SpanLocate + AtRestPolicy + geom_core::CertifiedBounds>(lane: &str, eps: f64) {
     use geom_brep::PcurveCache;
     let r = 0.75_f64.sqrt();
     let mut body = half_cap::<T>(0.99 * eps / r).unwrap_or_else(|e| panic!("{lane}: {e}"));

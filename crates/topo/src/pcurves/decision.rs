@@ -779,9 +779,9 @@ type FittedDoor<'a, T, K> = &'a dyn Fn(&Walked<T, K>) -> Result<PcurveCache<T>, 
 /// An image whose derivation's lane choice already read its
 /// certificate ([`ChartImage::Certified`]) keeps that certificate and
 /// is not certified again. Every other image goes to the door its kind
-/// names ([`Pcurve::certifying_door`]): the `Decide`-scalar door,
-/// [`PcurveCache::certify`], or `fitted` — the fitted door, which only
-/// the pass holds. Without it an image only the fitted door certifies
+/// names ([`Pcurve::certifying_door`]): the closed-form door's checks,
+/// handed to the scalar ([`closed_form_row`]), or `fitted` — the fitted
+/// door, which only the pass holds. Without it an image only the fitted door certifies
 /// ([`Pcurve::needs_fitted_door`]: a fitted or general one, a projected
 /// net's) is refused unread, and a projected circle's or line's is read
 /// at the closed-form door.
@@ -814,7 +814,7 @@ pub(super) fn certify_walked<T: Decide, K: Copy>(
             (_, None) if w.pcurve().needs_fitted_door() => {
                 Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME })
             }
-            _ => PcurveCache::certify(w.pcurve().clone(), t0, t1, &w.carrier, surface, band),
+            _ => closed_form_row(w.pcurve().clone(), (t0, t1), &w.carrier, surface, band),
         };
         // An image the walk derived: a lane choice's refusal of its own
         // image is the lane's gap (`geom_brep::minted_refusal`). A stated
@@ -837,6 +837,27 @@ pub(super) fn certify_walked<T: Decide, K: Copy>(
     } else {
         Err(refused)
     }
+}
+
+/// **`pcurve` as the image of `carrier` over `span` on `surface`**, its
+/// closed-form checks handed to the scalar
+/// ([`geom_brep::RowCertify::closed_form`]): the row, holding the record
+/// where the scalar certifies and nothing at a dual (DL5.3).
+///
+/// # Errors
+///
+/// The checks' refusal, where they ran.
+pub(super) fn closed_form_row<T: Decide>(
+    pcurve: Pcurve<T>,
+    span: (T, T),
+    carrier: &geom::Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<PcurveCache<T>, PcurveCertifyError> {
+    let certified = T::certified(geom_brep::RowCertify::closed_form(
+        &pcurve, span, carrier, surface, band,
+    ))?;
+    Ok(PcurveCache::holding(pcurve, span, certified))
 }
 
 /// The one-branch walk of a single loop (module docs). Appends the

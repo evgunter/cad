@@ -2,7 +2,7 @@
 //! the loops' windings.
 
 use geom::Surface;
-use geom_brep::{CertifyingDoor, ChartImage, Pcurve, PcurveCache, Period};
+use geom_brep::{CertifyingDoor, ChartImage, Pcurve, Period};
 use geom_core::Indeterminate;
 use geom_core::predicate::Band;
 
@@ -134,17 +134,22 @@ fn read_loop<T: AtRestPolicy>(
             continue;
         };
         if pcurve.certifying_door() != CertifyingDoor::Fitted {
-            PcurveCache::certify(pcurve.clone(), *t0, *t1, &w.carrier, chart, band).map_err(
-                |error| PcurveMintError::Certify {
-                    half_edge: w.key,
-                    error: match w.image {
-                        ChartImage::Image { .. } => {
-                            geom_brep::minted_refusal(error, pcurve, &w.carrier, chart)
-                        }
-                        ChartImage::Stated { .. } | ChartImage::Certified(_) => error,
-                    },
+            T::certified(geom_brep::RowCertify::closed_form(
+                pcurve,
+                (*t0, *t1),
+                &w.carrier,
+                chart,
+                band,
+            ))
+            .map_err(|error| PcurveMintError::Certify {
+                half_edge: w.key,
+                error: match w.image {
+                    ChartImage::Image { .. } => {
+                        geom_brep::minted_refusal(error, pcurve, &w.carrier, chart)
+                    }
+                    ChartImage::Stated { .. } | ChartImage::Certified(_) => error,
                 },
-            )?;
+            })?;
         }
     }
     for w in &walked {

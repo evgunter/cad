@@ -856,8 +856,13 @@ BOUNDS_ALLOWLIST=(
   # candidate's already-crossed carriers, and its table helper
   # (`the_verdict_door_on_a_cube`), as the wiring helper is. Neither
   # reads a bracket of `T`: the same plumbing at the same door.
+  # 18 -> 19: `measured_allowance`, at its caller's (`window_of`) bound,
+  # opens the record each stored row holds to read its envelope
+  # (`PcurveCache::certificate`, on `CertifiedEnclosure`; DL5.3 as ruled
+  # on `[ev]` PR 8100: a record is opened only by code bounded on a
+  # certifying trait). It reads no bracket.
   'crates/topo/src/cell_region.rs 4 M5 PR 11, the certified-quadrature plumbing'
-  'crates/topo/src/clearance.rs 18 M5 PR 11, the certified-quadrature plumbing'
+  'crates/topo/src/clearance.rs 19 M5 PR 11, the certified-quadrature plumbing; 2026-12-03 (PR 8100), a held record opened at a certifying bound (measured_allowance)'
   # M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery.
   # 15 -> 17: `chain_turns` is predicate 4's loop moved out of
   # `run_battery_for` whole (its junction-end pick the one bracket read,
@@ -1102,7 +1107,18 @@ BOUNDS_ALLOWLIST=(
   # (`geom_core::CertifyHalf`, the 2026-12-03 entry) and reads no
   # bracket: it hands its arguments to `PcurveCache::recertify` with the
   # fitted door.
-  'crates/geom-brep/src/pcurve_cache.rs 15 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest)'
+  # 15 -> 19: the row's certify halves (`RowCertify`, `Unsupported`,
+  # `Ran`), each `run` at the clause the trait declares, and
+  # `PcurveCache::recertify`, which opens the record its row holds
+  # (`CertifiedEnclosure::held`, DL5.3: a record is opened only by code
+  # bounded on a certifying trait). None reads a bracket.
+  # `spline_door_rows` (a `#[cfg(test)]` module), four rows: a
+  # stored row's certificate is opened only by code bounded on a
+  # certifying trait (DL5.3 as ruled on `[ev]` PR 8100), so a row that
+  # reads one, or calls `PcurveCache::recertify`, restates that door's
+  # bound and nothing wider. They read no bracket.
+  'crates/geom-brep/src/pcurve_cache/spline_door_rows.rs 4 2026-12-03 (PR 8100), a held record opened at a certifying bound'
+  'crates/geom-brep/src/pcurve_cache.rs 19 M6-2, the SSI rung-3 certificate; C2 2026-10-24 (PR 5652), limb 2 for every carrier kind at the same bound; the limb 2 per-operand net (Limb2Net) and the tangent touch read on the two operands shared partition (touch_enclosure) at that bound, 2026-11-29 under the C2 precedent (C7: the tangent witness reads limb 2), retroactive Ev review; 2026-12-03 (PR 8100), a certify half at the clause its trait declares (RowAtRest, RowCertify, Unsupported, Ran) and a held record opened at it (recertify)'
   # The fitted lane's door value, beside the bodies it holds:
   # `FittedLane::certified`'s block (`Decide + CertifiedBounds`) is the
   # certification RIGHT the value stands for, so the type cannot be

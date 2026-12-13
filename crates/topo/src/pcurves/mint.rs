@@ -988,7 +988,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         let Ok(Some(rim)) = geom_brep::pick_arc_rim(&carrier, (t0, span), surface, band) else {
             return general();
         };
-        match PcurveCache::certify(rim, t0, t1, &carrier, surface, band) {
+        match super::decision::closed_form_row(rim, (t0, t1), &carrier, surface, band) {
             Ok(cache) => Ok(ChartImage::Certified(cache)),
             Err(
                 PcurveCertifyError::Incidence(_)
@@ -1937,12 +1937,15 @@ fn carry_rows<T: AtRestPolicy>(
         // refuses here, not later at tier 3.
         row_interval(body, he, row, &carrier, band)?;
         let surface = surface.map_err(|_| PcurveMintError::PlaceholderChart { face })?;
-        let restated = row
-            .restated(&carrier, surface, band, T::fitted_lane())
-            .map_err(|error| PcurveMintError::Certify {
-                half_edge: he,
-                error,
-            })?;
+        let certify = |error| PcurveMintError::Certify {
+            half_edge: he,
+            error,
+        };
+        let fitted = T::fitted_lane();
+        without_fitted_door::<T>(row.pcurve(), fitted.is_some()).map_err(certify)?;
+        let certified =
+            T::certified(row.restating(&carrier, surface, band, fitted)).map_err(certify)?;
+        let restated = PcurveCache::holding(row.pcurve().clone(), row.params(), certified);
         carried.push((he, restated, body.joint(he)));
     }
     Ok(carried)
@@ -2068,19 +2071,58 @@ pub(super) fn fitted_door<T: AtRestPolicy>(
     band: Band,
 ) -> Result<PcurveCache<T>, PcurveCertifyError> {
     match w.pcurve().certifying_door() {
-        CertifyingDoor::Fitted | CertifyingDoor::Either => PcurveCache::certify_stated_image(
-            w.pcurve(),
-            w.window(),
-            &w.carrier,
-            surface,
-            band,
-            T::fitted_lane(),
-        ),
+        CertifyingDoor::Fitted | CertifyingDoor::Either => {
+            stated_row(w.pcurve().clone(), w.window(), &w.carrier, surface, band)
+        }
         CertifyingDoor::ClosedForm => unreachable!(
             "certify_walked hands the fitted door only the images it certifies: {:?}",
             w.pcurve()
         ),
     }
+}
+
+/// **`pcurve` over `span` certified at the door its kind names**, the
+/// stated door's checks handed to the scalar
+/// ([`geom_brep::RowCertify::stated`]) with the fitted door its policy
+/// holds: the row, holding the record where the scalar certifies and
+/// nothing at a dual (DL5.3).
+///
+/// # Errors
+///
+/// [`without_fitted_door`]'s refusal, before anything runs; otherwise
+/// the checks' refusal, where they ran.
+pub(crate) fn stated_row<T: AtRestPolicy>(
+    pcurve: Pcurve<T>,
+    span: (T, T),
+    carrier: &geom::Curve3<T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<PcurveCache<T>, PcurveCertifyError> {
+    let fitted = T::fitted_lane();
+    without_fitted_door::<T>(&pcurve, fitted.is_some())?;
+    let certified = T::certified(geom_brep::RowCertify::stated(
+        &pcurve, span, carrier, surface, band, fitted,
+    ))?;
+    Ok(PcurveCache::holding(pcurve, span, certified))
+}
+
+/// **An image only the fitted door certifies, at a scalar whose policy
+/// holds none** ([`Pcurve::needs_fitted_door`], `held` whether the
+/// policy holds it): [`PcurveCertifyError::FittedLaneUnsupported`],
+/// naming the scalar, which [`not_owed`] excuses. Every other image, and
+/// every image where the door is held, passes.
+///
+/// # Errors
+///
+/// That refusal.
+pub(crate) fn without_fitted_door<T: Real>(
+    pcurve: &Pcurve<T>,
+    held: bool,
+) -> Result<(), PcurveCertifyError> {
+    if !held && pcurve.needs_fitted_door() {
+        return Err(PcurveCertifyError::FittedLaneUnsupported { scalar: T::NAME });
+    }
+    Ok(())
 }
 
 /// The refusal a face reports: its first whose rows are owed, or — when

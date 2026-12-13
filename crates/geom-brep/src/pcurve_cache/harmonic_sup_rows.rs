@@ -791,7 +791,7 @@ fn the_closed_forms_are_the_sampled_sup() {
 #[test]
 fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
     use crate::recourse::Reading;
-    fn read<T: geom_core::Decide>(
+    fn read<T: geom_core::Certifies>(
         at: impl Fn(f64) -> T,
         n: Vec3<f64>,
         h: f64,
@@ -878,7 +878,7 @@ fn a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet() {
 /// (`a_circle_near_a_pole_the_general_lane_cannot_image_ends_not_yet`).
 #[test]
 fn an_in_band_class_on_the_sphere_takes_the_projected_lane() {
-    fn read<T: geom_core::Decide>(
+    fn read<T: geom_core::Certifies>(
         at: impl Fn(f64) -> T,
         h: f64,
     ) -> Result<Pcurve<T>, PcurveCertifyError> {

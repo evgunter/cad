@@ -227,14 +227,17 @@ where
                 face: view.key(),
             })?
             .clone();
-        let earned = image
-            .earned(
-                &carrier,
-                &surface,
-                band,
-                <T::Value as AtRestPolicy>::fitted_lane(),
-            )
-            .map_err(|error| CopyOutError::Row { half_edge, error })?;
+        let certified = <T::Value as geom_core::Real>::certified(geom_brep::RowCertify::stated(
+            image.pcurve(),
+            image.params(),
+            &carrier,
+            &surface,
+            band,
+            <T::Value as AtRestPolicy>::fitted_lane(),
+        ))
+        .map_err(|error| CopyOutError::Row { half_edge, error })?;
+        let earned =
+            geom_brep::PcurveCache::holding(image.pcurve().clone(), image.params(), certified);
         base.pcurves.insert(half_edge, earned);
     }
     Ok(base)

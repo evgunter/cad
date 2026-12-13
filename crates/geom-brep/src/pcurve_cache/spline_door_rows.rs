@@ -145,7 +145,7 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
 }
 
 /// The doors' readings for the ruling at `place`, each named.
-fn doors<T: geom_core::Certifies>(
+fn doors<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     place: Place,
     lanes: Lanes<T>,
 ) -> Vec<(&'static str, Result<(), PcurveCertifyError>)> {
@@ -237,7 +237,9 @@ edge_at!(edge_interval, Interval);
 
 /// Every door's reading at every place, the misreads gathered so each
 /// door that misreads is named.
-fn every_door_reads_the_wall<T: geom_core::Certifies>(lanes: Lanes<T>) {
+fn every_door_reads_the_wall<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    lanes: Lanes<T>,
+) {
     let mut misread = Vec::new();
     let mut check = |door: &str, place: Place, ok: bool, got: String| {
         if !ok {
@@ -295,43 +297,8 @@ fn every_door_reads_the_wall_at_interval() {
     });
 }
 
-/// **At a dual, a curve in UV with no fitted door is read first where it
-/// refuses**: on the wall it refuses `FittedLaneUnsupported`, the scalar
-/// certifying nothing fitted; off it, the read ends it read off (`Incidence`),
-/// so `topo`'s `not_owed`, which excuses the first, never excuses an off
-/// carrier.
-#[test]
-fn at_a_dual_an_off_carrier_ends_off_the_chart_not_at_the_fitted_door() {
-    type T = geom_core::Dual64;
-    let (c, b) = (<T as geom_core::Real>::from_f64, band());
-    let general = |place| {
-        PcurveCache::certify_general(
-            column_curve::<T>(),
-            c(0.0),
-            c(1.0),
-            &ruling::<T>(place),
-            &ring::<T>(),
-            b,
-            None::<geom_core::NoLane>,
-        )
-        .map(|_| ())
-    };
-    let on = general(Place::On);
-    assert!(
-        matches!(on, Err(PcurveCertifyError::FittedLaneUnsupported { .. })),
-        "on the wall the dual has no fitted door: {on:?}"
-    );
-    let off = general(Place::Off);
-    assert!(
-        off.as_ref()
-            .err()
-            .is_some_and(|e| read_off(e, Some(geom::SurfaceKind::Nurbs), None)),
-        "off the wall the read ends it: {off:?}"
-    );
-}
-
 /// A general row certified with no fitted lane, its ends on the carrier.
-fn general_without_a_lane<T: Decide>(
+fn general_without_a_lane<T: geom_core::Certifies>(
     image: Arc<NurbsCurve2<T>>,
     (t0, t1): (f64, f64),
     chart: &Surface<T>,
@@ -368,7 +335,7 @@ fn bowed_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
 /// lane is held**, and only a sound one refuses for want of the lane:
 /// the mint excuses exactly the second (`topo`'s `not_owed`), so a
 /// defect that took the lane's refusal would be carried silently.
-fn a_defective_general_row_refuses_as_its_defect_without_a_lane<T: Decide>() {
+fn a_defective_general_row_refuses_as_its_defect_without_a_lane<T: geom_core::Certifies>() {
     let name = T::NAME;
     let sound = general_without_a_lane(column_curve::<T>(), (0.0, 1.0), &ring::<T>());
     assert!(
@@ -388,11 +355,6 @@ fn a_defective_general_row_refuses_as_its_defect_without_a_lane<T: Decide>() {
 }
 
 #[test]
-fn a_defective_general_row_refuses_as_its_defect_at_a_dual() {
-    a_defective_general_row_refuses_as_its_defect_without_a_lane::<geom_core::Dual64>();
-}
-
-#[test]
 fn a_defective_general_row_refuses_as_its_defect_at_f64_with_the_lane_withheld() {
     a_defective_general_row_refuses_as_its_defect_without_a_lane::<f64>();
 }
@@ -401,7 +363,11 @@ fn a_defective_general_row_refuses_as_its_defect_at_f64_with_the_lane_withheld()
 /// edge** (`recertify`): the row certified over `t ∈ [0, 1]` holds, but
 /// the edge runs to `t = 1.5`, off the bounded patch past `z = 1`, which
 /// the row's certificate says nothing about.
-fn a_row_shorter_than_its_edge_is_read_over_the_edge<T: geom_core::Certifies>(lane: FittedLane<T>) {
+fn a_row_shorter_than_its_edge_is_read_over_the_edge<
+    T: geom_core::Certifies + geom_core::CertifiedBounds,
+>(
+    lane: FittedLane<T>,
+) {
     let (c, b) = (T::from_f64, band());
     let (wall, carrier) = (ring::<T>(), ruling::<T>(Place::On));
     let row = PcurveCache::certify(column(), c(0.0), c(1.0), &carrier, &wall, b)
@@ -427,7 +393,9 @@ fn a_row_shorter_than_its_edge_is_read_over_the_edge<T: geom_core::Certifies>(la
 /// (`covers`): the row certified over `t ∈ [0, 1]` holds no span that runs
 /// backwards, so `recertify` over `(1.5, 0)` or `(1, −0.5)`, each reaching
 /// past the patch, reads the carrier there and ends it off the chart.
-fn a_reversed_edge_span_is_read<T: geom_core::Certifies>(lane: FittedLane<T>) {
+fn a_reversed_edge_span_is_read<T: geom_core::Certifies + geom_core::CertifiedBounds>(
+    lane: FittedLane<T>,
+) {
     let (c, b) = (T::from_f64, band());
     let (wall, carrier) = (ring::<T>(), ruling::<T>(Place::On));
     let row = PcurveCache::certify(column(), c(0.0), c(1.0), &carrier, &wall, b)

@@ -5481,13 +5481,15 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
     }
 }
 
-/// A certified pcurve cache: the chart image, the carrier-parameter
-/// interval it is certified over, and the [`PcurveCertificate`] of the
-/// run. Constructible only through its certifying doors
-/// ([`PcurveCache::certify`], [`PcurveCache::certify_fitted`],
-/// [`PcurveCache::certify_general`]) or from a cache one of them built —
-/// the fields are private, so an uncertified pcurve is unrepresentable
-/// (D4 ¶2 made structural, exactly as for [`crate::EdgeCurve`]).
+/// A pcurve row: the chart image, the carrier-parameter interval it is
+/// over, and its certification held as the scalar holds a record
+/// ([`geom_core::Real::Carries`]): the [`RowRecord`] where the scalar
+/// certifies, nothing at a dual (DL5.3). Constructible only through a
+/// certify door ([`RowCertify`] handed to the scalar, or a door
+/// declared over [`geom_core::Certifies`]) or from a row one of them
+/// built: the fields are private, so a row a certifying scalar holds
+/// without its certificate is unrepresentable (D4 ¶2 made structural,
+/// exactly as for [`crate::EdgeCurve`]).
 ///
 /// `Clone`, not `Copy`, for the reason [`Pcurve`] is not.
 #[derive(Clone, Debug)]
@@ -5495,10 +5497,17 @@ pub struct PcurveCache<T: Real> {
     pcurve: Pcurve<T>,
     param_start: T,
     param_end: T,
+    certified: T::Carries<RowRecord<T>>,
+}
+
+/// **A row's certification**: the [`PcurveCertificate`] its checks
+/// built, and what they read besides the row itself ([`RowSupport`]),
+/// so a door that asks the same checks of the same support reads the
+/// certificate rather than derive it again. Built only by a certify
+/// door, and held as the scalar holds a record ([`PcurveCache`]).
+#[derive(Clone, Debug)]
+pub struct RowRecord<T: Real> {
     certificate: PcurveCertificate<T>,
-    /// What the row's checks read besides the row itself, where they
-    /// ran ([`RowSupport`]): a door that asks the same checks of the same
-    /// support reads [`Self::certificate`] rather than derive it again.
     support: Option<Arc<RowSupport<T>>>,
 }
 
@@ -5555,8 +5564,7 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
             pcurve,
             param_start,
             param_end,
-            certificate: _,
-            support: _,
+            certified: _,
         } = self;
         RowImage {
             pcurve: geom_core::scalar_map::MapScalar::crossed_to(pcurve, lift),
@@ -5568,8 +5576,8 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
 #[cfg(any(test, feature = "test-support"))]
 impl<T: Real> PcurveCache<T> {
     /// **Which of this row's stored fields differ from `other`'s**, every
-    /// field named: the image, the span and the support's carrier and
-    /// surface by their stored numbers, the rest by `Debug`.
+    /// field named: the image and the span by their stored numbers, the
+    /// certification held (the certificate and its support) by `Debug`.
     #[must_use]
     pub fn stored_differences<U: Real>(&self, other: &PcurveCache<U>) -> Vec<&'static str> {
         use geom_core::scalar_map::stored_numbers as n;
@@ -5577,8 +5585,7 @@ impl<T: Real> PcurveCache<T> {
             pcurve,
             param_start,
             param_end,
-            certificate,
-            support,
+            certified,
         } = self;
         let mut out = Vec::new();
         let mut differ = |name, same: bool| {
@@ -5596,28 +5603,7 @@ impl<T: Real> PcurveCache<T> {
         );
         differ(
             "certificate",
-            format!("{certificate:?}") == format!("{:?}", other.certificate),
-        );
-        differ(
-            "support",
-            match (support, &other.support) {
-                (None, None) => true,
-                (Some(a), Some(b)) => {
-                    let RowSupport {
-                        carrier,
-                        surface,
-                        band,
-                        fitted,
-                        recorded,
-                    } = &**a;
-                    n(carrier) == n(&b.carrier)
-                        && n(surface) == n(&b.surface)
-                        && *band == b.band
-                        && *fitted == b.fitted
-                        && *recorded == b.recorded
-                }
-                _ => false,
-            },
+            format!("{certified:?}") == format!("{:?}", other.certified),
         );
         out
     }
@@ -5648,7 +5634,10 @@ impl<T: Decide> RowImage<T> {
         surface: &Surface<T>,
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<PcurveCache<T>, PcurveCertifyError> {
+    ) -> Result<PcurveCache<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         PcurveCache::certify_stated_image(&self.pcurve, self.params, carrier, surface, band, fitted)
     }
 }
@@ -5721,12 +5710,14 @@ impl<T: Decide> RowSupport<T> {
     }
 }
 
-impl<T: Decide> PcurveCache<T> {
-    /// This row's certificate, where its checks read `carrier` on
-    /// `surface` at `band` with the fitted door held as `fitted` says:
-    /// the support they ran on, compared, never taken on a door's word.
+impl<T: Decide> RowRecord<T> {
+    /// This record's certificate, where the checks of `pcurve` read
+    /// `carrier` on `surface` at `band` with the fitted door held as
+    /// `fitted` says: the support they ran on, compared, never taken on a
+    /// door's word.
     fn held_for(
         &self,
+        pcurve: &Pcurve<T>,
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
@@ -5734,15 +5725,230 @@ impl<T: Decide> PcurveCache<T> {
     ) -> Option<(PcurveCertificate<T>, &Replayable)> {
         self.support
             .as_ref()
-            .filter(|support| support.holds(&self.pcurve, carrier, surface, band, fitted))
+            .filter(|support| support.holds(pcurve, carrier, surface, band, fitted))
             .map(|support| (self.certificate, &support.recorded))
     }
 
+    /// The record of a door's run: its `certificate`, and the support of
+    /// checks that read `pcurve` as `carrier` on `surface` at `band`,
+    /// `fitted` whether they held the fitted door, with the decisions
+    /// they `recorded` ([`RowSupport::of`]).
+    fn of(
+        certificate: PcurveCertificate<T>,
+        pcurve: &Pcurve<T>,
+        (carrier, surface, band): (&Curve3<T>, &Surface<T>, Band),
+        fitted: bool,
+        recorded: Replayable,
+    ) -> Self {
+        Self {
+            certificate,
+            support: RowSupport::of(pcurve, carrier, surface, band, fitted, recorded),
+        }
+    }
+}
+
+/// **A row's certify door, as a certify half** ([`geom_core::CertifyHalf`];
+/// `geom-core`'s README, DL5.3): the checks of a chart image `pcurve`
+/// of `carrier` over `span` on `surface` at `band`, through the door it
+/// names. Construction that runs at every scalar hands it to the scalar
+/// ([`geom_core::Real::certified`]) and holds the record as the scalar
+/// does ([`PcurveCache::holding`]): a certifying scalar runs the checks,
+/// a dual runs nothing and holds no certificate.
+///
+/// Its fields are its own: construction makes one
+/// ([`RowCertify::closed_form`], [`RowCertify::stated`],
+/// [`PcurveCache::restating`]) and can only hand it on.
+pub struct RowCertify<'a, T: Real, L = geom_core::NoLane> {
+    pcurve: &'a Pcurve<T>,
+    span: (T, T),
+    carrier: &'a Curve3<T>,
+    surface: &'a Surface<T>,
+    band: Band,
+    door: RowDoor<'a, T, L>,
+}
+
+/// Which door a [`RowCertify`] runs.
+enum RowDoor<'a, T: Real, L> {
+    /// [`PcurveCache::certify`]'s checks.
+    ClosedForm,
+    /// [`PcurveCache::certify_stated_image`]'s, the fitted door held as
+    /// given.
+    Stated(Option<L>),
+    /// [`PcurveCache::restated`]'s: the row's own record where its support
+    /// holds, the stated door's checks otherwise.
+    Restated(&'a T::Carries<RowRecord<T>>, Option<L>),
+}
+
+impl<'a, T: Real> RowCertify<'a, T> {
+    /// The closed-form door's checks ([`PcurveCache::certify`]) of
+    /// `pcurve` as the image of `carrier` over `span` on `surface`,
+    /// deciding against `band`.
+    pub const fn closed_form(
+        pcurve: &'a Pcurve<T>,
+        span: (T, T),
+        carrier: &'a Curve3<T>,
+        surface: &'a Surface<T>,
+        band: Band,
+    ) -> Self {
+        Self {
+            pcurve,
+            span,
+            carrier,
+            surface,
+            band,
+            door: RowDoor::ClosedForm,
+        }
+    }
+}
+
+impl<'a, T: Real, L> RowCertify<'a, T, L> {
+    /// The checks of the door `pcurve`'s kind names
+    /// ([`PcurveCache::certify_stated_image`]), the fitted door held as
+    /// `fitted` says.
+    pub const fn stated(
+        pcurve: &'a Pcurve<T>,
+        span: (T, T),
+        carrier: &'a Curve3<T>,
+        surface: &'a Surface<T>,
+        band: Band,
+        fitted: Option<L>,
+    ) -> Self {
+        Self {
+            pcurve,
+            span,
+            carrier,
+            surface,
+            band,
+            door: RowDoor::Stated(fitted),
+        }
+    }
+}
+
+impl<T: Real, L: crate::FittedLaneOf<T>> geom_core::CertifyHalf<T> for RowCertify<'_, T, L> {
+    type Record = RowRecord<T>;
+    type Finding = PcurveCertifyError;
+
+    fn run(self) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        let Self {
+            pcurve,
+            span,
+            carrier,
+            surface,
+            band,
+            door,
+        } = self;
+        match door {
+            RowDoor::ClosedForm => {
+                PcurveCache::closed_form_record(pcurve, span, carrier, surface, band)
+            }
+            RowDoor::Stated(fitted) => {
+                PcurveCache::stated_record(pcurve, span, carrier, surface, band, fitted)
+            }
+            RowDoor::Restated(held, fitted) => PcurveCache::restated_record(
+                pcurve,
+                span,
+                T::held(held),
+                (carrier, surface, band),
+                fitted,
+            ),
+        }
+    }
+}
+
+impl<T: Real> PcurveCache<T> {
+    /// **The row `pcurve` over `span`, holding `certified`**: what a
+    /// certify half of that image ([`RowCertify`]) handed to the scalar
+    /// returned ([`geom_core::Real::certified`]).
+    pub fn holding(
+        pcurve: Pcurve<T>,
+        (t0, t1): (T, T),
+        certified: T::Carries<RowRecord<T>>,
+    ) -> Self {
+        Self {
+            pcurve,
+            param_start: t0,
+            param_end: t1,
+            certified,
+        }
+    }
+
+    /// **[`PcurveCache::restated`]'s checks, as a certify half**, for
+    /// this row's image over its span: hand it to the scalar and hold the
+    /// record with [`PcurveCache::holding`].
+    pub fn restating<'a, L>(
+        &'a self,
+        carrier: &'a Curve3<T>,
+        surface: &'a Surface<T>,
+        band: Band,
+        fitted: Option<L>,
+    ) -> RowCertify<'a, T, L> {
+        RowCertify {
+            pcurve: &self.pcurve,
+            span: self.params(),
+            carrier,
+            surface,
+            band,
+            door: RowDoor::Restated(&self.certified, fitted),
+        }
+    }
+
+    /// This row's certification with its support dropped, for a row
+    /// whose image or span a map restated: the certificate states
+    /// distances the map keeps, and the support was read on what the map
+    /// moved.
+    fn unsupported(&self) -> Result<T::Carries<RowRecord<T>>, core::convert::Infallible> {
+        let certified = T::certified(Unsupported(&self.certified))?;
+        Ok(certified)
+    }
+}
+
+/// **A held record with its support dropped**, as a certify half
+/// ([`PcurveCache::unsupported`]): it runs no check, and reads the
+/// record only where the scalar holds one.
+struct Unsupported<'a, T: Real>(&'a T::Carries<RowRecord<T>>);
+
+impl<T: Real> geom_core::CertifyHalf<T> for Unsupported<'_, T> {
+    type Record = RowRecord<T>;
+    type Finding = core::convert::Infallible;
+
+    fn run(self) -> Result<RowRecord<T>, core::convert::Infallible>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        Ok(RowRecord {
+            certificate: T::held(self.0).certificate,
+            support: None,
+        })
+    }
+}
+
+/// **The record of checks a door declared over [`geom_core::Certifies`]
+/// ran**, as a certify half: that door is no function at a scalar that
+/// does not certify, so the scalar holds the record as it holds one.
+struct Ran<T: Real>(RowRecord<T>);
+
+impl<T: Real> geom_core::CertifyHalf<T> for Ran<T> {
+    type Record = RowRecord<T>;
+    type Finding = PcurveCertifyError;
+
+    fn run(self) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        Ok(self.0)
+    }
+}
+
+impl<T: Decide> PcurveCache<T> {
     /// **This row, certified again by a door that keeps it**: its own
     /// certificate where its support is `carrier` on `surface` at `band`
     /// with `fitted` held as it was, and otherwise the image certified
     /// anew through the door its kind names
-    /// ([`PcurveCache::certify_stated_image`]).
+    /// ([`PcurveCache::certify_stated_image`]). Construction that runs at
+    /// every scalar hands [`PcurveCache::restating`] to the scalar.
     ///
     /// # Errors
     ///
@@ -5753,31 +5959,44 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         fitted: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<Self, PcurveCertifyError> {
-        if self
-            .held_for(carrier, surface, band, fitted.is_some())
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let certified = T::certified(self.restating(carrier, surface, band, fitted))?;
+        Ok(Self::holding(self.pcurve.clone(), self.params(), certified))
+    }
+
+    /// [`PcurveCache::restated`]'s record, `held` the row's own.
+    fn restated_record(
+        pcurve: &Pcurve<T>,
+        span: (T, T),
+        held: &RowRecord<T>,
+        (carrier, surface, band): (&Curve3<T>, &Surface<T>, Band),
+        fitted: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        if held
+            .held_for(pcurve, carrier, surface, band, fitted.is_some())
             .is_none()
         {
-            return Self::certify_stated_image(
-                &self.pcurve,
-                self.params(),
-                carrier,
-                surface,
-                band,
-                fitted,
-            );
+            return Self::stated_record(pcurve, span, carrier, surface, band, fitted);
         }
         // Read as the door its kind names runs: a projected row's checks
         // alone ([`PcurveCache::certify_projected`]); every other kind's
         // ended by the carrier's incidence over the row's span, as
         // [`PcurveCache::recertify`] reads it there.
-        let certificate = match self.pcurve {
-            Pcurve::Projected(_) => self.door_checks(carrier, surface, band, fitted, None)?,
-            _ => self.recertify(carrier, self.params(), surface, band, fitted)?,
+        let certificate = match pcurve {
+            Pcurve::Projected(_) => {
+                door_checks(pcurve, span, held, (carrier, surface, band), fitted, None)?
+            }
+            _ => recertify_record(pcurve, span, held, (carrier, span, surface, band), fitted)?,
         };
-        Ok(Self {
+        Ok(RowRecord {
             certificate,
-            ..self.clone()
+            ..held.clone()
         })
     }
 }
@@ -5883,12 +6102,12 @@ impl<T: SpanLocate> PcurveCache<T> {
     /// read on a stretched parameter.
     #[must_use]
     pub fn stretched(&self, k: T) -> Option<Self> {
+        let Ok(certified) = self.unsupported();
         Some(Self {
             pcurve: self.pcurve.stretched(k)?,
             param_start: self.param_start * k,
             param_end: self.param_end * k,
-            certificate: self.certificate,
-            support: None,
+            certified,
         })
     }
 }
@@ -5905,9 +6124,13 @@ impl<T: Real> PcurveCache<T> {
         (self.param_start, self.param_end)
     }
 
-    /// The certification record of the run that admitted this cache.
-    pub fn certificate(&self) -> &PcurveCertificate<T> {
-        &self.certificate
+    /// The certification record of the run that certified this row,
+    /// read where the scalar certifies: a dual holds none (DL5.3).
+    pub fn certificate(&self) -> &PcurveCertificate<T>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
+        &T::held(&self.certified).certificate
     }
 
     /// The same certified cache with its image mirrored in `v`
@@ -5932,12 +6155,12 @@ impl<T: Real> PcurveCache<T> {
     /// door's own docs say why, and why no door in the tree reaches it.
     #[must_use]
     pub fn mirrored_v(&self) -> Option<Self> {
+        let Ok(certified) = self.unsupported();
         Some(Self {
             pcurve: self.pcurve.mirror_v()?,
             param_start: self.param_start,
             param_end: self.param_end,
-            certificate: self.certificate,
-            support: None,
+            certified,
         })
     }
 }
@@ -5946,18 +6169,18 @@ impl<T: Decide> PcurveCache<T> {
     /// Certifies a **closed-form** image — [`Pcurve::Harmonic`],
     /// [`Pcurve::IsoLine`], [`Pcurve::IsoArc`], [`Pcurve::Spiric`] or
     /// [`Pcurve::FocalSection`] — of `carrier` on `surface` over
-    /// `[t0, t1]`: the minting lane's door, at every `Decide` scalar.
+    /// `[t0, t1]`: the minting lane's door, declared over
+    /// [`geom_core::Certifies`]. Construction that runs at every scalar
+    /// hands its checks to the scalar ([`RowCertify::closed_form`]), so a
+    /// dual body holds its closed-form rows with no certificate (DL5.3).
     /// Which of the five is being certified selects the check-4
     /// statement and nothing else; the other three checks are one
     /// sequence.
     ///
     /// A [`Pcurve::Fitted`] image refuses here, naming
     /// [`PcurveCache::certify_fitted`]: the fitted lane's certificate
-    /// is a hull bound, which needs a CERTIFYING scalar
-    /// (`Decide + Bounds + CertifiedEnclosure`), and hiding that
-    /// behind this signature
-    /// would put the whole minting pipeline behind a bound it does not
-    /// need (a dual body mints closed-form pcurves perfectly well).
+    /// is a hull bound read through the fitted door, which this door
+    /// does not hold.
     ///
     /// The check sequence (fixed order, D9; every margin in metres):
     ///
@@ -6041,8 +6264,32 @@ impl<T: Decide> PcurveCache<T> {
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         band: Band,
-    ) -> Result<Self, PcurveCertifyError> {
-        let span = (t0, t1);
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let certified = T::certified(RowCertify::closed_form(
+            &pcurve,
+            (t0, t1),
+            carrier,
+            surface,
+            band,
+        ))?;
+        Ok(Self::holding(pcurve, (t0, t1), certified))
+    }
+
+    /// [`PcurveCache::certify`]'s record.
+    fn closed_form_record(
+        pcurve: &Pcurve<T>,
+        span: (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+    ) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let (t0, t1) = span;
         // The door's record travels with its certificate, so a row
         // holds the decisions of the one run that certified it.
         let (certificate, recorded) = incidence_ended(
@@ -6053,15 +6300,14 @@ impl<T: Decide> PcurveCache<T> {
             band,
             |e| e,
             |shown| {
-                let (out, record) = run_replayable(|| match &pcurve {
+                let (out, record) = run_replayable(|| match pcurve {
                     Pcurve::Fitted(_) | Pcurve::General(_) => {
                         Err(PcurveCertifyError::FittedGradeAtClosedFormDoor {
-                            image: PcurveKind::of(&pcurve),
+                            image: PcurveKind::of(pcurve),
                         })
                     }
-                    // The iso lane (M6-3): closed-form like the harmonic one —
-                    // no bracket obligation — so it shares this `Decide`-scalar
-                    // door.
+                    // The iso lane (M6-3): closed-form like the harmonic one,
+                    // with no bracket obligation, so it shares this door.
                     iso @ Pcurve::IsoLine { .. } => {
                         run_iso_checks(iso, t0, t1, carrier, surface, band)
                     }
@@ -6085,17 +6331,17 @@ impl<T: Decide> PcurveCache<T> {
                         run_harmonic_checks((*u, *v), t0, t1, carrier, surface, band, shown)
                     }
                     // The spiric lane: closed-form like the harmonic and iso
-                    // ones — no bracket obligation — so it shares this
-                    // `Decide`-scalar door.
+                    // ones, with no bracket obligation, so it shares this
+                    // door.
                     spiric @ Pcurve::Spiric { .. } => {
                         run_spiric_checks_as(spiric, t0, t1, carrier, surface, band)
                     }
                     section @ Pcurve::FocalSection(_) => {
                         run_focal_section_checks(section, t0, t1, carrier, surface, band)
                     }
-                    // A circle's projected row certifies here at every scalar; a
-                    // net's needs the fitted door, which this door does not
-                    // hold ([`PcurveCache::certify_projected`]).
+                    // A circle's projected row certifies here; a net's needs
+                    // the fitted door, which this door does not hold
+                    // ([`PcurveCache::certify_projected`]).
                     projected @ Pcurve::Projected(_) => projected::run_projected_checks(
                         projected,
                         t0,
@@ -6109,13 +6355,13 @@ impl<T: Decide> PcurveCache<T> {
                 out.map(|certificate| (certificate, record))
             },
         )?;
-        Ok(Self {
-            support: RowSupport::of(&pcurve, carrier, surface, band, false, recorded),
-            pcurve,
-            param_start: t0,
-            param_end: t1,
+        Ok(RowRecord::of(
             certificate,
-        })
+            pcurve,
+            (carrier, surface, band),
+            false,
+            recorded,
+        ))
     }
 }
 
@@ -6174,7 +6420,23 @@ impl<T: Decide> PcurveCache<T> {
     where
         T: geom_core::Certifies,
     {
-        let span = (t0, t1);
+        let record = Self::fitted_record(&image, (t0, t1), carrier, surface, band, lane)?;
+        let certified = T::certified(Ran(record))?;
+        Ok(Self::holding(Pcurve::Fitted(image), (t0, t1), certified))
+    }
+
+    /// [`PcurveCache::certify_fitted`]'s record.
+    pub(crate) fn fitted_record(
+        image: &Arc<NurbsCurve2<T>>,
+        span: (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        lane: crate::FittedLane<T>,
+    ) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         // The door's record travels with its certificate, so a row
         // holds the decisions of the one run that certified it.
         let (certificate, recorded) = incidence_ended(
@@ -6185,20 +6447,18 @@ impl<T: Decide> PcurveCache<T> {
             band,
             |e| e,
             |_| {
-                let (out, record) = run_replayable(|| {
-                    run_fitted_checks(&image, span, carrier, surface, band, lane)
-                });
+                let (out, record) =
+                    run_replayable(|| run_fitted_checks(image, span, carrier, surface, band, lane));
                 out.map(|certificate| (certificate, record))
             },
         )?;
-        let pcurve = Pcurve::Fitted(image);
-        Ok(Self {
-            support: RowSupport::of(&pcurve, carrier, surface, band, true, recorded),
-            pcurve,
-            param_start: t0,
-            param_end: t1,
+        Ok(RowRecord::of(
             certificate,
-        })
+            &Pcurve::Fitted(Arc::clone(image)),
+            (carrier, surface, band),
+            true,
+            recorded,
+        ))
     }
 
     /// Certifies a **general curve-in-UV** ([`Pcurve::General`], U2's
@@ -6253,8 +6513,27 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         lane: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<Self, PcurveCertifyError> {
-        let span = (t0, t1);
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
+        let record = Self::general_record(&image, (t0, t1), carrier, surface, band, lane)?;
+        let certified = T::certified(Ran(record))?;
+        Ok(Self::holding(Pcurve::General(image), (t0, t1), certified))
+    }
+
+    /// [`PcurveCache::certify_general`]'s record.
+    fn general_record(
+        image: &Arc<NurbsCurve2<T>>,
+        span: (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        lane: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         // The door's record travels with its certificate, so a row
         // holds the decisions of the one run that certified it.
         let (certificate, recorded) = incidence_ended(
@@ -6266,22 +6545,21 @@ impl<T: Decide> PcurveCache<T> {
             |e| e,
             |_| {
                 let (out, record) = run_replayable(|| match lane {
-                    Some(lane) => lane.fitted_checks(&image, span, carrier, surface, band),
+                    Some(lane) => lane.fitted_checks(image, span, carrier, surface, band),
                     None => Err(fitted_refusal_without_lane(
-                        &image, span, carrier, surface, band,
+                        image, span, carrier, surface, band,
                     )),
                 });
                 out.map(|certificate| (certificate, record))
             },
         )?;
-        let pcurve = Pcurve::General(image);
-        Ok(Self {
-            support: RowSupport::of(&pcurve, carrier, surface, band, lane.is_some(), recorded),
-            pcurve,
-            param_start: t0,
-            param_end: t1,
+        Ok(RowRecord::of(
             certificate,
-        })
+            &Pcurve::General(Arc::clone(image)),
+            (carrier, surface, band),
+            lane.is_some(),
+            recorded,
+        ))
     }
 
     /// Certifies a **projected** image ([`Pcurve::Projected`]) with the
@@ -6304,19 +6582,39 @@ impl<T: Decide> PcurveCache<T> {
         surface: &Surface<T>,
         band: Band,
         lane: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<Self, PcurveCertifyError> {
+    ) -> Result<Self, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         let pcurve = Pcurve::Projected(Box::new(image));
+        let record = Self::projected_record(&pcurve, (t0, t1), carrier, surface, band, lane)?;
+        let certified = T::certified(Ran(record))?;
+        Ok(Self::holding(pcurve, (t0, t1), certified))
+    }
+
+    /// [`PcurveCache::certify_projected`]'s record, `pcurve` a projected
+    /// image.
+    fn projected_record(
+        pcurve: &Pcurve<T>,
+        (t0, t1): (T, T),
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        lane: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<RowRecord<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies,
+    {
         let (certificate, recorded) = run_replayable(|| {
-            projected::run_projected_checks(&pcurve, t0, t1, carrier, surface, band, lane)
+            projected::run_projected_checks(pcurve, t0, t1, carrier, surface, band, lane)
         });
-        let certificate = certificate?;
-        Ok(Self {
-            support: RowSupport::of(&pcurve, carrier, surface, band, lane.is_some(), recorded),
+        Ok(RowRecord::of(
+            certificate?,
             pcurve,
-            param_start: t0,
-            param_end: t1,
-            certificate,
-        })
+            (carrier, surface, band),
+            lane.is_some(),
+            recorded,
+        ))
     }
 
     /// The certification at rest — the tier-3 validator's per-half-edge
@@ -6357,119 +6655,124 @@ impl<T: Decide> PcurveCache<T> {
     pub fn recertify(
         &self,
         carrier: &Curve3<T>,
-        (t0, t1): (T, T),
+        span: (T, T),
         surface: &Surface<T>,
         band: Band,
         lane: Option<impl crate::FittedLaneOf<T>>,
-    ) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
-        let row = (self.param_start, self.param_end);
-        incidence_ended(
+    ) -> Result<PcurveCertificate<T>, PcurveCertifyError>
+    where
+        T: geom_core::Certifies + geom_core::CertifiedBounds,
+    {
+        recertify_record(
+            &self.pcurve,
+            self.params(),
+            T::held(&self.certified),
+            (carrier, span, surface, band),
+            lane,
+        )
+    }
+}
+
+/// [`PcurveCache::recertify`] of the row `pcurve` over `row`, `held` its
+/// record, against `carrier` over the edge's own interval.
+fn recertify_record<T: geom_core::Certifies>(
+    pcurve: &Pcurve<T>,
+    row: (T, T),
+    held: &RowRecord<T>,
+    (carrier, span, surface, band): (&Curve3<T>, (T, T), &Surface<T>, Band),
+    lane: Option<impl crate::FittedLaneOf<T>>,
+) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+    incidence_ended(
+        carrier,
+        span,
+        row,
+        surface,
+        band,
+        |e| e,
+        |shown| door_checks(pcurve, row, held, (carrier, surface, band), lane, shown),
+    )
+}
+
+/// **The row's own checks** (all four, as the door its kind names
+/// runs them) of this row against `carrier` on `surface` at `band`,
+/// `shown` the incidence read's witness where one was taken: its
+/// certificate read where its support compares the same, its record
+/// replayed, and derived everywhere else
+/// (`locus_certificate::read_or_derive`).
+fn door_checks<T: geom_core::Certifies>(
+    pcurve: &Pcurve<T>,
+    span: (T, T),
+    held: &RowRecord<T>,
+    (carrier, surface, band): (&Curve3<T>, &Surface<T>, Band),
+    lane: Option<impl crate::FittedLaneOf<T>>,
+    shown: Option<incidence::Incident>,
+) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
+    let (param_start, param_end) = span;
+    let derive = move || match pcurve {
+        Pcurve::Fitted(image) | Pcurve::General(image) => match lane {
+            Some(lane) => lane.fitted_checks(image, span, carrier, surface, band),
+            None => Err(fitted_refusal_without_lane(
+                image, span, carrier, surface, band,
+            )),
+        },
+        iso @ Pcurve::IsoLine { .. } => {
+            run_iso_checks(iso, param_start, param_end, carrier, surface, band)
+        }
+        Pcurve::IsoArc {
+            line,
+            g0,
+            gd,
+            t0,
+            angle,
+            breaks,
+            ends,
+        } => run_iso_arc_checks(
+            *line,
+            *g0,
+            *gd,
+            *t0,
+            *angle,
+            breaks,
+            ends,
+            param_start,
+            param_end,
             carrier,
-            (t0, t1),
-            row,
             surface,
             band,
-            |e| e,
-            |shown| self.door_checks(carrier, surface, band, lane, shown),
-        )
-    }
-
-    /// **The row's own checks** (all four, as the door its kind names
-    /// runs them) of this row against `carrier` on `surface` at `band`,
-    /// `shown` the incidence read's witness where one was taken: its
-    /// certificate read where its support compares the same, its record
-    /// replayed, and derived everywhere else
-    /// (`locus_certificate::read_or_derive`).
-    fn door_checks(
-        &self,
-        carrier: &Curve3<T>,
-        surface: &Surface<T>,
-        band: Band,
-        lane: Option<impl crate::FittedLaneOf<T>>,
-        shown: Option<incidence::Incident>,
-    ) -> Result<PcurveCertificate<T>, PcurveCertifyError> {
-        let span = (self.param_start, self.param_end);
-        let derive = move || match &self.pcurve {
-            Pcurve::Fitted(image) | Pcurve::General(image) => match lane {
-                Some(lane) => lane.fitted_checks(image, span, carrier, surface, band),
-                None => Err(fitted_refusal_without_lane(
-                    image, span, carrier, surface, band,
-                )),
-            },
-            iso @ Pcurve::IsoLine { .. } => run_iso_checks(
-                iso,
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-            ),
-            Pcurve::IsoArc {
-                line,
-                g0,
-                gd,
-                t0,
-                angle,
-                breaks,
-                ends,
-            } => run_iso_arc_checks(
-                *line,
-                *g0,
-                *gd,
-                *t0,
-                *angle,
-                breaks,
-                ends,
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-            ),
-            spiric @ Pcurve::Spiric { .. } => run_spiric_checks_as(
-                spiric,
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-            ),
-            section @ Pcurve::FocalSection(_) => run_focal_section_checks(
-                section,
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-            ),
-            projected @ Pcurve::Projected(_) => projected::run_projected_checks(
-                projected,
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-                lane,
-            ),
-            // Exhaustive by variant (see `certify`).
-            Pcurve::Harmonic { u, v } => run_harmonic_checks(
-                (*u, *v),
-                self.param_start,
-                self.param_end,
-                carrier,
-                surface,
-                band,
-                shown,
-            ),
-        };
-        crate::locus_certificate::read_or_derive(
-            Certified::Row,
-            self.held_for(carrier, surface, band, lane.is_some()),
-            derive,
-            PcurveCertificate::same_as,
-        )
-        .map(Got::certificate)
-    }
+        ),
+        spiric @ Pcurve::Spiric { .. } => {
+            run_spiric_checks_as(spiric, param_start, param_end, carrier, surface, band)
+        }
+        section @ Pcurve::FocalSection(_) => {
+            run_focal_section_checks(section, param_start, param_end, carrier, surface, band)
+        }
+        projected @ Pcurve::Projected(_) => projected::run_projected_checks(
+            projected,
+            param_start,
+            param_end,
+            carrier,
+            surface,
+            band,
+            lane,
+        ),
+        // Exhaustive by variant (see `certify`).
+        Pcurve::Harmonic { u, v } => run_harmonic_checks(
+            (*u, *v),
+            param_start,
+            param_end,
+            carrier,
+            surface,
+            band,
+            shown,
+        ),
+    };
+    crate::locus_certificate::read_or_derive(
+        Certified::Row,
+        held.held_for(pcurve, carrier, surface, band, lane.is_some()),
+        derive,
+        PcurveCertificate::same_as,
+    )
+    .map(Got::certificate)
 }
 
 /// **A stored row's certification at rest, as a certify half**
@@ -18839,7 +19142,10 @@ mod row_support_rows {
         let cache = PcurveCache::certify(iso, 0.0, 1.0, &line(0.0), &surface, band())
             .expect("the ruling on its column certifies");
         let held = |c: &Curve3<f64>, s: &Surface<f64>, b: Band, fitted: bool| {
-            cache.held_for(c, s, b, fitted).is_some()
+            cache
+                .certified
+                .held_for(cache.pcurve(), c, s, b, fitted)
+                .is_some()
         };
         assert!(held(&line(0.0), &surface, band(), false), "its own support");
         assert!(

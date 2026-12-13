@@ -1753,7 +1753,7 @@ impl<C> ExactRim<C> {
 /// [`pick_arc_rim`]'s. The one home of that reading for every lane
 /// that meters a circle carrier against a spline chart
 /// ([`plane_nurbs_incidence`], [`nurbs_pair_limbs`]).
-fn exact_arc_rim<T: Decide>(
+fn exact_arc_rim<T: geom_core::Certifies>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     wall: &Surface<T>,
@@ -2056,7 +2056,7 @@ pub(crate) fn row_transversality<T: Decide>(
 /// [`PlaneNurbsRefusal::Unsupported`] where the fitted image is not the
 /// degree-1 polyline the tube's reading needs.
 #[allow(clippy::type_complexity)]
-fn exact_chart_image<T: Decide>(
+fn exact_chart_image<T: geom_core::Certifies>(
     carrier: &Curve3<T>,
     params: (T, T),
     (chart, fitted): (&NurbsSurface<T>, &NurbsCurve2<T>),

@@ -31,7 +31,7 @@ use std::sync::Arc;
 use topo::construction::Construct;
 
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
-use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve, PcurveCertifyError};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, Pcurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Point2, Point3, Tol};
 use topo::construction::{FaceSurface, MefSite, MevSite};
@@ -219,47 +219,17 @@ fn certifies_and_mints_its_rows<T: AtRestPolicy>(carrier: Carrier) {
     }
 }
 
-/// At a dual the door is absent: check 4 refuses naming the scalar,
-/// and the mint leaves the faces uncached.
-fn refuses_at_check_4_without_the_door<T: AtRestPolicy>(carrier: Carrier) {
+/// At a dual the door is absent: the general door is declared over
+/// `Certifies` and is no function there (its compile-fail doctest), and
+/// the mint leaves the faces uncached.
+fn mints_no_row_without_the_door<T: AtRestPolicy>(carrier: Carrier) {
     assert!(
         T::fitted_lane().is_none(),
         "{} holds no fitted door",
         T::NAME
     );
     let tol = Tol::witness();
-    let band = geom_core::Band::linear(tol).unwrap();
     let (mut body, faces) = lamina::<T>(carrier);
-    let edge = body.edges().next().map(|(_, e)| e.curve).unwrap();
-    let curve = body
-        .get_curve_geom(edge)
-        .and_then(|c| c.certified())
-        .unwrap();
-    let geom_brep::EdgeDescription::Chart(chart_curve) = curve.description() else {
-        panic!("the lamina's edges are chart images");
-    };
-    let Pcurve::General(image) = &chart_curve.pcurve else {
-        panic!("the lamina's images are General");
-    };
-    let surface = body.get_surface(chart_curve.surface).unwrap().clone();
-    let (t0, t1) = curve.params();
-    let got = geom_brep::PcurveCache::certify_general(
-        Arc::clone(image),
-        t0,
-        t1,
-        curve.carrier(),
-        &surface,
-        band,
-        T::fitted_lane(),
-    );
-    assert!(
-        matches!(
-            got,
-            Err(PcurveCertifyError::FittedLaneUnsupported { scalar }) if scalar == T::NAME
-        ),
-        "{carrier:?}: check 4 refuses naming the scalar, at {}: {got:?}",
-        T::NAME
-    );
     assert_eq!(
         topo::mint_pcurves_of(&mut body, &faces, tol),
         Ok(0),
@@ -298,13 +268,13 @@ rows_at!(
 /// The scalar with no fitted door.
 mod at_dual64 {
     #[test]
-    fn a_line_carrier_refuses_at_check_4() {
-        super::refuses_at_check_4_without_the_door::<geom_core::Dual64>(super::Carrier::Line);
+    fn a_line_carrier_mints_no_row() {
+        super::mints_no_row_without_the_door::<geom_core::Dual64>(super::Carrier::Line);
     }
 
     #[test]
-    fn a_spline_carrier_refuses_at_check_4() {
-        super::refuses_at_check_4_without_the_door::<geom_core::Dual64>(super::Carrier::Spline);
+    fn a_spline_carrier_mints_no_row() {
+        super::mints_no_row_without_the_door::<geom_core::Dual64>(super::Carrier::Spline);
     }
 }
 
