@@ -1052,3 +1052,32 @@ Class finding: **when a value gains a part (here lit points beside
 loops), every reader of the value is a site to sweep.** That means the
 readers of the drawing, not only the producers or the readers of the
 evaluation the sweep began from.
+
+## 2026-12-13: 9161 round-2 delta review and round 3
+
+The round-2 delta review ran in its own session at 65ecdeeb52. The
+MAJOR is fixed: the reviewer drove every leg kind and arc form in the
+app, and its pinning test is kept. Round 2's move check is still wrong
+both ways. It compares first refusals by (verb, tip state), but the
+replay stops at the first refusal. A second refusal of the same kind
+gets through, and a repair that unmasks a later refusal is greyed.
+Round 2 also hid the doors on a row that shows only a marker. Its
+tests are on `ux/profile-rows-reviewer-tests-3` (66466748c, three red).
+
+**Unilateral call: the move-check rule.** The lane has now built
+two rules for this, and both were broken. Round 3 is given one: a move
+is greyed exactly when it shortens the list's replayable prefix. The
+first refusal comes from the preview's replay, so geometric refusals
+count as well. This rule is monotone and can be judged from what the
+replay knows. A move past the first refusal is offered, and the README
+says so. The lane is to report a counterexample before building
+anything else.
+
+Round 3 also covers the marker-row doors, the README's Written bound,
+perf (refusals computed only while a menu or a drag is live), the leg
+map's guard moved to where the map is read as an identity, the Written
+phrase derived structurally, and `step_rows_ui` split.
+
+Class finding: **a check judged from a replay that stops at the first
+error can see only that error.** "Does this change add a refusal?" is
+answerable only as "does it move the first refusal earlier?"
