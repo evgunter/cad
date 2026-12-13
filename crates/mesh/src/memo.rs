@@ -1252,16 +1252,35 @@ impl KeyWriter {
             Pcurve::FocalSection(FocalImage {
                 u0,
                 t0,
-                v0,
-                va,
-                vb,
-                vl,
+                second,
                 beta,
                 sense,
             }) => {
                 self.u8(6);
-                for x in [u0, t0, v0, va, vb, vl, beta, sense] {
+                for x in [u0, t0, beta, sense] {
                     self.f64(*x);
+                }
+                // The second channel as the harmonic image keys one.
+                match *second {
+                    Channel::Free { c, a, b, l } => {
+                        self.u8(1);
+                        for x in [c, a, b, l] {
+                            self.f64(x);
+                        }
+                    }
+                    Channel::Along(f) => {
+                        self.u8(2);
+                        for d in &f.jet_at(0.0)[..3] {
+                            self.f64(d.value);
+                        }
+                    }
+                    Channel::Angle { phase, winding } => {
+                        self.u8(0);
+                        self.f64(phase);
+                        for byte in winding.to_le_bytes() {
+                            self.u8(byte);
+                        }
+                    }
                 }
             }
             Pcurve::Projected(image) => {

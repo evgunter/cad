@@ -556,24 +556,9 @@ fn the_trimmed_lane_misses_when_a_pcurve_changes_and_hits_when_a_plane_does() {
             },
             // Likewise no cone or torus chart here; `u0` is the one
             // field.
-            Pcurve::FocalSection(FocalImage {
-                u0,
-                t0,
-                v0,
-                va,
-                vb,
-                vl,
-                beta,
-                sense,
-            }) => Pcurve::FocalSection(FocalImage {
-                u0: u0 + nudge,
-                t0,
-                v0,
-                va,
-                vb,
-                vl,
-                beta,
-                sense,
+            Pcurve::FocalSection(image) => Pcurve::FocalSection(FocalImage {
+                u0: image.u0 + nudge,
+                ..image
             }),
         };
         let (t0, t1) = cache.params();

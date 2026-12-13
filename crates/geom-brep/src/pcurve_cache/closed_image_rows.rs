@@ -109,7 +109,12 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
         Pcurve::FocalSection(f) => Pcurve::FocalSection(FocalImage {
             u0: c(f.u0),
             t0: c(f.t0),
-            second: crate::Channel::Free { c: c(f.second.coefficients()[0]), a: c(f.second.coefficients()[1]), b: c(f.second.coefficients()[2]), l: c(f.second.coefficients()[3]) },
+            second: crate::Channel::Free {
+                c: c(f.second.coefficients()[0]),
+                a: c(f.second.coefficients()[1]),
+                b: c(f.second.coefficients()[2]),
+                l: c(f.second.coefficients()[3]),
+            },
             beta: c(f.beta),
             sense: c(f.sense),
         }),
@@ -1699,7 +1704,12 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let at_interval = Pcurve::FocalSection(FocalImage {
         u0: iv(f.u0),
         t0: iv(f.t0),
-        second: crate::Channel::Free { c: iv(f.second.coefficients()[0]), a: iv(f.second.coefficients()[1]), b: iv(f.second.coefficients()[2]), l: iv(f.second.coefficients()[3]) },
+        second: crate::Channel::Free {
+            c: iv(f.second.coefficients()[0]),
+            a: iv(f.second.coefficients()[1]),
+            b: iv(f.second.coefficients()[2]),
+            l: iv(f.second.coefficients()[3]),
+        },
         beta: iv(f.beta),
         sense: iv(f.sense),
     });
@@ -1876,7 +1886,12 @@ fn a_closed_forms_structure_read_wrong_ends_as_its_defect() {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0: 0.0,
-            second: crate::Channel::Free { c: 0.5, a: 0.0, b: 0.0, l: 0.0 },
+            second: crate::Channel::Free {
+                c: 0.5,
+                a: 0.0,
+                b: 0.0,
+                l: 0.0,
+            },
             beta,
             sense: 1.0,
         })

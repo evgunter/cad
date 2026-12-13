@@ -368,6 +368,17 @@ impl<T: Real> Channel<T> {
         }
     }
 
+    /// A channel's coefficients moved by `f`, restated as a free one
+    /// ([`Self::free_restated`]), for a row that perturbs them.
+    #[cfg(test)]
+    #[allow(clippy::disallowed_methods)]
+    pub(crate) fn with_coefficients(&mut self, f: impl FnOnce(&mut [T; 4])) {
+        let mut k = self.coefficients();
+        f(&mut k);
+        let [c, a, b, l] = k;
+        *self = Channel::Free { c, a, b, l };
+    }
+
     /// The windings of an angle channel; `None` on a free one.
     pub fn winding(self) -> Option<i32> {
         match self {
@@ -13052,8 +13063,12 @@ fn derive_class_zero<T: Decide>(
                     // so every point's height is definite, its vertex's
                     // among them: an ellipse at the apex height refuses
                     // there, as reaching past it.
-                    let ns: T = match decide("pcurve_cone_chart_nappe", Margin::of(height.at(frame.phase)), band)
-                        .map(Sign::nonzero)
+                    let ns: T = match decide(
+                        "pcurve_cone_chart_nappe",
+                        Margin::of(height.at(frame.phase)),
+                        band,
+                    )
+                    .map(Sign::nonzero)
                     {
                         Ok(Some(side)) => side.unit(),
                         Ok(None) | Err(_) => unreachable!(

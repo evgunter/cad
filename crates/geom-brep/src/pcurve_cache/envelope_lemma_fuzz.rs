@@ -2198,7 +2198,12 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let stored_image = FocalImage {
             u0: jitter(image.u0),
             t0: jitter(image.t0),
-            second: crate::Channel::Free { c: jitter(image.second.coefficients()[0]), a: jitter(image.second.coefficients()[1]), b: jitter(image.second.coefficients()[2]), l: jitter(image.second.coefficients()[3]) },
+            second: crate::Channel::Free {
+                c: jitter(image.second.coefficients()[0]),
+                a: jitter(image.second.coefficients()[1]),
+                b: jitter(image.second.coefficients()[2]),
+                l: jitter(image.second.coefficients()[3]),
+            },
             beta: jitter(image.beta),
             sense: jitter(image.sense),
         };
@@ -2207,7 +2212,8 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let reach = t0.abs().max(t1.abs());
         let v_sup = stored.chart_box(t0, t1).v_reach();
         let form = carrier_harmonic(&carrier).unwrap();
-        let envelope = focal_section_envelope(&stored_image, form, &surface, v_sup, reach);
+        let envelope =
+            focal_section_envelope(&stored_image, (&carrier, form), &surface, v_sup, (t0, t1));
         let sup = sampled_sup(&stored, &surface, &carrier, t0, t1);
         let noise = 64.0 * f64::EPSILON * scale(&surface, &carrier, reach);
         let context = || {
@@ -2234,17 +2240,23 @@ fn the_focal_section_envelope_dominates_its_residual_on_both_instances() {
         let lifted_image = FocalImage {
             u0: lift(stored_image.u0),
             t0: lift(stored_image.t0),
-            second: crate::Channel::Free { c: lift(stored_image.second.coefficients()[0]), a: lift(stored_image.second.coefficients()[1]), b: lift(stored_image.second.coefficients()[2]), l: lift(stored_image.second.coefficients()[3]) },
+            second: crate::Channel::Free {
+                c: lift(stored_image.second.coefficients()[0]),
+                a: lift(stored_image.second.coefficients()[1]),
+                b: lift(stored_image.second.coefficients()[2]),
+                l: lift(stored_image.second.coefficients()[3]),
+            },
             beta: lift(stored_image.beta),
             sense: lift(stored_image.sense),
         };
         let lifted = Pcurve::FocalSection(lifted_image);
+        let lifted_carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
         let at_iv = focal_section_envelope(
             &lifted_image,
-            carrier_harmonic(&carrier.map_scalar(geom_core::lift::Stated(lift))).unwrap(),
+            (&lifted_carrier, carrier_harmonic(&lifted_carrier).unwrap()),
             &surface.map_scalar(geom_core::lift::Stated(&lift)),
             lifted.chart_box(lift(t0), lift(t1)).v_reach(),
-            lift(reach),
+            (lift(t0), lift(t1)),
         )
         .hi();
         assert!(
@@ -2297,7 +2309,10 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (e, q) = (2.0 * beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
     let d0 = rad(axis, u_ref, image.u0);
     let d1 = axis.cross(d0) * image.sense;
-    let (x, y) = (d0 * big, d1 * (big * q) + axis * (image.second.coefficients()[3] * minor));
+    let (x, y) = (
+        d0 * big,
+        d1 * (big * q) + axis * (image.second.coefficients()[3] * minor),
+    );
     let carrier = Curve3::Ellipse(geom::Ellipse::new(
         geom::Frame::new(
             Point3::origin() - d0 * (big * e),
@@ -2310,10 +2325,10 @@ fn the_phase_remainder_carries_a_carrier_that_is_the_harmonic_part() {
     let (t0, t1) = (-0.5, 0.5);
     let envelope = focal_section_envelope(
         &stored_image,
-        carrier_harmonic(&carrier).unwrap(),
+        (&carrier, carrier_harmonic(&carrier).unwrap()),
         &surface,
         stored.chart_box(t0, t1).v_reach(),
-        0.5,
+        (t0, t1),
     );
     let sup = sampled_sup(&stored, &surface, &carrier, t0, t1);
     let phase = (minor + big * e).abs();
@@ -2472,12 +2487,21 @@ mod focal_section_term_rows {
             .fold(0.0, f64::max)
     }
 
-    fn check(name: &str, p: &Pcurve<f64>, s: &Surface<f64>, h: Harmonic3<f64>, t0: f64, t1: f64) {
+    /// `curve` is the carrier the cone arm reads from the point it
+    /// stores; the torus arm reads the harmonic `h` alone.
+    fn check(
+        name: &str,
+        p: &Pcurve<f64>,
+        s: &Surface<f64>,
+        (curve, h): (&Curve3<f64>, Harmonic3<f64>),
+        t0: f64,
+        t1: f64,
+    ) {
         let Pcurve::FocalSection(image) = *p else {
             unreachable!("the rows store focal sections")
         };
         let v_sup = p.chart_box(t0, t1).v_reach();
-        let env = focal_section_envelope(&image, h, s, v_sup, t0.abs().max(t1.abs()));
+        let env = focal_section_envelope(&image, (curve, h), s, v_sup, (t0, t1));
         let sup = sup_against(p, s, h, t0, t1);
         assert!(
             env >= sup - 1e-13,
@@ -2522,7 +2546,12 @@ mod focal_section_term_rows {
         Pcurve::FocalSection(FocalImage {
             u0: 0.0,
             t0,
-            second: crate::Channel::Free { c: -t0, a: 0.0, b: 0.0, l: 1.0 },
+            second: crate::Channel::Free {
+                c: -t0,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
             beta: -r / (big + (big * big - r * r).sqrt()),
             sense: 1.0,
         })
@@ -2554,9 +2583,18 @@ mod focal_section_term_rows {
     fn phase_sine_half() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.second.coefficients()[0] += 0.05);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| {
+            i.second.with_coefficients(|k| k[0] += 0.05)
+        });
         let h = torus_h(&image_of(&p), big, r);
-        check("phase_sine_half", &p, &s, h, -1.5, 1.5);
+        check(
+            "phase_sine_half",
+            &p,
+            &s,
+            (&villarceau_carrier(big, r, 0.0), h),
+            -1.5,
+            1.5,
+        );
     }
 
     /// The `+1` on the tube drift (H reads `vl` for its sign).
@@ -2564,13 +2602,15 @@ mod focal_section_term_rows {
     fn tube_drift_plus_one() {
         let (big, r) = (2.0, 0.7);
         let s = torus(big, r);
-        let p = with(&villarceau_fields(big, r, 0.0), |i| i.second.coefficients()[3] = 1.0 + 1e-3);
+        let p = with(&villarceau_fields(big, r, 0.0), |i| {
+            i.second.with_coefficients(|k| k[3] = 1.0 + 1e-3)
+        });
         let h = torus_h(&image_of(&p), big, r);
         check(
             "tube_drift_plus_one",
             &p,
             &s,
-            h,
+            (&villarceau_carrier(big, r, 0.0), h),
             FRAC_PI_2 - 0.01,
             FRAC_PI_2 + 0.01,
         );
@@ -2586,14 +2626,17 @@ mod focal_section_term_rows {
         let t0 = image_of(&derived).t0;
         assert!((t0 - 3.0).abs() < 1e-12, "vertex at {t0}");
         let p = with(&derived, |i| {
-            i.second.coefficients()[3] *= 1.0 + 1e-3;
-            i.second.coefficients()[0] = -i.second.coefficients()[3] * i.t0;
+            let t0 = i.t0;
+            i.second.with_coefficients(|k| {
+                k[3] *= 1.0 + 1e-3;
+                k[0] = -k[3] * t0;
+            });
         });
         check(
             "e_max_reads_t0",
             &p,
             &s,
-            carrier_harmonic(&carrier).unwrap(),
+            (&carrier, carrier_harmonic(&carrier).unwrap()),
             -0.05,
             0.05,
         );
@@ -2612,45 +2655,65 @@ mod focal_section_term_rows {
             "torus_sense_lever_is_outer_radius",
             &p,
             &s,
-            carrier_harmonic(&carrier).unwrap(),
+            (&carrier, carrier_harmonic(&carrier).unwrap()),
             k - 0.1,
             k + 0.1,
         );
     }
 
-    /// The cone remainder's `e·v0·sin t0` (a stored `t0 ≠ 0`).
-    #[test]
-    fn cone_remainder_reads_sin_t0() {
-        let (alpha, t0) = (0.5_f64, 0.5_f64);
-        let (sin_a, cos_a) = alpha.sin_cos();
+    /// The exact focal image of a cone section of half-angle `0.5`
+    /// (`β`, slant `v0` at the centre, vertex at `t = 0`), and the
+    /// section itself, read off three of the image's points.
+    fn cone_exact(beta: f64, v0: f64) -> (Surface<f64>, Pcurve<f64>, Curve3<f64>) {
         let n = Vec3::unit_z();
         let s = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            half_angle: geom::HalfAngle::fixture(0.5),
         };
-        let (beta, v0) = (0.3_f64, 2.0_f64);
-        let bb = beta * beta;
-        let (e, q) = (2.0 * beta / (1.0 + bb), (1.0 - bb) / (1.0 + bb));
-        let (st, ct) = t0.sin_cos();
-        let (va, vb) = (-e * v0 * ct, 0.0);
-        let p = Pcurve::FocalSection(FocalImage {
+        let e = 2.0 * beta / (1.0 + beta * beta);
+        let exact = Pcurve::FocalSection(FocalImage {
             u0: 0.0,
-            t0,
-            second: crate::Channel::Free { c: v0, a: va, b: vb, l: 0.0 },
+            t0: 0.0,
+            second: crate::Channel::Free {
+                c: v0,
+                a: -e * v0,
+                b: 0.0,
+                l: 0.0,
+            },
             beta,
             sense: 1.0,
         });
-        let d0 = Vec3::unit_x();
-        let d1 = n.cross(d0);
-        let lever = sin_a * v0;
-        let (x, y) = (d0 * lever, d1 * (lever * q));
-        let h = Harmonic3 {
-            c: Point3::origin() + n * (cos_a * v0) - d0 * (lever * e),
-            a: n * (cos_a * va) + x * ct - y * st,
-            b: n * (cos_a * vb) + x * st + y * ct,
-            l: Vec3::new(0.0, 0.0, 0.0),
+        let at = |t: f64| {
+            let q = exact.eval(t);
+            s.eval(q.x, q.y)
         };
-        check("cone_remainder_reads_sin_t0", &p, &s, h, 1.0, 2.0);
+        let (p0, p1, p2) = (at(0.0), at(FRAC_PI_2), at(PI));
+        let c = Point3::origin() + ((p0 - Point3::origin()) + (p2 - Point3::origin())) * 0.5;
+        let (a, b) = ((p0 - p2) * 0.5, p1 - c);
+        let carrier = Curve3::Ellipse(geom::Ellipse::new(
+            geom::Frame::new(c, a.cross(b), a),
+            geom_core::Size::fixture(a.norm()),
+            geom_core::Size::fixture(b.norm()),
+        ));
+        (s, exact, carrier)
+    }
+
+    /// The cone remainder `R`: a slant off the section by `δ·sin t`
+    /// moves the point by `δ` along the generator, `sin α·δ` of it
+    /// across the axis, which only `R` holds.
+    #[test]
+    fn the_cone_remainder_holds_a_slant_off_the_section() {
+        let (s, exact, carrier) = cone_exact(0.3, 2.0);
+        let p = with(&exact, |i| i.second.with_coefficients(|k| k[2] += 1e-3));
+        let h = carrier_harmonic(&carrier).unwrap();
+        check(
+            "the_cone_remainder_holds_a_slant_off_the_section",
+            &p,
+            &s,
+            (&carrier, h),
+            1.0,
+            2.0,
+        );
     }
 
     /// The sense drift's `π` on a cone: a near-parabolic section
@@ -2659,42 +2722,14 @@ mod focal_section_term_rows {
     /// There the azimuth's drift is `|ν|`, well past `E_max + 1`.
     #[test]
     fn the_sense_drift_reads_pi_on_a_cone() {
-        let alpha = 0.5_f64;
-        let n = Vec3::unit_z();
-        let s = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), n, Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(alpha),
-        };
-        let (beta, v0) = (0.95_f64, 2.0_f64);
-        let bb = beta * beta;
-        let e = 2.0 * beta / (1.0 + bb);
-        let exact = Pcurve::FocalSection(FocalImage {
-            u0: 0.0,
-            t0: 0.0,
-            second: crate::Channel::Free { c: v0, a: -e * v0, b: 0.0, l: 0.0 },
-            beta,
-            sense: 1.0,
-        });
-        // The carrier is the exact image's own map, an ellipse: its
-        // harmonic form read off three of its points.
-        let at = |t: f64| {
-            let q = exact.eval(t);
-            s.eval(q.x, q.y)
-        };
-        let (p0, p1, p2) = (at(0.0), at(FRAC_PI_2), at(PI));
-        let c = Point3::origin() + ((p0 - Point3::origin()) + (p2 - Point3::origin())) * 0.5;
-        let h = Harmonic3 {
-            c,
-            a: (p0 - p2) * 0.5,
-            b: p1 - c,
-            l: Vec3::new(0.0, 0.0, 0.0),
-        };
+        let (s, exact, carrier) = cone_exact(0.95, 2.0);
         let p = with(&exact, |i| i.sense = 1.0 + 1e-6);
+        let h = carrier_harmonic(&carrier).unwrap();
         check(
             "the_sense_drift_reads_pi_on_a_cone",
             &p,
             &s,
-            h,
+            (&carrier, h),
             -1.57,
             -1.56,
         );
