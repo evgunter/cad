@@ -45,6 +45,11 @@ const ROSTER: &[(&str, &str, &str)] = &[
         "the spline-face walk's Krawczyk box, from its own `Isolated`",
     ),
     (
+        "crates/geom/src/curves/one_foot.rs",
+        "Enclosed",
+        "the one foot's search, about the along-residual's proved sign change",
+    ),
+    (
         "crates/geom-core/src/test_support.rs",
         "Stated",
         "the test door, which only test builds compile",

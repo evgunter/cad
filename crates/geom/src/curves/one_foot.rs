@@ -92,6 +92,19 @@ impl Enclosed {
     }
 }
 
+/// The door reads the bracket as the enclosure its search proved, and
+/// its length along the carrier as how far another candidate's point
+/// could lie ([`geom_core::solved::Encloses`]).
+impl geom_core::solved::Encloses for Enclosed {
+    fn over(&self) -> (f64, f64) {
+        self.bracket
+    }
+
+    fn length(&self) -> f64 {
+        self.reach
+    }
+}
+
 /// Which end of a held interval a foot stands at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HeldEnd {
@@ -351,12 +364,11 @@ pub fn admit<T: geom_core::Certifies>(
     jet: Jet<'_, T>,
     band: Band,
 ) -> Result<(T, Reach), FootRefusal> {
-    decide_admit("curve_foot_on", found.candidate, band, |t: T| {
+    decide_admit("curve_foot_on", found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
         Checked {
             residual: Margin::of(g / speed),
-            reach: found.reach,
             witness: (),
         }
     })

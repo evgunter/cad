@@ -2,7 +2,7 @@
 //! feet known exactly: the enclosure it proves holds the exact foot, and
 //! a dual's foot is its base's.
 
-use geom_core::{Band, Interval, Point3, Real, Vec3};
+use geom_core::{Band, Interval, Point3, Vec3};
 
 use super::{FootSearch, StoresFoot, search};
 use crate::Curve3;
