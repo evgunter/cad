@@ -2,12 +2,11 @@
 id: points-are-chosen-out-of-a-box-values-enclosure
 kind: issue
 title: Kin of Real::chosen_point pick a point or re-enter an opaque from a box value's enclosure
-status: parked
+status: open
 opened: 2026-12-06
 priority: P2
 cost: M
-blocked_on: [the-anchors-choice-is-read-inside-the-slide-and-chosen-point-goes]
-refs: [7835]
+refs: [7835, the-anchors-choice-is-read-inside-the-slide-and-chosen-point-goes]
 ---
 
 
