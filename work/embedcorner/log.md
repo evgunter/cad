@@ -2251,3 +2251,5 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - Noted: a same-ray corner with no tie is read by neither arm; that is sound, a refusal that loses no certificate.
   - Reviewer session archived (Fable 5.2: 43,164 output tokens, 37 min).
   - **Merge plan for 9069 and 9076** (corrected on EMBED's log): both stay stacked and retarget to main once EMBED's `corner-order-up` lands. The second to merge reconciles `present_plane_corner`.
+
+- 2026-12-13 00:40Z — **Friction: PR 9056's re-pin head `2d27a15e6d` has been in CI for over 60 minutes** (started 23:36Z). The bar for a topo diff is 25 minutes. Re-pinning one pose in sweep's `self_intersection_proves_injectivity.rs` puts the whole file's slow set on the PR gate, because "a slow-set test runs on any PR that edits its file". A one-line expectation change in a slow-heavy file therefore buys the file's full slow run. Not filed yet: the cost is to be measured from the run's step timings when it lands, then filed on CIW's slate if it holds.
