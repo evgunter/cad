@@ -8026,6 +8026,71 @@ mod properties_pane_tests {
             assert!(inside, "inside the outline the rows hold: ({x}, {y}) r {r}");
         }
 
+        /// REV4 (claims 5, 6): the previous review's slot, written
+        /// well-typed (`tangent` before each arc), landed; then an open
+        /// path loop and `Add circle loop`. Red if the circle crosses the
+        /// slot (the points within 5 mm of the segment (20,20)-(40,20)).
+        #[test]
+        fn rev4_a_circle_added_beside_a_well_typed_slot_hole_clears_its_arcs() {
+            let mut driven = Driven::in_window(Vec::new(), |_| {}, egui::vec2(1600.0, 3000.0));
+            driven.select(Selection::Node(startup_node(0)));
+            driven.settle();
+            let p = pncad::geom_core::Point2::new;
+            let pt = |x, y| pncad::profile::Target::Point(p(x, y));
+            {
+                let edit = driven
+                    .app
+                    .drafts
+                    .profile_edit
+                    .as_mut()
+                    .expect("the editor holds the profile");
+                edit.remove_loop(1);
+                edit.add_loop(
+                    vec![
+                        pncad::profile::Step::At(p(0.020, 0.015)),
+                        pncad::profile::Step::LineTo(pt(0.040, 0.015)),
+                        pncad::profile::Step::Tangent,
+                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
+                        pncad::profile::Step::Line(0.020),
+                        pncad::profile::Step::Tangent,
+                        pncad::profile::Step::TangentArcTo(pncad::profile::Target::StartArriving),
+                    ],
+                    None,
+                    crate::props::Notation::CANONICAL,
+                )
+                .expect("the slot is a loop");
+            }
+            driven.settle_draft();
+            driven.settle();
+            assert!(
+                driven
+                    .app
+                    .drafts
+                    .profile_edit
+                    .as_ref()
+                    .is_some_and(|edit| edit.pending().is_none()),
+                "premise: the slot lands"
+            );
+            eprintln!(
+                "REV4 slot differs from base {:?} status {:?}",
+                driven.app.drafts.profile_edit.as_ref().map(crate::drafts::ProfileEdit::differs_from_base),
+                driven.app.status.as_ref().map(|s| s.text().to_owned())
+            );
+            driven.click(&add_loop_label(ShapeKind::Path));
+            driven.settle();
+            driven.click(&add_loop_label(ShapeKind::Circle));
+            driven.settle();
+            let (x, y, r) = last_circle(&driven);
+            let along = x.clamp(0.020, 0.040);
+            let to_spine = ((x - along).powi(2) + (y - 0.020).powi(2)).sqrt();
+            let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
+            eprintln!("REV4 slot circle: ({x}, {y}) r {r}, {to_spine} from the spine");
+            assert!(
+                in_plate && to_spine > r + 0.005,
+                "clear of the slot's arcs: ({x}, {y}) r {r}, {to_spine} from its spine"
+            );
+        }
+
         /// **A circle added beside a hole with an arc clears the arc**: the
         /// hole is a D, a chain 20..40 × 15..25 mm whose right side is a
         /// tangent arc bulging to x = 45 mm, landed; then an open path
@@ -8077,6 +8142,10 @@ mod properties_pane_tests {
                     .is_some_and(|edit| edit.pending().is_none()),
                 "premise: the D lands"
             );
+            eprintln!(
+                "REV4 D differs from base {:?}",
+                driven.app.drafts.profile_edit.as_ref().map(crate::drafts::ProfileEdit::differs_from_base)
+            );
             driven.click(&add_loop_label(ShapeKind::Path));
             driven.settle();
             driven.click(&add_loop_label(ShapeKind::Circle));
@@ -8092,6 +8161,7 @@ mod properties_pane_tests {
                     .hypot((0.015 - y).max(y - 0.025).max(0.0))
             };
             let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
+            eprintln!("REV4 D circle: ({x}, {y}) r {r}, {off_d} from the D");
             assert!(
                 in_plate && off_d > r,
                 "clear of the D and its arc: ({x}, {y}) r {r}, {off_d} from the D"

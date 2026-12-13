@@ -4166,6 +4166,37 @@ mod side_tests {
         }
     }
 
+    /// REV4 (claim 7): what `typed_offset` (a length seat) makes of each
+    /// spelling of a zero, and `props::reads_lone_zero` of the parse.
+    #[test]
+    fn rev4_each_spelling_of_zero_at_a_length_seat() {
+        let doc = Doc::<ProfileProgram>::empty_derived(
+            "rev4-zero",
+            pncad::geom_core::Tol::witness(),
+        );
+        let mut said = Vec::new();
+        for text in ["0", "0.0", "-0", "0.", "00", "0e0", "0 mm", "0 deg", "0 m"] {
+            let parsed = crate::session::parse_text(&doc, text);
+            let lone = parsed.as_ref().ok().map(crate::props::reads_lone_zero);
+            let unit = parsed.as_ref().ok().map(|f| f.display_unit().is_some());
+            let typed = typed_offset(&doc, text).map(|f| f.map(|f| f.dim()));
+            said.push(format!("{text:?}: lone {lone:?} unit {unit:?} typed {typed:?}"));
+        }
+        eprintln!("REV4 zero:\n{}", said.join("\n"));
+        for text in ["0", "0.0", "-0"] {
+            assert!(
+                matches!(typed_offset(&doc, text), Ok(Some(_))),
+                "a lone zero {text:?} is the zero of the seat:\n{}",
+                said.join("\n")
+            );
+        }
+        assert!(
+            !matches!(typed_offset(&doc, "0 deg"), Ok(Some(_))),
+            "an angle's zero is not a length:\n{}",
+            said.join("\n")
+        );
+    }
+
     /// A body's frame row, flipped, offset, re-read and offset again: the
     /// second offset replaces the first, never stacks, and the slide runs
     /// along the frame's own `z` (review A, 7535: `offset_read`'s frame
