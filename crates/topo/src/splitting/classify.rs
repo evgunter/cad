@@ -523,7 +523,9 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
 /// **A crossing the split stores**: a solved root as the table read it,
 /// and a proposed one through the storing door
 /// ([`geom_brep::curve_face::StoresCrossing`], DUAL-DESIGN DL5.2):
-/// admitted where the scalar certifies, lifted at a dual. Which it is is
+/// admitted by the scalar's own check where it certifies, and at a dual
+/// by its base's on the value channel, with the tangent of the equation
+/// the root solves. Which it is is
 /// the place's shape, whatever the carrier's kind.
 fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
     place: &geom_brep::curve_face::Place<T>,

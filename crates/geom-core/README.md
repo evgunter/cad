@@ -218,8 +218,9 @@ side beside the admit door: at a dual the base scalar's admit door
 runs on the value channel, in the same build, and the dual side keeps
 the admitted value's bits and adds the tangent of the equation the
 root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or `−J⁻¹·∂R/∂p` against a
-chart); the dual side makes no finding of its own (DL5.3). A dual's
-value reaches the admit door and its tangent never does; where the
+chart); the dual side makes no finding of its own (DL5.3), and
+refuses where the tangent it owes has no bound (DUAL-DESIGN DL3). A
+dual's value reaches the admit door and its tangent never does; where the
 lift is not built, the dual side refuses as not implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
