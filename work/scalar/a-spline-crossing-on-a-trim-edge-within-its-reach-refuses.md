@@ -65,3 +65,25 @@ The F1 brief (`briefs/f1-build-the-composite-places-a-shallow-root.md` @ `9f6641
 - So the f64 monotone verdict is unproved (it rests on its rounding) from about `L ÷ s ≈ 10⁷`. That is past `R` at 1e-12 and 1e-9, and well inside `R` at 1e-6.
 - The shallow tier's premise ("the slope is decided of one sign across the bracket, so the bracket holds one meeting") would rest on that verdict wherever `L ÷ s` passes about 10⁷.
 - Under the brief's stop condition, I read this as "can be misread": nothing in the arithmetic supports the verdict there, though no misread was exhibited. The slope then owes its own pose. Stopped here; nothing of the F1 build is written.
+
+### What the slope's lever is (2026-12-13, after the ruling "read (c) as can")
+
+Measured on the same fixtures, at the walk's verdict piece (here the whole span), by a probe that was not kept:
+
+- **The slope row's own conditioning is not it.** `κ = max(|N′|·|D| + |N|·|D′|) ÷ min|N′D − ND′|` over the row's coefficients is 1.6 to 1.7 on every fixture, provable or not.
+- **The composed rows' rounding is.** The numerator row's Interval width `W` (form units) is fixed per surface and placement, independent of the sine: 1.15·10⁻⁵ on the 100 × 0.1 ring, 1.45·10⁻⁹ on 10 × 1, 3·10⁻¹² on 2 × 0.5 900 m out. The slope row's width is about 24 `W`. The least slope coefficient `m` scales with the sine.
+- **The verdict stops being provable where `16·W ÷ m` passes 1**, on all 20 fixtures:
+
+| ring | last proved: `16W/m` | first unproved: `16W/m` |
+|---|---|---|
+| 100 × 0.1 (origin and 900 m out) | 0.058 (s = 10⁻⁴) | 5.7 (s = 10⁻⁵) |
+| 10 × 1 | 0.06 (s = 10⁻⁵) | 5.9 (s = 10⁻⁶) |
+| 2 × 0.5, 900 m out | 0.024 (s = 10⁻⁵) | 2.5 (s = 10⁻⁶) |
+
+So the slope's lever is the magnitude the *composition's* rounding scales with (the canonical form's terms over the posed hull), over the slope's least coefficient. That magnitude is not available to an `f64` walk as it stands:
+
+- it can be read as the rows' Interval width (an `f64` run reading `Interval`: the question the orchestrator puts to Ev);
+- or it can come from a term majorant written into `geom_core::spline::compose` (`piece_rows` returning, beside the rows, a bound on their terms' magnitude);
+- or it can come from a geometric bound from the frame's origin. For a torus posed about its core, that overstates the terms by orders of magnitude and sends crossings to `Stretch` that are provable.
+
+Which of these to build is a design choice the ruling does not settle. Stopped again, before writing code.
