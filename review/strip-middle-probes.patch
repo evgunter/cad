@@ -1,0 +1,403 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 2a9bd9107f..812961e31a 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -7111,6 +7111,10 @@ fn partial_zero(
+ ///
+ /// **A strip's middle**, two line edges with no common end and no vertex
+ /// in the cell, is read on the shared one, capped at the other.
++fn rsm_mut(m: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("RSM_MUT").unwrap_or_default()) == m
++}
+ fn present_plane<'a>(
+     piece: &Piece<'a>,
+     near_edges: &[usize],
+@@ -7234,7 +7238,7 @@ fn present_plane<'a>(
+         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
+         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
+         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
+-        if !positive(base, SELF_INTERSECTION_CORNER) {
++        if !rsm_mut("lean") && !positive(base, SELF_INTERSECTION_CORNER) {
+             return Err(Unpresented::Local(None));
+         }
+         Ok(y0 + (y1 - y0) / (x1 - x0) * (x - x0))
+@@ -7261,14 +7265,17 @@ fn present_plane<'a>(
+         let x = (d[0] * a[0] + d[1] * a[1]) / len2;
+         let y = (d[0] * bv[0] + d[1] * bv[1]) / len2;
+         let len = len2.sqrt();
++        if rsm_mut("vacfirst") && y.is_certified() && y.hi() <= 0.0 {
++            return Ok(Presentation::Vacuous);
++        }
+         let top = match cap {
+             None => y.hi(),
+             Some(f) => {
+                 let h = capped(f, (p, a, bv), x)?;
+-                if !positive(h * len, SELF_INTERSECTION_CORNER) {
++                if !rsm_mut("rise") && !positive(h * len, SELF_INTERSECTION_CORNER) {
+                     return Err(Unpresented::Local(None));
+                 }
+-                h.hi().min(y.hi())
++                if rsm_mut("uncapped") { y.hi() } else if rsm_mut("zerocap") { 0.0 } else { h.hi().min(y.hi()) }
+             }
+         };
+         // Wholly on the edge's non-face side holds none of the face: the
+@@ -7775,6 +7782,7 @@ fn present_plane<'a>(
+         ) {
+             (Some(vtx), _, _) => pieces(e1, e2, vtx),
+             (None, true, true) => Err(Unpresented::Local(None)),
++            (None, _, _) if rsm_mut("armoff") => Err(Unpresented::Local(None)),
+             (None, false, true) => along(e2, Some(e1)),
+             (None, _, false) => along(e1, Some(e2)),
+         },
+@@ -26391,6 +26399,350 @@ mod presentation_rows {
+         );
+     }
+ 
++    // ===================== REVIEW PROBES (not for merge) =====================
++    /// An L-shaped face: base, right, top, `g` down to `E`, the cap from
++    /// `E` leftward, left side. Turned by `turn`. Returns the polygon.
++    fn rsm_notch(
++        w: f64,
++        xe: f64,
++        gdx: f64,
++        t: f64,
++        turn: f64,
++    ) -> (Surface<Interval>, Boundary, Vec<(f64, f64)>) {
++        let l = 20.0;
++        let (c, s) = (turn.cos(), turn.sin());
++        let r = |(x, y): (f64, f64)| (c * x - s * y, s * x + c * y);
++        let poly: Vec<(f64, f64)> = [
++            (-l, 0.0),
++            (l, 0.0),
++            (l, w + t),
++            (xe + gdx, w + t),
++            (xe, w),
++            (-l, w),
++        ]
++        .into_iter()
++        .map(r)
++        .collect();
++        let segs: Vec<Seg> = (0..6)
++            .map(|i| {
++                (
++                    i as u64 + 1,
++                    poly[i],
++                    poly[(i + 1) % 6],
++                    [i as u64 + 1, ((i + 1) % 6) as u64 + 1],
++                )
++            })
++            .collect();
++        let (plane, b) = segments(&segs);
++        (plane, b, poly)
++    }
++
++    fn rsm_inside(poly: &[(f64, f64)], p: (f64, f64), clear: f64) -> bool {
++        // even-odd, and at least `clear` off every side
++        let n = poly.len();
++        let mut inside = false;
++        for i in 0..n {
++            let (a, b) = (poly[i], poly[(i + 1) % n]);
++            let d = (b.0 - a.0, b.1 - a.1);
++            let len2 = d.0 * d.0 + d.1 * d.1;
++            let tt = (((p.0 - a.0) * d.0 + (p.1 - a.1) * d.1) / len2).clamp(0.0, 1.0);
++            let f = (a.0 + tt * d.0 - p.0, a.1 + tt * d.1 - p.1);
++            if (f.0 * f.0 + f.1 * f.1).sqrt() <= clear {
++                return false;
++            }
++            if (a.1 > p.1) != (b.1 > p.1) {
++                let x = a.0 + (p.1 - a.1) / (b.1 - a.1) * (b.0 - a.0);
++                if p.0 < x {
++                    inside = !inside;
++                }
++            }
++        }
++        inside
++    }
++
++    fn rsm_holds(q: &Presented<'_>, p: (f64, f64)) -> bool {
++        let m = |x: Interval| 0.5 * (x.lo() + x.hi());
++        let cross = |a: (f64, f64), b: (f64, f64)| a.0 * b.1 - a.1 * b.0;
++        let Map::Affine { o, a, b: bv } = q.map else {
++            return true;
++        };
++        let (o, a, bv) = ((m(o[0]), m(o[1])), (m(a[0]), m(a[1])), (m(bv[0]), m(bv[1])));
++        let det = cross(a, bv);
++        let d = (p.0 - o.0, p.1 - o.1);
++        let (x, y) = (cross(d, bv) / det, cross(a, d) / det);
++        let (sx, sy) = (1e-7 * (1.0 + x.abs()), 1e-7 * (1.0 + y.abs()));
++        !(x < q.x.0 - sx || x > q.x.1 + sx || y < q.y.0 - sy || y > q.y.1 + sy)
++    }
++
++    /// Probe: a finite cap ending near the cell, real balls. Cells holding
++    /// exactly the base and the cap and no vertex must hold the face's part.
++    #[test]
++    fn rsm_probe_a_cap_ending_near_the_cell() {
++        let mut rng = test_utils::fuzz::start("rsm_probe_notch");
++        let (mut of, mut vac, mut loc, mut bad, mut tried) = (0, 0, 0, 0, 0);
++        for case in 0..test_utils::fuzz::scaled(6_000) {
++            let w = rng.log_uniform(1e-9, 1.0);
++            let xe = (rng.unit() - 0.5) * 10.0;
++            let gdx = (rng.unit() - 0.5) * 4.0 * rng.log_uniform(1e-6, 1.0);
++            let t = rng.log_uniform(0.1 * w, 5.0);
++            let turn = if rng.unit() < 0.3 { 0.0 } else { rng.unit() * core::f64::consts::TAU };
++            let (plane, mut b, poly) = rsm_notch(w, xe, gdx, t, turn);
++            let e = poly[4];
++            for _ in 0..8 {
++                let (hu, hv) = (
++                    rng.log_uniform(0.05 * w, 300.0 * w),
++                    rng.log_uniform(0.05 * w, 300.0 * w),
++                );
++                let reach = (hu * hu + hv * hv).sqrt();
++                // about the cap's end, within a few reaches
++                let ang = rng.unit() * core::f64::consts::TAU;
++                let dist = reach * (0.9 + rng.unit() * rng.unit() * 2.0);
++                let c = (e.0 + dist * ang.cos(), e.1 + dist * ang.sin());
++                let cell = ((c.0 - hu, c.0 + hu), (c.1 - hv, c.1 + hv));
++                let (local, ball) = real_local(&mut b, cell);
++                tried += 1;
++                if !(local.vertices.is_empty() && (local.edges == [0, 4] || local.edges == [0, 3] || local.edges == [3, 4])) {
++                    continue;
++                }
++                let other = local.edges[1];
++                let first = local.edges[0];
++                let (sf, so) = ([first], [other]);
++                let shared: &[usize] = [&[][..], &sf, &so][(rng.unit() * 3.0) as usize];
++                let piece = Piece {
++                    face: FaceKey::default(),
++                    surface: &plane,
++                    whole: false,
++                    boundary: &b,
++                    u: cell.0,
++                    v: cell.1,
++                    local: &local,
++                    ball,
++                };
++                let got = present_plane(&piece, shared, &[], band());
++                let clear = 1e-9 * (hu + hv) + 3e-15;
++                let mut faced = Vec::new();
++                for i in 0..14 {
++                    for j in 0..14 {
++                        let p = (
++                            cell.0.0 + (i as f64 + 0.5) / 14.0 * 2.0 * hu,
++                            cell.1.0 + (j as f64 + 0.5) / 14.0 * 2.0 * hv,
++                        );
++                        if rsm_inside(&poly, p, clear) {
++                            faced.push(p);
++                        }
++                    }
++                }
++                let fail = match &got {
++                    Ok(Presentation::Vacuous) => {
++                        vac += 1;
++                        faced.first().map(|p| format!("Vacuous, yet {p:?} is a face point"))
++                    }
++                    Ok(read) => {
++                        of += 1;
++                        let pieces = read.pieces();
++                        faced
++                            .iter()
++                            .find(|&&p| !pieces.iter().any(|q| rsm_holds(q, p)))
++                            .map(|p| format!("presented, missing the face point {p:?}"))
++                    }
++                    Err(_) => {
++                        loc += 1;
++                        None
++                    }
++                };
++                if let Some(why) = fail {
++                    bad += 1;
++                    if bad <= 8 {
++                        println!("[rsm notch] case {case}: {why}\n   w {w:e} xe {xe} gdx {gdx:e} t {t:e} turn {turn} cell {cell:?} shared {shared:?}");
++                    }
++                }
++            }
++        }
++        println!("[rsm notch] tried {tried}: presented {of}, vacuous {vac}, refused {loc}; FAILURES {bad}");
++        assert_eq!(bad, 0, "{}", test_utils::fuzz::replay());
++    }
++
++    /// Probe: ulp scan for a ball that reads the cap as held, its end
++    /// vertex and `g` as clear, the ball beyond the cap's end.
++    #[test]
++    fn rsm_probe_ulp_scan_cap_held_end_clear() {
++        let mut found = 0usize;
++        let mut patterns: BTreeMap<String, usize> = BTreeMap::new();
++        for (wi, w) in [1e-3_f64, 3.3e-4, 1e-6].into_iter().enumerate() {
++            for gdx in [0.0_f64, -0.37, -1.1e-3] {
++                for turn in [0.0_f64, 0.3, 1.234] {
++                    for (h0, lift) in [(2.0 * w, 0.0), (3.7 * w, 0.0), (2.0 * w, -0.1 * w), (3.7 * w, -0.45 * w), (2.9 * w, -1e-7 * w)] {
++                        let (plane, mut b, poly) = rsm_notch(w, 0.5, gdx, 3.0, turn);
++                        let e = poly[4];
++                        let (c0, s0) = (turn.cos(), turn.sin());
++                        // centre e + d·(cap's direction from its far end to E) + small lift
++                        let centre = |d: f64| (e.0 + d * c0 - lift * s0, e.1 + d * s0 + lift * c0);
++                        let state = |b: &mut Boundary, d: f64| {
++                            let c = centre(d);
++                            let cell = ((c.0 - h0, c.0 + h0), (c.1 - h0, c.1 + h0));
++                            let (local, ball) = real_local(b, cell);
++                            (local, ball, cell)
++                        };
++                        // bisect d for vertex 5 (E) leaving the ball
++                        let (mut lo, mut hi) = (0.5 * h0, 10.0 * h0);
++                        for _ in 0..200 {
++                            let mid = 0.5 * (lo + hi);
++                            if mid <= lo || mid >= hi { break; }
++                            let (l, _, _) = state(&mut b, mid);
++                            if l.vertices.contains(&vertex(5)) { lo = mid } else { hi = mid }
++                        }
++                        let mut d = lo;
++                        for _ in 0..3000 { d = d.next_down(); }
++                        for _ in 0..6000 {
++                            d = d.next_up();
++                            let (local, ball, cell) = state(&mut b, d);
++                            let key = format!("v{:?} e{:?}", local.vertices.len(), local.edges);
++                            *patterns.entry(key).or_default() += 1;
++                            if local.vertices.is_empty() && local.edges == [0, 4] {
++                                found += 1;
++                                let piece = Piece {
++                                    face: FaceKey::default(), surface: &plane, whole: false,
++                                    boundary: &b, u: cell.0, v: cell.1, local: &local, ball,
++                                };
++                                let got = present_plane(&piece, &[0], &[], band());
++                                if found <= 12 {
++                                    println!("[rsm ulp] w#{wi} gdx {gdx} turn {turn} h0 {h0:e} d {d:e}: local base+cap only; got {:?}",
++                                        got.as_ref().map(|r| match r { Presentation::Vacuous => "Vacuous".to_string(), o => format!("{:?}", o.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>()) }).map_err(|e| format!("{e:?}")));
++                                    let mut miss = 0;
++                                    if let Ok(read) = &got {
++                                        for i in 0..20 { for j in 0..20 {
++                                            let p = (cell.0.0 + (i as f64 + 0.5) / 20.0 * 2.0 * h0, cell.1.0 + (j as f64 + 0.5) / 20.0 * 2.0 * h0);
++                                            if rsm_inside(&poly, p, 1e-12) && !read.pieces().iter().any(|q| rsm_holds(q, p)) { miss += 1; }
++                                        }}
++                                    }
++                                    println!("[rsm ulp]   face points of the cell outside the rectangle: {miss} of 400");
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        println!("[rsm ulp] patterns {patterns:#?}\n[rsm ulp] FOUND {found}");
++    }
++
++    /// Probe: thresholds, along the cap's extension past its end `E`, at
++    /// which the ball stops holding `E`, the cap and `g`.
++    #[test]
++    fn rsm_probe_thresholds_past_the_caps_end() {
++        let mut rng = test_utils::fuzz::start("rsm_probe_thresholds");
++        let (mut n, mut cap_last, mut hole, mut missed) = (0, 0, 0, 0);
++        let (mut worst_cap, mut worst_g) = (0.0_f64, 0.0_f64);
++        for case in 0..test_utils::fuzz::scaled(1500) {
++            let w = rng.log_uniform(1e-7, 1e-1);
++            let turn = if rng.unit() < 0.2 { 0.0 } else { rng.unit() * core::f64::consts::TAU };
++            let gdx = if rng.unit() < 0.3 { 0.0 } else { -rng.unit() * 2.0 };
++            let t = 3.0;
++            let h0 = w * (1.5 + 4.0 * rng.unit());
++            let lift = (rng.unit() - 0.7) * 0.5 * h0;
++            let xe = (rng.unit() - 0.5) * 10.0;
++            let (plane, mut b, poly) = rsm_notch(w, xe, gdx, t, turn);
++            let e = poly[4];
++            let (c0, s0) = (turn.cos(), turn.sin());
++            let centre = |d: f64| (e.0 + d * c0 - lift * s0, e.1 + d * s0 + lift * c0);
++            // E must be g's nearest point too
++            if h0 * 1.4 * gdx + lift * t > 0.0 { continue; }
++            let cell_of = |d: f64| { let c = centre(d); ((c.0 - h0, c.0 + h0), (c.1 - h0, c.1 + h0)) };
++            let mut flip = |held: &dyn Fn(&Local) -> bool, b: &mut Boundary| {
++                let (mut lo, mut hi) = (0.5 * h0, 10.0 * h0);
++                for _ in 0..200 {
++                    let mid = 0.5 * (lo + hi);
++                    if mid <= lo || mid >= hi { break; }
++                    let (l, _) = real_local(b, cell_of(mid));
++                    if held(&l) { lo = mid } else { hi = mid }
++                }
++                lo
++            };
++            let dv = flip(&|l: &Local| l.vertices.contains(&vertex(5)), &mut b);
++            let dc = flip(&|l: &Local| l.edges.contains(&4), &mut b);
++            let dg = flip(&|l: &Local| l.edges.contains(&3), &mut b);
++            n += 1;
++            worst_cap = worst_cap.max(dc - dv);
++            worst_g = worst_g.max(dg - dv);
++            if dc > dv && dc > dg {
++                cap_last += 1;
++                // a ball between: the cap held, its end and g clear
++                let d = 0.5 * (dv.max(dg) + dc);
++                let d = if d > dv.max(dg) && d <= dc { d } else { dc };
++                let cell = cell_of(d);
++                let (local, ball) = real_local(&mut b, cell);
++                if local.vertices.is_empty() && local.edges == [0, 4] {
++                    hole += 1;
++                    let piece = Piece { face: FaceKey::default(), surface: &plane, whole: false, boundary: &b, u: cell.0, v: cell.1, local: &local, ball };
++                    let got = present_plane(&piece, &[0], &[], band());
++                    let mut miss = 0;
++                    let mut total = 0;
++                    if let Ok(read) = &got {
++                        for i in 0..20 { for j in 0..20 {
++                            let p = (cell.0.0 + (i as f64 + 0.5) / 20.0 * 2.0 * h0, cell.1.0 + (j as f64 + 0.5) / 20.0 * 2.0 * h0);
++                            if rsm_inside(&poly, p, 1e-9 * h0) {
++                                total += 1;
++                                let held = match read { Presentation::Vacuous => false, o => o.pieces().iter().any(|q| rsm_holds(q, p)) };
++                                if !held { miss += 1; }
++                            }
++                        }}
++                    }
++                    if miss > 0 { missed += 1; }
++                    if hole <= 6 {
++                        println!("[rsm thr] case {case}: w {w:e} turn {turn} gdx {gdx} h0 {h0:e} lift {lift:e}: dv {dv:e} dc-dv {:e} dg-dv {:e}; local base+cap, no vertex; read {}; face points outside the read: {miss} of {total}",
++                            dc - dv, dg - dv,
++                            match &got { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(o) => format!("{:?}", o.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>()), Err(e) => format!("{e:?}") });
++                    }
++                }
++            }
++        }
++        println!("[rsm thr] configs {n}: cap held past both its end and g: {cap_last}; cells with local = base+cap and no vertex: {hole}; of them reads missing face points: {missed}; widest cap window {worst_cap:e} m, widest g window {worst_g:e} m");
++    }
++    /// Probe: a strip narrower than, at, and just past the band.
++    #[test]
++    fn rsm_probe_a_strip_at_the_band() {
++        let l = 10.0;
++        let k = band().escalate();
++        for f in [0.1_f64, 0.5, 0.9, 1.0, 1.1, 1.5, 2.0, 3.0, 10.0] {
++            let w = f * k;
++            let (plane, b) = segments(&[
++                (1, (0.0, 0.0), (l, 0.0), [1, 2]),
++                (3, (l, w), (0.0, w), [3, 4]),
++            ]);
++            let held = holding(&[0, 1], &[]);
++            let got = present_in(&plane, &b, ((4.0, 5.0), (-1e-3, 2e-3)), &held, &[0]);
++            println!("[rsm band] K eps {k:e}; w = {f} K eps: {}", match &got { Ok(Presentation::Vacuous) => "Vacuous".to_string(), Ok(o) => format!("presented {:?}", o.pieces().iter().map(|q| q.y).collect::<Vec<_>>()), Err(e) => format!("{e:?}") });
++        }
++    }
++    /// Probe: the strip in a face of the other sense (clockwise in its
++    /// chart), and a slot of that sense.
++    #[test]
++    fn rsm_probe_other_sense() {
++        let (l, w) = (10.0, 1e-3);
++        for (what, segs, want) in [
++            ("cw strip", [(1, (l, 0.0), (0.0, 0.0), [2, 1]), (3, (0.0, w), (l, w), [4, 3])], true),
++            ("cw slot", [(1, (0.0, 0.0), (l, 0.0), [1, 2]), (3, (l, w), (0.0, w), [3, 4])], false),
++        ] {
++            let (plane, mut b) = segments(&segs);
++            b.sense = false;
++            let cell = ((4.0, 5.0), (-1e-3, 2e-3));
++            let held = holding(&[0, 1], &[]);
++            for shared in [&[0][..], &[1], &[]] {
++                let got = present_in(&plane, &b, cell, &held, shared);
++                println!("[rsm sense] {what} shared {shared:?}: {:?}", got.as_ref().map(|r| match r { Presentation::Vacuous => "Vacuous".to_string(), o => format!("{:?}", o.pieces().iter().map(|q| (q.x, q.y, q.whole().y)).collect::<Vec<_>>()) }).map_err(|e| format!("{e:?}")));
++                assert_eq!(matches!(got, Ok(Presentation::Of(_))), want, "{what} {shared:?}");
++                if let Ok(Presentation::Of(q)) = &got {
++                    let a = q.whole().y;
++                    assert!(-1e-12 < a.lo() && a.hi() < w + 1e-12, "{what}: {a:?}");
++                }
++            }
++            // cells off the strip
++            for (cy, name) in [((-3e-3, -2e-3), "below"), ((2e-3, 3e-3), "above")] {
++                let got = present_in(&plane, &b, ((4.0, 5.0), cy), &held, &[0]);
++                println!("[rsm sense] {what} cell {name}: {}", match &got { Ok(Presentation::Vacuous) => "Vacuous".into(), Ok(o) => format!("{:?}", o.pieces().iter().map(|q| (q.x, q.y)).collect::<Vec<_>>()), Err(e) => format!("{e:?}") });
++            }
++        }
++    }
+     /// A plane through the origin, `frame`'s, with its chart's second
+     /// axis `v`.
+     fn plane_through_origin(normal: [f64; 3], u: [f64; 3]) -> Surface<Interval> {
