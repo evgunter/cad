@@ -1442,7 +1442,7 @@ the one the equation the root solves determines, `−(∂F/∂p)/F′` for a res
 a line's crossing of a spline chart at a dual is not built and refuses
 typed as such (`StoreRefusal::NotBuilt`). The storing door hands the
 parameter back with what bounds its other candidates
-(`curve_face::Stored`, `curve_face::Bounded`). The ring composite
+(`curve_face::Stored`, `curve_face::Candidates`). The ring composite
 states how far along the carrier another candidate its check would
 admit lies (`curve_face::Along`), and its crossing is admitted with
 that reach (`geom_core::solved::Reach`), a reach with no finite bound
@@ -2117,7 +2117,9 @@ enters a face's term at a lever beyond the face.
   the origin rounds no coordinate taking it. `at` is kept as the
   corner plus an offset, so a reading levered from another point takes
   `(lever − from) + offset`, never a rounded absolute coordinate. Every planar reader takes it:
-  `props::planar_face`, and `topo`'s `props::face_anchored`,
+  `props::planar_face`, `topo`'s `props::closed_form_of` and
+  `props::rounding_bound` (each sliding through `props::loops_anchor` and
+  `surface_anchored_at` under its own `#[expect]`),
   `props::quad_lane::planar_face_about`, `plane_cap`,
   `polygon_face_about` and the carried faces' vector area.
 - **`[geom-brep.face-anchored.datum]` One re-anchoring.**
@@ -2130,7 +2132,9 @@ enters a face's term at a lever beyond the face.
   torus's centre and a cone's apex. The coincidence verdict re-anchors
   a cylinder pair at the foot of its extent's centre
   (`carrier_eq::at_consumed_extent`), and a face's measure at its
-  anchor's `at` (`topo`'s `props::face_anchored`), at every scalar. A
+  anchor's `at` (`topo`'s `props::closed_form_of` and
+  `props::rounding_bound`, each through `props::loops_anchor` and
+  `surface_anchored_at` under its own `#[expect]`), at every scalar. A
   cylinder face's closed form takes its axis origin as the point its
   vector area is summed about and its flux levered from, so an origin
   standing far along the axis rounds the term at that distance

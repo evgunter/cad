@@ -133,3 +133,16 @@ drew `CAD_FUZZ_SEED=0xb02c0d8217228265` on PR 8458's gate (run
 where the dense distance does not recede. The same seed reproduces on
 `origin/main` `6de718b296` with the same one contradiction, so it is
 this row's shape and not the PR's.
+
+## 2026-12-13: five more seeds, red on main (CONIC `conic/level-jet`)
+
+`each_window_reading_holds_on_a_dense_distance` was run alone 30 times
+locally: 4 runs were red, all at the 1e-12 band, each one `Recedes`
+contradiction. The seeds were `0xf1f8403aa2285e24`, `0xdbc92f7c20736b91`,
+`0xebd6575527dfaa0f` and `0x5d79680e0a97d144`, plus `0x7e5364b5dc0113cc`
+from a fifth run (draw 55, a circle of radius 660 against `b`
+(109.9, 109.9)). Each reproduces on `origin/main` 3220734c9 with the same
+contradiction text, so about one seed in eight is red on main. `b`'s
+aspect is at most 13 across them (four of the six contradictions read
+`b` round), so they are not the thin-level exposure of
+`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`.

@@ -41,6 +41,14 @@
 //! ```
 //!
 //! ```compile_fail,E0277
+//! use geom_core::{Band, Dual, Interval, Margin, Slots, Tol};
+//! let band = Band::linear(Tol::witness()).unwrap();
+//! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: Dual<Interval, Slots<Interval, 4>>| {
+//!     geom_core::solved::Checked { residual: Margin::of(t), reach: 0.0, witness: () }
+//! });
+//! ```
+//!
+//! ```compile_fail,E0277
 //! use geom_core::{Band, DualInterval, Margin, Tol};
 //! let band = Band::linear(Tol::witness()).unwrap();
 //! let _ = geom_core::solved::decide_admit("row", 0.5, band, |t: DualInterval| {
@@ -108,19 +116,6 @@ pub struct Reach {
 }
 
 impl Reach {
-    /// **A base build's reach, stated for the dual lifted from it.** A
-    /// dual is not admitted (the module docs): its storing door runs no
-    /// check and takes the base build's value, bit for bit, so it states
-    /// the base build's reach beside it: `across` the zero of the band the
-    /// base's check is decided in, `along` what that check states, in
-    /// metres. Nothing here admits a value, and nothing but a dual's lift
-    /// calls it: a certifying scalar's reach is its door's
-    /// ([`decide_admit`]).
-    #[must_use]
-    pub const fn restated(across: f64, along: f64) -> Self {
-        Self { across, along }
-    }
-
     /// How far a candidate's point lies from what the residual measures
     /// against: the zero of the band the residual was decided in.
     #[must_use]

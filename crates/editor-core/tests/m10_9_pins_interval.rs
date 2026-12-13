@@ -147,20 +147,13 @@ pub(crate) fn measured_studies(tol: Tol) -> [Study; 5] {
             // Bounded by `arc_span`, in the profile's validation.
             refuses_at: Some(7.624e2),
             refused_by: None,
-            // The fillet's tangency is the registration
-            // `centre ≡ t1 + σ·r·n̂₁`, not an identity of the offset
-            // centre's algebra, so its `dihedral_wedge` decisions, and the
-            // tangent certificate's gap rows on the fillet's contact
-            // edges, are registered rather than proved. Fewer of the
-            // bracket's decisions reach the door at all
-            // (`work/sym/the-bracket-proves-fewer-and-freezes-more-with-the-radius-stored-as-decided.md`).
-            // Fifty-eight on this tree: a wedge's reading decided at both
-            // bounds of its reach (`geom_brep::decide_at_reach`) asks its
-            // 14 Zeros again, and the door discharges 7 of them. 58 -> 77
-            // with the normal form in lowest terms (`sym/lowterms`): the
-            // shipped replay proves 1372 where the door-shut one proves
-            // 1295, its frozen count unmoved at 366.
-            door: Door::Buys(77),
+            // With the door shut, the bracket's replay reads the shipped
+            // receipt. Its line×line fillets build their tangent points and
+            // radials from the legs' held directors and spell the setback
+            // with the corner's decided turn as a literal sign, so every
+            // decision the registry could discharge is a theorem of the
+            // tier's own algebra in lowest terms (`sym/lowterms`).
+            door: Door::Idle,
             at: Box::new(move |s: f64| crate::m10_7_r2_probes_interval::bracket(s, tol).0),
         },
         Study {

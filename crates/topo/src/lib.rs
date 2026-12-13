@@ -164,6 +164,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod copy_out;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -957,7 +958,8 @@ pub mod test_support {
     /// A replay is a dual's finished body and a box scalar's leaf
     /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
     /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars runs tier 3.
+    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
+    /// each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
@@ -1938,14 +1940,14 @@ pub use chord_join::{
     SectionPinMiss, TangentArc,
 };
 pub use face_boxes::{FaceBox, FaceBoxes};
-#[cfg(debug_assertions)]
-pub use finish::finishes_on_this_thread;
 pub use finish::{
     AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
     CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
-    FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
-    finish, finish_assembled, points_in_session_box, session_box_at, take,
+    FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, LeafCensus, MoveError, NotFinished,
+    Replay, finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
+#[cfg(debug_assertions)]
+pub use finish::{finishes_on_this_thread, gates_on_this_thread};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use mirror::{Reflection, mirror_body};
