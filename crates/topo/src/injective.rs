@@ -10495,8 +10495,8 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
 /// or as the line's own ([`far_corner`]), reads the other edge from the
 /// vertex by [`leaves_line`], which does not place it strictly off the
 /// line it comes back to, or, at a plane's tied end, by [`lens_leaves`]
-/// from that end alone, whose bend past the band at the tie's arm
-/// leaves no run from it that comes back to the line.
+/// from that end alone, whose run never comes back to the line within
+/// `R` (its far end's argument).
 /// Keeping a shared `other` off is not needed for soundness — it would
 /// only be left off the zero, which costs a certificate, never a wrong
 /// one — and keeps such cells to the readings they had.
@@ -13469,9 +13469,10 @@ fn piece_images(h: &ChartCurve, span: (f64, f64)) -> Vec<PieceImage> {
 
 /// **The end of a corner's other edge `o` that is not its vertex `v`**
 /// (`v` itself for a closed edge; `None` where `v` is no end of `o`):
-/// admitted in reach by each corner reading that decides `o` strictly on
-/// the read edge's face side over its whole length there
-/// ([`present_corner`], step 1).
+/// admitted in reach by each corner reading that decides `o` on the read
+/// edge's face side over its whole length there ([`present_corner`], step
+/// 1): strictly, or from a tied end past the band at its far end
+/// ([`lens_leaves`]).
 fn far_end(o: &Rim, v: VertexKey) -> Option<VertexKey> {
     Some(End::of(o, v)?.pick((o.ends[1], o.ends[0])))
 }
@@ -13527,9 +13528,11 @@ impl FarCorner {
 /// end `V′` is read as a second corner ([`far_corner`]), `R` as
 /// `rect(true)` builds it, holding `V′` too, the edges admitted `E`, `O`
 /// and the edge `O′` leaving `V′`, and the vertices `V`, `F`, `V′` and
-/// `O′`'s far end `F′`. Each corner then reads `O` (and `O′`) by
-/// [`leaves_line`] from its end, which puts `F` (and `F′`) strictly on
-/// the face's side if it is in `R`. With neither, `Local`.
+/// `O′`'s far end `F′`. Each corner then reads `O` (and `O′`) from its
+/// end: by [`leaves_line`], or at a plane's horn tied there by
+/// [`lens_leaves`]. Either puts `F` (and `F′`) strictly on the face's side
+/// if it is in `R`; for [`lens_leaves`] that is its far end's argument.
+/// With neither, `Local`.
 #[allow(clippy::type_complexity)]
 fn corner_reach<'a, T>(
     piece: &Piece<'a>,
@@ -13564,7 +13567,8 @@ fn corner_reach<'a, T>(
 /// goes through from both ends at once if the edge `O′` leaving `E`'s far
 /// end `V′` is read as `O` is: leaving `V′` strictly into `E`'s face side
 /// and staying there wherever the reading walks it ([`leaves_line`] from
-/// `V′`), its far end with it. Then `D` and the line's continuation past
+/// `V′`, or [`lens_leaves`] where a plane's horn is tied there), its far
+/// end with it. Then `D` and the line's continuation past
 /// either end hold no boundary, and near `V′` too the face is the part of
 /// a small disc between `E` and `O′`, which `D` does not meet. `O′` is any
 /// edge [`wall_paths`] reads as one path, straight or curved.
@@ -13739,12 +13743,12 @@ fn leaves_line(
 /// edge `second` holds** ([`Facts::ties`]), in either stored order: the
 /// tie, and `Positive` where it is stored `first`'s edge first,
 /// `Negative` where `second`'s is.
-fn tie_between<'b>(
-    b: &'b Boundary,
+fn tie_between(
+    b: &Boundary,
     v: VertexKey,
     first: impl Fn(EdgeKey) -> bool,
     second: impl Fn(EdgeKey) -> bool,
-) -> Option<(&'b Tie, Sign)> {
+) -> Option<(&Tie, Sign)> {
     b.facts.as_ref()?.ties.get(&v)?.iter().find_map(|t| {
         let [a, c] = t.edges;
         if first(a) && second(c) {
@@ -13819,14 +13823,23 @@ impl LensVertex {
 /// horn's rest), so the boundary there is the straight side and the
 /// pieces read.
 ///
+/// **A far end in `R`** ([`corner_reach`], [`far_end`]). Where a run
+/// reaches `O`'s far end `F`, the run is the whole of `O`, at least the
+/// tie's arm long: the arm is the shorter side's extent from below. Past
+/// the arm the bend has passed the band: `H` there stands above the
+/// conceded first-order terms by at least the sagitta decided past the
+/// band, and it only grows beyond it while `H″` stays toward the face. So
+/// `F` lies off the straight side, strictly on the face's side, and no run
+/// from a tied end comes back to the straight side within `R`.
+///
 /// The tie is tier 3's, between `O` and the straight edge at `W`
 /// ([`Tie`]), and it must put `O` past that edge toward the face along
 /// its whole parting: the direction is the fact's, never chosen from the
 /// edges. On a plane face both edges lie in its plane, so their whole
 /// parting is in it too and is the horn's part. The lever is the tie's
-/// arm, never the cell's. No tie at an end, or anything not decided, is
-/// `Local`: a smaller cell decides
-/// nothing more, but no in-band refusal is read off a cell.
+/// arm, never the cell's. An end with no tie is never handed here
+/// ([`LensVertex::tied`]). Anything not decided is `Local`: a smaller cell
+/// decides nothing more, but no in-band refusal is read off a cell.
 fn lens_leaves(
     o: &Rim,
     reach: &Presented<'_>,
@@ -13873,7 +13886,8 @@ fn lens_leaves(
         .ok_or_else(unread)
 }
 
-/// **One end of a lens's curve, as [`lens_parts`] reads it**: the
+/// **One tied end of a lens's or a horn's curve, as [`lens_parts`]
+/// reads it**: the
 /// parameters of the piece leaving the vertex ([`lens_runs`]), the
 /// curve's rate there pointing away from the vertex, the direction
 /// tier 3's tie puts the curve past the straight edge (its whole
@@ -13887,8 +13901,8 @@ struct LensEnd {
     arm: Lever<Interval>,
 }
 
-/// **Whether a lens's curve stands off its straight side toward the face
-/// at every end** ([`lens_leaves`]'s core): at each end the fact's
+/// **Whether a lens's or a horn's curve stands off its straight side
+/// toward the face at every tied end** ([`lens_leaves`]'s core): at each end the fact's
 /// direction is decided toward the face along `n` (`face`, `±1`), and the
 /// piece bends that way past the band ([`lens_bends`]).
 fn lens_parts(
@@ -14041,8 +14055,8 @@ fn lens_runs(
         .collect()
 }
 
-/// **One piece of a lens's other edge bent off its parallel toward the
-/// face** ([`lens_leaves`]), the pure core: over the parameters `t` the
+/// **One piece of a lens's or a horn's curve bent off its straight side
+/// toward the face** ([`lens_leaves`]), the pure core: over the parameters `t` the
 /// carrier's height along `n`, `H = n̂·C`, has its rate at the vertex
 /// (`leaving`, the carrier's derivative there) not decided off the face
 /// (`face`, `±1`) at the tie's `arm`, and its relative curvature
@@ -55839,9 +55853,8 @@ mod lens_reading_rows {
             LensVertex::tied(b, key(11), point(at), key(1), key(2)),
             LensVertex::tied(b, key(12), point((0.0, 0.0)), key(3), key(2)),
         ];
-        let [Some(v), Some(f)] = ends else {
-            panic!("both ties are found: {ends:?}");
-        };
+        // Both ties are found, in either stored order.
+        let [v, f] = ends.map(Option::unwrap);
         lens_leaves(o, &reach, &h, (v3(0.0, 1.0, 0.0), 1.0), &[v, f], band()).is_ok()
     }
 
