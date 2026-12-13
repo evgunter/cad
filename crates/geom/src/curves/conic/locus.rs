@@ -300,21 +300,23 @@ impl<T: Real> Statement<T> {
     }
 
     /// **Two circles' gap from their loci alone**:
-    /// `|c₁ − c₂| + |r₁ − r₂| + max(r₁, r₂)·min(|n̂₁ − n̂₂|, |n̂₁ + n̂₂|)`.
-    /// A point `c₁ + r₁·ŵ` of the first, `ŵ` a unit direction in its
-    /// plane, pairs with `c₂ + r₂·ŵ′`, `ŵ′` the unit direction of `ŵ`'s
-    /// part in the second's plane: the centres stand `|c₁ − c₂|` apart,
-    /// the radii `|r₁ − r₂|`, and `ŵ` turns to `ŵ′` by at most the angle
-    /// between the planes, a chord of at most `|n̂₁ ∓ n̂₂|` (the normals'
-    /// own chord, either sense). Every term is the same in either order,
-    /// to the bit.
+    /// `|c₁ − c₂| + √((r₁ − r₂)² + r₁·r₂·t²)`, `t = min(|n̂₁ − n̂₂|,
+    /// |n̂₁ + n̂₂|)` the chord between the two normals, either sense. It is
+    /// the gap's `‖L₁ − L₂·Q‖` for the pairing that matches a line `d̂`
+    /// both planes hold: with `L₁ = r₁·[d̂, ê₁]` and `L₂·Q = r₂·[d̂, ê₂]`,
+    /// `ê₁` and `ê₂` the unit directions across `d̂` in each plane, the
+    /// difference's columns `(r₁ − r₂)·d̂` and `r₁·ê₁ − r₂·ê₂` are square,
+    /// so its norm is the larger column, and
+    /// `|r₁·ê₁ − r₂·ê₂|² = (r₁ − r₂)² + r₁·r₂·|ê₁ − ê₂|²` with
+    /// `|ê₁ − ê₂| = t`. So a circle and the ellipse of its radius twice
+    /// read one gap but for rounding, and no seam is read. Every term is
+    /// the same in either order, to the bit.
     fn circle_gap(&self, other: &Self) -> T {
-        let (r1, r2) = (self.semi.0.get(), other.semi.0.get());
+        let (r1, r2) = (self.semi.0.get().abs(), other.semi.0.get().abs());
         let (n1, n2) = (self.at.axis(), other.at.axis());
-        let tilt = (n1 - n2).norm().min((n1 + n2).norm());
+        let t = (n1 - n2).norm().min((n1 + n2).norm());
         (self.at.origin() - other.at.origin()).norm()
-            + (r1 - r2).abs()
-            + r1.abs().max(r2.abs()) * tilt
+            + ((r1 - r2).powi(2) + r1 * r2 * t.powi(2)).sqrt()
     }
 }
 
