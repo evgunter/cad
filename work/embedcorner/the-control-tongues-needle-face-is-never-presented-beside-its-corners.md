@@ -1,7 +1,7 @@
 ---
 id: the-control-tongues-needle-face-is-never-presented-beside-its-corners
 kind: issue
-title: the control tongue, a valid plane body, is refused at the departure between B and F across Tb–Te; five of its pairs read alone refuse the same way, and A, G is traced to G never presented beside its corners
+title: the control tongue, a valid plane body, is refused at the departure between B and its needle face G across S1–Tb; B, F reads Embedded once the distance path clears it, and A, G is traced to G never presented beside its corners
 status: open
 opened: 2026-12-06
 priority: P1
@@ -44,3 +44,13 @@ That is the trace of A, G alone.
 
 Not traced: the body's own refusal, B, F at `Tb–Te`, nor B, G, A, F and
 F, G, cell by cell (whether they stop at the same corner readings).
+
+## 2026-12-13: on `embed/wedge-clears` merged with main `c92f4d1355`
+
+A pair is routed to the certificate only where no distance-path clear
+clears it. Main's plane-face part of a cell (`parted_on_faces`) is one
+of those clears. With it, `B` against the wall `F` reads `Embedded` at
+both scalars, ε 1e-9. The whole body is now refused at `B`, `G` across
+their edge `S1–Tb`: `Uncertified { B, G, Edge, Departure }`, both
+scalars, gate profile. `B`, `G` read alone refuses the same way. So the
+body's refusal is the pair this row traced the needle face for.

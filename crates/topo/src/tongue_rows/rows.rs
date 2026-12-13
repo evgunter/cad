@@ -168,7 +168,10 @@ fn the_control_tongue_is_never_told_it_crosses() {
         crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
     };
     let whole = ask(built.body.faces().map(|(k, _)| k).collect());
-    println!("the control tongue at {SCALAR}, whole: {whole:?}");
+    println!(
+        "the control tongue at {SCALAR}, whole: {whole:?}, faces {:?}",
+        built.faces
+    );
     assert!(
         !matches!(whole, Embedding::Crosses(_) | Embedding::Embedded),
         "the control tongue at {SCALAR} is refused, never told it crosses: {whole:?}"
