@@ -94,7 +94,12 @@ fn az_counter() -> Body<f64> {
 
 #[test]
 fn survives_az_intersect_exports_watertight_stl() {
-    let mesh = tessellate(&az_counter(), 1e-2, Tol::witness()).expect("tessellate A×Z");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", az_counter(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .expect("tessellate A×Z");
     assert_eq!(
         check_mesh(&mesh),
         Ok(()),

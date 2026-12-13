@@ -1029,7 +1029,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
         ],
     );
     let seeded = EvalOptions {
-        seed: doc.var_named("s"),
+        seeding: doc
+            .var_named("s")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     (doc, placement, seeded)
@@ -1050,7 +1052,9 @@ fn box_slid_by_a_parameter(nominal: f64) -> (ProfileDoc, RecipeNodeId, EvalOptio
 fn only_the_identity_bundle_is_placed_by_no_map_in_every_lane() {
     let lanes = |doc: &ProfileDoc, placement| {
         let seeded = EvalOptions {
-            seed: doc.var_named("unread"),
+            seeding: doc
+                .var_named("unread")
+                .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
             ..EvalOptions::default()
         };
         let plain = EvalOptions::default();
@@ -1207,7 +1211,9 @@ fn a_seeded_copy_at_rest_has_the_value_lanes_bits_and_its_tangent() {
         .expect("a bundle reading a variable runs its map at the nominal")
         .to_affine();
     let seeded = EvalOptions {
-        seed: doc.var_named("t"),
+        seeding: doc
+            .var_named("t")
+            .map_or_else(editor_core::Seeding::default, editor_core::Seeding::one),
         ..EvalOptions::default()
     };
     let map = motion_of(&evaluated::<geom_core::Dual64>(&doc, &seeded), placement)
