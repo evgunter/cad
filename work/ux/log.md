@@ -661,3 +661,17 @@ review on Opus, the same tier as the first round: it re-runs reviewer
 tests A–C, hunts the rest of M1's class (a tag in plain view), and
 reads the ux/editing merge's resolution. It is the fourth local
 review. The build mutex serializes them, and 40 GB of disk was free.
+
+## 2026-12-13: 9155 delta review, in its own session
+
+Mate-picks' fix pass is at 17f95c202d. Its previous head, 543b9da06a,
+was green; the new head adds only a clean merge of ux/inspector. The
+fix pass itself sits in the resolution of the merge commit b35f9d36bb,
+which also merges the reviewer tests and ux/inspector (placement.rs
++489/-156). The lane was asked to keep fixes in ordinary commits.
+
+The delta review runs on Opus, the same tier as the first round.
+Four reviews already share this box's build mutex, so this one is a
+cloud session of its own (session_013mPGJ2yM8ifQWJafFfPAPg). It
+reports by message and pushes its tests to
+`ux/mate-picks-reviewer-tests-2`.
