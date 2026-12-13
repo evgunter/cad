@@ -94,3 +94,11 @@ gates' own costs were cut. Verdicts unchanged: plain output byte-identical
 on a clean and on a planted-red tree against main, self-tests unchanged.
 The step's cost now grows with the tree's views, not with the gate count.
 The lint cache's cold compile is primed by `cache-prime-lint`.
+
+**The unforced gating clippy (PR 9047, BOXFINISH, measured by its second
+review).** PR 9047 made the lint step's first clippy pass unforced, so it
+reds an unannotated use of a listed path. The forced JSON pass after it no
+longer replays the first's cache, which costs every PR about 2 min of
+lint: the lint job went from 9.5–13.7 min to 15.1 min, the first run over
+15. It was not that run's critical path. The class fix stays; this is its
+price on the lint job's wall time.

@@ -544,3 +544,28 @@ The stop's remainder moves to `a-frame-squared-from-stated-points-at-a-dual-is-n
 Usage, per `get_session` at each phase's end:
 - implementation and fix pass, one session: 35,505 output tokens, $3.98 (implementation alone, read at its archive: 13,343 output tokens, $1.72);
 - review: 37,452 output tokens, $3.59.
+
+**2026-12-13 10:58Z, F1: where a searched root stands at `f64`. The designers agree, `[ev]` PR 9181 is open, and PR 9147 builds the interim.**
+- **The finding.** One review in PR 9147's pair raised F1 (MAJOR) against the PR's claim 2. At `f64`, the walk's adjacent-float bracket is read as real numbers. On shallow crossings an exact-rational oracle put the model's root outside the stored bracket:
+  - 55.9 bands for a 1 km cylinder at sine 1e-3, ε 1e-12;
+  - 5.18 bands for a 100 × 0.1 torus at sine 1e-3, ε 1e-12;
+  - 5.4 bands for a 1 km cylinder or sphere at sine 1e-5, the default ε.
+  The P3 row filed on 9147's branch, `dl5-2s-proved-enclosure-at-f64-is-the-real-number-readings`, read DL5.2 as the real-number reading. It is replaced, not ratified.
+- **The design fork.** Three designers weighed it over three rounds (protocol `5b24fb5b13`; the draw and every round are on `analysis/design-fork/scalar-searched-root-f64`). They agree on these points:
+  - each crossing is posed first, on its lever L ÷ s against the rounding reach R (geom-core README, "Float rounding", PR 6964);
+  - a steep crossing takes 9147's adjacent-float bracket;
+  - a shallow root is placed, not refused, in a bracket whose ends are the residual's signs decided past the band, with the slope of one sign across it;
+  - the session box stands in for R until ONEROUND threads `Tol` to the walk;
+  - no chain-count factor, and no fallback to main's lever reach.
+- **Sequencing (mine).** Where L itself passes the box, the walk still takes the band bracket, with no third tier. One designer refused there and one kept main's reach. The bracket's ends are signs read on L, a weaker premise than any read of the place, which is read on L ÷ s. A refusal would pre-empt ONEROUND's `what-the-admission-floor-covers` fork.
+- **To Ev, PR 9181:**
+  - a "Float rounding" sentence;
+  - a DL5.2 clause;
+  - whether an `f64` run may read `Interval` to prove a shallow bracket (the same question as #9001).
+  PR 9147 does not wait on it.
+- **The build.** The brief for 9147's lane is `briefs/f1-build-the-composite-places-a-shallow-root.md` @ `9f6641a4ce` on `scalar/briefs`. Before landing, the lane measures three things:
+  - what the box plus the band newly refuses against main, at ε 1e-6, 1e-9 and 1e-12 and on the tour (PR 7140);
+  - the band bracket against R1's oracle on the six fixtures;
+  - whether `spline_composite_slope` can be misread past R.
+  A moved row comes to me before it is re-baselined.
+- **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
