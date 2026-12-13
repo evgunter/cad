@@ -330,16 +330,19 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
         &[(VarId, i64)],
     ) -> NodeStep<T>,
 ) -> Result<NodeStep<T>, super::Canceled> {
-    let fail = |kind| NodeStep {
+    let refuse = |kind, record: geom_core::k_stats::Recorded| NodeStep {
         result: NodeResult::Failed(NodeError {
             node: id,
             kind,
             escalations: Arc::new(Vec::new()),
+            verdicts: Arc::new(record.verdicts),
+            marks: Arc::new(record.marks),
             sym: Arc::default(),
             keys: None,
         }),
         reused: false,
     };
+    let fail = |kind| refuse(kind, geom_core::k_stats::Recorded::default());
     let listed = members(
         doc,
         (env.clone(), op_env.lane.nominal.clone()),
@@ -408,11 +411,30 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             NodeResult::Members(_) => {
                 unreachable!("a member binds every index its node reaches, so it is one value")
             }
-            NodeResult::Failed(NodeError { kind, .. }) => {
-                return Ok(fail(NodeErrorKind::MemberRefused {
-                    at,
-                    source: Box::new(kind),
-                }));
+            // The family's record is its members' in member order
+            // (`family_value`), so a refusal carries the members' before
+            // it and the refusing member's, up to where it refused. The
+            // escalations stay the family's own, as before.
+            NodeResult::Failed(e) => {
+                let mut log = geom_core::k_stats::Recorded::default();
+                for (verdicts, marks) in members
+                    .iter()
+                    .map(|(_, v)| (&v.verdicts, &v.marks))
+                    .chain(std::iter::once((&e.verdicts, &e.marks)))
+                {
+                    log.extend(&geom_core::k_stats::Recorded {
+                        verdicts: verdicts.to_vec(),
+                        escalations: Vec::new(),
+                        marks: marks.to_vec(),
+                    });
+                }
+                return Ok(refuse(
+                    NodeErrorKind::MemberRefused {
+                        at,
+                        source: Box::new(e.kind),
+                    },
+                    log,
+                ));
             }
             poisoned @ NodeResult::Poisoned { .. } => {
                 return Ok(NodeStep {
@@ -738,6 +760,8 @@ mod tests {
                 node: failed,
                 kind: NodeErrorKind::MissingInput { input: failed },
                 escalations: Arc::new(Vec::new()),
+                verdicts: std::sync::Arc::default(),
+                marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
             }),
