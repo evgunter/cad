@@ -68,7 +68,9 @@ inside `geom_brep::surface_anchored_at`, through a door
 `Bounds` ledger entry (`anchor_place`) states the admission test. The
 gated call-site list is `clippy.toml`'s `disallowed-methods`, which lists
 the slide and the door's constructor, with an `#[expect(…, reason)]` at
-each production site. The lint job's unforced gating clippy reds a site
-that has none. The numbers main
+each production site. The lint job's unforced gating clippy reds a use
+in a scope that carries no such expect of its own. It does not see a use
+under an expect written for another listed path, nor an arm under
+`cfg(not(feature = …))`; examples and `demos/tour` deny nothing. The numbers main
 computes are unchanged; at `Sym` the place is now its own unknown
 rather than a literal.

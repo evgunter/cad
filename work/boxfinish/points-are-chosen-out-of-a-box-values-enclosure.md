@@ -45,3 +45,10 @@ bracket's middle) and 810 (Poincaré–Miranda's centre). Each is read and
 used inside one operation whose true result does not depend on the point
 chosen, the shape DL5.2's place-row sentence admits; none is listed
 anywhere. (`patch_bound.rs` near 365 is `cfg(test)`.)
+
+An END read re-enters the same way (PR 9047's second review):
+`geom-core/src/spline/compose/tensor.rs` near 666–709 reads a certified
+carrier coefficient's `lo()` as the composition's common centre and
+re-enters it as `Interval::point(center)` in every spatial channel. That
+is one operation whose residual is shift-invariant in exact arithmetic,
+the same shape, and it is listed nowhere either.

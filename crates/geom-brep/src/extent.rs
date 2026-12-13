@@ -139,8 +139,11 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// (`geom_core::real::bounds_allowlist`) says why the read is needed and
 /// what holds it to this one use. The constructor and the slide are
 /// `clippy.toml` `disallowed-methods`: a production site says why in an
-/// `#[expect]`, and the lint job's unforced gating clippy reds one that
-/// does not.
+/// `#[expect]`, and the lint job's unforced gating clippy reds a use in a
+/// scope with no such expect of its own. It does not see a use under an
+/// expect written for another listed path, an arm under
+/// `cfg(not(feature = …))`, or examples and `demos/tour`, which deny
+/// nothing.
 ///
 /// No scalar that carries a tangent has a door, at any nesting:
 ///
@@ -4401,8 +4404,11 @@ mod anchor_rows {
     /// the plane to the bits the slide with no door gives, so a point
     /// keeps its bits, a poisoned value its decoration (nothing is
     /// laundered into a certified origin) and an unbounded one its
-    /// width. Red against a place read off an uncertified bracket, and
-    /// against one read off an unbounded bracket.
+    /// width. Red against a place read off an unbounded bracket. Not
+    /// against one read off an uncertified bracket: the poisoned value's
+    /// ends are not finite, so the finiteness check keeps it before
+    /// certification is asked
+    /// (`an_uncertified_coordinate_with_finite_ends_is_kept` is that red).
     #[test]
     fn an_anchor_with_no_readable_place_slides_as_it_would_with_no_door() {
         let (cylinder, plane) = stored_pair();

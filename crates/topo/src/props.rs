@@ -1849,7 +1849,7 @@ pub(crate) fn certify_role<T: Decide>(
 /// `b`): `ROUNDING_TERMS · u · Σ_f (n_f + 1) · R_f · D_f²` over the walk's
 /// faces, `u` the unit roundoff and `n_f` a face's edge count. A face's
 /// closed form is taken about its surface's anchor (a plane's or a
-/// cylinder's origin re-anchored at the face, [`face_anchored`]; a
+/// cylinder's origin re-anchored at the face's mean vertex; a
 /// cone's apex; a sphere's or a torus's centre), on
 /// its geometry moved by `−c`, `c` its shell's reference
 /// ([`shell_reference`]): `R_f` is the larger 1-norm of the anchor and of
@@ -1877,7 +1877,15 @@ fn rounding_bound<T: Decide>(
     for run in runs {
         let face = body.proven_face(run.face);
         let loops = face_loops(face)?;
-        let surface = face_anchored(face.expect_described(), &loops, place);
+        let surface = face.expect_described();
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "anchor_place: NOT admitted. The lever below reads the slid origin back as a point, a second place read whose number differs with the place (work/boxfinish/the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point.md)"
+        )]
+        let surface = match geom_brep::props::loops_anchor(&loops) {
+            Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+            None => surface.clone(),
+        };
         let c = run.about.point();
         let about = |p: Point3<T>| one_norm(p.x - c.x, p.y - c.y, p.z - c.z);
         let anchor = match surface {
@@ -5168,29 +5176,20 @@ fn closed_form_of<U: Decide>(
         // dispatch below, which refuses it.
         Surface::Plane { .. } if !loops.is_empty() => planar_face(loops),
         _ => {
-            let surface = face_anchored(surface, loops, place);
+            // The face's measure reads no datum its kind forgets at a lever
+            // beyond the face (`[tolerance.epsilon]`): a plane's origin or a
+            // cylinder's axis point re-anchored at the face's mean vertex.
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place, and the closed form reads the carrier"
+            )]
+            let surface = match geom_brep::props::loops_anchor(loops) {
+                Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
+                None => surface.clone(),
+            };
             let loops: Vec<&[LoopEdge<U>]> = loops.iter().map(Vec::as_slice).collect();
             curved_face_holding(&surface, &loops, held, sense, band)
         }
-    }
-}
-
-/// **`surface` re-anchored at its face** ([`geom_brep::surface_anchored_at`]),
-/// at its mean vertex ([`geom_brep::props::loops_anchor`]): the face's
-/// measure reads no datum its kind forgets at a lever beyond the face
-/// (`[tolerance.epsilon]`). Unmoved where the face has no loop point.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place"
-)]
-fn face_anchored<U: Decide>(
-    surface: &Surface<U>,
-    loops: &[Vec<LoopEdge<U>>],
-    place: Option<geom_brep::AnchorPlace<U>>,
-) -> Surface<U> {
-    match geom_brep::props::loops_anchor(loops) {
-        Some(anchor) => geom_brep::surface_anchored_at(surface, anchor.at(), place),
-        None => surface.clone(),
     }
 }
 

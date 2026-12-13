@@ -56,9 +56,13 @@ disallowed-methods = [
     # `Bounds` ledger's `anchor_place` entry in geom-core's real.rs): the slide
     # that reads one and its door's constructor. A production site says why
     # what it builds is the same set at every place it could have been, in an
-    # `#[expect(…, reason = "anchor_place: …")]`; the lint job's unforced
-    # gating clippy reds a site that has none (the forced runs after it do
-    # not, since they report every use as a warning).
+    # `#[expect(…, reason = "anchor_place: …")]`. The lint job's unforced
+    # gating clippy reds a use in a scope that carries no such expect of its
+    # own (the forced runs after it do not, since they report every use as a
+    # warning). It does not see a use inside a function or statement that
+    # already carries one for another listed path, nor an arm under
+    # `cfg(not(feature = …))`, which its `--all-features` pass never
+    # compiles; and examples and `demos/tour` deny nothing.
     { path = "geom_brep::surface_anchored_at", reason = "reads a place off a value: admitted only where the result is the same set at every place it could have been (DL5.2's place row)" },
     { path = "geom_brep::AnchorPlace::new", reason = "the door through which the slide reads a place off a value: minted only by a scalar's at-rest policy (the Bounds ledger's anchor_place entry)" },
     # THE SYSTEM LIBM (D9). std's inexact float functions call the

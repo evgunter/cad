@@ -356,7 +356,11 @@ jobs:
           # `clippy.toml` lists reds here unless an `#[expect(…, reason)]`
           # over it says why (scripts/gates/README.md, "What a census
           # compares the tree against": a hazard site carries its
-          # decision). A forced run cannot do this, since
+          # decision). It reds a use in a scope with no such expect of its
+          # own; a use under an expect written for another listed path, an
+          # arm under cfg(not(feature = …)) (this pass is --all-features),
+          # and examples and demos/tour, which deny nothing, are out of its
+          # sight. A forced run cannot do this, since
           # `--force-warn clippy::disallowed_methods` reports every use,
           # annotated or not, as a warning that `-D warnings` does not
           # raise. The censuses read the forced runs that follow. The second

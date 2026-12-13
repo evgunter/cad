@@ -2367,8 +2367,13 @@ pub mod bounds_allowlist {
     //!
     //! *Where it is held*: the slide and the door's constructor are
     //! `clippy.toml` `disallowed-methods`. A production site carries an
-    //! `#[expect]` saying why its result is the same set, and the lint job's
-    //! unforced gating clippy reds one that does not. `AtRestPolicy::
+    //! `#[expect]` saying why its result is the same set. The lint job's
+    //! unforced gating clippy reds a use in a scope that carries no such
+    //! expect of its own. It does not see a use inside a function or
+    //! statement that already carries one for another listed path, nor an
+    //! arm under `cfg(not(feature = …))`, which its `--all-features` pass
+    //! never compiles; and examples and `demos/tour` deny nothing.
+    //! `AtRestPolicy::
     //! anchor_place` is public and not listed, so only the slide's listing
     //! stands between the door and a use. Nothing holds the slid origin's
     //! coordinates: `topo::props::rounding_bound` reads them back as a

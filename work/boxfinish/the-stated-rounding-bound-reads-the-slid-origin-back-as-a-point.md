@@ -17,9 +17,14 @@ place it could have been, "and it does not leave that operation".
 
 ## What
 
-`topo::props::rounding_bound` (the lane-free arm of `certify_role`, reached
-when a walk holds no quadrature lane) takes each face through
-`face_anchored`. For a plane or a cylinder it then reads the anchored
+`topo::props::rounding_bound` (the lane-free arm of `certify_role`) is
+reached wherever the walk holds no quadrature lane. That is at `f64`,
+`Probe` and the duals, whose quad lane is `None`, and on the closed-form
+route at
+`Interval` and `Sym<Interval>` too. A place is read only at those last two
+(their policies supply the door), so the leak is live there. It slides
+each face itself (since PR 9047, under its own statement-scoped `#[expect]`
+whose reason says it is not admitted). For a plane or a cylinder it then reads the anchored
 surface's `frame.origin()` as a point: the larger 1-norm of that origin
 and of the loop points about the shell's reference, the `R_f` of its
 model. At `Interval` and `Sym<Interval>` that origin is the slid one, so
@@ -31,7 +36,7 @@ on PR 7835. The `Bounds` ledger's `anchor_place` entry names it.
 
 It is not the datum the closed form used. `closed_form_about` slides the
 surface moved by `−about` (its anchor is the moved loops' mean), while
-`rounding_bound` calls `face_anchored` on the stored surface again: a
+`rounding_bound` slides the stored surface again: a
 second place read, and at `Sym<Interval>` three fresh unknowns per face
 per call. The two places are points of one anchor enclosure, one carried
 by `−about`, so the lever is off the computed datum's by at most that
