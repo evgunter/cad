@@ -656,3 +656,10 @@ Usage, per `get_session` at each phase's end:
 - Four mints implement it, plus a test door. A roster test (`geom-core/tests/enclosure_mints.rs`) is what holds "only a proving search mints one".
 - `StoreRefusal::OutsideBracket` becomes `Unadmitted::Outside`.
 - The door's review will check whether a roster test is enough of a seal for a public trait.
+
+**2026-12-13 10:10Z, PR 9147: R1 delivered; adjudication waits for R2.**
+- R1's verdict is NOT-MERGEABLE-AS-IS, with one MAJOR. Its findings are not posted, and are not shown to R2.
+- Two of R1's demonstrated findings bear on lanes stacked on 9147, so each lane gets the part it builds on, not the review:
+  - **The leg-section lane:** at Interval, `decide_each` answers `Stretch` on every composite crossing, and at f64 near parameter zero as well. Build on the contract, refuse `Reach` on `Stretch`, and do not work around it.
+  - **The door lane:** the door's sign re-read at the bracket's outer f64 points refuses the walk's own Interval bracket. Leave the re-read at the caller; 9147's fix pass changes it.
+- Neither lane talks to R2, so the pair's isolation holds.
