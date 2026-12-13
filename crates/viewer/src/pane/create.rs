@@ -166,15 +166,27 @@ fn boolean_pick_called(tool: &BooleanTool, i: usize) -> String {
 pub(crate) fn boolean_family_picks(
     tool: &BooleanTool,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Vec<(usize, String, Vec<Vec<i64>>)> {
+) -> Vec<MemberRow> {
     tool.family_picks()
         .into_iter()
         .map(|(i, family)| {
             let members = crate::world::members_of(doc, family).unwrap_or_default();
-            (i, boolean_pick_called(tool, i), members)
+            (i, boolean_pick_called(tool, i), members, tool.widens(i))
         })
         .collect()
 }
+
+/// **One member row's matter**: the pick's index, what the row calls it,
+/// the family's members by their index values, and whether the row
+/// offers "every member" back ([`crate::combine::BooleanTool::widens`]).
+pub(crate) type MemberRow = (usize, String, Vec<Vec<i64>>, bool);
+
+/// **What a member row's click chose**: the pick, and one member by its
+/// index values, or every member (`None`).
+pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// The words of the member row's way back to the family whole.
+pub(crate) const EVERY_MEMBER: &str = "every member";
 
 /// **The most members a member row offers as one button each**: a
 /// larger family is offered as a member number and one read button,
@@ -184,21 +196,25 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// **One row per pick reading a family**, offering its members by the
 /// indices a read of each spells (`[1]`): one button per member up to
 /// [`MEMBER_BUTTONS`], else the member's number among `members` (from
-/// zero, held in the row's own memory) and a button reading it. The
-/// answer is the pick and the member a click chose, which it then reads
-/// alone.
+/// zero, held in the row's own memory) and a button reading it; and
+/// where the row widens ([`MemberRow`]), an [`EVERY_MEMBER`] button
+/// first. The answer is the pick and what a click chose, which it then
+/// reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
-    waiting: impl IntoIterator<Item = (usize, String, Vec<Vec<i64>>)>,
-) -> Option<(usize, Vec<i64>)> {
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
     let mut chosen = None;
-    for (i, said, members) in waiting {
+    for (i, said, members, widens) in waiting {
         ui.horizontal_wrapped(|ui| {
             ui.label(format!("{said}: read member"));
+            if widens && ui.button(EVERY_MEMBER).clicked() {
+                chosen = Some((i, None));
+            }
             if members.len() <= MEMBER_BUTTONS {
                 for at in members {
                     if ui.button(crate::seats::member_said(&at)).clicked() {
-                        chosen = Some((i, at));
+                        chosen = Some((i, Some(at)));
                     }
                 }
                 return;
@@ -213,7 +229,7 @@ pub(crate) fn member_rows(
                     .button(format!("read {}", crate::seats::member_said(at)))
                     .clicked()
             {
-                chosen = Some((i, at.clone()));
+                chosen = Some((i, Some(at.clone())));
             }
         });
     }
@@ -2140,8 +2156,14 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(pick, half);
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
-        if let Some((pick, at)) = member_rows(ui, waiting) {
-            self.tools.choose_member(pick, at);
+        match member_rows(ui, waiting) {
+            Some((pick, Some(at))) => self.tools.choose_member(pick, at),
+            Some((pick, None)) => {
+                if let Some(open) = self.tools.boolean_mut() {
+                    open.choose_every_member(pick);
+                }
+            }
+            None => {}
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -2938,7 +2960,7 @@ mod tests {
                 !drawn.contains("[9]"),
                 "a large family is not one button per member: {drawn}"
             );
-            assert_eq!(chosen, Some((0, want)), "{count} members: {drawn}");
+            assert_eq!(chosen, Some((0, Some(want))), "{count} members: {drawn}");
         }
     }
 

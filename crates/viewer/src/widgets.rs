@@ -5608,7 +5608,10 @@ mod count_site_tests {
         let moved = bumped(
             (),
             move |ui, ()| {
-                crate::pane::create::member_rows(ui, [(0, "pick".to_owned(), members.clone())]);
+                crate::pane::create::member_rows(
+                    ui,
+                    [(0, "pick".to_owned(), members.clone(), false)],
+                );
             },
             |(), painted| {
                 painted
