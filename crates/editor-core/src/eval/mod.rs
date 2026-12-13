@@ -211,6 +211,16 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
 }
 
 impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
+    /// **Which parameter each slot of this run's tangent carries**
+    /// ([`EvalOptions::seeding`]): a derivative is read by parameter,
+    /// through [`crate::Seeding::tangent`].
+    #[must_use]
+    pub fn seeding(&self) -> &crate::analysis::Seeding {
+        &self.lane.seeding
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// **Which version of the document this run read**: its content pin,
     /// when the run was asked for one ([`EvalOptions::pin`]), or the
     /// document's refusal to canonicalize; `None` for a run that was not
@@ -966,6 +976,16 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         match self {
             Self::Ok(v) => Some(&v.carry),
             Self::Members(family) => Some(&family.carry),
+            Self::Failed(_) | Self::Poisoned { .. } => None,
+        }
+    }
+
+    /// **What the node's scope left in the symbolic session**, if it
+    /// evaluated: its value's record, or a family's ([`NodeValue::sym`]).
+    pub(crate) fn sym(&self) -> Option<&Arc<geom_core::sym::NodeRecord>> {
+        match self {
+            Self::Ok(v) => Some(&v.sym),
+            Self::Members(family) => Some(&family.sym),
             Self::Failed(_) | Self::Poisoned { .. } => None,
         }
     }
@@ -3859,61 +3879,21 @@ pub(crate) mod leaf {
     // A leaf replays at the certified scalar, the one `crate::drive`
     // certified it at.
 
-    /// **Which lane a certified leaf is replayed on** (ERROR-DESIGN E12).
-    ///
-    /// A leaf certified with the symbolic tier on can carry a node a
-    /// numeric-only replay refuses — that is the whole point of the tier —
-    /// so every consumer that replays a leaf has to replay it the way the
-    /// driver certified it. The lane rides `ParamBoxVerdict::symbolic` from
-    /// the drive to the consumer; this is the type it arrives as.
+    /// **The lane a certified leaf is replayed on** (ERROR-DESIGN E12):
+    /// `Sym<Interval>` inside a fresh session at this budget, with
+    /// these atom-algebra rules and this retry ladder
+    /// (`geom_core::SymRetry`) — the three dials `drive::SymbolicDials`
+    /// carries, so a leaf read back here runs the tier the drive
+    /// certified at and not a narrower one. The lane rides
+    /// `ParamBoxVerdict::symbolic` from the drive to the consumer.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    pub(crate) enum LeafLane {
-        /// Plain `Interval`, the pre-E12 replay.
-        Numeric,
-        /// `Sym<Interval>` inside a fresh session at this budget, with
-        /// these atom-algebra rules and this retry ladder
-        /// (`geom_core::SymRetry`) — the three dials
-        /// `drive::SymbolicDials` carries, so a leaf read back here
-        /// runs the tier the drive certified at and not a narrower one.
-        Symbolic(
-            geom_core::SymBudget,
-            geom_core::SymRules,
-            geom_core::SymRetry,
-        ),
-    }
-
-    /// A shared memo prior over the nominal box, for the numeric lane.
-    ///
-    /// **The symbolic lane has none.** A `Sym` value names nodes of
-    /// the expression table it was built under
-    /// (`geom_core::sym::table`): a prior built under the same drive's
-    /// table would be read, and one built under another is not
-    /// (`PriorRefusal::Table`). No caller hands a symbolic leaf a
-    /// prior of its own drive yet; a leaf with none costs evaluation
-    /// time and claims nothing false.
-    pub(crate) enum LeafPrior {
-        /// No prior — every leaf evaluates standalone.
-        None,
-        /// The numeric lane's shared prior.
-        Numeric(Box<Evaluation<geom_core::Interval>>),
-    }
-
-    impl LeafPrior {
-        /// The prior for `lane` over `nominal_box`.
-        pub(crate) fn of(
-            doc: &crate::doc::Doc<crate::program::ProfileProgram>,
-            opts: &EvalOptions,
-            lane: LeafLane,
-            cancel: &CancelToken,
-            tol: geom_core::Tol,
-        ) -> Self {
-            match lane {
-                LeafLane::Numeric => {
-                    Self::Numeric(Box::new(evaluate(doc, None, cancel, opts, tol)))
-                }
-                LeafLane::Symbolic(..) => Self::None,
-            }
-        }
+    pub(crate) struct LeafLane {
+        /// The freezing budget.
+        pub budget: geom_core::SymBudget,
+        /// The atom-algebra rules.
+        pub rules: geom_core::SymRules,
+        /// The retry ladder.
+        pub retry: geom_core::SymRetry,
     }
 
     /// What a consumer wants read off a leaf's replay.
@@ -3961,41 +3941,27 @@ pub(crate) mod leaf {
     /// ([`LeafLane`]).
     ///
     /// It lives here rather than at each consumer because the lane is the
-    /// evaluation service's own fact and because its two arms, and
-    /// [`read_leaf_with`]'s, are the only place in the tree that names both
-    /// leaf scalars. A consumer that
-    /// picked its own scalar would be deciding, per file, which build it is
-    /// reading — which is exactly the drift that made a perfectly good
-    /// verdict report as "not of this build".
+    /// evaluation service's own fact: a consumer that set up its own
+    /// session would be deciding, per file, which build it is reading —
+    /// which is exactly the drift that made a perfectly good verdict
+    /// report as "not of this build".
     pub(crate) fn replay_leaf(
         doc: &crate::doc::Doc<crate::program::ProfileProgram>,
         opts: &EvalOptions,
         lane: LeafLane,
-        prior: &LeafPrior,
         cancel: &CancelToken,
         want: LeafRequest,
         tol: geom_core::Tol,
     ) -> LeafReadback {
-        match lane {
-            LeafLane::Numeric => {
-                let prior = match prior {
-                    LeafPrior::Numeric(p) => Some(&**p),
-                    LeafPrior::None => None,
-                };
-                let ev: Evaluation<geom_core::Interval> = evaluate(doc, prior, cancel, opts, tol);
-                read_leaf(doc, &ev, want, |v| v)
-            }
-            LeafLane::Symbolic(budget, rules, retry) => {
-                let (out, _) = geom_core::sym::with_session_retry(budget, rules, retry, || {
-                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                        evaluate(doc, None, cancel, opts, tol);
-                    read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
-                        v.value()
-                    })
-                });
-                out
-            }
-        }
+        let (out, _) =
+            geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
+                let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                    evaluate(doc, None, cancel, opts, tol);
+                read_leaf(doc, &ev, want, |v: geom_core::Sym<geom_core::Interval>| {
+                    v.value()
+                })
+            });
+        out
     }
 
     /// **A consumer that reads a leaf's replay at the scalar its lane
@@ -4016,8 +3982,8 @@ pub(crate) mod leaf {
     }
 
     /// **Replays one leaf on `lane` and hands the replay to `read`**:
-    /// [`replay_leaf`]'s two arms, with no prior, for a read that has to
-    /// run inside the symbolic session the replay ran in.
+    /// [`replay_leaf`]'s replay, for a read that has to run inside the
+    /// symbolic session the replay ran in.
     ///
     /// # Errors
     ///
@@ -4030,26 +3996,16 @@ pub(crate) mod leaf {
         tol: geom_core::Tol,
         read: A,
     ) -> Result<A::Out, super::Stopped> {
-        match lane {
-            LeafLane::Numeric => {
-                let ev: Evaluation<geom_core::Interval> = evaluate(doc, None, cancel, opts, tol);
+        let (out, _) =
+            geom_core::sym::with_session_retry(lane.budget, lane.rules, lane.retry, || {
+                let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
+                    evaluate(doc, None, cancel, opts, tol);
                 match super::Stopped::of(ev.outcome) {
                     Some(stopped) => Err(stopped),
                     None => Ok(read.at(&ev, topo::ClearanceLane::certified())),
                 }
-            }
-            LeafLane::Symbolic(budget, rules, retry) => {
-                let (out, _) = geom_core::sym::with_session_retry(budget, rules, retry, || {
-                    let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
-                        evaluate(doc, None, cancel, opts, tol);
-                    match super::Stopped::of(ev.outcome) {
-                        Some(stopped) => Err(stopped),
-                        None => Ok(read.at(&ev, topo::ClearanceLane::certified())),
-                    }
-                });
-                out
-            }
-        }
+            });
+        out
     }
 
     /// The reads themselves, at whatever scalar the lane ran — `project`
@@ -4088,7 +4044,7 @@ pub(crate) mod leaf {
     }
 }
 
-pub(crate) use leaf::{AtLeaf, LeafLane, LeafPrior, LeafRequest, read_leaf_with, replay_leaf};
+pub(crate) use leaf::{AtLeaf, LeafLane, LeafRequest, read_leaf_with, replay_leaf};
 
 /// Evaluation options (spec D5/D6).
 #[derive(Debug, Clone)]
@@ -4141,23 +4097,24 @@ pub struct EvalOptions {
     /// the whole evaluation, node by node, rather than quietly
     /// evaluating at the nominals.
     pub param_box: Option<Arc<crate::analysis::ParamBox>>,
-    /// The E4 SEED: which parameter's lift carries tangent `1.0` in
-    /// this evaluation — the `param_box` seam's twin. `None` — the
+    /// The E4 SEEDING: which parameter each slot of the tangent carries
+    /// in this evaluation — the `param_box` seam's twin. Empty — the
     /// default — is every build-path evaluation, bit for bit: the
     /// environment is left exactly as the box door (or the nominal
     /// door) built it.
     ///
-    /// Exactly one parameter per evaluation (E4: n parameters ⇒ n
-    /// independent passes; a multi-seed vector mode is E11.4's door,
-    /// deliberately not this field's). Scalar-free like the box: the
-    /// seed is a variable, and the evaluation's scalar decides whether it
-    /// can carry a tangent ([`crate::analysis::SeedScalar`]) — a
-    /// tangentless scalar refuses every node typed rather than silently
-    /// dropping the seed, and an unknown or `Count` variable refuses at env
+    /// At most as many parameters as the scalar has slots (DUAL-DESIGN
+    /// DL1: more parameters are more evaluations). Scalar-free like the
+    /// box: the seeding names variables, and the evaluation's scalar
+    /// decides whether it can carry them
+    /// ([`crate::analysis::SeedScalar`]) — a tangentless scalar, or one
+    /// with fewer slots, refuses every node typed rather than silently
+    /// dropping a seed, and an unknown or `Count` variable refuses at env
     /// construction, before any node runs. Seeding composes with
     /// `param_box` exactly where both capabilities meet
-    /// (`Dual<Interval>`: value channel the box, tangent the seed).
-    pub seed: Option<crate::var::VarId>,
+    /// (`Dual<Interval>` over a box of no width: value channel the box's
+    /// point, tangent the seeds; a span of width refuses at the axis door).
+    pub seeding: crate::analysis::Seeding,
     /// **Every continuous free variable a symbol**
     /// ([`crate::analysis::var_env_symbolic`]): the environment the
     /// coincidence door replays a document in. `false` — the default —
@@ -4406,8 +4363,8 @@ impl ComputingTwist {
 /// program at the evaluation's scalar, over its own environment, and
 /// elaborates it GUIDED by that record: every decision is consumed and
 /// re-verified there and none is remade, so a `Dual` seed on a profile
-/// dimension carries its tangent and an interval parameter widens the
-/// loop it describes. A decision the lane cannot confirm refuses the
+/// dimension carries its tangent and a parameter over a span of width
+/// (at `Sym<Interval>`) widens the loop it describes. A decision the lane cannot confirm refuses the
 /// node typed rather than quietly keeping the nominal structure.
 ///
 /// At `f64`, over an environment that binds the nominal bit for bit,
@@ -4472,7 +4429,7 @@ mod profile_lane {
     impl Sealed for geom_core::Probe {}
     impl Sealed for geom_core::Interval {}
     impl<T> Sealed for geom_core::Sym<T> where geom_core::Sym<T>: geom_core::Real {}
-    impl<T> Sealed for geom_core::Dual<T> where geom_core::Dual<T>: geom_core::Real {}
+    impl<T, D> Sealed for geom_core::Dual<T, D> where geom_core::Dual<T, D>: geom_core::Real {}
 }
 
 impl ProfileLane for f64 {
@@ -4535,8 +4492,10 @@ impl ProfileLane for geom_core::Interval {}
 
 impl<T: geom_core::Real> ProfileLane for geom_core::Sym<T> where geom_core::Sym<T>: geom_core::Real {}
 
-impl<T: geom_core::Real> ProfileLane for geom_core::Dual<T> where geom_core::Dual<T>: geom_core::Real
-{}
+impl<T: geom_core::Real, D> ProfileLane for geom_core::Dual<T, D> where
+    geom_core::Dual<T, D>: geom_core::Real
+{
+}
 
 /// **[`evaluate`] with the profile's second pass run at `f64` too** —
 /// the pass an `f64` lane over the nominal skips ([`ProfileLane`]),
@@ -4604,9 +4563,11 @@ impl crate::mate::SolveScalar for geom_core::Interval {
 /// lane's own number — and the angle's value channel is its lane's
 /// `solve_atan2` (the platform's over `f64`, `box_atan2` over an
 /// interval) with the dual's own tangent beside it.
-impl<T: crate::mate::SolveScalar> crate::mate::SolveScalar for geom_core::Dual<T>
+impl<T, D> crate::mate::SolveScalar for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: geom_core::Decide,
+    T: crate::mate::SolveScalar,
+    D: geom_core::Tangent<T>,
+    geom_core::Dual<T, D>: geom_core::Decide,
 {
     fn quoted(self) -> f64 {
         self.value.quoted()
@@ -4626,10 +4587,18 @@ where
         self.value.exactly_zero()
     }
 
-    /// The value and the derivative both zero everywhere: a value zero
-    /// only at the seed's point is no zero of the function.
+    /// The value and every slot's derivative zero everywhere: a value
+    /// zero only at the seed's point is no zero of the function.
+    ///
+    /// Its readers (`mate::turn::aligned`, `across`, `Chart::charted`'s
+    /// identity shortcut) SELECT a construction with it, so a dual build
+    /// selects by its tangent, against DL5.3, and a K-slot build's slot
+    /// `i` is not the one-slot build seeded on parameter `i` through them:
+    /// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`.
     fn zero_everywhere(self) -> bool {
-        self.value.zero_everywhere() && self.deriv.zero_everywhere()
+        let mut zero = self.value.zero_everywhere();
+        self.deriv.each(|d| zero &= d.zero_everywhere());
+        zero
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -4697,7 +4666,7 @@ impl Default for EvalOptions {
             boolean_sweep: topo::SweepStrategy::Realized,
             resolver: None,
             param_box: None,
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
             #[cfg(any(test, feature = "test-support"))]
@@ -5089,9 +5058,9 @@ impl PriorRefusal {
             // Not compared: a version cannot change, so a reused part is
             // the pinned content under any store (IDENTITY DI2).
             resolver: _,
-            // Keyed: the box and the seed are in every slot's value.
+            // Keyed: the box and the seeding are in every node's input bits.
             param_box: _,
-            seed: _,
+            seeding: _,
             // Compared: a part's own run binds its variables by it.
             symbols,
             // Read after the walk.
@@ -5122,7 +5091,7 @@ impl PriorRefusal {
 pub(crate) struct RunLane {
     param_box: Option<Arc<crate::analysis::ParamBox>>,
     symbols: bool,
-    seed: Option<crate::VarId>,
+    seeding: crate::analysis::Seeding,
     #[cfg(any(test, feature = "test-support"))]
     twist: Option<[u64; 7]>,
 }
@@ -5132,7 +5101,7 @@ impl RunLane {
         Self {
             param_box: opts.param_box.clone(),
             symbols: opts.symbols,
-            seed: opts.seed,
+            seeding: opts.seeding.clone(),
             #[cfg(any(test, feature = "test-support"))]
             twist: opts.computing_twist.map(|t| {
                 let [a0, a1, a2] = t.axis;
@@ -5151,7 +5120,7 @@ impl EvalOptions {
     #[must_use]
     pub fn of_record(&self) -> Self {
         Self {
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             pin: true,
             ..self.clone()
         }
@@ -5187,10 +5156,10 @@ pub trait BoundToRecord: EvalScalar {
 /// The one scalar whose finished body is [`topo::Replay`]: bounded on
 /// that `Finished`, so a scalar is bound to a record exactly where its
 /// own policy withholds tier 3, and never also its own record.
-impl<B> BoundToRecord for geom_core::Dual<B>
+impl<B, D> BoundToRecord for geom_core::Dual<B, D>
 where
-    geom_core::Dual<B>:
-        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B>>>,
+    geom_core::Dual<B, D>:
+        EvalScalar + topo::AtRestPolicy<Finished = topo::Replay<geom_core::Dual<B, D>>>,
     B: OwnRecord,
 {
     type Record = B;
@@ -5322,7 +5291,7 @@ impl RecordBinding {
         }
         if record.lane
             != RunLane::of(&EvalOptions {
-                seed: None,
+                seeding: crate::analysis::Seeding::default(),
                 ..opts.clone()
             })
         {
@@ -5661,16 +5630,14 @@ where
         Ok(env) => env,
         Err(source) => return refuse_param_box(doc, sched, opts, prior_refused, source, tol),
     };
-    // The E4 seed rides the SAME environment (a seed is a separate act
-    // on the environment the box door built, never a property of the
-    // box — `AxisScalar`'s dual impl states the boundary): exactly one
-    // binding gains tangent 1.0, checked here, before any node runs.
-    let env = match opts.seed {
-        None => env,
-        Some(var) => match crate::analysis::seed_env(doc, env, var) {
-            Ok(env) => env,
-            Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
-        },
+    // The E4 seeding rides the SAME environment (a seed is a separate
+    // act on the environment the box door built, never a property of the
+    // box — `AxisScalar`'s dual impl states the boundary): each seeded
+    // parameter's binding gains a unit tangent in its slot, checked
+    // here, before any node runs; an empty seeding leaves it as built.
+    let env = match crate::analysis::seed_env(doc, env, &opts.seeding) {
+        Ok(env) => env,
+        Err(source) => return refuse_seed(doc, sched, opts, prior_refused, source, tol),
     };
     // The build of record's pairing, once the run's own up-front doors
     // have passed: a dual bound to a record that is not a build of this
@@ -5709,7 +5676,7 @@ where
     .then(|| {
         let nominal_opts = EvalOptions {
             param_box: None,
-            seed: None,
+            seeding: crate::analysis::Seeding::default(),
             symbols: false,
             pin: false,
             ..opts.clone()
@@ -5738,7 +5705,7 @@ where
         .map(|leaf| {
             let midpoint_opts = EvalOptions {
                 param_box: Some(Arc::new(crate::clearance::midpoint_of(leaf))),
-                seed: None,
+                seeding: crate::analysis::Seeding::default(),
                 symbols: false,
                 pin: false,
                 ..opts.clone()
@@ -6723,7 +6690,7 @@ where
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
         None => record,
     };
-    let step = recorded(step, record);
+    let step = recorded(id, step, record);
     // A result this leaf computed for the drive's store goes there with
     // its record (`store::Pending::settle`).
     if let Some(pending) = claim {
@@ -6745,14 +6712,21 @@ fn fresh<T: topo::AtRestPolicy + Decide>(
 /// the result it made. A served result keeps the record of the run that
 /// made it, which is what its scope closed with (`geom_core::sym::serve`).
 fn recorded<T: topo::AtRestPolicy + Decide>(
+    id: RecipeNodeId,
     mut step: NodeStep<T>,
     record: geom_core::sym::NodeRecord,
 ) -> NodeStep<T> {
     if step.reused {
         return step;
     }
+    // A door's census reads the record of the door's value, which the
+    // op that set it ran inside and so could not hold. A family's
+    // members are values, each handed its own record as it closed.
     match &mut step.result {
-        NodeResult::Ok(value) => value.sym = Arc::new(record),
+        NodeResult::Ok(value) => {
+            value.sym = Arc::new(record);
+            value.carry.door_closed(id, &value.sym);
+        }
         NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
         NodeResult::Poisoned { .. } => {}
@@ -10530,9 +10504,9 @@ pub mod testing {
         }
     }
 
-    impl<B> AnyEvaluate for geom_core::Dual<B>
+    impl<B, D> AnyEvaluate for geom_core::Dual<B, D>
     where
-        geom_core::Dual<B>: crate::eval::BoundToRecord,
+        geom_core::Dual<B, D>: crate::eval::BoundToRecord,
     {
         fn evaluate_here(
             doc: &crate::Doc<crate::ProfileProgram>,

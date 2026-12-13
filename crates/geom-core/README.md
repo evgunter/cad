@@ -201,14 +201,19 @@ is. A curve fitted through measured feet (an edge's image in a spline
 wall's chart) is a net of numbers, one of many that would serve. A proposal is `f64` by type until one door admits it: the
 candidate and its check go in, the door enters the candidate in `T` and
 runs the check there (for a number, that it lies within the enclosure of
-the model's root its search proved, and that its point reads on within
-the band; for a fitted image, the certificate that the wall composed with
+the model's root its search proved, and that the residual of the
+equation it solves reads zero within the band: for a crossing, its
+point read against the face; for a foot, its offset along the carrier;
+for a fitted image, the certificate that the wall composed with
 it stays within the band of the carrier), and the admitted `T` with
 what the check produced, or the refusal, comes out. A caller cannot
 have the `T` without its check, so what the value claims is what was
 checked: this number lies within that enclosure of the true root and
-reads on, this curve serves, never that it is the true root or the true
-image. Where the value has a closed form it is
+its residual reads zero, this curve serves, never that it is the true
+root or the true image. Whether the point at an admitted value meets a
+further condition (a corner within ε of the carrier it is re-anchored
+to, two solved corners agreeing) is a decision read at the admitted
+value with its bound, not part of its admission. Where the value has a closed form it is
 not proposed: it stays in `T`. At `Sym` an admitted value is an opaque
 unknown and claims nothing. The admitting doors are bounded `Certifies`
 (DL5.3), so no number carrying a derivative reaches them, and with the
@@ -218,8 +223,9 @@ side beside the admit door: at a dual the base scalar's admit door
 runs on the value channel, in the same build, and the dual side keeps
 the admitted value's bits and adds the tangent of the equation the
 root solves (`dt/dp = −(∂F/∂p)/F′(t)`, or `−J⁻¹·∂R/∂p` against a
-chart); the dual side makes no finding of its own (DL5.3). A dual's
-value reaches the admit door and its tangent never does; where the
+chart); the dual side makes no finding of its own (DL5.3), and
+refuses where the tangent it owes has no bound (DUAL-DESIGN DL3). A
+dual's value reaches the admit door and its tangent never does; where the
 lift is not built, the dual side refuses as not implemented.
 
 Nothing is decided from an admitted proposal beyond what its check
