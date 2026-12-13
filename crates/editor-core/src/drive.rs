@@ -424,7 +424,7 @@ impl SymbolicDials {
     /// taken against. The mode IS the zero budget: the atom-algebra rules
     /// and the retry ladder are set off beside it, but at a zero budget
     /// they decide nothing
-    /// (`editor-core/tests/the_rules_off_pair_decides_as_a_run_with_no_session.rs`,
+    /// (`editor-core/tests/a_zero_budget_is_the_rules_off_baseline.rs`,
     /// `at_a_zero_budget_the_rules_and_the_ladder_decide_nothing`). The
     /// structural question is not a decision and no dial reaches it
     /// (ERROR-DESIGN E12, "The structural question"), so a closed spelling
