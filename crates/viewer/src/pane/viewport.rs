@@ -54,14 +54,14 @@ const LIT_STEP_WIDTH: f32 = 3.0;
 /// How far `point` is from the segment `a`–`b`, all in one pixel frame.
 fn segment_distance(point: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = dx * dx + dy * dy;
+    let length = dx.powi(2) + dy.powi(2);
     let t = if length > 0.0 {
         (((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
     } else {
         0.0
     };
     let (x, y) = (a[0] + t * dx - point[0], a[1] + t * dy - point[1]);
-    (x * x + y * y).sqrt()
+    (x.powi(2) + y.powi(2)).sqrt()
 }
 
 /// **One drawn loop, placed on its plane and appended to a lane.**
