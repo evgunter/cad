@@ -3935,7 +3935,7 @@ class DocEdit:
 
     @staticmethod
     def set_drawn_on(
-        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] = ()
+        node: NodeId, frame: _Operand | None, traced: Sequence[_Operand] | None = None
     ) -> DocEdit:
         """Put a live profile on a frame, or take it off one: the frame
         it is drawn on (a datum, or a `PoseDef` such as a face's chart)

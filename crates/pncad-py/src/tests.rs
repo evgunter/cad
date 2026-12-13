@@ -5096,6 +5096,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
+            "set_drawn_on_non_profile",
             "set_loft_sections_on_non_loft",
             "set_members_on_non_list",
             "set_program_on_non_profile",

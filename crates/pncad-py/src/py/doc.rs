@@ -4717,12 +4717,13 @@ impl DocEdit {
     /// `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
     /// with no frame: a free profile traces nothing.
     #[staticmethod]
-    #[pyo3(signature = (node, frame, traced = Vec::new()))]
+    #[pyo3(signature = (node, frame, traced = None))]
     fn set_drawn_on(
         node: &NodeId,
         frame: Option<OperandArg>,
-        traced: Vec<OperandArg>,
+        traced: Option<Vec<OperandArg>>,
     ) -> PyResult<Self> {
+        let traced = traced.unwrap_or_default();
         let on = match frame {
             Some(frame) => Some(d::DrawnOn {
                 frame: frame.read(),
