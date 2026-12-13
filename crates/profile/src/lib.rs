@@ -563,6 +563,17 @@ pub(crate) enum Facts<T: Real> {
     Decided,
 }
 
+/// **The radial at an arc's end, from its tangent there**: the unit
+/// tangent `t` in the arc's direction of travel, turned a quarter away
+/// from the centre. An arc turning `sense` has its centre a quarter turn
+/// toward `sense` from its tangent, so the radial is `t` turned the
+/// other way: no root and no mint. The one spelling of it for every
+/// construction that records its radials from a direction it holds (the
+/// tangent arc, the line×line fillet, the endpoint-free leg).
+pub(crate) fn radial_from_tangent<T: Real>(t: UnitVec2<T>, sense: ArcSweep) -> UnitVec2<T> {
+    t.quarter_turn().sensed(sense.reversed())
+}
+
 impl<T: Real> Facts<T> {
     /// The facts of an arc whose ends are held as `held` by a
     /// construction that keeps no radial.
@@ -642,8 +653,9 @@ impl<T: Real> BuiltArc<T> {
 
     /// The same arc traversed the other way, from its end to its start:
     /// the carrier kept and the sweep negated, the authored sense
-    /// reversed, and the radials swapped. Its facts are the arc's, so
-    /// the radials stay where they were proved.
+    /// reversed, and its facts the arc's, with the two radials swapped
+    /// along with the ends: each stays at the vertex it was proved at,
+    /// which is now the other end.
     pub(crate) fn reversed(self) -> Self {
         Self {
             arc: Arc2 {

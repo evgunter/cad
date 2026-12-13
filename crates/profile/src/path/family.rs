@@ -1490,7 +1490,7 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         // normal, and the end is the start turned through the sweep, so
         // the radial at each end is that end's tangent turned a quarter
         // away from the centre.
-        let away = |u: UnitVec2<T>| u.quarter_turn().sensed(leg.winding.reversed());
+        let away = |u| crate::radial_from_tangent(u, leg.winding);
         self.core.push(
             leg.end,
             Emitted::ArcLeg(Leaving::Arc(

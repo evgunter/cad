@@ -4085,7 +4085,7 @@ fn tangent_arc<T: Real>(
     // The radial at each end is the tangent there turned a quarter away
     // from the centre: the departure at `a`, and at `b` the departure
     // reflected across the chord.
-    let away = |t: UnitVec2<T>| t.quarter_turn().sensed(side.reversed());
+    let away = |t| crate::radial_from_tangent(t, side);
     BuiltArc::new(
         Arc2 {
             centre: a + Vec2::new(-u.y, u.x) * rho,
@@ -4583,7 +4583,7 @@ fn one_corner<T: Real>(at: Point2<T>, radius: T, reason: CornerReason) -> PathEr
 /// [`crate::sugar::split_half_tan`] of the legs' split
 /// ([`line_line_fillet_trims`]'s half-angle identity), or from its first
 /// arm on the centre's split (`arc_fillet`'s, a fillet sweeping under a
-/// half turn) — with `facts` held as [`fillet_facts`] derives: the
+/// half turn) — with `facts` as [`fillet_held`] derives how its ends are held: the
 /// line×line fillet's carrying the radials its legs' directors give
 /// (its tangent points are the corner moved along those directors, and
 /// its centre the end moved along the arrival's normal), an
@@ -4616,7 +4616,7 @@ fn fillet_arc<T: Real>(carrier: ArcData<T>, bulge: T, facts: crate::Facts<T>) ->
 /// ([`crate::Held::ByDecision`]).
 /// An arc that ends on a vertex other than `t2` is its caller's to
 /// downgrade ([`BuiltArc::decided`]).
-fn fillet_facts(centre: crate::Held, fit_in: Sign) -> crate::Held {
+fn fillet_held(centre: crate::Held, fit_in: Sign) -> crate::Held {
     match (centre, fit_in) {
         (crate::Held::ByConstruction, Sign::Positive) => crate::Held::ByConstruction,
         _ => crate::Held::ByDecision,
@@ -5202,8 +5202,8 @@ impl<T: Decide> Core<T> {
         // The centre is each tangent point moved `σ·r` along its leg's
         // left normal, so the radial there is that normal turned to the
         // vertex: each leg's director a quarter turn the other way.
-        let away = |u: UnitVec2<T>| u.quarter_turn().sensed(sense.reversed());
-        let facts = match fillet_facts(crate::Held::ByConstruction, trims.fit_in) {
+        let away = |u| crate::radial_from_tangent(u, sense);
+        let facts = match fillet_held(crate::Held::ByConstruction, trims.fit_in) {
             crate::Held::ByConstruction => crate::Facts::Registered {
                 radials: [away(pending.dir), away(arr_ang)],
             },

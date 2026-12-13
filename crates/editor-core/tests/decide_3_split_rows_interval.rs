@@ -147,13 +147,14 @@ fn decide_3_no_predicate_loses_a_decision() {
                     Some(([108, 0], [108, 0]))
                 }
                 ("r2_link", "carrier_matches_mapped_source") => Some(([180, 0], [180, 0])),
-                // **The bracket's fillet margins**: with the normal form
-                // in lowest terms (`sym/lowterms`) and the fillet recording
-                // the radials its centre is built by, every one of its
+                // **The bracket's fillet margins**: every one of its
                 // `carrier_matches_mapped_source` and wall margins is a
                 // theorem with rule G and the decision read shut and with
-                // them on, so neither side trades any
-                // (`work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`).
+                // them on, so neither side trades any: the line×line
+                // fillet records the radials its tangent points are built
+                // by, and the normal form is in lowest terms. The trade
+                // `work/sym/the-canonical-root-trades-one-of-the-brackets-wall-margins.md`
+                // measured is not on this tree (its dated note).
                 ("r2_filleted_bracket", "carrier_matches_mapped_source") => {
                     Some(([333, 0], [333, 0]))
                 }
@@ -164,9 +165,7 @@ fn decide_3_no_predicate_loses_a_decision() {
                 (*name, *p),
                 (
                     "r2_filleted_bracket",
-                    "carrier_matches_mapped_source"
-                        | "carrier_on_surface_1"
-                        | "carrier_on_surface_2"
+                    "carrier_matches_mapped_source" | "carrier_on_surface_1"
                 )
             );
             if let Some(expected) = pinned {

@@ -322,7 +322,7 @@ pub(crate) struct ArcFilletCandidate<T: Real> {
     /// the intersection's algebra (the crossing branch,
     /// [`crate::Held::ByConstruction`]) or only to its decided-tangent
     /// classification ([`crate::Held::ByDecision`]); see [`OffsetCentres`].
-    pub centre_facts: crate::Held,
+    pub centre_held: crate::Held,
     /// The fillet arc's turn sense: the corner's decided turn
     /// (`fillet_corner_turn`), a left turn rounding counter-clockwise.
     pub sense: ArcSweep,
@@ -661,7 +661,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
     // (3) the offset carriers' intersection — the candidate centers.
     let OffsetCentres {
         centres: centers,
-        facts: centre_facts,
+        held: centre_held,
     } = match (leg_in.arc, leg_out.arc) {
         (None, None) => return Ok(ArcFilletOutcome::LineLine),
         (Some(arc), None) => leg_out.offset_line_circle(corner, sgn, radius, arc, band)?,
@@ -723,7 +723,7 @@ pub(crate) fn arc_fillet_trims<T: Decide>(
                     split_half_tan_near(across, along, radius)
                 },
                 center,
-                centre_facts,
+                centre_held,
                 sense,
                 fit_in,
                 fit_out,
@@ -1646,21 +1646,21 @@ impl<T: Real> ArcCarrier<T> {
 /// a bound on its rims rather than the least they could be.
 struct OffsetCentres<T: Real> {
     centres: Vec<Point2<T>>,
-    facts: crate::Held,
+    held: crate::Held,
 }
 
 impl<T: Real> OffsetCentres<T> {
     fn crossing(centres: Vec<Point2<T>>) -> Self {
         Self {
             centres,
-            facts: crate::Held::ByConstruction,
+            held: crate::Held::ByConstruction,
         }
     }
 
     fn tangent(centre: Point2<T>) -> Self {
         Self {
             centres: vec![centre],
-            facts: crate::Held::ByDecision,
+            held: crate::Held::ByDecision,
         }
     }
 }
