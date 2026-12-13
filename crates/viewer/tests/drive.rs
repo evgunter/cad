@@ -640,6 +640,33 @@ mod inspector_holds {
         (run.allocated, run.visible())
     }
 
+    /// REVIEWER (PR 9151 delta 2): delta 1's profile-row test, which
+    /// the lane dropped in e477f909a4 (the 9033 hold MAJOR, as merged
+    /// into 9151).
+    #[test]
+    fn reviewer_a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
+        let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        let width = right_of(&d, "width = ");
+        d.click_at(width, egui::PointerButton::Primary, egui::Modifiers::default(), 1)
+            .expect("the width field");
+        d.key(egui::Key::A, egui::Modifiers { ctrl: true, command: true, ..Default::default() })
+            .expect("select all");
+        // The pointer on the range line's `height` door, under the row.
+        let door = d.find("height", 0).expect("the range line's height door");
+        d.move_to(door);
+        d.settle().expect("settles");
+        let before = d.find("height", 0).expect("still there");
+        d.type_text("zz").expect("types");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE).expect("commits");
+        let after = d.find("height", 0).expect("the door, after");
+        assert!(
+            (after.y - before.y).abs() <= 1.0,
+            "the door under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            d.dump()
+        );
+    }
+
     /// **A slot row's refused note is a block of its own**
     /// (`pane::hold`), so the fold under an extrude's distance row is
     /// held when a refusal arrives above it.
@@ -721,5 +748,105 @@ mod inspector_holds {
             !dump.contains("the profile has no loop yet"),
             "Extrude says the editor's reason, not no loop: {dump}"
         );
+    }
+}
+
+/// REVIEWER (PR 9151 delta 2): the inspector's order and hold, driven.
+#[cfg(feature = "app")]
+mod reviewer_9151_delta2 {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    fn empty(label: &str, size: egui::Vec2) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(size);
+        d.settle().expect("settles");
+        d
+    }
+
+    fn profile_with(d: &mut Driver, loop_button: &str) {
+        d.click("Add", 0).expect("Add");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click(loop_button, 0).expect("a loop");
+        d.settle().expect("settles");
+    }
+
+    /// The `…` painted on `label`'s line.
+    fn doors_on(d: &Driver, label: &str) -> egui::Pos2 {
+        let at = d.find(label, 0).expect("the label");
+        d.screen()
+            .iter()
+            .filter_map(|l| Some((l.visible()?, l.text.clone())))
+            .filter(|(r, t)| t == "…" && (r.center().y - at.y).abs() < 8.0)
+            .map(|(r, _)| r.center())
+            .next()
+            .unwrap_or_else(|| panic!("the doors on {label}'s line: {}", d.dump()))
+    }
+
+    /// **A used `range…` door's state, arriving on its row, moves none
+    /// of the row's doors**, in a wide window and a narrow one: the `…`
+    /// the person opened it from stands where it stood.
+    #[test]
+    fn reviewer_a_range_state_arriving_on_its_row_moves_no_door() {
+        let mut report = Vec::new();
+        for width in [1400.0_f32, 1000.0, 800.0] {
+            let mut d = empty(&format!("rev2-range-{width}"), egui::vec2(width, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            d.click("Extrude", 0).expect("extrude");
+            d.settle().expect("settles");
+            let before = doors_on(&d, "distance");
+            let dump_before = d.dump();
+            d.click_at(
+                before,
+                egui::PointerButton::Primary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .expect("opens the doors");
+            d.click("range…", 0).expect("the range door");
+            d.settle().expect("settles");
+            d.move_to(before);
+            d.settle().expect("settles");
+            let after = doors_on(&d, "distance");
+            report.push(format!(
+                "width {width}: … {before:?} -> {after:?}\nBEFORE\n{dump_before}\nAFTER\n{}",
+                d.dump()
+            ));
+            if (after.x - before.x).abs() > 1.0 || (after.y - before.y).abs() > 1.0 {
+                panic!("the doors moved:\n{}", report.join("\n"));
+            }
+        }
+        println!("{}", report.join("\n"));
+    }
+
+    /// A probe, for reading: the inspector at 450 and 350 px high with
+    /// an extrude selected, dumped, then its distance row's doors
+    /// right-clicked and closed. Asserts nothing of the layout.
+    #[test]
+    fn reviewer_probe_short_windows() {
+        for height in [450.0_f32, 350.0] {
+            let mut d = empty(&format!("rev2-short-{height}"), egui::vec2(1400.0, 900.0));
+            profile_with(&mut d, "Add rectangle loop");
+            d.click("Extrude", 0).expect("extrude");
+            d.settle().expect("settles");
+            d.resize(egui::vec2(1400.0, height));
+            d.settle().expect("settles");
+            println!("=== {height}: extrude selected\n{}", d.dump_all());
+            let doors = doors_on(&d, "distance");
+            d.click_at(
+                doors,
+                egui::PointerButton::Secondary,
+                egui::Modifiers::default(),
+                1,
+            )
+            .ok();
+            d.key(egui::Key::Escape, egui::Modifiers::NONE).ok();
+            println!("=== {height}: after\n{}", d.dump());
+        }
     }
 }

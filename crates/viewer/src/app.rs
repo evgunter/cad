@@ -12912,6 +12912,61 @@ mod properties_pane_tests {
         );
     }
 
+    /// REVIEWER (PR 9151 delta 2): **the open tool growing above the
+    /// selection's name moves no row under the pointer**. The open tool
+    /// is drawn above `hold::reserved` and in no hold block, so a change
+    /// in its height is not taken up. The boolean tool holds the
+    /// extrude; the extrude takes a label long enough that the tool's
+    /// held-picks line wraps, while the pointer rests on the depth row's
+    /// doors. With the pointer off the pane, the same rename moves the
+    /// row down (the premise: the tool grew).
+    #[test]
+    fn reviewer_the_open_tool_growing_above_the_name_moves_no_row_under_the_pointer() {
+        const LONG: &str = "a label long enough that the boolean tool's held-picks line \
+                            wraps onto more lines than one in the inspector pane";
+        let rename = || SessionOp::SetLabel {
+            node: extrude(),
+            label: label(LONG),
+        };
+        let opened = || {
+            let mut pane = Driven::with(Vec::new());
+            pane.settle();
+            pane.app.tools.open(crate::tools::ToolKind::Boolean);
+            pane.select(Selection::Node(extrude()));
+            pane
+        };
+        let mut pane = opened();
+        let painted = pane.quiet();
+        assert!(
+            painted
+                .iter()
+                .any(|(run, _)| run.contains("member 1") || run.contains("body kept")),
+            "premise: the tool's picks line heads the inspector: {painted:?}"
+        );
+        let before = depth_doors(&painted);
+        pane.hovered(before);
+        pane.app.perform_batch(vec![rename()]);
+        pane.settled(quiescent, Some(before));
+        let painted = pane.hovered(before);
+        let after = depth_doors(&painted);
+        // Off the pane, the same rename.
+        let mut away = opened();
+        let painted_away = away.quiet();
+        let was = depth_doors(&painted_away);
+        away.app.perform_batch(vec![rename()]);
+        let moved = depth_doors(&away.quiet());
+        assert!(
+            moved.y > was.y + 5.0,
+            "premise: with the pointer away, the tool's growth pushes the row down: \
+             {was:?} then {moved:?}"
+        );
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the row under the pointer stays put while the tool above the name grows: \
+             {before:?} then {after:?}"
+        );
+    }
+
     /// **Where the scene draws `node`**: the box of its corners.
     fn drawn_box(driven: &Driven, node: RecipeNodeId) -> bvh::Aabb {
         let ids: std::collections::BTreeSet<u32> =
