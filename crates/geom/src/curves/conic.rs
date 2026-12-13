@@ -649,6 +649,61 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
 }
 
+impl<T: Decide> Curve3<T> {
+    /// **A conic's lever over `(t0, t1)`, per coordinate**: the
+    /// magnitudes of the terms its points there are summed from, from
+    /// above, read off the numbers it stores. `S` the point it stores and
+    /// `a`, `b` its semi-axes, coordinate `i`:
+    ///
+    /// - held at its centre: `|Sᵢ| + a + b`, every point summed about the
+    ///   centre;
+    /// - held on its arc with its anchor at the seam's own vertex, phase
+    ///   `(1, 0)`, its parameter zero at the anchor: `|Sᵢ| + a·c + b·s`,
+    ///   `c = min(2, θ²/2)` and `s = min(1, |θ|)` bounding `|cos θ − 1|`
+    ///   and `|sin θ|` over the span, `θ` its larger parameter. Its points
+    ///   are summed from the anchor with no cancellation;
+    /// - held on its arc at any other phase: `|Sᵢ| + 2a + 2b`. The offsets
+    ///   from the anchor's phase cancel there, and a point beside the
+    ///   anchor rounds at about `u·a`
+    ///   (`work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`
+    ///   makes the anchor parameter zero at every phase).
+    ///
+    /// Each coordinate of [`Conic::running_point`]'s bound is at most
+    /// [`geom_core::running::SHORT_CHAIN_ULPS`] unit roundoffs of its lever
+    /// at that point (`door_rows::a_conic_point_is_a_short_chain`). `None`
+    /// on a kind that is not a conic.
+    pub fn conic_lever(&self, (t0, t1): (T, T)) -> Option<Vec3<T>> {
+        let two = T::from_f64(2.0);
+        let (stored, a, b, held) = match self {
+            Self::Circle(c) => (c.at.origin(), c.radius.get(), c.radius.get(), &Held::Centre),
+            Self::Ellipse(e) => (e.at.origin(), e.semi_u.get(), e.semi_v.get(), &e.held),
+            _ => return None,
+        };
+        let far_t = t0.abs().max(t1.abs());
+        let (c, s) = match held {
+            Held::Centre => (T::one(), T::one()),
+            Held::Arc { phase: (c0, s0) } => {
+                let exact_zero = |name, x: T| {
+                    geom_core::k_stats::prove(name, Margin::of(x)) == Ok(geom_core::Sign::Zero)
+                };
+                if exact_zero("conic_lever_seam_cos", T::one() - *c0)
+                    && exact_zero("conic_lever_seam_sin", *s0)
+                {
+                    ((far_t.powi(2) / two).min(two), far_t.min(T::one()))
+                } else {
+                    (two, two)
+                }
+            }
+        };
+        let terms = a.abs() * c + b.abs() * s;
+        Some(Vec3::new(
+            stored.x.abs() + terms,
+            stored.y.abs() + terms,
+            stored.z.abs() + terms,
+        ))
+    }
+}
+
 /// A frame's origin, `u_ref` and `v_ref` entered exactly into running
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.
 fn running_frame<T: Real>(f: &Frame<T>) -> RunningFrame<T> {

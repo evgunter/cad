@@ -853,7 +853,12 @@ impl Band {
     /// band's own ε (its zero) and K, through the one door it is read by,
     /// [`crate::Tolerance::rounding_reach`]. The longest lever over which a
     /// short chain's rounding still fits the headroom between the band's
-    /// zero and its escalation, as the width it enters a scalar by.
+    /// zero and its escalation. `R` is a length, as
+    /// [`crate::Tolerance::rounding_reach`]'s `f64` is; it is a
+    /// [`BandWidth`] here because a reading compares it against a lever
+    /// at its own scalar, and a quantity of the tolerance enters a scalar
+    /// only through [`BandWidth::at`] (`scripts/gates/from-f64-allowlist.sh`).
+    /// The run's `R`, read at the committed tolerance, stays an `f64`.
     #[must_use]
     pub fn rounding_reach(self) -> BandWidth {
         BandWidth(

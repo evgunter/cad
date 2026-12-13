@@ -251,7 +251,12 @@ fn far_line_grazes(far: f64, arc_held: bool, eps: f64) -> [usize; 4] {
 }
 
 /// **A line grazing a far-centred conic is read right or refused
-/// typed**, at any angle round the turn, at ε 1e-12, 1e-9 and 1e-6. The
+/// typed**, at any angle round the turn, at ε 1e-12, 1e-9 and 1e-6. A
+/// counterexample search, blind to the door at effort 1 (it passes with
+/// the door bypassed): the door is pinned by
+/// [`a_circle_crossing_a_far_centre_held_ellipse_is_refused`],
+/// [`a_line_touching_a_far_arc_held_conic_is_not_read_apart`] and
+/// [`a_pair_is_read_inside_the_bands_reach_and_refused_past_it`]. The
 /// pose charges no rounding (`[simple.conditioned]`), so no reading may
 /// be definite where the exact belly is not: an `Apart` on a touch is
 /// wrong. Past the band's rounding reach the pair is refused at the
@@ -353,8 +358,9 @@ fn limit<T>(got: &Result<T, super::MeetRefusal<f64>>) -> bool {
 /// fixture as built. A circle of radius 1 held at its centre `(x, 0, 0)`
 /// in `z = 0`, whose lever is `x` plus its two radii, and a line in its
 /// plane along `y` half a metre outside it, whose lever `x + 1.5` is the
-/// lesser: at a lever a tenth inside the reach the pair reads `Apart`, a
-/// tenth past it, it refuses. And a line along `y` through the origin
+/// lesser: at a lever a tenth inside the reach, and at a lever equal to
+/// it (`x + 2 = R` exactly, which fits), the pair reads `Apart`; a tenth
+/// past it, it refuses. And a line along `y` through the origin
 /// against that circle past the reach: the pair's lever is the farther
 /// span's, so it refuses too. At the least ε a run admits, 1e-9 and
 /// 1e-6.
@@ -363,7 +369,7 @@ fn a_pair_is_read_inside_the_bands_reach_and_refused_past_it() {
     let along_y = || geom::stated_direction(Vec3::unit_y());
     for eps in [geom_core::tolerance::EPS_MIN, 1e-9, 1e-6] {
         let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
-        for (scale, inside) in [(0.9, true), (1.1, false)] {
+        for (scale, inside) in [(0.9, true), (1.0, true), (1.1, false)] {
             let x = scale * band.rounding_reach().get() - 2.0;
             let circle = Curve3::circle(
                 Point3::new(x, 0.0, 0.0),
@@ -403,14 +409,14 @@ fn a_pair_is_read_inside_the_bands_reach_and_refused_past_it() {
     }
 }
 
-/// **A pair inside the box reads at the least ε a run admits**, as it
-/// did before the door: two circles of radius 100 held at their centres
+/// **A pair inside its lever reads at the least ε a run admits**, as it
+/// did before the door, where `R` is the box: two circles of radius 100 held at their centres
 /// `(600, 0, 0)` and `(600, 150, 0)` in `z = 0`, and a line along `x`
 /// through the first's centre, each pair meeting at two points; and two
 /// circles of radius 30 near the box's corner, at `(900, 900, 0)` and
 /// `(900, 930, 0)`, meeting at two points.
 #[test]
-fn a_pair_inside_the_box_reads_at_the_least_eps() {
+fn a_pair_inside_its_lever_reads_at_the_least_eps() {
     let band = Band::linear_at(geom_core::Tol::witness(), geom_core::tolerance::EPS_MIN).unwrap();
     let circle = |x: f64, y: f64, r: f64| {
         Curve3::circle(
@@ -444,6 +450,54 @@ fn a_pair_inside_the_box_reads_at_the_least_eps() {
         assert!(
             met.as_ref().is_ok_and(|m| m.points.len() == 2),
             "{what}: {met:?}"
+        );
+    }
+}
+
+/// **A pair in the box whose lever passes it refuses at the least ε a
+/// run admits, and reads where `R` is wider**: the lever counts both
+/// semi-axes ([`super::read_within_rounding_reach`]), so a conic whose
+/// stored point plus both semi-axes passes the box refuses there,
+/// although its coordinates stop inside it
+/// (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
+/// A circle of radius 600 held at the origin and a line along `x`
+/// through it (lever 1200), and two circles of radius 200 held at
+/// `(700, 0, 0)` and `(700, 300, 0)` (lever 1100): each refuses at the
+/// least ε, `R` the box (1000 m), and meets at two points at ε 1e-12,
+/// `R` 5,067 m.
+#[test]
+fn a_pair_in_the_box_past_its_lever_refuses_at_the_least_eps() {
+    let circle = |x: f64, y: f64, r: f64| {
+        Curve3::circle(
+            Point3::new(x, y, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(r),
+            Vec3::unit_x(),
+        )
+    };
+    let (wide, line) = (
+        circle(0.0, 0.0, 600.0),
+        Curve3::line(Point3::origin(), geom::stated_direction(Vec3::unit_x())),
+    );
+    let (first, second) = (circle(700.0, 0.0, 200.0), circle(700.0, 300.0, 200.0));
+    let turn = |c| Span::new(c, (0.0, TAU));
+    for (what, a, b) in [
+        (
+            "the line through the wide circle",
+            Span::new(&line, (-700.0, 700.0)),
+            turn(&wide),
+        ),
+        ("the two circles", turn(&first), turn(&second)),
+    ] {
+        let least =
+            Band::linear_at(geom_core::Tol::witness(), geom_core::tolerance::EPS_MIN).unwrap();
+        let met = super::meet(&a, &b, least);
+        assert!(limit(&met), "{what}, at the least ε: {met:?}");
+        let wider = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();
+        let met = super::meet(&a, &b, wider);
+        assert!(
+            met.as_ref().is_ok_and(|m| m.points.len() == 2),
+            "{what}, at ε 1e-12: {met:?}"
         );
     }
 }
@@ -581,6 +635,8 @@ fn pose_on(pose: &LineGraze, span: (f64, f64), band: Band) -> Result<Pose<f64>, 
 /// at the anchor and away from it, over the whole turn and a short
 /// stretch, at ε 1e-12, 1e-9 and 1e-6. No definite reading is wrong
 /// against the exact belly; the refused fraction of each cell is printed.
+/// A counterexample search, blind to the door at effort 1: the
+/// deterministic rows the line row names pin it.
 #[test]
 fn the_door_reads_nothing_wrong_at_any_size_or_holding() {
     let mut rng = test_utils::fuzz::start("curve_pair::door_probe");

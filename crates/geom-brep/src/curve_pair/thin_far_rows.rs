@@ -110,9 +110,13 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     );
     // Today's count, pinned: an answer that becomes a refusal, or one
     // that becomes an answer, is judged against the truth and re-pinned.
+    // At the least ε the rounding reach is the box, and a pair whose
+    // lever counts both semi-axes past it refuses
+    // (`curve_pair::read_within_rounding_reach`;
+    // `work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
     assert_eq!(
-        answered, 990,
-        "of the 1024 reads, {answered} answered, not 990"
+        answered, 708,
+        "of the 1024 reads, {answered} answered, not 708"
     );
 }
 
@@ -203,9 +207,13 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
         wrong.len(),
         wrong.join("\n")
     );
-    // Today's count, pinned as in the thin row.
+    // Today's count, pinned as in the thin row. Held at its centre, an
+    // ellipse of semi-axis `R` has a lever of its centre's distance plus
+    // both semi-axes, about `2.3R`, past the rounding reach, and refuses
+    // (`curve_pair::read_within_rounding_reach`): the three rows at
+    // `L = R`, 64 reads each.
     assert_eq!(
-        answered, 512,
-        "of the 512 reads, {answered} answered, not 512"
+        answered, 320,
+        "of the 512 reads, {answered} answered, not 320"
     );
 }

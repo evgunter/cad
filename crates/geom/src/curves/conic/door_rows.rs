@@ -474,24 +474,16 @@ fn a_straddling_slope_encloses_every_members_roots() {
 /// **A conic's point is a short chain**: each coordinate of
 /// [`Conic::running_point`]'s bound is at most
 /// [`geom_core::running::SHORT_CHAIN_ULPS`] unit roundoffs of that
-/// coordinate's lever, the magnitudes of the terms it is summed from, `S`
-/// the stored point and `a`, `b` the semi-axes:
-///
-/// - held at the centre: `|Sᵢ| + a + b`;
-/// - held on the arc at the seam's own vertex, phase `(1, 0)`:
-///   `|Sᵢ| + a·min(2, θ²/2) + b·min(1, |θ|)`, the bounds on
-///   `|cos θ − 1|` and `|sin θ|` over the span `[−|θ|, |θ|]`;
-/// - held on the arc at any other phase: `|Sᵢ| + 2a + 2b`.
-///
+/// coordinate's lever at the point ([`Curve3::conic_lever`] over `(θ, θ)`).
 /// That is the premise `curve_pair::read_within_rounding_reach` reads a
 /// conic's lever against the band's rounding reach by. A grid of sizes
-/// 1 m to 1e9 m, centres `r` off the origin in six directions, both
-/// placements, eight seam turns, and anchors far from and at the origin.
+/// 1 m to 1e9 m, centres `r` off the origin in six directions, held at
+/// the centre, a circle, and held on the arc at the seam's vertex and
+/// turned to seven other phases, anchored far from and at the origin.
 /// Measured: 600k random readings (orientations, sizes 1 m to 1e9 m,
 /// anchors at the origin, in the box and far, every seam turn) read the
-/// bound at most 9.83 unit roundoffs of this lever. Against the earlier
-/// whole-conic length, a 60-digit hunt over 480k points read the bound at
-/// most 12.57 and the actual error at most 4.51.
+/// bound at most 9.83 unit roundoffs of the lever; a 60-digit oracle over
+/// 200k points read it at most 9.995, and the actual error at most 3.58.
 #[test]
 fn a_conic_point_is_a_short_chain() {
     let dirs = [
@@ -502,12 +494,17 @@ fn a_conic_point_is_a_short_chain() {
         Vec3::new(2.0, 2.0, 1.0) / 3.0,
         Vec3::new(1.0, -2.0, 2.0) / 3.0,
     ];
-    let abs = |p: Point3<f64>| [p.x.abs(), p.y.abs(), p.z.abs()];
     let mut worst: f64 = 0.0;
-    let mut read = |k: &dyn Conic<f64>, theta: f64, stored: Point3<f64>, terms: f64| {
-        let (p, s) = (k.running_point(theta), abs(stored));
-        for i in 0..3 {
-            worst = worst.max(p[i].error / (0.5 * f64::EPSILON * (s[i] + terms)));
+    let mut read = |conic: &Curve3<f64>, theta: f64| {
+        let k: &dyn Conic<f64> = match conic {
+            Curve3::Circle(c) => c,
+            Curve3::Ellipse(e) => e,
+            _ => unreachable!("a conic"),
+        };
+        let p = k.running_point(theta);
+        let lever = conic.conic_lever((theta, theta)).unwrap();
+        for (bound, lever) in p.iter().zip([lever.x, lever.y, lever.z]) {
+            worst = worst.max(bound.error / (0.5 * f64::EPSILON * lever));
         }
     };
     for r in [1.0, 1e3, 1e6, 1e9] {
@@ -519,31 +516,25 @@ fn a_conic_point_is_a_short_chain() {
                 geom_core::Size::fixture(r),
                 geom_core::Size::fixture(r / 3.0),
             );
-            let thetas = (-64..=64).map(|j| f64::from(j) * 0.11);
-            let held = Ellipse::new(Frame::new(centre, n, u), a, b);
-            let Curve3::Circle(circle) = Curve3::circle(centre, n, a, u) else {
-                unreachable!("a circle")
-            };
-            for t in thetas.clone() {
-                read(&held, t, centre, r + r / 3.0);
-                read(&circle, t, centre, 2.0 * r);
-            }
+            let mut conics = vec![
+                Curve3::Ellipse(Ellipse::new(Frame::new(centre, n, u), a, b)),
+                Curve3::circle(centre, n, a, u),
+            ];
             for at in [
                 centre + u * r,
                 Point3::new(1.3, -0.7, 0.4),
                 Point3::origin(),
             ] {
                 let seam = Ellipse::anchored(at, n, u, a, b);
-                for t in thetas.clone() {
-                    let (c, s) = ((t * t / 2.0).min(2.0), t.abs().min(1.0));
-                    read(&seam, t, at, r * c + r / 3.0 * s);
-                }
+                conics.push(Curve3::Ellipse(seam.clone()));
                 for k in 1..8 {
                     let turn = f64::from(k) * FRAC_PI_2 / 2.0;
-                    let turned = seam.seamed_toward(turn.cos(), turn.sin());
-                    for t in thetas.clone() {
-                        read(&turned, t, at, 2.0 * (r + r / 3.0));
-                    }
+                    conics.push(Curve3::Ellipse(seam.seamed_toward(turn.cos(), turn.sin())));
+                }
+            }
+            for conic in &conics {
+                for j in -64..=64 {
+                    read(conic, f64::from(j) * 0.11);
                 }
             }
         }

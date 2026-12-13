@@ -424,7 +424,7 @@ pub fn meet<T: Decide>(
 /// short chain ([`geom::Conic::running_point`]; its guard,
 /// `conic::door_rows::a_conic_point_is_a_short_chain`), and a line's is
 /// `o + d·t`. So where every evaluated point's coordinates are levers
-/// within `R`, every such distance rounds within the headroom, and one
+/// within `R` (a lever equal to `R` fits), every such distance rounds within the headroom, and one
 /// decided past the escalation is past the zero exactly. Every point
 /// either walk evaluates lies on one of the two spans; a root or a foot
 /// the pose evaluates off a span decides only against a span it lies
@@ -442,7 +442,8 @@ pub fn meet<T: Decide>(
 /// # Errors
 ///
 /// [`MeetFault::Unsettled`] ([`Unsettled::KernelLimit`]) where `R` less
-/// the lever is not decided positive (`curve_pair_rounding_reach`).
+/// the lever is not decided positive or zero on the exact band
+/// (`curve_pair_rounding_reach`).
 pub fn read_within_rounding_reach<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -459,75 +460,36 @@ pub fn read_within_rounding_reach<T: Decide>(
     };
     let margin = band.rounding_reach().at::<T>() - lever;
     match geom_core::k_stats::prove("curve_pair_rounding_reach", geom_core::Margin::of(margin)) {
-        Ok(geom_core::Sign::Positive) => Ok(()),
+        Ok(geom_core::Sign::Positive | geom_core::Sign::Zero) => Ok(()),
         _ => Err(MeetFault::Unsettled(Unsettled::KernelLimit)),
     }
 }
 
-/// **A span's lever**, from above, per coordinate, the largest: the
+/// **A span's lever**, from above, the largest coordinate's: the
 /// magnitudes of the terms its points are summed from over the span,
 /// since the box bounds each coordinate and rounding is per coordinate
-/// ([`read_within_rounding_reach`]). `None` on a kind it does not read.
-/// Per coordinate `i`, `S` the point the carrier stores and `a`, `b` its
-/// semi-axes:
+/// ([`read_within_rounding_reach`]). A line `o + d·t`'s is
+/// `|oᵢ| + |dᵢ|·max|t|`, and a conic's is the one its stored numbers state
+/// ([`geom::Curve3::conic_lever`]). `None` on a kind it does not read.
 ///
-/// - a line `o + d·t`: `|oᵢ| + |dᵢ|·max|t|`;
-/// - a conic held at its centre: `|Sᵢ| + a + b`, every point summed about
-///   the centre;
-/// - a conic held on its arc at the seam's own vertex, phase `(1, 0)`,
-///   its parameter zero at the anchor: `|Sᵢ| + a·c + b·s`, `c` and `s`
-///   bounds on `|cos θ − 1|` and `|sin θ|` over the span. Its points are
-///   summed from the anchor with no cancellation;
-/// - a conic held on its arc at any other phase: `|Sᵢ| + 2a + 2b`. The
-///   offsets from the anchor's phase cancel there, and a point beside the
-///   anchor rounds at about `u·a`.
-///
-/// The conic's data are read through its datum walk
-/// ([`geom::Curve3::data`]).
+/// The lever counts both semi-axes, so it narrows what reads at the least
+/// ε a run admits, where `R` is the box: a conic whose stored point plus
+/// both semi-axes passes the box refuses, although its coordinates stop
+/// inside it (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
 fn span_lever<T: Decide>(span: &Span<'_, T>) -> Option<T> {
-    use geom::{CurveDatum as D, DatumValue as V};
-    use geom_core::Vec3;
+    let widest = |w: geom_core::Vec3<T>| w.x.max(w.y).max(w.z);
     let carrier = span.carrier();
     let (t0, t1) = span.params();
-    let far_t = t0.abs().max(t1.abs());
-    let widest = |w: Vec3<T>| w.x.abs().max(w.y.abs()).max(w.z.abs());
-    let abs = |w: Vec3<T>| Vec3::new(w.x.abs(), w.y.abs(), w.z.abs());
     if let geom::Curve3::Line(line) = carrier {
-        let o = line.origin - Point3::origin();
-        return Some(widest(abs(o) + abs(line.dir.get()) * far_t));
+        let far_t = t0.abs().max(t1.abs());
+        let (o, d) = (line.origin - Point3::origin(), line.dir.get());
+        return Some(widest(geom_core::Vec3::new(
+            o.x.abs() + d.x.abs() * far_t,
+            o.y.abs() + d.y.abs() * far_t,
+            o.z.abs() + d.z.abs() * far_t,
+        )));
     }
-    let named = |d| carrier.data().named(d);
-    let size = |d| match named(d) {
-        Some(V::Held(x) | V::Scalar(x)) => Some(x.abs()),
-        _ => None,
-    };
-    let (a, b) = match carrier {
-        geom::Curve3::Circle(_) => (size(D::Radius)?, size(D::Radius)?),
-        geom::Curve3::Ellipse(_) => (size(D::SemiU)?, size(D::SemiV)?),
-        _ => return None,
-    };
-    let two = T::from_f64(2.0);
-    let (stored, c, s) = match (named(D::Center), named(D::Anchor), named(D::Phase)) {
-        (Some(V::Point(centre)), _, _) => (centre, T::one(), T::one()),
-        (None, Some(V::Point(anchor)), Some(V::Direction(phase))) => {
-            let exact_zero = |name, x: T| {
-                geom_core::k_stats::prove(name, geom_core::Margin::of(x))
-                    == Ok(geom_core::Sign::Zero)
-            };
-            // At the seam's vertex only, until a section conic's parameter
-            // is zero at its anchor at every phase
-            // (`work/conic/a-section-conic-is-anchored-at-a-general-point-of-its-arc.md`).
-            let seam = exact_zero("curve_pair_reach_seam_cos", T::one() - phase.x)
-                && exact_zero("curve_pair_reach_seam_sin", phase.y);
-            if seam {
-                (anchor, (far_t.powi(2) / two).min(two), far_t.min(T::one()))
-            } else {
-                (anchor, two, two)
-            }
-        }
-        _ => return None,
-    };
-    Some(widest(stored - Point3::origin()) + a * c + b * s)
+    carrier.conic_lever((t0, t1)).map(widest)
 }
 
 /// [`meet`] for a closed-form arm. The ends come first, so the pose
