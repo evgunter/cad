@@ -662,7 +662,7 @@ impl<T: Decide> Curve3<T> {
     /// cone's ruling, neither of them zero.
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn clearance(&self, q: Point3<T>) -> Option<T> {
         Some(match *self {
@@ -729,7 +729,7 @@ impl<T: Decide> Curve3<T> {
     /// [`select_le_zero`]: geom_core::Real::select_le_zero
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+        reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn distance_within(&self, q: Point3<T>, (t0, t1): (T, T)) -> Option<T> {
         let (lo, hi) = (t0.min(t1), t0.max(t1));

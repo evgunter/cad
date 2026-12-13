@@ -318,7 +318,7 @@ pub(crate) struct Axes<T: geom_core::Real> {
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn axes<T: Decide>(
     circle: &geom::Circle<T>,
@@ -368,7 +368,7 @@ pub(super) fn coaxial<T: Decide>(
 /// coordinates as large as `|C| + |c|`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn meridian<T: Decide>(
     circle: &geom::Circle<T>,
