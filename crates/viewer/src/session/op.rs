@@ -654,9 +654,10 @@ pub enum SessionOp {
     /// no-resolver semantics until it is saved). Refused mid-gesture
     /// by the table ([`SessionOp::permitted_during_value_gesture`]).
     NewDocument {
-        /// The name typed at the New form. It decides no identity, and
-        /// nothing past this door keeps it yet
-        /// (`work/vseam/a-new-documents-typed-name-is-kept-nowhere`).
+        /// The name typed at the New form. It decides no identity: the
+        /// session keeps it
+        /// ([`crate::session::DocSession::typed_name`]) as the
+        /// document's name until a save gives it a file.
         name: String,
     },
     /// Insert one profile node, drawn on its own plane — New profile's

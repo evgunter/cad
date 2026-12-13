@@ -510,3 +510,92 @@ mod missed_pick_bounds {
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
+
+/// **The document's name and the Checks window**, on the empty
+/// document the viewer starts on.
+#[cfg(feature = "app")]
+mod document_name_and_checks_window {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    /// The empty document the viewer starts on, driven.
+    fn started_empty(label: &str) -> Driver {
+        Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("the app starts")
+    }
+
+    /// Where `label` was laid out in the last frame.
+    fn landed(driver: &Driver, label: &str) -> egui::Rect {
+        driver
+            .screen()
+            .iter()
+            .find(|landed| landed.text == label)
+            .unwrap_or_else(|| panic!("{label} is on screen: {}", driver.dump()))
+            .allocated
+    }
+
+    /// **The name typed at New… is the document's name on the
+    /// toolbar** until a save gives it a file.
+    #[test]
+    fn the_name_typed_at_new_is_shown_on_the_toolbar() {
+        let mut driver = started_empty("drive-new-name");
+        driver.click("New…", 0).expect("the form opens");
+        driver.type_text("  bracket ").expect("the name is typed");
+        driver
+            .click("Create document", 0)
+            .expect("the document is made");
+        driver.settle().expect("settles");
+        assert_eq!(
+            driver.session().typed_name(),
+            Some("bracket"),
+            "the session keeps the trimmed name"
+        );
+        assert!(driver.shows("bracket"), "{}", driver.dump());
+        assert!(!driver.shows("untitled"), "{}", driver.dump());
+    }
+
+    /// **The Checks window opens below the toolbar**, so the controls a
+    /// reader of it reaches for next — Undo above all — stay in reach,
+    /// and **Escape closes it** unless a field holds the keyboard.
+    #[test]
+    fn the_checks_window_sits_below_the_toolbar_and_escape_closes_it() {
+        let mut driver = started_empty("drive-checks-window");
+        driver
+            .click("checks: clear", 0)
+            .expect("the badge opens it");
+        driver.settle().expect("settles");
+        let title = landed(&driver, "Checks");
+        for control in ["New…", "Undo", "checks: clear"] {
+            let toolbar = landed(&driver, control);
+            assert!(
+                title.top() > toolbar.bottom(),
+                "the window ({title:?}) is drawn below {control} ({toolbar:?})"
+            );
+        }
+
+        // Escape taken by a field is the field's.
+        driver.click("Find a node", 0).expect("the search field");
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("Checks"),
+            "Escape in a field leaves the window open: {}",
+            driver.dump()
+        );
+
+        driver
+            .key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("Escape");
+        driver.settle().expect("settles");
+        assert!(
+            !driver.shows("Checks"),
+            "Escape closes the window: {}",
+            driver.dump()
+        );
+    }
+}

@@ -758,11 +758,15 @@ pub struct ViewerApp {
     /// composed, and closing the window abandons nothing. It survives
     /// re-evaluation on purpose — a window opened to read a finding
     /// should still be open when the edit made to answer it lands, so
-    /// the reader can see whether the finding went away.
+    /// the reader can see whether the finding went away. An Escape no
+    /// text field takes closes it, as it closes the controls guide.
     checks_shown: bool,
     /// Whether the controls guide window is open. Chrome state, as
     /// [`Self::checks_shown`] is.
     controls_shown: bool,
+    /// Whether a text field held the keyboard when the last frame
+    /// ended: the Escape of the frame after is that field's.
+    typing: bool,
     /// A fit is owed, and will be taken by the viewport pane on the
     /// next frame — the only place that knows the real aspect.
     pending_fit: bool,
@@ -1347,6 +1351,7 @@ impl ViewerApp {
             step_note: None,
             checks_shown: false,
             controls_shown: false,
+            typing: false,
             camera,
             input,
             theme,
@@ -2231,11 +2236,8 @@ impl ViewerApp {
         let path = match kind {
             FileDialog::Open => dialog.pick_file(),
             FileDialog::SaveAs => {
-                if let Some(name) = self
-                    .session
-                    .path()
-                    .and_then(std::path::Path::file_name)
-                    .and_then(std::ffi::OsStr::to_str)
+                if let Some(name) =
+                    save_as_file_name(self.session.path(), self.session.typed_name())
                 {
                     dialog = dialog.set_file_name(name);
                 }
@@ -2285,7 +2287,7 @@ impl ViewerApp {
     /// have gone — an edit answering a finding is exactly when
     /// somebody is looking — so it says so rather than emptying
     /// silently.
-    fn checks_window(&mut self, ctx: &egui::Context, ops: &mut Vec<SessionOp>) {
+    fn checks_window(&mut self, ctx: &egui::Context, room: egui::Rect, ops: &mut Vec<SessionOp>) {
         if !self.checks_shown {
             return;
         }
@@ -2293,6 +2295,8 @@ impl ViewerApp {
         let mut taken = None;
         egui::Window::new("Checks")
             .open(&mut open)
+            .constrain_to(room)
+            .vscroll(true)
             .default_width(420.0)
             .show(ctx, |ui| {
                 match self.session.checks().zip(self.session.landed_pair()) {
@@ -2406,13 +2410,14 @@ impl ViewerApp {
     /// session resolved from its preferences — so the window lists
     /// what the viewport in front of the reader does, and nothing
     /// here words a binding.
-    fn controls_window(&mut self, ctx: &egui::Context) {
+    fn controls_window(&mut self, ctx: &egui::Context, room: egui::Rect) {
         if !self.controls_shown {
             return;
         }
         let mut open = true;
         egui::Window::new(CONTROLS)
             .open(&mut open)
+            .constrain_to(room)
             .resizable(false)
             .show(ctx, |ui| {
                 egui::Grid::new("viewer_controls_guide")
@@ -2608,7 +2613,13 @@ impl ViewerApp {
         if named >= ui.spacing().interact_size.y {
             let height = ui.available_height();
             ui.allocate_ui(egui::vec2(named, height), |ui| {
-                ui.add(egui::Label::new(document_name(self.session.path())).truncate());
+                ui.add(
+                    egui::Label::new(document_name(
+                        self.session.path(),
+                        self.session.typed_name(),
+                    ))
+                    .truncate(),
+                );
             });
         }
         if form {
@@ -2939,12 +2950,16 @@ impl ViewerApp {
         // The palette picker. Every registered theme, by the name
         // `crate::theme` gives it — the registry IS the menu, so a
         // theme cannot be shipped and left unreachable. A menu
-        // button, which takes the width of its label alone.
-        ui.menu_button(chosen.name, |ui| {
+        // button, which takes the width of its label alone; the label
+        // says what it chooses, since a bare palette name among the
+        // badges reads as one more of them.
+        ui.menu_button(theme_label(chosen), |ui| {
             for theme in Theme::ALL {
                 ui.selectable_value(&mut *chosen, *theme, theme.name);
             }
-        });
+        })
+        .response
+        .on_hover_text("choose the colour theme");
         // **Beside the picker**: it is the only badge that is about a
         // control rather than about the document or the picture, and
         // a reader deciding whether a choice will survive the session
@@ -3025,9 +3040,14 @@ impl eframe::App for ViewerApp {
         // same frame) is the change the person made first: Undo, Redo or
         // Save act on the document with it.
         let mut toolbar_ops: Vec<SessionOp> = Vec::new();
-        egui::Panel::top("viewer_toolbar").show(ui, |ui| {
+        // An Escape pressed into a text field is the field's: egui has
+        // already taken the focus off it by now, so what is read is
+        // whether one held the keyboard when the frame before ended.
+        let escaped = ui.ctx().input(|input| input.key_pressed(egui::Key::Escape)) && !self.typing;
+        let toolbar = egui::Panel::top("viewer_toolbar").show(ui, |ui| {
             self.toolbar_ui(ui, &mut toolbar_ops, &mut chosen);
         });
+        let below_toolbar = floating_window_room(ui.ctx().content_rect(), toolbar.response.rect);
 
         if chosen != self.theme {
             self.theme = chosen;
@@ -3202,8 +3222,12 @@ impl eframe::App for ViewerApp {
                 self.tree.ui(&mut behavior, ui);
             });
         ops.append(&mut toolbar_ops);
-        self.checks_window(ui.ctx(), &mut ops);
-        self.controls_window(ui.ctx());
+        if escaped {
+            self.checks_shown = false;
+            self.controls_shown = false;
+        }
+        self.checks_window(ui.ctx(), below_toolbar, &mut ops);
+        self.controls_window(ui.ctx(), below_toolbar);
         if notation != self.session.notation() {
             self.session.set_notation(notation);
             self.remember_prefs();
@@ -3268,6 +3292,7 @@ impl eframe::App for ViewerApp {
         );
 
         self.perform_batch(ops);
+        self.typing = ui.ctx().text_edit_focused();
     }
 
     /// What the window is cleared to before a single panel paints.
@@ -3611,18 +3636,42 @@ pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
 }
 
 /// The toolbar's name for the open document: the file stem of the
-/// path it is saved at, or [`UNTITLED`] while it has none.
+/// path it is saved at; while it has none, the name typed at New…
+/// (`typed`), or [`UNTITLED`] where nothing was typed.
 ///
 /// The STEM, not the full path — the path is already shown in full in
 /// the View pane, and a toolbar is where a user glances for which of
 /// several documents they are in. A path whose bytes are not UTF-8 is
 /// shown lossily rather than dropped: a name with a replacement
 /// character in it still identifies the document.
-pub fn document_name(path: Option<&std::path::Path>) -> String {
-    path.and_then(std::path::Path::file_stem).map_or_else(
-        || UNTITLED.to_owned(),
-        |stem| stem.to_string_lossy().into_owned(),
-    )
+pub fn document_name(path: Option<&std::path::Path>, typed: Option<&str>) -> String {
+    match path.and_then(std::path::Path::file_stem) {
+        Some(stem) => stem.to_string_lossy().into_owned(),
+        None => typed.unwrap_or(UNTITLED).to_owned(),
+    }
+}
+
+/// **The file name Save As… offers**: the saved file's own, or, for a
+/// document New… named and nothing has saved yet, that name with the
+/// document extension. `None` offers nothing; a file name that is not
+/// UTF-8 is not offered, since the dialog takes text.
+pub fn save_as_file_name(path: Option<&std::path::Path>, typed: Option<&str>) -> Option<String> {
+    match path {
+        Some(path) => path.file_name()?.to_str().map(str::to_owned),
+        None => typed.map(|name| format!("{name}.{}", pncad::workspace::DOC_EXTENSION)),
+    }
+}
+
+/// The palette picker's label: what it chooses, then the choice.
+fn theme_label(theme: &Theme) -> String {
+    format!("Theme: {}", theme.name)
+}
+
+/// **Where the floating windows may sit**: the window's content below
+/// the toolbar. A window drawn over the toolbar hides the controls a
+/// reader of it wants next — Undo above all — so it is kept off it.
+fn floating_window_room(content: egui::Rect, toolbar: egui::Rect) -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(content.left(), toolbar.bottom()), content.max)
 }
 
 /// The starting layout: the viewport with a tabbed side panel, in a
@@ -5377,7 +5426,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("long-name-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch directory");
         let path = dir.join(format!("{name}.pncad"));
-        let shown = super::document_name(Some(&path));
+        let shown = super::document_name(Some(&path), None);
         let row = toolbar_drawn(
             NARROW,
             |app| {

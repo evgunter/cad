@@ -959,10 +959,8 @@ impl Refusal {
     /// refuses, and the New-document form's Create button, which
     /// disables and shows the words.
     ///
-    /// It hands back the trimmed name, which the form sends in the op.
-    /// Nothing past this check reads the name yet: the door validates
-    /// it and discards it
-    /// (`work/vseam/a-new-documents-typed-name-is-kept-nowhere`).
+    /// It hands back the trimmed name, which the door keeps as the
+    /// document's name until it is saved.
     ///
     /// The name says `new_document` and not `name`: a blank
     /// *variable* name is a different question with a different

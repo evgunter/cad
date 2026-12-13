@@ -524,6 +524,10 @@ pub struct DocSession {
     /// assignment ([`DocSession::clear_for_new_document`]).
     derived: Derived,
     path: Option<PathBuf>,
+    /// The name typed at **New…** for the document it made, until an
+    /// open replaces that document; [`Self::path`] outranks it once
+    /// the document is saved.
+    typed_name: Option<String>,
     /// Layer-3 display state — hide and free-move — with its one home
     /// here (the seam-friction inventory rule). Never persisted; reset
     /// by `Open`; pruned against every new document value.
@@ -1294,6 +1298,7 @@ impl DocSession {
             exhausted: None,
             derived: Derived::none(),
             path: None,
+            typed_name: None,
             display: DisplayState::new(),
             landed_withdrawals: Vec::new(),
             held_layout: None,
@@ -1871,6 +1876,12 @@ impl DocSession {
     /// The file this session is backed by, if any.
     pub fn path(&self) -> Option<&Path> {
         self.path.as_deref()
+    }
+
+    /// The name typed at **New…** for this document, trimmed, if New…
+    /// made it.
+    pub fn typed_name(&self) -> Option<&str> {
+        self.typed_name.as_deref()
     }
 
     /// The layer-3 display state (hide, free-move).
@@ -3811,6 +3822,7 @@ impl DocSession {
                 self.resolver = Some(Arc::new(DirResolver::new(docio::file_dir(path))));
                 self.history = history;
                 self.path = Some(path.to_path_buf());
+                self.typed_name = None;
                 self.read_head = Some(self.committed_pin());
                 self.clear_for_new_document();
                 self.reread_store(None);
@@ -4050,9 +4062,10 @@ impl DocSession {
     /// fields going the other way: no path and no resolver, because
     /// nothing backs this document until it is saved.
     fn new_document(&mut self, name: &str) -> OpOutcome {
-        if let Err(refusal) = Refusal::new_document_name(name) {
-            return OpOutcome::refused(refusal);
-        }
+        let name = match Refusal::new_document_name(name) {
+            Ok(name) => name.to_owned(),
+            Err(refusal) => return OpOutcome::refused(refusal),
+        };
         // The `Err` arm is UNTESTED, and labelled as such: `getrandom`
         // has no injection seam.
         let id = match pncad::workspace::random_document_id() {
@@ -4062,6 +4075,7 @@ impl DocSession {
         self.history = History::new(Doc::empty(id, self.tol), self.tol)
             .unwrap_or_else(|error| unreachable!("an empty document saves: {error}"));
         self.path = None;
+        self.typed_name = Some(name);
         self.resolver = None;
         self.store = Arc::new(parts::StoreRead::unbacked());
         self.read_head = None;
@@ -7705,6 +7719,7 @@ impl core::fmt::Debug for DocSession {
             requested_resolver: _,
             derived,
             path,
+            typed_name,
             display: _,
             landed_withdrawals: _,
             held_layout: _,
@@ -7731,6 +7746,7 @@ impl core::fmt::Debug for DocSession {
                 &gesture.held().map(|_| format_args!("<Gesture>")),
             )
             .field("path", path)
+            .field("typed_name", typed_name)
             .field(
                 "resolver",
                 &resolver.as_ref().map(|_| format_args!("<DirResolver>")),

@@ -1,12 +1,13 @@
 //! **What the chrome calls things.**
 //!
-//! Two of the names a user reads are pure functions of state rather
+//! Three of the names a user reads are pure functions of state rather
 //! than pixels, so they are pinned here: the toolbar's name for the
-//! open document, and the initial layout's shape. Wording that lives
+//! open document, the file name Save As… offers, and the initial
+//! layout's shape. Wording that lives
 //! inside widget calls is held where it is drawn, by the headless
 //! harnesses in `app.rs`'s tests (`toolbar_row`, `Toolbar`) and
 //! `pane/view.rs`'s key-event rows, not here; this suite claims only
-//! the two names above.
+//! the three names above.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -22,23 +23,47 @@ test_utils::loud_skip_marker!(
 mod chrome {
     use std::path::Path;
 
-    use viewer::app::{Pane, document_name, initial_layout, model_stack};
+    use viewer::app::{Pane, document_name, initial_layout, model_stack, save_as_file_name};
 
     #[test]
     fn the_toolbar_names_the_open_document_not_the_program() {
         assert_eq!(
-            document_name(Some(Path::new("/tmp/gallery/diefillet.pncad"))),
+            document_name(
+                Some(Path::new("/tmp/gallery/diefillet.pncad")),
+                Some("plate")
+            ),
             "diefillet",
-            "the file stem, without the directory or the extension"
+            "the file stem, without the directory or the extension, over a name typed at New…"
         );
         assert_eq!(
-            document_name(None),
+            document_name(None, Some("plate")),
+            "plate",
+            "an unsaved document New… named shows that name"
+        );
+        assert_eq!(
+            document_name(None, None),
             "untitled",
             "a document with no path of its own still has a name to show"
         );
         // A path that is all directory has no stem; the label must still
         // say something rather than come up empty.
-        assert_eq!(document_name(Some(Path::new("/"))), "untitled");
+        assert_eq!(document_name(Some(Path::new("/")), None), "untitled");
+    }
+
+    #[test]
+    fn save_as_offers_the_saved_file_or_the_name_typed_at_new() {
+        let extension = pncad::workspace::DOC_EXTENSION;
+        assert_eq!(
+            save_as_file_name(None, Some("plate")),
+            Some(format!("plate.{extension}")),
+            "an unsaved document New… named offers that name"
+        );
+        assert_eq!(
+            save_as_file_name(Some(Path::new("/tmp/die.pncad")), Some("plate")),
+            Some("die.pncad".to_owned()),
+            "a saved document offers its own file"
+        );
+        assert_eq!(save_as_file_name(None, None), None, "nothing to offer");
     }
 
     #[test]
