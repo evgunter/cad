@@ -69,8 +69,14 @@ mod a_census_row_is_among_the_values_coincidences;
 mod a_check_carries_the_assertion_that_quiets_it;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
+#[path = "a_dual_corpus_copies_out_to_its_plain_build.rs"]
+mod a_dual_corpus_copies_out_to_its_plain_build;
 #[path = "a_dual_is_bound_to_its_build_of_record.rs"]
 mod a_dual_is_bound_to_its_build_of_record;
+#[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
+mod a_dual_stores_a_searched_crossing_as_its_record_does;
+#[path = "a_gather_carries_its_finished_members.rs"]
+mod a_gather_carries_its_finished_members;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -800,6 +806,8 @@ mod a_nodes_result_at_the_symbolic_scalar_is_its_keys;
 mod a_pick_of_a_pick_reaches_the_copy_it_reads;
 #[path = "sym_9_retry_interval.rs"]
 mod sym_9_retry_interval;
+#[path = "the_gather_reads_the_records_of_what_it_gathers.rs"]
+mod the_gather_reads_the_records_of_what_it_gathers;
 
 #[path = "m10_10_evidence_interval.rs"]
 mod m10_10_evidence_interval;
@@ -1017,3 +1025,5 @@ mod a_read_through_a_pick_reaches_its_copy_however_spelled;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_gather_records.rs"]
+mod review_gather_records;

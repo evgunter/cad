@@ -16,6 +16,9 @@
 //! design contract this crate implements.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+
+// `#[derive(MapScalar)]` names this crate by its path, here as elsewhere.
+extern crate self as geom_core;
 pub mod arc;
 pub mod bisect;
 pub mod bit_identity;
@@ -37,6 +40,7 @@ pub mod readable;
 pub mod real;
 pub mod rows;
 pub mod running;
+pub mod scalar_map;
 pub mod size;
 pub mod solved;
 pub mod spline;
@@ -102,6 +106,7 @@ pub use real::{
     poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
+pub use scalar_map_derive::MapScalar;
 pub use size::{Size, SizeRefusal, SizeRole};
 pub use spline::{KnotVector, SpanLocate, SpanSet, SplineError};
 pub use structure::{structure_ascends, structure_nonzero};

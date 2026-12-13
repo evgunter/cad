@@ -225,6 +225,21 @@ pub struct Advance<T> {
     hi: T,
 }
 
+/// **A dual's region on its value channel**, as
+/// [`crate::half_angle::Bisected`]'s.
+impl<B: Real> Advance<geom_core::Dual<B>>
+where
+    geom_core::Dual<B>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Advance<B> {
+        let Self { lo, hi } = self;
+        Advance {
+            lo: lo.without_tangent(),
+            hi: hi.without_tangent(),
+        }
+    }
+}
+
 impl<T: Real> Advance<T> {
     /// The least and greatest, ascending.
     pub const fn ends(&self) -> (T, T) {

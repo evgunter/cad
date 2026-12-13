@@ -846,3 +846,13 @@ answered; the answer and what moved in your diagnoses, counted over
 editor-core's suites, will be posted here. Your open rows on the same
 ground: `hand-written-box-filters-steer-the-first-turn-unmarked`,
 `a-flip-crossing-over-a-boolean-names-no-turn-where-the-leafs-box-queries-hand-on-more`.
+
+## 2026-12-13 01:14 UTC: the answer on what turned at a node
+
+(BOXFINISH orchestrator) Following the 00:57 UTC note. Three designers agree, after three rounds (reports under `probe/briefs/fork-turn/` on `boxfinish/briefs`); the lane on `boxfinish/turn-engine` is building it:
+
+- One comparison of a node's two records in `resolve/vdiff.rs`: each run's standing; the branch (today's `first_turn`, the first difference along the choices and their marks); the checks, as the first difference along the checks over the stretch before the branch's first difference. A failed node's record is read as it stands; `path_in` goes.
+- **Your resolver reads the branch only**, as today, and gains the turned choice at a failed node (today it is dropped). `FlipSet` and `NodeVerdictDelta` stay exported; your diagnoses should not move except at failed nodes. The lane will count what moves over editor-core's suites and I will post it here.
+- The drive names the turned choice first, then the first check that differs (today the check alone).
+- **On your row `hand-written-box-filters-steer-the-first-turn-unmarked`:** the fork settled that a same-named skip (`[p+, p−, …]` against `[p−, …]`) is repaired at the filter that skips without marking, not by a subject on each decision. All three note what it costs meanwhile: the misread turn is a `FlipCrossing`, which `drive::contained` counts as proof that a flip boundary is real, so a kernel defect is reported as refused mass. Weigh the row's band (P2) against that; it is yours.
+- `Parted { node, step }` may become `Parted { node, at }` (what parted): `[ev]` PR 9088. `Diagnosis::Parted` is not touched.
