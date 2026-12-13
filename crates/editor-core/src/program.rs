@@ -2770,7 +2770,8 @@ impl LoopProgram {
     /// **Where this loop is, as far as it resolves at `env`**: a whole
     /// loop's centre, or a chain's start
     /// ([`profile::path::prefix::loop_anchor`] of the steps that resolve
-    /// before the first that does not); `None` where that place does not
+    /// before the first that does not, or that is found from the pen);
+    /// `None` where that place does not
     /// resolve, and for a block, which lists no members here.
     pub(crate) fn anchor_at(
         &self,
@@ -2783,7 +2784,11 @@ impl LoopProgram {
             | LoopProgram::CircleSplit { centre: at, .. }
             | LoopProgram::Rectangle { centre: at, .. } => centre(at),
             LoopProgram::Chain(steps) => {
+                // A step found from the pen resolves only through the
+                // trace walk (`crate::trace`), and is no anchor: the steps
+                // before it are read.
                 let resolved: Vec<Step<f64>> = (steps.iter().enumerate())
+                    .take_while(|(_, step)| !crate::trace::step_runs_from_the_pen(step))
                     .map_while(|(i, step)| res_chain_step(step, env, loop_, program_index(i)).ok())
                     .collect();
                 profile::path::prefix::loop_anchor(&resolved)
