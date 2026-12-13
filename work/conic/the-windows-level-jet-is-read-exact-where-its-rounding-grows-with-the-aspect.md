@@ -120,8 +120,8 @@ The probe the row asked for, on main as PR 7543 left it.
   known gap of ±1.5 to ±1e3 Kε, at ε `EPS_MIN`, 1e-12 and 1e-9, K = 10.
   Coplanar: 13,824 reads, every one through `coplanar_ellipses`'s
   `Level`, none wrong. Tilted 0.3 and 1e-3 rad, so the window reads it:
-  24,192 reads and 48,144 window levels, none wrong. A grid of 2,048 of
-  them is the row `curve_pair::thin_far_rows`.
+  24,192 reads and 48,144 window levels, none wrong. A grid of 1,024 of
+  them is the row `curve_pair::thin_far_rows` (990 answer).
 - **Not shown.** That no admitted (ε, K) goes wrong. The one exposure
   named is a long piece's Taylor bound: `F″` carries a relative rounding
   of `δY/s`, which could cancel against a large `F(m)` at a clear
@@ -171,21 +171,40 @@ Truth is the exact level along the circle.
   `EPS_MIN`, three thousand times past that ε's admitted size, through
   `curve_pair::meet`, which reads no size limit.
 
-So, on the CONIC orchestrator's ruling, the level stays `F`. Its two
-sites state the argument (`pose::Level`'s docs, `window::local_taylor`):
-`F`'s rounding read as the length it stands for is a short chain's plus
-`1.5u·L`, and `D ≤ L·|F|` is loose by the factor that scales its
-rounding. The row drops to P2 on what it still holds:
+So, on the CONIC orchestrator's ruling, the level stays `F`, and its
+two sites (`pose::Level`'s docs, `window::local_taylor`) state what
+holds.
+
+**What holds, as the review of PR 9141 measured it** against a
+double-double truth of the stored numbers (40,000 points a pose).
+`|F̂ − F|/|∇F|` is:
+- held at its centre: 2.7 to 3.2 u·L, the `−1` of its centre form;
+- held on its arc, read away from its anchor: up to 5.8 u·L;
+- held on its arc, read beside its anchor: the coordinates' own, 0.2 u·L
+  at `L` = `R`.
+
+This corrects the `2·u·L` above and an earlier `1.5u·L` claim. Within
+the run's rounding reach `R` (`Tolerance::rounding_reach`: 998 m at
+`EPS_MIN`, 5,067 m at 1e-12, 5.07e6 m at 1e-9), `5.8u·R` is
+`0.36(K − 1)ε`, inside the headroom at any K. `D ≤ L·|F|` is loose by
+`L·|∇F|/2`, the factor that scales its rounding.
+`curve_pair::pose::level_rows` holds the three bounds with a quarter's
+margin. The admitted size read above as `ε/(6·10⁻¹⁶)` is a hand copy
+with no source constant; the rows read `R` instead, and pass at
+`L` = `R`.
+
+The row drops to P2 on what it still holds:
 
 - **The residue.** `F″` carries a relative rounding of `δ/s`, `δ` the
   in-plane coordinates' rounding, and a long piece's Taylor bound could
   cancel it against a large `F(m)` at a clear decision. Neither sweep met
   it, in-box or far.
 - **The door past the size limit.** `curve_pair::meet` answers a
-  centre-held ellipse far past the size the edge certificate admits,
-  where the level's `1.5u·L` reaches the band. No built body holds such
-  a carrier: the edge certificate refuses it. The door's refusal is
+  centre-held ellipse far past `R`, where the level's rounding reaches
+  the band. No built body holds such a carrier: the edge certificate
+  refuses it. The door's refusal is
   `a-curve-pair-reads-a-centre-held-far-conic-definitely-past-what-its-placement-fixes`.
 
-`curve_pair::thin_far_rows` holds both grids: the thin one and the far
-one up to each ε's admitted size.
+`curve_pair::thin_far_rows` holds both grids: the thin one (1,024 reads,
+990 answering, pinned) and the far one up to `R` (512 reads, all
+answering, pinned).

@@ -3,15 +3,16 @@
 //! The level `F` that the coplanar subdivision and the window read
 //! ([`super::pose`]'s `Level`) divides by the squared semi-axes, so its
 //! rounding read as a length through the larger semi-axis grows with the
-//! aspect. Read through its gradient it is the in-plane coordinates' own,
-//! a short chain's, plus `1.5u·L` of the centre form's `−1`. These rows
-//! set a circle beside a thin ellipse, and beside a far one up to the size
-//! the edge certificate admits, apart from it or crossing it by a known
-//! gap, and read the pair in both orders.
+//! aspect. Read through its gradient it is at most `5.8u·L`, which fits
+//! the headroom for `L` within the run's rounding reach `R`
+//! (`level_rows` holds that bound). These rows set a circle beside a thin
+//! ellipse, and beside a far one up to `R`, apart from it or crossing it
+//! by a known gap, and read the pair in both orders.
 
 #![allow(clippy::unwrap_used)]
 
 use geom::{Circle, Conic, Curve3, Ellipse, Frame};
+use geom_core::tolerance::Tolerance;
 use geom_core::{Band, Point3, Size, Vec3};
 
 use super::{Span, meet};
@@ -107,20 +108,25 @@ fn a_thin_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
         wrong.len(),
         wrong.join("\n")
     );
-    // Not vacuous: 990 of the 2048 reads answer today.
-    assert!(answered >= 900, "only {answered} of 2048 reads answered");
+    // Today's count, pinned: an answer that becomes a refusal, or one
+    // that becomes an answer, is judged against the truth and re-pinned.
+    assert_eq!(
+        answered, 990,
+        "of the 1024 reads, {answered} answered, not 990"
+    );
 }
 
 /// **A far ellipse's level reads no definite verdict against the truth,
-/// up to the size the edge certificate admits**: semi-axes `(L, L/3)`
-/// with `L` up to `ε/(6·10⁻¹⁶)`, the major vertex in the box, held at its
-/// far centre or on its arc there. A circle of radius 1 or 30 is set at
-/// the vertex or 50 m along the arc, coplanar or tilted `0.3` rad about
-/// the tangent, `3Kε` or `10³Kε` off either way, and read in both
-/// orders. Within that size the ellipse's own point stands off its stored
-/// curve by `2u·L`, under half of ε, so the placement's gap is the truth
-/// to well inside `3Kε`. Red where the level's `1.5u·L` reads a definite
-/// verdict across the band.
+/// up to the run's rounding reach**: semi-axes `(L, L/3)` with `L` up to
+/// `R` at each ε ([`Tolerance::rounding_reach`]), the major vertex in the
+/// box, held at its far centre or on its arc there. A circle of radius 1
+/// or 30 is set at the vertex or 50 m along the arc, coplanar or with its
+/// axis tilted `0.3` rad toward the tangent (about the outward normal),
+/// `3Kε` or `10³Kε` off either way, and read in both orders. Within `R`
+/// the ellipse's own point stands off its stored curve by about `2u·L`,
+/// at most `1.1ε`, so the placement's gap is the truth to well inside
+/// `3Kε`. Red where the level's rounding reads a definite verdict across
+/// the band.
 #[test]
 fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     let n = Vec3::new(0.0, 0.0, 1.0);
@@ -130,10 +136,10 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
     let mut wrong = Vec::new();
     let mut answered = 0;
     for (eps, big) in [
-        (emin, emin / 6e-16),
-        (1e-12, 1e-12 / 6e-16),
+        (emin, Tolerance::with_eps(emin).rounding_reach()),
+        (1e-12, Tolerance::with_eps(1e-12).rounding_reach()),
         (1e-9, 1e6),
-        (1e-9, 1e-9 / 6e-16),
+        (1e-9, Tolerance::with_eps(1e-9).rounding_reach()),
     ] {
         let band = Band::new(eps, K * eps).unwrap();
         for arc_held in [false, true] {
@@ -197,6 +203,9 @@ fn a_far_ellipses_level_reads_no_definite_verdict_against_the_truth() {
         wrong.len(),
         wrong.join("\n")
     );
-    // Not vacuous: every one of the 512 reads answers today.
-    assert!(answered >= 450, "only {answered} of 512 reads answered");
+    // Today's count, pinned as in the thin row.
+    assert_eq!(
+        answered, 512,
+        "of the 512 reads, {answered} answered, not 512"
+    );
 }

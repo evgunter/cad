@@ -2363,7 +2363,7 @@ fn coplanar_ellipses<T: Decide>(
         residual_reach: Some(reach),
     };
     // Read exact, as the window reads it: its rounding read as a length
-    // is a short chain's ([`Level`]).
+    // fits the headroom within the rounding reach ([`Level`]).
     let jet = |theta: T| level.jet_at(theta).map(geom_core::Rounded::exact);
     let local = Local {
         at: &jet,
@@ -2384,23 +2384,17 @@ fn coplanar_ellipses<T: Decide>(
 /// `w` the centres' offset, `R` `a`'s size and `s` `b`'s smaller
 /// semi-axis, which at a far or thin pair reaches the band's zero.
 ///
-/// **Its rounding read as a length is a short chain's**, so the jet is
-/// read exact (DESIGN `[simple.conditioned]`). `F` rounds by at most
-/// `|∇F|·δ + 3u`, `δ` the rounding of the point's in-plane coordinates
-/// about `b`'s stored point, and `|∇F| ≥ 2/L`, `L` the larger semi-axis:
-/// as the distance it stands for, `δ` plus `1.5u·L`: `δ` the admission
-/// rule's short chain, and `1.5u·L` under a third of ε while `L` is within
-/// the size the edge certificate admits (about `ε/(6·10⁻¹⁶)`).
-/// A reader turns `F` into a length through its gradient
-/// ([`geom::level_clearance`], the window's local bounds on `D`), or through
-/// `D ≤ L·|F|`, which is loose by `L·|∇F|/2 ≥ 1`, the factor that scales
-/// its rounding: the bound computed falls short of `D` by at most `δ`. So
-/// `F`'s rounding times `L` grows with `b`'s aspect while the distance it
-/// moves does not. Held on its arc, `b` reads `F` about its anchor, and
-/// nothing of size `L` enters
-/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`
-/// holds the measurements, and the one exposure: `F″` carries a relative
-/// rounding of `δ/s`, which a long piece's Taylor bound reads).
+/// **Its rounding read as a length fits the headroom**, so the jet is
+/// read exact (DESIGN `[simple.conditioned]`). Measured against the stored
+/// numbers (`level_rows`), `|F̂ − F|/|∇F|` is at most `3.2u·L`, `L` `b`'s
+/// larger semi-axis, held at its centre (the `−1` of its centre form);
+/// held on its arc, `5.8u·L` read away from its anchor and `0.2u·L` beside
+/// it. For `L` within the run's rounding reach `R`
+/// ([`geom_core::tolerance::Tolerance::rounding_reach`]) that is at most
+/// `0.36(K − 1)ε`, at any K. A reader turns `F` into a length through its
+/// gradient or through `D ≤ L·|F|`, which is loose by the factor that
+/// scales its rounding
+/// (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`).
 /// A reading over a piece takes the jet at its middle and
 /// [`Level::fourth`] for Taylor's remainder, a bound that needs no
 /// precision.
@@ -2460,10 +2454,13 @@ impl<T: Decide> Level<'_, T> {
     /// A sum of non-negative terms, raised past its roundings ([`up`]):
     /// `|x₀|`'s twelve (the product by `A²`, the charge's nine, its sum
     /// with `|X|`, and `A²` again),
-    /// `ρ`'s fourteen (two dot products, two squares, a sum, a root), each
+    /// `ρ`'s fifteen (two dot products, two squares, a sum, a root, the sum
+    /// with its charge: the dot products cancel where `a`'s axis lies along
+    /// one of `b`'s, so their rounding is charged absolutely, at `a`'s
+    /// semi-axes' scale, [`geom_core::rounding_charge`]), each
     /// side's seven (the square `A²` one, the two products by `|x₀|` and
     /// `ρ`, `ρ²`, its factor eight, the sum and the quotient) and the
-    /// sides' sum one: 34.
+    /// sides' sum one: 35.
     pub(super) fn fourth(&self) -> T {
         self.fourth
     }
@@ -2510,8 +2507,11 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         r0.0.max(r2.0).min(r1.0.max(r3.0)) + charge,
         r0.1.max(r2.1).min(r1.1.max(r3.1)) + charge,
     );
+    // `ρ`'s dot products cancel where `a`'s axis lies along `b`'s: their
+    // rounding is absolute, at `a`'s semi-axes' scale.
+    let rho_charge = geom_core::rounding_charge(ka.speed_hi());
     let side = |axis: Vec3<T>, x0: T, square: T| {
-        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt();
+        let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt() + rho_charge;
         (two * x0 * rho + eight * rho.powi(2)) / square
     };
     Level {
@@ -2519,7 +2519,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         b: kb,
         axes: (ub, vb),
         squares,
-        fourth: up::<34, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
+        fourth: up::<35, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
     }
 }
 
@@ -3120,3 +3120,6 @@ mod one_line_rows {
         assert_eq!(one_line((a, la), (b, lb), band), Ok(false));
     }
 }
+
+#[cfg(test)]
+mod level_rows;

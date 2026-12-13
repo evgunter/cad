@@ -74,7 +74,7 @@
 //! origin for `H`, which at a far, thin or large pair reaches the band's
 //! zero. Read about the piece, `H` rounds as its few local terms do, and
 //! the far centre drops out of both; `F`'s rounding, read as the length
-//! it stands for, is a short chain's ([`Level`]).
+//! it stands for, fits the headroom within the rounding reach ([`Level`]).
 
 //! **On, along `b`.** Where `a` touches `b`, tangent to it, `d` stays
 //! within the zero band `z` over a run about `√(2z/κ)` long, `κ` their
@@ -160,8 +160,7 @@ enum SpanRead {
 /// it (module docs, (ii)). The height's jet is a short division-free
 /// chain on in-box coordinates, which the run's admission rule covers;
 /// the level's divides by the squared semi-axes, and read as the length
-/// it stands for, through its gradient, is a short chain's too
-/// ([`Level`]).
+/// it stands for fits the headroom within the rounding reach ([`Level`]).
 fn local_taylor<T: Decide>(jet: [T; 4], top: T, w: T) -> Taylor<T> {
     Taylor::over(jet.map(Rounded::exact), top, w)
 }
