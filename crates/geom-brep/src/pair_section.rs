@@ -4558,10 +4558,12 @@ impl<T: Decide> CarriedSection<T> {
     /// in the section, and where a dot is not a point the scalar holds: a
     /// germ whose ray is not read names none, and [`Self::end_at`] reads
     /// it so.
-    pub fn ray_along(&self, n: usize, dir: Vec3<T>) -> Option<(NodeLine, RaySense)> {
+    pub fn ray_along(&self, n: usize, dir: Vec3<T::Value>) -> Option<(NodeLine, RaySense)> {
         let node = self.nodes.get(n)?;
         let rays = node.rays();
-        let dots = [0, 1, 2, 3].map(|i| dir.dot(rays[i]).point_value());
+        let dots = [0, 1, 2, 3].map(|i| {
+            geom_core::SpanLocate::point_value(dir.dot(rays[i].map(Real::without_tangent)))
+        });
         let dots = [dots[0]?, dots[1]?, dots[2]?, dots[3]?];
         Some(SectionNode::<T>::RAYS[SectionNode::<T>::nearest_ray(dots)])
     }

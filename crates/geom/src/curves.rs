@@ -330,6 +330,17 @@ impl<T: Real> Curve3<T> {
             .map(|e| Self::Ellipse(e.seamed_near(theta)))
     }
 
+    /// An [`Curve3::Ellipse`] [seamed across](Ellipse::seamed_across)
+    /// `theta`; `None` for every other kind.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Option<Self>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse()
+            .map(|e| Self::Ellipse(e.seamed_across(theta)))
+    }
+
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
     /// kind.
     #[must_use]
@@ -779,6 +790,16 @@ pub struct LinePair<T> {
 }
 
 impl<T: Real> Line<T> {
+    /// This line on the value channel ([`Real::without_tangent`] of its
+    /// origin and direction), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> Line<T::Value> {
+        Line {
+            origin: self.origin.map(Real::without_tangent),
+            dir: self.dir.map_scalar(Real::without_tangent),
+        }
+    }
+
     /// **The closest approach of this line and `other`**, in closed form
     /// ([`LinePair`]): `s` on this line and `t` on `other`, from the
     /// lines' Gram system, and the squared sine between them. It decides
