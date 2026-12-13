@@ -969,3 +969,38 @@ The delta review runs on Opus at the same tier, in its own cloud
 session (session_013mPGJ4mSauqNBT6awHzYho), because three reviews
 already share this box. Its tests go to
 `ux/profile-rows-reviewer-tests-3`.
+
+## 2026-12-13: 9033 delta review 3 (Fable) and round 4
+
+Delta review 3 ran at 7df55fec5b, on Fable 5.2. The round's own fixes
+hold: the row split, the per-frame `base`, `drawn_alone` and the keyed
+memory. It read all 14 `hold::block` sites. It found:
+- **MAJOR: the addendum was not done.** The status block holds links
+  and recourse buttons under lines that change height (81 → 165 px),
+  with no act of the person needed. Placement and product share the
+  shape.
+- **should-fix:**
+  - the new "one home" for a lone zero has a dead arm, regresses
+    placement on `0.0`, and duplicates the kernel's `Formula::is_zero`;
+  - the filed chord defect is not real (the slot's close is refused
+    for an undeclared tangent seam), and the lane's D test cannot go
+    red for arcs;
+  - a last-pass change can displace the row for good.
+- Nits.
+
+Its tests are on `ux/editing-reviewer-tests-3` (4aff0515e5, five red).
+Round 4 went to the lane. The template-zero row now names the ignored
+test.
+
+The cross-model read earned its place: Fable found the addendum gap
+and the zero rule's kernel home, which the lane's account did not
+mention. (This is not a reviewer-experiment row. The user asked that
+reviewer experiments not be recorded this sitting; this is the tier
+choice logged at dispatch.)
+
+Two class findings:
+- **"One home" minted beside an existing kernel home is a second
+  spelling.** Before adding a home for a rule, grep the kernel for it.
+- **A lane's account that silently omits an item from its brief**
+  (the addendum) is a gap the orchestrator has to check against the
+  brief, item by item, before dispatching the next review.

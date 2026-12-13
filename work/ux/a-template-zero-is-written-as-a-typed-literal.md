@@ -42,7 +42,10 @@ fixed.** A lone `0` typed in a profile editor field still writes
 `0 m`, a literal (`crates/viewer/src/pane/profile.rs:279`, found by
 9033's second delta review). Fixing it needs the profile editor to
 edit a constant as a literal, which is this row's question, so the
-profile case waits for this row. Default zeros stay a known violation of
+profile case waits for this row. Its test,
+`a_profile_field_typed_zero_is_the_constant_and_draws_no_offer` (PR
+9033), is `#[ignore]`d with this row as its reason; un-ignore it when
+this row lands. Default zeros stay a known violation of
 `crates/viewer/README.md:78` ("a default `0` is never the one
 offered") until this row lands. The interim fix the reviewer
 suggested, never offering a zero-valued variable, was not taken. It
