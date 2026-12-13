@@ -245,3 +245,11 @@ The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) −
   - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
   - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
   - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/spline-seam`) **Closed `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`: a planar spline edge's plane parts the dome's quarters.**
+  - **Re-measured on main `0a692459ed`.** PR 8900 did not move the row. Tier 3 classes a spline-beside edge `None`, and a spline face has no `implicit_of`, so the tangent-seam arm never runs.
+  - **Where it stopped.** Traced: every refusal is the depth floor beside the pole. A quarter's cell along the meridian meets the other quarter's cell, which does not reach the meridian, about 1e-8 m away. No plane is built through a spline edge, and the edge's graph has no value to sign that cell.
+  - **The fix is first order.** All four shared edges are meridians: the fixture's knot lines are too, at 90° and 270°.
+    - `injective::spline_plane` builds the plane of a spline edge whose control points are points decided coplanar by an exact expansion.
+    - A corner's regular side beside a collapsed one is marked `on_edges` and read on its edges under a plane listing them.
+    - All six pairs hold in 23–28 splits. The pin turns to `Holds`. Both halves and the plane's three exactness checks are mutation-checked.
+  - **Filed:** `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` (P3), `a-spline-face-short-of-its-collapsed-side-is-not-run-on` (P3; moved out of the closed row), and `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` (P3, design: the fork, no witness).

@@ -74,7 +74,8 @@ Lane `embedsmooth/spline-seam`, from main `0a692459ed`.
 
 **Re-measure.** PR 8900 did not move this row. On main all four
 edge-sharing pairs still refuse `Uncertified { shared: Edge(_), arm:
-Departure }` (hosted probe run 49065162529; the pin passes). PR 8900's
+Departure }` (hosted probe run 49065162529; the pin passes). They now
+refuse after 879 splits each, against 209 when this row was filed. PR 8900's
 tangent-seam arm never runs on these pairs:
 - Tier 3 classes the shared edge `None`, not `Seam`. Check 4 exempts an
   edge beside a spline face by kind (`rest_facts::EdgeClass`).
@@ -116,11 +117,18 @@ leaves its meridian plane.
   does.
 
 **Result.** All six pairs hold. Each edge-sharing pair takes 28 splits
-(it took 209 to refuse), and each pole-only pair still takes 23.
+(on main they refuse in 879), and each pole-only pair still takes 23.
 
-**Mutation check.** Each half is red without the other. With the plane
-alone the edge pairs refuse `Uncertified Departure` at the edge in 539
-splits. The other half was checked the same way: see the PR.
+**Mutation check** (local, every mutant reverted):
+- With no plane for a spline edge, the edge pairs refuse `Uncertified
+  Departure` at the edge in 879 splits, as on main.
+- With the plane but without the corner's side read on its edges, they
+  refuse the same way in 539 splits.
+- `a_spline_edge_has_a_plane_only_where_its_points_are_one_plane_exactly`
+  goes red in each of three cases:
+  - the coplanarity test skipped: "a point an ulp off";
+  - the span test skipped: "every point on a line";
+  - a bracket read by its middle: "a point held as a bracket".
 
 **Left open, filed:**
 - `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane`: with

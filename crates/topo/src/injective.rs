@@ -39999,7 +39999,7 @@ mod presentation_rows {
                 vec![1.0; 4],
             )
             .expect("the curve")
-            .map_scalar(geom_core::lift::Embed)
+            .map_scalar(at)
         };
         let t = 0.3;
         let on = [
