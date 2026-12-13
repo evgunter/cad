@@ -8293,7 +8293,7 @@ pub trait AtRestPolicy:
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError>;
 
     /// **This scalar's edge door at rest**: what
@@ -8717,7 +8717,7 @@ impl AtRestPolicy for f64 {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -8927,7 +8927,7 @@ impl AtRestPolicy for geom_core::Probe {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9135,7 +9135,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9334,7 +9334,7 @@ where
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9550,7 +9550,7 @@ where
         _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
-        _locus: &[&geom_brep::LocusCertificate<Self>],
+        _locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::minting_attach(spec, surfaces, band)
     }

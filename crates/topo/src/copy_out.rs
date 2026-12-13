@@ -44,7 +44,7 @@
 //! locus over its pair as it was ordered), so a
 //! copy is compared with a plain build in two parts: every stored number
 //! but a certificate-kind field (an edge's certificate and locus, a row's
-//! certificate and support) bit for bit against the plain body, and the
+//! certificate with its support) bit for bit against the plain body, and the
 //! certificate-kind fields against the plain body copied out at its own
 //! scalar, which earns them as this copy does.
 //!

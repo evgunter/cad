@@ -119,7 +119,7 @@ fn lofted<T: Driven>() -> Body<T> {
 }
 
 /// The fields a copy derives again rather than carry.
-const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
+const CERTIFICATE_KIND: [&str; 2] = [": certificate", ": locus"];
 
 /// What `dual`'s copy is held to against `plain`.
 #[derive(Clone, Copy, PartialEq)]

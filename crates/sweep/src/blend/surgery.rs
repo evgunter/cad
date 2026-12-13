@@ -4337,7 +4337,7 @@ pub(super) fn split_param_in_span<T: Decide + Bounds>(
     let sc = certified_curve(body, seam)?;
     let (st0, st1) = sc.params();
     // THE PERIOD GUARD (function docs). The stored window's turn is the
-    // edge certificate's ([`geom_brep::CertifiedTurn`]), decided at
+    // edge certificate's ([`geom_brep::SpanTurn`]), decided at
     // certification's band: a window short of a turn proceeds, and a
     // whole turn refuses typed rather than cutting blind.
     //

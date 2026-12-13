@@ -57,7 +57,7 @@ fn three_dual_interval_bodies_copy_out_to_their_interval_builds() {
         let carried: Vec<_> = stored_differences(&own, plain)
             .into_iter()
             .filter(|d| {
-                ![": certificate", ": locus", ": support"]
+                ![": certificate", ": locus"]
                     .iter()
                     .any(|kind| d.ends_with(kind))
             })
@@ -127,7 +127,7 @@ fn a_symbolic_box_copies_out() {
     let differ: Vec<_> = stored_differences(&copy, &plain)
         .into_iter()
         .filter(|d| {
-            ![": certificate", ": locus", ": support"]
+            ![": certificate", ": locus"]
                 .iter()
                 .any(|kind| d.ends_with(kind))
         })

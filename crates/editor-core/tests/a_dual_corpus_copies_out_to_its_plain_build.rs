@@ -9,7 +9,7 @@
 //!   `Debug` leaves out), certificates included;
 //! - the plain body's copy differs from the plain body in
 //!   certificate-kind fields alone: an edge's certificate and locus and a
-//!   row's certificate and support, which a plain build carries from the
+//!   row's certificate with its support, which a plain build carries from the
 //!   certification that first made them (through a move, a split, a key
 //!   remap) where the copy derives them for the record as it stands;
 //! - the dual body's copy finishes at `f64`.
@@ -36,7 +36,7 @@ use geom_core::{Dual64, Tol};
 
 /// The fields a copy derives again rather than carry
 /// (`topo::copy_out::stored_differences`' names).
-const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
+const CERTIFICATE_KIND: [&str; 2] = [": certificate", ": locus"];
 
 /// The node bodies the corpus builds at both scalars, counted when this
 /// row was written (the 33 corpus documents; the 5735 bodies of the

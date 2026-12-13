@@ -51,6 +51,29 @@ use geom_core::Real;
 use geom_core::k_stats::{self, Replayable};
 use geom_core::predicate::Band;
 
+/// **An edge's locus certificate as the scalar holds a record**
+/// ([`Real::Carries`]): the certificate where the scalar certifies, and
+/// at a dual nothing, by type. A door at a bare bound hands it on as it
+/// is; only a certifying door opens it.
+///
+/// ```compile_fail,E0308
+/// use geom_brep::{HeldLocus, LocusCertificate};
+/// use geom_core::Dual64;
+/// fn held(locus: LocusCertificate<Dual64>) -> HeldLocus<Dual64> {
+///     locus
+/// }
+/// ```
+///
+/// and the same holds one at a certifying scalar:
+///
+/// ```
+/// use geom_brep::{HeldLocus, LocusCertificate};
+/// fn held(locus: LocusCertificate<f64>) -> HeldLocus<f64> {
+///     locus
+/// }
+/// ```
+pub type HeldLocus<T> = <T as Real>::Carries<LocusCertificate<T>>;
+
 /// C2's limbs 2–3 over one support (module docs). Cheap to clone: the
 /// support is shared.
 #[derive(Clone, Debug)]
@@ -67,28 +90,6 @@ struct Support<T: Real> {
     band: Band,
     /// The decisions the limbs recorded, which a read replays.
     recorded: Replayable,
-}
-
-#[cfg(any(test, feature = "test-support"))]
-impl<T: Real> LocusCertificate<T> {
-    /// Whether `other` holds the same support, every field: the carrier
-    /// and the pair by their stored numbers, the rest by `Debug`.
-    pub(crate) fn stored_numbers_equal<U: Real>(&self, other: &LocusCertificate<U>) -> bool {
-        use geom_core::scalar_map::stored_numbers as n;
-        let Support {
-            carrier,
-            params,
-            pair,
-            band,
-            recorded,
-        } = &*self.0;
-        let theirs = &*other.0;
-        n(carrier) == n(&theirs.carrier)
-            && n(params) == n(&theirs.params)
-            && n(pair) == n(&theirs.pair)
-            && *band == theirs.band
-            && *recorded == theirs.recorded
-    }
 }
 
 impl<T: Real> LocusCertificate<T> {

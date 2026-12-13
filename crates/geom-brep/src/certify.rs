@@ -76,7 +76,7 @@ use crate::dihedral::{
 };
 use crate::implicit::implicit_residual;
 use crate::keys::{SurfaceKey, SurfaceMiss};
-use crate::locus_certificate::LocusCertificate;
+use crate::locus_certificate::{HeldLocus, LocusCertificate};
 use crate::pcurve_cache::IncidenceDoor as _;
 use crate::pcurve_cache::{Pcurve, PcurveCertifyError, PcurveCheck, StatedDoor, chart_pcurve_over};
 use crate::recourse::{
@@ -2312,20 +2312,22 @@ pub struct Certificate<T: Real> {
     pub max_residual: T,
 }
 
-/// **A certified edge's turn**: its parameter interval, its extent
-/// decided forward from that interval, and where the extent stands
-/// against one period ([`Within`]) — never over one, which does not
-/// certify. Minted by check 2 alone, so a reader of a conic span reads
+/// **An edge's turn**: its parameter interval, its extent decided
+/// forward from that interval, and where the extent stands against one
+/// period ([`Within`]) — never over one, which the mint refuses. A
+/// selection, not a bound (the `geom-core` README, DL5.3): check 2
+/// decides it at the mint at every deciding scalar, a dual on its value
+/// channel. Minted by check 2 alone, so a reader of a conic span reads
 /// the interval and its extent from one source.
 #[derive(Clone, Copy, Debug)]
-pub struct CertifiedTurn<T> {
+pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,
     turn: Within,
 }
 
-impl<T: Copy> CertifiedTurn<T> {
-    /// The certified interval `(param_start, param_end)`.
+impl<T: Copy> SpanTurn<T> {
+    /// The interval `(param_start, param_end)`.
     pub fn params(&self) -> (T, T) {
         self.params
     }
@@ -2384,12 +2386,12 @@ pub struct EdgeCurve<T: Real> {
     param_start: T,
     param_end: T,
     /// Check 2's turn: the interval's extent against one period.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     certificate: T::Carries<Certificate<T>>,
-    /// The locus part of the certificate with its support
-    /// ([`LocusCertificate`]), where check 6 ran: `None` on every other
-    /// description and at a scalar that does not certify.
-    locus: Option<LocusCertificate<T>>,
+    /// The locus part of the certificate with its support, held as the
+    /// certificate is ([`HeldLocus`]), where check 6 ran: `None` on
+    /// every other description and wherever a door left it behind.
+    locus: Option<HeldLocus<T>>,
 }
 
 /// The edge as it is stored. The reading is a function of the carrier
@@ -2462,7 +2464,7 @@ pub struct MintedEdge<T: Real> {
     reading: Option<Curve3<T>>,
     param_start: T,
     param_end: T,
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: geom_core::TangentTransport> EdgeCurve<T> {
@@ -2693,7 +2695,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
             param_end: spec.param_end,
             turn,
             certificate: T::carried(certificate),
-            locus,
+            locus: locus.map(T::carried),
         })
     }
 
@@ -2753,7 +2755,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
             lane,
             stated,
             band,
-            self.locus.as_ref().as_slice(),
+            self.locus.as_ref().map(T::held).as_slice(),
         )
         .map(|checked| checked.certificate)
         .map_err(StatedSpan::at_a_door)
@@ -3734,10 +3736,11 @@ impl<T: Real> EdgeCurve<T> {
     }
 
     /// The locus part of the certificate with the support it was
-    /// derived over ([`LocusCertificate`]), where check 6 ran. A door
-    /// that keeps this edge's carrier, interval and surfaces hands it to
-    /// [`EdgeCurve::certify_carrying`].
-    pub fn locus_certificate(&self) -> Option<&LocusCertificate<T>> {
+    /// derived over, held as the scalar holds a record ([`HeldLocus`]).
+    /// A door that keeps this edge's carrier, interval and surfaces hands
+    /// it to the scalar's edge door, which opens it where it certifies
+    /// ([`EdgeCurve::certify_carrying`]).
+    pub fn locus_certificate(&self) -> Option<&HeldLocus<T>> {
         self.locus.as_ref()
     }
 
@@ -3745,7 +3748,7 @@ impl<T: Real> EdgeCurve<T> {
     /// stored carrier, as check 2 decided it at the mint: `None` on a
     /// carrier with no period (a line, a clamped spline). An edge on a
     /// periodic cubic carries its loop's, though it reads as a spline.
-    pub fn turn(&self) -> Option<&CertifiedTurn<T>> {
+    pub fn turn(&self) -> Option<&SpanTurn<T>> {
         self.turn.as_ref()
     }
 
@@ -3829,7 +3832,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3886,7 +3889,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start: self.param_start,
             param_end: self.param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: self.locus.clone(),
         })
     }
@@ -3942,7 +3945,7 @@ impl<T: Real> EdgeCurve<T> {
             param_start,
             param_end,
             turn: self.turn,
-            certificate: self.certificate,
+            certificate: self.certificate.clone(),
             locus: None,
         }
     }
@@ -4228,11 +4231,7 @@ impl<T: Real> EdgeCurve<T> {
         );
         differ(
             "locus",
-            match (locus, &other.locus) {
-                (None, None) => true,
-                (Some(a), Some(b)) => a.stored_numbers_equal(b),
-                _ => false,
-            },
+            format!("{locus:?}") == format!("{:?}", other.locus),
         );
         out
     }
@@ -4963,7 +4962,7 @@ fn resolve_spec<T: Decide>(
 fn decide_turn<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     band: Band,
-) -> Result<Option<CertifiedTurn<T>>, CertifyError> {
+) -> Result<Option<SpanTurn<T>>, CertifyError> {
     let (t0, t1) = (spec.param_start, spec.param_end);
     // ---- Check 2: interval span (forward direction; winding bound) —
     // see the check-sequence docs. Spans are metered as arc length so
@@ -5048,7 +5047,7 @@ fn decide_turn<T: Decide>(
                 let rate = geom::carrier_speed::turn_defect_rate(periodic, t0, extent);
                 one_turn.turn(WINDING_ROWS, extent, rate, band)
             };
-            Some(CertifiedTurn {
+            Some(SpanTurn {
                 params: (t0, t1),
                 extent,
                 turn: wound(turn)?,
@@ -5592,11 +5591,7 @@ fn mint_checks<T: Decide>(
 
 /// What the mint derives: the canonical description, check 2's turn and
 /// a periodic carrier's reading.
-type Minted<T> = (
-    EdgeDescription<T>,
-    Option<CertifiedTurn<T>>,
-    Option<Curve3<T>>,
-);
+type Minted<T> = (EdgeDescription<T>, Option<SpanTurn<T>>, Option<Curve3<T>>);
 
 /// What the certification engine derives: the certificate, the
 /// canonical description, check 2's turn, a periodic carrier's reading,
@@ -5604,7 +5599,7 @@ type Minted<T> = (
 struct Checked<T: Real> {
     certificate: Certificate<T>,
     canonical: EdgeDescription<T>,
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
     reading: Option<Curve3<T>>,
     locus: Option<LocusCertificate<T>>,
 }
@@ -5643,7 +5638,7 @@ struct ReadSpec<T: Real> {
     on_view: Option<EdgeCurveSpec<T>>,
     /// Check 2's turn, decided on the stored loop: the view has no
     /// period to stand an extent against.
-    turn: Option<CertifiedTurn<T>>,
+    turn: Option<SpanTurn<T>>,
 }
 
 impl<T: Decide> ReadSpec<T> {
@@ -5671,11 +5666,7 @@ impl<T: Real> ReadSpec<T> {
 
     /// Check 2's turn for the spec the checks read: the stored loop's
     /// where the edge is on one, else the spec's own.
-    fn turn(
-        &self,
-        spec: &EdgeCurveSpec<T>,
-        band: Band,
-    ) -> Result<Option<CertifiedTurn<T>>, CertifyError>
+    fn turn(&self, spec: &EdgeCurveSpec<T>, band: Band) -> Result<Option<SpanTurn<T>>, CertifyError>
     where
         T: Decide,
     {

@@ -489,7 +489,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body
     /// carries no certificate (DL3).
-    type Carries<C: Copy + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
+    type Carries<C: Clone + core::fmt::Debug + Send + Sync + 'static> = crate::real::Uncertified;
 
     /// **Runs nothing** (DL5.3): the half's checks are the base
     /// evaluation's finding, and a dual pass does not make it again.
@@ -874,7 +874,7 @@ impl<T: KinkJacobian> Real for Dual<T> {
 /// A dual's doors construct and never check (DL1, DL3): what it holds in
 /// a certifying door's record's place is [`crate::Uncertified`].
 impl<T: KinkJacobian> crate::real::TangentTransport for Dual<T> {
-    fn uncertified<C: Copy + core::fmt::Debug + Send + Sync + 'static>() -> crate::real::Uncertified
+    fn uncertified<C: Clone + core::fmt::Debug + Send + Sync + 'static>() -> crate::real::Uncertified
     {
         crate::real::Uncertified
     }

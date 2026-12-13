@@ -128,9 +128,9 @@ fn a_carried_certificate_does_not_survive_the_copy() {
         "a carried certificate is derived again: {differ:?}"
     );
     assert!(
-        differ.iter().all(|d| d.ends_with(": certificate")
-            || d.ends_with(": locus")
-            || d.ends_with(": support")),
+        differ
+            .iter()
+            .all(|d| d.ends_with(": certificate") || d.ends_with(": locus")),
         "nothing but a certificate differs: {differ:?}"
     );
 }
