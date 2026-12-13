@@ -23,8 +23,12 @@ docs/DESIGN-FORK-PROTOCOL.md`, after a fetch).
 ## Rules
 
 1. **Population.** Every design fork that goes to Ev as an `[ev]` PR
-   is a row. A sequencing decision, a file move, or any other `[ev]`
-   PR that asks no design question is not.
+   and is weighed under rule 2 is a row. A fork that is not
+   especially tricky is weighed by two Opus designers instead (Ev,
+   2026-12-13) and is not a row; its `[ev]` PR still carries each
+   designer's `For Ev` section, labelled and unattributed. A
+   sequencing decision, a file move, or any other `[ev]` PR that asks
+   no design question is not a row either.
 2. **The designers.** One Opus and one Fable designer; on a fork
    drawn for it (rule 3), a second Opus designer too. All are
    dispatched CONCURRENTLY with the SAME statement of the problem (no
