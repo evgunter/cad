@@ -2964,6 +2964,39 @@ mod tests {
         }
     }
 
+    /// **A narrowed read at a seat taking every member is offered every
+    /// member back**, and a click answers the pick with no member; a read
+    /// still whole is offered none.
+    #[test]
+    fn a_narrowed_member_row_offers_every_member_back() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-widen", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            2,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let whole = painted_after_clicking("[1]", |ui| {
+            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+        });
+        assert!(
+            !whole.contains(super::EVERY_MEMBER),
+            "a read still whole has nothing to widen: {whole}"
+        );
+        tool.choose_member(0, vec![1]);
+        let mut chosen = None;
+        let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
+            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+                chosen = Some(choice);
+            }
+        });
+        assert_eq!(chosen, Some((0, None)), "{drawn}");
+    }
+
     /// The part form paints the index field with its numbering
     /// sentence.
     #[test]
