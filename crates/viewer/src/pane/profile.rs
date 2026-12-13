@@ -151,9 +151,11 @@ impl ViewerBehavior<'_> {
 }
 
 /// **The pane's doors over one node's slots** — [`SlotDoors`] drawn by
-/// the slot row's own methods (`pane::properties`): the unit picker
-/// ([`ViewerBehavior::slot_unit_ui`]), and the probe, naming and notes
-/// under a row ([`ViewerBehavior::held_slot_doors_ui`]).
+/// the slot row's own methods (`pane::properties`): the doors menu's
+/// list in the step's handle menu
+/// ([`ViewerBehavior::held_slot_door_menu_ui`]) and on a right-click of
+/// a field ([`ViewerBehavior::held_slot_context_doors`]), and the open
+/// doors and notes under a row ([`ViewerBehavior::held_slot_doors_ui`]).
 struct PaneSlots<'p, 'a> {
     pane: &'p mut ViewerBehavior<'a>,
     node: RecipeNodeId,
@@ -172,6 +174,11 @@ impl SlotDoors for PaneSlots<'_, '_> {
         self.pane
             .held_slot_doors_ui(ui, self.node, rows, self.untouched);
     }
+
+    fn context(&mut self, field: &egui::Response, row: (&SlotRow, &str)) {
+        self.pane
+            .held_slot_context_doors(self.node, row, field, self.untouched);
+    }
 }
 
 /// **What a committed slot's field has behind it** at the edit door:
@@ -187,6 +194,9 @@ pub(crate) trait SlotDoors {
     /// A door opened from that menu, and the notes of `rows`, under
     /// the row that drew them.
     fn under(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]);
+    /// The doors of `row` (its slot and its field's name), opened by a
+    /// right-click on the `field` drawn for it.
+    fn context(&mut self, _field: &egui::Response, _row: (&SlotRow, &str)) {}
 }
 
 /// What one gesture or keyboard edit of a held field does
@@ -231,12 +241,13 @@ fn held_field(
     held: &mut f64,
     refused: Option<&str>,
     notices: &mut Vec<frame::Message>,
-) -> Option<HeldEntry> {
+) -> (Option<HeldEntry>, Option<egui::Response>) {
     // The step's arguments wrap on lines of their own (`step_rows_ui`):
     // a field that has no room left on this one goes to the next,
     // where it has all of it.
     let mut showing = FieldShowing {
         room: FieldRoom::Wrapping,
+        unit: crate::pane::properties::unit_in_field(row, notation),
         ..slot_showing(row, Some(name), refused, notation)
     };
     let driven = row.driver.is_driven();
@@ -250,7 +261,7 @@ fn held_field(
         props::rendering_unit(row.dimension, row.unit, notation),
     );
     let mut acts = Vec::new();
-    value_field_ops(
+    let field = value_field_ops(
         ui,
         showing,
         GestureVocabulary::held(
@@ -292,7 +303,7 @@ fn held_field(
             HeldAct::Rest => {}
         }
     }
-    typed
+    (typed, field)
 }
 
 /// **The edit door's arguments**, for one held loop. Every argument
@@ -341,23 +352,21 @@ impl ArgDoors for HeldArgs<'_, '_> {
             .as_ref()
             .filter(|(at, each, _, _)| *at == row && *each == arg)
             .map(|(_, _, text, _)| text.as_str());
-        if let Some(entry) = held_field(
+        let (entry, field) = held_field(
             ui,
             (self.node, self.notation),
             (&held, name),
             value,
             refused,
             &mut self.notices,
-        ) {
+        );
+        if let Some(entry) = entry {
             self.typed.push((row, arg, entry));
         }
-        // The editor's `written in` row says the unit a bare number is
-        // read in; a value written in another unit says its own.
-        let unit = |written| props::rendering_unit(held.dimension, written, self.notation);
-        if let Some(own) = unit(held.unit).filter(|own| Some(*own) != unit(None)) {
-            ui.weak(own.symbol());
-        }
         if let Some(committed) = of(&self.committed) {
+            if let (Some(doors), Some(field)) = (self.slots.as_deref_mut(), field.as_ref()) {
+                doors.context(field, (&committed, name));
+            }
             self.drawn.push((row, committed, name.to_owned()));
         }
     }
@@ -2497,7 +2506,7 @@ mod tests {
         let session = crate::session::DocSession::inline(doc, tol);
         let mut drafts = Drafts::default();
         let mut edited = Vec::new();
-        let painted = crate::pane::headless::painted_after_clicking("0.0577", |ui| {
+        let painted = crate::pane::headless::painted_after_clicking("0.0577 m", |ui| {
             let edit = drafts
                 .profile_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
@@ -2751,10 +2760,10 @@ mod tests {
         // Each field is the run painted next after its head,
         // `<name> = ` ([`crate::props::Equation::head`]).
         for field in [
-            ["x = ", "0.002"],
-            ["y = ", "-0.001"],
-            ["width = ", "0.03"],
-            ["height = ", "0.01"],
+            ["x = ", "0.002 m"],
+            ["y = ", "-0.001 m"],
+            ["width = ", "0.03 m"],
+            ["height = ", "0.01 m"],
         ] {
             assert!(
                 painted.windows(2).any(|pair| pair == field),

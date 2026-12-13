@@ -294,9 +294,9 @@ fn standing_controls(
 /// `rg 'refusable_button\('` lists, and they spelled the same three
 /// lines until they were one call. The caller keeps what a click
 /// MEANS, because they push different things. A control of another
-/// shape obeys the rule in its own body: the Properties pane's unit
-/// picker is a combo over up to three components and composes the
-/// same two hooks itself (`ViewerBehavior::slot_unit_ui`).
+/// shape obeys the rule in its own body: a value's unit door is a
+/// submenu over up to three components and composes the same two hooks
+/// itself (`widgets::doors_list`).
 pub(crate) fn refusable_button(
     ui: &mut egui::Ui,
     label: impl Into<egui::WidgetText>,
@@ -15228,7 +15228,10 @@ mod properties_pane_tests {
             // The new-variable form, whose field also says `name`, is
             // behind its door, so every `name` counted is a row's door.
             let named = |painted: &[(String, egui::Rect)]| {
-                painted.iter().filter(|(run, _)| run == "name").count()
+                painted
+                    .iter()
+                    .filter(|(run, _)| run == crate::widgets::NAME_DOOR)
+                    .count()
             };
             // The doors are in the anchor row's menu.
             open_first_row_menu(&mut driven);
@@ -15250,7 +15253,8 @@ mod properties_pane_tests {
                 );
             let held = driven.quiet();
             assert!(
-                held.iter().any(|(run, _)| run == "range"),
+                held.iter()
+                    .any(|(run, _)| run == crate::widgets::RANGE_DOOR),
                 "the menu is still open: {held:?}"
             );
             assert_eq!(named(&held), 0, "held edits hold every row's naming door");
@@ -15258,10 +15262,10 @@ mod properties_pane_tests {
 
         /// **A unit change and a `range?` made at the editor's field
         /// are the slot row's own operations.** The anchor's x is
-        /// re-noted in millimetres first, so its point's one picker
-        /// reads `mixed`; picking centimetres there writes both
-        /// coordinates (`SetSlotUnit`), and the row's x range button
-        /// starts a run for that slot (`ProveRange`).
+        /// re-noted in millimetres first, so its point's coordinates
+        /// disagree; picking centimetres at the unit door in the row's
+        /// menu writes both (`SetSlotUnit`), and the menu's first
+        /// `range…`, the x's, starts a run for that slot (`ProveRange`).
         #[test]
         fn a_unit_change_and_a_range_run_at_the_field_reach_the_slot_ops() {
             let x = outline(0, StepArg::PointX);
@@ -15276,7 +15280,7 @@ mod properties_pane_tests {
             ]);
             // The unit and range doors are in the anchor row's menu.
             open_first_row_menu(&mut driven);
-            driven.click("mixed");
+            driven.click(crate::widgets::UNIT_DOOR);
             driven.click("cm");
             driven.settle();
             for slot in [x, y] {
@@ -15287,26 +15291,11 @@ mod properties_pane_tests {
                     slot.label()
                 );
             }
-            // The viewport's orientation triad labels its axes `x`, `y`
-            // and `z` in its lower-left corner; the rows are in the pane.
-            let painted: Vec<_> = driven
-                .quiet()
-                .into_iter()
-                .filter(|(_, rect)| rect.center().x > 120.0)
-                .collect();
-            // The menu's range buttons are tagged by field: the first
-            // `x` run that is a button alone is the anchor's.
-            let painted = if painted.iter().any(|(run, _)| run == "range") {
-                painted
-            } else {
-                open_first_row_menu(&mut driven);
-                driven
-                    .quiet()
-                    .into_iter()
-                    .filter(|(_, rect)| rect.center().x > 120.0)
-                    .collect()
-            };
-            let at = nth(&painted, |run| run == "x", 0);
+            // The menu lists each field's doors under its tag: the first
+            // `range…` is the anchor's x.
+            open_first_row_menu(&mut driven);
+            let painted = driven.quiet();
+            let at = nth(&painted, |run| run == crate::widgets::RANGE_DOOR, 0);
             driven.click_at(at);
             driven.settle();
             assert_eq!(

@@ -2386,7 +2386,7 @@ pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
 
 /// **What a [`doors_menu`] lists**: the unit door, then each
 /// component's naming and range doors, under its tag where it has one.
-fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
+pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPicked> {
     let mut picked = None;
     if let Some(unit) = &doors.unit {
         let menu = ui.add_enabled_ui(unit.refused.is_none(), |ui| {

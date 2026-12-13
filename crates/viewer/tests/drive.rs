@@ -55,7 +55,7 @@ mod driven {
             !driver.shows("New profile"),
             "the creation sections start folded"
         );
-        driver.click("Add feature", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the section opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -99,7 +99,7 @@ mod driven {
         driver.type_text("ball").expect("typed");
         driver.click("Create document", 0).expect("created");
         driver.settle().expect("settles");
-        driver.click("Add feature", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the section opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -292,9 +292,7 @@ mod driven {
     #[test]
     fn a_click_on_nothing_with_a_tool_open_says_no_pick_was_taken() {
         let mut driver = started("drive-missed-pick");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -361,11 +359,11 @@ mod driven {
     #[test]
     fn a_label_not_on_screen_is_refused_with_what_was_meant() {
         let mut driver = started("drive-refusal");
-        match driver.click("add feature", 0) {
+        match driver.click("combine", 0) {
             Err(DriveError::NotOnScreen { shown, near, .. }) => {
                 assert_eq!(shown, 0, "labels match exactly, case included");
                 assert!(
-                    near.iter().any(|label| label == "Add feature"),
+                    near.iter().any(|label| label == "Combine"),
                     "the refusal names the label it was near: {near:?}"
                 );
             }
@@ -373,7 +371,7 @@ mod driven {
         }
         assert!(
             matches!(
-                driver.find("Add feature", 1),
+                driver.find("Combine", 1),
                 Err(DriveError::NotOnScreen { shown: 1, .. })
             ),
             "a second painting of a label painted once is not on screen"
@@ -421,9 +419,7 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver
-            .click("Reshape a body", 0)
-            .expect("the section opens");
+        driver.click("Reshape", 0).expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -443,9 +439,7 @@ mod missed_pick_bounds {
     #[test]
     fn a_tool_line_coming_and_going_leaves_the_viewport_where_it_was() {
         let mut driver = started("steady-viewport");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -475,9 +469,7 @@ mod missed_pick_bounds {
     #[test]
     fn closing_the_tool_retires_its_miss() {
         let mut driver = started("missed-pick-close");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -495,9 +487,7 @@ mod missed_pick_bounds {
     #[test]
     fn repeated_misses_say_it_once_and_a_pick_retires_it() {
         let mut driver = started("missed-pick-repeat");
-        driver
-            .click("Combine bodies", 0)
-            .expect("the section opens");
+        driver.click("Combine", 0).expect("the section opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
