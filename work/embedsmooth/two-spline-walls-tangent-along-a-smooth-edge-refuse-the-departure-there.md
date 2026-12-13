@@ -7,6 +7,7 @@ opened: 2026-12-10
 closed: 2026-12-13
 priority: P2
 cost: M
+pr: 9131
 branch: embedsmooth/spline-seam
 refs: [a-spline-meridian-coplanar-only-to-rounding-gets-no-plane, a-spline-face-short-of-its-collapsed-side-is-not-run-on, two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator, a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm, no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth, the-second-order-arm-certifies-a-declared-wedge-0-edge, a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate]
 ---
