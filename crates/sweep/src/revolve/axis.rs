@@ -677,7 +677,11 @@ pub(super) fn classify_segment<T: Decide>(
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
-            // Radial and axial deltas of the chord (meters).
+            // Radial and axial deltas of the wall's two stored vertices
+            // (meters), not the stride's: a collapsed run's stride holds
+            // its first member's director and misses its stored last
+            // vertex by up to the cosurface margin, and the wall of
+            // revolution passes through both vertices.
             let dr = vb.r - va.r;
             let dz = frame.axial(s.b) - frame.axial(s.a);
             let sr = classify(ClearanceDecision::LineRadial, Margin::of(dr))?;
