@@ -709,15 +709,16 @@ pub(super) type JoinedEnd<'a, T> = (
 /// face's side of the run's part on the span ([`walk_joined`]), at every
 /// parameter the root could be stored at
 /// ([`Place::decide_each`]). A solved root is read at its one parameter.
-/// A bisected conic root and a line's crossing of a spline chart closed
-/// on are read at every scalar of their bracket (at `f64` two adjacent
-/// scalars, and a few): the reading they share is every candidate's, and
-/// two that differ refuse ([`geom_brep::roots::Unsettled::Reach`],
-/// [`every_candidates_walk`]). A root whose candidates lie along a
-/// stretch (the ring composite's, on which a point reads ON; a line's
-/// cell the search could not close on) refuses there: the run holds
-/// every candidate, and which side of the boundary the root stands on is
-/// not the same at each. The walk runs on parameters as the search computed them, and
+/// A searched root (a ring composite's crossing, a bisected conic root, a
+/// line's crossing of a spline chart closed on) is read at every scalar
+/// of its bracket (at `f64` two adjacent scalars, or a few): the reading
+/// they share is every candidate's, and two that differ refuse
+/// ([`geom_brep::roots::Unsettled::Reach`], [`every_candidates_walk`]).
+/// A root whose candidates lie along a stretch (a line's cell the search
+/// could not close on; a bracket whose ends an enclosure scalar does not
+/// order by a few scalars) refuses there: the run holds every candidate,
+/// and which side of the boundary the root stands on is not the same at
+/// each. The walk runs on parameters as the search computed them, and
 /// only its verdict leaves, a selection that holds no `T`. A meeting
 /// inside is handed back as its place, for a reader that splits there to
 /// store through the door. A run joining several roots that the guard does not clear

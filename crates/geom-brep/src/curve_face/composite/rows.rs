@@ -595,8 +595,8 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let along = Held::Composite(bracket).along();
     let (lo, hi) = bracket.ends();
     assert!(
-        hi == lo.next_up() && (lo - root).abs() < 1e-15 && along.metres() < 1e-6 * ZERO,
-        "the walk closes on two adjacent scalars at the root: {bracket:?}"
+        (hi == lo || hi == lo.next_up()) && (lo - root).abs() < 1e-15 && along.metres() < 1e-6 * ZERO,
+        "the walk closes on two adjacent scalars at the root, or one: {bracket:?}"
     );
     let apart = |_| false;
     let at = |stop: f64, candidate: f64, reach: &[crate::curve_face::Along<f64>]| {
@@ -769,23 +769,18 @@ fn two_crossings_are_parted_for_every_candidate_or_refuse() {
     );
 }
 
-/// **A crossing whose reach does not clear a crease refuses, and one it
-/// clears is read.** A polyline with a crease at `t = ½` under the plane
-/// rises through it at 80°, steep enough that the crease's own point is
-/// past the band from the plane. A point reads ON for the band's zero
-/// over the sine either side of the crossing, so the reach is a little
-/// over one zero, a tenth of an escalation.
-///
-/// - The crossing's point `1.05` escalations from the crease's is apart
-///   from it read for itself. Less the reach it is `0.95` of an
-///   escalation: in the band's gap at some candidate, and the reading
-///   refuses under the crease's row.
-/// - At `1.5` escalations every candidate is `1.4` clear, and the
-///   crossing is read: the reach is decided as stated, and no further
-///   out (decided at `chord / (1 + lever)`, this one read `0.74` of an
-///   escalation and refused).
+/// **A crossing clear of a crease by more than its bracket is read.** A
+/// polyline with a crease at `t = ½` under the plane rises through it at
+/// 80°, steep enough that the crease's own point is past the band from
+/// the plane. The crossing's reach is the bracket its residual's sign
+/// change was closed on, a float step, so a crossing `1.05` escalations
+/// from the crease's point is apart from it at every candidate and read,
+/// as one `1.5` escalations off is. (Read with the ON stretch, the band
+/// over the sine, as its reach, the first was in the band's gap at some
+/// candidate and refused.) The crossing stands where its model's root
+/// does, past the escalation, so the reading is the model's.
 #[test]
-fn a_crossing_whose_reach_does_not_clear_a_crease_refuses() {
+fn a_crossing_clear_of_a_crease_by_its_bracket_is_read() {
     let angle = 80.0f64.to_radians();
     let (sin, rise) = (angle.sin(), angle.tan());
     let creased = |escalations: f64| {
@@ -797,16 +792,13 @@ fn a_crossing_whose_reach_does_not_clear_a_crease_refuses() {
             &[(0.0, -1.0), (0.5, dip), (1.0, dip + 0.5 * rise)],
         )
     };
-    let near = read(&creased(1.05), &ground());
-    assert!(
-        matches!(near, Err(MeetFault::Touch(d)) if d.predicate == Some("spline_composite_root_at_crease")),
-        "a candidate in the band's gap of the crease: {near:?}"
-    );
-    let clear = read(&creased(1.5), &ground());
-    assert!(
-        matches!(clear.as_deref(), Ok(&[t]) if t > 0.5),
-        "every candidate clear of the crease: {clear:?}"
-    );
+    for escalations in [1.05, 1.5] {
+        let clear = read(&creased(escalations), &ground());
+        assert!(
+            matches!(clear.as_deref(), Ok(&[t]) if t > 0.5),
+            "{escalations} escalations: every candidate clear of the crease: {clear:?}"
+        );
+    }
 }
 
 /// **A crossing bracketed within the band's zero of an end that reads ON

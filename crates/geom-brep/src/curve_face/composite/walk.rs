@@ -26,10 +26,12 @@
 //!   side of zero (`spline_composite_slope`, [`prove`]): the cut's own
 //!   inequality, which no tolerance governs;
 //! - a crossing of a monotone piece whose ends read past the band on
-//!   opposite sides is halved on `f`'s exact sign at the halving
-//!   (`spline_composite_side`), and on the surface's residual at the
-//!   point where that sign is not proved, until the point reads ON
-//!   (`spline_composite_root_on`).
+//!   opposite sides is closed on the surface's metred residual at the
+//!   carrier's point ([`closed`], `spline_composite_bracket_side`): its
+//!   sign proved at both ends, and the change halved to two adjacent
+//!   scalars. The form says the piece holds one crossing; the residual,
+//!   which is posed where the root is decided, says where. The bracket's
+//!   middle must read ON (`spline_composite_root_on`).
 //!
 //! **A span end within the band** is read once, here, on the monotone
 //! piece that holds it ([`near_end`]), by `f`'s sign there proved
@@ -742,24 +744,18 @@ fn closed<T: Decide>(
 /// kept. Where a halving's side is not proved (an enclosure scalar's
 /// straddle) each end is then moved towards it alone, as far as a
 /// parameter whose side is proved, so the two ends are each a parameter
-/// read one side and every member's change lies between them. Halving
-/// ends where the middle's `f64` shadow is no longer strictly between
-/// the ends (at `f64`, two adjacent scalars), or after [`BISECTIONS`].
+/// read one side and every member's change lies between them. Each loop
+/// halves [`BISECTIONS`] times: at `f64` the ends are adjacent before
+/// that, and a middle that rounds to an end keeps it.
 fn sign_change<T: Decide>(
     side: &impl Fn(T) -> Result<Sign, Indeterminate>,
     (mut lo, mut hi): (T, T),
     left: Sign,
 ) -> (T, T) {
-    let middle = |a: T, b: T| {
-        let c = (a + b) / T::from_f64(2.0);
-        let v = c.value_channel();
-        (a.value_channel() < v && v < b.value_channel()).then_some(c)
-    };
+    let middle = |a: T, b: T| (a + b) / T::from_f64(2.0);
     let mut unproved = None;
     for _ in 0..BISECTIONS {
-        let Some(c) = middle(lo, hi) else {
-            break;
-        };
+        let c = middle(lo, hi);
         match side(c) {
             Ok(Sign::Zero) => return (c, c),
             Ok(s) if s == left => lo = c,
@@ -776,7 +772,7 @@ fn sign_change<T: Decide>(
     // Each end towards the middle no side was proved at.
     let (mut a, mut b) = (lo, gap);
     for _ in 0..BISECTIONS {
-        let Some(c) = middle(a, b) else { break };
+        let c = middle(a, b);
         match side(c) {
             Ok(s) if s == left => a = c,
             _ => b = c,
@@ -784,7 +780,7 @@ fn sign_change<T: Decide>(
     }
     let (mut c0, mut d) = (gap, hi);
     for _ in 0..BISECTIONS {
-        let Some(c) = middle(c0, d) else { break };
+        let c = middle(c0, d);
         match side(c) {
             Ok(s) if s == left.flip() => d = c,
             _ => c0 = c,
@@ -885,17 +881,10 @@ enum Keep {
 
 /// **The one halving loop**: `piece` cut at its middle, and the half
 /// `keep` names kept, until `keep` names neither or the shadow closes on
-/// adjacent `f64`s, at most [`BISECTIONS`] times. A crossing's bracket
-/// ([`bisect_row`], [`bracket_root`]) and a near end's stretch
-/// ([`stretch`]) each say what a halving keeps; the loop is theirs alike.
-/// A `keep` that refuses ends the loop on its refusal: [`bisect_row`]'s
-/// halving reads its midpoint's side as the premise of the half it
-/// keeps, and a midpoint in the band's gap at the residual refuses the
-/// crossing. A bisection's iterate, not a search's kept reading.
-fn halved<T: Decide, E>(
-    piece: &Piece<T>,
-    keep: impl Fn(&Piece<T>) -> Result<Keep, E>,
-) -> Result<Piece<T>, E> {
+/// adjacent `f64`s, at most [`BISECTIONS`] times. A continuation's
+/// bracket ([`bracket_root`]) and a near end's stretch ([`stretch`])
+/// each say what a halving keeps; the loop is theirs alike.
+fn halved<T: Decide>(piece: &Piece<T>, keep: impl Fn(&Piece<T>) -> Keep) -> Piece<T> {
     let mut piece = piece.clone();
     for _ in 0..BISECTIONS {
         let (a, b) = piece.shadow;
@@ -903,7 +892,7 @@ fn halved<T: Decide, E>(
         if !(a < m && m < b) {
             break;
         }
-        let kept = keep(&piece)?;
+        let kept = keep(&piece);
         let [l, r] = split(&piece, HALF);
         piece = match kept {
             Keep::Left => l,
@@ -911,7 +900,7 @@ fn halved<T: Decide, E>(
             Keep::Neither => break,
         };
     }
-    Ok(piece)
+    piece
 }
 
 /// **A span end within the band**, read on the monotone `piece` that
@@ -1107,14 +1096,11 @@ fn continued<T: Decide>(piece: &Piece<T>, at_start: bool, k: geom_core::Lit) -> 
 /// nothing but the piece's own rows, so it serves a continuation, which
 /// holds no point of the carrier.
 fn bracket_root<T: Decide>(piece: &Piece<T>, left: Sign) -> Piece<T> {
-    let Ok(bracket) = halved::<T, core::convert::Infallible>(piece, |p| {
-        Ok(match prove(SIDE, Margin::sign_of(value_at(p, HALF))) {
-            Ok(s @ (Sign::Positive | Sign::Negative)) if s == left => Keep::Right,
-            Ok(Sign::Positive | Sign::Negative) => Keep::Left,
-            _ => Keep::Neither,
-        })
-    });
-    bracket
+    halved(piece, |p| match prove(SIDE, Margin::sign_of(value_at(p, HALF))) {
+        Ok(s @ (Sign::Positive | Sign::Negative)) if s == left => Keep::Right,
+        Ok(Sign::Positive | Sign::Negative) => Keep::Left,
+        _ => Keep::Neither,
+    })
 }
 
 /// **An upper bound on the carrier's speed over the piece**, per unit of
@@ -1160,12 +1146,12 @@ fn positive<T: Decide>(row: &[T]) -> bool {
 /// halving, past which `f` is proved on its far side (`proved`). `f` is
 /// monotone over the piece, so every meeting of it lies on the stretch.
 fn stretch<T: Decide>(piece: &Piece<T>, at_start: bool, proved: impl Fn(T) -> bool) -> T {
-    let Ok(run) = halved::<T, core::convert::Infallible>(piece, |p| {
-        Ok(if proved(value_at(p, HALF)) == at_start {
+    let run = halved(piece, |p| {
+        if proved(value_at(p, HALF)) == at_start {
             Keep::Left
         } else {
             Keep::Right
-        })
+        }
     });
     if at_start { run.b } else { run.a }
 }

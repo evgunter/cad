@@ -668,9 +668,8 @@ pub enum Each<R> {
     /// the root could be stored at.
     Every(Vec<R>),
     /// A searched root whose candidates lie along a stretch its scalars
-    /// do not cover by a few readings (the ring composite's, on which a
-    /// point reads ON; a line's cell the search could not close on): not
-    /// read.
+    /// do not cover by a few readings (a line's cell the search could not
+    /// close on; an enclosure's bracket whose ends stand apart): not read.
     Stretch,
 }
 
@@ -728,9 +727,11 @@ impl<T: Decide> Place<T> {
     /// `read` is handed each, and answers a [`Selection`], as
     /// [`Self::decide`]'s does.
     ///
-    /// A bisected conic root is stored inside its bracket
-    /// ([`crate::half_angle::Bisected`]): at `f64` two adjacent scalars,
-    /// on the copy of the turn the root is reported on. A line's
+    /// A ring composite's crossing is stored inside the bracket its walk
+    /// closed on ([`super::composite::Bracket`]), and a bisected conic
+    /// root inside its bracket ([`crate::half_angle::Bisected`], on the
+    /// copy of the turn the root is reported on): at `f64` two adjacent
+    /// scalars, or one. A line's
     /// crossing of a spline chart is stored inside its closed advance
     /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
     /// read at every scalar it holds ([`every_scalar`]), asked of the
