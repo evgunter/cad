@@ -209,18 +209,28 @@ fn an_arc_crossing_a_plane_face_once_is_split_where_it_crosses() {
 /// admitted only inside the bracket its walk closed on about the
 /// residual's sign change, and its reach along the arc is that bracket's
 /// length, inside the band's zero, so the boundary reading at it is every
-/// candidate's: the sweep splits the arc at the crossing, on the edge.
+/// candidate's: the sweep splits the arc and the brick's edge together
+/// at the crossing, one vertex pair.
 #[test]
 fn an_arc_crossing_a_face_on_its_trim_edge_is_split_there() {
     let (mx, h) = (0.4, 1.0);
     let (x, y) = bezier(mx, h, 5.0 / 6.0);
     assert!((x - 1.5).abs() < 1e-12, "the arc crosses x = 1.5: {x}");
-    let (b, face) = brick_face((1.5, 4.5), (y, 3.0), Vec3::new(-1.0, 0.0, 0.0));
+    let (b, _) = brick_face((1.5, 4.5), (y, 3.0), Vec3::new(-1.0, 0.0, 0.0));
     let (a, _) = bezier_arc_sheet(mx, h, Tol::witness());
-    let got = on_face(sweep_a(&a, &b), face);
+    let (swept, contacts) = sweep_a(&a, &b).unwrap_or_else(|e| panic!("the sweep reads the arc: {e:?}"));
+    let split: Vec<Point3<f64>> = contacts
+        .vv()
+        .map(|c| {
+            swept
+                .vertex_points()
+                .find_map(|(v, p)| (v == c.record.a).then_some(p))
+                .expect("a contact's vertex is in the swept sheet")
+        })
+        .collect();
     assert!(
-        lands_at(&got, &[(x, y)]),
-        "the arc is split on the face's edge at ({x}, {y}): {got:?}"
+        lands_at(&split, &[(x, y)]) && contacts.len() == 1,
+        "the arc and the brick's edge are split together at ({x}, {y}): {contacts:?}"
     );
 }
 

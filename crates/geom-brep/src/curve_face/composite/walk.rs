@@ -918,7 +918,16 @@ fn near_end<T: Decide>(
     match prove(SIDE, Margin::sign_of(end_value(piece, at_start))) {
         Ok(s @ (Sign::Positive | Sign::Negative)) if s != far => {
             let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
-            let (t, bracket) = closed(net, surface, (piece.a, piece.b), speed)?;
+            let (t, bracket) = match closed(net, surface, (piece.a, piece.b), speed) {
+                Ok(closed) => closed,
+                // The residual at the end, within the band, reads the far
+                // side's sign: its change is past the end, and the piece
+                // holds none of the residual's.
+                Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
+                    return past_the_end(piece, at_start, far, off, band);
+                }
+                Err(refusal) => return Err(refusal),
+            };
             // A crossing bracketed within the band's zero of the end, by
             // its arc, where the end's own point reads ON, is the end's
             // meeting: read of the end, whichever parameter of the bracket

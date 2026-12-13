@@ -1027,13 +1027,14 @@ fn a_spline_crossing_on_the_trim_reads_the_edge() {
     assert!(
         matches!(alone, Ok(Placed::At(FaceContainment::In, _)))
             && one(&near, |at| matches!(at, FaceContainment::In)),
-        "two escalations inside the edge, the crossing reads in: {near:?}"
+        "two escalations inside the edge, the crossing reads in"
     );
     let (alone, over) = read(0.5);
     assert!(
         matches!(alone, Ok(Placed::At(FaceContainment::OnEdge(_), _)))
             && one(&over, |at| matches!(at, FaceContainment::OnEdge(_))),
-        "on the trim edge, the crossing reads on it: {over:?}"
+        "on the trim edge, the crossing reads on it: {:?}",
+        over.as_ref().err()
     );
     let (_, far) = read(1.5);
     assert!(
@@ -1061,11 +1062,10 @@ fn a_spline_crossing_on_the_trim_reads_the_edge() {
 /// read.
 ///
 /// Mutant: the reach stated as the stretch on which a point reads ON
-/// (the band over the crossing's sine, as the ring composite states its
-/// own), the reading refuses over the candidates
-/// ([`geom_brep::roots::Unsettled::Reach`]), as
-/// [`a_spline_crossing_within_its_reach_of_the_trim_refuses`] pins of a
-/// spline edge.
+/// (the band over the crossing's sine), the reading refuses over the
+/// candidates ([`geom_brep::roots::Unsettled::Reach`]), as a spline
+/// edge's did while the ring composite stated that stretch
+/// ([`a_spline_crossing_on_the_trim_reads_the_edge`]).
 #[test]
 fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     use crate::boolean::reduce::Placed;

@@ -11720,6 +11720,7 @@ mod end_rule_rows {
     //! a stated number of zero bands off the sphere.
 
     use super::{SpanVerdict, wall_crossing};
+    use crate::contain::FaceContainment;
     use crate::boolean::BooleanError;
     use crate::test_support_fixtures::sphere_cap;
     use geom_core::{Band, Point3, Tol, Vec3};
@@ -11857,24 +11858,21 @@ mod end_rule_rows {
         }
     }
 
-    /// **The spline reading reads a joined end through the trim, and
-    /// refuses the crossing the trim's edge cuts within its reach**
-    /// ([`super::spline_cross`], [`super::spline_verdict`]): a brick's top
-    /// face, and a cubic that leaves `0.5ε` above its plane and crosses it
-    /// `20K·ε` along, then dives into the brick. Started well inside the
-    /// face, the crossing is the start's and the span reads no interior.
-    /// Started `18K·ε` outside the face's edge at `x = 0`, the edge cuts
-    /// the run, and the cubic's own zero stands `2K·ε` inside the edge.
-    /// The edge cuts a run on which the plane reads on, so the crossing's
-    /// reach along the cubic, the stretch its check cannot tell from it,
-    /// holds the edge: which side of the edge the crossing is on is not
-    /// the same at every candidate, and the joined end's reading refuses
-    /// ([`super::face_reading::joined_on_face`],
-    /// [`geom_brep::roots::Unsettled::Reach`]; DL5.2). Before the reach
-    /// travelled with the crossing this row read a pierce at the cubic's
-    /// own zero, a place the check had not bounded to that side of the
-    /// edge. Its mirror, the zero `2K·ε` outside the edge, is
-    /// [`a_joined_ends_searched_root_across_the_trim_refuses_from_either_side`].
+    /// **The spline reading reads a joined end through the trim at its
+    /// root** ([`super::spline_cross`], [`super::spline_verdict`]): a
+    /// brick's top face, and a cubic that leaves `0.5ε` above its plane and
+    /// crosses it `20K·ε` along, then dives into the brick. Started well
+    /// inside the face, the crossing is the start's and the span reads no
+    /// interior. Started `18K·ε` outside the face's edge at `x = 0`, the
+    /// edge cuts the run, and the cubic's own zero stands `2K·ε` inside
+    /// the edge. The crossing is admitted only inside the bracket the walk
+    /// closed on about the residual's sign change, a float step about that
+    /// zero, so the joined end's reading at every scalar of it reads the
+    /// root in the face ([`super::face_reading::joined_on_face`]; DL5.2):
+    /// a pierce at the cubic's own zero. (With the ON stretch as the
+    /// crossing's reach, the edge fell within it and the reading refused.)
+    /// Its mirror, the zero `2K·ε` outside the edge, is
+    /// [`a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`].
     /// Red where the reading passes every end meeting by: the second
     /// reads none, and the crossing is lost.
     #[test]
@@ -11936,12 +11934,6 @@ mod end_rule_rows {
             "started inside the face, the crossing is the start's and none is inside: {inside:?}"
         );
         let x0 = -18.0 * k * zero;
-        let across = read(x0);
-        assert_eq!(
-            refused_within_reach(&across),
-            Some(WINDOW),
-            "started outside the edge, the crossing is within its reach of the edge: {across:?}"
-        );
         // The oracle: the cubic's height, `x = x0 + s`, bisected for its
         // zero on the Bernstein form of the control heights.
         let height = |s: f64| {
@@ -11967,33 +11959,16 @@ mod end_rule_rows {
             crossing < 40.0 * k * zero,
             "and within the run's own length of the edge: {crossing}"
         );
-    }
-
-    /// [`refused_within_reach`]'s word for
-    /// [`geom_brep::roots::Unsettled::Reach`].
-    const WINDOW: &str = "the crossing's window";
-
-    /// How a spline reading refused a crossing within its reach of the
-    /// trim, if it did: the containment's own escalation at the band the
-    /// reach moved out ([`crate::contain::placed_within_reach`]), or the
-    /// crossing's window ([`geom_brep::roots::Unsettled::Reach`]).
-    fn refused_within_reach<T: geom_core::Real>(
-        read: &Result<(SpanVerdict<T>, Option<BooleanError>), BooleanError>,
-    ) -> Option<&'static str> {
-        match read {
-            Err(BooleanError::Escalated {
-                decision: crate::boolean::BooleanDecision::Containment { .. },
-                ..
-            }) => Some("the containment's escalation"),
-            Ok((
-                _,
-                Some(BooleanError::SplineCrossingUnsettled {
-                    why: geom_brep::roots::Unsettled::Reach,
-                    ..
-                }),
-            )) => Some(WINDOW),
-            _ => None,
-        }
+        let across = read(x0);
+        assert!(
+            matches!(
+                across,
+                Ok((SpanVerdict::Pierce { p, at: FaceContainment::In, .. }, None))
+                    if (p.x - crossing).abs() < zero
+            ),
+            "started outside the edge, the crossing pierces the face at the cubic's zero \
+             {crossing}: {across:?}"
+        );
     }
 
     /// [`joined_cubic_read`]'s verdict, failing loud on a refusal.
@@ -12083,8 +12058,8 @@ mod end_rule_rows {
     /// composite's, a proposal, and from outside the edge its run is
     /// walked through the place's door ([`Place::decide`]) on the
     /// search's own parameter. The dual reads no interior from inside the
-    /// face, and from outside it refuses the crossing within its reach of
-    /// the edge, as the `f64` build does.
+    /// face, and from outside it pierces the face at the cubic's zero, at
+    /// the `f64` build's parameter, bit for bit.
     #[test]
     fn a_joined_ends_searched_root_reads_at_a_dual_as_its_base_build() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -12095,39 +12070,35 @@ mod end_rule_rows {
             matches!(inside, SpanVerdict::NoInterior),
             "at a dual, started inside the face, none is inside: {inside:?}"
         );
-        let base = joined_cubic_read::<f64>(x0, 1.0, &|x| x);
-        assert_eq!(
-            refused_within_reach(&base),
-            Some(WINDOW),
-            "the f64 build refuses: {base:?}"
-        );
-        let lifted = joined_cubic_read(x0, 1.0, &dual);
-        assert_eq!(
-            refused_within_reach(&lifted),
-            Some(WINDOW),
-            "the dual build refuses as its base does: {lifted:?}"
+        let base = joined_cubic_verdict(joined_cubic_read::<f64>(x0, 1.0, &|x| x));
+        let lifted = joined_cubic_verdict(joined_cubic_read(x0, 1.0, &dual));
+        assert!(
+            matches!(
+                (&base, &lifted),
+                (
+                    SpanVerdict::Pierce { p, at: FaceContainment::In, .. },
+                    SpanVerdict::Pierce { p: q, at: FaceContainment::In, .. },
+                ) if p.x.to_bits() == q.x.value.to_bits()
+            ),
+            "the dual build pierces where its base does: {base:?} {lifted:?}"
         );
     }
 
-    /// **A joined end's searched root across the trim refuses from either
-    /// side**: the cubic of
-    /// [`the_spline_count_reads_a_joined_end_through_the_trim`] run the
-    /// other way, started inside the face's edge at `x = 0` so that its
-    /// own zero lies `2K·ε` past the edge, off the face: that row's
-    /// mirror, the same cubic and the same reach. The start is placed from
-    /// the crossing an oracle finds, bisecting the cubic's Bernstein
-    /// heights: the crossing stands about `√(ε/3)` along the cubic, not a
-    /// fixed multiple of `ε`. The edge cuts the run, so the ball guard
-    /// does not clear it, and the crossing's candidates stand on both
-    /// sides of the edge: a candidate inside it is a pierce where the one
-    /// proposed is the end vertex's. The reading refuses
-    /// ([`geom_brep::roots::Unsettled::Reach`]), at `f64` and at `Dual64`
-    /// alike, as it refuses the mirror. Red where the stretch reading of
-    /// the one proposed answers for the rest (`NoInterior`: the root in a
-    /// piece off the face, the vertex's), which is what this row read
-    /// before the reach was asked here.
+    /// **A joined end's searched root past the trim is the end vertex's**:
+    /// the cubic of [`the_spline_count_reads_a_joined_end_through_the_trim`]
+    /// run the other way, started inside the face's edge at `x = 0` so
+    /// that its own zero lies `2K·ε` past the edge, off the face: that
+    /// row's mirror. The start is placed from the crossing an oracle finds,
+    /// bisecting the cubic's Bernstein heights: the crossing stands about
+    /// `√(ε/3)` along the cubic, not a fixed multiple of `ε`. The edge cuts
+    /// the run, so the ball guard does not clear it, and the stretch
+    /// reading reads the root at every scalar of the bracket the walk
+    /// closed on: off the face, so the joined end is the end vertex's and
+    /// the span reads no interior, at `f64` and at `Dual64` alike. (With
+    /// the ON stretch as its reach, its candidates stood on both sides of
+    /// the edge and the reading refused.)
     #[test]
-    fn a_joined_ends_searched_root_across_the_trim_refuses_from_either_side() {
+    fn a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs() {
         let band = Band::linear(Tol::witness()).unwrap();
         let (zero, k) = (band.zero(), band.k());
         // The oracle: the cubic's height along its parameter `s`, bisected
@@ -12152,16 +12123,16 @@ mod end_rule_rows {
             x0 > 2.0 * band.escalate(),
             "the start is inside the face, clear of its edge: {x0}"
         );
-        let base = joined_cubic_read::<f64>(x0, -1.0, &|x| x);
-        assert_eq!(
-            refused_within_reach(&base),
-            Some(WINDOW),
-            "the edge is within the crossing's reach: {base:?}"
+        let base = joined_cubic_verdict(joined_cubic_read::<f64>(x0, -1.0, &|x| x));
+        assert!(
+            matches!(base, SpanVerdict::NoInterior),
+            "the root is off the face: the end vertex's: {base:?}"
         );
-        let dual = joined_cubic_read(x0, -1.0, &|x| geom_core::Dual64::constant(x));
-        assert_eq!(
-            refused_within_reach(&dual),
-            Some(WINDOW),
+        let dual = joined_cubic_verdict(joined_cubic_read(x0, -1.0, &|x| {
+            geom_core::Dual64::constant(x)
+        }));
+        assert!(
+            matches!(dual, SpanVerdict::NoInterior),
             "at a dual too: {dual:?}"
         );
     }
