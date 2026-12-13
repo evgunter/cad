@@ -112,6 +112,9 @@ impl Harmonic {
             Self::Conic(coords) => {
                 // from_f64: concrete — the span's node, f64 data the expansion is taken about, held exactly
                 let m = Interval::from_f64(geom::mid_param(a, b));
+                // At `Interval` each value encloses the exact jet of the
+                // stored numbers, every operation outward-rounded, so the
+                // first-order `error` beside it is read nowhere.
                 let jets = coords.map(|c| c.jet_at(m));
                 let at = |k: usize| Vec3::new(jets[0][k].value, jets[1][k].value, jets[2][k].value);
                 Placed {
