@@ -830,6 +830,10 @@ failure-output = "immediate-final"
 # (alone, interleaved: base 0.187, 0.182, 0.196 s; head 0.178, 0.187,
 # 0.178 s):
 #    0.27 s  mesh cert::tests::cert_cone_bounds_the_true_deviation_on_triangles_built_to_break_it
+# The gather-carries rows that cost a quarter second alone (a local run,
+# libraries and tests at opt-level 1, one test thread):
+#    0.52 s  editor-core::all a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars
+#    0.31 s  topo::all a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives
 # A finished revolved body under random rigid motions, each finished
 # afresh and measured against its home volume (this box, debug opt 1,
 # alone; 0.48 s at 1e-6, 0.97 s at 1e-12):
@@ -1127,6 +1131,8 @@ failure-output = "immediate-final"
 #    0.47 s  sweep swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars)) |
+  (binary_id(topo::all) & test(=a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives)) |
   (binary_id(topo::all) & test(=a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer)) |
   (binary_id(topo) & test(=clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers)) |
   (binary_id(topo::all) & (test(=a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike) | test(=a_class_across_members_is_read_in_no_order::a_member_whose_top_is_worn_outside_the_class_builds_in_every_order) | test(=a_class_across_members_is_read_in_no_order::a_rest_and_a_continuation_in_one_class_fold_alike))) |
