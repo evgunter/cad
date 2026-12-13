@@ -103,26 +103,25 @@ enum Want {
     Dropped,
     Reach,
     Section,
-    /// The door left the crossing in a window of its own.
+    /// The door left the crossing in a window of its own, for a reason
+    /// other than its reach.
     Window,
 }
 
 fn want(sides: &[Option<Side>]) -> Want {
-    // The reader walks the scalars ascending: a gap before any two
-    // definite sides that differ is the section's refusal.
-    let mut shared = None;
-    for s in sides {
-        match (s, shared) {
-            (None, _) => return Want::Section,
-            (Some(s), None) => shared = Some(*s),
-            (Some(s), Some(held)) if *s == held => {}
-            (Some(_), Some(_)) => return Want::Reach,
-        }
-    }
-    match shared.unwrap() {
-        Side::Own => Want::Kept { sided: true },
-        Side::Axis => Want::Kept { sided: false },
-        Side::Mirror => Want::Dropped,
+    // A gap at any scalar is the section's refusal; two definite halves
+    // are the reach's; the axis beside one half is what the reading
+    // cannot tell, as the axis alone is.
+    let Some(sides) = sides.iter().copied().collect::<Option<Vec<Side>>>() else {
+        return Want::Section;
+    };
+    let has = |s| sides.contains(&s);
+    match (has(Side::Own), has(Side::Mirror), has(Side::Axis)) {
+        (true, true, _) => Want::Reach,
+        (_, _, true) => Want::Kept { sided: false },
+        (true, false, false) => Want::Kept { sided: true },
+        (false, true, false) => Want::Dropped,
+        (false, false, false) => unreachable!("a crossing has a scalar"),
     }
 }
 
@@ -143,9 +142,6 @@ fn got<T: Real<Value = f64>>(
             ),
             more => panic!("{label}: one meeting: {more:?}"),
         },
-        Err(MeetRefusal::Reach {
-            door: Door::SplineComposite,
-        }) => (Want::Reach, None),
         Err(MeetRefusal::Section(_)) => (Want::Section, None),
         Err(MeetRefusal::Windows { found, windows, .. })
             if found.is_empty()
@@ -159,7 +155,18 @@ fn got<T: Real<Value = f64>>(
                     )
                 }) =>
         {
-            (Want::Window, None)
+            let reach = windows.iter().all(|w| {
+                matches!(
+                    w.why,
+                    crate::curve_face::CrossWhy::Method {
+                        fault: crate::curve_pair::MeetFault::Unsettled(
+                            crate::roots::Unsettled::Reach
+                        ),
+                        ..
+                    }
+                )
+            });
+            (if reach { Want::Reach } else { Want::Window }, None)
         }
         other => panic!("{label}: a reading the oracle names: {other:?}"),
     }
@@ -348,7 +355,7 @@ fn a_crossing_in_band_of_an_end_reads_at_the_end() {
                 let spline = edge(at, &net(root, x0, 0.3));
                 let (answer, place) = got(&label, met(&spline, at, |x| x));
                 assert!(
-                    answer == wanted || (at != 0.0 && answer == Want::Window),
+                    answer == wanted || (at != 0.0 && matches!(answer, Want::Window | Want::Reach)),
                     "{label}: {answer:?}, the oracle {wanted:?}"
                 );
                 if let Some((on_edge, _)) = place {

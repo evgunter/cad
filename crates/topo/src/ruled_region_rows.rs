@@ -1007,17 +1007,26 @@ fn shallow_spline(k: u64, at: f64, x0: f64) -> Edge<f64> {
 }
 
 /// **A spline crossing whose candidates stand on the two halves of a
-/// ruling's plane blocks the path on that edge**, and one whose
-/// candidates agree lands or is no meeting. The ruling at azimuth 0 runs
-/// in the half-plane `x > 0` of `y = 0`, bounded by the axis. On
-/// `[10⁹, 10⁹ + 1]` the crossing's two adjacent scalars stand `−1.7e-7`
-/// and `+7e-8` from the axis: the reading is neither a landing nor none
-/// (`MeetRefusal::Reach`), and the path is blocked on the spline edge,
-/// not grazed and not read past. This row reaches the refusal by two
-/// definite sides, so it does not lean on a bracket the walk left wide.
+/// ruling's plane blocks the path on that edge**, one whose candidates
+/// stand on the axis and on one half grazes, and one whose candidates
+/// agree lands or is no meeting. The ruling at azimuth 0 runs in the
+/// half-plane `x > 0` of `y = 0`, bounded by the axis.
+///
+/// - On `[10⁹, 10⁹ + 1]` at `x0 = 2.5e-8` the crossing's two adjacent
+///   scalars stand `−1.7e-7` and `+7e-8` from the axis. The meeting is
+///   left unread over its candidates
+///   (`geom_brep::roots::Unsettled::Reach`), and no tolerance moves
+///   either side, so the path is blocked on the spline edge
+///   (`RegionRefusal::CrossingUnread`), not grazed and not read past.
+/// - At `x0 = 1.9073e-7` the lower scalar stands within the zero band of
+///   the axis and the upper one `2.4e-7` on the ruling's half: a tighter
+///   tolerance could decide the lower one, so the path grazes, as on a
+///   lone `Zero`, and is never blocked.
+///
+/// This row reaches both by definite readings at adjacent scalars, so it
+/// does not lean on a bracket the walk left wide.
 #[test]
 fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
-    use crate::splitting::containment::UncrossableCarrier;
     let read = |at: f64, x0: f64| {
         let spline = shallow_spline(7, at, x0);
         let region = cylinder(vec![spline.clone()]);
@@ -1030,10 +1039,15 @@ fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
     assert!(
         matches!(
             &two,
-            Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::Unreadable(u)))
-                if u.edge == key(7) && u.carrier == UncrossableCarrier::Spline
+            Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::CrossingUnread { edge, .. }))
+                if *edge == key(7)
         ),
         "two halves block the path on the edge: {two:?}"
+    );
+    let axis = read(1e9, 1.9073e-7);
+    assert!(
+        matches!(&axis, Err(crate::ray_walk::RayFault::Graze)),
+        "the axis beside one half grazes: {axis:?}"
     );
     for at in [0.0, 1e9] {
         let own = read(at, 3e-7);

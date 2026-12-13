@@ -1,9 +1,14 @@
 //! **A leg's section side of a searched crossing is read at every
-//! candidate** ([`OnSurface::meet`]): a spline edge crosses a cylinder
-//! generator's plane shallowly beside the cylinder's axis, the bound of
-//! the generator's half-plane. The reader asks the edge nothing of the
-//! cylinder, only the leg's plane and its half-plane, so the edge is a
-//! straight segment in the plane `z = 0.3`, not on the surface.
+//! candidate** ([`OnSurface::meet`]).
+//!
+//! Most rows put a spline edge across a cylinder generator's plane
+//! shallowly beside the cylinder's axis, the bound of the generator's
+//! half-plane. On a cylinder the axis is never near an edge on the
+//! surface, so that edge is a straight segment in the plane `z = 0.3`,
+//! off the surface: the reader asks the edge nothing of the cylinder,
+//! only the leg's plane and its half-plane, which is all these rows pin.
+//! One row puts the edge on the surface where the bound is reachable: a
+//! sphere's great-circle arc passing its pole, across a meridian's plane.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
@@ -12,7 +17,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Dual64, Interval, Point2, Point3, Sign, Vec3};
 
 use super::on_surface::{Charted, CoSurface, MeetRefusal, Met, OnEdge, OnSurface, SurfaceCurve};
-use crate::curve_face::{Door, Each, Place};
+use crate::curve_face::{CrossWhy, Door, Each, Place};
 use crate::keys::SurfaceKey;
 
 pub(super) fn band() -> Band {
@@ -59,14 +64,26 @@ pub(super) fn met<T: crate::ScalarLanes>(
     at: f64,
     lift: impl Fn(f64) -> T + Copy,
 ) -> Result<Met<T>, MeetRefusal<T>> {
+    met_on(&cylinder(), net, at, lift, |on, lift| {
+        SurfaceCurve::ruling(on, Point2::new(lift(0.0), lift(0.5)), true, true).unwrap()
+    })
+}
+
+/// [`OnSurface::meet`] of the edge with the leg `leg` builds on
+/// `surface`, the model's data lifted by `lift`.
+fn met_on<T: crate::ScalarLanes, L: Fn(f64) -> T + Copy>(
+    surface: &geom::Surface<f64>,
+    net: &NurbsCurve3<f64>,
+    at: f64,
+    lift: L,
+    leg: impl Fn(&Charted<T>, L) -> SurfaceCurve<T>,
+) -> Result<Met<T>, MeetRefusal<T>> {
     let carrier = Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(lift)));
-    let surface = cylinder().map_scalar(geom_core::lift::Stated(&lift));
+    let surface = surface.map_scalar(geom_core::lift::Stated(&lift));
     let on = Charted::record(key(), &surface);
-    let generator =
-        SurfaceCurve::ruling(&on, Point2::new(lift(0.0), lift(0.5)), true, true).unwrap();
     OnSurface::edge(key(), &carrier, (lift(at), lift(at + 1.0))).meet(
-        &generator,
-        || panic!("the edge is read across the generator's plane"),
+        &leg(&on, lift),
+        || panic!("the edge is read across the leg's plane"),
         ROW,
         band(),
     )
@@ -76,22 +93,29 @@ pub(super) fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
+/// A dual whose every datum carries a tangent of its own: a reading
+/// that let one into a decision would answer apart from its base.
 fn dual(x: f64) -> Dual64 {
-    Dual64::new(x, 0.0)
+    Dual64::new(x, (7.0 * x).sin())
 }
 
 /// The f64 crossing's readings of the generator's section side: at the
 /// candidate alone, and at every scalar of its bracket.
 fn sides(net: &NurbsCurve3<f64>, at: f64) -> (Sign, Each<Sign>) {
+    sides_on(&cylinder(), net, at, |on| {
+        SurfaceCurve::ruling(on, Point2::new(0.0, 0.5), true, true).unwrap()
+    })
+}
+
+/// [`sides`] against the leg `leg` builds on `surface`.
+fn sides_on(
+    surface: &geom::Surface<f64>,
+    net: &NurbsCurve3<f64>,
+    at: f64,
+    leg: impl Fn(&Charted<f64>) -> SurfaceCurve<f64>,
+) -> (Sign, Each<Sign>) {
     let carrier = Curve3::Nurbs(std::sync::Arc::new(net.clone()));
-    let surface = cylinder();
-    let generator = SurfaceCurve::ruling(
-        &Charted::record(key(), &surface),
-        Point2::new(0.0, 0.5),
-        true,
-        true,
-    )
-    .unwrap();
+    let generator = leg(&Charted::record(key(), surface));
     let Ok(CoSurface::Roots(roots)) =
         OnSurface::edge(key(), &carrier, (at, at + 1.0)).across(&generator, band())
     else {
@@ -117,10 +141,26 @@ fn sides(net: &NurbsCurve3<f64>, at: f64) -> (Sign, Each<Sign>) {
     (m.place.decide(|_, p| read(p)), each)
 }
 
-/// The door a reading refused on the reach with, if it did.
-fn door<T: geom_core::Real>(got: Result<Met<T>, MeetRefusal<T>>) -> Option<Door> {
-    match got {
-        Err(MeetRefusal::Reach { door }) => Some(door),
+/// The door a reading left its one meeting unread with over the
+/// meeting's candidates ([`crate::roots::Unsettled::Reach`]), if it did.
+pub(super) fn reach<T: geom_core::Real>(got: &Result<Met<T>, MeetRefusal<T>>) -> Option<Door> {
+    let Err(MeetRefusal::Windows { found, windows, .. }) = got else {
+        return None;
+    };
+    match (&found[..], &windows[..]) {
+        (
+            [],
+            [
+                crate::curve_face::Undecided {
+                    why:
+                        CrossWhy::Method {
+                            door,
+                            fault: super::MeetFault::Unsettled(crate::roots::Unsettled::Reach),
+                        },
+                    ..
+                },
+            ],
+        ) => Some(*door),
         _ => None,
     }
 }
@@ -151,18 +191,16 @@ fn kept<T: geom_core::Real<Value = f64>>(
     }
 }
 
-/// **Candidates on two sides of the section's bound refuse**
-/// ([`MeetRefusal::Reach`]). The edge's parameter runs over
+/// **Candidates on two sides of the section's bound refuse at `f64`
+/// and at a dual**: the meeting is left unread over its candidates
+/// ([`crate::roots::Unsettled::Reach`]). The edge's parameter runs over
 /// `[10⁹, 10⁹ + 1]`, so its `f64` bracket's two adjacent scalars stand
 /// `2.4e-7` apart along it, across the cylinder's axis: the lower one
 /// reads the generator's mirror half (`Negative`), the upper one its own
 /// (`Positive`). The candidate alone reads the mirror and drops the
-/// meeting, as the reader did before; each end alone gives one answer,
-/// so a reader of either end alone keeps or drops it and is red here.
-///
-/// A dual reads its base's bracket and refuses with it. At `Interval`
-/// the bracket's ends are two scalars apart, and their middle is an
-/// enclosure neither end orders: a stretch, refused.
+/// meeting; each end alone gives one answer, so a reader of either end
+/// alone keeps or drops it and is red here. A dual reads its base's
+/// bracket, its tangents in no decision.
 #[test]
 fn candidates_on_two_sides_of_the_generators_bound_refuse() {
     let at = 1e9;
@@ -177,16 +215,34 @@ fn candidates_on_two_sides_of_the_generators_bound_refuse() {
         matches!(each, Each::Every(ref s) if s[..] == [Sign::Negative, Sign::Positive]),
         "the two scalars of the bracket stand on the two halves: {each:?}"
     );
-    let reach = |label: &str, refused: Option<Door>| {
+    for (label, got) in [
+        ("f64", reach(&met(&net, at, |x| x))),
+        ("Dual64", reach(&met(&net, at, dual))),
+    ] {
         assert_eq!(
-            refused,
+            got,
             Some(Door::SplineComposite),
-            "{label}: the meeting refuses on the ring composite's reach"
+            "{label}: the meeting is unread over the ring composite's candidates"
         );
-    };
-    reach("f64", door(met(&net, at, |x| x)));
-    reach("Dual64", door(met(&net, at, dual)));
-    reach("Interval", door(met(&net, at, point)));
+    }
+}
+
+/// **At `Interval` a composite crossing is a stretch, however far from
+/// the bound.** Its bracket's ends are point enclosures the scalar
+/// orders, and their middle is an enclosure neither end orders
+/// ([`Place::decide_each`]): every crossing of these rows is left unread
+/// over its candidates, on two sides of the axis or 300 zero bands
+/// clear of it
+/// (`work/scalar/an-interval-crossings-bracket-is-a-stretch-at-every-reader-of-every-candidate.md`).
+#[test]
+fn an_interval_crossing_is_a_stretch_however_far_from_the_bound() {
+    for (at, x0) in [(1e9, 2.5e-8), (0.0, 3e-7), (0.0, -3e-7), (0.0, 0.5e-9)] {
+        assert_eq!(
+            reach(&met(&edge(at, x0), at, point)),
+            Some(Door::SplineComposite),
+            "at {at}, x0 {x0:e}: a stretch"
+        );
+    }
 }
 
 /// **Candidates on one side are kept or dropped as before.** On
@@ -195,11 +251,6 @@ fn candidates_on_two_sides_of_the_generators_bound_refuse() {
 /// kept sided, on the edge at its candidate; one on the mirror half is
 /// dropped; one within the zero band of the axis is kept unsided. A
 /// dual's answer is its base build's (DL1).
-///
-/// At `Interval` the bracket holds more scalars than the place reads
-/// ([`Place::decide_each`]), so each refuses as a stretch, however far
-/// from the bound
-/// (`work/scalar/an-interval-crossings-bracket-is-a-stretch-at-every-reader-of-every-candidate.md`).
 #[test]
 fn candidates_on_one_side_keep_or_drop_as_before() {
     let at = 0.0;
@@ -224,14 +275,108 @@ fn candidates_on_one_side_keep_or_drop_as_before() {
             want,
             "{label}: at Dual64, as its base"
         );
-        assert!(
-            matches!(
-                met(&net, at, point),
-                Err(MeetRefusal::Reach {
-                    door: Door::SplineComposite
-                })
-            ),
-            "{label}: at Interval the bracket is a stretch"
+    }
+}
+
+/// The unit sphere about the origin, its axis `z`.
+fn sphere() -> geom::Surface<f64> {
+    geom::Surface::Sphere {
+        frame: geom::Frame::new(
+            Point3::origin(),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    }
+}
+
+/// A great-circle arc of [`sphere`] over `[at, at + 1]`, as a rational
+/// quadratic: through `(x0, 0, √(1 − x0²))`, beside the north pole, at
+/// `φ = 0`, from `φ = −0.3` to `φ = 0.5`, heading along the meridian
+/// toward `+x` tilted out of the meridian's plane `y = 0` by `tilt`. It
+/// crosses that plane once, at `x0`, with `x` rising along the arc there.
+fn polar_arc(at: f64, x0: f64, tilt: f64) -> NurbsCurve3<f64> {
+    let c = Vec3::new(x0, 0.0, (1.0 - x0 * x0).sqrt());
+    let along = Vec3::new((1.0 - x0 * x0).sqrt(), 0.0, -x0);
+    let u = along * tilt.cos() + Vec3::new(0.0, 1.0, 0.0) * tilt.sin();
+    let on = |phi: f64| c * phi.cos() + u * phi.sin();
+    let (from, to) = (-0.3f64, 0.5f64);
+    let half = 0.5 * (to - from);
+    let w = half.cos();
+    let control = vec![
+        Point3::origin() + on(from),
+        Point3::origin() + on(0.5 * (from + to)) * (1.0 / w),
+        Point3::origin() + on(to),
+    ];
+    let kv = KnotVector::clamped(vec![at, at, at, at + 1.0, at + 1.0, at + 1.0], 2).unwrap();
+    NurbsCurve3::new(kv, control, vec![1.0, w, 1.0]).unwrap()
+}
+
+/// **On the surface, beside a sphere's pole**: a great-circle arc on the
+/// sphere crosses the plane of the meridian at azimuth `0` (its
+/// half-plane `x > 0`, bounded by the axis through the poles) beside the
+/// pole, at a tilt of `10⁻³`. Over `[10⁹, 10⁹ + 1]` one scalar of the
+/// arc's parameter moves its point about `10⁻⁷`, so the bracket's two
+/// scalars stand on the two halves and the meeting is unread over them,
+/// at `f64` and at a dual; over `[0, 1]` they read alike, and a crossing
+/// `3e-7` on the meridian's half is kept, one on the mirror half dropped.
+#[test]
+fn a_great_circle_beside_a_spheres_pole_reads_every_candidate() {
+    let at = 1e9;
+    let arc = polar_arc(at, 2.5e-8, 1e-3);
+    let (_, each) = sides_on(&sphere(), &arc, at, |on| {
+        SurfaceCurve::meridian(on, Point2::new(0.0, 0.5), true).unwrap()
+    });
+    assert!(
+        matches!(each, Each::Every(ref s) if s[..] == [Sign::Negative, Sign::Positive]),
+        "the two scalars of the bracket stand on the meridian's two halves: {each:?}"
+    );
+    assert_eq!(
+        reach(&polar_met(&arc, at, |x| x)),
+        Some(Door::SplineComposite),
+        "f64 at 1e9"
+    );
+    assert_eq!(
+        reach(&polar_met(&arc, at, dual)),
+        Some(Door::SplineComposite),
+        "Dual64 at 1e9"
+    );
+    for (x0, sided) in [(3e-7, Some(true)), (-3e-7, None)] {
+        let arc = polar_arc(0.0, x0, 1e-3);
+        let label = format!("x0 {x0:e}");
+        assert_eq!(
+            one(&label, &polar_met(&arc, 0.0, |x| x)),
+            sided,
+            "f64, {label}"
         );
+        assert_eq!(
+            one(&label, &polar_met(&arc, 0.0, dual)),
+            sided,
+            "Dual64, {label}"
+        );
+    }
+}
+
+/// [`OnSurface::meet`] of `arc` with [`sphere`]'s meridian at azimuth `0`.
+fn polar_met<T: crate::ScalarLanes>(
+    arc: &NurbsCurve3<f64>,
+    at: f64,
+    lift: impl Fn(f64) -> T + Copy,
+) -> Result<Met<T>, MeetRefusal<T>> {
+    met_on(&sphere(), arc, at, lift, |on, lift| {
+        SurfaceCurve::meridian(on, Point2::new(lift(0.0), lift(0.5)), true).unwrap()
+    })
+}
+
+/// A reading of one meeting or none: `None` dropped, else whether it is
+/// sided.
+fn one<T: geom_core::Real>(label: &str, got: &Result<Met<T>, MeetRefusal<T>>) -> Option<bool> {
+    match got {
+        Ok(Met::Meets(m)) => match &m[..] {
+            [] => None,
+            [one] => Some(one.sided),
+            more => panic!("{label}: one meeting: {more:?}"),
+        },
+        other => panic!("{label}: a reading: {other:?}"),
     }
 }

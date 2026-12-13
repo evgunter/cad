@@ -8266,6 +8266,7 @@ impl Undecided {
             | E::PartialTorusFace { .. }
             | E::PartialSplineFace { .. }
             | E::EdgeCarrierUnsupported { .. }
+            | E::SplineCrossingUnread { .. }
             | E::WallOutlineUnsupported { .. }
             | E::Loop(L::Uncrossable(_)) => Self::FaceKindUnsupported,
             E::PendingFace { .. } => Self::PendingFace,
