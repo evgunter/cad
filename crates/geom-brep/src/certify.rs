@@ -3550,21 +3550,6 @@ where
 ///     ) -> Result<f64, geom_brep::ChartArmRefusal> {
 ///         unimplemented!()
 ///     }
-///     fn chart_point_normal(
-///         self,
-///         _c: &geom::NurbsSurface<Dual64>,
-///         _sense: bool,
-///         _uv: (f64, f64),
-///         _p: Point3<Dual64>,
-///         _reach: geom_core::Lever<Dual64>,
-///         _name: &'static str,
-///         _b: geom_core::Band,
-///     ) -> Result<
-///         (geom_brep::OutwardNormal<Dual64>, geom_core::Lever<Dual64>),
-///         geom_brep::ChartPointRefusal,
-///     > {
-///         unimplemented!()
-///     }
 ///     fn tangent_witness(
 ///         self,
 ///         _c: &geom::Curve3<Dual64>,
@@ -3606,26 +3591,6 @@ pub trait NurbsLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         p: Point3<T>,
         reach: T,
     ) -> Result<f64, crate::ChartArmRefusal>;
-
-    /// [`crate::chart_point_normal_at`]: a chart's outward normal at a
-    /// chart point that is a place, at the scalar the build runs at.
-    /// The lane's scalar certifies, so it carries no tangent
-    /// ([`geom_core::Certifies`]'s `Value = Self`), which is what a
-    /// normal read at a place needs of it.
-    ///
-    /// # Errors
-    /// The reading's own.
-    #[allow(clippy::too_many_arguments)]
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal>;
 
     /// [`NurbsLane::tangent_witness`].
     ///
@@ -3670,19 +3635,6 @@ impl<T: geom_core::Certifies> NurbsLaneOf<T> for NurbsLane<T> {
         (self.chart_arm)(chart, p, reach)
     }
 
-    fn chart_point_normal(
-        self,
-        chart: &geom::NurbsSurface<T>,
-        sense: bool,
-        uv: (f64, f64),
-        p: Point3<T>,
-        reach: geom_core::Lever<T>,
-        name: &'static str,
-        band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
-        crate::chart_point_normal_at(chart, sense, uv, p, reach, name, band)
-    }
-
     fn tangent_witness(
         self,
         carrier: &Curve3<T>,
@@ -3719,19 +3671,6 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
         _p: Point3<T>,
         _reach: T,
     ) -> Result<f64, crate::ChartArmRefusal> {
-        match self {}
-    }
-
-    fn chart_point_normal(
-        self,
-        _chart: &geom::NurbsSurface<T>,
-        _sense: bool,
-        _uv: (f64, f64),
-        _p: Point3<T>,
-        _reach: geom_core::Lever<T>,
-        _name: &'static str,
-        _band: Band,
-    ) -> Result<(crate::OutwardNormal<T>, geom_core::Lever<T>), crate::ChartPointRefusal> {
         match self {}
     }
 
