@@ -4152,3 +4152,26 @@ Taken:
   - (b) 9104 adds backticked prose citing `geom::SurfaceImage::Approx` (scalar_map.rs:139, approx.rs:352). It survives the merge silently and must be rewritten.
   - (c) 9104's `SurfaceImage::geometry()` demotes Approx to Nurbs, while approx-slot lets a projection stay `Surface::Approx`. The merge decides `projected`'s type.
   - The two-doors brief at the reset carries these three items.
+## 2026-12-13 23:22 UTC: parted-at closes
+
+- The delta read approved the fix head 669505405eb.
+- The last short pass (e199dbef9f3) I read myself:
+  - `Moved` moves out of `Parting` to `PartedAt::Moved { step }`, so a "choices moved" is unrepresentable;
+  - `parted()` matches exhaustively;
+  - `classify_replay` asks `Comparison::turned()`, and `turn_at` is gone.
+- Hosted run 49176464029 is green, including the python suite.
+- E6's `Parted` comment (`docs/ERROR-DESIGN.md`) gains the moved-check case. I judged this a rewording that lands with the change: the list "a mark, another step, or one's end" never held the case, and the decision is unchanged. Where I looked: PR 9088's files and the clause at ERROR-DESIGN:325.
+## 2026-12-13 — the edge door on PR 9142's head (SCALAR, PR 9142)
+
+- **What a dual's edge door runs on 9142's head.** A dual's `EdgeCurve::attach` (`geom_brep::certify`) runs the mint (`MintedEdge::of`: checks 1–2 and the canonical description), then `T::certified(EdgeChecks { .. })?`, which at a dual runs nothing and holds `Uncertified`. `EdgeCurve::reattach` at a dual runs nothing at all. Checks 3–6 run only where the scalar certifies, as on main. The one incidence read left at a dual is the mint's on a chart image it derives (`chart_image`'s derive doors).
+- **Two widenings of `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six` against main:**
+  - a dual's mint no longer runs the stated image's incidence read on an analytic chart, which is now the certify half's, after the pins;
+  - a dual's reattach no longer re-runs the mint.
+  
+  Both are code paths, not stored data, and either shape that row picks restores them along with checks 3–6. Pinned as today's shape, each naming that row: `the_edge_door_checks_only_where_the_scalar_certifies` and `a_duals_mint_reads_incidence_on_a_derived_chart_image_and_not_on_a_stated_one` (`crates/geom-brep/tests/`).
+- **Stale citations once 9142 lands.** That row's `minting_attach` / `minting_reattach` (topo `policy_lane`) and `certify_carrying` go stale. They become:
+  - `EdgeCurve::attach` / `EdgeCurve::reattach` (geom-brep), reached from topo through `policy_lane::attach` / `policy_lane::reattach`;
+  - the engine `run_checks` over a `MintedEdge`, reached through the certify halves `EdgeChecks` / `AtRest`.
+- **A door-side answer has to reconcile two things.**
+  - `run_checks` is closed to a dual by type (`Certifies + CertifiedBounds`, `NurbsLane::certified`), so a dual side would map to the base and run the base's checks on the value channel, as copy-out does, not the same function at `Dual64`.
+  - `EdgeChecks` / `AtRest` carry no "did the half run" signal like `PcurveCache::through_the_door`'s `ran`.
