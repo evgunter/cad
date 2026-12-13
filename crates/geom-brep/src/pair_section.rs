@@ -3977,53 +3977,42 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::one_foot::{FootSearch, HeldEnd, search};
+        use geom::one_foot::{HeldEnd, Settled};
         use geom_core::SpanLocate as _;
         if self.pad <= 0.0 {
             return (t, reach);
         }
-        let view = self.carrier.value_view();
-        let value = |x: T| x.without_tangent();
-        let pv = Point3::new(value(p.x), value(p.y), value(p.z));
         let place = |x: T| {
-            value(x)
+            x.without_tangent()
                 .structure_bracket()
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
+        let ascending = place(self.span.0) <= place(self.span.1);
         let hold = (!self.closed()).then(|| {
-            let (a, b) = (place(self.span.0), place(self.span.1));
-            (a.min(b), a.max(b))
+            if ascending {
+                (self.span.0, self.span.1)
+            } else {
+                (self.span.1, self.span.0)
+            }
         });
-        let speed_hi = |a: f64, b: f64| {
-            view.speed_hi_between_at(a, b)
-                .structure_bracket()
-                .map_or(f64::NAN, |(_, hi)| hi)
-        };
-        let (at, along) = match search(|s| view.ders1_at(s), pv, place(t), hold, speed_hi) {
-            FootSearch::Root(found) => {
-                let jet = |s: T| {
-                    let (c, d1) = self.carrier.ders1(s);
-                    (c, d1, self.carrier.deriv2(s))
-                };
-                let base = |s: T::Value| {
-                    let (c, d1) = view.ders1(s);
-                    (c, d1, view.deriv2(s))
-                };
-                let Ok((at, admitted)) = T::store_foot(&found, p, &jet, &base, band) else {
-                    return (t, reach);
-                };
-                (at, admitted.along())
-            }
+        let (at, along) = match self.carrier.settle_foot(p, t, hold, band) {
+            Settled::Admitted { t, along } => (t, along),
             // The span's own end, held at `T`.
-            FootSearch::End(end) => {
-                let ascending = place(self.span.0) <= place(self.span.1);
-                let at = match (end, ascending) {
-                    (HeldEnd::Lo, true) | (HeldEnd::Hi, false) => self.span.0,
-                    (HeldEnd::Hi, true) | (HeldEnd::Lo, false) => self.span.1,
+            Settled::End(end) => {
+                let Some((lo, hi)) = hold else {
+                    unreachable!("an end is found only where the span is held")
                 };
-                (at, 0.0)
+                (
+                    match end {
+                        HeldEnd::Lo => lo,
+                        HeldEnd::Hi => hi,
+                    },
+                    0.0,
+                )
             }
-            FootSearch::Unproved { .. } => return (t, reach),
+            // No foot: the witness stands, its own reach with it, and
+            // `foot_along` decides what it reads there.
+            Settled::Unsettled(_) => return (t, reach),
         };
         let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();

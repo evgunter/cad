@@ -3146,7 +3146,7 @@ pub enum SplineFootAt<T> {
     End(geom::one_foot::HeldEnd),
 }
 
-impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
+impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> SplineFoot<T> {
     /// The foot, instantiated at `T`.
     #[must_use]
     pub const fn certified() -> Self {
@@ -3155,40 +3155,21 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
         }
     }
 
-    /// The one foot ([`geom::one_foot`]) seeded at the bracket midpoint
-    /// of `seed`, held to the carrier's domain.
+    /// The one foot ([`geom::Curve3::settle_foot`]) from `seed`, held to
+    /// the carrier's domain.
     fn seeded_foot(
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
         band: Band,
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
-        use geom::one_foot::{FootSearch, FootUnsettled, admit, search};
-        let place = |x: T| geom::bracket_mid((x.lo(), x.hi()));
-        let (lo, hi) = carrier.domain();
-        let speed_hi = carrier.speed_upper_bound().get().hi();
-        let speed_hi = |_: f64, _: f64| speed_hi;
-        match search(
-            |s| carrier.ders1_at(s),
-            point,
-            place(seed),
-            Some((lo, hi)),
-            speed_hi,
-        ) {
-            FootSearch::Root(found) => {
-                let jet = |t: T| {
-                    let (c, d1) = carrier.ders1(t);
-                    (c, d1, carrier.deriv2(t))
-                };
-                admit(&found, point, &jet, band)
-                    .map(|(t, reach)| SplineFootAt::Admitted {
-                        t,
-                        along: reach.along(),
-                    })
-                    .map_err(FootUnsettled::Refused)
-            }
-            FootSearch::End(end) => Ok(SplineFootAt::End(end)),
-            FootSearch::Unproved { last } => Err(FootUnsettled::Unproved { last }),
+        use geom::one_foot::Settled;
+        let domain = carrier.knot_values().domain();
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
+        match carrier.settle_foot(point, seed, Some(domain), band) {
+            Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
+            Settled::End(end) => Ok(SplineFootAt::End(end)),
+            Settled::Unsettled(why) => Err(why),
         }
     }
 }
@@ -6758,8 +6739,9 @@ mod wiring_rows {
     }
 
     /// `Ok(())` when the foot holds `SplineFoot::seeded_foot`.
-    fn holds_the_certified_spline_foot<T: geom_core::CertifiedBounds + geom_core::Certifies>()
-    -> Result<(), &'static str> {
+    fn holds_the_certified_spline_foot<
+        T: geom_core::CertifiedBounds + geom_core::Certifies + geom::StoresFoot,
+    >() -> Result<(), &'static str> {
         let foot = SplineFoot::<T>::certified();
         if !std::ptr::fn_addr_eq(
             foot.foot,

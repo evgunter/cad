@@ -141,8 +141,9 @@ enum Held {
     /// The one admission ([`one_foot`]): every candidate its check admits
     /// lies within this many metres along the carrier.
     Admitted(f64),
-    /// Nothing: the caller's seed, read at `T`, which no search admitted.
-    Seed,
+    /// Nothing: the caller's seed, read at `T`, which no search admitted,
+    /// with why where a search ran.
+    Seed(Option<super::one_foot::FootUnsettled>),
 }
 
 impl<'c, T: Decide> Foot<'c, T> {
@@ -187,6 +188,18 @@ impl<'c, T: Decide> Foot<'c, T> {
             other
         } else {
             self
+        }
+    }
+
+    /// **Why no foot was admitted here**, where a search ran and the
+    /// search or the door refused ([`super::one_foot::FootUnsettled`]): a
+    /// [`FootRefusal::FlatSlope`](super::one_foot::FootRefusal::FlatSlope)
+    /// at a dual among them. `None` for a closed form, a held end, an
+    /// admitted foot, or a seed no search read.
+    pub fn unsettled(&self) -> Option<super::one_foot::FootUnsettled> {
+        match self.held {
+            Held::Seed(why) => why,
+            Held::Model | Held::Admitted(_) => None,
         }
     }
 
@@ -263,7 +276,7 @@ impl Held {
         match self {
             Self::Model => Some(0.0),
             Self::Admitted(reach) => Some(reach),
-            Self::Seed => None,
+            Self::Seed(_) => None,
         }
     }
 }
@@ -689,17 +702,15 @@ impl<T: Decide> Curve3<T> {
             held: if self.foot_is_nearest() {
                 Held::Model
             } else {
-                Held::Seed
+                Held::Seed(None)
             },
         }
     }
 
-    /// **The one foot from `from`** ([`super::one_foot`]): searched at
-    /// `f64` on the value channel from `from`'s parameter, held to
-    /// `hold` where there is one, and admitted at `T`. A held end the
-    /// search stops at is that end, the model's; a search that proves no
-    /// enclosure, or whose candidate the door refuses, leaves `from`, a
-    /// seed no reading certifies.
+    /// **The one foot from `from`** ([`Self::settle_foot`]), as a
+    /// [`Foot`]: the admitted parameter with its reach, the held end the
+    /// model's, and otherwise `from`, a seed no reading certifies, with
+    /// why the search or the door refused.
     fn settle<'c>(
         &'c self,
         q: Point3<T>,
@@ -710,7 +721,51 @@ impl<T: Decide> Curve3<T> {
     where
         T: StoresFoot,
     {
-        use super::one_foot::{FootSearch, HeldEnd, search};
+        use super::one_foot::{HeldEnd, Settled};
+        match self.settle_foot(q, from.t, hold, band) {
+            Settled::Admitted { t, along } => Foot {
+                held: Held::Admitted(along),
+                ..self.foot_at(q, t)
+            },
+            Settled::End(end) => {
+                let Some((lo, hi)) = hold else {
+                    unreachable!("an end is found only where an interval is held")
+                };
+                Foot {
+                    held: Held::Model,
+                    ..self.foot_at(
+                        q,
+                        match end {
+                            HeldEnd::Lo => lo,
+                            HeldEnd::Hi => hi,
+                        },
+                    )
+                }
+            }
+            Settled::Unsettled(why) => Foot {
+                held: Held::Seed(Some(why)),
+                ..from
+            },
+        }
+    }
+
+    /// **The one foot of `q` on this carrier** ([`super::one_foot`]):
+    /// searched at `f64` on the value channel from `seed`'s place, held
+    /// to `hold` where there is one, posed and bracketed, and admitted at
+    /// `T` through [`StoresFoot`]. The one assembly of the search and the
+    /// admission every stored foot on a carrier takes (a carrier's own
+    /// foot, a section site's, a re-anchored end's).
+    pub fn settle_foot(
+        &self,
+        q: Point3<T>,
+        seed: T,
+        hold: Option<(T, T)>,
+        band: Band,
+    ) -> super::one_foot::Settled<T>
+    where
+        T: StoresFoot,
+    {
+        use super::one_foot::{FootSearch, FootUnsettled, Settled, search};
         let view = self.value_view();
         let value = |x: T| x.without_tangent();
         let qv = Point3::new(value(q.x), value(q.y), value(q.z));
@@ -719,33 +774,21 @@ impl<T: Decide> Curve3<T> {
                 .structure_bracket()
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
-        let speed_hi = |a: f64, b: f64| {
-            view.speed_hi_between_at(a, b)
-                .structure_bracket()
-                .map_or(f64::NAN, |(_, hi)| hi)
-        };
-        let found = search(
-            |s| view.ders1_at(s),
-            qv,
-            place(from.t),
-            hold.map(|(lo, hi)| (place(lo), place(hi))),
-            speed_hi,
-        );
-        let found = match (found, hold) {
-            (FootSearch::Root(found), _) => found,
-            (FootSearch::End(end), Some((lo, hi))) => {
-                let at = match end {
-                    HeldEnd::Lo => lo,
-                    HeldEnd::Hi => hi,
-                };
-                return Foot {
-                    held: Held::Model,
-                    ..self.foot_at(q, at)
-                };
+        let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
+        let found = super::one_foot::with_reads(&view, |reads| {
+            search(reads, qv, place(seed), hold_at, band)
+        });
+        let found = match found {
+            FootSearch::Root(found) => found,
+            FootSearch::End(end) => return Settled::End(end),
+            FootSearch::Unproved { last } => {
+                return Settled::Unsettled(FootUnsettled::Unproved { last });
             }
-            (FootSearch::End(_) | FootSearch::Unproved { .. }, _) => return from,
+            FootSearch::Farthest { last } => {
+                return Settled::Unsettled(FootUnsettled::Farthest { last });
+            }
         };
-        let jet = |t: T| {
+        let at = |t: T| {
             let (c, d1) = self.ders1(t);
             (c, d1, self.deriv2(t))
         };
@@ -753,12 +796,12 @@ impl<T: Decide> Curve3<T> {
             let (c, d1) = view.ders1(t);
             (c, d1, view.deriv2(t))
         };
-        match T::store_foot(&found, q, &jet, &base, band) {
-            Ok((t, reach)) => Foot {
-                held: Held::Admitted(reach.along()),
-                ..self.foot_at(q, t)
+        match T::store_foot(&found, q, &at, &base, band) {
+            Ok((t, reach)) => Settled::Admitted {
+                t,
+                along: reach.along(),
             },
-            Err(_) => from,
+            Err(why) => Settled::Unsettled(FootUnsettled::Refused(why)),
         }
     }
 

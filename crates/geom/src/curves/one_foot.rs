@@ -63,6 +63,7 @@ pub struct Enclosed {
     candidate: f64,
     bracket: (f64, f64),
     reach: f64,
+    posed: Posed,
 }
 
 impl Enclosed {
@@ -85,6 +86,27 @@ impl Enclosed {
     pub const fn reach(&self) -> f64 {
         self.reach
     }
+
+    /// Which reading closed the bracket.
+    #[must_use]
+    pub const fn posed(&self) -> Posed {
+        self.posed
+    }
+}
+
+/// **Which reading closed a foot's bracket** ([`Enclosed::posed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Posed {
+    /// At a scalar whose comparisons are proofs (`Witness::Exact`): the
+    /// residual's signs at the two ends, proved.
+    Proved,
+    /// At `f64`, posed steep (the lever `L ÷ s` within the session
+    /// box): two adjacent floats whose `f64` residuals change sign, read
+    /// as real numbers.
+    Steep,
+    /// At `f64`, posed shallow: two ends whose residuals in metres are
+    /// decided past the band, on opposite sides.
+    Shallow,
 }
 
 /// The door reads the bracket as the enclosure its search proved, and
@@ -114,15 +136,59 @@ pub enum HeldEnd {
 pub enum FootSearch {
     /// A root, with the enclosure the search proved.
     Root(Enclosed),
-    /// An end of the held interval, where the residual was proved not
-    /// to point into it: the distance does not fall into the interval
-    /// there, so the end is the interval's nearest point near the seed.
+    /// An end of the held interval, where the residual was shown, by
+    /// the same reading a bracket's ends take, not to point into it: the
+    /// distance does not fall into the interval there, so the end is the
+    /// interval's nearest point near the seed.
     End(HeldEnd),
-    /// No enclosure was proved: the search's last iterate, a place.
+    /// No enclosure was shown: the search's last iterate, a place.
     Unproved {
         /// The last iterate.
         last: f64,
     },
+    /// The only root about the last iterate is a farthest point: the
+    /// residual rises through it, so the distance has a maximum there,
+    /// and it is no foot.
+    Farthest {
+        /// The last iterate.
+        last: f64,
+    },
+}
+
+/// **What the search reads of a carrier**, at places on the value
+/// channel ([`search`]).
+pub struct Reads<'a, V: Real> {
+    /// The point and the first and second derivative at a place.
+    pub jet: &'a dyn Fn(f64) -> (Point3<V>, Vec3<V>, Vec3<V>),
+    /// A bound on the carrier's speed over every parameter between two
+    /// places, NaN where there is none.
+    pub speed_hi: &'a dyn Fn(f64, f64) -> f64,
+    /// The farthest the carrier stands from the world origin, read from
+    /// above: half of the pose's lever ([`steep`]).
+    pub far: f64,
+}
+
+/// **`f` handed the reads of `carrier`** ([`Reads`]): its jet and speed
+/// bound at places, and its farthest from the origin read off its cover
+/// (infinite where it has none, a line's).
+pub fn with_reads<V: Decide<Value = V>, R>(
+    carrier: &crate::Curve3<V>,
+    f: impl FnOnce(&Reads<'_, V>) -> R,
+) -> R {
+    let hi_of = |x: V| x.structure_bracket().map_or(f64::NAN, |(_, hi)| hi);
+    let speed_hi = |a: f64, b: f64| hi_of(carrier.speed_hi_between_at(a, b));
+    let far = carrier.cover().map_or(f64::INFINITY, |c| {
+        hi_of(
+            c.distance_range(&crate::cover::Site::Point(Point3::origin()))
+                .1,
+        )
+    });
+    let jet = |s: f64| carrier.jet_at(s);
+    f(&Reads {
+        jet: &jet,
+        speed_hi: &speed_hi,
+        far,
+    })
 }
 
 /// The along-residual `C′·(q − C)` and the speed `|C′|`, read at `T`.
@@ -137,22 +203,36 @@ fn mid<V: Decide>(x: V) -> f64 {
         .map_or(f64::NAN, geom_core::bracket_mid)
 }
 
+/// **Whether a foot's residual is posed steep at `f64`** (the geom-core
+/// README's "Float rounding", the re-posing paragraph, PR 6964;
+/// `[simple.conditioned]`): the place of a root is the residual over its
+/// slope, and its lever is `L ÷ s`. `L` is the carrier's farthest from
+/// the origin plus the point's, from above; `s` the least of
+/// `|g′| ÷ |C′|²` at the bracket's two ends, `g′ = C″·(q − C) − |C′|²`.
+/// Steep where `L ÷ s` is within the session box
+/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]): every admitted run's
+/// rounding reach `R` is at least the box, so there `f64` residuals are
+/// read as real numbers. `R` replaces the box here once a `Tol` reaches
+/// the foot. A slope that is not a number, or zero, is shallow.
+fn steep(lever: f64, slope: f64) -> bool {
+    slope > 0.0 && lever <= geom_core::tolerance::SESSION_BOX_EXTENT * slope
+}
+
 /// **The one search of a foot** (module docs): from `seed`, held to
-/// `hold` where there is one, on the carrier `jet` reads at a place
-/// (its point and first derivative, on the value channel), `speed_hi`
-/// a bound on the carrier's speed over every parameter between two
-/// places, NaN where there is none.
+/// `hold` where there is one, on the carrier `reads` reads at places,
+/// its shallow brackets' ends decided against `band`.
 #[must_use]
 pub fn search<V: Decide<Value = V>>(
-    jet: impl Fn(f64) -> (Point3<V>, Vec3<V>),
+    reads: &Reads<'_, V>,
     q: Point3<V>,
     seed: f64,
     hold: Option<(f64, f64)>,
-    speed_hi: impl Fn(f64, f64) -> f64,
+    band: Band,
 ) -> FootSearch {
+    let jet = reads.jet;
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let read = |t: f64| {
-        let (c, d1) = jet(t);
+        let (c, d1, _) = jet(t);
         let off = q - c;
         (mid(d1.dot(off)), mid(d1.dot(d1)), mid(off.norm()))
     };
@@ -185,37 +265,38 @@ pub fn search<V: Decide<Value = V>>(
     if !t.is_finite() {
         return FootSearch::Unproved { last: t };
     }
-    let residual = |t: f64| along(q, jet(t)).0;
-    // A held end the residual does not point into: `g ≤ 0` at the lower
-    // end and `g ≥ 0` at the upper is a gap that does not fall into the
-    // interval, zero where the point stands at the end.
-    if let Some((lo, hi)) = hold {
-        let out = |end: f64, row| {
-            let (r, record) = detached(|| prove(row, Margin::sign_of(residual(end))));
-            let out = if end == lo {
-                Sign::Negative
-            } else {
-                Sign::Positive
-            };
-            if r == Ok(out) || r == Ok(Sign::Zero) {
-                splice(record);
-                true
-            } else {
-                splice_superseded(record);
-                false
-            }
-        };
-        if t == lo && out(lo, "curve_foot_held_end") {
-            return FootSearch::End(HeldEnd::Lo);
-        }
-        if t == hi && out(hi, "curve_foot_held_end") {
-            return FootSearch::End(HeldEnd::Hi);
-        }
+    match V::WITNESS {
+        geom_core::Witness::Exact => proved(reads, q, t, hold),
+        geom_core::Witness::Inexact => posed(reads, q, t, hold, band),
+    }
+}
+
+/// The residual `g` at a place, at `V`.
+fn residual_at<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, t: f64) -> V {
+    let (c, d1, _) = (reads.jet)(t);
+    along(q, (c, d1)).0
+}
+
+/// **The bracket at a scalar whose comparisons are proofs**: the
+/// narrowest about `t` whose ends' residual signs are proved, positive
+/// below and negative above (a minimum of the distance:
+/// `curve_foot_bracket`), the candidate then bisected to the root inside
+/// it and re-bracketed where that is narrower. A held end the residual is
+/// proved not to point into is that end (`curve_foot_held_end`).
+fn proved<V: Decide<Value = V>>(
+    reads: &Reads<'_, V>,
+    q: Point3<V>,
+    t: f64,
+    hold: Option<(f64, f64)>,
+) -> FootSearch {
+    let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
+    let residual = |t: f64| residual_at(reads, q, t);
+    if let Some(end) = held_end_proved(hold, t, &residual) {
+        return FootSearch::End(end);
     }
     // The narrowest bracket about `t` whose sign change is proved, with
-    // its proof's record.
+    // its proof's record and whether the residual falls through it.
     let bracket_about = |t: f64| {
-        // A unit in the last place of `1 + |t|`.
         let unit = 1.0 + t.abs();
         let mut half = unit.next_up() - unit;
         for _ in 0..BRACKET_TRIES {
@@ -228,7 +309,9 @@ pub fn search<V: Decide<Value = V>>(
                     )
                 });
                 if r == Ok(Sign::Negative) {
-                    return Some(((a, b), record));
+                    let falls = prove("curve_foot_bracket", Margin::sign_of(residual(a)))
+                        == Ok(Sign::Positive);
+                    return Some(((a, b), record, falls));
                 }
                 splice_superseded(record);
             }
@@ -236,45 +319,229 @@ pub fn search<V: Decide<Value = V>>(
         }
         None
     };
-    let Some(((a, b), record)) = bracket_about(t) else {
+    let Some(((a, b), record, falls)) = bracket_about(t) else {
         return FootSearch::Unproved { last: t };
     };
-    // The candidate moved to the root inside the proved bracket by
-    // bisection on the residual's `f64` sign, then a bracket proved about
-    // it, narrower where the search's iterate stood off the root.
-    let sign = |x: f64| mid(along(q, jet(x)).0);
+    if !falls {
+        splice_superseded(record);
+        return FootSearch::Farthest { last: t };
+    }
+    let refined = bisected(reads, q, (a, b));
+    let ((a, b), record) = match bracket_about(refined) {
+        Some(((a2, b2), record2, true)) if b2 - a2 < b - a => {
+            splice_superseded(record);
+            ((a2, b2), record2)
+        }
+        Some((_, record2, _)) => {
+            splice_superseded(record2);
+            ((a, b), record)
+        }
+        None => ((a, b), record),
+    };
+    splice(record);
+    enclosed(reads, refined, (a, b), Posed::Proved)
+}
+
+/// A held end at a proving scalar: `t` at the end, and the residual there
+/// proved not to point into the interval (`curve_foot_held_end`).
+fn held_end_proved<V: Decide<Value = V>>(
+    hold: Option<(f64, f64)>,
+    t: f64,
+    residual: &impl Fn(f64) -> V,
+) -> Option<HeldEnd> {
+    let (lo, hi) = hold?;
+    let at = |end: f64, out: Sign, which: HeldEnd| {
+        (t == end).then(|| {
+            let (r, record) =
+                detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(end))));
+            if r == Ok(out) || r == Ok(Sign::Zero) {
+                splice(record);
+                Some(which)
+            } else {
+                splice_superseded(record);
+                None
+            }
+        })?
+    };
+    at(lo, Sign::Negative, HeldEnd::Lo).or_else(|| at(hi, Sign::Positive, HeldEnd::Hi))
+}
+
+/// The candidate bisected to the root inside `(a, b)` on the residual's
+/// `f64` sign, falling from `a` to `b`.
+fn bisected<V: Decide<Value = V>>(reads: &Reads<'_, V>, q: Point3<V>, (a, b): (f64, f64)) -> f64 {
+    let sign = |x: f64| mid(residual_at(reads, q, x));
     let (mut lo, mut hi) = (a, b);
-    let rising = sign(lo) < 0.0;
     for _ in 0..REFINE_STEPS {
         let m = geom_core::bracket_mid((lo, hi));
         if m <= lo || m >= hi {
             break;
         }
-        if (sign(m) < 0.0) == rising {
+        if sign(m) > 0.0 {
             lo = m;
         } else {
             hi = m;
         }
     }
-    let refined = geom_core::bracket_mid((lo, hi));
-    let ((t, (a, b)), record) = match bracket_about(refined) {
-        Some(((a2, b2), record2)) if b2 - a2 < b - a => {
-            splice_superseded(record);
-            ((refined, (a2, b2)), record2)
-        }
-        Some((_, record2)) => {
-            splice_superseded(record2);
-            ((refined, (a, b)), record)
-        }
-        None => ((refined, (a, b)), record),
-    };
-    splice(record);
-    // Rounded up: the width, then the length at the bound.
+    geom_core::bracket_mid((lo, hi))
+}
+
+/// The enclosure: the candidate, the bracket, and its length along the
+/// carrier, rounded up.
+fn enclosed<V: Real>(
+    reads: &Reads<'_, V>,
+    candidate: f64,
+    (a, b): (f64, f64),
+    posed: Posed,
+) -> FootSearch {
     FootSearch::Root(Enclosed {
-        candidate: t,
+        candidate,
         bracket: (a, b),
-        reach: ((b - a).next_up() * speed_hi(a, b)).next_up(),
+        reach: ((b - a).next_up() * (reads.speed_hi)(a, b)).next_up(),
+        posed,
     })
+}
+
+/// **The bracket at `f64`, posed first** (module docs, [`steep`]): the
+/// `f64` residual's sign change about `t` is closed to two adjacent
+/// floats, and the pose read there. Steep: those two floats are the
+/// bracket, their residuals' signs read as real numbers. Shallow: each
+/// end moves outward until its residual in metres is decided past the
+/// band (`curve_foot_band_end`), positive below and negative above. A
+/// held end is read the same way. Where nothing decides inside the
+/// widening budget, no enclosure is shown.
+fn posed<V: Decide<Value = V>>(
+    reads: &Reads<'_, V>,
+    q: Point3<V>,
+    t: f64,
+    hold: Option<(f64, f64)>,
+    band: Band,
+) -> FootSearch {
+    let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
+    let g = |x: f64| mid(residual_at(reads, q, x));
+    let qn = mid(q.x).hypot(mid(q.y)).hypot(mid(q.z));
+    let lever = reads.far + qn;
+    // `|g′| ÷ |C′|²` at a place, NaN where the slope rises (a farthest
+    // point) or reads no number.
+    let slope = |x: f64| {
+        let (c, d1, d2) = (reads.jet)(x);
+        let (gp, s2) = (mid(d2.dot(q - c) - d1.dot(d1)), mid(d1.dot(d1)));
+        if gp < 0.0 { -gp / s2 } else { f64::NAN }
+    };
+    let pose_at = |a: f64, b: f64| steep(lever, slope(a).min(slope(b)));
+    // A residual in metres decided past the band, under `row`.
+    let decided = |x: f64, row| {
+        let (c, d1, _) = (reads.jet)(x);
+        let (gx, speed) = along(q, (c, d1));
+        detached(|| geom_core::k_stats::decide_reported(row, Margin::of(gx / speed), band))
+    };
+    if let Some((lo, hi)) = hold {
+        for (end, which, inward, out) in [
+            (lo, HeldEnd::Lo, lo.next_up(), Sign::Negative),
+            (hi, HeldEnd::Hi, hi.next_down(), Sign::Positive),
+        ] {
+            if t != end {
+                continue;
+            }
+            if pose_at(end, inward) {
+                let ge = g(end);
+                let points_out = match out {
+                    Sign::Negative => ge <= 0.0,
+                    _ => ge >= 0.0,
+                };
+                if points_out {
+                    return FootSearch::End(which);
+                }
+            } else {
+                let (r, record) = decided(end, "curve_foot_held_end");
+                match r {
+                    Ok(d) if d.sign == out => {
+                        splice(record);
+                        return FootSearch::End(which);
+                    }
+                    Ok(d) if d.sign != Sign::Zero => splice_superseded(record),
+                    _ => {
+                        splice_superseded(record);
+                        return FootSearch::Unproved { last: t };
+                    }
+                }
+            }
+        }
+    }
+    // The `f64` sign change about `t`, widened from a unit in the last
+    // place of `1 + |t|`, then closed to adjacent floats.
+    let unit = 1.0 + t.abs();
+    let mut half = unit.next_up() - unit;
+    let mut found = None;
+    for _ in 0..BRACKET_TRIES {
+        let (a, b) = (clamp(t - half), clamp(t + half));
+        if a < b && g(a) * g(b) <= 0.0 {
+            found = Some((a, b));
+            break;
+        }
+        half *= 2.0;
+    }
+    let Some((a, b)) = found else {
+        return FootSearch::Unproved { last: t };
+    };
+    if g(a) < 0.0 || g(b) > 0.0 {
+        return FootSearch::Farthest { last: t };
+    }
+    let (mut lo, mut hi) = (a, b);
+    for _ in 0..REFINE_STEPS {
+        let m = geom_core::bracket_mid((lo, hi));
+        if m <= lo || m >= hi {
+            break;
+        }
+        if g(m) > 0.0 {
+            lo = m;
+        } else {
+            hi = m;
+        }
+    }
+    let candidate = if g(lo) == 0.0 { lo } else { hi };
+    if pose_at(lo, hi) {
+        return enclosed(reads, candidate, (lo, hi), Posed::Steep);
+    }
+    // Shallow: each end moves outward until its residual is decided past
+    // the band, positive below the root and negative above it.
+    let outward = |from: f64, sense: f64, want: Sign| {
+        let mut step = (1.0 + from.abs()).next_up() - (1.0 + from.abs());
+        for _ in 0..BRACKET_TRIES {
+            let x = clamp(from + sense * step);
+            let (r, record) = decided(x, "curve_foot_band_end");
+            match r {
+                Ok(d) if d.sign == want => return Ok((x, record)),
+                Ok(d) if d.sign != Sign::Zero => {
+                    splice_superseded(record);
+                    return Err(());
+                }
+                _ => splice_superseded(record),
+            }
+            if x == from + sense * step || hold.is_none() {
+                step *= 2.0;
+            } else {
+                // Held at the interval's end, undecided.
+                return Err(());
+            }
+        }
+        Err(())
+    };
+    match (
+        outward(lo, -1.0, Sign::Positive),
+        outward(hi, 1.0, Sign::Negative),
+    ) {
+        (Ok((a, ra)), Ok((b, rb))) => {
+            splice(ra);
+            splice(rb);
+            enclosed(reads, candidate, (a, b), Posed::Shallow)
+        }
+        (a, b) => {
+            for r in [a, b].into_iter().flatten() {
+                splice_superseded(r.1);
+            }
+            FootSearch::Unproved { last: candidate }
+        }
+    }
 }
 
 /// The carrier at `T` as the admission reads it: its point, first and
@@ -301,8 +568,32 @@ pub enum FootUnsettled {
         /// The last iterate.
         last: f64,
     },
+    /// [`FootSearch::Farthest`]: the root about the last iterate is a
+    /// farthest point.
+    Farthest {
+        /// The last iterate.
+        last: f64,
+    },
     /// The admission's refusal.
     Refused(FootRefusal),
+}
+
+/// **What [`crate::Curve3::settle_foot`] finds**: the admitted foot with
+/// how far along another candidate could lie, the held end the residual
+/// does not point into, or why neither was found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Settled<T> {
+    /// The admitted parameter and its reach along the carrier, metres.
+    Admitted {
+        /// The parameter.
+        t: T,
+        /// How far along another admissible candidate's point could lie.
+        along: f64,
+    },
+    /// The held interval's end.
+    End(HeldEnd),
+    /// No foot: the search's or the door's refusal.
+    Unsettled(FootUnsettled),
 }
 
 impl core::fmt::Display for FootUnsettled {
@@ -311,6 +602,11 @@ impl core::fmt::Display for FootUnsettled {
             Self::Unproved { last } => write!(
                 f,
                 "no enclosure of the foot was proved about t = {}",
+                geom_core::Readable(*last)
+            ),
+            Self::Farthest { last } => write!(
+                f,
+                "the only root about t = {} is a farthest point of the carrier",
                 geom_core::Readable(*last)
             ),
             Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why:?}"),

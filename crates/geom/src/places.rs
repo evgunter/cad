@@ -208,6 +208,14 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
         self.ders1(at_place(t))
     }
 
+    /// The point and the first and second derivative at the place `t`.
+    #[must_use]
+    pub fn jet_at(&self, t: f64) -> (Point3<T>, Vec3<T>, Vec3<T>) {
+        let at = at_place(t);
+        let (c, d1) = self.ders1(at);
+        (c, d1, self.deriv2(at))
+    }
+
     /// The sup of the speed over every parameter between the places `a`
     /// and `b` ([`crate::carrier_speed::speed_between`]).
     #[must_use]
