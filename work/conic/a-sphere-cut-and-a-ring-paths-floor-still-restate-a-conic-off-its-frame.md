@@ -35,6 +35,16 @@ reading:
   and the floor does not charge it. Whether a `ConicArc` ever holds an
   arc-held ellipse was not established: `plane_cone_section`'s
   `TiltedEllipse` is the one production mint of one.
+- **`piece_along`'s ellipse arm** (`crates/sweep/src/blend/surgery.rs`)
+  reads the arc's extent along `u` off the unit circle
+  `Circle::new(e.frame(), 1)`, which on an arc-held ellipse stands at
+  the derived centre. `Conic::extent_along` answers it from the stored
+  point, but spelled in the arm it raises `scripts/gates/cover-kind-match.sh`'s
+  count for the file (6 → 7): the counter does not see today's
+  multi-line arm, which reads the same region. Moved, it goes through
+  a cover read or a registered reader, as that gate's rule says; the
+  circle arm's `arc_along` is a hand-argued interval selection (DL5)
+  that `extent_along` does not restate.
 
 Not conics made from conics, and left as datum reads: `end_face::of`
 (`centred_at` the origin, a translation that keeps the placement, and

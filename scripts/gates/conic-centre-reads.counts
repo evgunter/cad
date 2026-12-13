@@ -35,7 +35,7 @@ crates/sweep/src/blend/battery.rs 2
 crates/sweep/src/blend/junction.rs 2
 crates/sweep/src/blend/open/end_face.rs 7
 crates/sweep/src/blend/reach.rs 1
-crates/sweep/src/blend/surgery.rs 10
+crates/sweep/src/blend/surgery.rs 11
 crates/topo/src/boolean/join.rs 4
 crates/topo/src/boolean/ops.rs 1
 crates/topo/src/census/depth_gap.rs 1

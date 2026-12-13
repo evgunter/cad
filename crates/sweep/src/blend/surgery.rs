@@ -2626,9 +2626,14 @@ pub(super) fn piece_distance<T: Decide + Bounds>(
 /// every point `p` of `carrier` over the window `(ta, tb)`, in closed
 /// form; `None` for a carrier with no closed form here. A linear
 /// function is extreme at a segment's ends; on a CIRCLE it is
-/// [`ArcReads::arc_along`], and on an ELLIPSE its height's extent over
-/// the window ([`geom::Conic::extent_along`]), read from the point the
-/// ellipse stores.
+/// [`ArcReads::arc_along`], and on an ELLIPSE the same over the unit
+/// circle of its frame, whose image it is: `(p − center)·u` at `t` is
+/// the unit circle's height at `t` along
+/// `major·(u_ref·u)·u_ref + minor·(v·u)·v`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+)]
 pub(super) fn piece_along<T: Decide + Bounds>(
     carrier: &Curve3<T>,
     (ta, tb): (T, T),
@@ -2643,12 +2648,15 @@ pub(super) fn piece_along<T: Decide + Bounds>(
             );
             Some((la.min(lb), la.max(lb)))
         }
-        Curve3::Ellipse(ref e) => Some(geom::Conic::extent_along(
-            e,
-            &geom::curves::boxes::ArcWindow::new(ta, tb),
-            c,
-            u,
-        )),
+        Curve3::Ellipse(ref e) => {
+            let f = e.frame();
+            let unit = geom::Circle::new(f, geom_core::Size::one());
+            let (p, q) = geom::Conic::along(e, u);
+            let lifted = f.u_ref() * p + f.v_ref() * q;
+            let (low, high) = unit.arc_along((ta, tb), f.origin(), lifted);
+            let mid = (f.origin() - c).dot(u);
+            Some((mid + low, mid + high))
+        }
         _ => carrier.as_circle().map(|k| k.arc_along((ta, tb), c, u)),
     }
 }
