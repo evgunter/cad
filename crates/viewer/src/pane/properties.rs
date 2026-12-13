@@ -49,7 +49,8 @@ const LABEL_FIELD_WIDTH: f32 = 160.0;
 
 /// What the inspector says of a selected variable, whose row is where
 /// it is edited.
-pub(crate) const VARIABLE_EDITED_BELOW: &str = "edited on its row in the Variables pane";
+pub(crate) const VARIABLE_EDITED_BELOW: &str =
+    "its value is edited on its row in the Variables pane";
 
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
@@ -126,9 +127,8 @@ impl ViewerBehavior<'_> {
             // pane: the inspector names it, and the header above says,
             // for an undeclared variable, that nothing is selected
             // ([`standing_verdict`]).
-            Selection::Variable(var) => {
-                if let Some(name) = self.session.doc().var_name(var) {
-                    ui.heading(name.as_str());
+            Selection::Variable(_) => {
+                if standing.live() {
                     ui.weak(VARIABLE_EDITED_BELOW);
                 }
             }
@@ -434,10 +434,9 @@ impl ViewerBehavior<'_> {
             self.ops.push(SessionOp::Select(Selection::Variable(var)));
         }
         bring.apply(ui, row.response.rect, row.inner, &said, self.notices);
-        self.rename_ui(ui, var);
     }
 
-    /// **The selected variable's rename field**, under its row: its
+    /// **The selected variable's rename field**, the inspector's header: its
     /// name, editable, committed as one [`SessionOp::RenameVar`] on
     /// [`RENAME_COMMIT`] or Enter ([`RenameDraft`]). A text that is no
     /// name disables the commit and says why on hover, in the name
@@ -706,7 +705,14 @@ impl ViewerBehavior<'_> {
         let landed = self.session.landed_pair();
         let said = self.session.selection_said();
         match standing {
-            Standing::Empty | Standing::Variable { .. } => {}
+            Standing::Empty | Standing::Variable { present: false, .. } => {}
+            // A variable's name is renamed here, as a node's is: its row
+            // in the Variables pane, under the pointer that selected it,
+            // does not change.
+            Standing::Variable { var, present: true } => {
+                self.rename_ui(ui, var.id());
+                return;
+            }
             Standing::Node { node, present } => {
                 ui.horizontal(|ui| {
                     if *present {

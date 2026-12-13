@@ -494,3 +494,93 @@ mod missed_pick_bounds {
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }
+
+/// **The inspector's surfaces, driven at 1400 × 900**: what the Place
+/// tool says of the selection, and what selecting a variable moves.
+mod inspector_surfaces {
+    use crate::common;
+    use viewer::app::drive::Driver;
+    use viewer::session::Selection;
+
+    /// An empty document's driver at 1400 × 900, settled.
+    fn empty(label: &str) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(egui::vec2(1400.0, 900.0));
+        d.settle().expect("settles");
+        d
+    }
+
+    /// A rectangle profile revolved through the chrome; the revolve.
+    fn revolved(d: &mut Driver) -> pncad::document::RecipeNodeId {
+        d.click("Add", 0).expect("the Add menu");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click("Add rectangle loop", 0).expect("a loop");
+        d.settle().expect("settles");
+        d.click("Revolve", 0).expect("Revolve");
+        d.settle().expect("settles");
+        match d.session().selection() {
+            Selection::Node(node) => *node,
+            other => panic!("the revolve is selected: {other:?}"),
+        }
+    }
+
+    /// **The Place tool opened on a node does not spell its tag**
+    /// (GUI-DESIGN G4): the line naming what the placement is into
+    /// says the space by its node's label.
+    #[test]
+    fn the_place_tool_does_not_spell_the_selected_nodes_tag() {
+        let mut d = empty("inspector-place-tag");
+        let revolve = revolved(&mut d);
+        let tag = test_utils::refusal::tag(revolve.0.digest());
+        d.click("Assemble", 0).expect("the Assemble menu");
+        d.click("Place…", 0).expect("the Place tool");
+        d.settle().expect("settles");
+        // The graph fitted to its tile, so its box is the first
+        // `Revolve 1` drawn (the inspector's name field is another).
+        d.click("Fit", 0).expect("the graph's Fit");
+        d.settle().expect("settles");
+        d.click("Revolve 1", 0).expect("the revolve's box");
+        d.settle().expect("settles");
+        assert!(matches!(d.session().selection(), Selection::Node(n) if *n == revolve));
+        let dump = d.dump();
+        assert!(dump.contains("editing the placement"), "{dump}");
+        assert!(!dump.contains(&tag), "tag {tag} in plain view: {dump}");
+    }
+
+    /// **Selecting a variable by its row moves no row of the
+    /// Variables pane**: the selected variable is renamed in the
+    /// inspector, not under its row.
+    #[test]
+    fn selecting_a_variable_by_its_row_does_not_move_the_pane() {
+        let mut d = empty("inspector-var-row");
+        d.click("New variable…", 0).expect("the form");
+        d.settle().expect("settles");
+        d.click("name", 0).expect("the name field");
+        d.type_text("t").expect("types");
+        d.settle().expect("settles");
+        d.click("length", 0).expect("a length");
+        d.settle().expect("settles");
+        d.click("Create variable", 0).expect("declares");
+        d.settle().expect("settles");
+        d.key(egui::Key::Escape, egui::Modifiers::NONE)
+            .expect("lets the field go");
+        d.settle().expect("settles");
+        d.click("Add", 0).expect("the Add menu");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        let before = d.find("Variables", 0).expect("the pane's heading");
+        d.click("t = ", 0).expect("t's row");
+        d.settle().expect("settles");
+        assert!(matches!(d.session().selection(), Selection::Variable(_)));
+        let after = d.find("Variables", 0).expect("the pane's heading");
+        assert!(
+            (after.y - before.y).abs() < 1.0,
+            "the pane moved: {before:?} -> {after:?}"
+        );
+    }
+}

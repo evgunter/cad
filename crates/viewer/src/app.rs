@@ -11363,6 +11363,32 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A form nobody can see holds nothing**: the View tab drawn over
+    /// the open profile-on-a-face form hides it without closing it, and
+    /// the viewport then marks no face as held.
+    #[test]
+    fn the_view_tab_over_the_open_traced_form_lets_its_held_face_go() {
+        use crate::pickindex::IdMap;
+        const NONE: u32 = IdMap::NOTHING;
+        let (mut driven, top) = Driven::holding_the_top_cap();
+        let top_id = driven.patch_of(&top);
+        assert_eq!(driven.held(), [top_id, NONE, NONE], "held while shown");
+        driven.click("View");
+        driven.quiet();
+        assert!(driven.app.drafts.on_face_open, "hidden, not closed");
+        assert!(
+            driven
+                .each(crate::pane::create::NEW_PROFILE_ON_FACE)
+                .is_empty(),
+            "the form is not drawn"
+        );
+        assert_eq!(
+            driven.held(),
+            [NONE, NONE, NONE],
+            "a form nobody can see holds nothing"
+        );
+    }
+
     /// **The profile-on-a-face form's held face is marked after the
     /// selection moves on, and only while the form holds it.**
     ///
