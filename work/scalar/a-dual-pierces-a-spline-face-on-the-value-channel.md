@@ -2,10 +2,13 @@
 id: a-dual-pierces-a-spline-face-on-the-value-channel
 kind: issue
 title: For a dual to pierce a spline face, the pierce's lever goes on the value channel and PierceDatum, GermBend, RingPlan and HalfGerm's direction are retyped to T::Value
-status: open
+status: closed
 opened: 2026-12-04
 priority: P1
 parent: the-value-view-audit-left-four-reader-chains-untraced
+closed: 2026-12-13
+pr: 9148
+branch: scalar/a-dual-pierces-on-the-value-channel
 ---
 
 
@@ -109,3 +112,16 @@ refusal at a dual stood outside the row's list: `bound_side.rs`
 `ChartLever`, the charge lever a bound's side of another sector's spline
 face is read at (`sectors.rs` `charge_lever`), read its arm through
 `T::nurbs_lane()` too.
+
+## Closed, 2026-12-13 (PR 9148)
+
+A dual pierces a spline face on the value channel. The pierce's lever is read there, and `PierceDatum`, `GermBend`, `RingPlan` and `HalfGerm`'s direction are typed `T::Value`. The single full review asked for nine fixes, all taken in the fix pass. Among them:
+
+- An undecided nappe in `cone_apex_plane` turns its axis by the hull and escalates as a precision limit, as main did. The review's 36-case table is identical at base and head, and is now the enumeration row `cone_apex_plane_interval_rows`.
+- The arm's entries are owed at every scalar.
+- The dual rows compare what the base reads at germs and charges.
+
+Two follow-ups are filed:
+
+- `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2);
+- `four-spellings-of-an-aggregate-on-the-value-channel` (P3).
