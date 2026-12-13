@@ -1881,7 +1881,7 @@ pub trait Construct<T: geom_core::Real> {
     /// resolve; [`EulerOpError::DescriptionNotAdjacent`] on a
     /// description whose surfaces are not the edge's faces' surfaces;
     /// [`EulerOpError::DescriptionUncertified`] on a failed gate, the scalar's
-    /// edge door ([`crate::AtRestPolicy::attach_edge`]);
+    /// edge door ([`geom_brep::EdgeCurve::attach`]);
     /// [`EulerOpError::PcurveMint`] where a face is
     /// re-minted and a half-edge of it does not resolve.
     /// The body is untouched on `Err`.

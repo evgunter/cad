@@ -229,8 +229,7 @@ pub enum DecisionSite {
     /// because each carrier was read on one iso family of one chart
     /// through a regular point they share, or one edge was read on the
     /// other's carrier through it ([`Relation::SameOriented`]). The
-    /// margin is the most either carrier misses that family by (the
-    /// largest of the two edges' class gates and incidence readings), or
+    /// margin is the largest Zero the two edges' class gates decided, or
     /// the most the one edge misses the other's carrier by.
     CarrierJoin,
     /// The at-rest census: two cells of different groups of a body at

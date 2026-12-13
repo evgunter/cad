@@ -7739,10 +7739,9 @@ enum Derivation {
     /// takes the general lane.
     CylinderMoving {
         sense: Turning,
-        /// The axial `cos t` and `sin t` terms were decided a rim's and
-        /// written zero ([`cylinder_rim_axial`]): what they held is the
-        /// envelope's `Drift`.
-        rim: bool,
+        /// What the axial gate read of the carrier's plane
+        /// ([`cylinder_rim_axial`]).
+        axial: Axial,
     },
     CylinderMeridian,
     /// `anchored`: the nappe was read off the anchor's height, not the
@@ -8414,9 +8413,9 @@ fn incidence<T: Decide>(
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let (w_r, a_r, b_r) = (radial(c - origin), radial(a), radial(b));
             match derivation {
-                Derivation::CylinderMoving { sense, rim } => {
+                Derivation::CylinderMoving { sense, axial } => {
                     terms.add(Centre, w_r.norm());
-                    if rim {
+                    if axial == Axial::Dropped {
                         terms.add(Drift, harmonic_sup_scalar(a.dot(axis), b.dot(axis)));
                     }
                     class_circle(
@@ -12214,7 +12213,7 @@ fn read_shown<T: Decide>(
         return match net_sampled_incidence(net, Some((t0, t1)), surface, band)? {
             Incidence::Off(margin) => Err(OffChart("the spline carrier does not lie on the chart")
                 .with_margin(OffMargin::Past(margin), surface, carrier)),
-            Incidence::On(_) => Ok(None),
+            Incidence::On => Ok(None),
         };
     }
     incidence::incident_as(
@@ -12368,7 +12367,7 @@ pub fn read_point_incidence<T: Decide>(
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
     match incidence::point_incident(point, surface, band)? {
-        Incidence::On(_) => Ok(()),
+        Incidence::On => Ok(()),
         Incidence::Off(margin) => Err(OffChart(
             "the point is not on the chart: its distance from it is past the band (a point is \
              read as a line through it in no direction, so the carrier kind named is that \
@@ -12531,18 +12530,19 @@ pub enum IsoFamily {
     V,
 }
 
-/// **What [`chart_iso_family`] read**: the family, and the Zero it
-/// stands on, the most the carrier misses that family by (the largest of
-/// the class gates the derivation decided Zero and its incidence test,
-/// [`geom_core::MarginDiag::worst`]). A door that acts on the family
-/// records the Zero (the boolean's edge join, `[coincidence.door]`); a
+/// **What [`chart_iso_family`] read**: the family, and the Zero its
+/// class gates decided, the largest of them
+/// ([`geom_core::MarginDiag::worst`]). A door that acts on the family
+/// records that Zero (the boolean's edge join, `[coincidence.door]`); a
 /// door that only picks a form reads `family`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct IsoReading {
     /// The family.
     pub family: IsoFamily,
-    /// The Zero the family stands on.
-    pub zero: geom_core::MarginDiag,
+    /// The Zero the class gates decided, `None` where none did. The
+    /// incidence test's margin is not here: what it measured is read
+    /// only by certification (`geom-core` DL5.3).
+    pub zero: Option<geom_core::MarginDiag>,
 }
 
 /// Why [`chart_iso_family`] names no family.
@@ -12641,19 +12641,16 @@ pub fn chart_iso_family<T: Decide>(
         | Derivation::ConeRuling { .. }
         | Derivation::SphereMeridian { .. }
         | Derivation::TorusMeridian { .. } => Some(IsoFamily::U),
-        // A circle on a cylinder is a cross-section; any other moving
-        // carrier there is an oblique section's sinusoid.
-        Derivation::CylinderMoving { .. } => {
-            matches!(carrier, Curve3::Circle(..)).then_some(IsoFamily::V)
+        // A cross-section, by the axial gate; an oblique section's
+        // sinusoid lies on no family.
+        Derivation::CylinderMoving { axial, .. } => {
+            (axial != Axial::Tilted).then_some(IsoFamily::V)
         }
         Derivation::ConeRim { .. }
         | Derivation::SphereParallel { .. }
         | Derivation::TorusParallel { .. } => Some(IsoFamily::V),
         Derivation::Plane | Derivation::FocalSection => None,
     };
-    // Every arm reads incidence first and notes it, so a derivation that
-    // stood names a Zero; a poisoned one would read as no number at all.
-    let zero = zero.unwrap_or(geom_core::MarginDiag::INVALID);
     Ok(family.map(|family| IsoReading { family, zero }))
 }
 
@@ -12703,15 +12700,8 @@ fn derive_class<T: Decide>(
     derive_class_zero(carrier, surface, place, band, &mut None)
 }
 
-/// `zero` with `margin` noted, the larger of the two kept
-/// ([`IsoReading::zero`]).
-fn note_zero(zero: &mut Option<geom_core::MarginDiag>, margin: Option<geom_core::MarginDiag>) {
-    let Some(margin) = margin else { return };
-    *zero = Some(zero.map_or(margin, |held| margin.worst(held)));
-}
-
-/// A class gate: [`decide`], its Zero noted in `zero`
-/// ([`IsoReading::zero`]).
+/// A class gate: [`decide`], its Zero noted in `zero`, the larger of
+/// the two kept ([`IsoReading::zero`]).
 fn class_gate<T: Decide>(
     name: &'static str,
     margin: Margin<T>,
@@ -12720,14 +12710,14 @@ fn class_gate<T: Decide>(
 ) -> Result<Sign, Indeterminate> {
     let decided = geom_core::k_stats::decide_reported(name, margin, band)?;
     if decided.sign == Sign::Zero {
-        note_zero(zero, Some(decided.margin));
+        *zero = geom_core::MarginDiag::worst_of(*zero, Some(decided.margin));
     }
     Ok(decided.sign)
 }
 
-/// [`derive_class`], noting in `zero` each Zero its class stands on
-/// ([`IsoReading::zero`]): the class gates it decides Zero and the
-/// incidence test's margin.
+/// [`derive_class`], noting in `zero` each Zero its class gates decide
+/// ([`IsoReading::zero`]). The incidence test's margin is not noted:
+/// what it measured is read only by certification (`geom-core` DL5.3).
 #[expect(
     clippy::disallowed_methods,
     reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -12750,10 +12740,7 @@ fn derive_class_zero<T: Decide>(
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             // The affine chart images exactly any carrier the test does not
             // show off the plane.
-            note_zero(
-                zero,
-                incidence::incident_as(carrier, surface, place, band)?.margin(),
-            );
+            incidence::incident_as(carrier, surface, place, band)?;
             // Affine chart: the coefficients map through one by one.
             let v_ref = normal.cross(u_ref);
             let chart = |v: Vec3<T>| Vec2::new(v.dot(u_ref), v.dot(v_ref));
@@ -12778,7 +12765,6 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.u_ref(),
             );
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            note_zero(zero, shown.margin());
             let cv = axis.cross(u_ref);
             let radial = |v: Vec3<T>| v - axis * v.dot(axis);
             let w = form.c - origin;
@@ -12878,7 +12864,9 @@ fn derive_class_zero<T: Decide>(
                         |m| angle_rate::<T>(beta) * m,
                         band,
                     )?;
-                    let (a, b, rim) = cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band);
+                    let (a, b, axial) =
+                        cylinder_rim_axial(form.a.dot(axis), form.b.dot(axis), band, zero)
+                            .map_err(incidence::undecided(shown))?;
                     Ok((
                         Pcurve::Harmonic {
                             u: Channel::Angle {
@@ -12892,7 +12880,7 @@ fn derive_class_zero<T: Decide>(
                                 l: form.l.dot(axis),
                             },
                         },
-                        Derivation::CylinderMoving { sense, rim },
+                        Derivation::CylinderMoving { sense, axial },
                     ))
                 }
             }
@@ -12916,7 +12904,6 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.u_ref(),
             );
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            note_zero(zero, shown.margin());
             let c_ha = half_angle.cos();
             let cv = axis.cross(u_ref);
             match *carrier {
@@ -13295,7 +13282,6 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.u_ref(),
             );
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            note_zero(zero, shown.margin());
             // Only circles are the sphere's classes: a bounded surface
             // holds no line, and its plane sections are circles. A line or
             // an ellipse the test did not show off the sphere (one within
@@ -13556,7 +13542,6 @@ fn derive_class_zero<T: Decide>(
                 RevolvedTube::Ring => torus_oblique_circle(carrier, surface, place, band, shown),
             };
             let shown = incidence::incident_as(carrier, surface, place, band)?;
-            note_zero(zero, shown.margin());
             let cv = axis.cross(u_ref);
             // A bounded surface holds no line, and a torus's plane
             // sections are bicircular quartics, whose conic components
@@ -13747,30 +13732,56 @@ impl From<PcurveCertifyError> for Underived {
     }
 }
 
+/// **What the cylinder's axial gate read of a moving carrier's plane**
+/// ([`cylinder_rim_axial`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Axial {
+    /// Decided off the plane ⊥ the axis: an oblique section.
+    Tilted,
+    /// A cross-section whose axial terms are exactly zero.
+    Section,
+    /// A cross-section whose axial terms were a rounding off zero,
+    /// decided `Zero` and written zero: what they held is the envelope's
+    /// `Drift`.
+    Dropped,
+}
+
 /// **A moving carrier's axial `cos t` and `sin t` terms on a cylinder's
-/// chart**, `(a, b)`, and whether they were dropped: zero for a rim, its
-/// plane ⊥ the axis, where their sup is decided `Zero` at
-/// `pcurve_cylinder_chart_axial` — the cone arm's
-/// `pcurve_cone_chart_axial` read on the cylinder, at every scalar.
-/// Otherwise as given.
+/// chart**, `(a, b)`, and what the class gate
+/// `pcurve_cylinder_chart_axial` read of their sup ([`class_gate`], its
+/// Zero noted in `zero`): the cone arm's `pcurve_cone_chart_axial` read
+/// on the cylinder, at every scalar. A cross-section's are written zero;
+/// an oblique section's are as given.
 ///
 /// The terms are dot products of the carrier's frame with the axis, so
 /// on a frame turned off the axes a rim's are a rounding off zero: a
 /// point at `f64`, an enclosure at `Interval`. The dropped drift is
 /// within the band, and check 4 charges it to the envelope's `Drift`
-/// ([`Derivation::CylinderMoving`]'s `rim`).
-fn cylinder_rim_axial<T: Decide>(a: T, b: T, band: Band) -> (T, T, bool) {
-    if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) {
-        return (a, b, false);
-    }
-    match decide(
+/// ([`Axial::Dropped`]).
+///
+/// # Errors
+///
+/// The gate's reading in band: whether the carrier is a cross-section
+/// is the question.
+fn cylinder_rim_axial<T: Decide>(
+    a: T,
+    b: T,
+    band: Band,
+    zero: &mut Option<geom_core::MarginDiag>,
+) -> Result<(T, T, Axial), Indeterminate> {
+    let sign = class_gate(
         "pcurve_cylinder_chart_axial",
         Margin::of(harmonic_sup_scalar(a, b)),
         band,
-    ) {
-        Ok(Sign::Zero) => (T::zero(), T::zero(), true),
-        _ => (a, b, false),
-    }
+        zero,
+    )?;
+    Ok(match sign {
+        Sign::Positive | Sign::Negative => (a, b, Axial::Tilted),
+        Sign::Zero if geom_core::is_exact_zero(a) && geom_core::is_exact_zero(b) => {
+            (a, b, Axial::Section)
+        }
+        Sign::Zero => (T::zero(), T::zero(), Axial::Dropped),
+    })
 }
 
 /// [`derive_class`] for a caller that wants a closed-form image or a
@@ -14258,10 +14269,8 @@ impl OffChart {
 /// ([`chart_incidence`]): not shown off the chart, or definitely off it.
 #[derive(Clone, Copy, Debug)]
 enum Incidence {
-    /// On the chart, by the margin the test decided: one sampled
-    /// distance's on an analytic chart, none on a spline chart, whose
-    /// floors decide no one number.
-    On(Option<geom_core::MarginDiag>),
+    /// Not shown off the chart.
+    On,
     /// Off the chart, by the margin the test decided.
     Off(geom_core::MarginDiag),
 }
@@ -14668,7 +14677,7 @@ fn incidence_at<T: Decide>(
             sign: Sign::Positive,
             margin,
         } => Ok(Incidence::Off(margin)),
-        Decided { margin, .. } => Ok(Incidence::On(Some(margin))),
+        Decided { .. } => Ok(Incidence::On),
     }
 }
 
@@ -14688,18 +14697,11 @@ mod incidence {
     use geom_core::Band;
 
     /// The carrier's incidence test on its chart did not show it off the
-    /// chart, by `margin`. Built only by [`incident_as`].
+    /// chart. Built only by [`incident_as`]; it holds no margin, since
+    /// what the test measured is read only by certification (`geom-core`
+    /// DL5.3).
     #[derive(Clone, Copy, Debug)]
-    pub(super) struct Incident {
-        margin: Option<geom_core::MarginDiag>,
-    }
-
-    impl Incident {
-        /// The margin the test decided the carrier on the chart by.
-        pub(super) const fn margin(self) -> Option<geom_core::MarginDiag> {
-            self.margin
-        }
-    }
+    pub(super) struct Incident(());
 
     /// **The read in the carrier's own frame.** The carrier and the
     /// chart are moved together by the carrier's own anchor (a conic's or
@@ -14864,7 +14866,7 @@ mod incidence {
         if let Some(chart) = surface.spline_chart() {
             #[cfg(test)]
             if super::mutants::spline_shown_unread() {
-                return Ok(Incidence::On(None));
+                return Ok(Incidence::On);
             }
             return super::spline_incidence::spline_point_incidence_as(
                 "pcurve_spline_point_incident",
@@ -14899,10 +14901,9 @@ mod incidence {
         if let Some(read) = place.shown {
             return Ok(read);
         }
-        let tested = |margin| Incident { margin };
         #[cfg(test)]
         if super::mutants::skip_incidence() {
-            return Ok(tested(None));
+            return Ok(Incident(()));
         }
         // A spline chart is a bounded patch, so the read is the span's
         // whatever the carrier ([`super::spline_incidence`]).
@@ -14914,7 +14915,7 @@ mod incidence {
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
             )? {
-                Incidence::On(margin) => Ok(tested(margin)),
+                Incidence::On => Ok(Incident(())),
                 Incidence::Off(margin) => Err(OffChart(
                     "the carrier's points are not on the spline chart (a sample's distance from \
                      its control hulls is past the band)",
@@ -14944,12 +14945,13 @@ mod incidence {
                 } else {
                     (T::zero(), T::tau())
                 };
-                return cone_conic_incidence(carrier, surface, turn, slack, band).map(tested);
+                return cone_conic_incidence(carrier, surface, turn, slack, band)
+                    .map(|()| Incident(()));
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
                 return line_incidence(carrier, surface, (t0 - shift, t1 - shift), slack, band)
-                    .map(tested);
+                    .map(|()| Incident(()));
             }
             (_, Surface::Sphere { .. }) => (
                 SPHERE_INCIDENT,
@@ -14980,7 +14982,7 @@ mod incidence {
             (false, Some(super::RevolvedTube::Ring) | None) => (T::zero(), T::tau()),
         };
         match chart_incidence(name, carrier, surface, turn, slack, band)? {
-            Incidence::On(margin) => Ok(tested(margin)),
+            Incidence::On => Ok(Incident(())),
             Incidence::Off(margin) => {
                 Err(OffChart(off_why).with_margin(super::OffMargin::Past(margin), surface, carrier))
             }
@@ -14998,7 +15000,7 @@ mod incidence {
         span: (T, T),
         slack: T,
         band: Band,
-    ) -> Result<Option<geom_core::MarginDiag>, PcurveCertifyError> {
+    ) -> Result<(), PcurveCertifyError> {
         let Curve3::Line(line) = carrier else {
             unreachable!("line_incidence: the line arm reads a line")
         };
@@ -15030,7 +15032,7 @@ mod incidence {
                  the band somewhere in its span)",
             )
             .with_margin(super::OffMargin::Past(margin), surface, carrier)),
-            Incidence::On(margin) => Ok(margin),
+            Incidence::On => Ok(()),
         }
     }
 
@@ -15310,7 +15312,7 @@ fn cone_conic_incidence<T: Decide>(
     turn: (T, T),
     slack: T,
     band: Band,
-) -> Result<Option<geom_core::MarginDiag>, PcurveCertifyError> {
+) -> Result<(), PcurveCertifyError> {
     let (Some(form), &Surface::Cone { frame, .. }) = (carrier_harmonic(carrier), surface) else {
         unreachable!("cone_conic_incidence: the cone arm reads a conic carrier")
     };
@@ -15361,7 +15363,7 @@ fn cone_conic_incidence<T: Decide>(
         slack,
         band,
     )? {
-        Incidence::On(margin) => Ok(margin),
+        Incidence::On => Ok(()),
         Incidence::Off(margin) => Err(OffChart(
             "the conic's points are not on the cone (its distance from the cone at a sample is \
              past the band)",
@@ -17961,6 +17963,61 @@ mod iso_family {
         ));
     }
 
+    /// **A circle tilted off a cylinder's cross-section is read on the
+    /// axial gate**, as the cone's, sphere's and torus's circles are: a
+    /// tilt in the band refuses (whether it is a cross-section is the
+    /// question), one past it is an oblique section on no family, and
+    /// only a cross-section reads `V`, on the gate's Zero. The circle
+    /// stays within the band of the wall over its span at every tilt
+    /// here (its radial miss is second order), so only the gate parts
+    /// them; its height swings by the tilt over the span.
+    #[test]
+    fn a_circle_tilted_off_a_cross_section_reads_no_family_on_no_zero() {
+        let cylinder = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let band = Band::new(1e-9, 1e-6).expect("a band");
+        let circle = |tilt: f64| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, 0.5),
+                Vec3::new(0.0, -tilt.sin(), tilt.cos()),
+                geom_core::Size::fixture(1.0),
+                Vec3::unit_x(),
+            )
+        };
+        let rim = chart_iso_family(&circle(0.0), (0.0, 1.0), &cylinder, band);
+        assert!(
+            matches!(
+                rim,
+                Ok(Some(super::IsoReading {
+                    family: IsoFamily::V,
+                    zero: Some(_)
+                }))
+            ),
+            "a cross-section reads V on the axial gate's Zero, got {rim:?}"
+        );
+        for tilt in [1e-7, 1e-6, 1e-5, 3e-5] {
+            let read = chart_iso_family(&circle(tilt), (0.0, 1.0), &cylinder, band);
+            assert!(
+                !matches!(read, Ok(Some(_))),
+                "a circle tilted {tilt:e} off the cross-section reads no family, got {read:?}"
+            );
+        }
+        assert!(
+            matches!(
+                chart_iso_family(&circle(1e-7), (0.0, 1.0), &cylinder, band),
+                Err(IsoFamilyRefusal::Image(_))
+            ),
+            "a tilt in the band refuses"
+        );
+        assert_eq!(
+            chart_iso_family(&circle(3e-5), (0.0, 1.0), &cylinder, band),
+            Ok(None),
+            "a tilt past the band is an oblique section"
+        );
+    }
+
     /// The undecided family's sentence is its question and payload: the
     /// door holding it writes the ending.
     #[test]
@@ -19175,12 +19232,12 @@ mod limb2_quick_rows {
 }
 
 #[cfg(test)]
-#[allow(clippy::expect_used)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod cylinder_rim_rows {
-    use super::cylinder_rim_axial;
+    use super::{Axial, cylinder_rim_axial};
     use geom_core::interval::Interval;
     use geom_core::predicate::Band;
-    use geom_core::{Bounds, Tol};
+    use geom_core::{Bounds, Decide, Tol};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).expect("the witness tolerance has a band")
@@ -19194,49 +19251,96 @@ mod cylinder_rim_rows {
         (x.lo(), x.hi())
     }
 
+    /// The gate's reading, and the Zero it noted.
+    type Read<T> = (
+        Result<(T, T, Axial), geom_core::Indeterminate>,
+        Option<geom_core::MarginDiag>,
+    );
+
+    /// [`cylinder_rim_axial`], its Zero noted or not.
+    fn read<T: Decide>(a: T, b: T) -> Read<T> {
+        let mut zero = None;
+        let read = cylinder_rim_axial(a, b, band(), &mut zero);
+        (read, zero)
+    }
+
     /// **A rim's axial terms are zero exactly where their sup is decided
-    /// `Zero`, at every scalar** ([`cylinder_rim_axial`]). Red if the
-    /// decision is lax (an amplitude past the band zeroed), if the rim
-    /// is not decided at `Interval` (an enclosure of zero kept), or if
-    /// it is not decided at `f64` (a rounding off zero kept: the
-    /// section circle of a fillet strip on an outline turned off the
-    /// axes, `−6.9e−18`).
+    /// `Zero`, at every scalar** ([`cylinder_rim_axial`]), and that Zero
+    /// is noted. Red if the decision is lax (an amplitude past the band
+    /// zeroed), if the rim is not decided at `Interval` (an enclosure of
+    /// zero kept), if it is not decided at `f64` (a rounding off zero
+    /// kept: the section circle of a fillet strip on an outline turned
+    /// off the axes, `−6.9e−18`), or if a reading in band is folded into
+    /// either answer.
     #[test]
     fn a_rims_axial_terms_are_zeroed_where_their_sup_is_decided_zero_at_every_scalar() {
         let rounding = iv(-1e-17, 1e-17);
         let zero = iv(0.0, 0.0);
-        let (a, b, dropped) = cylinder_rim_axial(rounding, zero, band());
-        assert!(dropped, "a rim's rounding at Interval is dropped");
+        let (Ok((a, b, axial)), noted) = read(rounding, zero) else {
+            panic!("a rim's rounding at Interval is decided");
+        };
+        assert_eq!(
+            axial,
+            Axial::Dropped,
+            "a rim's rounding at Interval is dropped"
+        );
+        assert!(noted.is_some(), "a rim's Zero at Interval is noted");
         assert_eq!(
             (bits(a), bits(b)),
             ((0.0, 0.0), (0.0, 0.0)),
             "a rim's rounding at Interval"
         );
         let off = iv(1e-17, 2e-17);
-        let (a, b, _) = cylinder_rim_axial(rounding, off, band());
+        let (Ok((a, b, _)), _) = read(rounding, off) else {
+            panic!("an enclosure off zero, within the band, is decided");
+        };
         assert_eq!(
             (bits(a), bits(b)),
             ((0.0, 0.0), (0.0, 0.0)),
             "an enclosure off zero, within the band"
         );
-        let wide = iv(-1e-3, 1e-3);
-        let (a, _, dropped) = cylinder_rim_axial(wide, zero, band());
-        assert!(!dropped, "an amplitude past the band is not dropped");
-        assert_eq!(bits(a), bits(wide), "an amplitude past the band is kept");
+        let wide = iv(1e-3, 2e-3);
+        let (Ok((a, _, axial)), noted) = read(wide, zero) else {
+            panic!("an amplitude past the band is decided");
+        };
         assert_eq!(
-            cylinder_rim_axial(-6.938893903907228e-18_f64, 0.0, band()),
-            (0.0, 0.0, true),
+            axial,
+            Axial::Tilted,
+            "an amplitude past the band is not dropped"
+        );
+        assert!(noted.is_none(), "a tilt notes no Zero");
+        assert_eq!(bits(a), bits(wide), "an amplitude past the band is kept");
+        let straddle = iv(-1e-3, 1e-3);
+        assert!(
+            read(straddle, zero).0.is_err(),
+            "an enclosure straddling the band is the question, not a tilt"
+        );
+        assert_eq!(
+            read(-6.938893903907228e-18_f64, 0.0).0.ok(),
+            Some((0.0, 0.0, Axial::Dropped)),
             "a rim's rounding at f64"
         );
         assert_eq!(
-            cylinder_rim_axial(0.0_f64, 1e-17, band()),
-            (0.0, 0.0, true),
+            read(0.0_f64, 1e-17).0.ok(),
+            Some((0.0, 0.0, Axial::Dropped)),
             "a rim's rounding at f64, in the sin term"
         );
+        let (exact, noted) = read(0.0_f64, 0.0);
         assert_eq!(
-            cylinder_rim_axial(1e-3_f64, 0.0, band()),
-            (1e-3, 0.0, false),
+            exact.ok(),
+            Some((0.0, 0.0, Axial::Section)),
+            "an exact rim is a section, nothing dropped"
+        );
+        assert!(noted.is_some(), "an exact rim's Zero is noted");
+        assert_eq!(
+            read(1e-3_f64, 0.0).0.ok(),
+            Some((1e-3, 0.0, Axial::Tilted)),
             "at f64 an amplitude past the band is kept"
+        );
+        let eps = Tol::witness().eps();
+        assert!(
+            read(3.0 * eps, 0.0_f64).0.is_err(),
+            "at f64 an amplitude in band is the question"
         );
     }
 }
