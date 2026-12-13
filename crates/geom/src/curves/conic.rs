@@ -3330,3 +3330,7 @@ mod tests {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod door_rows;
+
+#[cfg(test)]
+#[allow(clippy::all, warnings)]
+mod review_9138;

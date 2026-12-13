@@ -12636,3 +12636,111 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
     row::<Interval>("Interval", &mut wrong);
     assert!(wrong.is_empty(), "each tube reads as pinned: {wrong:#?}");
 }
+// ---- review 9138 probes (second read)
+fn review_9138_brief<B>(r: Result<B, impl core::fmt::Debug>) -> String {
+    match r {
+        Ok(_) => "SPLITS".to_string(),
+        Err(e) => {
+            let s = format!("{e:?}");
+            let key = ["ParamSpan", "ParamWinding", "Escalated", "SectionInvariant", "Departure", "SliverSector"]
+                .iter()
+                .filter(|k| s.contains(**k))
+                .copied()
+                .collect::<Vec<_>>()
+                .join("+");
+            format!("REFUSES [{key}]")
+        }
+    }
+}
+
+fn review_9138_restated(body: &Body<f64>) -> String {
+    let arcs = section_arcs(body);
+    let mut out = format!("{} ellipse edges:", arcs.len());
+    for (i, a) in arcs.iter().enumerate() {
+        for b in &arcs[i + 1..] {
+            let r = a.restatements().map(|r| {
+                geom::Curve3::Ellipse(r).same_content(&geom::Curve3::Ellipse(*b))
+            });
+            out += &format!(" {r:?}");
+        }
+    }
+    out
+}
+
+/// The seam of each ellipse edge, for comparing a body across scalars.
+fn review_9138_seams<T: Scalar>(body: &Body<T>) -> Vec<[f64; 3]> {
+    body.edges()
+        .filter_map(
+            |(_, e)| match body.get_curve_geom(e.curve).unwrap().certified()?.carrier() {
+                geom::Curve3::Ellipse(e) => {
+                    let u = e.frame().u_ref();
+                    Some([u.x.lo(), u.y.lo(), u.z.lo()])
+                }
+                _ => None,
+            },
+        )
+        .collect()
+}
+
+fn review_9138_compare(f: &Body<f64>, i: &Body<Interval>) -> String {
+    let (sf, si) = (review_9138_seams(f), review_9138_seams(i));
+    if sf.len() != si.len() {
+        return format!("edge counts differ {} {}", sf.len(), si.len());
+    }
+    // match each f64 seam to an Interval one: same or opposite
+    let mut opp = 0;
+    for a in &sf {
+        let same = si.iter().any(|b| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-9));
+        let flipped = si.iter().any(|b| (0..3).all(|k| (a[k] + b[k]).abs() < 1e-9));
+        if !same && flipped {
+            opp += 1;
+        }
+    }
+    format!("{} ellipse edges, {opp} seamed at the other end at Interval", sf.len())
+}
+
+#[test]
+fn review_9138_pencil_azimuths() {
+    use std::f64::consts::PI;
+    for psi in [0.0, PI / 4.0, -PI / 4.0, 3.0 * PI / 4.0, PI / 8.0, -PI / 8.0, 3.0 * PI / 8.0, PI / 2.0, -PI / 2.0, PI, 0.7] {
+        for above in [true, false] {
+            let cut = (1.0, 0.4, psi);
+            let f = pencil_cut::<f64>(cut, above);
+            let i = pencil_cut::<Interval>(cut, above);
+            let (fs, cmp) = match (&f, &i) {
+                (Ok(b), Ok(t)) => (review_9138_restated(&b.clone().into_body()), review_9138_compare(&b.clone().into_body(), &t.clone().into_body())),
+                (Ok(b), _) => (review_9138_restated(&b.clone().into_body()), String::new()),
+                _ => (String::new(), String::new()),
+            };
+            eprintln!("PENCIL psi={psi:.4} above={above}: f64 {} {fs} | Interval {} | {cmp}", review_9138_brief(f), review_9138_brief(i));
+        }
+    }
+}
+
+#[test]
+fn review_9138_rod_azimuths() {
+    use std::f64::consts::PI;
+    for (shape, q) in [((0.7, 0.7, 1.9), 0.9), ((0.7, 0.31, 0.9), 0.43), ((0.7, 0.31, 0.9), 0.86)] {
+        for psi in [0.0, PI / 8.0, -PI / 8.0, 3.0 * PI / 8.0, 5.0 * PI / 8.0, 7.0 * PI / 8.0, PI / 4.0, -PI / 4.0, PI / 2.0, -PI / 2.0, PI, 0.7] {
+            for above in [true, false] {
+                let cut: SplitCone = (shape, (q, 0.3, psi), above);
+                let f = try_split_cone::<f64>(cut, SplitPose::AsBuilt);
+                let i = try_split_cone::<Interval>(cut, SplitPose::AsBuilt);
+                let (fs, cmp) = match (&f, &i) {
+                    (Ok(b), Ok(t)) => (review_9138_restated(b), review_9138_compare(b, t)),
+                    (Ok(b), _) => (review_9138_restated(b), String::new()),
+                    _ => (String::new(), String::new()),
+                };
+                eprintln!("ROD {shape:?} q={q} psi={psi:.4} above={above}: f64 {} {fs} | Interval {} | {cmp}", review_9138_brief(f), review_9138_brief(i));
+            }
+        }
+    }
+    for phi in [1e-9, 1e-8, 2e-8, 3e-8, 5e-8, 1e-7, 1e-6, 1e-4] {
+        for psi in [0.7, 0.0, PI / 2.0] {
+            let cut: SplitCone = ((0.7, 0.7, 1.9), (0.9, phi, psi), true);
+            let f = try_split_cone::<f64>(cut, SplitPose::AsBuilt);
+            let i = try_split_cone::<Interval>(cut, SplitPose::AsBuilt);
+            eprintln!("NEARCIRCLE phi={phi:e} psi={psi:.2}: f64 {} | Interval {}", review_9138_brief(f), review_9138_brief(i));
+        }
+    }
+}

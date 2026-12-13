@@ -6401,6 +6401,9 @@ mod ring_side_rows;
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod seam_rows;
 #[cfg(test)]
+#[allow(clippy::all, warnings)]
+mod review_9138;
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod section_end_rows;
 #[cfg(test)]
