@@ -1153,8 +1153,14 @@ mod subdivision_guard_rows {
         };
         assert_eq!(found.count(), 2, "{:?}", found.roots());
         for &t in found.roots() {
-            assert!(residual(t).abs() <= band.zero(), "a root off the sphere at {t}");
-            assert!((t.abs() * b - 0.4).abs() < 1e-3, "a root at {t}, not at ±0.4/b");
+            assert!(
+                residual(t).abs() <= band.zero(),
+                "a root off the sphere at {t}"
+            );
+            assert!(
+                (t.abs() * b - 0.4).abs() < 1e-3,
+                "a root at {t}, not at ±0.4/b"
+            );
         }
     }
 

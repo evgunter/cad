@@ -2835,7 +2835,7 @@ mod tests {
 mod door_rows;
 
 mod polynomial;
-pub use polynomial::{ConicPoly, MAX_DEGREE, Position};
+pub use polynomial::{ConicPoly, MAX_DEGREE, Position, jet_product};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

@@ -891,12 +891,74 @@ pub struct ConicTorusForm<T: Real> {
     four_rr: Rounded<T>,
 }
 
+/// **What the torus's implicit is formed in**: the polynomial along the
+/// conic ([`ConicTorusForm`]) and a jet at a point
+/// ([`conic_torus_jet`]). Their sums and products are the algebra's own;
+/// the formula over them is one ([`torus_implicit`]).
+trait TorusTerms<T: Real>: Sized {
+    fn plus(&self, k: Rounded<T>) -> Self;
+    fn square(&self) -> Self;
+    fn difference(&self, o: &Self) -> Self;
+    fn times(&self, k: Rounded<T>) -> Self;
+}
+
+impl<T: Real> TorusTerms<T> for geom::ConicPoly<T> {
+    fn plus(&self, k: Rounded<T>) -> Self {
+        geom::ConicPoly::plus(*self, k)
+    }
+    fn square(&self) -> Self {
+        geom::ConicPoly::square(self)
+    }
+    fn difference(&self, o: &Self) -> Self {
+        geom::ConicPoly::difference(self, o)
+    }
+    fn times(&self, k: Rounded<T>) -> Self {
+        geom::ConicPoly::times(*self, k)
+    }
+}
+
+/// A function's value and first three derivatives at a point, each with
+/// its bound.
+#[derive(Clone, Copy)]
+struct Jet<T: Real>([Rounded<T>; 4]);
+
+impl<T: Real> TorusTerms<T> for Jet<T> {
+    fn plus(&self, k: Rounded<T>) -> Self {
+        let mut out = self.0;
+        out[0] = out[0] + k;
+        Self(out)
+    }
+    fn square(&self) -> Self {
+        Self(geom::jet_product(self.0, self.0))
+    }
+    fn difference(&self, o: &Self) -> Self {
+        Self(core::array::from_fn(|i| self.0[i] - o.0[i]))
+    }
+    fn times(&self, k: Rounded<T>) -> Self {
+        Self(self.0.map(|x| x * k))
+    }
+}
+
+/// **The torus's implicit `F = (S + k)² − 4R²(S − h²)`**, `k = R² − r²`,
+/// from `S = |q|²` and `h = q·â` in whichever algebra they are given
+/// ([`TorusTerms`]). The one spelling of the expanded `F`; the factored
+/// value [`conic_torus_implicit`] reads near the tube is another form on
+/// purpose (its own docs).
+fn torus_implicit<T: Real, X: TorusTerms<T>>(
+    s: &X,
+    h: &X,
+    k: Rounded<T>,
+    four_rr: Rounded<T>,
+) -> X {
+    s.plus(k)
+        .square()
+        .difference(&s.difference(&h.square()).times(four_rr))
+}
+
 impl<T: Real> ConicTorusForm<T> {
     /// `F` from `S` and `h` ([`ConicTorusForm`]).
     fn of(&self, s: &geom::ConicPoly<T>) -> geom::ConicPoly<T> {
-        let p = s.plus(self.k);
-        p.square()
-            .difference(&s.difference(&self.h.square()).times(self.four_rr))
+        torus_implicit(s, &self.h, self.k, self.four_rr)
     }
 
     /// **`F`'s part of degree two in the harmonics, and a bound on the
@@ -1023,6 +1085,9 @@ pub fn conic_torus_residual<T: Real>(
 /// The torus's implicit `F` ([`ConicTorusForm`]) at the [`Conic`]
 /// point of parameter `theta`, in its factored form
 /// `((ρ − R)² + h² − r²)·((ρ + R)² + h² − r²)` — `2r·res` times `Q` —
+/// whose first factor rounds relative to the residual near the tube,
+/// where the expanded `F` ([`torus_implicit`]) cancels terms of `Q`'s
+/// size —
 /// carried with a first-order running bound on its rounding
 /// ([`Rounded`]), from the same point, axial split and distance from the
 /// axis as [`conic_torus_residual`]. `theta`, the frames and the radii
@@ -1051,12 +1116,8 @@ pub fn conic_torus_implicit<T: Real>(
 /// axis: the stored point's offset from `c` plus the placement's
 /// `U·κ + V·σ`), and `h = q·â` likewise, each with its jet and the bound
 /// that holds at the point ([`geom::ConicPoly::jet_at`]). Then `S = |q|²`
-/// has `S′ = 2q·q′`, `S″ = 2(q′·q′ + q·q″)`, `S‴ = 2(3q′·q″ + q·q‴)`,
-/// and `F = P² − 4R²(S − h²)`, `P = S + R² − r²`, has
-///
-/// - `F′ = 2PS′ − 4R²(S′ − 2hh′)`,
-/// - `F″ = 2(S′² + PS″) − 4R²(S″ − 2(h′² + hh″))`,
-/// - `F‴ = 2(3S′S″ + PS‴) − 4R²(S‴ − 2(3h′h″ + hh‴))`.
+/// and `F = (S + R² − r²)² − 4R²(S − h²)` ([`torus_implicit`]) are
+/// formed in jets, each product by Leibniz ([`geom::jet_product`]).
 ///
 /// Every term is read at the point, so it is no larger than `F`'s own
 /// scale there (`|q|` near the tube is at most `R + 2r`, and `q`'s
@@ -1078,30 +1139,19 @@ pub fn conic_torus_jet<T: Real>(
         dir: t_axis,
     } = torus;
     let position = conic.position();
-    let q: [[Rounded<T>; 4]; 3] = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
-        .map(|e| position.height(t_center, e).jet_at(theta));
-    let [h0, h1, h2, h3] = position.height(t_center, t_axis.get()).jet_at(theta);
-    let (two, three) = (
-        Rounded::exact(T::from_f64(2.0)),
-        Rounded::exact(T::from_f64(3.0)),
-    );
-    let dot = |j: usize, k: usize| {
-        q.iter()
-            .fold(Rounded::exact(T::zero()), |acc, c| acc + c[j] * c[k])
-    };
-    let s0 = dot(0, 0);
-    let s1 = two * dot(0, 1);
-    let s2 = two * (dot(1, 1) + dot(0, 2));
-    let s3 = two * (three * dot(1, 2) + dot(0, 3));
+    let jet = |n: Vec3<T>| Jet(position.height(t_center, n).jet_at(theta));
+    let zero = Jet([Rounded::exact(T::zero()); 4]);
+    let s = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+        .map(jet)
+        .iter()
+        .fold(zero, |acc, q| {
+            Jet(core::array::from_fn(|i| acc.0[i] + q.square().0[i]))
+        });
+    let h = jet(t_axis.get());
     let big = Rounded::exact(major_radius);
+    let k = big.square() - Rounded::exact(minor_radius).square();
     let four_rr = Rounded::exact(T::from_f64(4.0)) * big.square();
-    let p = s0 + (big.square() - Rounded::exact(minor_radius).square());
-    [
-        p.square() - four_rr * (s0 - h0.square()),
-        two * p * s1 - four_rr * (s1 - two * h0 * h1),
-        two * (s1.square() + p * s2) - four_rr * (s2 - two * (h1.square() + h0 * h2)),
-        two * (three * s1 * s2 + p * s3) - four_rr * (s3 - two * (three * h1 * h2 + h0 * h3)),
-    ]
+    torus_implicit(&s, &h, k, four_rr).0
 }
 
 /// The [`Conic`] point of parameter `theta` against the torus's frame:
