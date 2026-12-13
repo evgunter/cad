@@ -41,14 +41,16 @@ pub enum Rod {
     },
 }
 
-fn adapt(f: &dyn Fn(f64) -> f64, a: f64, b: f64, tol: f64, depth: u32) -> f64 {
+/// `∫ f` over `[a, b]` by 7–15 panels, halved until each meets its
+/// share of the absolute `tol`.
+pub fn adapt(f: &dyn Fn(f64) -> f64, a: f64, b: f64, tol: f64, depth: u32) -> f64 {
     let (k, e) = gk15(f, a, b);
     if e <= tol {
         return k;
     }
     assert!(
         depth < 40,
-        "the slicing oracle's panel [{a}, {b}] reads error {e:e} past {tol:e} at depth 40"
+        "the panel [{a}, {b}] reads error {e:e} past {tol:e} at depth 40"
     );
     let m = 0.5 * (a + b);
     adapt(f, a, m, 0.5 * tol, depth + 1) + adapt(f, m, b, 0.5 * tol, depth + 1)

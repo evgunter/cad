@@ -1988,7 +1988,7 @@ fn tube_separated<T: Decide>(
 /// carrier cache, and the carrier-parameter interval, exactly as the
 /// construction prepared them. Plain data — the certified product is
 /// [`EdgeCurve`].
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct EdgeCurveSpec<T: Real> {
     /// The intensional description (authoritative), as the
     /// construction states it — [`EdgeDescriptionSpec`].
@@ -4053,11 +4053,26 @@ impl<T: Real> EdgeCurve<T> {
     /// move an edge's DESCRIPTION without touching its geometry.
     #[must_use]
     pub fn restated_spec(&self) -> EdgeCurveSpec<T> {
+        // Every field named: what a certifying door made of the spec (the
+        // reading and turn check 2 decided, the certificate, the locus
+        // check 6 derived) is left behind, and a field added to the edge
+        // does not compile here until a spec carries it or leaves it.
+        let Self {
+            description,
+            authority,
+            stored,
+            reading: _,
+            param_start,
+            param_end,
+            turn: _,
+            certificate: _,
+            locus: _,
+        } = self;
         EdgeCurveSpec {
-            description: self.restated_description(),
-            carrier: self.stored.clone(),
-            param_start: self.param_start,
-            param_end: self.param_end,
+            description: restated_description(description, *authority),
+            carrier: stored.clone(),
+            param_start: *param_start,
+            param_end: *param_end,
         }
     }
 
@@ -4119,26 +4134,107 @@ impl<T: Real> EdgeCurve<T> {
     /// derives a wrap edge's against the moved one).
     #[must_use]
     pub fn restated_description(&self) -> EdgeDescriptionSpec<T> {
-        let declared = self.authority.declared();
-        match self.description {
-            EdgeDescription::Intersection { pair, ref selector } => {
-                EdgeDescriptionSpec::Intersection {
-                    pair,
-                    selector: selector.clone(),
-                }
-            }
-            EdgeDescription::TangentIntersection { pair, witness } => {
-                EdgeDescriptionSpec::TangentIntersection { pair, witness }
-            }
-            EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
-            EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
-                surface: c.surface,
-                image: Some(c.pcurve.clone()),
-                wrap: c.wrap,
-                declared,
-            },
-            EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+        restated_description(&self.description, self.authority)
+    }
+}
+
+/// [`EdgeCurve::restated_description`] of a description and its
+/// authority record.
+fn restated_description<T: Real>(
+    description: &EdgeDescription<T>,
+    authority: EdgeAuthority<T>,
+) -> EdgeDescriptionSpec<T> {
+    let declared = authority.declared();
+    match *description {
+        EdgeDescription::Intersection { pair, ref selector } => EdgeDescriptionSpec::Intersection {
+            pair,
+            selector: selector.clone(),
+        },
+        EdgeDescription::TangentIntersection { pair, witness } => {
+            EdgeDescriptionSpec::TangentIntersection { pair, witness }
         }
+        EdgeDescription::OnPair { pair } => EdgeDescriptionSpec::OnPair { pair, declared },
+        EdgeDescription::Chart(ref c) => EdgeDescriptionSpec::Chart {
+            surface: c.surface,
+            image: Some(c.pcurve.clone()),
+            wrap: c.wrap,
+            declared,
+        },
+        EdgeDescription::Scaffold(mc) => EdgeDescriptionSpec::Scaffold(mc),
+    }
+}
+
+/// **An edge in a record map** ([`geom_core::scalar_map`]): its spec at
+/// the target, as a construction states one
+/// ([`EdgeCurve::restated_spec`]), which the target's own door mints and
+/// certifies. Nothing an edge carries from its certifying door crosses:
+/// the certificate, the turn and the reading check 2 made, and the locus
+/// check 6 made, each named and left behind there, are earned again at
+/// the target.
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
+    type At<U: Real> = EdgeCurveSpec<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
+        geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> EdgeCurve<T> {
+    /// **Which of this edge's stored fields differ from `other`'s**,
+    /// every field named, the two `Debug` leaves out included: each
+    /// scalar by its `Debug` ([`geom_core::scalar_map::stored_numbers`]),
+    /// each certificate-kind field by its own. Empty where the two store
+    /// the same numbers.
+    #[must_use]
+    pub fn stored_differences<U: Real>(&self, other: &EdgeCurve<U>) -> Vec<&'static str> {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Self {
+            description,
+            authority,
+            stored,
+            reading,
+            param_start,
+            param_end,
+            turn,
+            certificate,
+            locus,
+        } = self;
+        let mut out = Vec::new();
+        let mut differ = |name, same: bool| {
+            if !same {
+                out.push(name);
+            }
+        };
+        differ(
+            "description",
+            n(description) == n(&other.description)
+                && format!("{description:?}") == format!("{:?}", other.description),
+        );
+        differ(
+            "authority",
+            n(authority) == n(&other.authority)
+                && format!("{authority:?}") == format!("{:?}", other.authority),
+        );
+        differ("carrier", n(stored) == n(&other.stored));
+        differ("reading", n(reading) == n(&other.reading));
+        differ(
+            "params",
+            n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
+        );
+        differ("turn", format!("{turn:?}") == format!("{:?}", other.turn));
+        differ(
+            "certificate",
+            format!("{certificate:?}") == format!("{:?}", other.certificate),
+        );
+        differ(
+            "locus",
+            match (locus, &other.locus) {
+                (None, None) => true,
+                (Some(a), Some(b)) => a.stored_numbers_equal(b),
+                _ => false,
+            },
+        );
+        out
     }
 }
 
