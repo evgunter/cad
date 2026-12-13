@@ -2694,11 +2694,12 @@ two members, and two seats become a member list of what they hold.
 **Each operand is the body read the pick reached**, a
 `BodyRead<Formula>`: a body; a split's half by its port, a graph pick
 of the split waiting for its half; or one member of a family by its
-indices (`pattern[1]`), for a viewport pick on that drawn member. A
-graph pick of a family names the node: a list seat (a member, a
-subtract's tool) reads the family whole until the panel's member row
-chooses one, and a one-body seat (a subtract's kept body) offers "each
-member", which writes a binder the graph shows. A member read keeps its
+indices (`pattern[1]`), for a viewport pick on that drawn member in a
+one-body seat. In a list seat (a member, a subtract's tool) a pick of
+a family, in the graph or on a drawn member, names the node and reads
+the family whole until the panel's member row chooses one. A graph
+pick of a family in a one-body seat (a subtract's kept body) offers
+"each member", which writes a binder the graph shows. A member read keeps its
 output, so a pick of a drawn half reads one half of one member. A family
 something reads along a seen path (a copy, a `⊔`, the product) is
 read whole, and the combine takes that reader over: what one member's
@@ -3146,10 +3147,17 @@ family it is the pattern's editor, where its spacing and step are its
 values; on a split picked whole it asks for the half. A profile, and
 anything else that is no body, opens nothing, said
 (`PlacementEvent::NotPlaceable`). Place refuses a copy (`Refusal::PlaceOnACopy`): a copy is
-edited by its own placement. A combine places an operand that is
-no copy into the first operand's space; it changes no existing
-placement's target, and refuses a copy in another space, naming that
-copy's into row. Nothing a place gesture writes reads the copy's geometry.
+edited by its own placement. A combine brings an operand in another
+space into the first operand's space by re-targeting the placement it
+stands in (a pattern's family, or a copy), its values kept, where
+nothing else in that space reads the placement (the product door's
+test); only an operand no placement carries, a lone free body, gets
+one written, by the identity bundle and named for the body it places.
+The commit says which in one line ("moves Pattern 1 into Extrude 1's
+space", "places Extrude 2 in Extrude 1's space"), and the combine is
+one action. A copy whose placement something else in its space reads is
+refused, naming that copy's into row. Nothing a place gesture writes
+reads the copy's geometry.
 
 **A delete splices by continuation** (DM6,
 `crates/editor-core/REFERENCES.md`; `editor_core::continuation::splice`). The
