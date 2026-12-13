@@ -302,3 +302,11 @@ Dual review's eight fixes applied: `spline_plane` reads no plane outside the exa
 ## 2026-12-13 — native-iso: reviewer B lands with fixes
 
 The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
+
+## 2026-12-13 — wedge-zero: re-measured; two NURBS lofts are left, and the fork is set out
+
+(EMBEDSMOOTH lane `embedsmooth/wedge-zero`) Re-measured `the-second-order-arm-certifies-a-declared-wedge-0-edge` on main `f24eb92313`:
+
+- **What moved.** The torus already has a carrier (`3f01d14746`), so the title's "or torus" was stale and the title now says spline. The census door was ported from `embedcorner/second-order-arm-measure` and never committed. Over the row's named `sweep` modules (4132 reads) it finds no `SecondOrder` refusal left on the cylinder/cylinder, ruling or crescent cases. The only three are NURBS lofts at a straight wedge-0 seam: `a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (`Edge(9v1)`) and `a_loft_whose_sections_disagree_…` (`Edge(6v1)`, both orders).
+- **What did not move, and why no fix was built.** Building the arm for these needs a separator choice with real alternatives: a fitted cylinder along a straight seam; a NURBS read as its exact analytic surface; a separator-free parametric second-order reading; or a spline implicit. It is coupled with tier 3 classing spline-beside edges. The row now carries `design: true`, with the options and the evidence for each. The sibling row `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` is pointed at this one, so that the choice is made once for both.
+- **No new rows.** `review_4831_probes` p1, p8 and p10 now read `Crosses` at 8.9e-16. That is TANG's open nested-kiss row, which already holds this evidence.
