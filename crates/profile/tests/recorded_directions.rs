@@ -658,13 +658,13 @@ fn records(lp: &ConstructedLoop<f64>, want: &[Rec], what: &str) {
 }
 
 /// **What each verb records on its loop**, before validation reads it:
-/// the exact direction where the verb holds one, a hop's minted
-/// director (at `f64` its chord over its length, [`hop`]), and `None`
-/// where a verb holds only points and no mint of its own (validation
-/// then mints it). A verb that stopped recording, or one that recorded
-/// where it holds no direction, goes red here; the validated rows above
-/// cannot see either, since validation mints a missing direction to the
-/// same value.
+/// the exact direction where the verb holds one, and on every other line
+/// its chord's minted director (at `f64` its chord over its length,
+/// [`hop`]); `None` on an arc that holds only points (validation then
+/// mints its radials). A verb that stopped recording, or one that
+/// recorded where it holds no direction, goes red here; the validated
+/// rows above cannot see either, since validation mints a missing
+/// direction to the same value.
 #[test]
 fn each_verb_records_what_it_holds_on_the_loop() {
     let x = |x: f64, y: f64| Vec2::new(x, y);
@@ -863,9 +863,10 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         }
     }
     // Fillets and the arc_fillet's side arc hold their tangency points,
-    // not a direction: nothing recorded. The hops beside them record
-    // their authored chord's director, whatever a fillet trims off the
-    // segment.
+    // not a direction: nothing recorded. A side a fillet trimmed records
+    // the stride its trimmed chord mints, tangent point to tangent point
+    // (`fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction`
+    // owes the exact one).
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
     let (west, south) = (core::f64::consts::PI, -north);
     let t = tol();
@@ -895,7 +896,14 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         .unwrap()
         .to(Start, t)
         .unwrap();
-    records(&rounded.loop_, &vec![None; 8], "the rounded square");
+    let corners = rounded.loop_.vertices();
+    let trimmed: Vec<Rec> = (0..8)
+        .map(|k| {
+            let (a, b) = (corners[k], corners[(k + 1) % 8]);
+            (k % 2 == 0).then(|| hop((a.x, a.y), (b.x, b.y))).flatten()
+        })
+        .collect();
+    records(&rounded.loop_, &trimmed, "the rounded square");
     let side = Open
         .arc_fillet(
             profile::Center {
@@ -922,7 +930,10 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         &[
             None,
             None,
-            None,
+            hop(
+                (side.loop_.vertices()[2].x, side.loop_.vertices()[2].y),
+                (4.0, 0.0),
+            ),
             hop((4.0, 0.0), (4.0, 3.0)),
             hop((4.0, 3.0), (-1.0, 3.0)),
             hop((-1.0, 3.0), (0.0, 2.0)),
