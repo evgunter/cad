@@ -260,7 +260,7 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
             *point = point.map(seeded);
         }
         for (_, slot) in &mut body.surfaces {
-            if let crate::SurfaceSlot::Described(surface) = slot {
+            if let Some(surface) = slot.plain_mut_for_tests() {
                 *surface = surface.map_scalar(Stated(seeded));
             }
         }

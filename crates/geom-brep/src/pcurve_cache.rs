@@ -4805,7 +4805,7 @@ mod limb2_memo {
                 format!("{:?}|{:?}", net.map_scalar(lo), net.map_scalar(hi))
             }
             geom::SurfaceData::Approx(fit) => {
-                format!("{:?}|{:?}", fit.map_scalar(lo), fit.map_scalar(hi))
+                format!("{:?}|{:?}", fit.spec_at(lo), fit.spec_at(hi))
             }
         };
         format!("{:?}|{carrier}|{surface}", T::WITNESS)

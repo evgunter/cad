@@ -380,7 +380,7 @@ pub(crate) mod origin_census {
     pub(super) const NOT_DOORS: [&str; 5] = [
         "policy_lane",
         "PcurveCache",
-        "ApproxSurface",
+        "SurfaceSlot",
         "ChartedNurbs",
         "one_record",
     ];

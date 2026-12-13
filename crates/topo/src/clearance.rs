@@ -8704,8 +8704,11 @@ mod trv_rows {
         };
         for axis in 0..3 {
             let carrier = refusal(&|b| {
-                let Some(crate::SurfaceSlot::Described(Surface::Plane { frame, .. })) =
-                    b.surfaces.values_mut().next()
+                let Some(Surface::Plane { frame, .. }) = b
+                    .surfaces
+                    .values_mut()
+                    .next()
+                    .and_then(crate::SurfaceSlot::plain_mut_for_tests)
                 else {
                     panic!("a brick's faces are planes");
                 };

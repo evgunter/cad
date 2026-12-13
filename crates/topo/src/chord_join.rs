@@ -1489,8 +1489,9 @@ pub(crate) enum JoinLane<'a, T: Real> {
 pub(crate) struct CarriedCtx<T: Real> {
     /// The component, seated: a closed one opened at its seat.
     pub(crate) component: geom_brep::CarriedComponent<T>,
-    /// The other operand's germ face's surface.
-    pub(crate) partner: geom::Surface<T>,
+    /// The other operand's germ face's surface slot, which this body's
+    /// copy carries.
+    pub(crate) partner: crate::SurfaceSlot<T>,
     /// The copy of `partner` in this body, once minted.
     pub(crate) partner_key: Option<SurfaceKey>,
     /// The section's own scale ([`geom_brep::CarriedSection::lever`]).
@@ -2594,7 +2595,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
             let plane_key = match ctx.plane_key {
                 Some(k) => k,
                 None => {
-                    let k = body.add_surface(geom::Surface::Plane {
+                    let k = body.add_plane(geom::Surface::Plane {
                         // The ruling lies in the section plane, square to its
                         // normal by construction: squared about it.
                         frame: geom::Frame::of_motion(
@@ -2673,7 +2674,7 @@ fn chord_spec<T: geom_brep::ScalarLanes>(
     let plane_key = match ctx.plane_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(geom::Surface::Plane {
+            let k = body.add_plane(geom::Surface::Plane {
                 frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                     ctx.origin,
                     ctx.normal,
@@ -3116,7 +3117,14 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     let wall_aux = match *partner_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(wall.clone());
+            // The wall is analytic, read so above: a plain slot.
+            let slot =
+                crate::SurfaceSlot::plain(wall.clone()).map_err(|_| JoinError::SectionUnarmed {
+                    face,
+                    divided: geom::SurfaceKind::Plane,
+                    wall: wall.kind(),
+                })?;
+            let k = body.add_slot(slot);
             *partner_key = Some(k);
             k
         }
@@ -3350,7 +3358,7 @@ fn carried_chord_spec<T: Decide>(
     let partner = match ctx.partner_key {
         Some(k) => k,
         None => {
-            let k = body.add_surface(ctx.partner.clone());
+            let k = body.add_slot(ctx.partner.clone());
             ctx.partner_key = Some(k);
             k
         }

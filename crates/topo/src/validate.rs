@@ -398,7 +398,6 @@ use std::borrow::Cow;
 
 use geom::Surface;
 
-use crate::SurfaceSlot;
 use geom_brep::recourse::{
     Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
 };
@@ -1157,12 +1156,11 @@ pub enum ValidationError {
     /// Tier 3: a face's **approximating** surface failed to
     /// re-certify against its own stored description at rest.
     ///
-    /// The stored certificate holds no record of the support it was
-    /// derived over, so it is not read (O5): the two-limb bound is
-    /// derived again per validation call from the description and the
-    /// fit, and classified against the
-    /// **run's** ε_precision (O3's ratified claim is what tier 3
-    /// verifies; the surface stores no tolerance). A fit that has
+    /// Raised where the slot's certificate is not read (O5: its support
+    /// is not the face's surface, or it was classified at another
+    /// target): the two-limb bound is derived again from the
+    /// description and the fit, and classified against the **run's**
+    /// ε_precision (O3's ratified claim is what tier 3 verifies). A fit that has
     /// drifted from what it claims to approximate — coarsened, edited,
     /// grafted onto another base — reports here, naming the limb that
     /// caught it, and so does one minted looser than the ε this run
@@ -8512,71 +8510,79 @@ pub(crate) fn tier3_local_checks_marked<
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
-        match body.surfaces.get(face.surface) {
-            Some(SurfaceSlot::Pending) => {
+        // Cascade discipline: a face whose surface key does not resolve
+        // is tier 1's `DanglingGeometry`, already reported, and the
+        // coarse gate means we never reach here in that case.
+        let Some(slot) = body.surfaces.get(face.surface) else {
+            continue;
+        };
+        match slot.described() {
+            Err(_) => {
                 errors.push(ValidationError::UncertifiableSurface { face: face_key });
             }
             // A net is real geometry only if every control point is a
             // finite number; one that is not describes no locus, exactly
             // as an infinite radius does not. Real geometry's checks are
             // elsewhere — its seams at check 2, its flux at check 7.
-            Some(SurfaceSlot::Described(Surface::Nurbs(payload))) => {
+            Ok(Surface::Nurbs(payload)) => {
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
                 errors.extend(surface_crease_errors(face_key, payload));
             }
-            // The approximating surface's re-derivation (O5): the
-            // two-limb certificate is recomputed from the stored
-            // description and fit on EVERY call, and the stored
-            // certificate is not read. A grid per face is a real cost
-            // where edges pay a line schedule; the alternative —
-            // trust-on-read for surfaces only — would make this the one
-            // unchecked claim in tier 3.
+            // The approximating surface's certificate, read by its
+            // support (O5): the slot's own where the face's surface is
+            // the surface it was derived on and its classification the
+            // run's, derived again on the stored description and fit
+            // wherever a door moved it (or no lane is here to read it).
             //
-            // **Classified against the RUN's ε, exactly as every edge
-            // carrier is**: the surface stores no tolerance, and O3's
-            // ratified claim is `≤ ε_precision`; see
+            // **A derivation classifies against the RUN's ε, exactly as
+            // every edge carrier is**: the surface stores no tolerance,
+            // and O3's ratified claim is `≤ ε_precision`; see
             // `geom_brep::OffsetFitLane::recertify` for the argument,
             // and for why ε-tightening turning a loosely-minted surface
             // red is D4's blessed behaviour rather than a regression.
             // The witness travels; the value is read once, inside the
-            // door, so this site cannot hand it a number of its own.
-            // Nor its band: the door meters at `Band::linear(tol)`,
-            // which it derives itself, NOT at this battery's `band`
-            // (the split the function's docs state).
-            Some(SurfaceSlot::Described(Surface::Approx(approx))) => match offset_fit {
-                Some(lane) => {
-                    if let Err(error) = lane.recertify(approx, tol) {
-                        errors.push(ValidationError::ApproxCertification {
-                            face: face_key,
-                            error,
-                        });
+            // door. Nor its band: the door meters at `Band::linear(tol)`,
+            // which it derives itself, NOT at this battery's `band`.
+            Ok(Surface::Approx(_)) => match slot.offset() {
+                Some(crate::ApproxRead::Read(_, classified, _))
+                    if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
+                {
+                    offset_read_tally::read();
+                }
+                Some(crate::ApproxRead::Read(_, _, approx) | crate::ApproxRead::Derive(approx)) => {
+                    offset_read_tally::derived();
+                    match offset_fit {
+                        Some(lane) => {
+                            if let Err(error) = lane.recertify(approx, tol) {
+                                errors.push(ValidationError::ApproxCertification {
+                                    face: face_key,
+                                    error,
+                                });
+                            }
+                        }
+                        None => {
+                            errors.push(ValidationError::ApproxLaneUnsupported {
+                                face: face_key,
+                                scalar: T::NAME,
+                            });
+                        }
                     }
                 }
-                None => {
-                    errors.push(ValidationError::ApproxLaneUnsupported {
-                        face: face_key,
-                        scalar: T::NAME,
-                    });
-                }
+                None => unreachable!("an approximating surface sits on an approximating slot"),
             },
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
             // its type, decided where the surface was minted.
-            Some(SurfaceSlot::Described(
+            Ok(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
-            )) => errors.extend(surface_datum_errors(face_key, surface)),
-            // Cascade discipline: a face whose surface key does not
-            // resolve is tier 1's `DanglingGeometry`, already reported,
-            // and the coarse gate means we never reach here in that
-            // case.
-            None => {}
+            ) => errors.extend(surface_datum_errors(face_key, surface)),
         }
     }
 
@@ -21704,5 +21710,35 @@ mod lone_vertex_ring_ladder {
                 assert_eq!(words(&body, tol), want, "{name} at d = {d:e}");
             }
         }
+    }
+}
+
+/// **How often the finish read an approximating slot's certificate and
+/// how often it derived one** (O5): what a row reads to see the finish
+/// read by support. Counts in test builds only, process-wide (a nextest
+/// row is its own process).
+pub(crate) mod offset_read_tally {
+    #[cfg(any(test, feature = "test-support"))]
+    static READ: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+    #[cfg(any(test, feature = "test-support"))]
+    static DERIVED: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+    /// One read of a slot's certificate.
+    pub(crate) fn read() {
+        #[cfg(any(test, feature = "test-support"))]
+        READ.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// One derivation on a moved support.
+    pub(crate) fn derived() {
+        #[cfg(any(test, feature = "test-support"))]
+        DERIVED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// `(reads, derivations)` since the last take, which resets them.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn take() -> (usize, usize) {
+        use core::sync::atomic::Ordering::Relaxed;
+        (READ.swap(0, Relaxed), DERIVED.swap(0, Relaxed))
     }
 }

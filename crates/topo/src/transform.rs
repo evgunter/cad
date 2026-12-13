@@ -56,7 +56,8 @@
 //! - a pending surface slot has no geometry and stays pending;
 //! - approximating surfaces: the offset description's base net and the
 //!   fit net by the full affine map, `d` negated under a reflection,
-//!   the window and the certificate carried (`map_approx`).
+//!   the window kept (`map_approx`); its slot carries the certificate
+//!   with the support it was derived on ([`crate::SurfaceSlot::carried`]).
 
 use std::sync::Arc;
 
@@ -68,7 +69,7 @@ use slotmap::SecondaryMap;
 
 use crate::body::Body;
 use crate::entity::EdgeKey;
-use crate::geometry::{CurveKey, SurfaceSlot};
+use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
 
 /// Typed failure of [`transform_rigid`] (closed enum, D4 ¶3).
@@ -327,20 +328,34 @@ fn map_surface<T: Real>(
     })
 }
 
+/// **A surface under `iso`**: the slot's carrying door's map
+/// ([`crate::SurfaceSlot::carried`]).
+pub(crate) fn map_surface_under<T: Real>(
+    iso: &Isometry<T>,
+    s: &Surface<T>,
+) -> Result<Surface<T>, TransformError> {
+    map_surface(&iso.to_affine(), iso.hand(), iso.motion(), s)
+}
+
+/// An approximating surface under `iso`: the slot's carrying door's
+/// map of the surface its certificate is about.
+pub(crate) fn map_approx_under<T: Real>(
+    iso: &Isometry<T>,
+    a: &geom::ApproxSurface<T>,
+) -> geom::ApproxSurface<T> {
+    map_approx(&iso.to_affine(), iso.hand(), a)
+}
+
 /// **The mapped approximating surface**: the offset description's base
 /// net and the fit net by the full affine map (weights and knots are
-/// invariants of it), `d` negated under a reflection, the window and
-/// the certificate carried.
+/// invariants of it), `d` negated under a reflection, the window kept.
 ///
 /// The image is a pair by the composition law: an isometry carries unit
 /// normals to unit normals, so `M(S + d·n) = M(S) + d·M·n`, and `M·n` is
 /// the mapped net's chart normal under a rigid map and its negation
-/// under a reflection. The certificate bounds the distance between the
-/// fit and the description, which the isometry keeps, so it is the
-/// image's. Re-deriving it would read the same bound back to within the
-/// image's rounding (`geom-brep`'s
-/// `a_rigid_map_of_an_offset_is_the_offset_of_the_rigid_map`), which is
-/// all a face minted at its target could lose (`[simple.conditioned]`).
+/// under a reflection. The slot carries the certificate across with the
+/// support it was derived on, so the finish derives it again on the
+/// image (O5).
 fn map_approx<T: Real>(
     map: &Affine3<T>,
     hand: Hand,
@@ -353,18 +368,11 @@ fn map_approx<T: Real>(
         Hand::Proper => d,
         Hand::Improper => -d,
     };
-    let spec = geom::SurfaceSpec {
+    geom::ApproxSurface::new(geom::SurfaceSpec {
         description: geom::SurfaceDescription::Offset { base, d },
         fit: old.fit.map_points(|p| map.transform_point(p)),
         window: old.window,
-    };
-    let certificate = *a.certificate();
-    match geom::ApproxSurface::certify(spec, |_, _, _| {
-        Ok::<_, core::convert::Infallible>(certificate)
-    }) {
-        Ok(image) => image,
-        Err(never) => match never {},
-    }
+    })
 }
 
 /// The carrier `map ∘ c`, under either hand, its stretch dropped
@@ -664,16 +672,8 @@ pub(crate) fn map_isometry<T: Decide>(
     for (_k, p) in &mut out.points {
         *p = map.transform_point(*p);
     }
-    let mut mapped_surfaces = Vec::new();
-    for (k, slot) in &out.surfaces {
-        // A pending slot has no geometry to move.
-        if let SurfaceSlot::Described(s) = slot {
-            let moved = map_surface(map, hand, iso.motion(), s)?;
-            mapped_surfaces.push((k, SurfaceSlot::Described(moved)));
-        }
-    }
-    for (k, s) in mapped_surfaces {
-        out.surfaces[k] = s;
+    for (_k, slot) in &mut out.surfaces {
+        *slot = slot.carried(iso)?;
     }
 
     // Curves: walk the EDGES (each edge names its curve; tier 1 keeps
@@ -1186,7 +1186,9 @@ mod tests {
         let key = pending.add_pending_surface();
         let moved = transform_rigid(&pending, &aside_motion()).expect("a pending slot maps");
         assert!(
-            moved.surface_slot(key).is_some_and(SurfaceSlot::is_pending),
+            moved
+                .surface_slot(key)
+                .is_some_and(crate::SurfaceSlot::is_pending),
             "the slot is still pending"
         );
 
@@ -1215,37 +1217,56 @@ mod tests {
     }
 }
 
-/// The offset face under a map: its certificate carried.
+/// The offset face under a map: its slot carries the certificate.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod approx_rows {
-    use geom_core::{Affine3, Point3, Tol, Vec3};
+    use geom_core::{Point3, RigidMotion, Tol, UnitVec3};
 
-    use super::map_approx;
+    use super::Isometry;
+    use crate::{ApproxRead, SurfaceSlot};
 
     /// A rotation about `z`, which re-splits an ambient-frame hull bound
     /// across the axes.
-    fn turned() -> Affine3<f64> {
-        Affine3::rotation_about_axis(Point3::origin(), Vec3::new(0.0, 0.0, 1.0), 0.7)
+    fn turned() -> Isometry<f64> {
+        Isometry::Proper(
+            RigidMotion::rotation_about_axis(Point3::origin(), UnitVec3::exact_z(), 0.7)
+                .expect("a finite turn"),
+        )
     }
 
-    /// **A mapped offset face is the image of its operand, its
-    /// certificate carried**: the description's base net and the fit net
-    /// by the map point for point, the certificate the operand's limb for
-    /// limb, and the mapped pair re-derives within the run's ε, so the
-    /// carried certificate's claim holds of the image.
+    /// **The carrying door**: a certified offset slot under a turn holds
+    /// the operand's certificate limb for limb, its fit net is the
+    /// operand's mapped point for point, and the finish derives the
+    /// certificate on the image (the support moved), which certifies
+    /// at the run's ε. *Breaks if* the carry drops or re-derives the
+    /// certificate, or reads the moved surface as the support.
     #[test]
-    fn a_mapped_offset_face_carries_its_certificate() {
+    fn a_carried_offset_slot_keeps_its_certificate_and_derives_on_its_image() {
         let tol = Tol::witness();
-        let map = turned();
-        let approx = crate::fixtures::bowed_offset_approx::<f64>();
-        let mapped = map_approx(&map, super::Hand::Proper, &approx);
+        let iso = turned();
+        let fitted = crate::fixtures::bowed_offset_fitted();
+        let slot = SurfaceSlot::certify(fitted.spec(), |d, f, w| {
+            geom_brep::certify_minted(d, f, w, tol).map(|c| (c, c.classified))
+        })
+        .expect("the bowed offset certifies");
+        assert!(
+            matches!(slot.offset(), Some(ApproxRead::Read(..))),
+            "a certified slot reads its own"
+        );
+        let carried = slot.carried(&iso).expect("a turn maps an offset surface");
         crate::fixtures::assert_certificates_agree(
             "the carried certificate",
-            mapped.certificate(),
-            approx.certificate(),
+            carried
+                .certificate()
+                .expect("an approximating slot holds one"),
+            fitted.certificate(),
         );
-        for (p, q) in approx.fit().control().iter().zip(mapped.fit().control()) {
+        let Some(ApproxRead::Derive(image)) = carried.offset() else {
+            panic!("the carried slot's support moved: the finish derives")
+        };
+        let map = iso.to_affine();
+        for (p, q) in fitted.fit().control().iter().zip(image.fit().control()) {
             let want = map.transform_point(*p);
             assert_eq!(
                 (q.x, q.y, q.z),
@@ -1253,9 +1274,7 @@ mod approx_rows {
                 "the fit net maps by its points"
             );
         }
-        let spec = mapped.spec();
-        geom_brep::certify_offset_over(&spec.description, &spec.fit, spec.window, tol)
-            .expect("the mapped pair certifies at the run's ε");
+        geom_brep::recertify_approx(image, tol).expect("the mapped pair certifies at the run's ε");
     }
 }
 

@@ -10286,12 +10286,12 @@ mod face_list_door_tests {
                     .volume
             };
             let before = read(&body);
-            for (_, surface) in body.surfaces.iter_mut() {
-                match surface {
-                    crate::SurfaceSlot::Described(Surface::Plane { frame, .. }) => {
+            for (_, slot) in body.surfaces.iter_mut() {
+                match slot.plain_mut_for_tests() {
+                    Some(Surface::Plane { frame, .. }) => {
                         *frame = frame.translated(frame.u_ref() * slide)
                     }
-                    crate::SurfaceSlot::Described(Surface::Cylinder { frame, .. }) => {
+                    Some(Surface::Cylinder { frame, .. }) => {
                         *frame = frame.translated(frame.axis() * slide)
                     }
                     _ => {}

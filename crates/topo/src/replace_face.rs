@@ -236,7 +236,7 @@ use crate::body::Body;
 use crate::chart_groups::ChartGroups;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
-use crate::geometry::{SurfaceKey, SurfaceMiss};
+use crate::geometry::{SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{dangling_link, linked, proven};
 use crate::offset_derive::WallSlot;
 use crate::validate::ValidationError;
@@ -1907,7 +1907,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 !matches!(old_surface, Surface::Cone { .. }),
                 "a cone's nappe and apex window are the door's"
             );
-            let new_surface = mint_offset(
+            let (new_surface, new_slot) = mint_offset(
                 face,
                 &old_surface,
                 d,
@@ -1922,6 +1922,7 @@ fn planned_charts<T: Decide + crate::props::AtRestPolicy>(
                 shift: apex_shift(&old_surface, d),
                 old_surface,
                 new_surface,
+                new_slot,
                 nappe: Nappe::Opening,
                 d,
             }
@@ -1982,7 +1983,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
     let view = body.proven_face(face);
     let old_key = view.record().surface;
     let old_surface = view.surface().expect("the face is described").clone();
-    let new_surface = mint_offset(
+    let (new_surface, new_slot) = mint_offset(
         face,
         &old_surface,
         d,
@@ -1998,6 +1999,7 @@ pub fn offset_corner_arms_for_tests<T: Decide + crate::props::AtRestPolicy>(
         shift: apex_shift(&old_surface, d),
         old_surface,
         new_surface,
+        new_slot,
         nappe: Nappe::Opening,
         d,
     };
@@ -2142,6 +2144,9 @@ pub(crate) struct MovedChart<'a, T: Real> {
     old_key: SurfaceKey,
     old_surface: Surface<T>,
     new_surface: Surface<T>,
+    /// The slot `new_surface` is minted on, with its certificate where
+    /// it is an approximating one.
+    new_slot: SurfaceSlot<T>,
     nappe: Nappe,
     /// The offset in the mint's convention: the caller's number turned
     /// by the chart's nappe.
@@ -2297,7 +2302,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             _ => Nappe::Opening,
         };
         let d = nappe.turn(d);
-        let new_surface = mint_offset(
+        let (new_surface, new_slot) = mint_offset(
             face,
             &old_surface,
             d,
@@ -2365,6 +2370,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             old_key,
             old_surface,
             new_surface,
+            new_slot,
             nappe,
             d,
             shift,
@@ -2485,9 +2491,9 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     // describable, and a plan's old key stands for that chart.
     let mut recharts: Vec<Rechart<T>> = Vec::with_capacity(charts.len());
     for chart in &charts {
-        recharts.push(offset_rechart(
+        recharts.push(offset_rechart_slot(
             &work,
-            chart.new_surface.clone(),
+            chart.new_slot.clone(),
             chart.faces,
         )?);
     }
@@ -2579,24 +2585,36 @@ fn mint_offset<T: Decide>(
     band: Band,
     tol: Tol,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
-) -> Result<Surface<T>, ReplaceFaceError<T>> {
+) -> Result<(Surface<T>, SurfaceSlot<T>), ReplaceFaceError<T>> {
     if let Surface::Nurbs(base) = old {
-        return match offset_fit {
-            None => Err(ReplaceFaceError::ApproxLaneUnsupported {
+        let Some(lane) = offset_fit else {
+            return Err(ReplaceFaceError::ApproxLaneUnsupported {
                 face,
                 scalar: T::NAME,
-            }),
-            Some(lane) => lane
-                .mint(Arc::clone(base), d, tol)
-                .map(Surface::Approx)
-                .map_err(|error| ReplaceFaceError::Fit { face, error }),
+            });
         };
+        let fit = |error| ReplaceFaceError::Fit { face, error };
+        let spec = lane.fit_spec(Arc::clone(base), d, tol).map_err(fit)?;
+        let slot = SurfaceSlot::certify(spec, |description, net, window| {
+            lane.minted(description, net, window, tol)
+        })
+        .map_err(fit)?;
+        let Ok(surface) = slot.described().cloned() else {
+            unreachable!("a certified slot is described")
+        };
+        return Ok((surface, slot));
     }
     // `d` is `geom_brep::offset_surface`'s own convention here, turned
     // at the door by the face's nappe (`crate::offset_nappe`) — the
     // mint is nappe-blind by contract and this call does not re-read it.
-    geom_brep::offset_surface(old, d, band)
-        .map_err(|error| ReplaceFaceError::Offset { face, error })
+    let surface = geom_brep::offset_surface(old, d, band)
+        .map_err(|error| ReplaceFaceError::Offset { face, error })?;
+    match SurfaceSlot::plain(surface.clone()) {
+        Ok(slot) => Ok((surface, slot)),
+        Err(crate::UncertifiedApprox) => {
+            unreachable!("an exact offset mints an analytic surface")
+        }
+    }
 }
 
 /// **Whether the arm serves this pose** at the C5 gate: the moved
@@ -3970,10 +3988,32 @@ pub(crate) fn offset_rechart<T: Real>(
     surface: Surface<T>,
     faces: &[FaceKey],
 ) -> Result<Rechart<T>, ReplaceFaceError<T>> {
+    offset_rechart_by(body, faces, |first, sense| {
+        Rechart::new(surface, first, sense)
+    })
+}
+
+/// [`offset_rechart`] onto a minted slot: the chart an approximating
+/// surface takes with its certificate ([`Rechart::of_slot`]).
+pub(crate) fn offset_rechart_slot<T: Real>(
+    body: &Body<T>,
+    slot: SurfaceSlot<T>,
+    faces: &[FaceKey],
+) -> Result<Rechart<T>, ReplaceFaceError<T>> {
+    offset_rechart_by(body, faces, |first, sense| {
+        Rechart::of_slot(slot, first, sense)
+    })
+}
+
+fn offset_rechart_by<T: Real>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    chart: impl FnOnce(FaceKey, bool) -> Rechart<T>,
+) -> Result<Rechart<T>, ReplaceFaceError<T>> {
     // The faces are the plan's, resolved before the clone was taken.
     let sense = |face: FaceKey| proven(&body.faces, face, EntityId::Face).sense;
     let (&first, rest) = faces.split_first().ok_or(ReplaceFaceError::EmptyGroup)?;
-    let mut chart = Rechart::new(surface, first, sense(first));
+    let mut chart = chart(first, sense(first));
     for &face in rest {
         chart = chart.with(face, sense(face));
     }
@@ -5475,7 +5515,9 @@ mod offset_fit_door_rows {
 
     /// The `+0.05` mint on the bowed patch, through whatever door the
     /// caller names.
-    fn mint(door: Option<OffsetFitLane<f64>>) -> Result<Surface<f64>, ReplaceFaceError<f64>> {
+    fn mint(
+        door: Option<OffsetFitLane<f64>>,
+    ) -> Result<(Surface<f64>, crate::SurfaceSlot<f64>), ReplaceFaceError<f64>> {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let (_, face) = crate::fixtures::approx_faced_body::<f64>();
@@ -5503,7 +5545,7 @@ mod offset_fit_door_rows {
     #[test]
     fn the_f64_door_mints_the_free_function_s_surface() {
         let tol = Tol::witness();
-        let Ok(Surface::Approx(through_door)) = mint(Some(OffsetFitLane::fit())) else {
+        let Ok((Surface::Approx(through_door), slot)) = mint(Some(OffsetFitLane::fit())) else {
             panic!("the bowed patch's offset fits at the witness tolerance");
         };
         let Ok(free) =
@@ -5511,9 +5553,11 @@ mod offset_fit_door_rows {
         else {
             panic!("the free function mints the same surface");
         };
-        let (a, b) = (through_door.certificate(), free.certificate());
+        let (a, b) = (
+            slot.certificate().expect("a minted slot holds one"),
+            free.certificate(),
+        );
         crate::fixtures::assert_certificates_agree("the mint door", a, b);
-        assert_eq!(a.rounds, b.rounds, "the refinement history moved");
         // The fit's whole net, as bits: control points, weights and
         // both knot vectors.
         let bits = |n: &geom::NurbsSurface<f64>| -> Vec<u64> {

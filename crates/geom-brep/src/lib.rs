@@ -257,11 +257,14 @@ pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, offset_distance, offset_surface,
 };
 pub use offset_fit::{
-    BestBound, OffsetCertificate, OffsetFitError, OffsetFitWall, OffsetLimb, approx_offset_surface,
-    approx_offset_surface_at, certify_offset, certify_offset_at, certify_offset_over,
-    certify_offset_over_at, fit_offset, fit_offset_at, recertify_approx, recertify_approx_at,
+    BestBound, CertifiedOffset, FitRecord, OffsetCertificate, OffsetFitError, OffsetFitWall,
+    OffsetLimb, approx_offset_surface, approx_offset_surface_at, certify_minted, certify_offset,
+    certify_offset_at, certify_offset_over, certify_offset_over_at, classified_at_run, fit_offset,
+    fit_offset_at, fit_offset_spec, recertify_approx, recertify_approx_at,
 };
-pub use offset_fit_lane::{OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList};
+pub use offset_fit_lane::{
+    HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
+};
 pub use offset_meters::ChartArmRefusal;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryRefusal,
