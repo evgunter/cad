@@ -2534,6 +2534,22 @@ impl std::error::Error for TurnError {}
 /// The recourse every opposed-turn refusal ends with.
 const TURN_RECOURSE: &str = "turn through an intermediate direction, or state the axis";
 
+impl RigidMotion<f64> {
+    /// **This motion with each `−0` entry read `+0`**
+    /// ([`crate::fold_signed_zero`]): the same rotation and origin at
+    /// `f64`, never squared again, for a reader that compares bits. It
+    /// moves no value.
+    #[must_use]
+    pub fn signed_zeros_folded(self) -> Self {
+        Self {
+            origin: self.origin.map(crate::fold_signed_zero),
+            u: self.u.signed_zeros_folded(),
+            v: self.v.signed_zeros_folded(),
+            w: self.w.signed_zeros_folded(),
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

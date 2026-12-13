@@ -288,6 +288,18 @@ walked_by_map_scalar!(
     Frame
 );
 
+impl NurbsCurve3<geom_core::Interval> {
+    /// **This net with every number read as its bracket**
+    /// ([`geom_core::Interval::from_certified`]): the same ends at
+    /// `Interval`, each decoration capped at what its bracket certifies.
+    /// A carry at one scalar, for a reader whose input is exactly the
+    /// brackets it reads.
+    #[must_use]
+    pub fn bracketed(&self) -> Self {
+        self.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>)
+    }
+}
+
 /// **The inclusion's geometry** ([`geom_core::scalar_map::Included`]):
 /// every family of this crate at `f64`.
 macro_rules! included {
@@ -348,6 +360,88 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, lift)),
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use geom_core::scalar_map::{Included, MapScalar};
+    use geom_core::{Bounds, Interval, KnotVector, Point3, Vec3};
+
+    use crate::Frame;
+    use crate::curves::NurbsCurve3;
+
+    /// The frame's stored entries, as bits.
+    fn bits(frame: &Frame<f64>) -> Vec<u64> {
+        let m = frame.motion();
+        let o = m.origin();
+        [o.x, o.y, o.z]
+            .into_iter()
+            .chain(
+                [m.u().get(), m.v().get(), m.w().get()]
+                    .into_iter()
+                    .flat_map(|c| [c.x, c.y, c.z]),
+            )
+            .map(f64::to_bits)
+            .collect()
+    }
+
+    /// **The signed-zero fold is a carry at `f64`**: every `−0` entry
+    /// reads `+0` and every other entry keeps its bits, the rotation not
+    /// squared again; where the projection of the same frame keeps the
+    /// `−0`. Red with the fold squaring the frame, or skipping an axis.
+    #[test]
+    fn a_folded_frame_keeps_every_bit_but_a_zeros_sign() {
+        let frame = Frame::new(
+            Point3::new(-0.0, 1.0, -0.0),
+            Vec3::new(-0.0, 0.6, 0.8),
+            Vec3::new(1.0, -0.0, 0.0),
+        );
+        let before = bits(&frame);
+        assert!(
+            before.contains(&(-0.0f64).to_bits()),
+            "the fixture stores a -0"
+        );
+        let folded: Frame<f64> = frame.signed_zeros_folded();
+        let after = bits(&folded);
+        for (b, a) in before.iter().zip(&after) {
+            let expected = if *b == (-0.0f64).to_bits() {
+                0.0f64.to_bits()
+            } else {
+                *b
+            };
+            assert_eq!(*a, expected, "each entry: -0 read +0, the rest kept");
+        }
+        assert_eq!(
+            bits(&frame.projected()),
+            before,
+            "the projection at f64 is a copy, its -0 kept"
+        );
+    }
+
+    /// **A net read as its brackets is a carry at `Interval`**: its ends
+    /// bit for bit, the type unchanged. Red with an end moved.
+    #[test]
+    fn a_bracketed_net_keeps_its_ends() {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = NurbsCurve3::new(
+            knots,
+            vec![Point3::new(0.1, -0.0, 3.0), Point3::new(1.0, 2.5, -7.25)],
+            vec![1.0, 1.0],
+        )
+        .unwrap();
+        let enclosed: NurbsCurve3<Interval> = net.included();
+        let bracketed: NurbsCurve3<Interval> = enclosed.bracketed();
+        for (a, b) in enclosed.control().iter().zip(bracketed.control()) {
+            for (x, y) in [(a.x, b.x), (a.y, b.y), (a.z, b.z)] {
+                assert_eq!(
+                    (x.lo().to_bits(), x.hi().to_bits()),
+                    (y.lo().to_bits(), y.hi().to_bits()),
+                    "a control coordinate's ends"
+                );
+            }
         }
     }
 }

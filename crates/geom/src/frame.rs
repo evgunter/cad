@@ -308,6 +308,14 @@ impl<T: Real> Frame<T> {
 
 #[cfg(any(test, feature = "test-support"))]
 impl Frame<f64> {
+    /// **The placement whose every `−0` entry reads `+0`**
+    /// ([`RigidMotion::signed_zeros_folded`]): the same frame, carried at
+    /// `f64` and never squared again, for a reader that compares bits.
+    #[must_use]
+    pub fn signed_zeros_folded(&self) -> Self {
+        Self::of_motion(&self.motion.signed_zeros_folded())
+    }
+
     /// **A stated frame admitted as it is, at `f64`**: `axis` and `u_ref`
     /// kept bit for bit where the basis `(u_ref, axis × u_ref, axis)` is
     /// rigid within its own rounding ([`RigidMotion::check_rigid`]), and

@@ -3999,7 +3999,7 @@ fn twin_span_hulls<T: geom_core::CertifiedBounds>(
     // composite does (`certified_coords`), and the knots and weights on
     // their value channel: crossing the net first and reading the
     // channel here makes the memo's input all that they read.
-    let twin_net = twin_net.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>);
+    let twin_net = twin_net.bracketed();
     let (knots, weights) = (twin_net.knots_f64_interim(), twin_net.weights_f64_interim());
     let input = span_memo::Input {
         twin_net: &twin_net,

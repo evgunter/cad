@@ -916,6 +916,16 @@ impl<T: Real> Neg for UnitVec3<T> {
     }
 }
 
+impl UnitVec3<f64> {
+    /// **This direction with each `−0` component read `+0`**
+    /// ([`crate::fold_signed_zero`]): the same direction at `f64`, for a
+    /// reader that compares bits. It moves no value.
+    #[must_use]
+    pub fn signed_zeros_folded(self) -> Self {
+        UnitVec3(self.0.map(crate::fold_signed_zero))
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
