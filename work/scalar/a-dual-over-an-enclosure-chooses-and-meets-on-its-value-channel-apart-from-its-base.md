@@ -32,3 +32,10 @@ What each door answers on a dual's tangent once its value is `T`'s:
 - The meet of two readings of one real: each reading's tangent is the derivative of that same real, which suggests `first`'s tangent with `T`'s meet on the value. The two readings' tangents need not be equal, though.
 
 `Sym<T>` takes `T`'s meet on its value channel and the default `chosen_point`. DL1 does not cover `Sym`.
+
+## Readers
+
+These callers read a different value at `Dual<Interval>` than at `Interval`:
+
+- `chosen_point`: `geom_brep::extent` (`at.map(Real::chosen_point)`).
+- `meet_readings`: `geom_brep::curve_face::line_quadric` (three sites), `geom_brep::curve_pair::pose` (one), and `geom_brep::props::closure` (two).
