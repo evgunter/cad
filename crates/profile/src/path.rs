@@ -4082,10 +4082,8 @@ fn tangent_arc<T: Real>(
     let (along, across) = (u.dot(d), u.perp_dot(d));
     let x = crate::sugar::split_half_tan(across, along, d.norm());
     let rho = d.norm_squared() / (T::from_f64(2.0) * across);
-    // The radial at each end is the tangent there turned a quarter away
-    // from the centre: the departure at `a`, and at `b` the departure
-    // reflected across the chord.
-    let away = |t: UnitVec2<T>| crate::radial_from_tangent(t, side);
+    // The tangents at the ends are the departure at `a` and, at `b`, the
+    // departure reflected across the chord ([`crate::radial_from_tangent`]).
     BuiltArc::new(
         Arc2 {
             centre: a + Vec2::new(-u.y, u.x) * rho,
@@ -4093,7 +4091,7 @@ fn tangent_arc<T: Real>(
             sweep: T::from_f64(4.0) * x.atan(),
         },
         crate::Facts::Registered {
-            radials: [away(unit), away(unit.reflected_across(d))],
+            radials: [unit, unit.reflected_across(d)].map(|t| crate::radial_from_tangent(t, side)),
         },
     )
 }
@@ -5199,13 +5197,15 @@ impl<T: Decide> Core<T> {
                 winding: sense,
             })
         });
-        // The centre is each tangent point moved `σ·r` along its leg's
-        // left normal, so the radial there is that normal turned to the
-        // vertex: each leg's director a quarter turn the other way.
-        let away = |u: UnitVec2<T>| crate::radial_from_tangent(u, sense);
+        // The centre is spelled from `t2`, moved `σ·r` along the
+        // arrival's left normal ([`fillet_arc_carrier`]); `t1` is the
+        // corner moved back along the incoming director, and closes
+        // against the centre through the registered tangency
+        // ([`register_incoming_tangency`]). Each end's radial is its
+        // leg's held director turned ([`crate::radial_from_tangent`]).
         let facts = match fillet_held(crate::Held::ByConstruction, trims.fit_in) {
             crate::Held::ByConstruction => crate::Facts::Registered {
-                radials: [away(pending.dir), away(arr_ang)],
+                radials: [pending.dir, arr_ang].map(|u| crate::radial_from_tangent(u, sense)),
             },
             crate::Held::ByDecision => crate::Facts::Decided,
         };

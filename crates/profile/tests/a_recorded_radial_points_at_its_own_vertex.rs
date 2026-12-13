@@ -294,7 +294,8 @@ fn sym_identity(rules: SymRules) -> Vec<(String, usize, usize, bool, String)> {
                     let zero = [miss.x, miss.y]
                         .into_iter()
                         .all(|c| c.sign_within(band).map(|d| d.sign).ok() == Some(Sign::Zero));
-                    let form = geom_core::sym::report::render_of(miss.x.node()).unwrap_or_default();
+                    let form = geom_core::sym::report::render_of(miss.x.node())
+                        .expect("the tier is on, so the node renders");
                     rows.push((name.clone(), k, which, zero, form));
                 }
             }

@@ -33,3 +33,9 @@ end-wise `radials` on `ConstructedSegment::Arc`, read by `sweep`'s
 placed carrier ends. Measured on `boxfinish/fillet-radials`; not done
 there, since it changes the geom-core fact set (BOXFINISH review of the
 fillet-radials unit, item A2).
+
+A `[held, minted]` pair inside `Facts::Registered` would keep the fact
+set but break that arm's meaning, "no root, no mint": its minted half is
+a quotient through a root that the registrations would state as an
+axiom of the construction. So the end-wise record needs its own shape,
+not a filled-in pair.

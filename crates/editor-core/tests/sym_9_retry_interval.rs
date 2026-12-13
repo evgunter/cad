@@ -481,26 +481,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // and no general claim can see such a loss, since the tier is not
     // monotone in its rules. The loss shows in `symbolic`, so that column
     // is pinned; `numeric` is not, and moves with decisions the tier
-    // never proved (the least turn's pole verdicts took it 1801 -> 1803).
-    // `symbolic` fell 1390 -> 1381 when validation stopped reading an
-    // adjacent line pair's shared vertex (PROFILE, `dbc608ffba`): decisions
-    // no longer asked. It fell 1381 -> 1369 with the profile's direction
-    // mint asking the chord's expression whether it is zero
-    // (`geom_core::Expression::proves_zero`, no decision): eleven axes'
-    // proved-Zero readings and one door-only radial's leave the count.
-    // 1369 -> 1398 with the arcs' radii stored as decided and a vertex's
-    // gap from its rim read through `geom_core::radius_gap`: twenty-nine
-    // decisions out of `numeric`, twenty-two through the ladder.
-    // 1398 -> 1436 with an Intersection carrier's limb 2 read through
-    // the within-band reader (`[ev]` PR 7898): its closed forms decide
-    // the pad's rims before limb 2 does, and those decisions are added.
-    // Main read 1489 by 2026-12-10 (this pin red there, moved by
-    // another change), 18 of them retried; 1489 -> 1517 with the normal
-    // form in lowest terms (the mitre item, `sym/lowterms`), and none
-    // through the ladder (`retried` 0: the leaf no longer needs one), so
-    // the row reads the leaf at [`LADDER_TERMS`]. There it proves 1542,
-    // 5 of them through the ladder: the pad's line×line fillets record
-    // the radials their tangent points are built by.
+    // never proved. At the drive's default budget the leaf needs no
+    // ladder (`retried` 0), so the row reads it at [`LADDER_TERMS`],
+    // where it proves 1542, 5 of them through the ladder's rule-G rung.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,

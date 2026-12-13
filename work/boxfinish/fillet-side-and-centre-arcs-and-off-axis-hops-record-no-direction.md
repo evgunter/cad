@@ -97,7 +97,7 @@ registered, radials minted at validation):
   anchor end is the authored point on a mode-built circle, with its own
   spelling per mode.
 - **Arc-carrier fillets** (`arc_fillet.rs`, the crossing branch,
-  `centre_facts` `ByConstruction`): the tangent point on a circular
+  `centre_held` `ByConstruction`): the tangent point on a circular
   side is the same projection. The tangent point on a STRAIGHT side
   (the mixed line×arc fillet, `path.rs`
   `resolve_arc_pending_ray_arrival`, and `arc_fillet::resolve` with

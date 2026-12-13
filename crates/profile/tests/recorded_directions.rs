@@ -2155,9 +2155,11 @@ fn sense_of<T: Bounds>(arc: &Arc2<T>) -> ArcSweep {
 }
 
 /// **A line×line fillet's radials are its legs' directors turned, and
-/// its tangent points carry no sign atom.** The centre is each tangent
-/// point moved `σ·r` along its leg's left normal, so the radial there is
-/// that leg's recorded director turned a quarter away from the centre,
+/// its tangent points carry no sign atom.** Over the reals the centre is
+/// each tangent point moved `σ·r` along its leg's left normal (the fillet
+/// spells it from `t2`; `t1` closes through the registered tangency), so
+/// the radial there is that leg's recorded director turned a quarter
+/// away from the centre,
 /// the way the fillet turns: bit for bit at `f64`, and at
 /// `Sym<Interval>` the very node the turn builds from the director, over
 /// a box on the first side's midpoint and the radius; on both
@@ -2221,7 +2223,8 @@ fn a_line_line_fillets_radials_are_its_legs_directors_turned() {
             }
             for (i, v) in lp.vertices().iter().enumerate() {
                 for c in [v.x, v.y] {
-                    let form = geom_core::sym::report::render_of(c.node()).unwrap_or_default();
+                    let form = geom_core::sym::report::render_of(c.node())
+                        .expect("the tier is on, so the node renders");
                     assert!(
                         !form.contains("abs"),
                         "{name}: vertex {i} carries a sign atom: {form}"
@@ -2307,7 +2310,8 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
             );
             for r in [start, end] {
                 for c in [r.get().x, r.get().y] {
-                    let form = geom_core::sym::report::render_of(c.node()).unwrap_or_default();
+                    let form = geom_core::sym::report::render_of(c.node())
+                        .expect("the tier is on, so the node renders");
                     assert!(
                         !form.contains("sqrt"),
                         "{side:?}: a radial takes a root: {form}"

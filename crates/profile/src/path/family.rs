@@ -1487,17 +1487,17 @@ impl<T: ArcCarrierScalar, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         let (at, ang) = self.dep()?;
         let leg = spec.leg(DirectedPoint { at, dir: ang }, tol)?;
         // The centre is the start moved `σ·r` along the departure's left
-        // normal, and the end is the start turned through the sweep, so
-        // the radial at each end is that end's tangent turned a quarter
-        // away from the centre.
-        let away = |u: UnitVec2<T>| crate::radial_from_tangent(u, leg.winding);
+        // normal and the end is the start turned through the sweep, so
+        // each end's radial is its tangent turned
+        // ([`crate::radial_from_tangent`]).
         self.core.push(
             leg.end,
             Emitted::ArcLeg(Leaving::Arc(
                 crate::BuiltArc::new(
                     leg.arc,
                     crate::Facts::Registered {
-                        radials: [away(ang), away(leg.end_dir)],
+                        radials: [ang, leg.end_dir]
+                            .map(|u| crate::radial_from_tangent(u, leg.winding)),
                     },
                 )
                 .sensed(leg.winding),

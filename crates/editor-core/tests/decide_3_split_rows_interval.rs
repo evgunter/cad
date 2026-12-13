@@ -81,8 +81,9 @@ fn decide_3_no_predicate_loses_a_decision() {
             // `[symbolic, numeric]` on both sides, so any further drift
             // reds and says which. The link's lose no decision; they are
             // the ones this unit's dials MOVE, and a pin on both sides is
-            // what tells a re-baseline from a drift. The bracket's is the
-            // one trade, and its reason is beside it.
+            // what tells a re-baseline from a drift. The bracket's trade no
+            // longer shows (its pin, below), so no predicate is exempt from
+            // the lost-a-decision check.
             //
             // `carrier_on_surface_1`/`_2` is rule G's trade: the tangent
             // arc's quarter-tangent `2w / sqrt(4w²)`, which rule G
@@ -161,13 +162,6 @@ fn decide_3_no_predicate_loses_a_decision() {
                 ("r2_filleted_bracket", "carrier_on_surface_1") => Some(([243, 0], [243, 0])),
                 _ => None,
             };
-            let traded = matches!(
-                (*name, *p),
-                (
-                    "r2_filleted_bracket",
-                    "carrier_matches_mapped_source" | "carrier_on_surface_1"
-                )
-            );
             if let Some(expected) = pinned {
                 assert_eq!(
                     (*b, a),
@@ -175,7 +169,7 @@ fn decide_3_no_predicate_loses_a_decision() {
                     "{name}/{p}: the pinned predicate moved: re-measure it and say what"
                 );
             }
-            if a[0] < b[0] && !traded {
+            if a[0] < b[0] {
                 lost.push(format!("{name}/{p}: discharges fell {b:?} -> {a:?}"));
             }
         }
