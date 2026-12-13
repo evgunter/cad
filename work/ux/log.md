@@ -258,3 +258,9 @@ are not recorded this sitting, designer rows are.
     reach (a datum-based part, a path sweep, loft, shell, patterns,
     assembly).
   Review tiers are set as each lane reports.
+- Lane sessions (2026-12-13): `ux/inspector` session_013mPGJ6LFaW4sHvzdXXuDFi;
+  `ux/profile-rows` session_013mPGJ3n8yusyHGR9SchW6K; `ux/failure-at-site`
+  session_013mPGJ5TNvebAtktttjTiMJ; `ux/draw-on-datum`
+  session_013mPGJ6GZL218kXueB2Ar6c; `ux/chrome-tail`
+  session_013mPGJ1dUXmh1mV97WEmM8X; drive 2 session_013mPGJ2GMKNs5KaG2vewBZX.
+  Each reports by `send_message` to the orchestrator's session.
