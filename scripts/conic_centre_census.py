@@ -48,6 +48,10 @@ LINT = "clippy::disallowed_methods"
 # The system-libm entries `clippy.toml` also lists are another census's
 # (`scripts/system_libm_census.py`), not reads of a conic's centre.
 SYSTEM_LIBM = re.compile(r"`(?:f64|f32|libm)::\w+`")
+# The reader door's named items `clippy.toml` also lists: each production
+# call carries its reason at its site, which `reader-door-catches.sh`
+# holds; not reads of a conic's centre.
+READER_DOOR = re.compile(r"`geom_core::k_stats::(?:check_unlogged|unlogged|detached|map_detached)`")
 # The frame mints `clippy.toml` also disallows. They are not reads of a
 # conic's centre; their production uses are held apart, at their own pins
 # (the module docs).
@@ -100,7 +104,7 @@ def census(lines):
         diag = msg["message"]
         if (diag.get("code") or {}).get("code") != LINT:
             continue
-        if SYSTEM_LIBM.search(diag.get("message", "")):
+        if SYSTEM_LIBM.search(diag.get("message", "")) or READER_DOOR.search(diag.get("message", "")):
             continue
         kind = msg["target"]["kind"][0]
         if kind not in ("lib", "bin", "rlib", "cdylib", "proc-macro"):

@@ -1113,6 +1113,10 @@ type Cap<'c, T> = (
 /// plane's support into `support` when a pair's cut first asks for it,
 /// and the planes the pair last read asked of into `asked`.
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (scope, rows, caps): (

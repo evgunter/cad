@@ -1929,6 +1929,10 @@ fn loop_coordinates(n: usize) -> Result<core::ops::Range<u32>, NodeErrorKind> {
 /// once, and logs in the second pass's place what that pass decides
 /// ([`ProfilePre::decided`]). VQ6: replay and
 /// validation run under the same tolerance the evaluation pins.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole"
+)]
 pub(crate) fn prepare_profile(
     resolved: &crate::ResolvedProgram<f64>,
     ids: &[Vec<crate::node::StepId>],
@@ -2077,6 +2081,10 @@ fn unpinned(all: &geom_core::k_stats::Recorded) -> geom_core::k_stats::Recorded 
 /// (`profile::replay_open_recording`), its decisions logged as the
 /// node's own. A path is not validated as a region, so the replay is
 /// the whole of it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the f64 pass's recording is read for its decisions and spliced whole"
+)]
 pub(crate) fn prepare_path(
     resolved: &crate::ResolvedProgram<f64>,
     tol: Tol,

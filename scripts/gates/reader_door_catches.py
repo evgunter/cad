@@ -30,11 +30,15 @@ read, and what none of them can see):
   propagate an `Err`; or an `Unanswered`'s attempts read
   (`.into_attempts()`).
 
-`check_unlogged`, `unlogged`, `detached` and `map_detached` are named
-items, so clippy holds them (`clippy.toml`'s `disallowed-methods`, each
-production call allowed at its site with its reason), whatever form the
-call's outcome is caught in. Ladders answering past a kept rung are
-`any-climb-pins`'.
+`check_unlogged`, `unlogged`, `detached` and `map_detached` (and
+`profile`'s `gate::check_unlogged`) are named items, so clippy holds
+them (`clippy.toml`'s `disallowed-methods`), whatever form the call's
+outcome is caught in. One `NAMED <file> <line> <item>` line per call,
+homes included, is printed for the gate's check that the call's `fn`
+carries its `#[expect(clippy::disallowed_methods, reason = "reader door,
+…")]` (CI's clippy force-warns the lint for the conic census, so clippy
+alone does not hold a new call there). Ladders answering past a kept
+rung are `any-climb-pins`'.
 """
 import re
 import sys
@@ -240,14 +244,21 @@ def main(argv):
             continue
         files.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
     sites = 0
+    named = re.compile(
+        r"(?<![\w.])(?:[\w:]+::)?(check_unlogged|unlogged|detached|map_detached)\s*(?:::<[^()]*>)?\s*\("
+    )
     for path, numbered in files.items():
-        if path in HOMES:
-            continue
         starts, at = [], 0
         for n, line in numbered:
             starts.append((at, n))
             at += len(line) + 1
         text = "\n".join(line for _, line in numbered)
+        for m in named.finditer(text):
+            if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
+                continue
+            print(f"NAMED {path} {line_at(starts, m.start())} {m.group(1)}")
+        if path in HOMES:
+            continue
         hits = []
         hits += [("cast", o, w) for o, w in pattern_catches(text, r"RayFault::InBand\b")]
         hits += [("unanswered", o, w) for o, w in pattern_catches(

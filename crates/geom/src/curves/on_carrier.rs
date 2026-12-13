@@ -240,6 +240,10 @@ impl<T: Decide> Foot<'_, T> {
     /// middle, held to the carrier's domain, `On` where its gap decides
     /// zero (`curve_carrier_gap`). A gap that does not is no answer: its
     /// reading is superseded, since the walk's decides.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    )]
     fn restart(&self, mid: T, band: Band) -> Option<OnCarrier<T>> {
         let c = self.carrier;
         // Held to the domain as the whole carrier's foot is: a periodic

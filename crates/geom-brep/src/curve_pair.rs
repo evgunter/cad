@@ -546,6 +546,10 @@ pub(super) struct PlaceRead {
 
 impl PlaceRead {
     /// `u`'s place on `span`, read with its record held apart.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+    )]
     pub(super) fn of<T: Decide>(span: &Span<'_, T>, u: T, band: Band) -> Self {
         let (place, record) = geom_core::k_stats::detached(|| span.place_param(u, band));
         Self { place, record }

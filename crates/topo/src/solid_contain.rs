@@ -3422,6 +3422,10 @@ fn wall_crosses_by_turn<T: Decide>(
 /// the unlogged door (`k_stats::check_unlogged`, ledger row F23 of
 /// `docs/predicate-dimension-audit.md`), so no verdict log, flip lane or
 /// tie census counts it as a margin.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F23): the winding's undecided outcome ends the ray; inside the side reader's door the attempt's frame holds it, outside it the point-in-solid rays read the next ray past it (the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door)"
+)]
 fn turned_inside<T: Decide>(
     face: FaceKey,
     turn: T,

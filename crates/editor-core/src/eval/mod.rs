@@ -5600,6 +5600,10 @@ pub(crate) fn recorded_at_process_eps<P>(doc: &Doc<P>, tol: Tol) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)] // the run-tolerance witness and the descent's two seams
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each node of a level runs under a frame of its own, spliced onto its node; the nominal and midpoint f64 evaluations built beside a leaf are dropped (their log is the witness's, not the leaf's)"
+)]
 fn evaluate_at_descent<T>(
     doc: &Doc<ProfileProgram>,
     prior: Prior<'_, T>,

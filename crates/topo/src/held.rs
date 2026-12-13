@@ -128,6 +128,10 @@ impl<T: Decide> Held<T> {
     /// In debug builds, where the premise does not hold: a construction
     /// that no longer puts its point on the carrier, a defect.
     #[track_caller]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion (ledger row F38): a debug check of a held point's premise, which a release build does not run"
+    )]
     pub(crate) fn check(self, surface: &Surface<T>, band: Band) {
         if !cfg!(debug_assertions) || !geom_brep::is_analytic(surface) {
             return;

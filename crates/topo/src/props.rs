@@ -2187,6 +2187,10 @@ fn walked_closed_form<T: geom_core::Certifies>(
 /// It is read off the log, for every caller: ledger row F48
 /// (`docs/predicate-dimension-audit.md`) says why, and what its
 /// decisions still steer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F48)"
+)]
 fn lifted_closed_form<T: geom_core::Certifies>(
     body: &Body<T>,
     band: Band,
@@ -2851,6 +2855,10 @@ type FaceDecision<T> = (Result<FaceRun<T>, MassPropsError>, Detached);
 /// session also writes the session's receipt and the shape report in
 /// place, and a face decided past the point the serial walk stopped
 /// would inflate both with no way to take it back.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each face's run is spliced whole, in arena order"
+)]
 fn decide_faces<I: Sync, T: Decide>(
     items: &[I],
     run: impl Fn(&I) -> Result<FaceRun<T>, MassPropsError> + Send + Sync,
@@ -2902,6 +2910,10 @@ fn decide_faces_serially<I, T: Decide>(
 /// round records the same at every thread count; under a symbolic
 /// session the items are decided on the caller's thread, for
 /// [`decide_faces_serially`]'s reason.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: each item's run is spliced whole, in order"
+)]
 fn decide_each<I: Sync, R: Send>(items: &[I], run: impl Fn(&I) -> R + Send + Sync) -> Vec<R> {
     if geom_core::sym::decisions_are_thread_portable() {
         geom_core::k_stats::map_detached(items, run)

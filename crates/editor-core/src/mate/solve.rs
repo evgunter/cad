@@ -145,6 +145,10 @@ pub trait SolveScalar: Decide {
 /// chart reads at its pole; no decision is asked of it. An exact zero `y`
 /// over a positive `x` reads the exact zero, where the backend's `atan2`
 /// gives subnormal dust, so `turn_to` undoes it as nothing.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F31): the mark walk's choice of a branch, no outcome a reading"
+)]
 pub(crate) fn box_atan2<T: SolveScalar>(y: T, x: T) -> T {
     if y.exactly_zero() && x.structure_positive() {
         return T::zero();

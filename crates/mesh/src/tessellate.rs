@@ -266,6 +266,10 @@ pub(crate) enum Lane {
 /// K-funnel recording of that read, which the fold splices at the face's
 /// turn on every run (a memo hit too: the read keys the patch as the
 /// lane's own read would).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 pub(crate) fn route_of(
     body: &Body<f64>,
     fk: FaceKey,
@@ -421,6 +425,10 @@ struct FaceWork<'m> {
 
 /// The one implementation behind both doors: `memo` is `None` for
 /// [`tessellate`] and the path is then exactly the memo-free one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn tessellate_impl(
     body: &Body<f64>,
     chordal: f64,

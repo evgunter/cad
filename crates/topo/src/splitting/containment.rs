@@ -924,6 +924,10 @@ impl<T: Decide> ConicArc<T> {
     }
 
     /// [`Self::of`] over an interval and its extent.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     fn read(
         carrier: &geom::Curve3<T>,
         (t0, t1): (T, T),
@@ -1027,6 +1031,10 @@ impl<T: Decide> ConicArc<T> {
     /// [`OffBy::Carrier`]: geom_brep::curve_pair::OffBy::Carrier
     /// [`AtFoot::On`]: geom_brep::curve_pair::AtFoot::On
     /// [`AtFoot::Undecided`]: geom_brep::curve_pair::AtFoot::Undecided
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     pub(crate) fn hit(&self, q: Point3<T>, band: Band) -> Result<ConicHit, ReadEscalation> {
         use geom_brep::curve_pair::{AtFoot, OffBy, Reading, Span};
         let span = Span::new(&self.carrier, self.span);

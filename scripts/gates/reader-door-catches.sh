@@ -22,8 +22,14 @@
 #    `unlogged`, `detached` and `map_detached` are in `clippy.toml`'s
 #    `disallowed-methods`: each production call is allowed where it
 #    stands, `#[expect(clippy::disallowed_methods, reason = "reader
-#    door, <class>: <why>")]`, whatever form its outcome is caught in.
-#    Not this gate's.
+#    door, <class>: <why>")]` on its `fn`, whatever form its outcome is
+#    caught in (`clippy.toml` names the classes). Clippy resolves the
+#    path and reds a stale expectation. CI's clippy force-warns the lint
+#    (the conic census reads every use), so a new call is no error
+#    there: this gate holds that each call's `fn` carries the reason
+#    (`UNREASONED`), reading the attributes above the nearest `fn`
+#    before the call; `profile`'s crate-local `gate::check_unlogged` is
+#    held the same way.
 #
 # 2. HAZARD SITES, this gate's: a pattern naming `RayFault::InBand`
 #    (`cast`), or `Unanswered::`, `SideUnread::InBand` or
@@ -142,8 +148,30 @@ PY
     exit 1
   fi
   local problems
-  problems=$(MARKED="$marked" python3 -I - <<'PY'
+  problems=$(MARKED="$marked" NOW="$now" python3 -I - <<'PY'
 import glob, os, re
+FN = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s")
+with open(os.environ["NOW"], encoding="utf-8") as fh:
+    for rec in fh:
+        p = rec.split()
+        if len(p) != 4 or p[0] != "NAMED":
+            continue
+        path, line, item = p[1], int(p[2]), p[3]
+        with open(path, encoding="utf-8") as src:
+            lines = src.read().split("\n")
+        k = line - 1
+        while k >= 0 and not FN.match(lines[k]):
+            k -= 1
+        attrs, j = [], k - 1
+        while j >= 0:
+            t = lines[j].strip()
+            if not t or t.endswith(("}", ";")) and not t.startswith(("#[", ")]")):
+                break
+            attrs.append(t)
+            j -= 1
+        block = " ".join(attrs)
+        if k < 0 or "clippy::disallowed_methods" not in block or 'reason = "reader door' not in block:
+            print(f"UNREASONED {path}:{line}: `{item}` in a fn with no #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]")
 rows = {}
 for p in glob.glob("work/**/*.md", recursive=True):
     with open(p, encoding="utf-8") as fh:
@@ -170,11 +198,11 @@ PY
 )
   if [ -n "$problems" ]; then
     printf '%s\n' "$problems"
-    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; or try the readings in turn through geom_core::k_stats::read_in_turn"
+    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class, or a named item's call carries no reason (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; a call of check_unlogged, unlogged, detached or map_detached sits in a fn carrying #[expect(clippy::disallowed_methods, reason = \"reader door, <class>: <why>\")]; or try the readings in turn through geom_core::k_stats::read_in_turn"
     failed=1
   fi
   [ "$failed" -eq 0 ] || exit 1
-  gate_ok "every production catch of a cast or an unanswered question carries its decision, and $base_note"
+  gate_ok "every production catch of a cast or an unanswered question carries its decision, every call of a named item its reason, and $base_note"
 }
 
 gate_plant_clean() {
@@ -227,6 +255,16 @@ plant_logged_unmarked() {
   printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
+plant_detached_unreasoned() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
+plant_detached_reasoned() {
+  mkdir -p "$1/crates/planted/src"
+  printf '#[expect(\n    clippy::disallowed_methods,\n    reason = "reader door, dropped: a planted reading"\n)]\npub fn quiet() -> u8 {\n    let (v, _) = k_stats::detached(|| 1);\n    v\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
 plant_in_a_test_module() {
   mkdir -p "$1/crates/planted/src"
   printf '#[cfg(test)]\nmod rows {\n    fn rays(r: Result<u8, RayFault<E>>) -> Option<u8> {\n        match r {\n            Ok(v) => Some(v),\n            Err(RayFault::InBand(_)) => None,\n            Err(_) => None,\n        }\n    }\n}\n' > "$1/crates/planted/src/lib.rs"
@@ -265,6 +303,8 @@ gate_selftest() {
   gate_selftest_case "$want" plant_stale_marker
   gate_selftest_case "$want" plant_unanswered_carried_on
   gate_selftest_case "$want" plant_attempts_read
+  gate_selftest_case "$want" plant_detached_unreasoned
+  gate_selftest_passes "a held run whose fn carries its reason" plant_detached_reasoned
   gate_selftest_passes "a marked cast" plant_cast_marked
   gate_selftest_passes "a logged catch, marked" plant_logged_marked
   gate_selftest_passes "a logged catch, unmarked (a debt held by the base's count)" plant_logged_unmarked
@@ -281,7 +321,7 @@ gate_selftest() {
   scanner_counts 'match decide("n", m, b) { Ok(s) => 1, Err(e) if e.terminal_sliver => 0, Err(e) => return 2 }'
   scanner_passes 'match decide("n", m, b) { Ok(s) => Ok(1), Err(e) => Err(e.into()) }'
   scanner_passes 'decide("n", m, b).map(|s| 1).map_err(E::from)'
-  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, and stays RED when python3 cannot run; the scanner counts ten forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, an unreasoned held run, and stays RED when python3 cannot run; passes a reasoned one; the scanner counts ten forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

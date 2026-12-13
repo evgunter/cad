@@ -1277,6 +1277,10 @@ pub fn read_in_turn<I, R, F>(
 /// # Errors
 ///
 /// The fault an attempt stopped the door with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn read_in_turn_after<I, R, F>(
     name: &'static str,
     attempts: impl IntoIterator<Item = I>,
@@ -1488,6 +1492,10 @@ pub enum Pick {
 /// band it is passed (F31's `Period::near` mark walk and
 /// `Azimuth::near`'s cut side) is the compound form: that reader runs
 /// inside [`unlogged`] under its row, at [`Band::least`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn choose<T: Decide, A: MarginTerms>(
     name: &'static str,
     margin: Margin<T, A>,
@@ -2383,6 +2391,10 @@ pub struct Replayable {
 /// `work`, run under its own frame, its record spliced where this
 /// thread's decisions go, and handed back with the role it was taken in
 /// for a certificate to keep and [`relog`] in place of deriving again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     let taken_as = current_role();
     let (out, recording) = detached(work);
@@ -2463,6 +2475,10 @@ fn splice_channels(recording: Detached, escalations: bool) {
 /// asserts it (a `debug_assert!`, and this workspace builds every
 /// profile with debug assertions on), so a caller that skipped the test
 /// panics here rather than recording a schedule-shaped answer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the funnel's own"
+)]
 pub fn map_detached<I: Sync, R: Send>(
     items: &[I],
     run: impl Fn(&I) -> R + Send + Sync,

@@ -284,6 +284,10 @@ impl Walk {
     }
 
     /// The walk over `span` from `q`, run on the first ask.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     fn of<T: Decide>(
         &mut self,
         span: &Span<'_, T>,
@@ -721,6 +725,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// met the span's early clearance first, and one it reads on at a far
     /// foot is rare. It matters through [`Self::place`], where no
     /// clearance comes first, and so for [`Self::past_by`]'s windows.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     fn far_inside(&self, foot: &Foot<'_, T>, near: T, band: Band, walk: &mut Walk) -> bool {
         if !self.ended || foot.nearest().is_some() {
             return false;
@@ -771,6 +779,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// no end and on an endless span. The held end's reading rests on its
     /// chord and on the span's walk, never on the order, so an undecided
     /// order's record is superseded.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     fn held_end(&self, t: T) -> Option<SpanEnd> {
         if !self.ended {
             return None;
@@ -1066,6 +1078,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// superseded where it does not, since no answer then rests on it. An
     /// endless span is its whole carrier, which no ball about a point of
     /// it is clear of, and is not walked.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     pub fn clear_by(&self, q: Point3<T>, radius: T, band: Band) -> bool {
         if !self.ended {
             return false;
@@ -1170,6 +1186,10 @@ impl<'a, T: Decide> Span<'a, T> {
     ///
     /// Whichever reading the answer rests on refused (module docs), with
     /// which ([`SpanRefusal`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door: a reading of the door's kind outside it"
+    )]
     pub fn read(&self, q: Point3<T>, near: T, band: Band) -> Result<Reading<T>, SpanRefusal> {
         let foot = self.foot(q, near);
         let (on, carrier) = k_stats::detached(|| foot.on_carrier(band));

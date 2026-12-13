@@ -82,6 +82,10 @@ pub enum BandRefusal {
 /// [`BandRefusal::Gap`]: the enclosure's measured distance in the
 /// band's gap. [`BandRefusal::Limit`]: anything else no stage decides,
 /// a spline operand included.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, whole: the stages' recording is spliced whole where they refuse; an answer is recorded once (k_stats::answered)"
+)]
 pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),

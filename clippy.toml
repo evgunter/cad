@@ -38,6 +38,7 @@ disallowed-methods = [
     { path = "geom_core::k_stats::check_unlogged", reason = "a check whose outcome is NOT logged: say at the site why the census must not see it (its ledger row), and what is done with its Err" },
     { path = "geom_core::k_stats::unlogged", reason = "readings whose outcomes are NOT logged: say at the site why the census must not see them (their ledger row)" },
     { path = "geom_core::k_stats::detached", reason = "a run held as a value: say at the site whether its recording is spliced whole, superseded or dropped, and why" },
+    { path = "profile::gate::check_unlogged", reason = "the profile crate's unlogged door under a gate's name: say at the site why the census must not see it (its ledger row)" },
     { path = "geom_core::k_stats::map_detached", reason = "runs held as values: say at the site whether their recordings are spliced whole, superseded or dropped, and why" },
     { path = "geom::Conic::frame", reason = "a conic's centre frame: read where the conic is through its readings (point_at, extent_along, cover_over, azimuth, axis, u_ref, v_ref)" },
     { path = "geom::Conic::center", reason = "a conic's centre: read where the conic is through its readings" },

@@ -896,6 +896,10 @@ pub(crate) fn releases_a_gap<T: Decide>(
 /// [`mint_pcurves_of`]: super::mint_pcurves_of
 /// [`validate_pcurves`]: super::validate_pcurves
 #[track_caller]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, assertion: a debug check that decides nothing a build reads"
+)]
 pub(crate) fn site_rows<T: Decide>(
     body: &Body<T>,
     face: &SiteFace<T>,

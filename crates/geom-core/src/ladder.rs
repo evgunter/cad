@@ -613,6 +613,10 @@ pub fn climb_evidence<I, A, E>(
 /// to that item's rung: a `.filter` that decides before a climb, say, has
 /// the readings of every item it skips held with the next rung it yields,
 /// and spliced (superseded or live) as that rung is.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the ladder's own"
+)]
 fn next_rung<I, A, E>(
     rungs: &mut impl Iterator<Item = I>,
     read: &mut impl FnMut(I) -> Rung<A, E>,
@@ -1340,6 +1344,10 @@ pub enum Unpicked<C, E> {
 /// # Errors
 ///
 /// [`Unpicked`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: the ladder's own"
+)]
 pub fn argmin_decided<C, E>(
     candidates: impl IntoIterator<Item = C>,
     mut cmp: impl FnMut(&C, &C) -> Result<Sign, Undecided<E>>,

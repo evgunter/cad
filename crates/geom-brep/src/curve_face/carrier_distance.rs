@@ -401,6 +401,10 @@ pub fn run_on_curve<T: Decide>(
 /// greatest distance stands near the band's zero. Its record is spliced
 /// where it certifies and superseded where it does not, since no answer
 /// then rests on it: the reader's next reading is its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 pub fn run_within<T: Decide>(
     dist: impl Fn(Point3<T>) -> Option<(T, Vec3<T>)>,
     rho: MedialDistance<T>,

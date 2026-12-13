@@ -2444,6 +2444,10 @@ fn own_nearest<T: Decide>(
 /// between two pairs refuses ([`BooleanError::JoinPairsTied`]) rather
 /// than commit one by scan order, and an in-band reading left in
 /// contention refuses on its margin.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run held apart and spliced whole or superseded as its answer falls"
+)]
 fn first_pair<T: Decide>(
     own: BTreeMap<Slot, Met<T>>,
     band: Band,
