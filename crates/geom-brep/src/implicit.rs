@@ -1851,8 +1851,8 @@ mod conic_tests {
     /// torus's ([`conic_torus_residual`]), the cone's
     /// ([`conic_cone_residual`]) and the sphere's and wall's
     /// ([`conic_quadric_residual`]) values equal [`implicit_residual`] at
-    /// [`Conic::point_at`] exactly, on every ellipse here, a skewed frame
-    /// and two circles, round the turn — so the walk that bisects on the
+    /// [`Conic::point_at`] exactly, on every ellipse here, one whose seam
+    /// is re-chosen off its own (`Frame::new` squares it) and two circles, round the turn — so the walk that bisects on the
     /// one and the meter that bounds the other read the same number — and
     /// each bound is never negative. A circle's point is its own chain,
     /// `c + (u·cos θ + v·sin θ)·r`, not the ellipse's with equal
