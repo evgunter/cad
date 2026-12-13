@@ -151,7 +151,7 @@ pub const THIS_DOCUMENT: &str = "this document";
 
 /// A node's status, as its row reads it: a glyph on its recipe graph
 /// box, all of it in the node's status section (`crate::pane::status`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
@@ -161,6 +161,9 @@ pub enum RowStatus {
         /// `NodeError::spoken` over the rows' document, its nodes
         /// mentioned there.
         message: Sentence,
+        /// **The failure as one value** (`NodeError::failure`): what the
+        /// Properties pane and the viewport's callout draw, in parts.
+        failure: Box<pncad::document::Failure>,
         /// **The refusals `message` points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
@@ -1448,6 +1451,7 @@ fn status_of(
         },
         Standing::Failed(error, evaluation) => RowStatus::Failed {
             message: error.spoken(doc, evaluation),
+            failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
             site: site_lines(doc, &error.kind)
                 .into_iter()

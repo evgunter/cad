@@ -942,7 +942,7 @@ impl<'a> Current<'a> {
     /// `None` where the node did not fail itself (`tree::own_error`).
     pub fn node(self, id: RecipeNodeId) -> Option<crate::recourse::Ran<'a>> {
         let error = tree::own_error(id, &self.run.evaluation)?;
-        Some(crate::recourse::Ran::node(self, &error.kind))
+        Some(crate::recourse::Ran::node(self, error))
     }
 
     /// The part files the session's current read names

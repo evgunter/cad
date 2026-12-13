@@ -97,34 +97,15 @@ pub(crate) fn status_ui(
         clicks.followed = clicks.followed.take().or(followed);
     };
     if let RowStatus::Failed {
-        message,
+        failure,
         carried,
         site,
+        ..
     } = &row.status
     {
-        follow(said_at(ui, 0, message, on_screen, theme));
-        // The refusals the words point at, each one step further in:
-        // the traceback reads down the way the failure reaches in, each
-        // level headed by the document its node is in.
-        for (level, carried) in carried.iter().enumerate() {
-            let nesting = 1 + level;
-            ui.horizontal(|ui| {
-                ui.add_space(nested_indent(ui, nesting));
-                ui.weak(&carried.document);
-            });
-            follow(said_at(ui, nesting, &carried.line, on_screen, theme));
-        }
-        // Every entry of its site: the ones the viewport lights on a
-        // stand-in and the ones it cannot, said.
-        for said in site {
-            follow(said_at(ui, 1, &said.line, on_screen, theme));
-            if let Some(unlit) = said.unlit {
-                ui.horizontal(|ui| {
-                    ui.add_space(nested_indent(ui, 2));
-                    ui.weak(unlit);
-                });
-            }
-        }
+        follow(failure_ui(
+            ui, failure, carried, site, on_screen, theme, notation,
+        ));
     }
     follow(pointers(ui, row).map(Selection::Node));
     match &row.readout {
@@ -148,9 +129,77 @@ pub(crate) fn status_ui(
         Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
     }
     if !row.offers.is_empty() {
-        clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme);
+        clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme, notation);
     }
     clicks
+}
+
+/// **A node's failure drawn whole** (GUI-DESIGN G6): the node and the
+/// headline, the account under *why*, the refusals it carries, its site
+/// under *where*; the levers are the row's offers, drawn after. Every
+/// part is the failure value's ([`pncad::document::Failure`]), told in
+/// its notation for a reader working in `notation`; nothing here writes
+/// words about the failure of its own.
+fn failure_ui(
+    ui: &mut egui::Ui,
+    failure: &pncad::document::Failure,
+    carried: &[crate::tree::CarriedLine],
+    site: &[crate::tree::SiteSaid],
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+    notation: Notation,
+) -> Option<Selection> {
+    let mut followed = None;
+    let mut follow = |selection: Option<Selection>| followed = followed.take().or(selection);
+    follow(said_at(ui, 0, &failure.line(notation), on_screen, theme));
+    if let Some(account) = failure.account(notation) {
+        follow(labelled_at(ui, WHY, &account, on_screen, theme));
+    }
+    // The refusals the words point at, each one step further in: the
+    // traceback reads down the way the failure reaches in, each level
+    // headed by the document its node is in.
+    for (level, carried) in carried.iter().enumerate() {
+        let nesting = 1 + level;
+        ui.horizontal(|ui| {
+            ui.add_space(nested_indent(ui, nesting));
+            ui.weak(&carried.document);
+        });
+        follow(said_at(ui, nesting, &carried.line, on_screen, theme));
+    }
+    // Every entry of its site: the ones the viewport lights on a
+    // stand-in and the ones it cannot, said.
+    for said in site {
+        follow(labelled_at(ui, WHERE, &said.line, on_screen, theme));
+        if let Some(unlit) = said.unlit {
+            ui.horizontal(|ui| {
+                ui.add_space(nested_indent(ui, 2));
+                ui.weak(unlit);
+            });
+        }
+    }
+    followed
+}
+
+/// The lead of a failure's account.
+const WHY: &str = "why:";
+
+/// The lead of a failure's site.
+const WHERE: &str = "where:";
+
+/// `said` under a weak `lead`, one step in.
+fn labelled_at(
+    ui: &mut egui::Ui,
+    lead: &str,
+    said: &Sentence,
+    on_screen: &Doc<ProfileProgram>,
+    theme: &Theme,
+) -> Option<Selection> {
+    ui.horizontal_wrapped(|ui| {
+        ui.add_space(nested_indent(ui, 1));
+        ui.weak(lead);
+        crate::widgets::sentence(ui, said, on_screen, Some((theme, frame::Tone::Advisory)))
+    })
+    .inner
 }
 
 /// **The status line's verdict**: the badge of a node that is not
@@ -400,6 +449,10 @@ mod tests {
             placements: Vec::new(),
             status: RowStatus::Failed {
                 message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },
@@ -423,6 +476,10 @@ mod tests {
         let row = TreeRow {
             status: RowStatus::Failed {
                 message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: carried
                     .map(|(document, line)| CarriedLine {
                         document: document.to_owned(),
@@ -1336,6 +1393,10 @@ mod tests {
         let words = TreeRow {
             status: RowStatus::Failed {
                 message: seam.to_string().into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    seam.to_string().into(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },
@@ -1374,6 +1435,10 @@ mod tests {
         let failed = TreeRow {
             status: RowStatus::Failed {
                 message: FAILURE.into(),
+                failure: Box::new(pncad::document::Failure::said(
+                    pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    FAILURE.into(),
+                )),
                 carried: carried
                     .map(|(document, line)| CarriedLine {
                         document: document.to_owned(),

@@ -272,6 +272,13 @@ pub(crate) fn sentence_drawn(
         .iter()
         .map(|run| match run {
             Run::Words(words) => (words.clone(), None),
+            // A surface that chose a notation told the sentence in it
+            // before drawing it (`Sentence::told_in`); a told run left
+            // reads as its canonical telling, as the sentence's text does.
+            Run::Told(told) => (
+                told.in_notation(pncad::geom_core::Notation::CANONICAL),
+                None,
+            ),
             Run::Mention(mention) => (
                 match mention.mentioned() {
                     Mentioned::Node(node) => crate::tree::spelled(node),
@@ -5684,6 +5691,7 @@ pub(crate) fn offer_controls(
     ui: &mut egui::Ui,
     offers: &[crate::recourse::Offer],
     theme: &Theme,
+    notation: crate::props::Notation,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     let mut taken = None;
@@ -5701,6 +5709,13 @@ pub(crate) fn offer_controls(
                         Offer::Unoffered(_) => unreachable!("words have no control"),
                     });
                 }
+                if let Some(bound) = lead_bound(offer, notation) {
+                    ui.label(crate::app::voiced(
+                        egui::RichText::new(bound).strong(),
+                        theme,
+                        crate::frame::Tone::Actionable,
+                    ));
+                }
             }
         });
     }
@@ -5710,6 +5725,27 @@ pub(crate) fn offer_controls(
         }
     }
     taken
+}
+
+/// **The bound a lead states beside its control** — "under 50 mm"
+/// beside a radius whose failing decision passes under 50 mm — told in
+/// the failure's notation for a reader working in `notation`; `None`
+/// for any other offer.
+pub(crate) fn lead_bound(
+    offer: &crate::recourse::Offer,
+    notation: crate::props::Notation,
+) -> Option<String> {
+    use crate::recourse::{Lead, Offer};
+    use pncad::geom_core::Tell as _;
+    let Offer::Lead(Lead::Slot {
+        under: Some(under),
+        written,
+        ..
+    }) = offer
+    else {
+        return None;
+    };
+    Some(format!("under {}", under.told_in(written.over(notation))))
 }
 
 /// **A kernel sentence drawn by [`sentence`]**: a mention inside one

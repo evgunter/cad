@@ -154,8 +154,9 @@ pub use editor_core::{
 // the full-width id a machine channel prints.
 pub use editor_core::{
     FullId, HeldNodes, Lines, Mention, Mentioned, NameTables, Put, Run, Said, SaidName, SaidNode,
-    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, display_said,
-    held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within, var_text,
+    SaidVar, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenSpace, SpokenVar, ToldText,
+    display_said, held_by, node_kind_noun, node_text, say, sentence, spoken_by, spoken_within,
+    var_text,
 };
 
 // A node's label (DESIGN.md Band 1, "Node labels"): document data the
@@ -365,10 +366,11 @@ pub use editor_core::DocParamField;
 // which a caller raising or lowering the budget reads it against.
 pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DEFAULT_MEMBER_BUDGET,
-    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, FamilyBodies,
-    FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError, NodeErrorClass,
-    NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace, PathSweepRefusal,
-    PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
+    DirectionRefusal, EvalCounters, EvalOptions, EvalOutcome, Evaluation, Failure, FailureLever,
+    FamilyBodies, FamilyPlace, FamilyResult, Framed, Held, HeldVersion, Mispaired, NodeError,
+    NodeErrorClass, NodeErrorKind, NodeRefusal, NodeResult, NodeStanding, NodeValue, PathPlace,
+    PathSweepRefusal, PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload,
+    WrittenUnits, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second

@@ -507,6 +507,9 @@ impl Message {
         for run in said.into().runs() {
             out.append(match run {
                 Run::Words(words) => unmarked(words),
+                Run::Told(told) => {
+                    unmarked(&told.in_notation(pncad::geom_core::Notation::CANONICAL))
+                }
                 Run::Mention(mention) => {
                     let spelled = Sentence::from(mention.clone()).to_string();
                     if spelled.contains(NOTICE_MARK) {
@@ -4160,6 +4163,10 @@ mod tests {
             RowStatus::Ok,
             RowStatus::Failed {
                 message: Sentence::new(),
+                failure: Box::new(pncad::document::Failure::said(
+                    RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
+                    Sentence::new(),
+                )),
                 carried: Vec::new(),
                 site: Vec::new(),
             },

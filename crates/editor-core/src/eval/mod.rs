@@ -23,7 +23,9 @@ mod anchor;
 mod carry;
 pub(crate) mod class;
 mod counters;
+mod failure;
 mod framed;
+pub use failure::{Failure, FailureLever, WrittenUnits, failure_notation};
 pub mod measure;
 pub mod members;
 mod memo;
@@ -3024,14 +3026,17 @@ impl crate::spoken::Say for NodeErrorKind {
                 loop_,
                 member,
                 error,
-            } => match error.vocabulary() {
-                profile::Vocabulary::Path => write!(f, "the path refused at {error}"),
-                _ => write!(
-                    f,
-                    "profile loop {loop_}{} refused at {error}",
-                    AtMember(member)
-                ),
-            },
+            } => {
+                let told = crate::spoken::ToldText::new(error.clone());
+                match error.vocabulary() {
+                    profile::Vocabulary::Path => say!(f, "the path refused at ", told),
+                    _ => say!(
+                        f,
+                        format_args!("profile loop {loop_}{} refused at ", AtMember(member)),
+                        told
+                    ),
+                }
+            }
             Self::Trace(refusal) => write!(f, "the profile's trace refused at {refusal}"),
             Self::Mate(fault) => say!(f, "the mate solve refused: ", Said(&**fault, by)),
             Self::SpaceMismatch { a, b } => say!(
@@ -3097,27 +3102,14 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            // Said at the first entry of its site that has a name: the
-            // site puts the entity the refusal is about first, and an
-            // entry with no name has nothing to say it by.
-            Self::Blend { verb, error, site } => {
-                match site.entries.iter().find_map(|e| match &e.cited {
-                    SiteName::Named(name) => Some(name),
-                    _ => None,
-                }) {
-                    Some(name) => say!(
-                        f,
-                        format_args!("the {verb} op refused at "),
-                        by.name(name),
-                        format_args!(": {}", error.render(geom_brep::recourse::Reading::Build))
-                    ),
-                    None => write!(
-                        f,
-                        "the {verb} op refused: {}",
-                        error.render(geom_brep::recourse::Reading::Build)
-                    ),
-                }
-            }
+            // Its site is carried whole and said once, on the site's
+            // own lines (`NodeErrorKind::site`), so the sentence spells
+            // none.
+            Self::Blend { verb, error, .. } => say!(
+                f,
+                format_args!("the {verb} op refused: "),
+                crate::spoken::ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
+            ),
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
             Self::Boolean { error: e, .. } => write!(

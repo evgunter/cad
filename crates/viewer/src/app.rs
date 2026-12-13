@@ -258,6 +258,7 @@ fn standing_controls(
     ui: &mut egui::Ui,
     slot: &mut Option<Standing>,
     theme: &Theme,
+    notation: crate::props::Notation,
     offered: &mut Vec<SessionOp>,
 ) {
     let Some(standing) = slot.as_ref() else {
@@ -266,7 +267,8 @@ fn standing_controls(
     ui.separator();
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
-    if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(ui, &offers, theme)
+    if let Some(crate::widgets::Taken::Op(op)) =
+        crate::widgets::offer_controls(ui, &offers, theme, notation)
     {
         offered.push(op);
     }
@@ -2337,9 +2339,12 @@ impl ViewerApp {
                                 );
                                 ops.extend(said.map(SessionOp::Follow));
                             });
-                            if let Some(offer) =
-                                crate::widgets::offer_controls(ui, &row.offers, &self.theme)
-                            {
+                            if let Some(offer) = crate::widgets::offer_controls(
+                                ui,
+                                &row.offers,
+                                &self.theme,
+                                self.session.notation(),
+                            ) {
                                 taken = Some(offer);
                             }
                             for (label, select) in row.cells {
@@ -2822,9 +2827,12 @@ impl ViewerApp {
                 .and_then(|current| current.gather_refusal())
             {
                 let offers = crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
+                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
+                    ui,
+                    &offers,
+                    &self.theme,
+                    self.session.notation(),
+                ) {
                     self.offered.push(op);
                 }
             }
@@ -2866,9 +2874,12 @@ impl ViewerApp {
                 // `widgets::message`.
                 crate::widgets::message(ui, CANCELED_LINE);
                 let offers = crate::recourse::offers(crate::recourse::Failure::Canceled).drawn;
-                if let Some(crate::widgets::Taken::Op(op)) =
-                    crate::widgets::offer_controls(ui, &offers, &self.theme)
-                {
+                if let Some(crate::widgets::Taken::Op(op)) = crate::widgets::offer_controls(
+                    ui,
+                    &offers,
+                    &self.theme,
+                    self.session.notation(),
+                ) {
                     ops.push(op);
                 }
                 if indexing {
@@ -2902,8 +2913,20 @@ impl ViewerApp {
         }
         // The choices a refused save or offer left standing, each
         // until it is answered or dismissed.
-        standing_controls(ui, &mut self.standing_save, &self.theme, &mut self.offered);
-        standing_controls(ui, &mut self.standing_offer, &self.theme, &mut self.offered);
+        standing_controls(
+            ui,
+            &mut self.standing_save,
+            &self.theme,
+            self.session.notation(),
+            &mut self.offered,
+        );
+        standing_controls(
+            ui,
+            &mut self.standing_offer,
+            &self.theme,
+            self.session.notation(),
+            &mut self.offered,
+        );
         // The at-rest badge, when the session took one
         // (`DocSession::at_rest`): the verification verdict
         // living past the commit.

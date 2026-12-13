@@ -179,14 +179,62 @@ pub(crate) fn spell(mention: &Mention, out: &mut dyn fmt::Write) -> fmt::Result 
     }
 }
 
-/// One run of a [`Sentence`]: words, or a mention.
+/// One run of a [`Sentence`]: words, a mention, or told text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Run {
     /// Words, as written.
     Words(String),
     /// A node or variable it names.
     Mention(Mention),
+    /// Text that quotes told quantities, kept to be told in the
+    /// reader's notation ([`Sentence::told_in`]).
+    Told(ToldText),
 }
+
+/// **Text that quotes told quantities, kept unformatted** (geom-core
+/// README, "A number told to a person"): a kernel sentence, or one told
+/// quantity, held in a [`Sentence`] until a surface says it in the
+/// notation it chose ([`Sentence::told_in`]). Its text where no
+/// notation is chosen is the canonical one.
+///
+/// Two are equal when their dumps are: what it keeps is any telling,
+/// which cannot be asked for its parts, and its dump is its data.
+#[derive(Clone)]
+pub struct ToldText(geom_core::Sentence);
+
+impl ToldText {
+    /// `said`, kept.
+    #[must_use]
+    pub fn new(said: impl geom_core::Tell + fmt::Debug + Send + Sync + 'static) -> Self {
+        Self(geom_core::Sentence::new(said))
+    }
+
+    /// Its text in `notation`.
+    #[must_use]
+    pub fn in_notation(&self, notation: geom_core::Notation) -> String {
+        use geom_core::Tell as _;
+        self.0.told_in(notation).to_string()
+    }
+}
+
+impl fmt::Debug for ToldText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(&self.0, f)
+    }
+}
+
+impl PartialEq for ToldText {
+    fn eq(&self, other: &Self) -> bool {
+        format!("{:?}", self.0) == format!("{:?}", other.0)
+    }
+}
+
+impl Eq for ToldText {}
+
+// What it keeps is read and never written: a panic part-way through
+// telling it leaves nothing half-changed.
+impl std::panic::UnwindSafe for ToldText {}
+impl std::panic::RefUnwindSafe for ToldText {}
 
 /// **A sentence as a value**: words, written through [`fmt::Write`],
 /// and mentions, written through [`Sentence::node`], [`Sentence::var`]
@@ -220,8 +268,32 @@ impl Sentence {
     pub fn mentions(&self) -> impl Iterator<Item = &Mention> {
         self.0.iter().filter_map(|piece| match piece {
             Run::Mention(mention) => Some(mention),
-            Run::Words(_) => None,
+            Run::Words(_) | Run::Told(_) => None,
         })
+    }
+
+    /// Writes `text`, its quantities kept to be told in the reader's
+    /// notation.
+    pub fn told(&mut self, text: ToldText) {
+        self.0.push(Run::Told(text));
+    }
+
+    /// **This sentence in `notation`**: each told run said in it as
+    /// words, the mentions kept. The surface that shows a sentence asks
+    /// for it in the notation the failure's reader reads
+    /// ([`crate::NodeError::notation`]); its `Display` is the
+    /// canonical telling.
+    #[must_use]
+    pub fn told_in(&self, notation: geom_core::Notation) -> Sentence {
+        let mut out = Sentence::new();
+        for run in &self.0 {
+            match run {
+                Run::Words(words) => out.push_words(words),
+                Run::Mention(_) => out.0.push(run.clone()),
+                Run::Told(told) => out.push_words(&told.in_notation(notation)),
+            }
+        }
+        out
     }
 
     /// Whether it holds nothing.
@@ -328,9 +400,9 @@ impl Sentence {
                         lines.push(line);
                     }
                 }
-                mention @ Run::Mention(_) => {
+                kept @ (Run::Mention(_) | Run::Told(_)) => {
                     if let Some(line) = lines.last_mut() {
-                        line.0.push(mention.clone());
+                        line.0.push(kept.clone());
                     }
                 }
             }
@@ -346,7 +418,7 @@ impl Sentence {
         for piece in other.0 {
             match piece {
                 Run::Words(words) => self.push_words(&words),
-                mention @ Run::Mention(_) => self.0.push(mention),
+                kept @ (Run::Mention(_) | Run::Told(_)) => self.0.push(kept),
             }
         }
     }
@@ -417,6 +489,9 @@ impl Sentence {
             match run {
                 Run::Words(words) => f.write_str(words)?,
                 Run::Mention(mention) => spell(mention, f)?,
+                Run::Told(told) => {
+                    f.write_str(&told.in_notation(geom_core::Notation::CANONICAL))?
+                }
             }
         }
         Ok(())
@@ -451,7 +526,7 @@ impl Lines {
         debug_assert!(
             lines.iter().flat_map(Sentence::runs).all(|run| match run {
                 Run::Words(words) => !words.contains('\n'),
-                Run::Mention(_) => true,
+                Run::Mention(_) | Run::Told(_) => true,
             }),
             "a line of a report holds a line break: {lines:?}"
         );
@@ -669,6 +744,12 @@ impl Put for geom_core::Recourse<&Sentence> {
     fn put(self, out: &mut Sentence) {
         out.push_words("Recourse: ");
         out.append(self.0.clone());
+    }
+}
+
+impl Put for ToldText {
+    fn put(self, out: &mut Sentence) {
+        out.told(self);
     }
 }
 

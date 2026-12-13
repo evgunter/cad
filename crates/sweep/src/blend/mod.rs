@@ -161,7 +161,10 @@ use core::fmt;
 use geom_brep::recourse::{
     Classified, LeverOnly, RefusedArm, RefusedSide, SizedDecision, SizedPass,
 };
-use geom_core::{Band, BandError, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Sign};
+use geom_core::{
+    Band, BandError, Decide, Indeterminate, Margin, MarginDiag, MarginKind, Notation, Sign, Tell,
+    Told,
+};
 use topo::{EdgeKey, EntityId, FaceKey, VertexKey};
 
 pub use arms::{BlendArm, CornerBall, EdgeBlend, RimBlend};
@@ -1728,6 +1731,14 @@ pub enum BlendError {
         /// predicate and no sign; at the interval scalar it is the
         /// enclosure the measurement produced, never one end of it.
         gap: MarginDiag,
+        /// The setback the gap was compared against beside the gap,
+        /// first: what the blend takes from the face, and the room the
+        /// face has for it.
+        fit: geom_core::Compared,
+        /// The blend size under which this face clears, where the
+        /// setback scales with the size (a plane–plane link's own
+        /// support); `None` where the decision cannot state one.
+        fits_under: Option<geom_core::Told>,
         /// Whether the two setbacks belong to two DIFFERENT requested
         /// chains. When they do the request is SPLITTABLE: the screen
         /// metered both setbacks against the SOURCE face at once, and
@@ -2354,6 +2365,113 @@ impl From<BandError> for BlendError {
     }
 }
 
+/// **What a person changes to answer a blend refusal**: the closed set
+/// of a blend decision's levers ([`geom_core::Story`]), as data each door
+/// spells in its own words and offers with its own controls.
+#[derive(Clone, Debug)]
+pub enum BlendLever {
+    /// The blend size: the fillet's radius or the chamfer's setback,
+    /// under `under` where the decision can state a size that passes it.
+    Size {
+        /// The size under which this decision passes.
+        under: Option<Told>,
+    },
+    /// The support face at the site, made larger, or the face the band
+    /// reaches, moved clear.
+    Geometry,
+    /// The blend, made before the feature it collides with, its edges
+    /// re-picked there.
+    Earlier,
+    /// The request split into sequential blends, the second on the
+    /// first's result: its chains' setbacks collide only when metered
+    /// together.
+    Split,
+}
+
+/// The clearance screen's headline ([`BlendError::story`]).
+#[derive(Debug)]
+struct ClearanceHeadline {
+    fit: geom_core::Compared,
+    cross_chain: bool,
+}
+
+impl Tell for ClearanceHeadline {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (setback, room) = (self.fit.first(), self.fit.second());
+        if self.cross_chain {
+            write!(
+                f,
+                "the two blends' setbacks, {} together, do not fit across this face, {} wide",
+                setback.told_in(notation),
+                room.told_in(notation)
+            )
+        } else {
+            write!(
+                f,
+                "the {} setback does not fit across this face, {} wide",
+                setback.told_in(notation),
+                room.told_in(notation)
+            )
+        }
+    }
+}
+
+/// The clearance screen's account ([`BlendError::story`]).
+#[derive(Debug)]
+struct ClearanceAccount(geom_core::Compared);
+
+impl Tell for ClearanceAccount {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "the clearance screen cannot certify that a support face survives: two of its \
+             boundary features are {} apart, nearer than the blend sets back from them; the \
+             screen is conservative by direction",
+            self.0.second().told_in(notation)
+        )
+    }
+}
+
+impl BlendError {
+    /// **The decision's story** ([`geom_core::Story`]): its headline in
+    /// the blend's size, its mechanism, and its levers, the size first.
+    /// `None` for a decision whose story is not yet written apart from
+    /// its sentence ([`BlendError::render`] says it whole).
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<BlendLever>> {
+        match self {
+            Self::FaceClearanceUncertified {
+                fit,
+                fits_under,
+                cross_chain,
+                ..
+            } => Some(geom_core::Story {
+                headline: geom_core::Sentence::new(ClearanceHeadline {
+                    fit: *fit,
+                    cross_chain: *cross_chain,
+                }),
+                account: geom_core::Sentence::new(ClearanceAccount(*fit)),
+                levers: if *cross_chain {
+                    vec![
+                        BlendLever::Size { under: None },
+                        BlendLever::Geometry,
+                        BlendLever::Split,
+                    ]
+                } else {
+                    vec![
+                        BlendLever::Size {
+                            under: fits_under.clone(),
+                        },
+                        BlendLever::Geometry,
+                        BlendLever::Earlier,
+                    ]
+                },
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// **Verb-neutral by contract.** No arm here names a verb: the door
 /// that raised the refusal attaches it once ([`BlendRefusal`]), and a
 /// consumer that renders this error under its own verb wording (the
@@ -2368,6 +2486,28 @@ impl BlendError {
         &self,
         f: &mut core::fmt::Formatter<'_>,
         door: Option<geom_brep::recourse::ReadAt>,
+    ) -> core::fmt::Result {
+        self.write_in(f, door, Notation::CANONICAL)
+    }
+
+    /// **This refusal read at `at`, kept to be told** in its reader's
+    /// notation: [`BlendError::render`]'s text, its told quantities
+    /// unformatted.
+    #[must_use]
+    pub fn told_at(&self, at: impl Into<geom_brep::recourse::ReadAt>) -> BlendToldAt {
+        BlendToldAt {
+            error: self.clone(),
+            at: at.into(),
+        }
+    }
+
+    /// [`Self::write`] in `notation`: the arms whose numbers are told
+    /// quantities say them in it, the rest in metres and radians.
+    fn write_in(
+        &self,
+        f: &mut core::fmt::Formatter<'_>,
+        door: Option<geom_brep::recourse::ReadAt>,
+        notation: Notation,
     ) -> core::fmt::Result {
         let ended = |ending: Option<String>| ending.map(|e| format!(". {e}")).unwrap_or_default();
         match self {
@@ -2384,7 +2524,7 @@ impl BlendError {
                 ended(door.map(|door| BlendDecision::RadiusHeadroom.recourse(margin.arm(), door)))
             ),
             Self::FaceClearanceUncertified {
-                gap,
+                fit,
                 cross_chain,
                 margin,
                 ..
@@ -2396,10 +2536,8 @@ impl BlendError {
                 };
                 write!(
                     f,
-                    "the clearance screen cannot certify that a support face survives: two \
-                     of its boundary features are {} m apart, nearer than the blend sets \
-                     back from them; the screen is conservative by direction{}",
-                    Measured(*gap),
+                    "{}{}",
+                    ClearanceAccount(*fit).told_in(notation),
                     ended(door.map(|door| BlendDecision::FaceClearance.recourse_with(
                         lever,
                         margin.arm(),
@@ -2667,6 +2805,20 @@ impl BlendError {
 
 geom_brep::ended_by_write!(BlendError);
 
+/// **A blend refusal read at a door, kept to be told**
+/// ([`BlendError::told_at`]).
+#[derive(Clone, Debug)]
+pub struct BlendToldAt {
+    error: BlendError,
+    at: geom_brep::recourse::ReadAt,
+}
+
+impl Tell for BlendToldAt {
+    fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.write_in(f, Some(self.at), notation)
+    }
+}
+
 impl core::error::Error for BlendError {}
 
 /// **Every recourse sentence this module can append, with the short
@@ -2715,7 +2867,7 @@ pub const ALL_RECOURSES: [(&str, &str); 32] = [
 #[allow(clippy::panic)]
 #[allow(clippy::expect_used)]
 mod recourse_tests {
-    use geom_core::{Band, BandError, Indeterminate, MarginDiag, Sign};
+    use geom_core::{Band, BandError, Dimension, Indeterminate, MarginDiag, Sign, Told};
     use topo::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
     use super::{
@@ -2932,12 +3084,18 @@ mod recourse_tests {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: Told::computed(&0.25, Dimension::Length)
+                    .beside(&Told::computed(&0.2, Dimension::Length)),
+                fits_under: Some(Told::at_most(&0.16, Dimension::Length)),
                 cross_chain: false,
             },
             BlendError::FaceClearanceUncertified {
                 face: FaceKey::default(),
                 margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
                 gap: MarginDiag::value(0.2),
+                fit: Told::computed(&0.25, Dimension::Length)
+                    .beside(&Told::computed(&0.2, Dimension::Length)),
+                fits_under: None,
                 cross_chain: true,
             },
             BlendError::FaceClearance {

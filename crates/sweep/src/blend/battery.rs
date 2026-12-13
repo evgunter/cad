@@ -697,9 +697,66 @@ pub fn face_clearance<T: Decide + Bounds>(
         face,
         gap - setback_here - setback_there,
         gap,
+        None,
         cross_chain,
         band,
     )
+}
+
+/// [`face_clearance`], stating the blend size under which the face
+/// clears where the caller can ([`face_clearance_margin`]).
+fn face_clearance_sized<T: Decide + Bounds>(
+    face: FaceKey,
+    gap: T,
+    setback_here: T,
+    setback_there: T,
+    cross_chain: bool,
+    fits_under: Option<geom_core::Told>,
+    band: Band,
+) -> Result<(), BlendError> {
+    face_clearance_margin(
+        face,
+        gap - setback_here - setback_there,
+        gap,
+        fits_under,
+        cross_chain,
+        band,
+    )
+}
+
+/// **The size of a link whose setbacks scale with it**: a plane–plane
+/// link's setback on each planar support is its size times a factor of
+/// the dihedral alone, the fillet's radius for its cylinder and the
+/// chamfer's setback itself for its strip. `None` for any other arm.
+pub(crate) fn scaling_size<T: Real>(arm: BlendArm, record: &ArmRecord<T>) -> Option<T> {
+    match (arm, record.band) {
+        (BlendArm::PlanePlaneCylinder, BandRecord::Cylinder { radius, .. }) => Some(radius.get()),
+        (BlendArm::PlanePlaneStrip, _) => Some(record.trim_a.setback),
+        _ => None,
+    }
+}
+
+/// **The blend size under which a pair of boundary features clears**:
+/// the request's one size scaled by `gap` over the setbacks the pair
+/// sums, where every setback in the sum scales with it (a feature the
+/// request does not blend sets back nothing). `None` where one does not,
+/// or the pair has no blended feature.
+fn fitting_size<T: Decide + Bounds>(
+    gap: T,
+    pair: [EdgeKey; 2],
+    face: FaceKey,
+    look: &impl Fn(EdgeKey, FaceKey) -> T,
+    sized: &[(EdgeKey, T)],
+    chain_ix: impl Fn(EdgeKey) -> Option<usize>,
+) -> Option<geom_core::Told> {
+    let mut size = None;
+    for edge in pair.into_iter().filter(|e| chain_ix(*e).is_some()) {
+        size = Some(sized.iter().find(|(e, _)| *e == edge)?.1);
+    }
+    let size = size?;
+    let total = look(pair[0], face) + look(pair[1], face);
+    (gap.lo() > 0.0 && total.lo() > 0.0)
+        .then(|| geom_core::Told::at_most(&(size * gap / total), geom_core::Dimension::Length))
 }
 
 /// [`face_clearance`] with its margin already formed: the door the
@@ -708,7 +765,9 @@ pub fn face_clearance<T: Decide + Bounds>(
 /// rectangle rather than one subtraction (`surgery::strip_clearance`),
 /// and the reach's, whose margin is a support vertex's depth inside the
 /// strip its band replaces (`reach::screened`). `gap` is the
-/// measurement the refusal reports beside it.
+/// measurement the refusal reports beside it, and `gap − margin` the
+/// setback it was compared against; `fits_under` is the blend size
+/// under which the face clears, where the caller can state one.
 ///
 /// # Errors
 ///
@@ -717,6 +776,7 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
     face: FaceKey,
     margin: T,
     gap: T,
+    fits_under: Option<geom_core::Told>,
     cross_chain: bool,
     band: Band,
 ) -> Result<(), BlendError> {
@@ -731,6 +791,10 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
             face,
             margin: classified(BlendDecision::FaceClearance, margin, band, sign),
             gap: measured(gap),
+            fit: geom_core::Told::computed(&(gap - margin), geom_core::Dimension::Length).beside(
+                &geom_core::Told::computed(&gap, geom_core::Dimension::Length),
+            ),
+            fits_under,
             cross_chain,
         }),
     }
@@ -1399,7 +1463,7 @@ fn classify_arm<T: Decide + Bounds>(
         // The frustum's plane trim against the rim (`frustum_arm`), on
         // whichever support is the plane.
         let plane = if sa.kind() == Plane { faces.0 } else { faces.1 };
-        let room = |trim: T, rim: T| face_clearance_margin(plane, trim, rim, false, band);
+        let room = |trim: T, rim: T| face_clearance_margin(plane, trim, rim, None, false, band);
         let framed = carrier_frame_refused(BlendSite::Link { edge }, EntityId::Edge(edge));
         return match (sa.kind(), sb.kind(), carrier.as_circle()) {
             (Plane, Plane, _) => Ok((
@@ -3248,12 +3312,17 @@ fn consumption_sweep<T: Decide + Bounds>(
     // boundary features from two different chains make a failing pair
     // SPLITTABLE, and the refusal says so.
     let mut setback: Vec<(EdgeKey, FaceKey, T)> = Vec::new();
+    // The blend size of each link whose setbacks scale with it.
+    let mut sized: Vec<(EdgeKey, T)> = Vec::new();
     let mut chain_of: Vec<(EdgeKey, usize)> = Vec::new();
     let mut faces: Vec<FaceKey> = Vec::new();
     for (ci, chain) in chains.iter().enumerate() {
         for l in chain.links() {
             setback.push((l.edge, l.face_a, l.blend.trim_a.setback));
             setback.push((l.edge, l.face_b, l.blend.trim_b.setback));
+            if let Some(size) = scaling_size(l.arm, &l.blend) {
+                sized.push((l.edge, size));
+            }
             chain_of.push((l.edge, ci));
             for f in [l.face_a, l.face_b] {
                 if !faces.contains(&f) {
@@ -3328,12 +3397,16 @@ fn consumption_sweep<T: Decide + Bounds>(
                     (Some(a), Some(b)) => a != b,
                     _ => false,
                 };
-                face_clearance(
+                let fits_under = (!cross_chain)
+                    .then(|| fitting_size(gap, [*ei, *ej], face, &look, &sized, chain_ix))
+                    .flatten();
+                face_clearance_sized(
                     face,
                     gap,
                     look(*ei, face),
                     look(*ej, face),
                     cross_chain,
+                    fits_under,
                     band,
                 )?;
             }
