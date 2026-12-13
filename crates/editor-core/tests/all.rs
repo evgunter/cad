@@ -205,6 +205,10 @@ mod docm9_range;
 mod door_step_order;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
+#[path = "dual_slots.rs"]
+mod dual_slots;
+#[path = "dual_slots_counts.rs"]
+mod dual_slots_counts;
 #[path = "e4_dual_door.rs"]
 mod e4_dual_door;
 #[path = "e6_drive_over_a_loft_at_interval.rs"]
@@ -856,6 +860,8 @@ mod a_cut_through_a_conventional_vertex_reads_its_edge;
 mod a_datum_is_a_placed_frame;
 #[path = "a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band.rs"]
 mod a_face_tilted_a_few_eps_marks_no_passage_its_run_holds_in_band;
+#[path = "a_fillets_spine_token_reads_alike_at_every_scalar.rs"]
+mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]

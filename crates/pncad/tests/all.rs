@@ -236,7 +236,7 @@ fn seating_refusal_payload(e: &pncad::select::SeatingRefusal) {
 
 // The display/export crates carry topo entity keys.
 fn tessellate_payload(e: &TessellateError) {
-    if let TessellateError::UnsupportedSurface { face, .. } = e {
+    if let TessellateError::DomainUnread { face, .. } = e {
         named::<&FaceKey>(face);
     }
 }
@@ -7290,7 +7290,7 @@ fn asm_upd_spawn_probe(tag: &str) -> String {
 ///   which `Doc::mint` answers. The doors read it and a consumer never
 ///   writes it; what a consumer holds is the ids themselves
 ///   (`RecipeNodeId`, `StepId`), carried.
-const NOT_CARRIED: [&str; 97] = [
+const NOT_CARRIED: [&str; 98] = [
     "AppearanceLoss",
     "AppearanceLossCause",
     "AppearanceKey",
@@ -7340,6 +7340,7 @@ const NOT_CARRIED: [&str; 97] = [
     "Rgba8",
     "RunStatus",
     "SeedScalar",
+    "Unseedable",
     "SlotPayload",
     "StructureFlip",
     "SummaryDelta",

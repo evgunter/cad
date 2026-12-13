@@ -71,8 +71,18 @@ fn r2_which_pairs_survive_a_perfect_box() {
     let pieces = plant::<f64>(tol);
     let stem = body_of(&pieces, "lily_stem");
     let arch = body_of(&pieces, "lily_arch");
-    let mesh_a = pncad::mesh::tessellate(stem, 2e-3, tol).expect("stem tessellates");
-    let mesh_b = pncad::mesh::tessellate(arch, 2e-3, tol).expect("arch tessellates");
+    let mesh_a = pncad::mesh::tessellate(
+        &demo_tour::booleans::at_rest(stem, pncad::geom_core::Tol::witness()),
+        2e-3,
+        tol,
+    )
+    .expect("stem tessellates");
+    let mesh_b = pncad::mesh::tessellate(
+        &demo_tour::booleans::at_rest(arch, pncad::geom_core::Tol::witness()),
+        2e-3,
+        tol,
+    )
+    .expect("arch tessellates");
     let cloud = |m: &pncad::mesh::Mesh, f: FaceKey| -> Vec<Point3<f64>> {
         let p = m.patches.iter().find(|p| p.face == f).expect("patch");
         let mut idx: Vec<u32> = p.triangles.iter().flatten().copied().collect();

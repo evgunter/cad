@@ -92,7 +92,7 @@ mod lane_seal {
     #[cfg(feature = "probe")]
     impl Sealed for geom_core::Probe {}
     impl<T: geom_core::Real> Sealed for geom_core::Sym<T> {}
-    impl<T> Sealed for geom_core::Dual<T> {}
+    impl<T, D> Sealed for geom_core::Dual<T, D> {}
     impl<T: geom_core::Certifies> Sealed for crate::NurbsLane<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::SplineFoot<T> {}
     impl<T: geom_core::Certifies> Sealed for crate::FittedLane<T> {}
