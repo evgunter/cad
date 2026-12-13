@@ -274,3 +274,114 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
         }
     }
 }
+
+/// Certify `image` of `carrier` on `plane` over `m ± w` at `Interval`,
+/// where check 4's closed form is the whole statement: the envelope's
+/// upper end, or the refusal.
+fn envelope_at_interval(
+    image: &Pcurve,
+    carrier: &Curve3<f64>,
+    plane: &Surface<f64>,
+    (m, w): (f64, f64),
+) -> Result<f64, geom_brep::PcurveCertifyError> {
+    let iv = <geom_core::Interval as geom_core::Real>::from_f64;
+    let embed = geom_core::lift::Embed;
+    geom_brep::PcurveCache::certify(
+        image.map_scalar(embed),
+        iv(m - w),
+        iv(m + w),
+        &carrier.map_scalar(embed),
+        &plane.map_scalar(embed),
+        band(),
+    )
+    .map(|c| geom_core::Bounds::hi(c.certificate().envelope))
+}
+
+/// **The plane envelope holds the carrier's distance off the plane**:
+/// the unit circle's image on `z = 0`, certified against the same
+/// circle stated `0.9 ε` above that plane, reads an envelope of at least
+/// that distance (the miss's normal component, `−G_n`), at both ε. An
+/// envelope that dropped the normal component would read zero here.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn the_plane_envelope_holds_the_carriers_distance_off_its_plane() {
+    let eps = band().zero();
+    let (m, w) = (0.7_f64, 0.1_f64);
+    let (_, plane, image) = perturbed_circle("constant", 0.0, m);
+    let lifted = Frame::new(
+        Point3::new(0.0, 0.0, 0.9 * eps),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+    );
+    let off = Curve3::Circle(geom::Circle::new(lifted, Size::fixture(1.0)));
+    let envelope = envelope_at_interval(&image, &off, &plane, (m, w))
+        .unwrap_or_else(|e| panic!("0.9 ε off its plane certifies at Interval: {e:?}"));
+    assert!(
+        envelope >= 0.9 * eps * (1.0 - 1e-6),
+        "the envelope {envelope:e} holds the carrier's 0.9 ε = {:e} off the plane",
+        0.9 * eps
+    );
+}
+
+/// **The plane envelope charges the chart frame's rounding at the
+/// carrier's offset from the chart's origin**: the unit circle in
+/// a generic plane whose origin sits `L` away along the plane's `u`. Its image's
+/// heights are about that origin, so image and check form the same
+/// heights and the miss reads zero; the frame's rounding, charged at the
+/// offset's size, is what stands between that zero and the heights'
+/// rounding at `L`'s scale.
+///
+/// - At `f64` the jets are values, so the charge is the envelope's only
+///   term: at `L = 1e3` it certifies with an envelope of at least the
+///   frame's measured rounding times `L` (about 6e-13 m), at both ε. An
+///   envelope that dropped the charge would read zero.
+/// - At `Interval` the jets' own widths carry the rounding as well: at
+///   `L = 1e9` the envelope passes ε and does not certify.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn the_plane_envelope_charges_a_far_chart_origins_rounding() {
+    let (m, w) = (0.7_f64, 0.1_f64);
+    // A generic frame, whose stored axes the frame's rounding measures
+    // off a rotation (an axis-aligned frame's is zero).
+    let (n, u) = (
+        Vec3::new(
+            0.552_224_005_079_454_5,
+            0.311_002_641_842_427_3,
+            0.773_515_355_362_152_8,
+        ),
+        Vec3::new(
+            0.681_651_412_537_234_2,
+            -0.702_621_773_621_506,
+            -0.204_142_095_166_485_82,
+        ),
+    );
+    let carrier = Curve3::Circle(geom::Circle::new(
+        Frame::new(Point3::origin(), n, u),
+        Size::fixture(1.0),
+    ));
+    let far_plane = |far: f64| Surface::Plane {
+        frame: Frame::new(Point3::origin() + u * far, n, u),
+    };
+    let image_on = |plane: &Surface<f64>| {
+        geom_brep::chart_pcurve(&carrier, plane, band())
+            .unwrap_or_else(|e| panic!("the circle's plane image mints: {e:?}"))
+    };
+    let far = 1e3_f64;
+    let plane = far_plane(far);
+    let Surface::Plane { frame } = plane else {
+        unreachable!("a plane")
+    };
+    let (d_w, d_seam) = frame.rounding();
+    let charge = (d_w + d_seam) * far;
+    let envelope =
+        geom_brep::PcurveCache::certify(image_on(&plane), m - w, m + w, &carrier, &plane, band())
+            .map(|c| c.certificate().envelope)
+            .unwrap_or_else(|e| panic!("L = {far:e}: certifies at f64: {e:?}"));
+    assert!(
+        charge > 0.0 && envelope >= charge,
+        "L = {far:e}: the envelope {envelope:e} holds the frame's rounding at the offset, {charge:e}"
+    );
+    let plane = far_plane(1e9);
+    let got = envelope_at_interval(&image_on(&plane), &carrier, &plane, (m, w));
+    assert!(got.is_err(), "L = 1e9 at Interval: {got:?}");
+}

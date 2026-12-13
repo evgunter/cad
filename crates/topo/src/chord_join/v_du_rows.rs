@@ -12,7 +12,10 @@ use geom_core::{Bounds, Interval};
 use super::*;
 
 /// A unit cylinder about `z`, the chart the rows' images are read on.
-#[expect(clippy::disallowed_methods, reason = "a test fixture mints its chart's frame")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test fixture mints its chart's frame"
+)]
 fn wall<S: geom_core::Decide>() -> geom::Surface<S> {
     geom::Surface::Cylinder {
         frame: geom::Frame::new(
