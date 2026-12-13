@@ -3566,3 +3566,12 @@ carry the new shape. The decision asked of Ev is the same one line.
 
 **Slots (PR 8532):** the lane's report for `761a512c47b` crossed my
 conflict notice; hosted gate green on that head. It is merging main.
+
+## 2026-12-13 05:12 UTC: the slots unit lands (PR 8532)
+
+`a-duals-tangent-holds-a-compiled-count-of-slots` closes. `Dual<T, D = T>` with a sealed tangent, compiled at 4 and 8 slots; one slot is byte-identical to the merge base over the Band-4 corpus (35 documents, 1,039 runs), and slot `i` of a K-slot build is the one-slot build seeded on parameter `i` through every operation in `dual.rs` and through the storing door.
+
+- **The last merge.** The storing door (PR 9106) merged first, by my sequencing, and conflicted with this unit in `curve_face/store.rs` and `store_rows.rs`. The lane merged main and carried the door to a dual of any tangent (three changed expressions in `store.rs`, five private views re-spelled, one editor-core row's seeding); both reviewers read what the merge wrote and approved with nothing owed, each re-running the rows and two mutants. Hosted gate, slow set and closure green on `78a1d801910`. I merged main once more locally for this commit (no conflict; the log had diverged) and merged on that, without a further hosted run.
+- **What it leaves, each a row:** two sites decide by reading a dual's tangent (`zero_everywhere` on MSOLVE, `plain_constant` on NURBS, both P1, both predating slots); a request of more than K parameters refuses until the request unit splits it. `a-sensitivity-request-is-one-gated-build-and-the-record-goes` now waits on the switch alone.
+- **Second-reviewer row:** `docs/second-reviewer-log/rows/PR-8532.md`.
+- One reviewer's note, not owed and not filed: at four or eight slots the spline door's `NotBuilt` and the non-searched doors' `Desync` have no row past one slot; they read no tangent.

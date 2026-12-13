@@ -227,9 +227,9 @@ pub struct Advance<T> {
 
 /// **A dual's region on its value channel**, as
 /// [`crate::half_angle::Bisected`]'s.
-impl<B: Real> Advance<geom_core::Dual<B>>
+impl<B: Real, D> Advance<geom_core::Dual<B, D>>
 where
-    geom_core::Dual<B>: Real<Value = B>,
+    geom_core::Dual<B, D>: Real<Value = B>,
 {
     pub(crate) fn on_value_channel(&self) -> Advance<B> {
         let Self { lo, hi } = self;
