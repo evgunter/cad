@@ -3731,3 +3731,11 @@ PR 9047 merges.
 - **Delta read:** APPROVE-WITH-FIXES, three text items, taken in fix pass 3 (read by me).
 - **The row** `docs/second-reviewer-log/rows/PR-9047.md` rides as the last commit.
 - **A note** is left on CIW's log.
+
+## 2026-12-13 17:09 UTC: gather-taker-census in review
+
+PR 9192 (head `c98edfc7c6`, hosted green) closes the cause of `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`.
+- A `⊔`'s gate is memoized per value in `topo::Replay`, and each box-scalar taker relogs its record.
+- A census verdict read logs nothing.
+- Tier: a single FULL review on Opus 5.5 (`session_013QoYWYBqzRMuVj8hGr5fzr`, brief `probe/briefs/review-gather-taker-census.md` @ `d5c404dae80`). The claims centre on the memo's staleness and concurrency, and on lane agreement under shapes the rows do not try.
+- It touches BORDERS' `product.rs`; the lane left a note on their log.
