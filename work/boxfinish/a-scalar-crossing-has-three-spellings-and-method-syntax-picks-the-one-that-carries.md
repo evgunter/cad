@@ -5,8 +5,7 @@ title: A scalar crossing has three spellings (inherent map_scalar, OverScalar/va
 status: open
 opened: 2026-12-13
 priority: P1
-cost: M
-design: true
+cost: H
 ---
 
 
@@ -25,3 +24,35 @@ Until PR 8523 the trait's method shared the inherent name, so `surface.map_scala
 ## The question (design)
 
 Which is the one crossing? What do the other two become: views of it, or retired? Should a crossing that carries a certificate exist at all, given that DUAL-DESIGN DL3's copy-out earns every one at its target?
+
+## The answer (two designers, four rounds, agreed; 2026-12-13)
+
+Recorded on `analysis/design-fork/scalar-crossing`; the program log's
+entry of 2026-12-13 says which parts were decided there and which one
+is at Ev (PR 9095: where an approximating surface's certificate lives).
+
+**Two doors, the map fixed by the door's type.**
+- The **projection** `T → T::Value`: derived by every stored record
+  (`MapScalar`, this module). The storing door's proof types may derive
+  it too.
+- The **inclusion** of stored `f64` geometry at `Interval`: geometry
+  only, over a sealed list of targets.
+- **No certificate crosses a scalar.** A certificate is earned at its
+  target; the same-scalar carries (a move, a remap) are not crossings
+  and are named for what they are.
+- **The closure-taking `map_scalar` doors go**, with `OverScalar` and
+  `value_view` becoming the projection's spelling or retiring.
+- **No door embeds `f64` geometry into a dual** (DUAL-DESIGN DL5.2).
+  Import's two sites are at concrete `Interval`; `sweep::skin::minted`
+  and `rigid_motion::squared_as_stated` are debts of
+  `f64-data-left-lifted…`.
+
+**Owed with it.** `impl<X: HoldsNoScalar> HoldsNoScalar for &X` was
+added by PR 8523's closing pass for a compile-fail pin's fixture: remove
+it and re-make the pin with a fixture that needs no impl outside tests.
+`RigidMotion::map_scalar` goes with the closure doors, which closes
+`rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion` and lets
+the gather's handedness guard go.
+
+Cost H: the closure doors have callers across geom, geom-brep, topo,
+sweep and editor-core.
