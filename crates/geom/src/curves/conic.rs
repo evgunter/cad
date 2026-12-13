@@ -827,9 +827,21 @@ impl<T: Real> Circle<T> {
         }
     }
 
-    /// **This circle at another scalar**: its placement as `frame`
+    /// **A test's fixture circle built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Circle<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This circle at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its radius through the sealed `lift`, a size there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -842,7 +854,7 @@ impl<T: Real> Circle<T> {
 
     /// **This circle at another scalar, where the sealed `lift` has an
     /// image for its radius** ([`TryLift`]): `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl TryLift<T, U>,
@@ -1363,10 +1375,22 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
-    /// **This ellipse at another scalar**: its placement as `frame`
+    /// **A test's fixture ellipse built at `U`** ([`Self::walk_by`]): test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(
+        &self,
+        frame: impl FnOnce(&Frame<T>) -> Frame<U>,
+        lift: &impl Lift<T, U>,
+    ) -> Ellipse<U> {
+        self.walk_by(frame, lift)
+    }
+
+    /// **This ellipse at another scalar** (its curve's walk): its placement as `frame`
     /// carries it, its semi-axes and an anchor's phase through the
     /// sealed `lift`, the semi-axes sizes there.
-    pub fn map_scalar<U: Real>(
+    pub(crate) fn walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl Lift<T, U>,
@@ -1471,7 +1495,7 @@ impl<T: Real> Ellipse<T> {
     /// **This ellipse at another scalar, where the sealed `lift` has an
     /// image for its semi-axes and an anchor's phase** ([`TryLift`]):
     /// `None` where it has none.
-    pub fn try_map_scalar<U: Real>(
+    pub(crate) fn try_walk_by<U: Real>(
         &self,
         frame: impl FnOnce(&Frame<T>) -> Frame<U>,
         lift: &impl TryLift<T, U>,
@@ -2298,7 +2322,7 @@ mod tests {
                         "the half-turned restatement of {x:?}"
                     );
                     let twin: Ellipse<Interval> =
-                        x.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                        x.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     assert_eq!(
                         stored(&twin.restatements()[1]),
                         stored(&half(&twin)),
@@ -2596,7 +2620,7 @@ mod tests {
             for seam in [0.3, 1.4, 2.9, -1.5] {
                 for r in [e.seamed_near(seam), e.seamed_near(seam).reversed()] {
                     let (_, phase) = anchor_of(&r).unwrap();
-                    let lifted = r.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Embed);
+                    let lifted = r.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Embed);
                     let lifted_phase = match lifted.held {
                         super::Held::Arc { phase } => phase,
                         super::Held::Centre => {
@@ -2794,7 +2818,7 @@ mod tests {
             }
             let lift = Interval::from_f64;
             let wide = |x: f64| Interval::from_bounds(x - 1e-13 * x.abs(), x + 1e-13 * x.abs());
-            let ei = e.map_scalar(|f| f.map_scalar(lift), &geom_core::lift::Stated(wide));
+            let ei = e.fixture_at(|f| f.fixture_at(lift), &geom_core::lift::Stated(wide));
             let width = |p: Point3<Interval>| {
                 [p.x, p.y, p.z]
                     .into_iter()
@@ -2922,7 +2946,7 @@ mod tests {
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .fixture_at(Interval::from_f64);
         let e = super::Ellipse::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
@@ -2945,7 +2969,7 @@ mod tests {
     fn a_circle_radius_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .map_scalar(Interval::from_f64);
+            .fixture_at(Interval::from_f64);
         let c = super::Circle::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),

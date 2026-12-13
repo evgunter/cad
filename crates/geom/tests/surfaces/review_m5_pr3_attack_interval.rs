@@ -37,7 +37,7 @@ fn kink_sheet() -> NurbsSurface<f64> {
 }
 
 fn lift(s: &NurbsSurface<f64>) -> NurbsSurface<Interval> {
-    s.map_scalar(Interval::from_f64)
+    s.fixture_at(Interval::from_f64)
 }
 
 fn contains(e: Interval, v: f64) -> bool {

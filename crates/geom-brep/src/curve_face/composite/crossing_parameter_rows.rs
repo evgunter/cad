@@ -174,9 +174,9 @@ fn a_leaf_and_its_witness_place_a_crossing_alike_or_refuse() {
     };
     let point = |x: f64| Interval::from_bounds(x, x);
     let fat = net
-        .map_scalar(point)
+        .fixture_at(point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-h, h)));
-    let fat_ground = ground.map_scalar(geom_core::lift::Stated(&point));
+    let fat_ground = ground.fixture_at(geom_core::lift::Stated(&point));
     let both = |stop: f64| {
         (
             read(&net, &ground, stop, (|t| t, |r| r.metres(ZERO))),
@@ -372,11 +372,11 @@ fn on_a_ring_the_crossing_is_the_residuals_and_its_reach_the_band_over_the_sine(
 fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
     let point = |x: f64| Interval::from_bounds(x, x);
     let lifted =
-        |net: &NurbsCurve3<f64>| geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
+        |net: &NurbsCurve3<f64>| geom::Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(point)));
     let ground = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
     }
-    .map_scalar(geom_core::lift::Stated(&point));
+    .fixture_at(geom_core::lift::Stated(&point));
     let unit_span = (point(0.0), point(1.0));
     let on = |_: (Interval, Interval)| false;
 
@@ -474,7 +474,7 @@ fn at_interval_the_readers_answer_as_at_f64_or_refuse() {
         panic!("the f64 crossing is stored on the whole span");
     };
     let carrier = lifted(&net);
-    let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+    let fat_ring = ring.fixture_at(geom_core::lift::Stated(&point));
     let span = Span::new(
         &carrier,
         (point(0.0), point(found + 0.5 * whole.reach / len)),
@@ -529,8 +529,8 @@ fn a_crossings_reach_holds_every_point_that_reads_on() {
     ] {
         let tag = format!("R {major}, r {minor}, sine {sin}");
         let (ring, net, len) = leaving_the_equator(major, minor, sin);
-        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.map_scalar(point)));
-        let fat_ring = ring.map_scalar(geom_core::lift::Stated(&point));
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net.fixture_at(point)));
+        let fat_ring = ring.fixture_at(geom_core::lift::Stated(&point));
         let span = Span::new(&carrier, (point(0.0), point(1.0)));
         let walked = super::method(&span, &fat_ring, band());
         let reaches = walked.reaches();

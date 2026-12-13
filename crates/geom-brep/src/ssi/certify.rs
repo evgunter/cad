@@ -4422,7 +4422,7 @@ mod tests {
         let at_f64 = misses(&at_f64);
         assert!(at_f64.is_empty(), "f64 chain missed {at_f64:?}");
         let at_interval: Vec<Box3> =
-            super::CoverBase::of(&curve.map_scalar(<Interval as geom_core::Real>::from_f64))
+            super::CoverBase::of(&curve.fixture_at(<Interval as geom_core::Real>::from_f64))
                 .links
                 .iter()
                 .map(|l| l.raw)
@@ -6445,7 +6445,7 @@ mod one_reader_rows {
             ),
         };
         let at = |z: f64| {
-            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).map_scalar(
+            segment(Point3::new(0.0, 0.0, z), Point3::new(2.0, 0.0, z)).fixture_at(
                 geom_core::lift::Stated(<Interval as geom_core::Real>::from_f64),
             )
         };

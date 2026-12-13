@@ -1466,7 +1466,7 @@ mod rows {
             origin: Point3::new(on(0.0), on(0.5), on(0.4)),
             dir: UnitVec3::new(Vec3::new(on(1.0), on(0.0), on(0.0)), "row", band()).unwrap(),
         };
-        let chart = quarter().map_scalar(on);
+        let chart = quarter().fixture_at(on);
         let found = read(&l, (on(0.0), on(3.0)), &chart, band()).expect("a transverse crossing");
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].incidence, Sign::Positive);
@@ -1483,7 +1483,7 @@ mod rows {
             origin: Point3::new(on(o[0]), on(o[1]), on(o[2])),
             dir: UnitVec3::new(Vec3::new(on(d[0]), on(d[1]), on(d[2])), "row", band()).unwrap(),
         };
-        let chart = twisted().map_scalar(on);
+        let chart = twisted().fixture_at(on);
         let found = read(&l, (on(0.0), on(5.85)), &chart, band()).expect("two crossings");
         assert_eq!(found.len(), 2, "{found:?}");
     }

@@ -879,10 +879,10 @@ fn over_a_box_the_bounds_hold_for_every_member_or_are_not_stated() {
             )
             .expect("an arc"),
     );
-    let lifted = arc.map_scalar(geom_core::Real::from_f64);
+    let lifted = arc.fixture_at(geom_core::Real::from_f64);
     let (d0, d1) = arc.domain();
     let params = (Interval::from_bounds(d0, d0), Interval::from_bounds(d1, d1));
-    let wall = cone(alpha).map_scalar(geom_core::lift::Embed);
+    let wall = cone(alpha).fixture_at(geom_core::lift::Embed);
     for (width, states) in [(1e-13, true), (1e-3, false)] {
         let cut = Surface::Plane {
             frame: geom::Frame::new(

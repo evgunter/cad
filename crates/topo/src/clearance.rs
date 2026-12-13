@@ -9031,7 +9031,7 @@ mod support_rows {
             ),
         ];
         for (what, s, v) in surfaces {
-            let s = s.map_scalar(geom_core::lift::Embed);
+            let s = s.fixture_at(geom_core::lift::Embed);
             for (u, v, small) in [
                 ((0.30, 0.35), v, true),
                 ((0.0, core::f64::consts::FRAC_PI_2), (v.0, v.0 + 0.5), false),
@@ -9189,11 +9189,11 @@ mod support_rows {
             frame: geom::Frame::new(Point3::new(0.0, -r, 0.0), Vec3::unit_z(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         }
-        .map_scalar(geom_core::lift::Embed);
+        .fixture_at(geom_core::lift::Embed);
         let a = Cell::bare(&cylinder, (-0.008, -0.005), (-6e-5 * k, 6e-5 * k));
         let b = Cell::bare(&plane, (1.5e-4 * k, 3e-4 * k), (-3e-7 * k, 6e-5 * k));
         let (ha, hb) = (Hull::of(&cylinder, a), Hull::of(&plane, b));
@@ -11248,7 +11248,7 @@ mod radial_rows {
     }
 
     fn lift(surface: Surface<f64>) -> Surface<Interval> {
-        surface.map_scalar(geom_core::lift::Embed)
+        surface.fixture_at(geom_core::lift::Embed)
     }
 
     fn read(surface: Surface<f64>, u: (f64, f64), v: (f64, f64)) -> Read {
@@ -12378,7 +12378,7 @@ mod self_join_rows {
     }
 
     fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
-        Surface::Nurbs(Arc::new(net.map_scalar(Interval::from_f64)))
+        Surface::Nurbs(Arc::new(net.fixture_at(Interval::from_f64)))
     }
 
     /// A wall ruled in `v` over the unit segment in `x`, its ruling at

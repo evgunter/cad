@@ -534,7 +534,7 @@ mod tests {
     #[test]
     fn a_shared_surface_payload_stays_shared() {
         use geom_core::Dual64;
-        let lifted = || geom::test_support::unit_patch().map_scalar(geom_core::lift::Embed);
+        let lifted = || geom::test_support::unit_patch().fixture_at(geom_core::lift::Embed);
         let patch: geom::Surface<Dual64> = lifted();
         let mut body = crate::Body::<Dual64>::new();
         let a = body

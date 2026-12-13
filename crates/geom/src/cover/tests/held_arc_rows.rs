@@ -238,7 +238,7 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             Site::Point(q) => Site::Point(ipt(*q)),
             Site::Line(l) => Site::Line(Line {
                 origin: ipt(l.origin),
-                dir: l.dir.map_scalar(Interval::from_f64),
+                dir: l.dir.fixture_at(Interval::from_f64),
             }),
         };
         let ranges = sites.map(|s| cover.distance_range(&isite(&s)));

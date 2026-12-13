@@ -118,13 +118,13 @@ fn a_plane_sphere_circle_with_no_finite_radius_refuses_past_the_range() {
 #[test]
 fn a_plane_sphere_circle_past_the_float_range_refuses_at_interval() {
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
-    let cut = plane(Vec3::unit_z(), Vec3::unit_x()).map_scalar(geom_core::lift::Stated(&iv));
+    let cut = plane(Vec3::unit_z(), Vec3::unit_x()).fixture_at(geom_core::lift::Stated(&iv));
     let sphere = |radius: f64| {
         Surface::Sphere {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 6.5), Vec3::unit_y(), Vec3::unit_x()),
             radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
         }
-        .map_scalar(geom_core::lift::Stated(&iv))
+        .fixture_at(geom_core::lift::Stated(&iv))
     };
     for radius in [1e200, 1e160, f64::MAX] {
         let got = plane_sphere_section(&cut, &sphere(radius), band());

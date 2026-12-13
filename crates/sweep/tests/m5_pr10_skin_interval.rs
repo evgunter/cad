@@ -46,7 +46,7 @@ fn the_interval_lane_encloses_the_same_definitional_surface() {
     let compat = strip();
     let params = skin_parameters(&compat).expect("parameters");
     let exact = skin(&compat, 2).expect("skins");
-    let lifted = exact.map_scalar(Interval::from_f64);
+    let lifted = exact.fixture_at(Interval::from_f64);
 
     assert_eq!(
         lifted.knots_u_f64_interim().knots(),

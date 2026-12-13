@@ -19,7 +19,7 @@ use super::super::{Pcurve, PcurveCache};
 use super::{band, frame, unit};
 
 fn lift(c: &Curve3<f64>) -> Curve3<Interval> {
-    c.map_scalar(geom_core::lift::Embed)
+    c.fixture_at(geom_core::lift::Embed)
 }
 
 /// The rational quadratic arc of `c + r·(cos θ·e₁ + sin θ·e₂)` over
@@ -169,7 +169,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
             }
             let carrier = Curve3::Nurbs(Arc::new(net));
             let ci = lift(&carrier);
-            let si = surf.map_scalar(geom_core::lift::Embed);
+            let si = surf.fixture_at(geom_core::lift::Embed);
             let Ok(mut image) = project(&ci, None, &si, b) else {
                 continue;
             };
@@ -245,7 +245,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                     }
                     other => other,
                 }
-                .map_scalar(geom_core::lift::Embed)
+                .fixture_at(geom_core::lift::Embed)
             } else {
                 si.clone()
             };
@@ -409,7 +409,7 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
         let p64 = Pcurve::Projected(Box::new(image64));
         let dense =
             super::super::harmonic_sup_rows::sampled_residual(&p64, (0.0, 1.0), &c, &surf, 4000);
-        let (ci, si) = (lift(&c), surf.map_scalar(geom_core::lift::Embed));
+        let (ci, si) = (lift(&c), surf.fixture_at(geom_core::lift::Embed));
         let Ok(image) = project(&ci, None, &si, b) else {
             continue;
         };

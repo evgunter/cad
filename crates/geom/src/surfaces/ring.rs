@@ -726,7 +726,7 @@ mod tests {
             geom_core::Vec3::unit_x(),
         );
         let torus = crate::Surface::Torus { frame, ring };
-        let crate::Surface::<Interval>::Torus { ring: lifted, .. } = torus.map_scalar(Embed) else {
+        let crate::Surface::<Interval>::Torus { ring: lifted, .. } = torus.fixture_at(Embed) else {
             panic!("a torus lifts to a torus");
         };
         assert_eq!(lifted.major_radius().lo().to_bits(), 2.5_f64.to_bits());
@@ -739,7 +739,7 @@ mod tests {
             band(),
         )
         .expect("a two-oval cut");
-        let crate::Curve3::<Interval>::Spiric { ring: lifted, .. } = spiric.map_scalar(Embed)
+        let crate::Curve3::<Interval>::Spiric { ring: lifted, .. } = spiric.fixture_at(Embed)
         else {
             panic!("a spiric lifts to a spiric");
         };

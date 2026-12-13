@@ -1168,8 +1168,8 @@ pub(in crate::ssi) mod tests {
     fn an_end_on_a_domain_side_is_reached_by_the_root_there() {
         let (a, b) = walls();
         let (ia, ib) = (
-            a.map_scalar(<Interval as Real>::from_f64),
-            b.map_scalar(<Interval as Real>::from_f64),
+            a.fixture_at(<Interval as Real>::from_f64),
+            b.fixture_at(<Interval as Real>::from_f64),
         );
         let ends = [([0.5, 0.0, 0.5, 0.25], 3), ([0.5, 1.0, 0.5, 0.75], 3)];
         for eps in [1e-6, 1e-9, 1e-12] {
@@ -1295,7 +1295,7 @@ pub(in crate::ssi) mod tests {
         )
         .unwrap();
         let at = |v: Interval| {
-            line.map_scalar(|x| {
+            line.fixture_at(|x| {
                 if x == MARK {
                     v
                 } else {

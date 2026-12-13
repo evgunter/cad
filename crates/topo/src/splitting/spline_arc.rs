@@ -238,7 +238,7 @@ mod tests {
 
     fn arc<T: Decide>((t0, t1): (f64, f64)) -> SplineArc<T> {
         let f = T::from_f64;
-        SplineArc::new(&Arc::new(wave().map_scalar(f)), (f(t0), f(t1))).expect("a forward span")
+        SplineArc::new(&Arc::new(wave().fixture_at(f)), (f(t0), f(t1))).expect("a forward span")
     }
 
     fn at(t: f64) -> (f64, f64) {

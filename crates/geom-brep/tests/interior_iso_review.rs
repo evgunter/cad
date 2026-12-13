@@ -83,11 +83,11 @@ fn cubic_chart(net: Net, scale: f64) -> NurbsSurface<f64> {
 }
 
 fn lift_surface<T: Real>(s: &NurbsSurface<f64>) -> NurbsSurface<T> {
-    s.map_scalar(T::from_f64)
+    s.fixture_at(T::from_f64)
 }
 
 fn lift_curve<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 
 /// The row `u = u*` exposed by knot insertion to multiplicity `p` —

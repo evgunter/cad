@@ -307,7 +307,7 @@ fn review_r2_the_sheets_boxes_enclose_the_carrier_and_its_derivative() {
     let sheet = super::sheet(&carrier).unwrap();
     let boxes = NurbsBoxes::new(&sheet);
     let icarrier = Curve3::Nurbs(std::sync::Arc::new(
-        curve.map_scalar(geom_core::Interval::point),
+        curve.fixture_at(geom_core::Interval::point),
     ));
     let isheet = super::sheet(&icarrier).unwrap();
     let iboxes = NurbsBoxes::new(&isheet);

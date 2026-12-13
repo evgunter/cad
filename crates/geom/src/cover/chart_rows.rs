@@ -179,7 +179,7 @@ fn a_rectangles_support_along_a_direction_is_the_same_in_every_pose() {
         let moved = |p: P| -> P { core::array::from_fn(|i| linear(p)[i] + t[i]) };
         let posed = carriers(moved(o), linear([0.0, 0.0, 1.0]), linear([1.0, 0.0, 0.0]));
         for ((what, s), (_, s_posed)) in as_built.iter().zip(&posed) {
-            let (s, s_posed) = (s.map_scalar(Embed), s_posed.map_scalar(Embed));
+            let (s, s_posed) = (s.fixture_at(Embed), s_posed.fixture_at(Embed));
             let (u, v) = cell(what);
             let image = match (reflects, *what) {
                 (false, _) => (u, v),
@@ -231,7 +231,7 @@ fn a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range() 
     let u_ref = turn([1.0, 0.0, 0.0]);
     let widths = [TAU, FRAC_PI_2, 0.1, 1e-3, 1e-6];
     for (what, s) in carriers([0.3, -0.2, 0.1], axis, u_ref) {
-        let s = s.map_scalar(Embed);
+        let s = s.fixture_at(Embed);
         let v_mid = match what {
             "plane" => 0.4,
             "cylinder" | "cone" => 1.0,
@@ -358,7 +358,7 @@ fn a_rectangles_cover_reads_no_distance_from_its_own_points() {
         let cover = s
             .cover_over(ParamWindow::new(u.0, u.1), ParamWindow::new(v.0, v.1))
             .expect("an analytic rectangle is covered");
-        let enclosed = s.map_scalar(Embed);
+        let enclosed = s.fixture_at(Embed);
         let grid = |k: u32, (lo, hi): (f64, f64)| lo + (hi - lo) * f64::from(k) / f64::from(GRID);
         for i in 0..=GRID {
             for j in 0..=GRID {

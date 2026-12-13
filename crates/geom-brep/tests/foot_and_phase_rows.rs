@@ -29,7 +29,7 @@ fn a_phase_on_the_window_cut_records_no_escalation() {
         geom_core::Size::fixture(1.0),
         Vec3::new(1.0, 0.0, 0.0),
     );
-    let lift = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Embed);
+    let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Embed);
     let x = Interval::from_f64;
     for delta in [-5e-9, 5e-9] {
         let phi = -1.0f64 + delta;

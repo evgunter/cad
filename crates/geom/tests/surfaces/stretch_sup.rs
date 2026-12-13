@@ -33,7 +33,7 @@ fn surface(
 /// `(n + 1)²` grid: at most the true sups, so a bound below either is
 /// unsound with certainty.
 fn sampled_sup_floor(s: &NurbsSurface<f64>, n: usize) -> (f64, f64) {
-    let si = s.map_scalar(<Interval as Real>::from_f64);
+    let si = s.fixture_at(<Interval as Real>::from_f64);
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
     let (mut fu, mut fv) = (0.0f64, 0.0f64);
@@ -106,7 +106,7 @@ fn recipe_a(s: &NurbsSurface<f64>) -> (f64, f64) {
 /// `Interval` door's bracket, and the bound is at most recipe A.
 fn check(name: &str, s: &NurbsSurface<f64>) {
     let (mu, mv) = s.stretch_sup();
-    let (iu, iv) = s.map_scalar(<Interval as Real>::from_f64).stretch_sup();
+    let (iu, iv) = s.fixture_at(<Interval as Real>::from_f64).stretch_sup();
     let (fu, fv) = sampled_sup_floor(s, 60);
     let (au, av) = recipe_a(s);
     for (dir, m, mi, floor, a) in [

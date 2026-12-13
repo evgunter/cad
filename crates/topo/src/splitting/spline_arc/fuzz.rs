@@ -118,7 +118,7 @@ fn random_splines<T: Decide>(lane: &str, cases: usize) {
             Some(&k) if case.is_multiple_of(5) && k > t0 => k,
             _ => rng.range(0.7, 1.0),
         };
-        let Some(k) = SplineArc::new(&Arc::new(c.map_scalar(f)), (f(t0), f(t1))) else {
+        let Some(k) = SplineArc::new(&Arc::new(c.fixture_at(f)), (f(t0), f(t1))) else {
             panic!(
                 "{lane} case {case}: a forward window refused; {}",
                 test_utils::fuzz::replay()

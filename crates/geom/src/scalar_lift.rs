@@ -139,138 +139,171 @@
 use geom_core::Real;
 #[cfg(doc)]
 use geom_core::UnitVec3;
+#[cfg(any(test, feature = "test-support"))]
 use geom_core::lift::Lift;
+use geom_core::lift::Walk;
+use geom_core::scalar_map::MapScalar;
 
 use crate::curves::Curve3;
-use crate::surfaces::Surface;
+use crate::surfaces::{ApproxSurface, Surface};
 
 #[cfg(doc)]
 use crate::curves::{Circle, Ellipse};
 #[cfg(doc)]
-use crate::surfaces::{ApproxSurface, SurfaceDescription};
+use crate::surfaces::SurfaceDescription;
 #[cfg(doc)]
 use geom_core::KnotVector;
 
 impl<T: Real> Curve3<T> {
-    /// **The same curve at another scalar** (module docs): a frame or a
-    /// direction re-minted there ([`crate::Frame::map_scalar`],
-    /// [`UnitVec3::map_scalar`]), every other analytic field through the
-    /// lift, the NURBS payload through [`NurbsCurve3::map_scalar`].
-    /// Poison travels.
+    /// **The same curve at another scalar**, by a record map's walk
+    /// (module docs): a frame or a direction re-minted there (each by
+    /// its own walk), every other analytic field through the walk, the
+    /// NURBS payload through its own. Poison travels.
     ///
-    /// The lift is sealed ([`Lift`]): a conic's sizes cross as sizes
-    /// ([`geom_core::Size::lifted`]) and a spiric's ring with its
-    /// decision ([`crate::RingTorus::lifted`]), which an arbitrary map
-    /// would not keep.
-    #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Curve3<U> {
-        let f = |x| lift.of(x);
+    /// The walk is sealed ([`geom_core::lift::Walk`]): a conic's sizes
+    /// cross as sizes ([`geom_core::Size::lifted`]) and a spiric's ring
+    /// with its decision ([`crate::RingTorus::lifted`]), which an
+    /// arbitrary map would not keep.
+    pub(crate) fn walk<W: Walk<T>>(&self, w: &W) -> Curve3<W::To> {
+        let f = |x| w.of(x);
         match self {
             Curve3::Line(crate::Line { origin, dir }) => {
-                Curve3::line(origin.map(f), dir.map_scalar(f))
+                Curve3::line(origin.map(f), MapScalar::walked(dir, w))
             }
-            Curve3::Circle(c) => Curve3::Circle(c.map_scalar(|at| at.map_scalar(f), &lift)),
-            Curve3::Ellipse(e) => Curve3::Ellipse(e.map_scalar(|at| at.map_scalar(f), &lift)),
+            Curve3::Circle(c) => Curve3::Circle(c.walk_by(|at| at.walk(w), w)),
+            Curve3::Ellipse(e) => Curve3::Ellipse(e.walk_by(|at| at.walk(w), w)),
             Curve3::Spiric {
                 frame,
                 ring,
                 offset,
             } => Curve3::Spiric {
-                frame: frame.map_scalar(f),
-                ring: ring.lifted(&lift),
+                frame: frame.walk(w),
+                ring: ring.lifted(w),
                 offset: f(*offset),
             },
-            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
-            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.map_scalar(f))),
+            Curve3::Nurbs(n) => Curve3::Nurbs(std::sync::Arc::new(n.walk_by(f))),
+            Curve3::Periodic(n) => Curve3::Periodic(std::sync::Arc::new(n.walk_by(f))),
         }
+    }
+
+    /// **A test's fixture curve built at `U`**, every number through
+    /// `lift` ([`Self::walk`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, lift: impl Lift<T, U>) -> Curve3<U> {
+        self.walk(&geom_core::lift::Stated(|x| lift.of(x)))
     }
 }
 
 impl<T: Real> Surface<T> {
-    /// **The same surface at another scalar** (module docs): a frame
-    /// re-minted there ([`crate::Frame::map_scalar`]), every other analytic
-    /// field through `f`, the NURBS payload through
-    /// [`NurbsSurface::map_scalar`], the approximating payload through
-    /// [`ApproxSurface::map_scalar`]. Poison travels.
-    ///
-    /// The lift is sealed ([`Lift`]): a cylinder's and a sphere's radius
-    /// and a torus's ring cross with their decision
-    /// ([`crate::Radius::lifted`], [`crate::RingTorus::lifted`]), which an
-    /// arbitrary map would not keep.
-    #[must_use]
-    pub fn map_scalar<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
-        let f = |x| lift.of(x);
-        self.map_with(&lift, &f, |frame| frame.map_scalar(f))
-    }
-
-    /// **A test's reading of this surface at another scalar**, its frame
-    /// read by `frame` as the caller states rather than by
-    /// [`crate::Frame::map_scalar`]: a row that samples an enclosure's
-    /// surface at its midpoints, which is no frame read, states the
-    /// frame it samples on (squared from the midpoints at `f64`).
-    #[cfg(any(test, feature = "test-support"))]
-    #[must_use]
-    pub fn map_scalar_on<U: Real>(
+    /// **The same surface at another scalar**, by a record map's walk
+    /// (module docs), but for an approximating surface, which `approx`
+    /// answers: a frame re-minted there (its own walk), every other
+    /// analytic field through the walk, the NURBS payload through its
+    /// own. Poison travels. The walk is sealed: a cylinder's and a
+    /// sphere's radius and a torus's ring cross with their decision
+    /// ([`crate::Radius::lifted`], [`crate::RingTorus::lifted`]).
+    fn walk_with<W: Walk<T>>(
         &self,
-        lift: impl Lift<T, U>,
-        frame: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
-    ) -> Surface<U> {
-        self.map_with(&lift, &|x| lift.of(x), frame)
-    }
-
-    fn map_with<U: Real>(
-        &self,
-        lift: &impl Lift<T, U>,
-        f: &impl Fn(T) -> U,
-        frame_of: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
-    ) -> Surface<U> {
+        w: &W,
+        frame_of: impl Fn(&crate::Frame<T>) -> crate::Frame<W::To>,
+        approx: impl FnOnce(&ApproxSurface<T>) -> Surface<W::To>,
+    ) -> Surface<W::To> {
         match self {
             Surface::Plane { frame } => Surface::Plane {
                 frame: frame_of(frame),
             },
             Surface::Cylinder { frame, radius } => Surface::Cylinder {
                 frame: frame_of(frame),
-                radius: radius.lifted(lift),
+                radius: radius.lifted(w),
             },
             Surface::Cone { frame, half_angle } => Surface::Cone {
                 frame: frame_of(frame),
-                half_angle: half_angle.lifted(lift),
+                half_angle: half_angle.lifted(w),
             },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
-                radius: radius.lifted(lift),
+                radius: radius.lifted(w),
             },
             Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
-                ring: ring.lifted(lift),
+                ring: ring.lifted(w),
             },
             Surface::Spindle { frame, sheet } => Surface::Spindle {
                 frame: frame_of(frame),
-                sheet: sheet.lifted(lift),
+                sheet: sheet.lifted(w),
             },
-            Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.map_scalar(f))),
-            Surface::Approx(a) => Surface::Approx(std::sync::Arc::new(a.map_scalar(f))),
+            Surface::Nurbs(n) => Surface::Nurbs(std::sync::Arc::new(n.walk_by(|x| w.of(x)))),
+            Surface::Approx(a) => approx(a),
         }
     }
+
+    /// **A test's fixture surface built at `U`**, every number through
+    /// `lift` ([`Self::walk_with`]): test builds only. An approximating
+    /// surface is no fixture of this door: no certificate crosses a
+    /// scalar, so a row builds one at its scalar by its certifier.
+    ///
+    /// # Panics
+    ///
+    /// On an approximating surface.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, lift: impl Lift<T, U>) -> Surface<U> {
+        let w = geom_core::lift::Stated(|x| lift.of(x));
+        self.walk_with(&w, |frame| frame.walk(&w), |_| no_approx_fixture())
+    }
+
+    /// **A test's reading of this surface at another scalar**, its frame
+    /// read by `frame` as the caller states rather than by its walk: a
+    /// row that samples an enclosure's surface at its midpoints, which is
+    /// no frame read, states the frame it samples on (squared from the
+    /// midpoints at `f64`). Test builds only.
+    ///
+    /// # Panics
+    ///
+    /// On an approximating surface ([`Self::fixture_at`]).
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at_on<U: Real>(
+        &self,
+        lift: impl Lift<T, U>,
+        frame: impl Fn(&crate::Frame<T>) -> crate::Frame<U>,
+    ) -> Surface<U> {
+        let w = geom_core::lift::Stated(|x| lift.of(x));
+        self.walk_with(&w, frame, |_| no_approx_fixture())
+    }
+}
+
+/// An approximating surface asked of a fixture walk.
+#[cfg(any(test, feature = "test-support"))]
+#[expect(
+    clippy::panic,
+    reason = "a test-support door asked for a fixture it does not build: the row is wrong"
+)]
+fn no_approx_fixture<S>() -> S {
+    panic!(
+        "an approximating surface is no fixture of a scalar walk: its certificate is earned at its \
+         scalar, so a row builds it there by its certifier"
+    )
 }
 
 /// **A carrier in a record map** ([`geom_core::scalar_map`]): its own
-/// door ([`Curve3::map_scalar`]).
+/// walk ([`Curve3::walk`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     type At<U: Real> = Curve3<U>;
     fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Curve3<W::To> {
-        Curve3::map_scalar(self, lift)
+        self.walk(lift)
     }
 }
 
-/// The NURBS nets, a periodic cubic and a frame in a record map: each
-/// by its own structural walk.
-macro_rules! walked_by_map_scalar {
+/// The NURBS nets and a periodic cubic in a record map: each by its own
+/// structural walk.
+macro_rules! walked_by_walk_by {
     ($($family:ident),* $(,)?) => {$(
         impl<T: Real> geom_core::scalar_map::MapScalar<T> for $family<T> {
             type At<U: Real> = $family<U>;
             fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> $family<W::To> {
-                self.map_scalar(|x| walk.of(x))
+                self.walk_by(|x| walk.of(x))
             }
         }
     )*};
@@ -280,13 +313,15 @@ use crate::Frame;
 use crate::curves::{NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
 use crate::surfaces::NurbsSurface;
 
-walked_by_map_scalar!(
-    NurbsCurve2,
-    NurbsCurve3,
-    PeriodicNurbs3,
-    NurbsSurface,
-    Frame
-);
+walked_by_walk_by!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
+
+/// A frame in a record map: its motion's walk ([`Frame::walk`]).
+impl<T: Real> MapScalar<T> for Frame<T> {
+    type At<U: Real> = Frame<U>;
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Frame<W::To> {
+        self.walk(walk)
+    }
+}
 
 impl NurbsCurve3<geom_core::Interval> {
     /// **This net with every number read as its bracket**
@@ -296,7 +331,7 @@ impl NurbsCurve3<geom_core::Interval> {
     /// brackets it reads.
     #[must_use]
     pub fn bracketed(&self) -> Self {
-        self.map_scalar(geom_core::Interval::from_certified::<geom_core::Interval>)
+        self.walk_by(geom_core::Interval::from_certified::<geom_core::Interval>)
     }
 }
 
@@ -308,18 +343,16 @@ impl<T: geom_core::Bounds> Curve3<T> {
     /// carriers, not a crossing: nothing takes it back to `T`.
     #[must_use]
     pub fn stated_lower_ends(&self) -> Option<Curve3<f64>> {
-        let lo = |x: T| geom_core::Bounds::lo(x);
+        use geom_core::scalar_map::Reads;
         let sizes = geom_core::lift::LowerEnd;
         match self {
             Curve3::Line(l) => Some(Curve3::Line(crate::Line {
-                origin: l.origin.map(lo),
-                dir: l.dir.map_scalar(lo),
+                origin: l.origin.lower_ends(),
+                dir: l.dir.lower_ends(),
             })),
-            Curve3::Circle(c) => Some(Curve3::Circle(
-                c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-            )),
+            Curve3::Circle(c) => Some(Curve3::Circle(c.try_walk_by(|at| at.lower_ends(), &sizes)?)),
             Curve3::Ellipse(e) => Some(Curve3::Ellipse(
-                e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+                e.try_walk_by(|at| at.lower_ends(), &sizes)?,
             )),
             Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
         }
@@ -371,7 +404,7 @@ impl<T: Real> SurfaceImage<T> {
     }
 }
 
-/// Its own door ([`Surface::map_scalar`]), but for an approximating
+/// Its own walk ([`Surface::walk_with`]), but for an approximating
 /// surface: its spec at the target ([`ApproxSurface::spec_at`]), its
 /// certificate dropped ([`SurfaceImage::Approx`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
@@ -385,7 +418,11 @@ impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
-            | Surface::Spindle { .. } => SurfaceImage::Surface(Surface::map_scalar(self, lift)),
+            | Surface::Spindle { .. } => SurfaceImage::Surface(self.walk_with(
+                lift,
+                |frame| frame.walk(lift),
+                |_| unreachable!("the approximating arm is matched above"),
+            )),
         }
     }
 }

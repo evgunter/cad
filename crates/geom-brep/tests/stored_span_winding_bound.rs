@@ -122,7 +122,7 @@ fn meridian_carrier<T: Real>(kind: Kind, u: f64) -> Curve3<T> {
         Kind::Cone => Curve3::line(
             p(0.0, 0.0, 0.0),
             geom_core::UnitVec3::checked(Vec3::new(HALF.sin() * c, HALF.sin() * s, HALF.cos()))
-                .map_scalar(T::from_f64),
+                .fixture_at(T::from_f64),
         ),
         // `axis × u_ref = ẑ`, so the parameter is the latitude (sphere)
         // or the minor angle (torus).

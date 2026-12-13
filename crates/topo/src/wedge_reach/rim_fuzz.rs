@@ -133,7 +133,7 @@ fn a_rims_crossing_count_is_the_parity_of_its_edges_counts() {
                 .iter()
                 .map(|(c, (a, b), u)| {
                     (
-                        c.map_scalar(geom_core::lift::Stated(lift)),
+                        c.fixture_at(geom_core::lift::Stated(lift)),
                         (lift(*a), lift(*b)),
                         *u,
                     )

@@ -220,7 +220,7 @@ fn channel_vector_area(chart: Chart, e: &TrimEdgeQ) -> Vec3<f64> {
 /// envelope times its certified length bound.
 fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
     let speed = n
-        .map_scalar(Interval::from_certified)
+        .fixture_at(Interval::from_certified)
         .speed_upper_bound()
         .to_meters(pt(1.0));
     (pt(env) * speed).hi()
@@ -232,7 +232,7 @@ fn ribbon_of(n: &NurbsCurve3<f64>, env: f64) -> f64 {
 fn carrier_term(chart: Chart, n: &NurbsCurve3<f64>, forward: bool) -> RationalEdgeQ {
     let iv = Interval::from_certified;
     rational_edge_q(
-        &n.map_scalar(iv),
+        &n.fixture_at(iv),
         pt(0.0),
         pt(1.0),
         forward,

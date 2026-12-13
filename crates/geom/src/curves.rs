@@ -2313,7 +2313,7 @@ mod tests {
             Point3::new(1.0, -2.0, 0.5),
             stated_direction(Vec3::new(0.6, 0.8, 0.0)),
         );
-        let Curve3::Line(lifted) = line.map_scalar(geom_core::lift::Embed) else {
+        let Curve3::Line(lifted) = line.fixture_at(geom_core::lift::Embed) else {
             panic!("a line lifts to a line")
         };
         let at = lifted.at(Interval::from_f64(2.5));
@@ -2521,7 +2521,7 @@ mod tests {
             seed in prop_oneof![-100.0..-0.01f64, 0.01..100.0f64],
         ) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+            let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
             let p = cd.eval(Dual::new(theta, seed));
             let d = c.deriv(theta);
             // Value channel: bit-identical to the f64 evaluation.
@@ -2540,7 +2540,7 @@ mod tests {
         #[test]
         fn circle_deriv2_matches_dual_of_deriv(theta in -50.0..50.0f64) {
             let c = tilted_circle();
-            let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+            let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
             let d = cd.deriv(Dual::variable(theta));
             let d2 = c.deriv2(theta);
             prop_assert!((d.x.deriv - d2.x).abs() <= 1e-12);
@@ -2553,7 +2553,7 @@ mod tests {
         #[test]
         fn line_deriv_matches_dual_of_eval(t in -1.0e3..1.0e3f64) {
             let line = Curve3::line(Point3::new(1.0, -2.0, 0.5), crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)));
-            let ld: Curve3<Dual64> = line.map_scalar(geom_core::lift::Embed);
+            let ld: Curve3<Dual64> = line.fixture_at(geom_core::lift::Embed);
             let p = ld.eval(Dual::variable(t));
             let d = line.deriv(t);
             prop_assert_eq!(p.x.deriv.to_bits(), d.x.to_bits());
@@ -3162,7 +3162,7 @@ mod tests {
         #[test]
         fn ellipse_derivs_match_duals(theta in -50.0..50.0f64) {
             let e = tilted_ellipse();
-            let ed: Curve3<Dual64> = e.map_scalar(geom_core::lift::Embed);
+            let ed: Curve3<Dual64> = e.fixture_at(geom_core::lift::Embed);
             let p = ed.eval(Dual::variable(theta));
             let pf = e.eval(theta);
             prop_assert_eq!(p.x.value.to_bits(), pf.x.to_bits());
@@ -3519,7 +3519,7 @@ mod tests {
         fn spiric_eval_encloses_the_f64_point_and_its_residuals_straddle_zero() {
             let c = tilted_spiric();
             let (center, axis, u_ref, big_r, r, d) = spiric_fields(&c);
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (ci_center, ci_axis, ci_u_ref) = (
                 center.map(Interval::from_f64),
                 axis.map(Interval::from_f64),
@@ -3554,7 +3554,7 @@ mod tests {
         #[test]
         fn spiric_arc_aabb_contains_every_sample_at_interval() {
             let c = tilted_spiric();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (t0, t1) = (Interval::from_f64(0.4), Interval::from_f64(2.9));
             let b = boxes::conic_arc_aabb(&ci, t0, t1, ci.eval(t0), ci.eval(t1)).expect("boxes");
             for i in 0..10_000 {
@@ -3635,7 +3635,7 @@ mod tests {
         #[test]
         fn ellipse_residuals_enclose_zero() {
             let e = super::tilted_ellipse();
-            let ei = e.map_scalar(geom_core::lift::Embed);
+            let ei = e.fixture_at(geom_core::lift::Embed);
             let Curve3::Ellipse(ellipse) = ei else {
                 panic!("fixture is an ellipse");
             };
@@ -3715,7 +3715,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let c = quarter_circle_nurbs();
-        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+        let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
         for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
             let p = cd.eval(Dual::variable(t));
             let q = c.eval(t);
@@ -3791,7 +3791,7 @@ mod tests {
         let Curve3::Nurbs(source) = &c else {
             panic!("fixture is a NURBS");
         };
-        let cd: Curve3<Dual64> = c.map_scalar(geom_core::lift::Embed);
+        let cd: Curve3<Dual64> = c.fixture_at(geom_core::lift::Embed);
         let Curve3::Nurbs(lifted) = &cd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -4015,7 +4015,7 @@ mod tests {
         #[test]
         fn circle_residuals_enclose_zero() {
             let c = super::tilted_circle();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let (center, axis, r) = match ci {
                 Curve3::Circle(circle) => {
                     let (center, axis) = (circle.frame().origin(), circle.frame().axis());
@@ -4050,7 +4050,7 @@ mod tests {
                 Point3::new(1.0, -2.0, 0.5),
                 crate::stated_direction(Vec3::new(3.0 / 13.0, 4.0 / 13.0, 12.0 / 13.0)),
             );
-            let li = line.map_scalar(geom_core::lift::Embed);
+            let li = line.fixture_at(geom_core::lift::Embed);
             for t in [0.0, 1.75, -3.5e2, 1234.5678] {
                 let p = line.eval(t);
                 let pi = li.eval(Interval::from_f64(t));
@@ -4064,7 +4064,7 @@ mod tests {
         /// so the θ-evaluation and the shifted evaluation must overlap.
         #[test]
         fn circle_periodicity_containment_form() {
-            let ci = super::tilted_circle().map_scalar(geom_core::lift::Embed);
+            let ci = super::tilted_circle().fixture_at(geom_core::lift::Embed);
             let theta = Interval::from_f64(0.7);
             let k = Interval::from_f64(3.0);
             let p = ci.eval(theta);
@@ -4086,7 +4086,7 @@ mod tests {
         /// and an all-poison Nurbs net poisons at interval type too.
         #[test]
         fn poison_propagates_at_interval() {
-            let ci = super::xy_circle(2.0).map_scalar(geom_core::lift::Embed);
+            let ci = super::xy_circle(2.0).fixture_at(geom_core::lift::Embed);
             let p = ci.eval(Interval::from_f64(f64::NAN));
             assert!(p.x.lo().is_nan() && p.y.lo().is_nan() && p.z.lo().is_nan());
             let n: Curve3<Interval> = crate::test_support::poisoned_nurbs_segment();
@@ -4101,7 +4101,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let c = super::quarter_circle_nurbs();
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             for t in [0.0, 0.3, 0.5, 0.75, 1.0] {
                 let p = ci.eval(Interval::from_f64(t));
                 let q = c.eval(t);
@@ -4134,7 +4134,7 @@ mod tests {
             let Curve3::Nurbs(source) = &c else {
                 panic!("fixture is a NURBS");
             };
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let Curve3::Nurbs(lifted) = &ci else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -4178,10 +4178,10 @@ mod tests {
             // Lift f64 → Interval → Dual<Interval>, constants throughout
             // except the evaluation parameter.
             let cd: Curve3<DualInterval> = c
-                .map_scalar(geom_core::lift::Embed)
-                .map_scalar(geom_core::lift::Stated(Dual::constant));
+                .fixture_at(geom_core::lift::Embed)
+                .fixture_at(geom_core::lift::Stated(Dual::constant));
             let p = cd.eval(Dual::variable(Interval::from_f64(0.7)));
-            let ci = c.map_scalar(geom_core::lift::Embed);
+            let ci = c.fixture_at(geom_core::lift::Embed);
             let d = ci.deriv(Interval::from_f64(0.7));
             for (dual_ch, closed) in [(p.x.deriv, d.x), (p.y.deriv, d.y), (p.z.deriv, d.z)] {
                 assert!(

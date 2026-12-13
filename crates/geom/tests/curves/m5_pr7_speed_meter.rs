@@ -612,7 +612,7 @@ fn a_degree_two_net_the_refined_scan_read_higher_still_meters() {
     )
     .unwrap();
     use geom_core::{Bounds, Interval, Real};
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     let (m, mi) = (c.speed_lower_bound().get(), ci.speed_lower_bound().get());
     // The least enclosure ceiling of the speed over a grid: at least the
     // true minimum, so a meter above it is unsound with certainty.
@@ -664,7 +664,7 @@ fn a_rational_carrier_past_degree_28_refuses() {
     let c = net(29);
     let m = c.speed_lower_bound().get();
     let mi = c
-        .map_scalar(<geom_core::Interval as geom_core::Real>::from_f64)
+        .fixture_at(<geom_core::Interval as geom_core::Real>::from_f64)
         .speed_lower_bound()
         .get();
     assert!(

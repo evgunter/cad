@@ -464,7 +464,7 @@ fn a_projected_nets_rate_box_refuses_a_span_past_its_domain() {
     for ((name, chart, _), (_, wide_chart, _)) in charts::<f64>().into_iter().zip(charts()) {
         for (net_name, net) in [("cubic", cubic()), ("hyperbola", hyperbola())] {
             let (d0, d1) = net.domain();
-            let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+            let wide_net = Arc::new(net.fixture_at(Interval::from_f64));
             let image = projected(chart, FramedCarrier::Net(net), d0, d1);
             let wide = projected(wide_chart, FramedCarrier::Net(wide_net), d0, d1);
             let mid = 0.5 * (d0 + d1);
@@ -600,7 +600,7 @@ fn a_net_image_read_at_a_point_holds_its_derivative_there() {
     ];
     let net = Arc::new(geom::NurbsCurve2::new(kv, pts, vec![1.0, 2.0, 1.0, 0.5, 1.0]).unwrap());
     let image = Pcurve::General(Arc::clone(&net));
-    let wide = Pcurve::General(Arc::new(net.map_scalar(Interval::from_f64)));
+    let wide = Pcurve::General(Arc::new(net.fixture_at(Interval::from_f64)));
     let slope = |a: f64, b: f64| {
         let (p, q) = (net.eval_at(a), net.eval_at(b));
         [(q.x - p.x) / (b - a), (q.y - p.y) / (b - a)]
@@ -753,7 +753,7 @@ fn a_projected_rate_box_turns_with_each_pieces_branch() {
     }
     for weights in [[1.0, 0.05, 1.0, 1.0], [1.0, 1.0, 20.0, 1.0]] {
         let net = turning_net(&weights);
-        let wide_net = Arc::new(net.map_scalar(Interval::from_f64));
+        let wide_net = Arc::new(net.fixture_at(Interval::from_f64));
         for ((name, chart, angles), (_, wide_chart, _)) in charts_about::<f64>(0.5)
             .into_iter()
             .zip(charts_about(0.5))

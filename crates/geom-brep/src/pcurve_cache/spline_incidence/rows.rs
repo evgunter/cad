@@ -156,7 +156,7 @@ fn a_samples_floor_is_below_a_chart_points_distance() {
     let (mut f64s, mut intervals) = (Tally::default(), Tally::default());
     for case in 0..test_utils::fuzz::scaled(400) {
         let (chart, mode) = patch(&mut rng);
-        let lifted = chart.map_scalar(lift);
+        let lifted = chart.fixture_at(lift);
         let ((u0, u1), (v0, v1)) = (
             chart.knot_values_u().domain(),
             chart.knot_values_v().domain(),
@@ -336,7 +336,7 @@ fn corner_family(rng: &mut test_utils::fuzz::Rng, band: Band) -> Tally {
         let chart = NurbsSurface::new(k.clone(), k, control, weights).unwrap();
         let q = corner
             + Vec3::new(-1.0, -1.0, 1.0).normalize() * (band.escalate() * rng.range(1.5, 20.0));
-        let upper = (q.map(lift) - chart.map_scalar(lift).eval(lift(0.0), lift(0.0)))
+        let upper = (q.map(lift) - chart.fixture_at(lift).eval(lift(0.0), lift(0.0)))
             .norm()
             .hi();
         tally.read(&Net::of(&chart, band).unwrap(), q, upper, band);
@@ -377,7 +377,7 @@ fn row_family(rng: &mut test_utils::fuzz::Rng, band: Band) -> Tally {
         let u = rng.range(0.0, 1.0);
         let q = chart.eval(u, 0.0)
             + Vec3::new(0.0, -1.0, 0.0) * (band.escalate() * rng.range(1.5, 50.0));
-        let upper = (q.map(lift) - chart.map_scalar(lift).eval(lift(u), lift(0.0)))
+        let upper = (q.map(lift) - chart.fixture_at(lift).eval(lift(u), lift(0.0)))
             .norm()
             .hi();
         tally.read(&Net::of(&chart, band).unwrap(), q, upper, band);
@@ -417,7 +417,7 @@ fn big_family(rng: &mut test_utils::fuzz::Rng, band: Band) -> Tally {
             chart.knot_values_v().domain(),
         );
         let (u, v) = (rng.range(u0, u1), rng.range(v0, v1));
-        let at = chart.map_scalar(lift).eval(lift(u), lift(v));
+        let at = chart.fixture_at(lift).eval(lift(u), lift(v));
         let mid = |x: Interval| 0.5 * (x.lo() + x.hi());
         let q = Point3::new(mid(at.x), mid(at.y), mid(at.z));
         let upper = (q.map(lift) - at).norm().hi();
@@ -663,7 +663,7 @@ fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
         let (chart, _) = knotted(&mut rng);
         agree(&chart, "f64");
         agree(
-            &chart.map_scalar(<Interval as geom_core::Real>::from_f64),
+            &chart.fixture_at(<Interval as geom_core::Real>::from_f64),
             "Interval",
         );
     }
@@ -1125,7 +1125,7 @@ fn ring<T: geom_core::Real>() -> Surface<T> {
         weights,
     )
     .unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// A circle about the ring's axis at `z = 0.5`, of radius `r`, over the

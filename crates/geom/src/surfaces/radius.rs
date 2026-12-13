@@ -545,7 +545,7 @@ mod tests {
             ),
             radius: r,
         };
-        let lifted: crate::Surface<Interval> = cylinder.map_scalar(Embed);
+        let lifted: crate::Surface<Interval> = cylinder.fixture_at(Embed);
         let crate::Surface::Cylinder { radius, .. } = lifted else {
             panic!("a cylinder lifts to a cylinder");
         };

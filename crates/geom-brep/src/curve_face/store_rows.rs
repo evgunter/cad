@@ -84,9 +84,9 @@ fn lifted(p: f64, build: impl Fn(f64) -> (Curve3<f64>, (f64, f64), Surface<f64>)
     assert!(proposed, "the row reads a searched door");
     let lift = seeded(p);
     let (dual, _) = stored(
-        &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+        &carrier.fixture_at(geom_core::lift::Stated(&lift)),
         (lift(span.0), lift(span.1)),
-        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+        &surface.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let delta = 1e-6;
     let at = |q: f64| {
@@ -345,8 +345,8 @@ fn a_lines_crossing_of_a_spline_chart_at_a_dual_refuses_as_not_built() {
     assert!(proposed, "the line arm proposes its crossing");
     let lift = |x: f64| Dual64::constant(x);
     let (carrier, surface) = (
-        line.map_scalar(geom_core::lift::Stated(&lift)),
-        surface.map_scalar(geom_core::lift::Stated(&lift)),
+        line.fixture_at(geom_core::lift::Stated(&lift)),
+        surface.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let on = Span::new(&carrier, (lift(span.0), lift(span.1)));
     let found = cross(&on, &surface, band()).expect("a dual reads the base build's meetings");
@@ -648,8 +648,8 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
     };
     let lift = Dual64::constant;
     let (carrier, surface) = (
-        line.map_scalar(geom_core::lift::Stated(&lift)),
-        plane.map_scalar(geom_core::lift::Stated(&lift)),
+        line.fixture_at(geom_core::lift::Stated(&lift)),
+        plane.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let found = Proposal::stated_at(&carrier, lift(0.5));
     let span = Span::new(&carrier, (lift(0.0), lift(1.0)));
@@ -671,7 +671,7 @@ fn a_flat_or_straddling_slope_refuses_its_lift() {
     let wide = |x: f64| DualInterval::constant(Interval::from_bounds(x - 1e-3, x + 1e-3));
     let exact = |x: f64| DualInterval::constant(Interval::from_bounds(x, x));
     let (carrier, surface) = (
-        flat.map_scalar(geom_core::lift::Stated(&wide)),
+        flat.fixture_at(geom_core::lift::Stated(&wide)),
         Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(exact(0.0), exact(0.0), exact(0.0)),
@@ -802,7 +802,7 @@ fn a_proposal_prints_no_tangent() {
         Point3::new(0.0, 0.2, 0.0),
         geom::stated_direction(Vec3::unit_x()),
     )
-    .map_scalar(geom_core::lift::Stated(&lift));
+    .fixture_at(geom_core::lift::Stated(&lift));
     let found = Proposal::stated_at(&line, Dual64::variable(0.25));
     let shown = format!("{found:?}");
     assert!(

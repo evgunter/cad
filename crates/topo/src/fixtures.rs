@@ -1458,15 +1458,14 @@ pub(crate) fn bowed_patch() -> geom::NurbsSurface<f64> {
 
 /// The certified `Approx` surface of [`bowed_patch`]'s `+0.05` offset,
 /// at the RUN's tolerance — the smallest subject that reaches the
-/// offset-fit door, lifted to `T` verbatim
-/// (`geom::ApproxSurface::map_scalar`, which carries the stored
-/// certificate rather than re-deriving it, so the lift is available at
-/// scalars that have no fit).
+/// offset-fit door, its spec built at `T` and certified there by a
+/// certifier that states the `f64` run's certificate, so the fixture is
+/// available at scalars that have no fit.
 pub(crate) fn bowed_offset_approx<T: geom_core::Real>() -> geom::ApproxSurface<T> {
     let tol = Tol::witness();
     let approx = geom_brep::approx_offset_surface(std::sync::Arc::new(bowed_patch()), 0.05, tol)
         .expect("the bowed patch's offset fits at every eps row the gate commits");
-    approx.map_scalar(T::from_f64)
+    approx.stated_fixture_at(T::from_f64)
 }
 
 /// The `mvfs` seed body with [`bowed_offset_approx`] on its one face —

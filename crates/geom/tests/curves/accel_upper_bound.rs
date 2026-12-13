@@ -23,7 +23,7 @@ fn curve(knots: Vec<f64>, p: usize, pts: &[(f64, f64)], w: Vec<f64>) -> NurbsCur
 /// The `Interval` door's upper end: the certified bound.
 fn bound(c: &NurbsCurve3<f64>) -> f64 {
     let b = c
-        .map_scalar(<Interval as Real>::from_f64)
+        .fixture_at(<Interval as Real>::from_f64)
         .accel_upper_bound();
     assert!(b.is_certified(), "the bound refused: {b:?}");
     b.hi()
@@ -32,7 +32,7 @@ fn bound(c: &NurbsCurve3<f64>) -> f64 {
 /// The greatest certified LOWER end of `‖C″(t)‖` over `n + 1` parameters:
 /// at most the true sup, so a bound below it is unsound with certainty.
 fn sampled_floor(c: &NurbsCurve3<f64>, n: usize) -> f64 {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     let (lo, hi) = c.domain();
     #[allow(clippy::cast_precision_loss)]
     (0..=n)
@@ -127,7 +127,7 @@ fn the_bound_covers_the_named_carriers() {
     );
     assert!(
         !circle
-            .map_scalar(<Interval as Real>::from_f64)
+            .fixture_at(<Interval as Real>::from_f64)
             .accel_upper_bound()
             .hi()
             .is_finite(),
@@ -400,7 +400,7 @@ fn a_negative_speed_floor_bounds_no_curvature() {
 /// The greatest certified LOWER end of `‖C″(t)‖` over `n + 1` parameters
 /// of the run `(t0, t1)`.
 fn sampled_floor_over(c: &NurbsCurve3<f64>, (t0, t1): (f64, f64), n: usize) -> f64 {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     #[allow(clippy::cast_precision_loss)]
     (0..=n)
         .map(|i| {
@@ -441,7 +441,7 @@ fn a_crease_costs_only_the_runs_that_hold_it() {
         ],
         vec![1.0, h, 1.0, h, 1.0, h, 1.0, h, 1.0],
     );
-    let ci = circle.map_scalar(<Interval as Real>::from_f64);
+    let ci = circle.fixture_at(<Interval as Real>::from_f64);
     let at = |run: (f64, f64)| {
         ci.accel_upper_bound_over((Interval::from_f64(run.0), Interval::from_f64(run.1)))
     };

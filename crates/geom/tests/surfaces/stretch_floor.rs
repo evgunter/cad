@@ -67,7 +67,7 @@ fn sampled_min(
     n: usize,
     f: impl Fn(Vec3<Interval>, Vec3<Interval>) -> Interval,
 ) -> f64 {
-    let si = s.map_scalar(<Interval as Real>::from_f64);
+    let si = s.fixture_at(<Interval as Real>::from_f64);
     let (u0, u1) = s.knots_u_f64_interim().domain();
     let (v0, v1) = s.knots_v_f64_interim().domain();
     let mut least = f64::INFINITY;

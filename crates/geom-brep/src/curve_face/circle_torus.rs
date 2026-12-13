@@ -2056,9 +2056,9 @@ mod tests {
             circle_frame,
             geom_core::Size::fixture(v[8]),
         ))
-        .map_scalar(geom_core::lift::Stated(T::from_f64));
+        .fixture_at(geom_core::lift::Stated(T::from_f64));
         let torus = geom::Surface::Torus {
-            frame: torus_frame.map_scalar(T::from_f64),
+            frame: torus_frame.fixture_at(T::from_f64),
             ring: geom::RingTorus::fixture(at(v[18]), at(v[19]), geom_core::Tol::witness()),
         };
         match circle_torus_roots(&carrier, at(v[0]), at(v[1]), &torus, band) {

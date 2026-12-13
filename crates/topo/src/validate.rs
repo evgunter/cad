@@ -13530,7 +13530,7 @@ mod tests {
         ];
         for (name, surface, expected) in rows {
             let at_f64 = surface_datum_errors(face, &surface);
-            let lifted: Surface<Interval> = surface.map_scalar(geom_core::lift::Embed);
+            let lifted: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
             let at_interval = surface_datum_errors(face, &lifted);
             assert_eq!(at_f64, expected, "{name}, at f64");
             assert_eq!(at_interval, expected, "{name}, at Interval");

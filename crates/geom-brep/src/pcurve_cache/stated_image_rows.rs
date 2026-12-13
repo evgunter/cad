@@ -66,7 +66,7 @@ impl Wall {
                     vec![1.0; 6],
                 )
                 .unwrap();
-                Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+                Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
             }
         }
     }
@@ -183,7 +183,7 @@ impl Bump {
     }
 
     fn carrier<T: Decide>(self, wall: Wall) -> Curve3<T> {
-        Curve3::Nurbs(Arc::new(self.net(wall).map_scalar(T::from_f64)))
+        Curve3::Nurbs(Arc::new(self.net(wall).fixture_at(T::from_f64)))
     }
 }
 
@@ -210,7 +210,7 @@ impl Stated {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                Pcurve::General(Arc::new(image.map_scalar(T::from_f64)))
+                Pcurve::General(Arc::new(image.fixture_at(T::from_f64)))
             }
         }
     }

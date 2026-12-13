@@ -85,7 +85,7 @@ fn table<T: Real + std::fmt::Debug>(lp: &ProfileLoop<T>) -> String {
 #[test]
 fn r1_embed_is_the_identity_at_f64_bit_for_bit() {
     let src = awkward();
-    let door: ProfileLoop<f64> = src.map_scalar(<f64 as Real>::from_f64);
+    let door: ProfileLoop<f64> = src.fixture_at(<f64 as Real>::from_f64);
     for (i, (d, w)) in door.vertices().iter().zip(src.vertices()).enumerate() {
         assert_eq!(d.x.to_bits(), w.x.to_bits(), "vertex {i} x vs the source");
         assert_eq!(d.y.to_bits(), w.y.to_bits(), "vertex {i} y vs the source");
@@ -112,7 +112,7 @@ fn r1_embed_is_total_on_a_poisoned_table() {
         (Point2::new(f64::INFINITY, 0.0), f64::NAN),
         (Point2::new(1.0, f64::NEG_INFINITY), -0.0),
     ]);
-    let door: ProfileLoop<f64> = src.map_scalar(<f64 as Real>::from_f64);
+    let door: ProfileLoop<f64> = src.fixture_at(<f64 as Real>::from_f64);
     assert_eq!(table(&door), table(&src));
     assert!(
         matches!(door.segments()[0], Segment::Arc(arc) if arc.sweep.is_nan()),
@@ -129,7 +129,7 @@ fn r1_embed_is_total_on_a_poisoned_table() {
 fn r1_embed_carries_each_field_at_interval() {
     use geom_core::Interval;
     let src = awkward();
-    let door: ProfileLoop<Interval> = src.map_scalar(Interval::from_f64);
+    let door: ProfileLoop<Interval> = src.fixture_at(Interval::from_f64);
     let point = |x: f64| format!("{:?}", Interval::from_f64(x));
     let got = |x: &Interval| format!("{x:?}");
     for (i, (d, s)) in door.vertices().iter().zip(src.vertices()).enumerate() {

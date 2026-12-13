@@ -261,7 +261,7 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
         }
         for (_, slot) in &mut body.surfaces {
             if let crate::SurfaceSlot::Described(surface) = slot {
-                *surface = surface.map_scalar(Stated(seeded));
+                *surface = surface.fixture_at(Stated(seeded));
             }
         }
         body
@@ -315,7 +315,7 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
                 top,
                 crate::construction::FaceSurface::New {
                     surface: geom::Surface::Nurbs(std::sync::Arc::new(
-                        chart.map_scalar(Dual64::constant),
+                        chart.fixture_at(Dual64::constant),
                     )),
                     sense: true,
                 },

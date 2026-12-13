@@ -2294,9 +2294,9 @@ pub(super) mod tests {
     fn a_refused_crease_reads_as_not_continuous() {
         let refused = geom_core::test_support::refused_point;
         let w = win((0.0, 0.3, 0.0, 1.0));
-        let certified = multiplicity_2_patch().map_scalar(geom_core::Interval::point);
+        let certified = multiplicity_2_patch().fixture_at(geom_core::Interval::point);
         assert!(NurbsBoxes::new(&certified).first_order_continuous_in(w));
-        let s = multiplicity_2_patch().map_scalar(refused);
+        let s = multiplicity_2_patch().fixture_at(refused);
         assert!(!NurbsBoxes::new(&s).first_order_continuous_in(w));
     }
 

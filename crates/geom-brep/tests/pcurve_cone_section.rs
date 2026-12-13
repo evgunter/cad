@@ -428,8 +428,8 @@ fn a_skew_section_near_the_parabola_certifies() {
 
     let lift = <Interval as Real>::from_f64;
     let (lc, ls) = (
-        carrier.map_scalar(geom_core::lift::Stated(lift)),
-        surface.map_scalar(geom_core::lift::Stated(&lift)),
+        carrier.fixture_at(geom_core::lift::Stated(lift)),
+        surface.fixture_at(geom_core::lift::Stated(&lift)),
     );
     let certify_lifted = |image: &Pcurve<f64>| {
         let &Pcurve::FocalSection(f) = image else {
@@ -595,8 +595,8 @@ fn a_skew_section_minted_at_interval_reads_a_tight_vertex_azimuth() {
     for f in [0.99, 0.9999, 0.999_999] {
         let reached = skew_section(0.5_f64.atan(), 0.1, f).and_then(|(c, s, _)| {
             let (lc, ls) = (
-                c.map_scalar(geom_core::lift::Stated(lift)),
-                s.map_scalar(geom_core::lift::Stated(&lift)),
+                c.fixture_at(geom_core::lift::Stated(lift)),
+                s.fixture_at(geom_core::lift::Stated(&lift)),
             );
             let image = chart_pcurve(&lc, &ls, band()).map_err(|e| {
                 format!(
@@ -675,8 +675,8 @@ fn interval_mints(poses: &[(f64, f64)]) -> Vec<IntervalMint> {
     for &(scale, f) in poses {
         let minted = skew_section(0.5_f64.atan(), scale, f).and_then(|(carrier, surface, k)| {
             let lifted = (
-                carrier.map_scalar(geom_core::lift::Stated(lift)),
-                surface.map_scalar(geom_core::lift::Stated(&lift)),
+                carrier.fixture_at(geom_core::lift::Stated(lift)),
+                surface.fixture_at(geom_core::lift::Stated(&lift)),
             );
             match chart_pcurve(&lifted.0, &lifted.1, band()) {
                 Ok(Pcurve::FocalSection(image)) => Ok(IntervalMint {
@@ -763,8 +763,8 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
     ];
     let certify = |image: Pcurve<Interval>, c: &Curve3<f64>, s: &Surface<f64>| {
         let (lc, ls) = (
-            c.map_scalar(geom_core::lift::Stated(lift)),
-            s.map_scalar(geom_core::lift::Stated(&lift)),
+            c.fixture_at(geom_core::lift::Stated(lift)),
+            s.fixture_at(geom_core::lift::Stated(&lift)),
         );
         PcurveCache::certify(image, lift(-1.0), lift(1.0), &lc, &ls, band())
             .map(|cache| cache.certificate().envelope.hi())

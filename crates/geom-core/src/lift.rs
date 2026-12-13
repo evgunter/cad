@@ -202,13 +202,13 @@ impl<T: Real> Walk<T> for ValueChannel {
 /// fn into<U: geom_core::lift::Encloses>() {}
 /// into::<geom_core::Dual64>();
 /// ```
-pub trait Encloses: Real + encloses_seal::Sealed {
+pub trait Encloses: encloses_seal::Sealed {
     /// `x`'s point enclosure: `[x, x]`, a non-finite `x` poison.
     fn point(x: f64) -> Self;
 }
 
 mod encloses_seal {
-    pub trait Sealed {}
+    pub trait Sealed: crate::Real {}
     impl Sealed for crate::Interval {}
 }
 
@@ -259,13 +259,59 @@ impl<T: crate::SpanLocate> Walk<T> for PointValues {
     type To = f64;
 }
 
+/// **Each number's bracket's lower end** ([`Bounds::lo`]): the walk of
+/// a record's lower ends ([`crate::scalar_map::Reads::lower_ends`]).
+pub struct LowerEnds(());
+
+impl LowerEnds {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl sealed::Sealed for LowerEnds {}
+
+impl<T: Bounds> Lift<T, f64> for LowerEnds {
+    fn of(&self, x: T) -> f64 {
+        x.lo()
+    }
+}
+
+impl<T: Bounds> Walk<T> for LowerEnds {
+    type To = f64;
+}
+
+/// **Each number's bracket's middle** ([`crate::param::bracket_mid`] of
+/// [`crate::SpanLocate::structure_bracket`]), NaN at poison: the walk of
+/// a record's middles ([`crate::scalar_map::Reads::bracket_middles`]).
+pub struct Middles(());
+
+impl Middles {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl sealed::Sealed for Middles {}
+
+impl<T: crate::SpanLocate> Lift<T, f64> for Middles {
+    fn of(&self, x: T) -> f64 {
+        x.structure_bracket()
+            .map_or(f64::NAN, crate::param::bracket_mid)
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for Middles {
+    type To = f64;
+}
+
 /// **Each number's certified point, noting where one has none**
 /// ([`crate::scalar_map::Reads::certified_points`]).
 pub struct CertifiedPoints<'a>(&'a core::cell::Cell<bool>);
 
 impl sealed::Sealed for CertifiedPoints<'_> {}
 
-impl<T: CertifiedEnclosure + Real> Lift<T, f64> for CertifiedPoints<'_> {
+impl<T: CertifiedEnclosure> Lift<T, f64> for CertifiedPoints<'_> {
     fn of(&self, x: T) -> f64 {
         match CertifiedPoint.try_of(x) {
             Some(point) => point,
@@ -277,7 +323,7 @@ impl<T: CertifiedEnclosure + Real> Lift<T, f64> for CertifiedPoints<'_> {
     }
 }
 
-impl<T: CertifiedEnclosure + Real> Walk<T> for CertifiedPoints<'_> {
+impl<T: CertifiedEnclosure> Walk<T> for CertifiedPoints<'_> {
     type To = f64;
 }
 
@@ -352,6 +398,13 @@ impl<T, U, F: Fn(T) -> U> Lift<T, U> for Stated<F> {
     fn of(&self, x: T) -> U {
         (self.0)(x)
     }
+}
+
+/// A test's own map is a walk to the scalar it returns: the fixture
+/// doors' (each family's `fixture_at`, built in test builds only).
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real, U: Real, F: Fn(T) -> U> Walk<T> for Stated<F> {
+    type To = U;
 }
 
 /// **A test's own fallible map as a lift**: [`Stated`]'s twin for

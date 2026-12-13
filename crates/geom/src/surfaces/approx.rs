@@ -175,6 +175,14 @@ pub enum SurfaceDescription<T: Real> {
 }
 
 impl<T: Real> SurfaceDescription<T> {
+    /// **A test's fixture built at `U`**, every number through `f`, by
+    /// the walk its record map takes: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
+        self.walk_by(f)
+    }
+
     /// The same description read at another scalar: the base through
     /// [`NurbsSurface::map_scalar`] (whose own door states why the
     /// net's invariants survive), the distance through `f`. A
@@ -182,10 +190,10 @@ impl<T: Real> SurfaceDescription<T> {
     /// invariant of its own beyond its base's, so there is nothing
     /// here for a check to re-establish.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
+    pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceDescription<U> {
         match self {
             SurfaceDescription::Offset { base, d } => SurfaceDescription::Offset {
-                base: Arc::new(base.map_scalar(&f)),
+                base: Arc::new(base.walk_by(&f)),
                 d: f(*d),
             },
         }
@@ -306,51 +314,45 @@ impl<T: Real> ApproxSurface<T> {
         &self.certificate
     }
 
-    /// The same certified surface read at another scalar: the
-    /// description and the fit through their own `map_scalar`s, the
-    /// window and certificate carried over verbatim.
-    ///
-    /// **Not a second door, and why `certify`'s work is not redone.**
-    /// This type's one invariant is "the certificate was produced by a
-    /// certifier run over this description and this fit". The
-    /// description and fit go through their own structural doors
-    /// ([`SurfaceDescription::map_scalar`], [`NurbsSurface::map_scalar`],
-    /// which state why the payload invariants survive), and a
-    /// structural map of the geometry — exact for every scalar
-    /// embedding, `Real::from_f64` or `Dual::constant` — is the same
-    /// geometry, so the certifier's record still describes what it was
-    /// run over. The certificate is provenance, not authority (type
-    /// docs): at `f64` the validator re-derives against the description
-    /// on every call, and at a scalar whose validation lane has no
-    /// re-derivation it refuses the face rather than accept the carried
-    /// record — so a lift can neither mint a claim nor launder one, and
-    /// the lift is not what decides which of the two it gets. The
-    /// scalar this type can hold is
-    /// therefore no longer only the fit door's `f64`: a consumer that
-    /// argued "no other scalar can hold an `ApproxSurface`" now needs
-    /// the refusal it already has, not the premise.
-    #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
-        ApproxSurface {
-            description: self.description.map_scalar(&f),
-            fit: self.fit.map_scalar(&f),
-            window: self.window,
-            certificate: self.certificate,
-        }
-    }
-
     /// The uncertified spec this surface would certify from — the
     /// input a re-derivation reconstructs.
     pub fn spec(&self) -> SurfaceSpec<T> {
         self.spec_by(SurfaceDescription::clone, NurbsSurface::clone)
     }
 
+    /// **A test's fixture surface built at `U`**: its spec through `f`
+    /// ([`Self::spec_fixture_at`]), certified there by a certifier that
+    /// states this surface's certificate ([`Self::certify`]). The row
+    /// states it; no door carries a certificate across scalars. Test
+    /// builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn stated_fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ApproxSurface<U> {
+        let certificate = self.certificate;
+        match ApproxSurface::certify(self.spec_at(f), |_, _, _| {
+            Ok::<_, core::convert::Infallible>(certificate)
+        }) {
+            Ok(stated) => stated,
+            Err(never) => match never {},
+        }
+    }
+
+    /// **A test's fixture spec built at `U`**, every number through `f`
+    /// ([`Self::spec_at`]): test builds only. A row that wants a
+    /// certified surface there certifies the spec at `U` by a certifier it
+    /// states ([`Self::certify`]).
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn spec_fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+        self.spec_at(f)
+    }
+
     /// The spec at another scalar, each field through `f`: what a record
     /// map carries of an approximating surface
     /// (`geom::SurfaceImage::Approx`), whose target certifies it again.
     #[must_use]
-    pub fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
-        self.spec_by(|d| d.map_scalar(&f), |n| n.map_scalar(&f))
+    pub(crate) fn spec_at<U: Real>(&self, f: impl Fn(T) -> U) -> SurfaceSpec<U> {
+        self.spec_by(|d| d.walk_by(&f), |n| n.walk_by(&f))
     }
 
     /// The spec, every field named: the certificate is the one field a

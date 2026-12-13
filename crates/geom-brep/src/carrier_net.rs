@@ -1122,7 +1122,7 @@ mod tests {
         ];
         for carrier in carriers {
             let h = harmonic(
-                &carrier.map_scalar::<geom_core::Interval>(geom_core::lift::Embed),
+                &carrier.fixture_at::<geom_core::Interval>(geom_core::lift::Embed),
                 None,
             )
             .unwrap();

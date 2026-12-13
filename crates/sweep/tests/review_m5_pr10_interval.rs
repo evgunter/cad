@@ -17,7 +17,7 @@ use common::chain;
 use geom_core::Tol;
 
 fn contained(surface: &NurbsSurface<f64>, grid: usize) {
-    let lifted = surface.map_scalar(Interval::from_f64);
+    let lifted = surface.fixture_at(Interval::from_f64);
     for i in 0..=grid {
         let u = i as f64 / grid as f64;
         for j in 0..=grid {

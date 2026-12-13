@@ -216,6 +216,26 @@ pub trait Reads<T: Real>: MapScalar<T> {
         self.walked(&crate::lift::PointValues::new())
     }
 
+    /// **Each number's bracket's middle**, NaN at poison
+    /// ([`crate::param::bracket_mid`]): the `f64` shadow a walk orders by
+    /// and a rounding bound is read at.
+    fn bracket_middles(&self) -> Self::At<f64>
+    where
+        T: crate::SpanLocate,
+    {
+        self.walked(&crate::lift::Middles::new())
+    }
+
+    /// **Each number's bracket's lower end** ([`crate::Bounds::lo`]):
+    /// at a point scalar the record itself, at an enclosure its lower
+    /// corner, NaN at poison.
+    fn lower_ends(&self) -> Self::At<f64>
+    where
+        T: crate::Bounds,
+    {
+        self.walked(&crate::lift::LowerEnds::new())
+    }
+
     /// **Each number's certified point, NaN where it has none** (a
     /// widened, uncertified or poisoned value): a reader that refuses on
     /// NaN refuses there.
@@ -381,7 +401,7 @@ impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> fo
 impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     type At<U: Real> = crate::UnitVec3<U>;
     fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
-        (*self).map_scalar(|x| walk.of(x))
+        (*self).walk_by(|x| walk.of(x))
     }
 }
 
@@ -389,7 +409,7 @@ impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
 impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     type At<U: Real> = crate::RigidMotion<U>;
     fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
-        (*self).map_scalar(|x| walk.of(x))
+        (*self).walk_by(|x| walk.of(x))
     }
 }
 

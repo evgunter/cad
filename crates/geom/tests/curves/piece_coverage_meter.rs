@@ -29,13 +29,13 @@ use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz;
 
 fn ceiling_at(c: &NurbsCurve3<f64>, t: f64) -> f64 {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     ci.deriv(Interval::from_f64(t)).norm().hi()
 }
 
 /// The meter at `f64` and the certified lane's floor.
 fn meters(c: &NurbsCurve3<f64>) -> (f64, f64) {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     (
         c.speed_lower_bound().get(),
         ci.speed_lower_bound().get().lo(),

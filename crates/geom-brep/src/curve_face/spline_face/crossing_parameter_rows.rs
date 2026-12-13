@@ -297,9 +297,9 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     let witness = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
     let w = 0.1 * ZERO;
     let fat = chart
-        .map_scalar(Interval::point)
+        .fixture_at(Interval::point)
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-w, w)));
-    let fat_line = line.map_scalar(geom_core::lift::Stated(Interval::point));
+    let fat_line = line.fixture_at(geom_core::lift::Stated(Interval::point));
     let span = (Interval::point(0.0), Interval::point(2.0 * half));
     let leaf = isolate(&SpanCarrier::of(&fat_line), span, &fat, band()).unwrap();
     assert!(

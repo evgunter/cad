@@ -72,7 +72,7 @@ fn half_circle_2() -> NurbsCurve2<f64> {
 #[test]
 fn the_plane_hodograph_derivative_is_ders1s_and_no_wider() {
     let path = half_circle_2();
-    let lifted = path.map_scalar(Interval::from_f64);
+    let lifted = path.fixture_at(Interval::from_f64);
     let mut widest = 0.0_f64;
     for at in [0.0, 0.13, 0.37, 0.5, 0.77, 1.0] {
         let (h, d) = (path.derivative_at(at), path.ders1(at).1);
@@ -107,7 +107,7 @@ fn the_plane_hodograph_derivative_is_ders1s_and_no_wider() {
 #[test]
 fn the_hodograph_derivative_is_ders1s_on_a_rational_path() {
     let path = half_circle();
-    let lifted = path.map_scalar(Interval::from_f64);
+    let lifted = path.fixture_at(Interval::from_f64);
     for at in [0.0, 0.13, 0.37, 0.5, 0.77, 1.0] {
         let (hodograph, recursion) = (path.derivative_at(at), path.ders1(at).1);
         let scale = recursion.norm();

@@ -3495,7 +3495,7 @@ mod tests {
             // At `Interval`, one boxed station a carrier (the reference
             // costs milliseconds a station there), and a point station
             // more on the ellipses held at their centres.
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let span = (Interval::from_f64(span.0), Interval::from_f64(span.1));
             let pads: &[f64] = if index < 3 { &[1e-3, 0.0] } else { &[1e-3] };
             for (k, &pad) in pads.iter().enumerate() {
@@ -3549,7 +3549,7 @@ mod tests {
                 .iter()
                 .map(|(c, (t0, t1))| {
                     (
-                        c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                        c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                         (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                     )
                 })
@@ -3722,7 +3722,7 @@ mod tests {
             let run = BoundaryStations(vec![at])
                 .run_from_edge(&carrier, span)
                 .length();
-            let lifted = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+            let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
             let boxed = BoundaryStations(vec![Point3::new(
                 Interval::from_f64(at.x),
                 Interval::from_f64(at.y),
@@ -3855,7 +3855,7 @@ mod tests {
             .iter()
             .map(|(c, (t0, t1))| {
                 (
-                    c.map_scalar(geom_core::lift::Stated(Interval::from_f64)),
+                    c.fixture_at(geom_core::lift::Stated(Interval::from_f64)),
                     (Interval::from_f64(*t0), Interval::from_f64(*t1)),
                 )
             })
@@ -4035,7 +4035,7 @@ mod anchor_rows {
     /// against the anchor taken as the origin with no foot (the set).
     #[test]
     fn a_face_anchor_is_read_at_a_point_and_keeps_the_carrier() {
-        let lift = |s: &Surface<f64>| s.map_scalar(geom_core::lift::Embed);
+        let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
         let at = wide(0.9, -0.7, 150.0);
         let axis = Vec3::new(0.3, -0.2, 1.0);
         let stored = Surface::Cylinder {

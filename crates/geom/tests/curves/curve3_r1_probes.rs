@@ -30,7 +30,7 @@ fn curve3(k: &KnotVector, weights: Vec<f64>) -> NurbsCurve3<f64> {
 }
 
 fn lift3<T: Real>(c: &NurbsCurve3<f64>) -> NurbsCurve3<T> {
-    c.map_scalar(T::from_f64)
+    c.fixture_at(T::from_f64)
 }
 
 fn lift2<T: SpanLocate>(c: &NurbsCurve3<f64>) -> NurbsCurve2<T> {

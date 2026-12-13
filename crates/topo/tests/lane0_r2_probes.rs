@@ -48,7 +48,7 @@ fn tol() -> Tol {
 fn bowed_offset_approx<T: Real>() -> ApproxSurface<T> {
     let approx = geom_brep::approx_offset_surface(Arc::new(bowed_patch()), 0.05, tol())
         .expect("the bowed patch's offset fits at the run's eps");
-    approx.map_scalar(T::from_f64)
+    approx.stated_fixture_at(T::from_f64)
 }
 
 fn seed_with<T: Decide>(surface: Surface<T>) -> (Body<T>, FaceKey) {
@@ -73,7 +73,7 @@ fn approx_seed<T: Decide>() -> (Body<T>, FaceKey) {
 
 fn nurbs_seed<T: Decide>() -> (Body<T>, FaceKey) {
     seed_with(Surface::Nurbs(Arc::new(
-        bowed_patch().map_scalar(T::from_f64),
+        bowed_patch().fixture_at(T::from_f64),
     )))
 }
 

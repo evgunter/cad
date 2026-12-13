@@ -284,7 +284,7 @@ fn fixture_walk<T: profile::ArcCarrierScalar>(seen: &mut impl FnMut(Seen<'_, T>)
         let steps: Vec<Step<T>> = closed
             .program
             .iter()
-            .map(|s| s.map_scalar(T::from_f64))
+            .map(|s| s.fixture_at(T::from_f64))
             .collect();
         match profile::replay(&steps, Tol::witness()) {
             Ok(lp) => {

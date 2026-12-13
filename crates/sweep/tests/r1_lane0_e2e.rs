@@ -195,7 +195,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
     let Surface::Approx(a) = &approx_f64 else {
         panic!("the door mints the variant")
     };
-    let lifted = a.map_scalar(Interval::from_f64);
+    let lifted = a.stated_fixture_at(Interval::from_f64);
 
     use crate::common::interval::{iv, p2, v3};
 
@@ -308,7 +308,7 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         })
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
-    let nurbs = planar_patch(1.0).map_scalar(Interval::from_f64);
+    let nurbs = planar_patch(1.0).fixture_at(Interval::from_f64);
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
     body.set_face_surface_unvouched_for_tests(
         face,
@@ -349,7 +349,7 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     let Surface::Approx(a) = &approx_f64 else {
         panic!("the door mints the variant")
     };
-    let lifted = a.map_scalar(Probe::from_f64);
+    let lifted = a.stated_fixture_at(Probe::from_f64);
 
     let mut body = topo::Body::<Probe>::new();
     let c = body
@@ -378,7 +378,7 @@ fn the_probe_seam_carries_at_the_map_and_refuses_at_the_mint() {
     )
     .unwrap_or_else(|e| panic!("the map carries the face's certificate at the probe: {e:?}"));
 
-    let nurbs = planar_patch(1.0).map_scalar(Probe::from_f64);
+    let nurbs = planar_patch(1.0).fixture_at(Probe::from_f64);
     let mut b2 = topo::Body::<Probe>::new();
     let c2 = b2
         .mvfs(

@@ -726,7 +726,7 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///   ([`ConstructedLoop::into_loop`]) hands the crate's private
 ///   constructor (`ProfileLoop::from_chain`) its (vertex, segment)
 ///   chain. The only door on the presented surface.
-/// - **the materialization door** — [`ProfileLoop::map_scalar`]: a
+/// - **the materialization door** — `ProfileLoop::fixture_at`: a
 ///   table that already exists, read at another scalar. It authors
 ///   nothing; there is no table it can make that did not exist a moment
 ///   earlier.
@@ -903,56 +903,19 @@ raw_door!(pub);
 raw_door!(pub(crate));
 
 impl<T: Real> ProfileLoop<T> {
-    /// **A materialization door**: the same loop read at another
-    /// scalar.
-    ///
-    /// Named by `geom`'s `scalar_lift` convention: `map` on every leaf
-    /// ([`Point2::map`](geom_core::Point2::map),
-    /// [`Vec2::map`](geom_core::Vec2::map),
-    /// [`Affine3::map`](geom_core::Affine3::map) — a fixed tuple of scalars),
-    /// `map_scalar` wherever the lift has structure to carry,
-    /// which here is the vertex count. One name per operation, on the type it lifts. It
-    /// takes `&self` where a leaf takes `self`, because a loop owns its
-    /// `Vec`s and its caller holds a borrow.
-    ///
-    /// This is re-materialization, not authoring. The table already
-    /// exists — it was emitted by the lattice, or read back from a
-    /// validated profile — and an evaluation at another scalar needs the
-    /// same table in that scalar's arithmetic. Every stored field
-    /// travels through `f` and nothing is derived: the positions, each
-    /// segment's kind, and an arc's carrier and sweep ([`Arc2::map`]). The carrier's consistency with its
-    /// vertices is re-verified in the evaluation scalar by
-    /// [`Profile::validate`], so nothing is taken on trust by crossing.
-    /// The loop it makes is a table: it carries no directions, and
-    /// validation decides them there from the crossed points.
-    ///
-    /// With `U::from_f64` — the widening direction, which never refuses
-    /// — the crossing is total, and bit-identical for any `U` whose
-    /// `from_f64` is exact on `f64` (`f64` itself included).
-    ///
-    /// This door and the [`path`] lattice's emission layer are the whole
-    /// production population; see [`ProfileLoop`]'s own docs for the two
-    /// anticipated doors that do not exist.
+    /// **A test's fixture loop built at `U`**, every number through `f`
+    /// by the walk its record map takes (each vertex, and an arc's
+    /// carrier and sweep), every structure kept: test builds only.
+    #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
-        ProfileLoop::from_chain(
-            self.vertices
-                .iter()
-                .zip(&self.segments)
-                .map(|(pos, segment)| {
-                    let segment = match *segment {
-                        Segment::Line => Segment::Line,
-                        Segment::Arc(arc) => Segment::Arc(arc.map(&f)),
-                    };
-                    (pos.map(&f), segment)
-                }),
-        )
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> ProfileLoop<U> {
+        geom_core::scalar_map::MapScalar::walked(self, &geom_core::lift::Stated(f))
     }
 
     /// **The constructor** every `ProfileLoop` comes out of: a chain of
     /// (vertex, canonical segment) pairs stored verbatim, segment `k`
     /// leaving vertex `k`. [`ConstructedLoop::into_loop`], the fixture
-    /// doors, [`Self::map_scalar`] and the lift's re-seaming all build
+    /// doors, `Self::fixture_at` and the lift's re-seaming all build
     /// through it; none of them derives a segment from its vertices
     /// here.
     pub(crate) fn from_chain(chain: impl IntoIterator<Item = Link<T, Segment<T>>>) -> Self {
@@ -1323,7 +1286,7 @@ mod lowering_tests {
         let bits = |l: &ProfileLoop<f64>| format!("{:?}", (l.vertices(), l.segments()));
         check_reversal(&lp, &lp.reversed());
         assert_eq!(bits(&lp.reversed().reversed()), bits(&lp), "an involution");
-        let lp = lp.map_scalar(Interval::from_f64);
+        let lp = lp.fixture_at(Interval::from_f64);
         check_reversal(&lp, &lp.reversed());
     }
 
@@ -1346,7 +1309,7 @@ mod lowering_tests {
             })
             .collect();
         let lp = ProfileLoop::from_chain(nudged);
-        let lifted = lp.map_scalar(Interval::from_f64);
+        let lifted = lp.fixture_at(Interval::from_f64);
         for (k, (f, i)) in lp.segments().iter().zip(lifted.segments()).enumerate() {
             match (f, i) {
                 (Segment::Line, Segment::Line) => {}

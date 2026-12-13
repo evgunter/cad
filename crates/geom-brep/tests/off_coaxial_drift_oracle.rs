@@ -53,9 +53,9 @@ fn ratio_f64(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> 
 fn ratio_interval(s1: &Surface<f64>, s2: &Surface<f64>, c: &Curve3<f64>, t1: f64) -> f64 {
     let lift = Interval::from_f64;
     let (s1, s2, c) = (
-        s1.map_scalar(geom_core::lift::Stated(&lift)),
-        s2.map_scalar(geom_core::lift::Stated(&lift)),
-        c.map_scalar(geom_core::lift::Stated(lift)),
+        s1.fixture_at(geom_core::lift::Stated(&lift)),
+        s2.fixture_at(geom_core::lift::Stated(&lift)),
+        c.fixture_at(geom_core::lift::Stated(lift)),
     );
     let drift = geom_brep::tangent_span_bounds(&s1, &s2, &c, lift(0.0), lift(t1))
         .unwrap()

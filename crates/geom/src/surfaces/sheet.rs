@@ -632,7 +632,7 @@ mod tests {
             ),
             sheet,
         };
-        let crate::Surface::<Interval>::Spindle { sheet: lifted, .. } = surface.map_scalar(Embed)
+        let crate::Surface::<Interval>::Spindle { sheet: lifted, .. } = surface.fixture_at(Embed)
         else {
             panic!("a sheet lifts to a sheet");
         };

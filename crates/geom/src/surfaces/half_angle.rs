@@ -505,7 +505,7 @@ mod tests {
             ),
             half_angle: a,
         };
-        let lifted: crate::Surface<Interval> = cone.map_scalar(Embed);
+        let lifted: crate::Surface<Interval> = cone.fixture_at(Embed);
         let crate::Surface::Cone { half_angle, .. } = lifted else {
             panic!("a cone lifts to a cone");
         };

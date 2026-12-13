@@ -33,7 +33,7 @@ fn swaying(a: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
 /// the true minimum speed, so a meter above it is unsound with
 /// certainty.
 fn min_speed_ceiling(c: &geom::NurbsCurve3<f64>) -> f64 {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     let (lo, hi) = c.domain();
     (0..=4000)
         .map(|i| {
@@ -117,7 +117,7 @@ fn corner_meters<T: geom_core::Decide + Bounds>(
             panic!("a finished body has no null scaffolding");
         };
         if let geom::Curve3::Nurbs(c) = curve.carrier() {
-            let mid = c.map_scalar(|x| 0.5 * (x.lo() + x.hi()));
+            let mid = c.fixture_at(|x| 0.5 * (x.lo() + x.hi()));
             out.push((meter(c), min_speed_ceiling(&mid)));
         }
     }

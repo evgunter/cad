@@ -592,8 +592,8 @@ fn a_plane_or_torus_off_the_oval_is_read_off_at_the_mint() {
             (
                 "Interval",
                 geom_brep::chart_pcurve(
-                    &carrier().map_scalar(geom_core::lift::Stated(lift)),
-                    &surface.map_scalar(geom_core::lift::Stated(&lift)),
+                    &carrier().fixture_at(geom_core::lift::Stated(lift)),
+                    &surface.fixture_at(geom_core::lift::Stated(&lift)),
                     band(),
                 )
                 .map(|_| ()),

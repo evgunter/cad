@@ -82,7 +82,7 @@ fn patch(rng: &mut Rng) -> (NurbsSurface<Interval>, Vec<f64>, Vec<f64>) {
         })
         .collect();
     let net = NurbsSurface::new(ku, kv, control, weights).unwrap();
-    (net.map_scalar(Interval::from_f64), iu, iv)
+    (net.fixture_at(Interval::from_f64), iu, iv)
 }
 
 /// A translation: none half the time, else up to `1e3` on each axis,
@@ -260,7 +260,7 @@ fn bilinear() -> NurbsSurface<Interval> {
         vec![1.0; 4],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .fixture_at(Interval::from_f64)
 }
 
 /// **A rectangle reaching past the knot domain is poison**: the patch
@@ -332,7 +332,7 @@ fn a_few_ulp_meet_past_a_full_multiplicity_knot_is_enclosed_tightly() {
         vec![1.0; 14],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .fixture_at(Interval::from_f64);
     let (u, v) = ((0.0, 1.0), (0.25, 0.5));
     let (_, sv, _) = net.rect_jet(u, v).expect("the cell is inside the domain");
     for (s, t) in [(0.0, 0.25), (0.5, 0.375), (1.0, k), (0.0, 0.5), (1.0, 0.5)] {
@@ -501,7 +501,7 @@ mod exact {
                 self.weights.clone(),
             )
             .unwrap()
-            .map_scalar(Interval::from_f64)
+            .fixture_at(Interval::from_f64)
         }
 
         /// A cell side on `axis`, `2⁻³` to `2⁻⁴⁰` wide: anywhere, ending
@@ -670,7 +670,7 @@ fn quarter_circle_wall(cx: f64, cy: f64) -> NurbsSurface<Interval> {
         vec![1.0, 1.0, s, s, 1.0, 1.0],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .fixture_at(Interval::from_f64)
 }
 
 /// The widest coordinate of each of `rect_jet`'s three partials.
@@ -894,7 +894,7 @@ fn rect_jet_refuses_a_piece_whose_middle_overflows() {
         vec![2.0; 4],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64);
+    .fixture_at(Interval::from_f64);
     assert!(
         net.rect_jet((0.25, 0.5), (0.25, 0.5)).is_none(),
         "a poisoned middle claims no partial: {:?}",
@@ -923,7 +923,7 @@ fn rect_jet_refuses_a_weight_not_certified_positive() {
         vec![10.0, 10.0, 10.0, 0.5],
     )
     .unwrap()
-    .map_scalar(|x| {
+    .fixture_at(|x| {
         if x == 0.5 {
             Interval::from_bounds(-0.5, 1.5)
         } else {
@@ -1054,7 +1054,7 @@ fn knotted_wall() -> NurbsSurface<Interval> {
         vec![1.0, 1.0, 0.7, 0.7, 1.3, 1.3, 1.0, 1.0],
     )
     .unwrap()
-    .map_scalar(Interval::from_f64)
+    .fixture_at(Interval::from_f64)
 }
 
 /// **The memo tells apart readings a few ulps apart.** On a wall with an
@@ -1170,7 +1170,7 @@ fn a_swept_circles_partials_over_a_45_degree_cell_are_enclosed_near_their_range(
     let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let net = NurbsSurface::new(k(), k(), control, weights)
         .unwrap()
-        .map_scalar(Interval::from_f64);
+        .fixture_at(Interval::from_f64);
     let n = 4;
     for (cu, cv) in (0..2).flat_map(|i| (0..4).map(move |j| (i, j))) {
         let u = (f64::from(cu) / 2.0, f64::from(cu + 1) / 2.0);

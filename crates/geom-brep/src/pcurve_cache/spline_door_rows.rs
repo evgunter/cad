@@ -110,7 +110,7 @@ pub(crate) fn ring<T: Decide>() -> Surface<T> {
         weights,
     )
     .unwrap();
-    Surface::Nurbs(Arc::new(net.map_scalar(T::from_f64)))
+    Surface::Nurbs(Arc::new(net.fixture_at(T::from_f64)))
 }
 
 /// The ruling at `RULING` rad, at radius `place`'s, rising `z = t` over
@@ -141,7 +141,7 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// The doors' readings for the ruling at `place`, each named.
@@ -361,7 +361,7 @@ fn bowed_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
         vec![1.0, 1.0, 1.0],
     )
     .unwrap();
-    Arc::new(image.map_scalar(T::from_f64))
+    Arc::new(image.fixture_at(T::from_f64))
 }
 
 /// **A defective general image refuses as its defect where no fitted

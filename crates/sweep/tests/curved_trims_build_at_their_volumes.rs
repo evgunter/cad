@@ -332,7 +332,7 @@ fn a_dual_builds_the_tilted_boss_on_the_f64_bits() {
     );
     let boss_d = extruded(
         plane,
-        vec![three_arc(Point2::new(0.0, 0.0), BOSS_R, 0.0).map_scalar(c)],
+        vec![three_arc(Point2::new(0.0, 0.0), BOSS_R, 0.0).fixture_at(c)],
         c(1.0),
         tol(),
     );

@@ -267,7 +267,7 @@ fn selected_parameters_enter_the_foot_as_unknowns() {
         ("clamped edge", (-4.0, 0.5, 0.0)),
     ] {
         let ((control, revalued), _) = with_session(budget, || {
-            let s = bump_patch().map_scalar(S::from_f64);
+            let s = bump_patch().fixture_at(S::from_f64);
             let p = Point3::new(
                 S::from_f64(x),
                 S::from_f64(y),
@@ -322,7 +322,7 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     start_profile();
     let _ = with_session(budget, || {
         bump_patch()
-            .map_scalar(S::from_f64)
+            .fixture_at(S::from_f64)
             .project_seed(point((0.5, 0.5, 2.0)))
     });
     let n = PROJECT_SEEDS_PER_SPAN as u64;
@@ -337,7 +337,7 @@ fn the_sweep_and_the_newton_jets_mint_their_unknowns() {
     ] {
         start_profile();
         let (iterations, _) = with_session(budget, || {
-            let s = bump_patch().map_scalar(S::from_f64);
+            let s = bump_patch().fixture_at(S::from_f64);
             s.project(point(q)).unwrap().iterations
         });
         let atoms = opaques(&take_profile());

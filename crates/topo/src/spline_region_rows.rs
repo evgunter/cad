@@ -1321,7 +1321,7 @@ fn at_a_dual_the_carrier_walk_is_the_f64_one_across_the_band() {
         vec![1.0, 1.25, 1.0, 1.25, 1.0, 1.25, 1.0, 1.25],
     )
     .unwrap();
-    let dual = chart.map_scalar(Dual64::variable);
+    let dual = chart.fixture_at(Dual64::variable);
     let on_dual = dual.value_view();
     let (plain_cells, dual_cells) = (
         bezier_cells(&chart).unwrap(),
@@ -1721,8 +1721,8 @@ fn a_query_on_a_far_trim_curve_is_given_no_side() {
         tight_band(),
     );
     assert!(matches!(at, Side::Near(_)), "f64: {at:?}");
-    let at = trim(bezier_pieces(&image.map_scalar(lift), 0.0, 1.0).unwrap()).place(
-        &bezier_cells(&chart.map_scalar(lift)).unwrap(),
+    let at = trim(bezier_pieces(&image.fixture_at(lift), 0.0, 1.0).unwrap()).place(
+        &bezier_cells(&chart.fixture_at(lift)).unwrap(),
         q,
         tight_band(),
     );
@@ -2041,7 +2041,7 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
         vec![0.09375, 32.40625, 0.078125, 68.78125],
     )
     .unwrap()
-    .map_scalar(|x| {
+    .fixture_at(|x| {
         if (x - c).abs() < 1.0 {
             geom_core::Interval::from_bounds(x - w, x + w)
         } else {
@@ -2058,7 +2058,7 @@ fn a_query_on_a_wide_interval_trim_image_is_given_no_side() {
     run.push(Piece::segment(v(0.8, c + 0.5), v(0.2, c + 0.5)));
     run.push(Piece::segment(v(0.2, c + 0.5), run[0].first()));
     let trim = Trim::from_pieces(run, domain, [None, None], Caps::READ.pieces).unwrap();
-    let cells = bezier_cells(&chart.map_scalar(lift)).unwrap();
+    let cells = bezier_cells(&chart.fixture_at(lift)).unwrap();
     let mut sided = 0;
     for k in 0..64 {
         let u = 0.25 + 0.5 * (k as f64 + 0.5) / 64.0;

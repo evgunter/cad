@@ -187,7 +187,7 @@ fn dual_with_seeded_derivatives_still_decides_by_value_only() {
         profile::SketchPlane::xy(),
         base.loops
             .iter()
-            .map(|lp| lp.map_scalar(|c| Dual::new(c, f64::NAN)))
+            .map(|lp| lp.fixture_at(|c| Dual::new(c, f64::NAN)))
             .collect(),
     );
     let f = base.validate(tol()).expect("annulus validates at f64");

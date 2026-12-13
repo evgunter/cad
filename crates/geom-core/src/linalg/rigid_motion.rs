@@ -1334,7 +1334,7 @@ impl<T: Real> RigidMotion<T> {
         //   squared_as_stated: a frame stated by certified points is a choice (DESIGN [scalars]),
         //   minted at f64 and read into the scalar by its polar enclosure, the read a stored frame
         //   takes
-        Some(minted.map_scalar(T::from_f64))
+        Some(minted.walk_by(T::from_f64))
     }
 
     /// **[`RigidMotion::squared`] about a unit axis the caller holds**:
@@ -1683,6 +1683,16 @@ impl<T: Real> RigidMotion<T> {
         (off(on_w / lever), off(on_u / lever))
     }
 
+    /// **A test's fixture motion built at `U`**, every entry through
+    /// `f`, by the walk [`MapScalar`](crate::scalar_map::MapScalar) takes:
+    /// test builds only. Between scalars of one witness kind it carries
+    /// what `f` answers, a mirror included, so no door takes it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
+        self.walk_by(f)
+    }
+
     /// **This frame at another scalar**, one of the two reads the module
     /// docs' "Crossing scalars" names. `f` is a lift: it reads each
     /// entry's value at the target scalar (an embedding such as
@@ -1705,7 +1715,7 @@ impl<T: Real> RigidMotion<T> {
     /// The kind is a property of the two types, so which branch runs is
     /// fixed at compile time and reads no value.
     #[must_use]
-    pub fn map_scalar<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
+    pub(crate) fn walk_by<U: Real>(self, f: impl Fn(T) -> U) -> RigidMotion<U> {
         let origin = self.origin.map(&f);
         if T::WITNESS == U::WITNESS {
             let carry = |d: UnitVec3<T>| UnitVec3::by_construction(d.get().map(&f));
@@ -2649,7 +2659,7 @@ mod tests {
             .is_none()
         );
         let lifted = RigidMotion::<f64>::identity()
-            .map_scalar(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
+            .fixture_at(|x| Dual::<Interval>::constant(Interval::from_f64(x)));
         assert!(
             lifted.u.get().x.is_poison(),
             "a release build answers poison"
@@ -2675,7 +2685,7 @@ mod tests {
             w: -turned.w,
             ..turned
         };
-        let lifted = reflected.map_scalar(Interval::from_f64);
+        let lifted = reflected.fixture_at(Interval::from_f64);
         for c in [lifted.u, lifted.v, lifted.w] {
             for x in [c.get().x, c.get().y, c.get().z] {
                 assert!(
@@ -2684,7 +2694,7 @@ mod tests {
                 );
             }
         }
-        let kept = turned.map_scalar(Interval::from_f64);
+        let kept = turned.fixture_at(Interval::from_f64);
         assert!(!kept.u.get().x.lo().is_nan(), "the rotation itself lifts");
     }
 
@@ -2701,7 +2711,7 @@ mod tests {
             0.83,
         )
         .unwrap();
-        let polar = turned.map_scalar(Interval::from_f64);
+        let polar = turned.fixture_at(Interval::from_f64);
         let width = |x: Interval| x.hi() - x.lo();
         let entries: Vec<Interval> = [polar.u, polar.v, polar.w]
             .iter()
@@ -2736,7 +2746,7 @@ mod tests {
         let origin = Point3::new(1.0, 2.0, 3.0).map(Interval::from_f64);
         let stated = RigidMotion::squared(origin, lift(w), lift(u));
         let minted = RigidMotion::<f64>::squared(Point3::new(1.0, 2.0, 3.0), w, u)
-            .map_scalar(Interval::from_f64);
+            .fixture_at(Interval::from_f64);
         assert_eq!(
             bits(&stated),
             bits(&minted),
@@ -4709,7 +4719,7 @@ mod crossing_and_turn_rows {
                 // enclosure of a unit vector, which the turn's rigid
                 // image door holds to, where a point box of the rounded
                 // direction encloses none.
-                let at_interval = |d: UnitVec3<f64>| d.map_scalar(Interval::from_f64);
+                let at_interval = |d: UnitVec3<f64>| d.fixture_at(Interval::from_f64);
                 let (ai, bi) = (at_interval(a), at_interval(b));
                 let mi = RigidMotion::least_turn(
                     ai,
@@ -5691,8 +5701,8 @@ mod least_turn_spelling_probe {
             at_f64.0 > 0.0 || at_f64.1 > 0.0,
             "a defect to measure: {at_f64:?}"
         );
-        let sym = f.map_scalar(crate::sym::Sym::<f64>::from_f64).rounding();
-        let dual = f.map_scalar(crate::dual::Dual::<f64>::from_f64).rounding();
+        let sym = f.fixture_at(crate::sym::Sym::<f64>::from_f64).rounding();
+        let dual = f.fixture_at(crate::dual::Dual::<f64>::from_f64).rounding();
         let bits = |p: (f64, f64)| (p.0.to_bits(), p.1.to_bits());
         assert_eq!(
             bits((sym.0.value(), sym.1.value())),

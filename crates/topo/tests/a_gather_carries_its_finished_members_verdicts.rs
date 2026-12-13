@@ -455,12 +455,12 @@ fn a_move_refuses_an_image_whose_reach_is_not_a_number() {
     for (what, map) in [
         (
             "not a number",
-            RigidMotion::<f64>::identity().map_scalar(|x| x * f64::NAN),
+            RigidMotion::<f64>::identity().fixture_at(|x| x * f64::NAN),
         ),
         (
             "infinite",
             RigidMotion::<f64>::identity()
-                .map_scalar(|x| if x == 0.0 { 0.0 } else { f64::INFINITY }),
+                .fixture_at(|x| if x == 0.0 { 0.0 } else { f64::INFINITY }),
         ),
     ] {
         let moved = gather::<f64>(&[(&a, None), (&a, Some(map))], tol).map(|_| ());
@@ -616,7 +616,7 @@ fn no_public_door_carries_over_a_body_no_gate_read() {
 fn a_gather_through_an_inversion_derives_and_refuses_its_image() {
     let tol = Tol::witness();
     let a = fin((1.0, 2.0), (1.0, 2.0), (1.0, 2.0));
-    let inversion = RigidMotion::<f64>::identity().map_scalar(|x| -x);
+    let inversion = RigidMotion::<f64>::identity().fixture_at(|x| -x);
     let mut assembled = topo::Assembled::<f64>::new();
     assembled
         .graft_finished(&a, None, tol)
@@ -699,7 +699,7 @@ fn four_joints() -> RigidMotion<Interval> {
 #[test]
 fn a_gather_through_a_box_of_reflections_is_not_carried() {
     let tol = Tol::witness();
-    let reflections = four_joints().map_scalar(|x| -x);
+    let reflections = four_joints().fixture_at(|x| -x);
     let (a, b) = (
         finished(brick::<Interval>(-0.02), tol).expect("the brick finishes"),
         finished(brick::<Interval>(0.03), tol).expect("the brick finishes"),

@@ -66,7 +66,7 @@ impl Ruled {
                 half_angle: geom::HalfAngle::fixture(ALPHA),
             },
         };
-        s.map_scalar(geom_core::lift::Embed)
+        s.fixture_at(geom_core::lift::Embed)
     }
 
     /// The ruling `foot + dir·t`, `t ∈ [0, 1]`, its unit normal to the
@@ -224,7 +224,7 @@ fn spec_of<T: Real>(
                 vec![1.0, 1.0],
             )
             .unwrap();
-            Pcurve::General(Arc::new(line.map_scalar(T::from_f64)))
+            Pcurve::General(Arc::new(line.fixture_at(T::from_f64)))
         }
     };
     EdgeCurveSpec {
@@ -264,7 +264,7 @@ macro_rules! door_at {
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
                 let key = table.insert(chart.surface::<$t>());
-                let carrier = Curve3::Nurbs(Arc::new(net.curve(chart).map_scalar(c)));
+                let carrier = Curve3::Nurbs(Arc::new(net.curve(chart).fixture_at(c)));
                 let (start, end) = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
                 EdgeCurve::certify(
                     spec_of(key, chart, stated, carrier),
@@ -281,11 +281,11 @@ macro_rules! door_at {
             },
             read: |surface, net, (t0, t1)| {
                 let c = <$t as Real>::from_f64;
-                let carrier = Curve3::Nurbs(Arc::new(net.map_scalar(c)));
+                let carrier = Curve3::Nurbs(Arc::new(net.fixture_at(c)));
                 super::read_net_bound(
                     &carrier,
                     (c(t0), c(t1)),
-                    &surface.map_scalar(geom_core::lift::Embed),
+                    &surface.fixture_at(geom_core::lift::Embed),
                     band(),
                     |c, w, s, b| super::limb2_offset_sup(c, w, s, super::Limb2Locus::Face, b),
                 )
@@ -293,10 +293,10 @@ macro_rules! door_at {
             certify_round: |round, miss| {
                 let c = <$t as Real>::from_f64;
                 let (t0, t1) = round.window;
-                let surface = round.surface().map_scalar(geom_core::lift::Embed);
-                let on = Curve3::Nurbs(Arc::new(round.net(0.0).map_scalar(c)));
+                let surface = round.surface().fixture_at(geom_core::lift::Embed);
+                let on = Curve3::Nurbs(Arc::new(round.net(0.0).fixture_at(c)));
                 let image = crate::chart_pcurve_over(&on, c(t0), c(t1), &surface, band()).ok()?;
-                let carrier = Curve3::Nurbs(Arc::new(round.net(miss).map_scalar(c)));
+                let carrier = Curve3::Nurbs(Arc::new(round.net(miss).fixture_at(c)));
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
                 let key = table.insert(surface);
@@ -324,7 +324,7 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let surface = Ruled::Plane.surface::<$t>();
                 let carrier =
-                    Curve3::Nurbs(Arc::new(witness(0.0).curve(Ruled::Plane).map_scalar(c)));
+                    Curve3::Nurbs(Arc::new(witness(0.0).curve(Ruled::Plane).fixture_at(c)));
                 super::net_bound_refusal(refusal, &surface, &carrier, band())
             },
         }

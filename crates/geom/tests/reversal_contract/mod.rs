@@ -136,7 +136,7 @@ fn one_door(s: &NurbsSurface<f64>, in_v: bool, what: &str) {
         "{what}: {door} twice is the source"
     );
 
-    let lift = |n: &NurbsSurface<f64>| n.map_scalar(Interval::from_f64);
+    let lift = |n: &NurbsSurface<f64>| n.fixture_at(Interval::from_f64);
     let lifted_bits = |n: &NurbsSurface<Interval>| {
         let scalars: Vec<_> = n
             .knot_values_u()

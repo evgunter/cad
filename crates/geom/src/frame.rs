@@ -251,14 +251,22 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.carried_by(*motion))
     }
 
-    /// **The same placement at another scalar** ([`RigidMotion::map_scalar`]):
-    /// within one witness kind its entries carried through `f` as they
-    /// are; from `f64` to `Interval` read as the enclosure of its polar
-    /// factor. No read carries a frame into `Dual` or `Sym` from another
-    /// scalar.
+    /// **The same placement at another scalar**, by a record map's walk
+    /// (its motion's, [`geom_core::scalar_map::MapScalar`]): within one
+    /// witness kind its entries carried as they are; from `f64` to
+    /// `Interval` read as the enclosure of its polar factor. No walk
+    /// carries a frame into `Dual` or `Sym` from another scalar.
     #[must_use]
-    pub fn map_scalar<U: Real>(&self, f: impl Fn(T) -> U) -> Frame<U> {
-        Frame::of_motion(&self.motion.map_scalar(f))
+    pub(crate) fn walk<W: geom_core::lift::Walk<T>>(&self, w: &W) -> Frame<W::To> {
+        Frame::of_motion(&geom_core::scalar_map::MapScalar::walked(&self.motion, w))
+    }
+
+    /// **A test's fixture placement built at `U`**, every entry through
+    /// `f` ([`Self::walk`]): test builds only.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Frame<U> {
+        self.walk(&geom_core::lift::Stated(f))
     }
 
     /// **The `f64` placement this one's value channel holds**
@@ -306,7 +314,6 @@ impl<T: Real> Frame<T> {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
 impl Frame<f64> {
     /// **The placement whose every `−0` entry reads `+0`**
     /// ([`RigidMotion::signed_zeros_folded`]): the same frame, carried at
@@ -315,7 +322,10 @@ impl Frame<f64> {
     pub fn signed_zeros_folded(&self) -> Self {
         Self::of_motion(&self.motion.signed_zeros_folded())
     }
+}
 
+#[cfg(any(test, feature = "test-support"))]
+impl Frame<f64> {
     /// **A stated frame admitted as it is, at `f64`**: `axis` and `u_ref`
     /// kept bit for bit where the basis `(u_ref, axis × u_ref, axis)` is
     /// rigid within its own rounding ([`RigidMotion::check_rigid`]), and
@@ -573,7 +583,7 @@ mod tests {
             );
         };
         let f = tilted();
-        holds("polar read", &f.map_scalar(Interval::from_f64));
+        holds("polar read", &f.fixture_at(Interval::from_f64));
         let o = Point3::origin().map(Interval::from_f64);
         let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
         let boxed = Frame::new(

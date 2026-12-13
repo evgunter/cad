@@ -168,7 +168,7 @@ fn lift<T: Real>(e: &Curve3<f64>) -> Curve3<T> {
     let v = |q: geom_core::Vec3<f64>| vt::<T>([q.x, q.y, q.z]);
     match *e {
         Curve3::Line(geom::Line { origin, dir }) => {
-            Curve3::line(p(origin), dir.map_scalar(T::from_f64))
+            Curve3::line(p(origin), dir.fixture_at(T::from_f64))
         }
         Curve3::Circle(conic_k) => {
             let (center, axis, u_ref) = (

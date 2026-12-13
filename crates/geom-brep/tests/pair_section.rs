@@ -1447,12 +1447,12 @@ fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
                 frame: frame(x),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed);
             let sphere = Surface::Sphere {
                 frame: frame(0.0),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Embed);
+            .fixture_at(geom_core::lift::Embed);
             geom_brep::coaxial_tangent(
                 &cylinder,
                 &sphere,

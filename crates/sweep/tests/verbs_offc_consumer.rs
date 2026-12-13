@@ -809,7 +809,7 @@ fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {
     let Surface::Approx(a) = &approx_f64 else {
         panic!("the door mints the variant")
     };
-    let lifted = a.map_scalar(Interval::from_f64);
+    let lifted = a.stated_fixture_at(Interval::from_f64);
 
     use crate::common::interval::{iv, p2, v3};
 

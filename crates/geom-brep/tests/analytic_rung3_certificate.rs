@@ -119,7 +119,7 @@ fn in_file_words(eps_in: f64) -> String {
 }
 
 fn lift(c: &NurbsCurve3<f64>) -> NurbsCurve3<Interval> {
-    c.map_scalar(Interval::from_f64)
+    c.fixture_at(Interval::from_f64)
 }
 
 /// **The plane side of a plane × cylinder rung-3 edge is stated by the
@@ -539,7 +539,7 @@ fn limb_two_halves_the_parts_whose_bound_does_not_clear() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(geom_core::lift::Embed),
+        &side.fixture_at(geom_core::lift::Embed),
         band(),
     );
     assert!(got.is_ok(), "Interval: {got:?}");
@@ -637,7 +637,7 @@ fn limb_two_halves_then_stops_on_a_breaks_miss() {
         &lifted,
         (Interval::from_f64(d0), Interval::from_f64(d1)),
         &plane(),
-        &side.map_scalar(geom_core::lift::Embed),
+        &side.fixture_at(geom_core::lift::Embed),
         band,
     );
     assert!(refused(&got), "Interval: {got:?}");

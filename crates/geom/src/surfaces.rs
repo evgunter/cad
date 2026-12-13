@@ -1723,7 +1723,7 @@ mod tests {
         fn first_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+                let sd = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
                 let pf = s.eval(u, v);
 
                 let pu = sd.eval(Dual::variable(u), Dual::constant(v));
@@ -1750,7 +1750,7 @@ mod tests {
         fn second_derivatives_match_duals(u in -10.0..10.0f64, v in -1.4..1.4f64) {
             for (name, s) in all_surfaces() {
                 let v = sheet_v(&s, v);
-                let sd = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+                let sd = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
 
                 let duu = sd.deriv_u(Dual::variable(u), Dual::constant(v));
                 let uu = s.deriv_uu(u, v);
@@ -1867,7 +1867,7 @@ mod tests {
     #[test]
     fn described_nurbs_lifts_as_its_payload_at_dual() {
         let s = arch_sheet_nurbs();
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
             let p = sd.eval(Dual::variable(u), Dual::constant(v));
             let q = s.eval(u, v);
@@ -1924,7 +1924,7 @@ mod tests {
         };
         let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
         let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Approx(lifted) = &sd else {
             panic!("an approximating surface lifted to another variant");
         };
@@ -2001,7 +2001,7 @@ mod tests {
         let Surface::Nurbs(source) = &s else {
             panic!("fixture is a NURBS");
         };
-        let sd: Surface<Dual64> = s.map_scalar(geom_core::lift::Stated(geom_core::Dual::constant));
+        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
         let Surface::Nurbs(lifted) = &sd else {
             panic!("a described NURBS lifted to another variant");
         };
@@ -2090,7 +2090,7 @@ mod tests {
         #[test]
         fn evaluators_instantiate_and_residuals_enclose_zero() {
             for (name, s) in all_surfaces() {
-                let si = s.map_scalar(geom_core::lift::Embed);
+                let si = s.fixture_at(geom_core::lift::Embed);
                 let (u, v) = (Interval::from_f64(0.7), Interval::from_f64(0.4));
                 // Instantiation coverage: every method at interval type.
                 let _ = si.eval(u, v);
@@ -2111,7 +2111,7 @@ mod tests {
                 );
             }
 
-            let sphere = all_surfaces()[3].1.map_scalar(geom_core::lift::Embed);
+            let sphere = all_surfaces()[3].1.fixture_at(geom_core::lift::Embed);
             let (center, r) = match sphere {
                 Surface::Sphere { frame, radius, .. } => {
                     let center = frame.origin();
@@ -2126,7 +2126,7 @@ mod tests {
                 assert!(res.hi() - res.lo() < 1e-12);
             }
 
-            let cyl = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
+            let cyl = all_surfaces()[1].1.fixture_at(geom_core::lift::Embed);
             let (origin, axis, r) = match cyl {
                 Surface::Cylinder { frame, radius, .. } => {
                     let (origin, axis) = (frame.origin(), frame.axis());
@@ -2148,7 +2148,7 @@ mod tests {
         #[test]
         fn plane_encloses_f64_evaluation() {
             let p = all_surfaces()[0].1.clone();
-            let pi_ = p.map_scalar(geom_core::lift::Embed);
+            let pi_ = p.fixture_at(geom_core::lift::Embed);
             for (uu, vv) in [(0.0, 0.0), (1.75, -3.5), (1234.5, 0.125)] {
                 let q = p.eval(uu, vv);
                 let qi = pi_.eval(Interval::from_f64(uu), Interval::from_f64(vv));
@@ -2164,7 +2164,7 @@ mod tests {
         #[test]
         fn wide_boxes_enclose_sampled_images() {
             let p = all_surfaces()[0].1.clone(); // plane: exact ops, assertable
-            let pi_ = p.map_scalar(geom_core::lift::Embed);
+            let pi_ = p.fixture_at(geom_core::lift::Embed);
             let ub = Interval::from_bounds(-1.0, 2.0);
             let vb = Interval::from_bounds(0.5, 0.75);
             let img = pi_.eval(ub, vb);
@@ -2185,7 +2185,7 @@ mod tests {
         #[test]
         fn described_nurbs_lifts_as_its_payload_at_interval() {
             let s = super::arch_sheet_nurbs();
-            let si = s.map_scalar(geom_core::lift::Embed);
+            let si = s.fixture_at(geom_core::lift::Embed);
             for (u, v) in [(0.0, 0.0), (0.3, 0.6), (0.5, 0.5), (0.8, 0.1), (1.0, 1.0)] {
                 let p = si.eval(Interval::from_f64(u), Interval::from_f64(v));
                 let q = s.eval(u, v);
@@ -2221,7 +2221,7 @@ mod tests {
             let Surface::Nurbs(source) = &s else {
                 panic!("fixture is a NURBS");
             };
-            let si = s.map_scalar(geom_core::lift::Embed);
+            let si = s.fixture_at(geom_core::lift::Embed);
             let Surface::Nurbs(lifted) = &si else {
                 panic!("a described NURBS lifted to another variant");
             };
@@ -2266,7 +2266,7 @@ mod tests {
         /// NaI in → NaI out.
         #[test]
         fn poison_propagates_at_interval() {
-            let si = all_surfaces()[1].1.map_scalar(geom_core::lift::Embed);
+            let si = all_surfaces()[1].1.fixture_at(geom_core::lift::Embed);
             let p = si.eval(Interval::from_f64(f64::NAN), Interval::zero());
             assert!(p.x.is_poison() && p.y.is_poison() && p.z.is_poison());
         }

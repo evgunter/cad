@@ -61,10 +61,10 @@ fn derived(
     (
         chart_pcurve_over(carrier, t0, t1, surface, band()),
         chart_pcurve_over(
-            &carrier.map_scalar(geom_core::lift::Stated(f)),
+            &carrier.fixture_at(geom_core::lift::Stated(f)),
             f(t0),
             f(t1),
-            &surface.map_scalar(geom_core::lift::Stated(&f)),
+            &surface.fixture_at(geom_core::lift::Stated(&f)),
             band(),
         ),
     )
@@ -105,8 +105,8 @@ fn certifies_projected(
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("{what}: certifies at Interval: {e:?}"));
@@ -178,8 +178,8 @@ fn a_ruling_in_band_off_the_wall_inside_the_band_certifies_carrying_its_miss() {
         image_i,
         f(span.0),
         f(span.1),
-        &carrier.map_scalar(geom_core::lift::Stated(f)),
-        &surface.map_scalar(geom_core::lift::Stated(&f)),
+        &carrier.fixture_at(geom_core::lift::Stated(f)),
+        &surface.fixture_at(geom_core::lift::Stated(&f)),
         band(),
     )
     .unwrap_or_else(|e| panic!("certifies at Interval: {e:?}"));
@@ -237,8 +237,8 @@ fn a_shown_ruling_takes_the_meridian_form() {
                 image_i,
                 f(span.0),
                 f(span.1),
-                &carrier.map_scalar(geom_core::lift::Stated(f)),
-                &surface.map_scalar(geom_core::lift::Stated(&f)),
+                &carrier.fixture_at(geom_core::lift::Stated(f)),
+                &surface.fixture_at(geom_core::lift::Stated(&f)),
                 band(),
             )
             .unwrap_or_else(|e| panic!("a shown ruling certifies at Interval: {e:?}"));

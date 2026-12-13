@@ -76,7 +76,7 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
             at0: c(at0),
             rate: c(rate),
         },
-        Pcurve::General(net) => Pcurve::General(Arc::new(net.map_scalar(c))),
+        Pcurve::General(net) => Pcurve::General(Arc::new(net.fixture_at(c))),
         &Pcurve::Spiric {
             major,
             minor,
@@ -161,8 +161,8 @@ macro_rules! door_at {
                 let c = <$t as Real>::from_f64;
                 let mut table: slotmap::SlotMap<SurfaceKey, Surface<$t>> =
                     slotmap::SlotMap::with_key();
-                let key = table.insert(surface.map_scalar(geom_core::lift::Embed));
-                let carrier = carrier.map_scalar(geom_core::lift::Stated(c));
+                let key = table.insert(surface.fixture_at(geom_core::lift::Embed));
+                let carrier = carrier.fixture_at(geom_core::lift::Stated(c));
                 let (start, end) = (carrier.eval(c(t0)), carrier.eval(c(t1)));
                 EdgeCurve::certify(
                     EdgeCurveSpec {
@@ -1710,7 +1710,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
             && super::focal_section_identity(
                 &at_interval,
                 (Interval::from_f64(span.0), Interval::from_f64(span.1)),
-                &cone.map_scalar(geom_core::lift::Embed),
+                &cone.fixture_at(geom_core::lift::Embed),
                 None,
                 band(),
             )
@@ -2026,7 +2026,7 @@ fn patch_holds(
     b: geom_core::Band,
 ) -> usize {
     use geom_core::Bounds;
-    let lifted = chart.map_scalar(geom_core::lift::Certified);
+    let lifted = chart.fixture_at(geom_core::lift::Certified);
     let (ku, kv, _, coords) =
         super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, (u, v), b)
             .unwrap_or_else(|e| panic!("{:?} over {u:?} {v:?}: {e:?}", chart.kind()));
@@ -2289,8 +2289,8 @@ fn enclosed_miss(
     n: u32,
 ) -> f64 {
     use geom_core::Bounds;
-    let s = surface.map_scalar(geom_core::lift::Certified);
-    let c = carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified));
+    let s = surface.fixture_at(geom_core::lift::Certified);
+    let c = carrier.fixture_at(geom_core::lift::Stated(Interval::from_certified));
     let i = lift::<Interval>(image);
     (0..=n)
         .map(|k| {
@@ -2318,8 +2318,8 @@ fn mint_refusals(
         lift::<Interval>(image),
         Interval::from_certified(t0),
         Interval::from_certified(t1),
-        &carrier.map_scalar(geom_core::lift::Stated(Interval::from_certified)),
-        &surface.map_scalar(geom_core::lift::Certified),
+        &carrier.fixture_at(geom_core::lift::Stated(Interval::from_certified)),
+        &surface.fixture_at(geom_core::lift::Certified),
         band(),
     );
     let mut out = Vec::new();

@@ -258,7 +258,7 @@ pub fn lift<T: Real>(p: &Profile<f64>) -> Profile<T> {
         SketchPlane::xy(),
         p.loops
             .iter()
-            .map(|lp| lp.map_scalar(T::from_f64))
+            .map(|lp| lp.fixture_at(T::from_f64))
             .collect(),
     )
 }
@@ -288,7 +288,7 @@ pub fn replayed<T: profile::ArcCarrierScalar>(
         let (rec, structure) = profile::replay_recording(&program, tol())
             .unwrap_or_else(|e| panic!("loop {li} replays at f64: {e:?}"));
         let lifted: Vec<profile::Step<T>> =
-            program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+            program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
         guided.push(
             profile::replay_guided(&lifted, &structure, tol())
                 .unwrap_or_else(|e| panic!("loop {li} replays guided: {e:?}")),
@@ -318,7 +318,7 @@ pub fn plane_at<T: geom_core::Decide>(plane: SketchPlane<f64>) -> SketchPlane<T>
 pub fn try_replay_at<T: profile::ArcCarrierScalar>(
     program: &[profile::Step<f64>],
 ) -> Result<ConstructedLoop<T>, profile::ReplayError<T>> {
-    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.map_scalar(T::from_f64)).collect();
+    let lifted: Vec<profile::Step<T>> = program.iter().map(|s| s.fixture_at(T::from_f64)).collect();
     profile::replay(&lifted, tol())
 }
 

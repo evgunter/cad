@@ -35,7 +35,7 @@ fn bezier(pts: &[(f64, f64)], w: &[f64]) -> NurbsCurve3<f64> {
 /// floor above the first or a bound below the second is unsound with
 /// certainty.
 fn sampled(c: &NurbsCurve3<f64>) -> (f64, f64) {
-    let ci = c.map_scalar(<Interval as Real>::from_f64);
+    let ci = c.fixture_at(<Interval as Real>::from_f64);
     (0..=2000).fold((f64::INFINITY, 0.0f64), |(inf, sup), i| {
         let n = ci.deriv(Interval::from_f64(f64::from(i) / 2000.0)).norm();
         (inf.min(n.hi()), sup.max(n.lo()))

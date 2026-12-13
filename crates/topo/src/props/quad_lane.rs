@@ -2345,7 +2345,7 @@ mod tests {
             let lift = |e: &LoopEdge<f64>| {
                 LoopEdge::hand_built(
                     e.carrier
-                        .map_scalar(geom_core::lift::Stated(Interval::from_certified)),
+                        .fixture_at(geom_core::lift::Stated(Interval::from_certified)),
                     iv(e.t0),
                     iv(e.t1),
                     e.forward,
@@ -3270,7 +3270,7 @@ mod tests {
                     vec![1.0, 1.0],
                 )
                 .unwrap();
-                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.map_scalar(f)));
+                diagonal[1].pcurve = Pcurve::General(std::sync::Arc::new(slanted.fixture_at(f)));
                 refused::<T>(diagonal, "not an iso image");
                 let mut harmonic = polygon::<T>(&SQUARE);
                 harmonic[1].pcurve = Pcurve::free_harmonic(
@@ -3442,7 +3442,7 @@ mod tests {
                     .map(|(x, y)| geom_core::Point3::new(x, y, 0.0))
                     .to_vec();
                 let net = geom::NurbsSurface::new(ku, kv, control, vec![1.0; 4]).unwrap();
-                geom::Surface::Nurbs(std::sync::Arc::new(net.map_scalar(T::from_f64)))
+                geom::Surface::Nurbs(std::sync::Arc::new(net.fixture_at(T::from_f64)))
             }
             /// The square on `[lo, hi] × [0, 1]` whose far column is the
             /// column stored at `at`, as the lift moves it one period of

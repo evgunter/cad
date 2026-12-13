@@ -927,7 +927,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
     use geom_core::Interval;
     use geom_core::interval::certification::Certification;
     let lane = crate::NurbsLane::<Interval>::certified();
-    let up = |c: &Curve3<f64>| c.map_scalar(geom_core::lift::Stated(Interval::point));
+    let up = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(Interval::point));
     let cases: Vec<(Curve3<f64>, NurbsSurface<f64>, usize)> = vec![
         (
             bezier(&[
@@ -954,7 +954,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
         let got = lane.chart_meetings(
             &up(&c),
             (Interval::point(0.0), Interval::point(1.0)),
-            &chart.map_scalar(Interval::point),
+            &chart.fixture_at(Interval::point),
             band(),
         );
         assert_eq!(got.as_ref().map(Vec::len).ok(), Some(n), "{got:?}");

@@ -942,7 +942,7 @@ mod tests {
             .chart_point_normal(&chart, true, uv, p, reach, "a_row", band())
             .unwrap();
         let seeded = |x: f64| Dual64::new(x, 1e3 * (0.37 - x) * (0.9 + x));
-        let dual = chart.map_scalar(seeded);
+        let dual = chart.fixture_at(seeded);
         let (normal, arm): (OutwardNormal<f64>, Lever<f64>) = chart_point_normal_at(
             &dual.value_view(),
             true,

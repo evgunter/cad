@@ -143,7 +143,7 @@ fn n2r2_class3_chart_stretch_sup_inf_interval() {
     // compile at all.
     use geom_core::{Interval, Real};
     let (_, _, masq) = masqueraded(poison_x);
-    let mi: NurbsSurface<Interval> = masq.map_scalar(Interval::from_f64);
+    let mi: NurbsSurface<Interval> = masq.fixture_at(Interval::from_f64);
     assert!(!mi.is_finite());
     let s = Surface::Nurbs(Arc::new(mi));
     // Spline charts, not cones: the door answers a pair here.

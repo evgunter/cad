@@ -300,7 +300,7 @@ fn boxed(p: Point3<f64>, r: f64) -> Point3<geom_core::Interval> {
 fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
     use geom_core::{Bounds, Interval, Real, k_stats::detached};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let seed = Interval::from_f64(0.92);
     let (foot, rec) = detached(|| ci.foot(boxed(p, 0.1), seed));
     assert!(
@@ -358,7 +358,7 @@ fn a_tie_across_a_hairpins_branches_is_the_certificates_to_read() {
 fn a_box_reads_on_from_a_seed_on_the_far_branch() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9 && t.lo() == t.hi()),
@@ -376,7 +376,7 @@ fn a_box_reads_on_from_a_seed_on_the_far_branch() {
 fn a_box_reads_on_from_a_knot_spans_sample() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(0.2);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.125), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if (t.lo() - 0.08).abs() < 1e-9),
@@ -398,7 +398,7 @@ fn a_box_reads_on_from_a_knot_spans_sample() {
 fn a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval() {
     use geom_core::{Bounds, Interval, Real};
     let (c, p) = hairpin(1e-10);
-    let ci: Curve3<Interval> = c.map_scalar(geom_core::lift::Embed);
+    let ci: Curve3<Interval> = c.fixture_at(geom_core::lift::Embed);
     let on = ci.on_carrier(boxed(p, 1e-10), Interval::from_f64(0.92), band());
     assert!(
         matches!(on, Ok(OnCarrier::On { t, .. }) if t.lo() > 0.5),

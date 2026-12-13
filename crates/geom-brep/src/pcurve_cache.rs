@@ -4766,7 +4766,7 @@ mod limb2_memo {
     /// ([`geom_core::scalar_map::numbers`]) as its certified bracket's
     /// two ends, as bits: a key, which no reader evaluates.
     fn net_key<T: CertifiedBounds, X: geom_core::scalar_map::MapScalar<T>>(
-        knots: &geom_core::KnotVector,
+        knots: &geom_core::spline::KnotStructure,
         net: &X,
     ) -> String {
         let numbers = geom_core::scalar_map::numbers(net);
@@ -4779,8 +4779,8 @@ mod limb2_memo {
     fn surface_net_key<T: CertifiedBounds>(net: &geom::NurbsSurface<T>) -> String {
         format!(
             "{:?}|{}",
-            net.knots_v_f64_interim(),
-            net_key(net.knots_u_f64_interim(), net)
+            net.knot_values_v().structure(),
+            net_key(net.knot_values_u().structure(), net)
         )
     }
 
@@ -4807,11 +4807,11 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", carrier.kind(), ends(&lo), ends(&hi))
             }
-            geom::CurveData::Nurbs(n) => net_key(n.knots_f64_interim(), &**n),
+            geom::CurveData::Nurbs(n) => net_key(n.knot_values().structure(), &**n),
             geom::CurveData::Periodic(n) => {
                 format!(
                     "periodic|{}",
-                    net_key(n.whole_loop().knots_f64_interim(), &**n)
+                    net_key(n.whole_loop().knot_values().structure(), &**n)
                 )
             }
         };
@@ -15211,8 +15211,8 @@ mod tests {
             )
             .map(|_| ());
             let (ci, si) = (
-                parallel.map_scalar(geom_core::lift::Stated(f)),
-                sphere.map_scalar(geom_core::lift::Stated(&f)),
+                parallel.fixture_at(geom_core::lift::Stated(f)),
+                sphere.fixture_at(geom_core::lift::Stated(&f)),
             );
             let row = chart_pcurve_over(&ci, f(span.0), f(span.1), &si, band()).unwrap();
             let b = PcurveCache::certify(
@@ -15761,8 +15761,8 @@ mod tests {
                 }
             };
             let (cyl, carrier_iv) = (
-                cylinder(0.5).map_scalar(geom_core::lift::Stated(&f)),
-                carrier.map_scalar(geom_core::lift::Stated(f)),
+                cylinder(0.5).fixture_at(geom_core::lift::Stated(&f)),
+                carrier.fixture_at(geom_core::lift::Stated(f)),
             );
             for stored in [derived - 1, derived, derived + 1] {
                 let at_f64 =
@@ -16334,9 +16334,9 @@ mod tests {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 half_angle: geom::HalfAngle::fixture(0.5),
             }
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             let line = Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x())
-                .map_scalar(geom_core::lift::Stated(&at));
+                .fixture_at(geom_core::lift::Stated(&at));
             let half = 0.1 * band().zero();
             chart_pcurve_over(&line, at(-half), at(half), &cone, band())
                 .expect_err("the apex plane meets the cone only at the apex")
@@ -17650,8 +17650,8 @@ mod off_chart_class_rows {
         for (what, carrier, surface) in cases {
             let at_f64 = ends(&carrier, &surface);
             let at_iv = ends(
-                &carrier.map_scalar::<Interval>(geom_core::lift::Embed),
-                &surface.map_scalar(geom_core::lift::Embed),
+                &carrier.fixture_at::<Interval>(geom_core::lift::Embed),
+                &surface.fixture_at(geom_core::lift::Embed),
             );
             for (lane, got) in [("f64", at_f64), ("Interval", at_iv)] {
                 if got != "off" && got != "incidence" {
@@ -17696,12 +17696,12 @@ mod check_4_class_rows {
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
             )
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             let sphere = Surface::Sphere {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
                 radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
             }
-            .map_scalar(geom_core::lift::Stated(&at));
+            .fixture_at(geom_core::lift::Stated(&at));
             derive_harmonic(&tilted, &sphere, Placement::own(&tilted, &sphere), band()).map(|_| ())
         }
         for (lane, got) in [
@@ -17887,7 +17887,7 @@ mod limb2_memo_rows {
             ];
             NurbsCurve3::new(knots, control, vec![1.0, w1, 1.0, 1.0])
                 .unwrap()
-                .map_scalar(|v| {
+                .fixture_at(|v| {
                     if v == x {
                         lift(v)
                     } else {
@@ -17925,7 +17925,7 @@ mod limb2_memo_rows {
             "a certified control's decoration is crossed away, and reads the same bits"
         );
         // Each input changed alone, asked of the memo directly.
-        let cross = |n: NurbsCurve3<Interval>| n.map_scalar(Interval::from_certified);
+        let cross = |n: NurbsCurve3<Interval>| n.fixture_at(Interval::from_certified);
         let radius = def(1.25);
         let form = CanonicalSurface::Cylinder { radius };
         let meters = Meters::Cylinder { radius };
@@ -18144,7 +18144,7 @@ mod limb2_memo_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25);
-            let c = match c.map_scalar(geom_core::lift::Stated(lift)) {
+            let c = match c.fixture_at(geom_core::lift::Stated(lift)) {
                 Curve3::Circle(k) => Curve3::Circle(geom::Circle::new(
                     k.frame(),
                     geom_core::Size::fixture(radius),
@@ -18156,7 +18156,7 @@ mod limb2_memo_rows {
                 limb2_offset_sup(
                     &c,
                     (lift(0.2), lift(2.9)),
-                    &s.map_scalar(geom_core::lift::Stated(&lift)),
+                    &s.fixture_at(geom_core::lift::Stated(&lift)),
                     crate::pcurve_cache::Limb2Locus::Face,
                     band
                 )
@@ -18205,9 +18205,9 @@ mod limb2_memo_rows {
             "Sym reads Interval's rounds"
         );
         let r = limb2_offset_sup(
-            &rim(1.25).0.map_scalar(geom_core::lift::Stated(lift)),
+            &rim(1.25).0.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
-            &rim(1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
+            &rim(1.25).1.fixture_at(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -18379,7 +18379,7 @@ mod limb2_quick_rows {
         let lift = Interval::from_f64;
         let iv = |radius: Interval| {
             let (c, s) = rim(1.25, 1.25);
-            let Curve3::Circle(k) = c.map_scalar(geom_core::lift::Stated(lift)) else {
+            let Curve3::Circle(k) = c.fixture_at(geom_core::lift::Stated(lift)) else {
                 unreachable!()
             };
             let c = Curve3::Circle(geom::Circle::new(
@@ -18389,7 +18389,7 @@ mod limb2_quick_rows {
             bits(&limb2_offset_sup(
                 &c,
                 (lift(0.2), lift(2.9)),
-                &s.map_scalar(geom_core::lift::Stated(&lift)),
+                &s.fixture_at(geom_core::lift::Stated(&lift)),
                 crate::pcurve_cache::Limb2Locus::Face,
                 band,
             ))
@@ -18433,9 +18433,9 @@ mod limb2_quick_rows {
             "Sym reads Interval's spans"
         );
         let r = limb2_offset_sup(
-            &rim(1.25, 1.25).0.map_scalar(geom_core::lift::Stated(lift)),
+            &rim(1.25, 1.25).0.fixture_at(geom_core::lift::Stated(lift)),
             (lift(0.2), lift(2.9)),
-            &rim(1.25, 1.25).1.map_scalar(geom_core::lift::Stated(&lift)),
+            &rim(1.25, 1.25).1.fixture_at(geom_core::lift::Stated(&lift)),
             crate::pcurve_cache::Limb2Locus::Face,
             band,
         )
@@ -18697,8 +18697,8 @@ mod limb2_quick_rows {
         miss("f64", &read);
         let lift = Interval::from_f64;
         let (c, p) = (
-            circle.map_scalar(geom_core::lift::Stated(lift)),
-            plane.map_scalar(geom_core::lift::Stated(&lift)),
+            circle.fixture_at(geom_core::lift::Stated(lift)),
+            plane.fixture_at(geom_core::lift::Stated(&lift)),
         );
         let w = (lift(window.0), lift(window.1));
         limb2_memo::clear();

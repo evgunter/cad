@@ -709,7 +709,7 @@ fn a_creased_spline_crossing_past_the_face_is_off_it_at_interval() {
     )
     .unwrap();
     let c = Curve3::Nurbs(std::sync::Arc::new(
-        net.map_scalar(<Interval as geom_core::Real>::from_f64),
+        net.fixture_at(<Interval as geom_core::Real>::from_f64),
     ));
     assert!(
         !geom_core::is_finite_length(geom::carrier_speed::curvature_hi(&c)),
@@ -1096,7 +1096,7 @@ fn a_span_leaving_the_rim_is_off_the_face_at_interval() {
             unreachable!("the row's span is a spline")
         };
         let c = Curve3::Nurbs(std::sync::Arc::new(
-            net.map_scalar(<Interval as geom_core::Real>::from_f64),
+            net.fixture_at(<Interval as geom_core::Real>::from_f64),
         ));
         let got = super::off_face(
             &body,
