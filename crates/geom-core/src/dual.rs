@@ -3347,6 +3347,28 @@ mod tests {
             }
         }
 
+        /// **A second site that selects by the tangent**: a spline's
+        /// weights are "one plain constant" (`Weights::constant`, which
+        /// picks the polynomial basis over the rational one) only where
+        /// no weight moves in any slot. A four-slot build with a weight
+        /// moving in slot 1 alone answers `None`; the one-slot build
+        /// seeded on slot 0's parameter, where that weight is still,
+        /// answers the constant. So through `SpanLocate::plain_constant`'s
+        /// readers, as through `SolveScalar::zero_everywhere`'s, slot `i`
+        /// of a K-slot build need not be the one-slot build seeded on
+        /// parameter `i`. It pins PRESENT behaviour; red under a
+        /// `plain_constant` that decides on the value alone.
+        #[test]
+        fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {
+            use crate::spline::Weights;
+            let one = Weights::new(vec![Dual64::constant(1.0); 3]).unwrap();
+            let mut moving = vec![crate::Dual64x4::still(1.0); 3];
+            moving[1] = crate::Dual64x4::seeded(1.0, TangentSlot(1)).unwrap();
+            let many = Weights::new(moving).unwrap();
+            assert_eq!(one.constant(), Some(1.0));
+            assert_eq!(many.constant(), None);
+        }
+
         /// **A value is a plain constant only with every slot exactly
         /// zero**: one moving slot, wherever it is, is no constant. Red
         /// under a read of slot 0 alone.
