@@ -3107,7 +3107,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
 
     // **Between the moved surface and a distinct held one, the edge is
     // their section** — transported only where the held surface is
-    // carried onto itself by the move (`offset_derive`'s shortcut).
+    // carried onto itself by the move (`offset_derive`'s shortcut), and
+    // never for a spline wall's iso beside a moved plane: once the plane
+    // moves, the edge is the wall's iso at its new level where the wall
+    // holds one, which the section states and a transported carrier
+    // does not.
     let other_key = if sides[0] == old_key {
         sides[1]
     } else {
@@ -3116,7 +3120,11 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     if other_key != old_key {
         let held = held_surface(body, edge, other_key)?;
         let extent = geom_brep::edge_extent_inf(&old_carrier, t0, t1);
-        if !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
+        let wall_iso = matches!(new_surface, Surface::Plane { .. })
+            && held.kind() == SurfaceKind::Nurbs
+            && matches!(&description, EdgeDescription::Chart(c)
+                if c.surface == other_key && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. }));
+        if wall_iso || !crate::offset_derive::holds_the_move(old_surface, held, None, d, band) {
             return derive_edge(
                 (edge, start, end, sides),
                 (curve.carrier(), &description, (t0, t1)),
@@ -3414,49 +3422,29 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         // An image in an untouched neighbour's chart: the edge has left
         // the locus it draws and lies on the moved surface and that
         // neighbour, whose pair the rule is asked; it stores what the
-        // rule reads, declared or not.
-        //
-        // An iso line of an unmoved spline wall beside a moved plane (any
-        // `IsoLine` image: a level row a plane held, a cap rim, a
-        // boundary column) is restated as the pair's section, as an
-        // `Intersection` edge beside the plane is: once the plane moves,
-        // the edge is whatever the new section is, no iso known in
-        // advance (Ev's selector ruling, 2026-10-16). Sound because this
-        // arm is reached only where the wall holds the move
-        // (`holds_the_move`, above): the transported carrier stays on
-        // the wall and on the moved plane, so the witness at its middle
-        // picks the branch it lies on. The must-carry re-ask the arm
-        // makes otherwise has no curvature arm on a spline wall.
+        // rule reads, declared or not. (A spline wall's iso beside a
+        // moved plane is derived above, never here.)
         EdgeDescription::Chart(ref c) => {
             neighbour_section(c.surface)?;
             let held = body.get_surface(c.surface).unwrap_or_else(|miss| {
                 crate::live::described_link(EntityId::Edge(edge), "description", c.surface, miss)
             });
-            if [new_surface.kind(), held.kind()] == [SurfaceKind::Plane, SurfaceKind::Nurbs]
-                && matches!(c.pcurve, geom_brep::Pcurve::IsoLine { .. })
-            {
-                EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(old_key, c.surface),
-                    selector: geom_brep::CurveSelector::Witness(new_mid),
-                }
-            } else {
-                crate::offset_restate::re_ask_on_pair(
-                    edge,
-                    [(old_key, new_surface), (c.surface, held)],
+            crate::offset_restate::re_ask_on_pair(
+                edge,
+                [(old_key, new_surface), (c.surface, held)],
+                &carrier,
+                (t0, t1),
+                crate::wedge_reach(
+                    body,
+                    crate::edge_faces(body, edge),
                     &carrier,
                     (t0, t1),
-                    crate::wedge_reach(
-                        body,
-                        crate::edge_faces(body, edge),
-                        &carrier,
-                        (t0, t1),
-                        band,
-                    )
-                    .bounds(),
-                    carried_declaration,
                     band,
-                )?
-            }
+                )
+                .bounds(),
+                carried_declaration,
+                band,
+            )?
         }
         EdgeDescription::Intersection { pair, selector } => {
             EdgeDescriptionSpec::Intersection { pair, selector }
@@ -3723,12 +3711,14 @@ fn untilted<T: Real>(
 }
 
 /// **An edge between the moved surface and a neighbour the move does not
-/// carry onto itself** — a held surface, or another moved one: their
-/// section, nearest the old carrier and
-/// running with it, stated as their `Intersection` with any sketch
-/// record beside it dropped — the moved edge is not the curve a sketch
-/// drew — or, for a pair that under-determined the old edge, as the
-/// must-carry rule reads the section ([`crate::offset_restate::re_ask_on_pair`]).
+/// carry onto itself** — a held surface, or another moved one — or a
+/// spline wall's iso beside a moved plane: their section, nearest the
+/// old carrier and running with it, stated as their `Intersection` with
+/// any sketch record beside it dropped — the moved edge is not the curve
+/// a sketch drew — or as the wall's iso where the section is one
+/// ([`crate::offset_derive::Sectioned`]), or, for a pair that
+/// under-determined the old edge, as the must-carry rule reads the
+/// section ([`crate::offset_restate::re_ask_on_pair`]).
 /// Its ends are its corners', read once those are solved.
 fn derive_edge<'w, 's, T: Decide>(
     (edge, start, end, sides): (EdgeKey, VertexKey, VertexKey, [SurfaceKey; 2]),
@@ -3824,13 +3814,13 @@ fn derive_edge<'w, 's, T: Decide>(
         band,
         esc,
     )?;
-    let (carrier, refused) = match section {
-        Ok(carrier) => (carrier, None),
+    let (carrier, iso, refused) = match section {
+        Ok(crate::offset_derive::Sectioned { carrier, iso }) => (carrier, iso, None),
         // The moved pair meets in an arc no door certifies: a fact about
         // the pose, not about where the corners land, so no corner solve
         // could name it better.
         Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
-        Err(verdict) => (old.clone(), Some(refused(verdict))),
+        Err(verdict) => (old.clone(), None, Some(refused(verdict))),
     };
     // The plane×cone arm serves a line only as the pair through the apex,
     // read over the old edge's span; the new edge's is read once its ends
@@ -3870,9 +3860,10 @@ fn derive_edge<'w, 's, T: Decide>(
     let witness = carrier.mid_point(t0, t1);
     // A pair the two surfaces under-determined is re-asked the rule over
     // the section: the moved pair may now cross, touch determinately or
-    // still under-determine it.
-    let description = match (description, &refused) {
-        (EdgeDescription::OnPair { .. }, None) => crate::offset_restate::re_ask_on_pair(
+    // still under-determine it. A section that is a wall's own iso is
+    // that iso, on the whole row, as the import states it.
+    let description = match (description, &refused, iso) {
+        (EdgeDescription::OnPair { .. }, None, _) => crate::offset_restate::re_ask_on_pair(
             edge,
             [(old_key, new_surface), (other_key, neighbour)],
             &carrier,
@@ -3881,6 +3872,14 @@ fn derive_edge<'w, 's, T: Decide>(
             || Ok(None),
             band,
         )?,
+        (_, None, Some(crate::offset_derive::SectionIso { on_second, image })) => {
+            EdgeDescriptionSpec::Chart {
+                surface: if on_second { other_key } else { old_key },
+                image: Some(image),
+                wrap: false,
+                declared: None,
+            }
+        }
         _ => EdgeDescriptionSpec::Intersection {
             pair: SurfacePair::new(old_key, other_key),
             selector: geom_brep::CurveSelector::Witness(witness),
