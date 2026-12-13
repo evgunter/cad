@@ -733,7 +733,8 @@ pub(crate) enum NewCurve<T: Real> {
     Given(EdgeCurveSpec<T>),
     /// The caller's spec, a copy of an edge whose certificate the caller
     /// holds, whose locus the edge door reads where its support is the
-    /// spec's ([`Body::certify_edge_spec`]).
+    /// spec's ([`Body::certify_edge_spec`]); at a dual the certificate is
+    /// `Uncertified`, kept and never opened ([`geom_brep::EdgeCurve::attach`]).
     Kept(EdgeCurveSpec<T>, T::Carries<geom_brep::Certificate<T>>),
     /// The chord line between the endpoints' points, or the canonical
     /// scaffolding circle when both endpoints are one vertex.

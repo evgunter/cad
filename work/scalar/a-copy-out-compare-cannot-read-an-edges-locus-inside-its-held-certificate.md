@@ -4,7 +4,7 @@ kind: issue
 title: The copy-out compare cannot read an edge's locus once it is inside the held certificate
 status: open
 opened: 2026-12-13
-priority: P3
+priority: P2
 parent: the-edge-door-folds-into-the-certify-bridge
 cost: E
 ---
@@ -29,6 +29,28 @@ respelling (`work/green/a-fixture-digest-pin-moves-on-a-debug-respelling.md`).
 So the compare's former `locus` arm (`LocusCertificate::stored_numbers_equal`)
 went with the field: a copy-out whose rebuilt locus support differs
 from the plain build's now passes the compare.
+
+The removed arm was the only test read of a locus's equality. The
+compare sites that now pass a copy whose locus is absent or differs
+(counted at the edge-door fix head):
+
+- `crates/sweep/tests/a_dual_body_copies_out_to_its_plain_build.rs` (2)
+- `crates/sweep/tests/review_copy_out_1.rs` (5)
+- `crates/sweep/tests/review_copy_out_differential.rs` (3)
+- `crates/editor-core/tests/a_dual_corpus_copies_out_to_its_plain_build.rs` (2)
+- `crates/editor-core/tests/a_dual_stores_a_searched_crossing_as_its_record_does.rs` (1)
+- `crates/topo/src/copy_out.rs`'s own row (~597)
+- `crates/topo/src/validate.rs`'s helper (~12369), through
+  `topo::copy_out::stored_differences`
+
+**The merge with PR 9108** (BOXFINISH, `boxfinish/bare-fields`, open)
+has to pick the reader. 9108 keeps the locus as a separate
+`Option<HeldLocus<T>>` and compares it by the held value's `Debug`
+(which prints the locus support whole). The edge-door unit holds the
+locus inside `Certificate<T>`, whose `Debug` leaves it out. Taking the
+edge-door shape and 9108's `Debug` compare together compares nothing of
+the locus. Whoever merges second either gives the locus a reader here
+(one of the options below) or states that this row stands open.
 
 Options: a `Debug` form for the locus that `fixture::digest` skips; a
 test-support reader of a held record at a certifying scalar
