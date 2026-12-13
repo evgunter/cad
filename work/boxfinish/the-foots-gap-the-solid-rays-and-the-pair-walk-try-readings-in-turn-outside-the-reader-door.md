@@ -168,3 +168,23 @@ form, `--profile ci`):
   trades escalations rather than removing them.
 - This row's fix removes it: the router's parallel and gap attempts are
   abandoned where the tilt answers, so they leave nothing.
+
+## The tilted cut with both doors (traced, 2026-12-13)
+
+On `boxfinish/read-door` (main with the parted gate, `d455d5381b`)
+merged with the reader door's `653fe28eb3`, the tilted cut
+(`a_tilted_cut_is_read_through_the_door_interval::tilted_cut`, lift 0.5)
+is refused `Parted` at the subtract (node 57), step 1658, at ± 0.05 (the
+root) and in both halves at ± 0.1; with the read door shut on the same
+tree the reader door alone certifies both whole (8 and 16 leaves). At
+step 1658 the Boolean's glue query `bool_glue_pairs` hands on one more
+face pair (candidate 2) over the leaf's box than at the witness's
+point; the leaf's record then runs 16 steps longer and agrees again
+(`plane_eq_parallel` …). Every step before it agrees: the read door
+decided 18 asks on the root's path (`bool_join_nearest` 6,
+`side_at_infinity_edge` 5, `side_at_infinity_winding` 4,
+`curve_face_end_run_at` 2, `point_in_loop_advance` 1), each first-order
+and definite, each the witness's sign, every member agreeing. The door
+carries the root leaf to the glue query; with it shut the root splits
+on an undecided margin first and the narrower boxes miss the pair. This
+row's pair walk is the cause. (BOXFINISH read-door lane)
