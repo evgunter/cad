@@ -46,7 +46,7 @@ letter: its number differs with the place, so the place leaves the slide
 through it.
 
 It is also the slide's PLANE arm's only production reader. A plane with
-loops goes to `planar_face` before `face_anchored`, and a plane with none
+loops goes to `planar_face` before `closed_form_of` reaches the slide, and a plane with none
 to the empty rule, so only `rounding_bound`, which anchors every face,
 reaches that arm.
 
@@ -54,12 +54,19 @@ reaches that arm.
 
 ONEROUND's PR 9016 (`oneround/certified-role`) makes a role's certifying
 read the scalar's own re-derivation. It leaves the lane-free arm, and
-with it `rounding_bound`, reachable only at a dual, where no place is
-read (`AtRestPolicy::anchor_place` is `None` there). ONEROUND's parked
+with it `rounding_bound`, reachable only where the quad lane is `None`:
+at `f64`, `Probe` and the duals. What matters is that no place is read at
+any of them (`AtRestPolicy::anchor_place` is `None` at all three).
+ONEROUND's parked
 row on that branch,
 `work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`,
 removes the stated rounding bound itself. Close this row when 9016 lands
-and the lane-free arm is checked to be dual-only on main, or when the
+and the lane-free arm is checked to be reached on main only at scalars
+whose policy reads no place (`f64`, `Probe`, the duals), or when the
 parked row lands, whichever comes first. Until then nothing changes the
 bound's numbers: PR 9047 keeps them as main has them.
 
+`rounding_bound`'s statement-scoped `#[expect]`, whose reason begins
+"anchor_place: NOT admitted", is the listing's one licensed inadmissible
+use, and it goes when this row closes. A second such reason is not
+admitted by imitation.
