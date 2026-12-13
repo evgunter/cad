@@ -857,15 +857,18 @@ fn placed_among(
 fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
     const SIDES: u32 = 64;
     match *step {
-        Step::Circle { centre, radius } => Some(
-            (0..SIDES)
-                .map(|i| {
-                    let t = f64::from(i) * core::f64::consts::TAU / f64::from(SIDES);
-                    let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
-                    [centre.x + radius * cos, centre.y + radius * sin]
-                })
-                .collect(),
-        ),
+        Step::Circle { centre, radius } => {
+            let turn = pncad::geom_core::period::Period::<f64>::angle().length();
+            Some(
+                (0..SIDES)
+                    .map(|i| {
+                        let t = f64::from(i) * turn / f64::from(SIDES);
+                        let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
+                        [centre.x + radius * cos, centre.y + radius * sin]
+                    })
+                    .collect(),
+            )
+        }
         Step::Rectangle {
             centre,
             width,
