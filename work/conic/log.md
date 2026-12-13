@@ -655,3 +655,74 @@
     - Its callers are named in pcurve_cache, offset_axial and validate, with no catch-all.
     - The far-sphere cull row reads the run's reach through its `Tol`.
   - **Seam list.** Far-touch's held door refuses `KernelLimit` for the same reason poly-torus's door refuses `PastReach`. When 9160 is un-held, its door converts to poly-torus's named place AND to the `PastReach` refusal, so one cause has one type.
+- 2026-12-13, 21:19Z — (CONIC orchestrator) **quarter-turn (9138)'s delta read: one MAJOR, a STEP byte pin, and fix pass 2 goes out.**
+  - **MAJOR-1.** `step-export`'s `a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres` (export.rs:796) is red on f4036ae06c. The hosted closure job, run 49160290709, shows it.
+    - The row landed on main at 08:56Z, from conic/centre.
+    - The new seam keeps an arc-held ellipse's stored seam, where the old rule quarter-turned it. The written semi-axis order and ref direction therefore move, and the derived centre moves one ulp.
+    - Both writings are valid STEP. What is owed is a re-pin with its reason, disclosure in the body, and a sweep of the freecad fixtures, demos and Python goldens.
+  - **MINOR-A.** At f64 and at Interval, the seam lands on opposite ends for 12, 9 and 13 of 1,152 arcs per fixture: every arc whose middle is exactly a quarter turn from the seam. No consumer was found that compares the two. F52's row is to say so, and to cite ONECOPY's metres-door class, since `conic_seam_end` passes a cosine through `Margin::of`.
+  - Everything else holds: the pick never refuses, it is deterministic, and the new rows are red before and green after. Two notes are owed: the new row should assert once after every leg, and one doc misattributes the pencil cut.
+  - **Tier for fix pass 2:** the orchestrator's read plus the hosted closure job. The reviewer is archived.
+  - **Class (Q4: an output pin crossing programs).** A change to which restatement a conic is written as moves every byte-pinned writer downstream: STEP, demos, the Python goldens. A lane's touched-rows set does not reach dependent crates. Here a pin landed on main the same morning, from a sibling CONIC unit, and the merge carried it in unseen.
+  - **Seam list.** Anchor (9159) makes an arc-held re-seam the identity. The pins that encode the end (the scan's [25, 86], the cap pin, the arc-held `x_end` column and the STEP row) move again when 9138 and 9159 have both landed, so whichever lands second re-pins them.
+- 2026-12-13, 21:26Z — (CONIC orchestrator) **chart-image (9152)'s small pass passes the orchestrator's read, and the PR is approved, waiting on 9150.**
+  - Head 27a3f31dff.
+    - `PcurveCertificate::envelope`'s doc now states the values-only posture (`[simple.conditioned]`): it can sit below the true sup and below `max_residual` at rounding level. Nothing asserts otherwise, and `certify.rs` takes the max of the two limbs.
+    - Each surviving envelope mutant is killed at both ε by a new row:
+      - a conic stated 0.9ε off its plane;
+      - a generic frame whose origin is 1e3 off along u. An axis-aligned frame's `rounding()` is exactly 0, so the first form of this row let the mutant live.
+    - M and the compact `Debug` are filed as P3 `a-conic-height-channel-is-held-as-a-whole-polynomial`.
+    - The body's figures are corrected.
+  - **Merge path:** polynomial (9150) lands, then chart-image merges it, retargets to main, adds the PR-9152 second-reviewer row as its last commit, and state-syncs.
+- 2026-12-13, 21:38Z — (CONIC orchestrator) **check-in: the anchor pair's mutant sweeps are paced, and 9150's r2 is in.**
+  - **9150's r2 (Opus) reports APPROVE-WITH-FIXES** on c05cdcbfb4. No wrong answer was found, and every bound it could falsify held against an exact oracle. The union waits for r1.
+    - Its MAJOR: the anchor-formed half-angle constant, the PR's headline choice, is pinned by no row. The row's tolerance is 1e-12·sup, about 4 m² on a 1e6 arc.
+    - Mutants: 9 of 20 survive `polynomial_rows`, and every survivor shrinks a bound.
+    - 27 new production charge sites in polynomial.rs appear on no ONEROUND schedule.
+    - The body's noise figures are stale.
+    - Centre-held zero-lane roots probably change bits.
+  - **The 9159 anchor pair** is running mutant sweeps at about 25 minutes per mutant over geom-brep and topo. Both reviewers are told to report by 22:30Z, with unrun mutants marked UNTESTED and given commands, and to narrow each filter to the rows that read the mutated code.
+  - **Class (process).** A FULL review's mutant sweep, filtered over two crates, costs about 25 minutes per mutant. A brief that asks for mutants should name a filter, or a cap on wall time.
+- 2026-12-13, 21:40Z — (CONIC orchestrator) **poly-torus (9167)'s fix pass is in at 3184f7c6ba, and the delta read goes to its reviewer.**
+  - **What is in.** The double count is gone. The reach door is `pose::within_reach` against `STORED_FRAME_REACH` = the session box, refusing `KernelLimit(PastReach)`. The far-wall row is re-pinned per ε, with an in-box twin. There are now rows, red on base and green on head:
+    - carrier_net (2220 misses on base);
+    - spline_face (102);
+    - arc-held ellipse × torus at 1.2e-13;
+    - implicit degree-two and graze.
+    All seven of the review's mutants are killed. Two P2 rows are filed: the reach doors' box stand-in, parked on ONEROUND; and the curve_face readers with no reach check. The squared-distance sweep has no hit. Suites are 8653/8654 at both ε.
+  - **One red row is carried.** `a_hundred_metre_circle_fifteen_bands_clear_of_a_torus_is_a_miss`: 24 of base's 159 Miss answers become refusals, and none is wrong. The cause is `Position::height`'s bound. Polynomial dropped the flat charge, but its skew term reads 16.8 u·a against an actual error of 0.9 u·a (9150 r2's NOTE-7). So 9150's fix pass must tighten height's bound until this row reads Miss. r2's lead is to read (u·n, v·n) from the stated basis, so that the skew drops out.
+  - **Delta read:** the same reviewer (session_013mPGJ1noMg5TZu6GLH7mG7). It checks the door's soundness and coverage, re-runs three mutants, and shows that the 24 lost answers move with the height bound alone. The implementer is archived.
+  - **Class.** A bound that is loose in a dependency costs answers in a stacked consumer, not in the PR that holds the loose bound. Polynomial's own suite loses nothing, but poly-torus loses 24. A stacked consumer's verdict diff is evidence for its base's review.
+- 2026-12-13, 21:41Z — (CONIC orchestrator) **anchor (9159)'s r2 (Opus) reports NOT-MERGEABLE; the union waits for r1, due by 22:30Z.**
+  - **MAJOR-1.** The read-back charge `8u·|P|·speed_hi/speed_lo` reads |P| from the WORLD origin, and the 2τ reach doubles it on the mirror branch (t ≈ −2θ₀). So real plane×cylinder sections off the origin resolve worse than on the base. At x0 = 10 and tilt 1e-4, the base resolves and the head does not. `far_held` passes only because its anchor is the origin, and no off-origin tilted section is gated. The P1 promise holds only at the origin.
+  - **MAJOR-2.** `squared_distance`'s jets under-cover at b/a = 1e-3, by up to 1.54× at general phases. At θ₀ = 0, F″ already misses by 1.5×, and those bits are the BASE's, that is polynomial's. That part goes into 9150's fix pass rather than anchor's. It is held from 9150's r1, to keep its read blind.
+  - **Also found.**
+    - The "nothing cancels" wording is false at the mirror.
+    - The Interval anchor's step divides by c.
+    - The BUILDS rows sit on the last bit.
+    - `READBACK_ROUNDINGS = 8` is a fitted charge, and carrying the vertex parameter would remove it.
+    - Vertex-anchored bounds grow undisclosed.
+    - Two mutants survive: `turned`, and read-back → 0.
+    - θ₀'s rotation is spelled five times, and the transitional doors are ungated.
+  - **Class.** A charge proportional to a world coordinate (|P|) is the inversion the README warns about: it makes precision depend on where the part sits. Every charge that reads a stored point's norm needs an off-origin row under the gate.
+- 2026-12-13, 21:51Z — (CONIC orchestrator) **polynomial (9150)'s dual review is adjudicated: both reviewers say APPROVE-WITH-FIXES, and one fix pass goes out.**
+  - **The two reports.** r1 (Fable) and r2 (Opus) both found no wrong value. Every bound either pushed against a 50–70-digit oracle held. The union, deduplicated, is in fix-9150.md:
+    - **Coverage (MAJOR in both).** The rows cannot go red when a bound degrades. 15 of r1's 38 mutants survive, and 9 of r2's 20. Among the survivors is the anchor-formed half-angle constant, the PR's headline choice. Rows with an exact-oracle lower side are owed.
+    - **Lost answers.**
+      - The zero lane's meter is 1.4–1.8× main's. r1 counts 44 answers turned to refusals, mostly a = b ellipses against a sphere, with a witness. The cause is a flat 8u in `extremes_rounded` beside running bounds, and an unfolded `rest`.
+      - `height`'s skew term is about 18× the actual error, and it costs poly-torus 24 Miss answers. The re-posing `a·(u·n)` is allowed even though it moves first-degree bits, which are re-baselined and listed.
+    - **Soundness edges.**
+      - `squared_distance`'s F″ under-covers by 1.5× at b/a = 1e-3. This comes from 9159 r2, on polynomial's bits.
+      - `split_second`'s attained `rest` leaves its own subtraction uncharged, and its unit-phase premise is unasserted.
+      - `noise()` is not ≥ the point bounds.
+    - **API.** Misuse is to fail loud: first-degree readings on a polynomial of higher degree, `combine` across two conics, and orders past four.
+    - **Schedule.** `polynomial.rs` goes onto ONEROUND's re-pose schedule.
+    - **Text.** Noise 1.48e-8, not 3.7e-8. Claim 8 is corrected. The verdict-diff command is fixed. Four doc rots are owed.
+    - **Filed, not fixed.**
+      - P2: `Frame::map_scalar`'s polar factor makes the Interval conic another curve on a skewed frame.
+      - P2: the whole-turn readings re-expand about the centre.
+      - P3: `Rounded<Interval>` holds its rounding twice, which makes the nappe-1 pin an over-charge edge.
+  - **Tier for the fix pass:** a delta by r1. Both reviewers are archived. The PR-9150 second-reviewer row comes last.
+  - **Classes.**
+    - Every "bound" row asserts only that the bound is not too loose. A row must also show the bound is at least the exact deviation, at a pose where the term is nonzero, or a degraded bound passes.
+    - A charge laid beside running arithmetic that already bounds the same coefficients is a double charge that only costs answers. Both meters that lost answers here are that.

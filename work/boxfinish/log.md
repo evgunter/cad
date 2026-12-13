@@ -3869,3 +3869,20 @@ Filed, the class line from the review's F1:
 author chose to print.
 
 Closed: `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`.
+
+## 2026-12-13 21:14 UTC: named-span closes
+
+PR 9196 lands. At the pair, a span of width binds only inside a
+symbolic session, and outside one the doors refuse typed
+(`AxisUnbound { why: SpanRefusal::NeedsSession }`). Zero width binds
+anywhere, judged by bits.
+
+Review tier: single FULL review, then a delta read, both Opus 5.5. The
+delta read was APPROVE: the restored numeric-channel parity row reds
+under a mutant on the pair's value channel, and the fold to one refusal
+variant loses nothing pncad or pncad-py callers matched on. The delta
+read's one style finding was the fix minting a hand-copied constructor
+(the S3 fold). It was fixed at 2323b43a2f, which I read; hosted
+49159857379 was green on the head before it.
+
+Closed: `a-named-span-of-width-at-the-pair-binds-with-no-session-installed`.

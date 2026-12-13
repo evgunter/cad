@@ -557,6 +557,10 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 2. The hosted runner queue: at 08:15Z, 38 runs were queued and 64 in progress, repo-wide.
 
 A merge of PR 9137 over its still-queued run was refused by the session's permission classifier, so merges here wait for a green run.
+### 2026-12-13 10:58Z — 9136 state-synced
+
+- The fix pass at `9a2c67f05` did all six items, and the first held without its stop condition. The cylinder's cross-section family is read on its axial class gate (`Axial::{Tilted, Section, Dropped}`). A circle tilted within the band refuses, and one tilted past it reads no family; the new row covers tilts from 1e-7 to 3e-5. The README's and `IsoReading`'s "the cylinder's cross-section records nothing" sentences are gone. `MarginDiag::worst_of` is the fold's one home.
+- I read the delta; there is no second review, since the fix list is the review's own. The change moves a classification, so 9136 merges on a green hosted gate, not on my read alone. Its row is closed in this commit.
 **2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
 - Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
 - The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
@@ -932,3 +936,15 @@ Usage, per `get_session` at each phase's end:
 - **PR 9148 merged** at `c8df048b75` (merge `b23f638789`), with its state-sync as the last commit. The inherited slow-set reds are annotated on the PR with their GREEN rows.
 - The lane is archived.
 - One slip: the state-sync commit's `Claude-Session` trailer names the lane's session instead of the orchestrator's. It is pushed, and history is not rewritten.
+### 2026-12-13 21:55Z — PR 9148 (a dual pierces on the value channel): state-sync
+
+- **Review.** Tier SINGLE FULL, Fable 5.2. Verdict APPROVE-WITH-FIXES with no MAJOR. All nine findings were taken.
+- **Fix pass** at `464285a305` (main merged in). Its moves: an undecided nappe escalates as main did, now pinned by an enumeration row; the arm's entries are owed at every scalar (the gate counts 121 owed, up from 119); dual rows reach the germs and the charge; `geom::Line::without_tangent` is the one home for a line on the value channel.
+- **Hosted CI on that head.** Kernel, lint, corrupt input, mesh, tools and closure are green. `gate ok` is red only through the slow set's two main reds, both open GREEN rows:
+  - `every_withdrawn_tolerance_stays_withdrawn` (`main-red-a-withdrawn-offer-meets-a-march-refusal-at-the-transverse-frames-reach-past-tangency`);
+  - `no_source_file_folds_the_bit_by_hand` (`main-red-face-normals-hand-fold-census-names-step-imports-one-record`).
+- **Behaviour moved, at f64 too:** a spline face at a cone apex now always reaches `CurvedBooleanUnsupported`, where main could raise `VertexNearConeAxis` first. Every reader of `VertexNearConeAxis` is on a plane or analytic face, and those still hand their datum.
+- **Filed:** `the-pierces-spline-lever-value-is-pinned-by-no-row` (P2) and `four-spellings-of-an-aggregate-on-the-value-channel` (P3).
+- **Usage**, as the harness reports it:
+  - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
+  - review, Fable 5.2: 69,247 output tokens, $15.73.
