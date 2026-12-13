@@ -92,3 +92,37 @@ unmeasured.
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
 
 **Un-parked (2026-12-01).** It waited on `an-arc-held-ellipses-readers-decide-apart-from-its-derived-centre` (PR 7543), which re-posed the readers of `curve_pair::pose` this row's sites live in; that unit has landed, so the sites are read on main as it now is before a fix is written.
+
+## Measured (2026-12-13, `conic/level-jet`)
+
+The probe the row asked for, on main as PR 7543 left it.
+
+- **The jet against an exact oracle.** `Level::jet_at`'s chain at 23,327
+  poses: `b` centred at the origin, at (700, −650) and at (999, 999); `L` 1,
+  30 and 400; aspect `L/s` 1 to 1e6; held at its centre and on its arc; `a`
+  a circle crossing `b` near either vertex. Exact rationals over the
+  stored numbers, `a`'s point and derivatives taken as inputs. `F`'s
+  rounding read through its gradient, `δF/|∇F|` (the distance it stands
+  for), is at most 1.11·u·box at every pose, and at most 3.5·u·L (the
+  suspects lane's u·a). The admission floor is 16·u·box. `L·δF`, the
+  yardstick above, grows with the aspect to 4.5e5 zero bands at `EPS_MIN`
+  and aspect 1e6. That is the factor `L/s` on a rounding of the
+  coordinates' own order.
+- **Why the readers hold.** `δF ≤ |∇F|·δ_Q + 3u`, `δ_Q` the in-plane
+  coordinates' short-chain rounding, and `|∇F| ≥ 2/L`. A reader turns `F`
+  into a length through the gradient (`level_clearance`, the window's
+  local `D` bounds) or through `D ≤ L·|F|`. The second is loose by
+  `L·|∇F|/2 ≥ 1`, the factor that scales its rounding, so to first order
+  the computed bound falls short of `D` by at most `δ_Q`. The lower bound,
+  ceiling `4/s`, moves by at most `δ_Q/2`.
+- **Definite verdicts, end to end.** `curve_pair::meet` in both orders,
+  with a circle at a vertex of a thin, far `b`, apart or crossing by a
+  known gap of ±1.5 to ±1e3 Kε, at ε `EPS_MIN`, 1e-12 and 1e-9, K = 10.
+  Coplanar: 13,824 reads, every one through `coplanar_ellipses`'s
+  `Level`, none wrong. Tilted 0.3 and 1e-3 rad, so the window reads it:
+  24,192 reads and 48,144 window levels, none wrong. A grid of 2,048 of
+  them is the row `curve_pair::thin_far_rows`.
+- **Not shown.** That no admitted (ε, K) goes wrong. The one exposure
+  named is a long piece's Taylor bound: `F″` carries a relative rounding
+  of `δY/s`, which could cancel against a large `F(m)` at a clear
+  decision. Neither sweep met it.

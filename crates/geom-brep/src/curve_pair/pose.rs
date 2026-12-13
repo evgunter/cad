@@ -2431,18 +2431,27 @@ impl<T: Decide> Level<'_, T> {
 
     /// A bound on `|F⁗|` over every angle. Each of `X` and `Y` is
     /// `x₀ + ρ·cos(θ − φ)`, so `X²`'s first and second harmonics have
-    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`. `x₀`
-    /// is `a`'s centre in `b`'s centre frame, read through the gated
-    /// [`Conic::center`] of each (a datum of the whole conic), its
-    /// magnitude raised by the derived centres' rounding at their
-    /// semi-axes' scale ([`geom_core::rounding_charge`] of the two larger
-    /// semi-axes). A sum of non-negative terms, raised past its roundings
-    /// ([`up`]): `|x₀|`'s eleven (the centres' difference three, its dot
-    /// five, the charge's two and its sum one), `ρ`'s fourteen (two dot
-    /// products, two squares, a sum, a root), each side's seven (the
-    /// square `A²` one, the two products by `|x₀|` and `ρ`, `ρ²`, its
-    /// factor eight, the sum and the quotient) and the sides' sum one:
-    /// 33.
+    /// amplitudes `2|x₀|ρ` and `ρ²/2`, and `|(X²)⁗| ≤ 2|x₀|ρ + 8ρ²`.
+    /// `x₀` lies between `X` at any two antipodal points of `a`, so `|x₀|`
+    /// is at most the larger `|X|` of a pair, and at most the lesser of
+    /// that over two pairs: parameters `0` and `π`, and `π/2` and `3π/2`,
+    /// each rounded, which leaves a pair antipodal to within a few units
+    /// of `θ`'s rounding and moves `X` by `ρ`, at most `a`'s greatest
+    /// speed, times that. Each `X` is
+    /// read by `b` from the point it stores ([`Conic::level_at`]'s
+    /// gradient, `2X/A²`) at `a`'s point, and raised past that point's
+    /// running bound ([`Conic::running_point`]) and the reading's own
+    /// rounding, a short chain on the point's offset from `b`'s stored
+    /// point, at most `|X| + |Y| + A + B + |H|`: one charge
+    /// ([`geom_core::rounding_charge`]) of twice that offset and the
+    /// speed. No centre is read.
+    /// A sum of non-negative terms, raised past its roundings ([`up`]):
+    /// `|x₀|`'s twelve (the product by `A²`, the charge's nine, its sum
+    /// with `|X|`, and `A²` again),
+    /// `ρ`'s fourteen (two dot products, two squares, a sum, a root), each
+    /// side's seven (the square `A²` one, the two products by `|x₀|` and
+    /// `ρ`, `ρ²`, its factor eight, the sum and the quotient) and the
+    /// sides' sum one: 34.
     pub(super) fn fourth(&self) -> T {
         self.fourth
     }
@@ -2460,22 +2469,35 @@ pub(super) fn up<const N: u32, T: Decide>(x: T) -> T {
     x * T::from_f64(1.0 + f64::EPSILON * (N + 1) as f64)
 }
 
-/// [`Level`] of `kb` along `ka`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the fourth-derivative bound's x₀, a's centre in b's centre frame: two conics' centres, a datum of each whole conic, the derived one's rounding charged at the semi-axes' scale (work/conic/two-conics-are-compared-through-three-doors.md)"
-)]
+/// [`Level`] of `kb` along `ka`: two conics' readings from the points
+/// they store, no centre among them.
 pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>) -> Level<'k, T> {
     let (big_a, big_b) = kb.semi_axes();
     let (ub, vb) = (kb.u_ref(), kb.v_ref());
     let (ua, va) = (ka.u_ref() * ka.semi_axes().0, ka.v_ref() * ka.semi_axes().1);
     let squares = (big_a.powi(2), big_b.powi(2));
-    let d = ka.center() - kb.center();
-    // A derived centre rounds at its semi-axes' scale: charged on each
-    // `|x₀|` as `one_curve_gap` charges the same two centres.
-    let charge = geom_core::rounding_charge(ka.speed_hi() + kb.speed_hi());
-    let x0 = (d.dot(ub).abs() + charge, d.dot(vb).abs() + charge);
     let (two, eight) = (T::from_f64(2.0), T::from_f64(8.0));
+    // `|X|` and `|Y|` at `a`'s point at `θ`, and the charge on both
+    // (`Level::fourth`).
+    let read = |theta: f64| {
+        let [px, py, pz] = ka.running_point(T::from_f64(theta));
+        let p = Point3::new(px.value, py.value, pz.value);
+        let (_, (gx, gy)) = kb.level_at(p);
+        let (x, y) = (gx.abs() * squares.0 / two, gy.abs() * squares.1 / two);
+        // The offset from `b`'s stored point, twice, and `a`'s greatest
+        // speed for the rounded quarter turns (`Level::fourth`).
+        let offset = x + y + big_a + big_b + kb.height_of(p).abs();
+        let terms = two * offset + ka.speed_hi();
+        let charge = px.error + py.error + pz.error + geom_core::rounding_charge(terms);
+        (x, y, charge)
+    };
+    let turn = std::f64::consts::FRAC_PI_2;
+    let [r0, r1, r2, r3] = [0.0, turn, 2.0 * turn, 3.0 * turn].map(read);
+    let charge = r0.2.max(r1.2).max(r2.2).max(r3.2);
+    let x0 = (
+        r0.0.max(r2.0).min(r1.0.max(r3.0)) + charge,
+        r0.1.max(r2.1).min(r1.1.max(r3.1)) + charge,
+    );
     let side = |axis: Vec3<T>, x0: T, square: T| {
         let rho = (ua.dot(axis).powi(2) + va.dot(axis).powi(2)).sqrt();
         (two * x0 * rho + eight * rho.powi(2)) / square
@@ -2485,7 +2507,7 @@ pub(super) fn level_on<'k, T: Decide>(ka: &'k dyn Conic<T>, kb: &'k dyn Conic<T>
         b: kb,
         axes: (ub, vb),
         squares,
-        fourth: up::<33, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
+        fourth: up::<34, _>(side(ub, x0.0, squares.0) + side(vb, x0.1, squares.1)),
     }
 }
 
