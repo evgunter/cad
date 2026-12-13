@@ -114,11 +114,12 @@
 //!   of their kinds' order (`closed`), so a coplanar pair of like kinds
 //!   is read from the first span. In one plane, **one reading decides
 //!   whether two conics are one curve**, whatever their kinds
-//!   (`curve_pair_pose_one_curve`, `one_curve_gap`): each conic is
-//!   `c + L·x` over the unit circle, `L = [a·û, b·v̂]`, and the centres'
-//!   gap plus `‖L₁ − L₂Q‖` for the best rotation `Q`, its rounding
-//!   charged, bounds how far a point of either lies from the other, a
-//!   tilt out of the plane included. Read zero is [`Pose::Coincident`]. Past it:
+//!   (`curve_pair_pose_one_curve`, the conic's
+//!   [`geom::Conic::locus_gap`]): each conic is `c + L·x` over the unit
+//!   circle, `L = [a·û, b·v̂]`, and the constants' gap plus `‖L₁ − L₂Q‖`
+//!   for the best rotation `Q`, its rounding charged, bounds how far a
+//!   point of either lies from the other, a tilt out of the plane
+//!   included. Read zero is [`Pose::Coincident`]. Past it:
 //!   - **two circles**: their centres' distance `d`
 //!     (`curve_pair_pose_centres`). Zero is one centre, and the radii's gap
 //!     with `d` and the slant as its spread (`curve_pair_pose_radii`)
@@ -2016,67 +2017,11 @@ pub(super) fn one_curve<T: Decide>(
     )?)
 }
 
-/// **The one-curve reading's margin** (module docs): a bound on how far
-/// a point of either conic lies from the other, a tilt out of the plane
-/// included. Each conic is `c + L·x` over the unit circle's `x`, with
-/// `L = [a·û, b·v̂]`. For any orthogonal `Q`, pairing `c_e + L_e·x` with
-/// `c_f + L_f·Q·x` pairs every point of each with a point of the other
-/// within `|c_e − c_f| + ‖L_e − L_f·Q‖` ([`frame_gap`]). The stored order
-/// and signs of the semi-axes change `L` by an orthogonal factor, which
-/// `Q` absorbs. The gap read from either side is the same but for
-/// rounding, and the larger is taken, so the gap does not depend on the
-/// order of the pair.
-///
-/// **The gap carries the rounding its conics' stored semi-axes
-/// amplify**, so no reading of it is bare: carrier terms, which the run's
-/// admission rule (`geom_core::tolerance::admissible`) does not cover,
-/// read here on this chain's own derived count rather than
-/// [`crate::carrier_resolution`]'s fitted one. With `m` a conic's larger
-/// semi-axis magnitude, the computed
-/// semi-axis vectors are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the
-/// computed `Q`'s columns are unit to within about `4.5u`, its
-/// products and the norms round by `4u·m` and `5u·g`, and a centre
-/// derived from an anchor (`anchor − u·(a·cos θ₀) − v·(b·sin θ₀)`) by
-/// `1.5u·m` past its coordinates' own rounding, which the admission rule
-/// covers: within `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds
-/// for, inside
-/// [`geom_core::rounding_charge`]`(m_e + m_f + g)`. A degenerate side (a zero
-/// semi-axis, or `a·b·a′·b′` underflowing) has no way up, and its gap
-/// is NaN: the reading escalates.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "two conics compared by their centres, a derived one charged at the semi-axes' scale with the frames' gap: owed the same-locus door (work/conic/two-conics-are-compared-through-three-doors.md)"
-)]
+/// **The one-curve reading's margin** (module docs): the conic's bound
+/// on how far a point of either lies from the other, a tilt out of the
+/// plane included, its rounding charged ([`Conic::locus_gap`]).
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let reach = |k: &dyn Conic<T>| k.speed_hi();
-    let gap = (e.center() - f.center()).norm() + frame_gap(e, f).max(frame_gap(f, e));
-    gap + geom_core::rounding_charge(reach(e) + reach(f) + gap)
-}
-
-/// `‖L_e − L_f·Q‖`, the operator norm, for the `Q` that turns `f`'s
-/// frame the way up `e`'s is (the sign of `(a·b·n̂)_e · (a·b·n̂)_f`) and
-/// then by the rotation that best matches the two, which maximizes
-/// `tr(Qᵀ·L_fᵀ·L_e)`. The square is the larger eigenvalue of a Gram
-/// matrix, never negative, so its enclosure is clamped at zero: two
-/// coincident conics' `d1` and `d2` enclose zero, and their self-dots
-/// read as interval products reach below it.
-fn frame_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let ((e1, e2), (f1, f2)) = (e.semi_axis_vectors(), f.semi_axis_vectors());
-    let up = e1.cross(e2).dot(f1.cross(f2));
-    let f2 = f2 * (up / up.abs());
-    let (x, y) = (f1.dot(e1) + f2.dot(e2), f2.dot(e1) - f1.dot(e2));
-    let h = (x.powi(2) + y.powi(2)).sqrt();
-    let (cos, sin) = (x / h, y / h);
-    let d1 = e1 - (f1 * cos + f2 * sin);
-    let d2 = e2 - (f2 * cos - f1 * sin);
-    let half = T::from_f64(0.5);
-    let (mid, off) = (
-        (d1.dot(d1) + d2.dot(d2)) * half,
-        (d1.dot(d1) - d2.dot(d2)) * half,
-    );
-    (mid + (off.powi(2) + d1.dot(d2).powi(2)).sqrt())
-        .max(T::from_f64(0.0))
-        .sqrt()
+    e.locus_gap(f)
 }
 
 /// `ka`'s height above `kb`'s plane, `(c0, cp, sp)` with the swing read

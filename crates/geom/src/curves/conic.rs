@@ -375,6 +375,41 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         self.statement().same_locus(&other.statement())
     }
 
+    /// **How far a point of either conic can lie from the other**, a
+    /// bound read for a band to decide one locus within it ([module
+    /// docs](self), "Two conics compared"). Each conic is `c + L·x` over
+    /// the unit circle's `x`, with `L = [a·û, b·v̂]` and `c` its constant
+    /// (its stored centre, or its anchor less `L·(cos θ₀, sin θ₀)`). For
+    /// any orthogonal `Q`, pairing `c_e + L_e·x` with `c_f + L_f·Q·x`
+    /// pairs every point of each with a point of the other within
+    /// `|c_e − c_f| + ‖L_e − L_f·Q‖`, for the `Q` that best matches the
+    /// two. The stored order and signs of the semi-axes change `L` by an
+    /// orthogonal factor, which `Q` absorbs. The constants' difference is
+    /// formed from the two stored points' difference and each anchor's
+    /// offset to its constant, so no constant is rounded alone. The gap
+    /// read from either side is the same but for rounding, and the larger
+    /// is taken, so the gap does not depend on the order of the pair; it
+    /// is the same to the bit either way round.
+    ///
+    /// **The gap carries the rounding its conics' stored semi-axes
+    /// amplify**, so no reading of it is bare: carrier terms, which the
+    /// run's admission rule (`geom_core::tolerance::admissible`) does not
+    /// cover, read here on this chain's own derived count. With `m` a
+    /// conic's larger semi-axis magnitude, the computed semi-axis vectors
+    /// are off by `√17·u·m` (`v̂ = n̂ × û` by `4u`), the computed `Q`'s
+    /// columns are unit to within about `4.5u`, its products and the norms
+    /// round by `4u·m` and `5u·g`, and an anchor's offset to its constant
+    /// (`−û·(a·cos θ₀) − v̂·(b·sin θ₀)`) by `1.5u·m` past its coordinates'
+    /// own rounding, which the admission rule covers: within
+    /// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
+    /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`. A degenerate side
+    /// (a zero semi-axis, or `a·b·a′·b′` underflowing) has no way up, and
+    /// its gap is NaN: a band reading it escalates.
+    fn locus_gap(&self, other: &dyn Conic<T>) -> T {
+        let gap = self.statement().gap(&other.statement());
+        gap + geom_core::rounding_charge(self.speed_hi() + other.speed_hi() + gap)
+    }
+
     /// **The centre**: the frame's origin. Stored where the conic is
     /// held at it; derived from the anchor where it is held on its arc,
     /// and then rounded at the semi-axes' own scale.

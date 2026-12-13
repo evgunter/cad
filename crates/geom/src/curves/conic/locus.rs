@@ -180,6 +180,65 @@ impl<T: Real> Statement<T> {
     }
 }
 
+impl<T: Real> Statement<T> {
+    /// The semi-axis vectors `a·û` and `b·v̂`, `v̂` crossed as the
+    /// evaluator crosses it.
+    fn axes(&self) -> (Vec3<T>, Vec3<T>) {
+        (self.at.u_ref() * self.semi.0, self.at.v_ref() * self.semi.1)
+    }
+
+    /// **The offset of the conic's constant from its stored point**:
+    /// `c − stored`, `−a·cos θ₀·û − b·sin θ₀·v̂` for an anchor on the arc,
+    /// `None` at the centre, where it is nothing.
+    fn constant_offset(&self) -> Option<Vec3<T>> {
+        let (c0, s0) = self.phase?;
+        let (u, v) = (self.at.u_ref(), self.at.v_ref());
+        Some(Vec3::zero() - (u * (self.semi.0 * c0) + v * (self.semi.1 * s0)))
+    }
+
+    /// **`|c₁ − c₂| + ‖L₁ − L₂·Q‖`** ([`Conic::locus_gap`]), uncharged:
+    /// the constants' difference formed from the two stored points'
+    /// difference and each offset to its constant, so two stored points
+    /// read as stored and no constant is rounded alone.
+    pub(super) fn gap(&self, other: &Self) -> T {
+        let between = self.at.origin() - other.at.origin();
+        let offsets = match (self.constant_offset(), other.constant_offset()) {
+            (None, None) => None,
+            (Some(e), None) => Some(e),
+            (None, Some(f)) => Some(Vec3::zero() - f),
+            (Some(e), Some(f)) => Some(e - f),
+        };
+        let constants = offsets.map_or(between, |o| between + o);
+        constants.norm() + frame_gap(self, other).max(frame_gap(other, self))
+    }
+}
+
+/// `‖L_e − L_f·Q‖`, the operator norm, for the `Q` that turns `f`'s
+/// frame the way up `e`'s is (the sign of `(a·b·n̂)_e · (a·b·n̂)_f`) and
+/// then by the rotation that best matches the two, which maximizes
+/// `tr(Qᵀ·L_fᵀ·L_e)`. The square is the larger eigenvalue of a Gram
+/// matrix, never negative, so its enclosure is clamped at zero: two
+/// coincident conics' `d1` and `d2` enclose zero, and their self-dots
+/// read as interval products reach below it.
+fn frame_gap<T: Real>(e: &Statement<T>, f: &Statement<T>) -> T {
+    let ((e1, e2), (f1, f2)) = (e.axes(), f.axes());
+    let up = e1.cross(e2).dot(f1.cross(f2));
+    let f2 = f2 * (up / up.abs());
+    let (x, y) = (f1.dot(e1) + f2.dot(e2), f2.dot(e1) - f1.dot(e2));
+    let h = (x.powi(2) + y.powi(2)).sqrt();
+    let (cos, sin) = (x / h, y / h);
+    let d1 = e1 - (f1 * cos + f2 * sin);
+    let d2 = e2 - (f2 * cos - f1 * sin);
+    let half = T::from_f64(0.5);
+    let (mid, off) = (
+        (d1.dot(d1) + d2.dot(d2)) * half,
+        (d1.dot(d1) - d2.dot(d2)) * half,
+    );
+    (mid + (off.powi(2) + d1.dot(d2).powi(2)).sqrt())
+        .max(T::from_f64(0.0))
+        .sqrt()
+}
+
 /// The six entries of a symmetric 3×3, upper triangle by rows.
 const PAIRS: [(usize, usize); 6] = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)];
 
