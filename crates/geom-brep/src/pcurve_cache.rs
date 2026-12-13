@@ -212,10 +212,12 @@ use crate::ssi::{SsiDecision, SsiLimb};
 /// periodic chart, `v` on a sphere and a torus, and neither on a plane
 /// (certification refuses a row whose channels are not its chart's,
 /// [`PcurveCertifyError::ChannelKindMismatch`]). A conic's coordinate on
-/// a chart with no period is a [`Channel::Along`]: the conic's own
-/// height along that coordinate's axis, a polynomial along the conic
-/// about the point it stores ([`geom::ConicPoly`]), so the image is held
-/// as the conic is.
+/// a plane is a [`Channel::Along`]: the conic's own height along that
+/// coordinate's axis, a polynomial along the conic about the point it
+/// stores ([`geom::ConicPoly`]), so the image is held as the conic is. A
+/// conic's axial coordinate on a cylinder is still a [`Channel::Free`]
+/// about its centre
+/// (`work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md`).
 #[derive(Clone, Copy, Debug)]
 pub enum Channel<T: Real> {
     /// An angle of a periodic chart, `phase + w·t`: the image advances
@@ -245,7 +247,9 @@ pub enum Channel<T: Real> {
     Along(HeightAlong<T>),
 }
 
-/// The polynomial a [`Channel::Along`] holds: of degree one.
+/// The polynomial a [`Channel::Along`] holds. Minted of degree one; a
+/// row of another degree is refused at certification
+/// ([`check_channels`]).
 pub type HeightAlong<T> = geom::ConicPoly<T>;
 
 /// `(p, q)`, the `cos t` and `sin t` coefficients of a first-degree
@@ -274,9 +278,11 @@ impl<T: Real> Channel<T> {
     /// **The channel's four coefficients `(c, a, b, l)` of
     /// `c + a·cos t + b·sin t + l·t`, restated about the centre**: an
     /// angle's are its phase, two structural zeros and its windings' rate
-    /// ([`angle_rate`]); a conic's ([`Channel::Along`]) constant is
-    /// derived, its height at the conic's centre, rounded at the
-    /// semi-axes' scale where the conic is held on its arc. A datum of
+    /// ([`angle_rate`]); a conic's ([`Channel::Along`]) constant is its
+    /// height at the conic's centre ([`geom::ConicPoly::centre_constant`]):
+    /// the stored centre's, as formed, on a conic held at its centre, and
+    /// derived, rounded at the semi-axes' scale, on one held on its arc. A
+    /// datum of
     /// the whole image for a reporter or a mint, never a decision's
     /// (gated: `clippy.toml`); a reading of the image is [`Self::at`]
     /// and [`Self::rates`].
@@ -307,7 +313,7 @@ impl<T: Real> Channel<T> {
     /// periodic chart, checked before its readers run).
     fn stated_coefficients(self) -> [T; 4] {
         self.stated()
-            .unwrap_or_else(|| unreachable!("a conic's channel is minted on a plane chart only"))
+            .unwrap_or_else(|| unreachable!("check_channels holds a conic's channel to a plane"))
     }
 
     /// **The rates `(a, b, l)`** of `cos t`, `sin t` and `t`: no
@@ -573,17 +579,22 @@ pub enum Pcurve<T: Real> {
     /// on every periodic chart, and the second angle on a sphere or a
     /// torus) is a [`Channel::Angle`]: a phase and a whole number of
     /// windings, structure the row stores and certification compares
-    /// exactly (C4). Every other coordinate is a [`Channel::Free`]
+    /// exactly (C4). A conic's coordinate on a plane is its height along
+    /// the chart's axis, held as the conic is ([`Channel::Along`]); every
+    /// other coordinate is a [`Channel::Free`]
     /// `c + a·cos t + b·sin t + l·t`. That covers every (chart,
     /// carrier) pair the C5 table mints: a rim circle on its cylinder
     /// chart (`u` winding `β`, `v` constant), a seam or meridian line
     /// (`u` winding 0, `v` linear), a tilted-section conic on its
-    /// cylinder chart (`u` winding `β`, `v` the sinusoid), the cone,
-    /// sphere and torus rims and meridians, and any conic or line in a
-    /// plane chart (both channels free: the chart map is affine, so the
-    /// carrier's own `{1, cos, sin, t}` form maps through coefficient by
-    /// coefficient). [`Pcurve::harmonic_form`] reads the image as its
-    /// four coefficient vectors.
+    /// cylinder chart (`u` winding `β`, `v` the sinusoid, about the
+    /// conic's centre until
+    /// `work/conic/the-periodic-charts-certified-lane-reads-a-conics-harmonic-about-its-centre.md`
+    /// lands), the cone, sphere and torus rims and meridians, a conic
+    /// on a plane chart (its two heights), and a line on one (both
+    /// channels free: the chart map is affine, so the line's own
+    /// `{1, t}` form maps through coefficient by coefficient). Which
+    /// channels a chart and a carrier take is [`check_channels`]'s one
+    /// rule.
     Harmonic {
         /// The first chart coordinate.
         u: Channel<T>,
@@ -1190,7 +1201,12 @@ pub type HarmonicForm<T> = (Point2<T>, Vec2<T>, Vec2<T>, Vec2<T>);
     reason = "the datum door itself: a harmonic image restated about the centre"
 )]
 pub fn harmonic_form_of<T: Real>(u: Channel<T>, v: Channel<T>) -> HarmonicForm<T> {
-    let ([cu, au, bu, lu], [cv, av, bv, lv]) = (u.coefficients(), v.coefficients());
+    packed(u.coefficients(), v.coefficients())
+}
+
+/// Two channels' coefficients `(c, a, b, l)` packed as an image's four
+/// coefficient vectors ([`HarmonicForm`]).
+fn packed<T: Real>([cu, au, bu, lu]: [T; 4], [cv, av, bv, lv]: [T; 4]) -> HarmonicForm<T> {
     (
         Point2::new(cu, cv),
         Vec2::new(au, av),
@@ -1213,13 +1229,7 @@ pub(crate) fn harmonic_rates_of<T: Real>(
 /// (an angle's, a free channel's; [`Channel::stated_coefficients`]),
 /// read as its four coefficient vectors.
 fn stated_form_of<T: Real>(u: Channel<T>, v: Channel<T>) -> HarmonicForm<T> {
-    let ([cu, au, bu, lu], [cv, av, bv, lv]) = (u.stated_coefficients(), v.stated_coefficients());
-    (
-        Point2::new(cu, cv),
-        Vec2::new(au, av),
-        Vec2::new(bu, bv),
-        Vec2::new(lu, lv),
-    )
+    packed(u.stated_coefficients(), v.stated_coefficients())
 }
 
 /// **A row or a column of a chart**: the coordinate held fixed and the
@@ -1443,13 +1453,7 @@ impl<T: Real> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
-        let ([cu, au, bu, lu], [cv, av, bv, lv]) = (u.stated()?, v.stated()?);
-        Some((
-            Point2::new(cu, cv),
-            Vec2::new(au, av),
-            Vec2::new(bu, bv),
-            Vec2::new(lu, lv),
-        ))
+        Some(packed(u.stated()?, v.stated()?))
     }
 
     /// **A harmonic image's rates** `(pa, pb, pl)` of `cos t`, `sin t`
@@ -1462,9 +1466,11 @@ impl<T: Real> Pcurve<T> {
         Some(harmonic_rates_of(u, v))
     }
 
-    /// A harmonic image whose two channels are free: an image on a
-    /// chart with no period (a plane), from its four coefficient
-    /// vectors.
+    /// A harmonic image whose two channels are free, from its four
+    /// coefficient vectors: a line's image on a plane, or a reader's own
+    /// harmonic view. A conic's plane image is its two heights
+    /// ([`Channel::Along`]); certification refuses this spelling of it
+    /// ([`check_channels`]).
     pub fn free_harmonic(p0: Point2<T>, pa: Vec2<T>, pb: Vec2<T>, pl: Vec2<T>) -> Self {
         Pcurve::Harmonic {
             u: Channel::Free {
@@ -2835,8 +2841,9 @@ pub enum PcurveCertifyError {
     /// Typed, never approximated.
     ChartWindingUnsupported,
     /// A harmonic image's channels are not its chart's: an angle where
-    /// the chart's coordinate has no period, or a free channel where it
-    /// is an angle ([`Channel`]). Structure, compared with no decision.
+    /// the chart's coordinate has no period, a free channel or a conic's
+    /// height where it is an angle, or a conic's height off a plane
+    /// ([`check_channels`]). Structure, compared with no decision.
     ChannelKindMismatch {
         /// The surface kind.
         chart: geom::SurfaceKind,
@@ -15129,7 +15136,11 @@ fn cone_conic_incidence<T: Decide>(
     // The conic's height above the apex, read from the point it stores:
     // its least `|h|` is its least height on one side, `lo`, or less its
     // greatest on the other, `−hi`; the larger of the two is negative
-    // where the conic crosses the apex's height.
+    // where the conic crosses the apex's height. With `h = c + amp·cos(·)`
+    // it is `|c| − amp` in every case, the crossing included (`c ≥ 0`:
+    // `lo = c − amp ≥ −c − amp = −hi`; `c < 0`: the mirror), so the
+    // sliver reads the same magnitude as the centre's form, posed about
+    // the stored point.
     let (lo, hi) = conic
         .position()
         .height(frame.origin(), frame.axis())

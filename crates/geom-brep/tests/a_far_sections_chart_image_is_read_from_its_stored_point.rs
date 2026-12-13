@@ -125,3 +125,135 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
         }
     }
 }
+
+/// The near-parabolic section's arc against its cone moved `k ε` off
+/// along its axis (`k ε / sin α`): the lane reads its incidence.
+fn against_moved_cone(delta: f64, k: f64) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
+    let (_, section, q) = near_parabola(delta);
+    let Curve3::Ellipse(e) = section else {
+        panic!("an ellipse")
+    };
+    let (a, b) = e.semi_axes();
+    let t = e.param_in(q, (-3.0, 3.0));
+    let half = 0.5 / b.min(a);
+    #[allow(clippy::disallowed_methods)]
+    let moved = Surface::Cone {
+        frame: Frame::new(
+            Point3::new(0.0, 0.0, 1.0 + k * band().zero() / 0.5_f64.sin()),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
+    let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
+    curved_face_loops(&moved, &[&[edge]], true, band())
+}
+
+#[test]
+fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
+    let eps = band().zero();
+    for delta in [1e-1_f64, 1e-4, 1e-8] {
+        match against_moved_cone(delta, 5.0) {
+            Err(PropsError::Escalated { cause, .. }) => {
+                let geom_core::ErrorTextReading::Value(m) =
+                    cause.margin.diagnostic_f64_for_error_text()
+                else {
+                    panic!("δ = {delta:e}: 5 ε off reads no margin: {cause:?}")
+                };
+                assert!(
+                    (4.0 * eps..6.0 * eps).contains(&m),
+                    "δ = {delta:e}: 5 ε off reads {m:e}"
+                );
+            }
+            other => panic!("δ = {delta:e}: 5 ε off is not in band: {other:?}"),
+        }
+        for k in [30.0, 300.0] {
+            assert!(
+                matches!(
+                    against_moved_cone(delta, k),
+                    Err(PropsError::OffSurface {
+                        what: "props_cone_ellipse_on_cone"
+                    })
+                ),
+                "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
+                against_moved_cone(delta, k)
+            );
+        }
+    }
+}
+
+/// The unit circle about the origin in the plane `z = 0`, and its plane
+/// image's two heights with `δ·f(t − m)` added to the first, `f` one of
+/// `1`, `sin`, `cos − 1`, written through the circle's own heights
+/// (`cos t`, `sin t` are its heights along `x`, `y`).
+#[allow(clippy::disallowed_methods)]
+fn perturbed_circle(kind: &str, delta: f64, m: f64) -> (Curve3<f64>, Surface<f64>, Pcurve) {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let carrier = Curve3::Circle(geom::Circle::new(frame, Size::fixture(1.0)));
+    let plane = Surface::Plane { frame };
+    let Ok(Pcurve::Harmonic {
+        u: Channel::Along(fu),
+        v,
+    }) = geom_brep::chart_pcurve(&carrier, &plane, band())
+    else {
+        panic!("a circle on its plane images as its two heights")
+    };
+    let Some(conic) = carrier.conic() else {
+        unreachable!("a circle")
+    };
+    let p = conic.position();
+    let (cos, sin) = (
+        p.height(Point3::origin(), Vec3::unit_x()),
+        p.height(Point3::origin(), Vec3::unit_y()),
+    );
+    let (sm, cm) = m.sin_cos();
+    let moved = match kind {
+        "constant" => fu.shifted(delta),
+        // sin(t − m) = cos m·sin t − sin m·cos t
+        "sine" => fu.sum(&sin.scaled(delta * cm)).sum(&cos.scaled(-delta * sm)),
+        // cos(t − m) − 1 = cos m·cos t + sin m·sin t − 1
+        "bend" => fu
+            .sum(&cos.scaled(delta * cm))
+            .sum(&sin.scaled(delta * sm))
+            .shifted(-delta),
+        _ => unreachable!(),
+    };
+    let image = Pcurve::Harmonic {
+        u: Channel::Along(moved),
+        v,
+    };
+    (carrier, plane, image)
+}
+
+type Pcurve = geom_brep::Pcurve<f64>;
+use geom_brep::Channel;
+
+/// **Each term of the plane envelope holds a miss of its own** over a
+/// span `m ± w`: an image moved by a constant (the value at the middle),
+/// by `sin(t − m)` (the first derivative's `sin s`) and by
+/// `cos(t − m) − 1` (the second's `1 − cos s`), each sized so its sup
+/// over the span is `0.9 ε`, which certifies, and `2 ε`, which does not.
+/// An envelope read as zero certifies the constant's `2 ε`; one that
+/// drops `D′·sin s`, the sine's; one that drops `D″·(1 − cos s)`, the
+/// bend's; one read at the middle alone, the sine's and the bend's.
+#[test]
+fn each_term_of_the_plane_envelope_holds_its_own_miss() {
+    let eps = band().zero();
+    let (m, w) = (0.7_f64, 0.1_f64);
+    for (kind, unit) in [
+        ("constant", 1.0),
+        ("sine", w.sin()),
+        ("bend", 1.0 - w.cos()),
+    ] {
+        for (k, certifies) in [(0.9, true), (2.0, false)] {
+            let (carrier, plane, image) = perturbed_circle(kind, k * eps / unit, m);
+            let got = geom_brep::PcurveCache::certify(image, m - w, m + w, &carrier, &plane, band());
+            assert_eq!(
+                got.is_ok(),
+                certifies,
+                "{kind} moved to {k} ε over the span: {:?}",
+                got.map(|c| c.certificate().envelope)
+            );
+        }
+    }
+}
