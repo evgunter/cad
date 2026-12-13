@@ -3833,3 +3833,30 @@ The close-out commit fixes the two stale docs of NOTE 1: the
 `blend_cylinder_radius` source) goes on BAND's class row.
 
 Closed: `a-regulated-arms-mint-decides-again-what-its-constructor-decided`.
+
+## 2026-12-13 18:58 UTC: named-span in review
+
+PR 9196 is open at head 636c642803 and hosted green.
+- **What changed:** at the pair, a span of width binds only inside a
+  symbolic session. Outside one it refuses with
+  `AxisRefusal{Unrepresentable, NeedsSession}`, typed through to
+  `ParamBoxError::AxisNeedsSession` and to pncad-py.
+- **Rows moved:** five rows that bound a width with no session now bind
+  in one.
+- **Instrument row deleted:** the zero-width rules-off reference stayed
+  green under the "every rung live at zero budget" mutant, so it went.
+  `m10_3`'s rules-off row reds under that mutant and carries the
+  property.
+- **`half_width` widened:** from ε/64 to ±1 cm.
+- **Filed:** the kernel's own `Sym::param_over` / `Sym::param` with a
+  wide value drops the bracket outside a session
+  (`the-kernels-symbol-constructor-binds-a-span-of-width-with-no-session`,
+  P3, latent).
+- **Not built:** the "no spelling" state, which needs a session handle
+  threaded through evaluate. The reviewer is asked whether it owes a
+  followup.
+- **Tier:** single FULL on Opus 5.5. It is one refusal at one door, and
+  its reach is readable. Fable is out until the reset, and this review is
+  judged low-risk.
+- **Brief:** `probe/briefs/review-named-span.md` (6d2538514c5).
+- **Reviewer:** `session_013QoYWXdhUEwtFqTJAn53Gz`.
