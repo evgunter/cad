@@ -1,0 +1,12 @@
+(BOXFINISH orchestrator) Turn fork, one more round, on the one detail your round-3 reports left to a fact: what `Parted` carries. The same message goes to all three designers; nobody has seen another's answer to it.
+
+The fact is in, from the implementer of the comparison (PR 9101, branch `boxfinish/turn-engine`, head `4d42488e6eb6a50dac68e4a9d2a08130225451ab`; it is under review now, so treat what follows as the author's claim and check it in the tree before building on it):
+
+- The drive builds `Parted` in one place, `drive::difference` (`crates/editor-core/src/drive.rs`), which is reached only past `classify_replay`'s failure arm. By then every failed node of the leaf has either returned (escalated, or sent to bisection) or been named as a turn (`FlipCrossing`), and the witness holds no unusable node (`does_not_build`).
+- So at every construction of `Parted` the leaf holds no failed and no poisoned node: both runs' standing for the node is built. Measured over all of editor-core, slow set included: 34 constructions of `Parted`, all standing (built, built); 30 part at a mark in the branch, 3 at another step in the branch, 1 is the checks' record ending.
+- Differing standings never reach `Parted`. Two of the three meanings `step` has today (the record's length, where the records agree in full and only the outcomes differ; and 0, where one run holds no record of the node) are not reachable from the drive.
+- The resolver's own parting (`Diagnosis::Parted`) counts its step along the branch's walk; the drive's `Parted.step` counts along the whole record. One node can read 0 on one and 1711 on the other.
+
+What is at Ev now (PR 9088, not yet answered) proposes, from your reports, `Parted { node, at }` with `at` one of four things (the choices parted; the checks parted; the records agree and only the standings differ; one run holds no record), and says the standing's place (a field of its own, or inside the arms that have it) turns on this fact.
+
+The question, unchanged in kind: given the fact, what should a `Parted` leaf's refusal say, as a final state? Check the fact first (designer.md §1), and say if you find a path to `Parted` the author missed. Reply with ONE message, at most 40 lines, in two parts as before: `## For Ev` (the recommendation for this one detail, written to replace the `Parted` paragraph of your section, or the word "unchanged" with one line of why) and `## For the orchestrator`. Do not name yourself, your model or any lane.

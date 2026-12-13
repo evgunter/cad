@@ -95,3 +95,9 @@ Verbatim replies: `probe/briefs/fork-turn/round-3/{A,B,C}.md` at `414e94df4d6`.
 | C | `claude-opus-5-5` | 3.38 | 37,715 | 7,480,090 | 139,730 | 1,715 |
 
 Token count used in the row (input + output + cache write; cache reads left out and stated): first report A 107,935, B 119,783, C 103,571; total A 173,530, B 195,828, C 179,160.
+
+## Round 4, dispatched 2026-12-13T04:30Z (after the `[ev]` PR 9088 opened, before Ev answered)
+
+The implementer's enumeration came in with PR 9101's report (04:25Z): the drive builds `Parted` only past `classify_replay`'s failure arm, so every `Parted` stands (built, built) (34 constructions measured: 30 at a mark in the branch, 3 at another step in the branch, 1 the checks' record ending); differing standings never reach it, and two of `step`'s three meanings are unreachable from the drive. The round-3 reports left the standing's place to this fact, and it also bears on two of the four arms proposed for `at`.
+
+One identical message to A, B and C (the fact as the author's claim, to be checked in the tree; the question "given the fact, what should a `Parted` leaf's refusal say, as a final state"; no candidate answers; none has seen another's answer). The message as sent is `round-4-message.md` beside this file. PR 9088's body is updated when the answers are in.
