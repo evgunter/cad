@@ -2710,7 +2710,7 @@ pub struct HalfGerm<T: Real> {
     /// The germ's outgoing direction along the line (unit; points away
     /// from the site toward the polygon edge's other end) — the datum
     /// the joining's mutual-facing test decides on (`bool_join_facing`).
-    pub dir: geom_core::Vec3<T>,
+    pub dir: geom_core::Vec3<T::Value>,
     /// The loop of its face pair's section the germ rides, decided once
     /// at the germ's site where the germ is minted. Every reader of the
     /// germ takes its loop from here: the join's matching and frames,
@@ -3739,7 +3739,7 @@ pub enum BooleanError {
     /// C⁰ crease anywhere refuses here too, however far the crease lies
     /// (`work/encl/the-patch-bound-refuses-an-integral-chart-with-a-crease-anywhere`).
     ///
-    /// A limit: the chart's certified arm unread, an arm not built (row 2) or a precision limit of
+    /// A limit: the chart's certified arm unread, a precision limit of
     /// the chart (row 1(b)).
     PierceLeverUnread {
         /// The operand the spline face belongs to.
@@ -5999,8 +5999,6 @@ impl BooleanError {
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
                         "the corner's position is not one point",
-                    geom_brep::ChartArmRefusal::NoLane =>
-                        "this number type reads no curvature bound",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
@@ -8209,9 +8207,9 @@ struct Touch<T: Real> {
     /// Its pierce's classes, as first read.
     classes: Vec<(HalfEdgeKey, SideCode)>,
     /// The datum each of them was read against.
-    read_against: Vec<(HalfEdgeKey, vtxfac::PierceDatum<T>)>,
+    read_against: Vec<(HalfEdgeKey, vtxfac::PierceDatum<T::Value>)>,
     /// The pierced face's datum.
-    datum: vtxfac::PierceDatum<T>,
+    datum: vtxfac::PierceDatum<T::Value>,
     /// Whether a sector of its pierce lies in the face's plane.
     flush: bool,
     /// The pierced face.
