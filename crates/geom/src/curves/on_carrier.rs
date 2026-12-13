@@ -81,7 +81,9 @@
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
 //!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`curve_carrier_piece_clear`).
+//!   [`crate::carrier_speed`]), moved toward zero by that distance's
+//!   rounding ([`Curve3::eval_rounding`]), decides positive
+//!   (`curve_carrier_piece_clear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`curve_carrier_piece`): no later piece can make it off. A
@@ -113,8 +115,9 @@
 
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
+use geom_core::running::{Rounded, exact_vec, rounding_charge};
 use geom_core::{
-    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
+    Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
 
 use super::Curve3;
@@ -438,8 +441,13 @@ pub struct PieceRead<T> {
     pub gap: T,
     /// The most metres a point of the piece lies from that point
     /// ([`geom_core::bisect::reach`] at the walk's speed bound), so
-    /// `gap − reach` is a floor on the piece's distance from the point.
+    /// `gap − reach` is a floor on the piece's distance from the point,
+    /// less [`Self::rounding`].
     pub reach: T,
+    /// A first-order bound on how far `gap` lies from the distance to the
+    /// carrier's exact point at `mid` ([`Curve3::eval_rounding`], and the
+    /// distance's own short chain).
+    pub rounding: T,
 }
 
 impl<T: Decide> Curve3<T> {
@@ -464,11 +472,13 @@ impl<T: Decide> Curve3<T> {
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
         bisect([(t0, t1)], |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let gap = (self.eval(mid) - q).norm();
             let read = PieceRead {
                 span: (a, b),
                 mid,
-                gap: (self.eval(mid) - q).norm(),
+                gap,
                 reach: geom_core::bisect::reach(hi, (a, b)),
+                rounding: self.eval_rounding(mid) + rounding_charge(gap),
             };
             match visit(read) {
                 PieceStep::Settled => Step::Settled,
@@ -476,6 +486,30 @@ impl<T: Decide> Curve3<T> {
                 PieceStep::Stop(answer) => Step::Stop(answer),
             }
         })
+    }
+
+    /// **A first-order bound on how far [`Self::eval`] at `t` lies from
+    /// the carrier's exact point there** ([`Rounded`]): a line's
+    /// `origin + dir·t` and a conic's [`crate::Conic::running_point`],
+    /// each charged operation for operation. A conic held far from the
+    /// origin rounds its point at its own coordinates' digits, which can
+    /// be many times the band a walk decides against. Zero on a spiric
+    /// oval and a spline, whose evaluations carry no running bound yet
+    /// (`work/conic/a-spiric-or-spline-carriers-walk-charges-no-rounding-on-its-pieces-points.md`).
+    pub fn eval_rounding(&self, t: T) -> T {
+        let point = match self {
+            Self::Line(line) => {
+                let (o, d) = (line.origin, line.dir.get());
+                let (o, d) = (exact_vec(Vec3::new(o.x, o.y, o.z)), exact_vec(d));
+                let t = Rounded::exact(t);
+                core::array::from_fn(|i| o[i] + d[i] * t)
+            }
+            Self::Circle(c) => crate::Conic::running_point(c, t),
+            Self::Ellipse(e) => crate::Conic::running_point(e, t),
+            Self::Spiric { .. } | Self::Nurbs(_) | Self::Periodic(_) => return T::zero(),
+        };
+        let [x, y, z] = point.map(|r| r.error);
+        (x.powi(2) + y.powi(2) + z.powi(2)).sqrt()
     }
 
     /// **Whether a point's foot on the carrier is its nearest point of
@@ -842,17 +876,20 @@ impl<T: Decide> Curve3<T> {
         }
         let near = self
             .point_walk(q, (t0, t1), hi, |p| {
+                let floor = |radius: T| {
+                    Margin::of(
+                        Rounded::exact(p.gap - p.reach - radius)
+                            .with_charge(p.rounding)
+                            .toward_zero(),
+                    )
+                };
                 let clear = match clear {
-                    Clear::Point => decide_reported(
-                        "curve_carrier_piece_clear",
-                        Margin::of(p.gap - p.reach),
-                        band,
-                    ),
-                    Clear::Ball(radius) => decide_reported(
-                        "curve_carrier_piece_clear_by",
-                        Margin::of(p.gap - p.reach - radius),
-                        band,
-                    ),
+                    Clear::Point => {
+                        decide_reported("curve_carrier_piece_clear", floor(T::zero()), band)
+                    }
+                    Clear::Ball(radius) => {
+                        decide_reported("curve_carrier_piece_clear_by", floor(radius), band)
+                    }
                 };
                 if matches!(
                     clear,

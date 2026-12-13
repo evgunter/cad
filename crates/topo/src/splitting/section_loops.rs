@@ -683,7 +683,7 @@ mod far_clear_rows {
 
     use super::{Edge, edges_clear};
 
-    /// `(wrong, placed, clears)` over 2000 segments in the plane of an
+    /// `(wrong, clears)` over 2000 segments in the plane of an
     /// ellipse held at its centre, semi-axes `far` and `far/3`, both in the
     /// plane `z = 0` exactly. Each runs
     /// ten metres along the tangent at a point at any angle round the turn,
@@ -694,15 +694,10 @@ mod far_clear_rows {
     ///   across the plane through the segment's start along the reader's
     ///   in-plane normal `m`. It is wrong unless the belly is definitely
     ///   negative.
-    /// - **`placed`.** Among the wrong clears, `placed` counts those whose
-    ///   exact belly lies within the band's zero: there the touch is
-    ///   dropped by the carrier walk
-    ///   (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
-    ///   not by the belly.
-    fn far_segment_clears(far: f64) -> (usize, usize, usize) {
+    fn far_segment_clears(far: f64) -> (usize, usize) {
         let band = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();
         let mut rng = test_utils::fuzz::start("section_loops::far_segment_clears");
-        let (mut wrong, mut placed, mut clears) = (0, 0, 0);
+        let (mut wrong, mut clears) = (0, 0);
         for _ in 0..test_utils::fuzz::scaled(2000) {
             // In the plane `z = 0` exactly: the axis is `z`, and every
             // point and direction below has `z = 0`, so the segment lies
@@ -753,30 +748,23 @@ mod far_clear_rows {
             };
             let (o, n) = ([p.x, p.y, p.z], arr(frame.axis().cross(line.dir.get())));
             let threshold = band.escalate() * (1.0 - 64.0 * f64::EPSILON);
-            if !stored_belly::below(stored, o, n, -threshold) {
-                wrong += 1;
-                let zero = band.zero() * (1.0 + 64.0 * f64::EPSILON);
-                let touch = !stored_belly::exceeds(stored, o, n, zero)
-                    && !stored_belly::below(stored, o, n, -zero);
-                placed += usize::from(touch);
-            }
+            wrong += usize::from(!stored_belly::below(stored, o, n, -threshold));
         }
-        (wrong, placed, clears)
+        (wrong, clears)
     }
 
-    /// **A segment clears a far-centred conic only where it is clear, past
-    /// the touch's placement** ([`edges_clear`]): no clear where the exact
-    /// belly is not definitely negative, but for a touch the carrier walk
-    /// drops ([`far_segment_clears`]'s `placed`).
+    /// **A segment clears a far-centred conic only where it is clear**
+    /// ([`edges_clear`]): no clear where the exact belly is not definitely
+    /// negative ([`far_segment_clears`]).
     #[test]
     fn a_segment_clears_a_far_centred_conic_only_where_it_is_clear() {
         let got: Vec<_> = [1e4, 1e5, 1e6]
             .map(|far| (far, far_segment_clears(far)))
             .to_vec();
-        println!("(far, (wrong, placed, clears)): {got:?}");
+        println!("(far, (wrong, clears)): {got:?}");
         assert!(
-            got.iter().all(|g| g.1.0 == g.1.1),
-            "cleared wrongly past the touch's placement: {got:?}; {}",
+            got.iter().all(|g| g.1.0 == 0),
+            "cleared wrongly: {got:?}; {}",
             test_utils::fuzz::replay()
         );
     }
