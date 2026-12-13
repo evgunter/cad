@@ -1,11 +1,12 @@
 ---
 id: a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget
 kind: issue
-title: A cell holding a thin plane face's two long sides (two line edges with no common end) is read by no presentation, so a thin face along an edge spends the pair budget: the strip arm's rebuild trigger has fired
-status: dispatched
+title: A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget
+status: open
 opened: 2026-12-10
 priority: P1
 cost: M
+pr: 9056
 branch: embedcorner/strip-middle
 ---
 
@@ -104,3 +105,56 @@ not part the pair. The departure separator between a plane and the
 cylinder it is tangent to is
 `embedsmooth/no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth`'s
 shape.
+
+## Built and measured (2026-12-12, `embedcorner/strip-middle`)
+
+`present_plane`'s `[e1, e2]` arm now reads two line edges with no common
+end and no vertex in the cell as the strip between them: `along` on the
+shared edge (on `e1` where neither is), capped at the other. The cap's
+lean (the base on its face side over the reach) and its rise (its height
+times the base's length, positive) are decided at
+`SELF_INTERSECTION_CORNER` before the cell may read `Vacuous`. Both
+edges shared is `Local`. `a_strip_middle_is_not_read` is retired for
+rows that present the strip, and a counterexample search over strips'
+and slots' middles (`a_presented_strip_middle_holds_the_faces_part_at_random`).
+The body pin is `topo` `a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer`.
+
+**Instrument.** `embedwalk/budget-remeasure-instrument`'s log-and-pass
+hook on main `4d3de09f9e` (`embedcorner/strip-middle-measure`, MEASUREMENT
+ONLY, local runs, dev profile), with a count of the arm's refusals, each
+`Unpresented::Local` exit counted by its line, and the depth floor's
+cell pair logged. The topo witnesses are child rows: they were run
+through their parents (`the_corners_offer_executes` and
+`every_offered_tolerance_passes_just_below_it`), at `ε = 8.9991e-12`.
+
+| witness | before | after |
+|---|---|---|
+| `generic_corner_six_runs`, `tool_on_a_block_corner_tilted_at_its_arm` (same bodies) | 3 asks `Budget(Pairs)`: `5v1`/`11v3` (9 faces), `7v7`/`12v1` and `2v1`/`5v1` (12 faces), about 130,000 exits at the arm each | the 9-face ask `Embedded` (0.14 s); the two 12-face asks `Budget(Depth)`, `1v1`/`7v7` and `2v1`/`9v5`, no exit at the arm |
+| `worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner` | 3 asks `Budget(Pairs)`, `1v1`/`3v1`, both faces at the arm | unchanged pair and verdict; one face is presented, the other refuses at the cap's rise 65,061 to 65,111 times |
+| `print_the_arm_at_a_small_k` (2 asks) | `Budget(Pairs)`, `1v1`/`3v1` | unchanged, at the cap's rise |
+| `print_rk_probe` (13 asks) | 9 `Budget(Pairs)` `1v1`/`3v1`, 1 `1v1`/`5v1`, 3 `Crosses` `3v1`/`5v1` | 7 `1v1`/`3v1` at the cap's rise; the two tilted-plane asks moved to `Budget(Pairs)` `1v1`/`2v1`, two faces sharing nothing that the distance walk does not part (below); `1v1`/`5v1` and the 3 `Crosses` unchanged |
+| the conic-tip strips (`a_closed_conic_in_the_partners_face`, 4 tests) | `Budget(Pairs)` on `3v1`/`4v1` and `7v1`/`8v1` | unchanged: both long sides are shared, so the arm answers `Local` (filed: `a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation`) |
+
+No other verdict of the runs moved: the other offer rows' refusals
+(`flat_wedge_sunk_at_*`, `wedge_tilted_into_a_block_*`) read as before.
+
+**What is left.**
+- **The corner's two 12-face asks** now reach the distance walk's depth
+  floor on faces converging on the block's corner: cells `1.9e-5`
+  across at chart `(−10, −10)`, the block's top against the tool's top
+  `9e-11` above it at `x ≈ 9e-4`, the tool's `1e-7` tilt. That is the
+  shape of
+  `embedwalk/two-plane-faces-converging-on-the-lying-pyramids-corner-reach-the-depth-floor`,
+  where this instance is added.
+- **The tight rim's strip is in the band by construction**: `1e-8`
+  wide, `Kε` at the witness tolerance, so its cap's rise is not decided
+  past the band. That is a width below the presentation's reading, not a
+  presentation's absence.
+- **The conic-tip strips**: filed, above.
+
+So the row stays open on the tight rim's in-band strip. The corner's and
+the conic tip's remainders are on their rows, and the tilted-plane
+`print_rk_probe` asks' new pair is on
+`embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`
+(traced 2026-12-13: the walk reaches two faces sharing nothing a band
+apart once the slab's side strips are read).
