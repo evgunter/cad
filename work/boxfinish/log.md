@@ -4070,3 +4070,17 @@ Filed, the class line from the review's F1:
 author chose to print.
 
 Closed: `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual`.
+
+## 2026-12-13 21:01 UTC: the dual edge door waits on the switch
+
+I had marked
+`a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`
+`design: true`; on reading DL3 again, it is not a fork. DL3 says an edge
+that fails certification is refused at its node's finish. The chart
+rows were different: no finish repeats their checks, so their door
+checks at a dual. An edge's checks 3 to 6 are re-earned at the base by
+the copy-out. That finish is the switch
+(`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`), so the
+row is parked on it, and the switch's review now also falsifies the
+edge case. Until the switch lands, the record binding gates a dual
+build's edges by the base build that refused them.
