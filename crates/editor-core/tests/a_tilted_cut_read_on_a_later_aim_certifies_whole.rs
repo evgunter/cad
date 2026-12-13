@@ -1,19 +1,20 @@
-//! **A body cut by a tilted wall certifies over its box on the side
-//! reader's answer, not its route** (ERROR-DESIGN E6, the reader door).
-//! A prism less a tool whose slanted wall pivots on one toleranced
-//! variable: over a leaf, the side reader's first aimed ray can be
-//! undecided where its witness's answered, and a later ray answers. The
-//! record holds the side read, once, so the leaf certifies on the
-//! witness's record; that is sound because the answering ray read only
-//! signs definite over the leaf, which the member rebuilds below hold.
-
+//! **A tilted cut whose side is read on a later aim certifies whole**
+//! (ERROR-DESIGN E6, the reader door). A prism less a tool whose slanted
+//! wall pivots on one toleranced variable, driven over its box. At
+//! ±0.025 and ±0.05 every side read answers on its first aim, so those
+//! widths pin the drive's leaves and nothing of the door's route. At
+//! ±0.2 a few side reads answer on a later aim, past an earlier ray the
+//! box left undecided: the record holds the side read once and nothing
+//! of the abandoned ray, so those leaves certify on the witness's
+//! record. Where an abandoned ray's steps reach the record, they part
+//! from the witness and the box does not certify whole.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{insert, len, slid, step};
 use crate::m10_3_driver_interval::uniform;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
-use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
+use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
     Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
     ProfileProgram, UnitSym, VarName,
@@ -108,13 +109,13 @@ fn span(b: &ParamBox) -> (f64, f64) {
 
 /// **The tilted cut certifies whole at ±0.025 and ±0.05**, no leaf
 /// refused (a parted leaf is refused at once), in 4 leaves (3 splits) and
-/// 8 leaves (7 splits). A leaf whose first aim is undecided over its box
-/// and whose second answers holds the side read and nothing of either
-/// ray, so it never parts from its witness on the side reader's route;
-/// it bisects where the answering ray read past an edge or a vertex in
-/// band (the crossing walk's own escalation, recorded beside the answer).
+/// 8 leaves (7 splits). Every side read at these widths answers on its
+/// first aim, so this row pins the drive and not the door's route (the
+/// next row reads that); it is red where an answering attempt's
+/// escalations are dropped (the door's mutant M6: fewer splits), since a
+/// leaf whose answering ray read past an edge in band bisects.
 #[test]
-fn a_tilted_cut_certifies_whole_over_its_box() {
+fn a_tilted_cut_certifies_whole_at_narrow_widths() {
     for (half, splits) in [(0.025, 3), (0.05, 7)] {
         let v = driven(half);
         let r = v.receipt();
@@ -134,31 +135,38 @@ fn a_tilted_cut_certifies_whole_over_its_box() {
     }
 }
 
-/// **The members of every certified leaf build the witness's part**:
-/// over every certified leaf of the tilted cut at ±0.05, `f64` member
-/// builds at its corners and at interior points record what the witness
-/// records. (The reader's own row for a side read on another aim than its
-/// witness's is `topo`'s `a_side_read_on_another_aim_is_every_members_side`:
-/// on this document every leaf whose answering ray read past an edge in
-/// band bisects, so no certified leaf answers on another aim.)
+/// **At ±0.2 the tilted cut certifies whole though some side reads answer
+/// on a later aim**: no leaf is refused, and at least one side read in
+/// the drive answered on an aim after its first (the door watch), so the
+/// row cannot go vacuous. Red where an abandoned attempt's steps reach the
+/// record (the door's mutants M1 and M5): a leaf whose earlier ray was
+/// read over the box and abandoned holds that ray's verdicts, which its
+/// witness's record does not, and is refused as parted.
 #[test]
-fn members_of_every_certified_leaf_build_the_witness_part() {
-    let half = 0.05;
+fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
+    let half = 0.2;
+    let watch = geom_core::k_stats::door_watch::watch();
     let v = driven(half);
-    let witness_key = v.witness_vector().key();
-    assert!(!v.certified().is_empty(), "the box certifies");
-    for leaf in v.certified() {
-        let (lo, hi) = span(&leaf.box_);
-        for f in [0.0, 1.0, 0.5, 0.123, 0.377, 0.61, 0.889] {
-            let at = lo + f * (hi - lo);
-            let member = tilted_cut(0.5 + at, half);
-            let ev = crate::blocks::run(&member);
-            assert_eq!(
-                certifying_vector(&member, &ev).key(),
-                witness_key,
-                "a member at lift {at} of the leaf {:?} builds another part",
-                span(&leaf.box_)
-            );
-        }
-    }
+    let answers = watch.finish();
+    let side: Vec<usize> = answers
+        .iter()
+        .filter(|a| a.name == "side_read")
+        .map(|a| a.at)
+        .collect();
+    let later = side.iter().filter(|&&at| at > 0).count();
+    assert!(
+        later > 0,
+        "±{half}: some side read answers on a later aim ({} reads, all on the first)",
+        side.len()
+    );
+    assert!(
+        v.refused().is_empty(),
+        "±{half}: every leaf certifies, none parts or flips ({later} of {} side reads on a later \
+         aim): {:?}",
+        side.len(),
+        v.refused()
+            .iter()
+            .map(|l| (span(&l.box_), format!("{:?}", l.reason)))
+            .collect::<Vec<_>>()
+    );
 }

@@ -656,6 +656,7 @@ pub(crate) fn side_at_infinity<T: geom_brep::ScalarLanes, V: VolumeRefusal>(
     })?;
     let attempts = match read {
         Ok(sign) => return Ok(Ok(side_of(sign))),
+        // reader_door: door — the reader's refusal, built from the attempts' reports where none answered
         Err(unanswered) => unanswered.into_attempts(),
     };
     let mut aimed = 0;
@@ -870,7 +871,9 @@ fn cast_aims<T: geom_brep::ScalarLanes>(
     Ok(
         match side_at_infinity(body, sel, band, || Err(VolumeUnasked))? {
             Ok(side) => Rays::Side(side),
+            // reader_door: assertion — the probes' report of the rays (test-support), read as text
             Err(SideUnread::InBand(pair)) => Rays::InBand(pair),
+            // reader_door: assertion — the probes' report of the rays (test-support), read as text
             Err(SideUnread::Fallback {
                 aimed, set_aside, ..
             }) => Rays::Unread { aimed, set_aside },
@@ -938,6 +941,7 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
         Err(RayFault::Blocked(e) | RayFault::Fatal(e)) => {
             return Ok(Aimed::SetAside(SetAsideWhy::Limit(e)));
         }
+        // reader_door: door — an aimed ray, an attempt of the side reader, ends set aside on an unordered crossing
         Err(RayFault::InBand(e)) => return Ok(Aimed::SetAside(SetAsideWhy::Crossing(e))),
         Err(RayFault::Graze | RayFault::Unread) => return Ok(Aimed::SetAside(SetAsideWhy::Graze)),
     };
@@ -979,7 +983,9 @@ fn aimed_ray<T: geom_brep::ScalarLanes>(
             },
         ) {
             Ok(Some(outward)) => Aimed::Side(side_before(outward)),
+            // reader_door: door — an aimed ray ends on the pair it kept
             Err(RayFault::InBand(Unread::Pair(pair))) => Aimed::Pair(pair),
+            // reader_door: door — an aimed ray ends set aside at a corner or a wedge
             Err(RayFault::InBand(Unread::Mark(why))) => Aimed::SetAside(why),
             // The count reads no limit: a tie between two faces that do
             // not meet, a graze, or nothing that counts.

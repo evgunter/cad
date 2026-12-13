@@ -852,8 +852,8 @@ mod a_mirror_is_a_construction;
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
-#[path = "a_tilted_cut_certifies_by_the_sides_answer.rs"]
-mod a_tilted_cut_certifies_by_the_sides_answer;
+#[path = "a_tilted_cut_read_on_a_later_aim_certifies_whole.rs"]
+mod a_tilted_cut_read_on_a_later_aim_certifies_whole;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # reader-door-catches.sh — every production site that catches an
 # undecided outcome and carries on is inside the reader door, ends in a
-# refusal, is an assertion's report, or is named beside the row that
+# refusal, is an assertion's report, or is marked with the row that
 # holds it. ONE home; ci.yml's `lint` job runs every gate in this
 # directory.
 #
@@ -15,33 +15,46 @@
 # escalation where the question was answered (the leaf bisects where it
 # could certify).
 #
-# THE REGISTER, `reader-door-catches.counts`. Two kinds of line:
-#   <shape> <file> <fn> <count> door|refusal|assertion
-#   <shape> <file> <fn> <count> row <id>
-# names each site of a PINNED shape, keyed by the nearest `fn` above it:
-# red on a site the tree has and the register does not, and on one the
-# register has and the tree does not. `row <id>` must name a
-# `work/**/<id>.md`.
-#   logged <file> <count>
-# counts the catches of a LOGGED door's outcome per file: red when a
-# count rises, and when it falls until the line is lowered.
-#   nested <file> <fn> <count> row <id>
-# names, by site, the logged catches measured inside the reader door's
-# attempts, where an attempt answers past a reading it caught (its
-# escalations recorded beside the answer): red when the site's count
-# moves either way. Which logged catches run inside an attempt is a
-# measurement, not a shape: a new one is seen only as a rise in its
-# file's `logged` count.
+# THREE HOLDS, none a copy of the tree (scripts/gates/README.md, "What a
+# census compares the tree against"):
+#
+# 1. NAMED ITEMS, clippy's. `geom_core::k_stats::check_unlogged`,
+#    `unlogged`, `detached` and `map_detached` are in `clippy.toml`'s
+#    `disallowed-methods`: each production call is allowed where it
+#    stands, `#[expect(clippy::disallowed_methods, reason = "reader
+#    door, <class>: <why>")]`, whatever form its outcome is caught in.
+#    Not this gate's.
+#
+# 2. HAZARD SITES, this gate's: a pattern naming `RayFault::InBand`
+#    (`cast`), or `Unanswered::`, `SideUnread::InBand` or
+#    `SideUnread::Fallback` (`unanswered`), whose arm does not propagate
+#    an `Err`, and an `Unanswered`'s attempts read (`.into_attempts()`).
+#    Each carries its decision where it is written:
+#        // reader_door: CLASS — WHY
+#    on its line or above it in the same statement (`site_markers.py`'s
+#    walk). CLASS is `door` (an attempt's ending inside the reader door),
+#    `refusal` (the catch hands on no answer: it ends in a refusal),
+#    `assertion` (a check that decides nothing a build reads), or the id
+#    of an open `work/` row that holds a reader of the door's kind
+#    outside it. Red on an unmarked site, an unknown class, a malformed
+#    marker, and a marker no site's walk meets.
+#
+# 3. A DEBT, counted against the merge base: each catch of a LOGGED
+#    door's outcome (`decide` and its kin) not propagated
+#    (`work/boxfinish/a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered.md`).
+#    The same counter runs on the base's tree (`GATE_BASE`) and this
+#    one's; red when a file's count rises (`census_ratchet.py`: a moved
+#    file keeps its count). A fall edits nothing. A logged catch may
+#    carry a marker too, as the ones measured inside the reader door's
+#    attempts do (the row that holds them as their CLASS); a marker on
+#    one is held to the grammar and the classes above, and is never
+#    required.
 #
 # WHAT IS READ (`reader_door_catches.py`, which states each shape):
 # production sources (`crates/*/src`, less test-only mounts and
 # `#[cfg(test)]` items), in the code view, outside the funnel's and the
-# ladder's homes. Pinned: `unlogged` (a catch of `check_unlogged` or
-# `unlogged`), `cast` (`RayFault::InBand` matched, not propagated),
-# `unanswered` (the door's `Unanswered` or the side reader's
-# `SideUnread` matched, not propagated), `ladder` (a ladder that answers
-# past a kept rung), `detached` (a run held as a value, whose caller
-# splices it whole, superseded, or not at all). Counted: `logged`.
+# ladder's homes. Ladders that answer past a kept rung are
+# `any-climb-pins`'.
 #
 # WHAT IT CANNOT SEE, each a pass where a catch exists:
 #   * a catch through any other error type that carries an undecided
@@ -49,117 +62,125 @@
 #     matched and not propagated: the shapes name the funnel's doors,
 #     the cast's fault and the door's carrier, not every carrier;
 #   * an outcome bound to a name and matched later, or passed to a
-#     helper that matches it;
+#     helper that matches it, or handed straight to a helper
+#     (`Reach::of(decide_…(…))`) other than `Result`'s own
+#     (`Result::ok(decide(…))` is read);
+#   * an `Err` arm guarded by a test of the error
+#     (`Err(e) if e.in_band() => …`) is read as any `Err` arm is: by
+#     whether its body propagates, not by its guard;
 #   * a route taken on a DECIDED reading that differs between a box and
 #     its members (a pruning query handing on other candidates, the
 #     Boolean's pair walk): no undecided outcome is caught there;
 #   * a catch a macro generates;
 #   * an arm whose `Err` is propagated by a statement after its first;
-#   * an outcome handed straight to a helper (`Reach::of(decide_…(…))`).
+#   * WHICH logged catches run inside an attempt: a measurement, not a
+#     shape. The measured ones carry their marker; a new one is seen
+#     only as a rise in its file's count.
 set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-REGISTER=scripts/gates/reader-door-catches.counts
 SCAN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/reader_door_catches.py"
+MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
+
+census_of_tree() {
+  gate_require_crate_sources
+  gate_production_sources
+  gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" | python3 -I "$SCAN"
+}
 
 gate() {
-  gate_require_crate_sources
-  gate_require_file "$REGISTER" "the reader-door catch register"
-  gate_production_sources
-  gate_ladder_entry_points
-  local -a entries
-  mapfile -t entries <<<"$GATE_LADDER_ENTRY_POINTS"
-  local hits
-  if ! hits=$(gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" | python3 -I "$SCAN" "${entries[@]}"); then
+  local now=$GATE_VIEW_FILE.census-now raised=$GATE_VIEW_FILE.raised
+  local base_note="no base given (GATE_BASE unset), so no logged count was compared with one"
+  local based=false
+  gate_base_census_start 'crates/*/src/**' && based=true
+  if ! census_of_tree > "$now"; then
     gate_error "$(gate_name): the catch scanner failed under $PWD — the gate could not read its subject, which is not a pass"
     exit 1
   fi
-  if ! grep -q '^DONE [0-9]' <<<"$hits"; then
+  if ! grep -q '^DONE [0-9]' "$now"; then
     gate_error "$(gate_name): the catch scanner exited without its DONE line — it did not finish its census, which is not a pass"
     exit 1
   fi
-  local report
-  report=$(GATE_HITS="$hits" python3 -I - "$REGISTER" <<'PY'
-import collections, glob, os, sys
-register = sys.argv[1]
-live, live_logged, live_site = collections.Counter(), collections.Counter(), collections.Counter()
-for line in os.environ["GATE_HITS"].split("\n"):
-    p = line.split()
-    if p and p[0] == "HIT":
-        live[tuple(p[1:4])] += 1
-    elif p and p[0] == "LOGGED":
-        live_logged[p[1]] += 1
-        live_site[("nested",) + tuple(p[1:3])] += 1
-rows = {os.path.basename(p)[:-3] for p in glob.glob("work/**/*.md", recursive=True)}
-want, want_logged, nested, problems = collections.Counter(), collections.Counter(), collections.Counter(), []
-with open(register) as fh:
-    for n, raw in enumerate(fh, 1):
-        f = raw.split("#", 1)[0].split()
-        if not f:
-            continue
-        if f[0] == "logged" and len(f) == 3 and f[2].isdigit():
-            want_logged[f[1]] += int(f[2])
-            continue
-        ok = len(f) in (5, 6) and f[3].isdigit() and f[0] != "logged"
-        if ok and f[0] == "nested":
-            ok = len(f) == 6 and f[4] == "row" and f[5] in rows
-            if ok:
-                nested[tuple(f[:3])] += int(f[3])
-                continue
-        if ok and len(f) == 5:
-            ok = f[4] in ("door", "refusal", "assertion")
-        elif ok:
-            ok = f[4] == "row"
-            if ok and f[5] not in rows:
-                problems.append(f"{register}:{n}: row `{f[5]}` names no work/**/{f[5]}.md")
-        if not ok:
-            problems.append(f"{register}:{n}: want `<shape> <file> <fn> <count> door|refusal|assertion|row <id>` or `logged <file> <count>`: {raw.strip()}")
-            continue
-        want[tuple(f[:3])] += int(f[3])
-for key in sorted(set(live) | set(want)):
-    if live[key] != want[key]:
-        problems.append(f"{' '.join(key)}: {live[key]} in the tree, {want[key]} registered")
-for key in sorted(nested):
-    if live_site[key] != nested[key]:
-        problems.append(f"{' '.join(key)}: {live_site[key]} in the tree, {nested[key]} registered")
-for key in sorted(set(live_logged) | set(want_logged)):
-    if live_logged[key] != want_logged[key]:
-        problems.append(f"logged {key}: {live_logged[key]} in the tree, {want_logged[key]} registered")
-print("\n".join(problems))
+  local failed=0
+  : > "$raised"
+  if [ "$based" = true ]; then
+    gate_base_census_compare "$now" "$raised" crates
+    base_note="no file's logged count above the base $GATE_BASE's"
+  fi
+  if [ -s "$raised" ]; then
+    cat "$raised"
+    gate_error "a file catches a logged door's undecided outcome more often than at the merge base (above): try readings in turn through geom_core::k_stats::read_in_turn, or propagate the refusal. A file moved by git keeps its base count; a file split from another names it (\`// census-origin: OLD_PATH\`)"
+    failed=1
+  fi
+  # The sites, for the marker walk: file, line, word, ordinal, shape, text.
+  local sites=$GATE_VIEW_FILE.sites lines=$GATE_VIEW_FILE.lines files=$GATE_VIEW_FILE.files
+  gate_rust_code --skip-cfg-test "${GATE_PRODUCTION_FILES[@]}" > "$lines"
+  printf '%s\n' "${GATE_PRODUCTION_FILES[@]}" > "$files"
+  if ! python3 -I - "$now" "$lines" > "$sites" <<'PY'
+import sys
+code = {}
+with open(sys.argv[2], encoding="utf-8") as fh:
+    for rec in fh:
+        p = rec.rstrip("\n").split(":", 2)
+        if len(p) == 3 and p[1].isdigit():
+            code[(p[0], int(p[1]))] = p[2]
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for rec in fh:
+        p = rec.split()
+        if len(p) == 5 and p[0] == "SITE":
+            _, shape, path, line, word = p
+            print("\t".join([path, line, word, "1", shape, code.get((path, int(line)), "")]))
 PY
-)
-  if [ -n "$report" ]; then
-    printf '%s\n' "$report"
-    gate_error "catches of an undecided outcome differ from $REGISTER (above): try readings in turn through geom_core::k_stats::read_in_turn, or register the site with the row that holds it"
+  then
+    gate_error "$(gate_name): the site list could not be written — the markers were not read, which is not a pass"
     exit 1
   fi
-  gate_ok "every production catch of an undecided outcome is in the reader door, ends in a refusal, or is registered with its row"
+  local marked
+  if ! marked=$(python3 -I "$MARKERS" reader_door "$sites" "$lines" "$files"); then
+    gate_error "$(gate_name): site_markers.py failed — the markers were not read, which is not a pass"
+    exit 1
+  fi
+  local problems
+  problems=$(MARKED="$marked" python3 -I - <<'PY'
+import glob, os, re
+rows = {}
+for p in glob.glob("work/**/*.md", recursive=True):
+    with open(p, encoding="utf-8") as fh:
+        head = fh.read(2000)
+    m = re.search(r"^status:\s*(\S+)", head, re.M)
+    rows[os.path.basename(p)[:-3]] = m.group(1) if m else None
+fixed = {"door", "refusal", "assertion"}
+for line in os.environ["MARKED"].split("\n"):
+    if not line:
+        continue
+    if line.startswith(("STALE ", "MALFORMED ")):
+        print(line)
+        continue
+    path, shape, at, cls, why = line.split("\t")
+    if cls == "-":
+        if shape != "logged":
+            print(f"UNMARKED {at}: a `{shape}` site with no `// reader_door: CLASS — WHY` marker")
+        continue
+    if not why.strip():
+        print(f"CLASS {at}: `{cls}` with no reason")
+    elif cls not in fixed and rows.get(cls, "closed") in (None, "closed"):
+        print(f"CLASS {at}: `{cls}` is neither door, refusal nor assertion, nor an open work/ row")
+PY
+)
+  if [ -n "$problems" ]; then
+    printf '%s\n' "$problems"
+    gate_error "a reader-door site's marker is missing, stale, malformed or of an unknown class (above): a site carries '// reader_door: CLASS — WHY' on its line or above it in the same statement, CLASS door, refusal, assertion or an open work/ row's id; or try the readings in turn through geom_core::k_stats::read_in_turn"
+    failed=1
+  fi
+  [ "$failed" -eq 0 ] || exit 1
+  gate_ok "every production catch of a cast or an unanswered question carries its decision, and $base_note"
 }
 
 gate_plant_clean() {
   gate_plant_clean_sources "$1"
-  mkdir -p "$1/crates/geom-core/src" "$1/scripts/gates" "$1/work/p"
-  printf 'pub fn climb<I>(answering: Answering, rungs: I) {}\n' > "$1/crates/geom-core/src/ladder.rs"
-  printf '# none\n' > "$1/$REGISTER"
-  printf -- '---\nid: carrier\n---\n' > "$1/work/p/carrier.md"
-}
-
-plant_unlogged_catch() {
-  mkdir -p "$1/crates/planted/src"
-  printf 'pub fn reader(b: Band) -> bool {\n    matches!(k_stats::check_unlogged("n", 1.0, b, "F0"), Ok(Sign::Positive))\n}\n' \
-    > "$1/crates/planted/src/lib.rs"
-}
-
-plant_unlogged_registered() {
-  plant_unlogged_catch "$1"
-  printf 'unlogged crates/planted/src/lib.rs reader 1 row carrier\n' >> "$1/$REGISTER"
-}
-
-plant_unlogged_propagated() {
-  mkdir -p "$1/crates/planted/src"
-  printf 'pub fn reader(b: Band) -> Result<bool, E> {\n    match k_stats::check_unlogged("n", 1.0, b, "F0") {\n        Ok(s) => Ok(s == Sign::Positive),\n        Err(e) => Err(e.into()),\n    }\n}\n' \
-    > "$1/crates/planted/src/lib.rs"
+  mkdir -p "$1/work/p"
+  printf -- '---\nid: carrier\nstatus: open\n---\n' > "$1/work/p/carrier.md"
 }
 
 plant_cast_caught() {
@@ -168,81 +189,99 @@ plant_cast_caught() {
     > "$1/crates/planted/src/lib.rs"
 }
 
-plant_unanswered_carried_on() {
+plant_cast_marked() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn side(r: Result<Sign, Unanswered<u8>>) -> Sign {\n    match r {\n        Ok(s) => s,\n        Err(Unanswered::Unread { .. }) => Sign::Zero,\n        Err(e) => panic!(),\n    }\n}\n' \
+  printf 'pub fn rays(r: Result<u8, RayFault<E>>) -> Option<u8> {\n    match r {\n        Ok(v) => Some(v),\n        // reader_door: carrier — the row holds it\n        Err(RayFault::InBand(_)) => None,\n        Err(_) => None,\n    }\n}\n' \
     > "$1/crates/planted/src/lib.rs"
 }
 
-plant_ladder() {
+plant_cast_unknown_class() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn search() { climb(Answering::Any, xs, f); }\n' > "$1/crates/planted/src/lib.rs"
+  printf 'pub fn rays(r: Result<u8, RayFault<E>>) -> Option<u8> {\n    match r {\n        Ok(v) => Some(v),\n        // reader_door: no-such-row — nothing holds it\n        Err(RayFault::InBand(_)) => None,\n        Err(_) => None,\n    }\n}\n' \
+    > "$1/crates/planted/src/lib.rs"
 }
 
-plant_detached_dropped() {
+plant_stale_marker() {
   mkdir -p "$1/crates/planted/src"
-  printf 'pub fn quiet() -> u8 { let (v, _) = k_stats::detached(|| 1); v }\n' > "$1/crates/planted/src/lib.rs"
+  printf 'pub fn rays() -> u8 {\n    // reader_door: refusal — once a cast\n    1\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
-plant_logged_catch() {
+plant_unanswered_carried_on() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn side(r: Result<Sign, Unanswered<u8>>) -> Sign {\n    match r {\n        Ok(s) => s,\n        Err(Unanswered::Unrecorded { .. }) => Sign::Zero,\n        Err(e) => panic!(),\n    }\n}\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
+plant_attempts_read() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn side(u: Unanswered<u8>) -> usize {\n    u.into_attempts().len()\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
+plant_logged_marked() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn reader(b: Band) -> bool {\n    // reader_door: carrier — measured inside an attempt\n    decide("n", m, b).is_ok()\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
+plant_logged_unmarked() {
   mkdir -p "$1/crates/planted/src"
   printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b).is_ok()\n}\n' > "$1/crates/planted/src/lib.rs"
 }
 
-plant_logged_counted() {
-  plant_logged_catch "$1"
-  printf 'logged crates/planted/src/lib.rs 1\n' >> "$1/$REGISTER"
-}
-
-plant_nested_moved() {
-  plant_logged_catch "$1"
-  printf 'logged crates/planted/src/lib.rs 1\nnested crates/planted/src/lib.rs reader 2 row carrier\n' >> "$1/$REGISTER"
-}
-
-plant_nested_pinned() {
-  plant_logged_catch "$1"
-  printf 'logged crates/planted/src/lib.rs 1\nnested crates/planted/src/lib.rs reader 1 row carrier\n' >> "$1/$REGISTER"
-}
-
-plant_compared_catch() {
-  mkdir -p "$1/crates/planted/src"
-  printf 'pub fn reader(b: Band) -> bool {\n    decide("n", m, b) == Ok(Sign::Positive)\n}\n' > "$1/crates/planted/src/lib.rs"
-}
-
-plant_row_gone() {
-  plant_unlogged_catch "$1"
-  printf 'unlogged crates/planted/src/lib.rs reader 1 row no-such-row\n' >> "$1/$REGISTER"
-}
-
-plant_stale_entry() {
-  printf 'cast crates/clean/src/lib.rs rays 1 refusal\n' >> "$1/$REGISTER"
-}
-
 plant_in_a_test_module() {
   mkdir -p "$1/crates/planted/src"
-  printf '#[cfg(test)]\nmod rows {\n    fn reader(b: Band) -> bool {\n        decide("n", m, b).is_ok()\n    }\n}\n' > "$1/crates/planted/src/lib.rs"
+  printf '#[cfg(test)]\nmod rows {\n    fn rays(r: Result<u8, RayFault<E>>) -> Option<u8> {\n        match r {\n            Ok(v) => Some(v),\n            Err(RayFault::InBand(_)) => None,\n            Err(_) => None,\n        }\n    }\n}\n' > "$1/crates/planted/src/lib.rs"
+}
+
+# THE SCANNER'S FORMS, each a catch of a logged door's outcome the
+# counter must count (the forms two reviews planted). Run straight
+# through the scanner: the merge-base delta needs a base, which a
+# planted tree has none of.
+scanner_counts() {
+  local form=$1 out
+  out=$(printf 'crates/p/src/lib.rs:1:pub fn reader(b: Band) -> u8 {\ncrates/p/src/lib.rs:2:    %s\ncrates/p/src/lib.rs:3:}\n' "$form" \
+    | python3 -I "$SCAN") || { printf 'SELFTEST FAILED: the scanner failed on %s\n' "$form" >&2; exit 1; }
+  if ! grep -q '^COUNT logged 1 crates/p/src/lib.rs$' <<<"$out"; then
+    printf 'SELFTEST FAILED: the scanner does not count the catch in `%s`:\n%s\n' "$form" "$out" >&2
+    exit 1
+  fi
+}
+
+scanner_passes() {
+  local form=$1 out
+  out=$(printf 'crates/p/src/lib.rs:1:pub fn reader(b: Band) -> Result<u8, E> {\ncrates/p/src/lib.rs:2:    %s\ncrates/p/src/lib.rs:3:}\n' "$form" \
+    | python3 -I "$SCAN") || { printf 'SELFTEST FAILED: the scanner failed on %s\n' "$form" >&2; exit 1; }
+  if grep -q '^COUNT logged' <<<"$out"; then
+    printf 'SELFTEST FAILED: the scanner counts a propagated outcome in `%s`:\n%s\n' "$form" "$out" >&2
+    exit 1
+  fi
 }
 
 gate_selftest() {
-  local want="catches of an undecided outcome differ"
+  local want="marker is missing, stale, malformed or of an unknown class"
   gate_selftest_clean
   gate_selftest_without_tool python3 "the catch scanner failed"
-  gate_selftest_case "$want" plant_unlogged_catch
   gate_selftest_case "$want" plant_cast_caught
+  gate_selftest_case "$want" plant_cast_unknown_class
+  gate_selftest_case "$want" plant_stale_marker
   gate_selftest_case "$want" plant_unanswered_carried_on
-  gate_selftest_case "$want" plant_ladder
-  gate_selftest_case "$want" plant_detached_dropped
-  gate_selftest_case "$want" plant_logged_catch
-  gate_selftest_case "$want" plant_compared_catch
-  gate_selftest_case "$want" plant_nested_moved
-  gate_selftest_case "$want" plant_row_gone
-  gate_selftest_case "$want" plant_stale_entry
-  gate_selftest_passes "a registered unlogged catch" plant_unlogged_registered
-  gate_selftest_passes "a propagated unlogged outcome" plant_unlogged_propagated
-  gate_selftest_passes "a counted logged catch" plant_logged_counted
-  gate_selftest_passes "a pinned nested site" plant_nested_pinned
-  gate_selftest_passes "a catch inside a #[cfg(test)] module" plant_in_a_test_module
-  printf '%s selftest OK: passes a clean tree, a registered and a propagated unlogged outcome, a counted logged catch, a pinned nested site and one in a test module; fires on an unregistered unlogged, cast, unanswered, ladder, detached, logged and compared catch, on a nested site whose count moved, on a row that names no work item and on a stale entry, and stays RED when python3 cannot run\n' "$(gate_name)"
+  gate_selftest_case "$want" plant_attempts_read
+  gate_selftest_passes "a marked cast" plant_cast_marked
+  gate_selftest_passes "a logged catch, marked" plant_logged_marked
+  gate_selftest_passes "a logged catch, unmarked (a debt held by the base's count)" plant_logged_unmarked
+  gate_selftest_passes "a cast inside a #[cfg(test)] module" plant_in_a_test_module
+  scanner_counts 'decide("n", m, b).is_ok()'
+  scanner_counts 'decide("n", m, b) == Ok(Sign::Positive)'
+  scanner_counts 'if let Err(_) = decide("n", m, b) { return 1; }'
+  scanner_counts 'let Err(e) = decide("n", m, b) else { return 1; };'
+  scanner_counts 'decide("n", m, b).map(|s| s.flip()).ok()'
+  scanner_counts 'decide("n", m, b).map_err(push).ok()'
+  scanner_counts 'decide("n", m, b).and_then(|s| other(s)).is_ok()'
+  scanner_counts 'Result::ok(decide("n", m, b))'
+  scanner_counts 'match decide("n", m, b) { Ok(s) => 1, other => 0 }'
+  scanner_counts 'match decide("n", m, b) { Ok(s) => 1, Err(e) if e.terminal_sliver => 0, Err(e) => return 2 }'
+  scanner_passes 'match decide("n", m, b) { Ok(s) => Ok(1), Err(e) => Err(e.into()) }'
+  scanner_passes 'decide("n", m, b).map(|s| 1).map_err(E::from)'
+  printf '%s selftest OK: passes a clean tree, a marked cast, a logged catch marked or not, and a cast in a test module; fires on an unmarked cast, an unknown class, a stale marker, an unanswered question carried on and its attempts read, and stays RED when python3 cannot run; the scanner counts ten forms of a logged catch and none of a propagated outcome\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

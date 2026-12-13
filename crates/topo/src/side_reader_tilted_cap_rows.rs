@@ -398,9 +398,15 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
 /// member's side**: where the tilted cap over a box answers on a later
 /// aim than its nominal `f64` body does (its earlier aims undecided over
 /// the box, and abandoned), the `f64` members across the box, at its ends
-/// and inside it, read the side the box read. The soundness argument's
-/// own row at the reader: red where an attempt answers from a sign that
-/// is not definite over the box, which some member reads the other way.
+/// and inside it, read the side the box read. It pins the answer, not
+/// the record: what the door hands its caller is a function of signs
+/// definite over the box, so it is each member's. No mutant of what the
+/// door records reds it (M1 and M5 leave it green; the record's row is
+/// `review_a_box_answering_on_another_aim_holds_its_witness_record`).
+/// Red where an attempt answers from a sign that is not definite over
+/// the box, which some member reads the other way: an attempt that
+/// claims a side its readings did not decide, which no type stops
+/// (`read_in_turn`'s doc: the caller owes that argument).
 #[test]
 fn a_side_read_on_another_aim_is_every_members_side() {
     let tol = Tol::witness();

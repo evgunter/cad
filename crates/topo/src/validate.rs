@@ -7983,14 +7983,17 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     match read {
         Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
+        // reader_door: refusal — no side read: check 7 reports the walk's own finding, or none
         Ok(Ok(_))
         | Ok(Err(SideUnread::Fallback {
             volume: WalkUnread::Unwalked,
             ..
         })) => {}
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the pair
         Ok(Err(SideUnread::InBand(pair))) => {
             errors.push(undecided(OrientationUnread::Pair(Box::new(pair))));
         }
+        // reader_door: refusal — check 7's finding: the volume's sign is unresolved
         Ok(Err(SideUnread::Fallback {
             volume: WalkUnread::Limit(limit),
             ..
@@ -8005,6 +8008,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
                 volume,
             });
         }
+        // reader_door: refusal — check 7's finding: the orientation is undecided on the volume
         Ok(Err(SideUnread::Fallback {
             volume: WalkUnread::Undecided(margin),
             aimed,

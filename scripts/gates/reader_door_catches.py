@@ -2,36 +2,43 @@
 carries on, read off the code view (`gate_rust_code --skip-cfg-test`,
 one `path:line:text` record per line) on stdin.
 
-Arguments: the ladder's entry points (`gate_ladder_entry_points`).
-
-Prints one `HIT <shape> <file> <fn>` per site, `LOGGED <file> <fn>` per
-catch of a logged door's outcome, and `DONE <n>` last. `<fn>` is the
-nearest `fn` above the site (a closure's site is its enclosing fn's).
+Prints one `SITE <shape> <file> <line> <word>` per hazard site (`cast`,
+`unanswered`), each of which carries its decision in a `reader_door`
+marker; one `SITE logged <file> <line> <word>` per catch of a logged
+door's outcome, a debt counted against the merge base's tree; then a
+`COUNT logged <n> <file>` line per file (the merge-base delta's
+counter, `census_ratchet.py`), and `DONE <n>` last. `<word>` is the
+token the site's line holds (the door's name or the pattern's head),
+for `site_markers.py`'s walk.
 
 The shapes (`scripts/gates/reader-door-catches.sh` says why each is
 read, and what none of them can see):
 
-- `unlogged`: an outcome of `check_unlogged` or `unlogged` matched on
-  its `Err` without propagating it, read by `matches!`, `if let Ok`,
-  `let Ok … else`, a comparison with `Ok(…)` or `Err(…)`, or a
-  combinator that maps the `Err` to a value.
-- `logged`: the same catch of a logged door's outcome (the funnel's
-  doors and the crate wrappers of them in `LOGGED_DOORS`).
+- `logged`: an outcome of a logged door (the funnel's doors and the
+  crate wrappers of them in `LOGGED_DOORS`) matched on its `Err`
+  without propagating it: read by `matches!`, `if let Ok`, `if let Err`,
+  `let Ok … else`, `let Err … else`, a comparison with `Ok(…)` or
+  `Err(…)`, a combinator that maps the `Err` to a value (after any
+  `.map(…)`, `.map_err(…)` or `.and_then(…)` chained before it), the
+  outcome handed to `Result::ok`/`Result::is_ok`/…, or a `match` whose
+  `Err` arm, or whose catch-all (`_` or a named binding), does not
+  propagate.
 - `cast`: a pattern naming `RayFault::InBand` whose arm does not
   propagate an `Err`.
 - `unanswered`: a pattern naming `Unanswered::`, or the side reader's
   `SideUnread::InBand` or `SideUnread::Fallback`, whose arm does not
-  propagate an `Err`.
-- `ladder`: an `Answering::Any` argument, or a call of a ladder entry
-  point that takes no `Answering` (each answers past a kept rung).
-- `detached`: a call of `detached` or `map_detached` outside the
-  funnel's own home: a run held as a value, whose recording its caller
-  splices whole, splices superseded or drops.
+  propagate an `Err`; or an `Unanswered`'s attempts read
+  (`.into_attempts()`).
+
+`check_unlogged`, `unlogged`, `detached` and `map_detached` are named
+items, so clippy holds them (`clippy.toml`'s `disallowed-methods`, each
+production call allowed at its site with its reason), whatever form the
+call's outcome is caught in. Ladders answering past a kept rung are
+`any-climb-pins`'.
 """
 import re
 import sys
 
-UNLOGGED_DOORS = ("check_unlogged", "unlogged")
 LOGGED_DOORS = (
     "decide", "decide_reported", "decide_flagged", "decide_flagged_reported",
     "decide_positive", "decide_negative", "decide_nonzero", "decide_nonzero_reported",
@@ -44,11 +51,16 @@ LOGGED_DOORS = (
 # where these shapes are meant to live.
 HOMES = ("crates/geom-core/src/k_stats.rs", "crates/geom-core/src/ladder.rs")
 
-FN = re.compile(r"\bfn\s+([A-Za-z_][A-Za-z_0-9]*)")
 COMBINATOR = re.compile(
     r"\s*\.\s*(ok|is_ok|is_err|is_ok_and|is_err_and|unwrap_or|unwrap_or_else|"
     r"unwrap_or_default|map_or|map_or_else|err|or|or_else)\b"
 )
+# Combinators that keep the outcome a `Result`, read past to the catch
+# chained after them.
+CARRIED = re.compile(r"\s*\.\s*(map|map_err|and_then|inspect|inspect_err)\s*(?:::<[^()]*>)?\s*\(")
+# The outcome handed straight to a function of the `Result` that drops
+# its `Err` (`Result::ok(decide(…))`).
+HANDED = re.compile(r"\b(?:Result::)?(ok|is_ok|is_err|err|is_ok_and|is_err_and)\s*\(\s*$")
 # An outcome compared with a value (`== Ok(Sign::Positive)`), which reads
 # its `Err` as "not that".
 COMPARED = re.compile(r"\s*(==|!=)\s*(Ok|Err)\b")
@@ -92,15 +104,6 @@ def arm_body(text, i):
     return text[i + 2 : j]
 
 
-def fn_at(fns, offset):
-    name = None
-    for start, n in fns:
-        if start > offset:
-            break
-        name = n
-    return name
-
-
 def door_catches(text, names):
     """Each call of a door in `names` whose outcome is caught: its offset."""
     call = re.compile(
@@ -110,15 +113,26 @@ def door_catches(text, names):
         if re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()]):
             continue
         end = close(text, m.end() - 1)
+        # Past any combinator that keeps it a `Result`.
+        while True:
+            c = CARRIED.match(text, end + 1)
+            if not c:
+                break
+            end = close(text, c.end() - 1)
         after = text[end + 1 : end + 200]
+        if after.lstrip().startswith("?"):
+            # Propagated: whatever reads it next reads a decided value.
+            continue
         cut = max(text.rfind(";", 0, m.start()), text.rfind("{", 0, m.start()),
                   text.rfind("}", 0, m.start()))
         before = text[cut + 1 : m.start()]
         caught = False
         if COMBINATOR.match(after) or COMPARED.match(after):
             caught = True
-        elif re.search(r"\b(if|while)\s+let\s+Ok\b[^;]*=\s*$", before) or re.search(
-            r"\blet\s+Ok\b[^;]*=\s*$", before
+        elif HANDED.search(before):
+            caught = True
+        elif re.search(r"\b(if|while)\s+let\s+(Ok|Err)\b[^;]*=\s*$", before) or re.search(
+            r"\blet\s+(Ok|Err)\b[^;]*=\s*$", before
         ):
             caught = True
         elif re.search(r"matches!\s*\(\s*$", before):
@@ -131,10 +145,13 @@ def door_catches(text, names):
                     caught = True
                     break
             else:
-                if re.search(r"(^|[,{|]\s*)_\s*(if[^=]*)?=>", body) and "Err" not in body:
-                    caught = True
+                # A catch-all, `_` or a named binding, standing for `Err`.
+                for arm in re.finditer(r"(?:^|[,{]\s*)(_|[a-z_][a-z_0-9]*)\s*(?:if[^=]*)?=>", body):
+                    if not PROPAGATES.match(arm_body(body, arm.end() - 2)) and "Err" not in body:
+                        caught = True
+                        break
         if caught:
-            yield m.start()
+            yield m.start(), m.group(1)
 
 
 def in_arm_body(text, i):
@@ -196,46 +213,55 @@ def pattern_catches(text, needle):
             continue
         if end and end[0] == "=>":
             if not PROPAGATES.match(arm_body(text, end[1])):
-                yield m.start()
+                yield m.start(), m.group(0).split("::")[0]
         elif re.search(r"(\bif\s+let|\blet|matches!\s*\()[^;=]*$", before):
-            yield m.start()
+            yield m.start(), m.group(0).split("::")[0]
+
+
+def line_at(starts, offset):
+    """The line number of `offset`, from each line's start offset."""
+    lo, hi = 0, len(starts) - 1
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if starts[mid][0] <= offset:
+            lo = mid
+        else:
+            hi = mid - 1
+    return starts[lo][1]
 
 
 def main(argv):
-    entries = argv[1:]
+    del argv
     files = {}
     for raw in sys.stdin:
         raw = raw.rstrip("\n")
         parts = raw.split(":", 2)
         if len(parts) < 3 or not parts[1].isdigit():
             continue
-        files.setdefault(parts[0], []).append(parts[2])
+        files.setdefault(parts[0], []).append((int(parts[1]), parts[2]))
     sites = 0
-    unanswering = [e for e in entries if e in ("climb_agreeing", "climb_differing")]
-    ladder = re.compile(
-        r"Answering::Any\b"
-        + (r"|(?<![\w.])(?:[\w:]+::)?(" + "|".join(unanswering) + r")\s*\(" if unanswering else "")
-    )
-    for path, lines in files.items():
+    for path, numbered in files.items():
         if path in HOMES:
             continue
-        text = "\n".join(lines)
-        fns = [(m.start(), m.group(1)) for m in FN.finditer(text)]
+        starts, at = [], 0
+        for n, line in numbered:
+            starts.append((at, n))
+            at += len(line) + 1
+        text = "\n".join(line for _, line in numbered)
         hits = []
-        hits += [("unlogged", o) for o in door_catches(text, UNLOGGED_DOORS)]
-        hits += [("cast", o) for o in pattern_catches(text, r"RayFault::InBand\b")]
-        hits += [("unanswered", o) for o in pattern_catches(text, r"\bUnanswered::\w+|\bSideUnread::(InBand|Fallback)\b")]
-        hits += [("ladder", m.start()) for m in ladder.finditer(text)
-                 if not re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()])]
-        hits += [("detached", m.start()) for m in re.finditer(
-            r"(?<![\w.])(?:[\w:]+::)?(detached|map_detached)\s*\(", text)
-            if not re.search(r"fn\s+$", text[max(0, m.start() - 8) : m.start()])]
-        for shape, offset in hits:
-            print(f"HIT {shape} {path} {fn_at(fns, offset)}")
+        hits += [("cast", o, w) for o, w in pattern_catches(text, r"RayFault::InBand\b")]
+        hits += [("unanswered", o, w) for o, w in pattern_catches(
+            text, r"\bUnanswered::\w+|\bSideUnread::(InBand|Fallback)\b")]
+        hits += [("unanswered", m.start(), "into_attempts")
+                 for m in re.finditer(r"\.\s*into_attempts\s*\(", text)]
+        hits += [("logged", o, w) for o, w in door_catches(text, LOGGED_DOORS)]
+        logged = 0
+        for shape, offset, word in hits:
+            print(f"SITE {shape} {path} {line_at(starts, offset)} {word}")
             sites += 1
-        for o in door_catches(text, LOGGED_DOORS):
-            print(f"LOGGED {path} {fn_at(fns, o)}")
-            sites += 1
+            logged += shape == "logged"
+        if logged:
+            print(f"COUNT logged {logged} {path}")
     print(f"DONE {sites}")
 
 

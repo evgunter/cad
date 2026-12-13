@@ -3170,10 +3170,12 @@ fn edge_meets<T: Decide>(
         // end, its vertex read above), or in band of it.
         let mut inside = true;
         for [lo, hi] in pass.reach {
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             if decide(rows.edge_span(), Margin::of(lo), band) == Ok(Sign::Positive) {
                 continue;
             }
             inside = false;
+            // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
             if decide(rows.edge_span(), Margin::of(hi), band) != Ok(Sign::Negative) {
                 meets.mark(faces, at, Mark::Graze);
             }
@@ -3231,6 +3233,7 @@ impl<T: Decide> EdgeMeets<T> {
             }))?;
         let along = ray.line().param(at);
         let distance = ray.line().distance_within(at, (ray.start(), top));
+        // reader_door: the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door — measured inside the side reader's attempts: an aimed ray answers past this reading, which stays beside the answer
         match geom_core::k_stats::decide_magnitude(
             rows.vertex(),
             Margin::of(distance.max(T::zero())),
@@ -4927,6 +4930,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
                 diag: pair.gap,
             }));
         }
+        // reader_door: refusal — the side reader read nothing: the ranked fault is the point's refusal
         Ok(Err(
             unread @ SideUnread::Fallback {
                 volume, set_aside, ..
@@ -4935,6 +4939,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
             let mut kept = geom_brep::ladder::Evidence::default();
             match as_ray_fault(volume.clone()) {
                 RayFault::Fatal(e) => return Err(RayFault::Fatal(e)),
+                // reader_door: refusal — the volume's in-band refusal is ranked into the fault returned
                 RayFault::InBand(e) => kept.in_band(e),
                 RayFault::Blocked(e) => kept.blocked(e),
                 RayFault::Graze | RayFault::Unread => {}
@@ -4955,6 +4960,7 @@ fn missed_side<T: Decide + crate::props::AtRestPolicy>(
             return Err(match kept.ranked() {
                 geom_brep::ladder::Ranked::Blocked(e) => RayFault::Blocked(e),
                 geom_brep::ladder::Ranked::InBand(e) | geom_brep::ladder::Ranked::Unsettled(e) => {
+                    // reader_door: refusal — the ranked fault is returned
                     RayFault::InBand(e)
                 }
                 geom_brep::ladder::Ranked::Neither => RayFault::Unread,
