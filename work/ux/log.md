@@ -463,3 +463,22 @@ PR head now rather than at `gate ok`:
   impact is broad, so a second model's read is worth its cost.
 
 Each lane holds its head unless CI goes red on its own change.
+
+## 2026-12-13: the disk filled; the 9161 review is deferred
+
+At about 09:10 the session's disk allowance ran out (about 70 GB,
+with `df` reading 0 free). The cause was four local reviews building
+at once beside the 8981 fix pass's workspace target (27 GB). Two
+review targets also ran past the brief's 6 GB budget (14 GB and
+9.8 GB). The Fable reviewer of 9168 lost a probe build to it.
+
+The 9161 (profile-rows) review was stopped and its target deleted.
+Its head had already moved, and it will move again when the inspector
+fix pass lands, so its review restarts on that head instead. The
+other reviewers were told the budget again, and the fix pass was
+asked to trim.
+
+This is a friction finding: on this box, four concurrent local
+builds of the viewer's test targets do not fit in one session's
+allowance. Local reviews run at most three at a time, and a
+workspace-wide fix pass counts as two.
