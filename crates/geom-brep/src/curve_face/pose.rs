@@ -1933,7 +1933,7 @@ fn conic_quadric<T: ScalarLanes>(
         QuadricHarmonics::First(first) => {
             first_harmonic(span, on, &conic, first, None, surface, band)
         }
-        QuadricHarmonics::Lane { h, noise, cone } => {
+        QuadricHarmonics::Lane { h, cone } => {
             if let &geom::Surface::Cone {
                 frame: cone_frame,
                 half_angle,
@@ -1947,7 +1947,7 @@ fn conic_quadric<T: ScalarLanes>(
                     return Ok(through);
                 }
             }
-            lane(span, on, &conic, surface, (&h, noise), cone, band)
+            lane(span, on, &conic, surface, &h, cone, band)
         }
     }
 }
@@ -1958,17 +1958,16 @@ pub(crate) enum QuadricHarmonics<T: Real> {
     /// The first harmonic itself: a circle against a sphere, whose
     /// second harmonic is zero by kind.
     First(super::circle_roots::FirstHarmonic<T>),
-    /// The harmonics the lane choice reads ([`lane_first_as`]), their noise,
-    /// and on a cone its floor on `|res|/|F|`.
+    /// The form the lane choice reads ([`lane_first_as`]), and on a cone
+    /// its floor on `|res|/|F|`.
     Lane {
         h: crate::ConicForm<T>,
-        noise: T,
         cone: Option<T>,
     },
 }
 
-/// **A conic's residual against a quadric as harmonics**: a circle
-/// against a sphere by its closed form, a cone's form with its noise, any
+/// **A conic's residual against a quadric for the lane choice**: a circle
+/// against a sphere by its closed form, a cone's form, any
 /// other pair through its ladder (`super::conic_quadric`'s module docs).
 /// `None` where the pair has no ladder.
 pub(crate) fn quadric_harmonics<T: Decide>(
@@ -1996,18 +1995,15 @@ pub(crate) fn quadric_harmonics<T: Decide>(
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
             let h = door::cone_form(conic, (apex, axis, half_angle.get()));
-            let noise = door::cone_noise(&h);
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
-                noise,
                 cone: Some(floor),
             }
         }
         _ => {
             let ladder = door::quadric_ladder(conic, surface, span.params())?;
             QuadricHarmonics::Lane {
-                noise: ladder.frame.walk.noise,
                 h: ladder.h,
                 cone: None,
             }
@@ -2033,10 +2029,13 @@ fn sphere_first<T: Decide>(
     }
 }
 
-/// [`lane`]'s noise on the zero lane: the form's own, with its second
-/// harmonic's bound over the turn charged to it.
-fn lane_noise<T: Decide>(noise: T, second: T) -> T {
-    noise + second
+/// [`lane`]'s noise on the zero lane: the wider of the first degree's
+/// extremes' bounds ([`geom::ConicPoly::extremes_rounded`]), with the
+/// second harmonic's bound over the turn charged to it.
+fn lane_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
+    let (first, _, rest) = h.f.split_second();
+    let (lo, hi) = first.extremes_rounded();
+    lo.error.max(hi.error) + rest
 }
 
 /// **The noise the conic × quadric arm's meter reads**
@@ -2067,14 +2066,11 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
                 &conic,
                 (frame.origin(), frame.axis_unit(), half_angle.get()),
             );
-            Some(lane_noise(door::cone_noise(&h), h.f.split_second().2))
+            Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
             let ladder = door::quadric_ladder(&conic, surface, span.params())?;
-            Some(lane_noise(
-                ladder.frame.walk.noise,
-                ladder.h.f.split_second().2,
-            ))
+            Some(lane_noise(&ladder.h))
         }
         _ => None,
     }
@@ -2094,11 +2090,11 @@ fn lane<T: ScalarLanes>(
     on: OnRun<'_, T>,
     conic: &dyn geom::Conic<T>,
     surface: &geom::Surface<T>,
-    (h, noise): (&crate::ConicForm<T>, T),
+    h: &crate::ConicForm<T>,
     cone: Option<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
-    match lane_first_as("curve_face_pose_second_harmonic", (h, noise), band) {
+    match lane_first_as("curve_face_pose_second_harmonic", h, band) {
         Ok(Some(first)) => first_harmonic(span, on, conic, first, cone, surface, band),
         Ok(None) => Ok(Pose::Isolated(Form(Formed::Ladder))),
         Err(_) => {
@@ -2118,22 +2114,17 @@ fn lane<T: ScalarLanes>(
 /// `A₂` in its gap.
 pub(crate) fn lane_first_as<T: Decide>(
     second_harmonic: &'static str,
-    (h, noise): (&crate::ConicForm<T>, T),
+    h: &crate::ConicForm<T>,
     band: Band,
 ) -> Result<Option<super::circle_roots::FirstHarmonic<T>>, Indeterminate> {
     let (first, second, rest) = h.f.split_second();
     Ok(match decide(second_harmonic, Margin::of(second), band)? {
         Sign::Zero if !ladder_lane::forced() => {
-            let noise = lane_noise(noise, rest);
-            let extreme = |value| Rounded {
-                value,
-                error: noise,
-            };
-            let (lo, hi) = first.extremes();
+            let (lo, hi) = first.extremes_rounded();
             let (cos_part, sin_part) = first.pair();
             Some(super::circle_roots::FirstHarmonic {
-                lo: extreme(lo),
-                hi: extreme(hi),
+                lo: lo.with_charge(rest),
+                hi: hi.with_charge(rest),
                 cos_part,
                 sin_part,
                 phase_noise: T::zero(),
