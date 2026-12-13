@@ -2703,8 +2703,10 @@ one-body seat. A list seat (a member, a subtract's tool) takes a family
 whole (`[repetition]`), so any pick of a family there, in the graph or
 on one drawn member in the viewport, reads the family whole until the
 panel's member row chooses one: a click on one pin of a row cuts the
-row, never one hole of it silently. The seat's kind decides this in one
-place (`seats::Port::at_seat`). A graph pick of a family names the node,
+row, never one hole of it silently. A family whole in another space
+than the body kept is moved only by its pattern, so that cut is
+refused `SpaceMismatch` at the edit door (`session::in_one_space`).
+The seat's kind decides this in one place (`seats::Port::at_seat`). A graph pick of a family names the node,
 and at a one-body seat (a subtract's kept body) offers "each member",
 which writes a binder the graph shows. A member read keeps its
 output, so a pick of a drawn half reads one half of one member. A family

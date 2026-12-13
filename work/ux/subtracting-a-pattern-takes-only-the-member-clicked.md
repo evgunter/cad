@@ -52,3 +52,11 @@ read it holds (`Pattern 1, every member` against `Pattern 1[1]`).
 Built in `seats::Port::at_seat`, the one place a pick's members are
 decided; the rule is stated in `crates/viewer/README.md`, "Each operand
 is the body read the pick reached".
+
+In the finding's own scenario the pin is drawn on a free profile, so
+the pattern stands in the pin's space and the plate in its own: the
+commit is now refused `SpaceMismatch` in the two spaces' names instead
+of cutting one hole silently. The three holes land there once the
+combine re-targets the pattern's placement into the plate's space
+(PR 9153 decision 3, on `a-row-of-holes-lights-the-checks`); in one
+space they land today.
