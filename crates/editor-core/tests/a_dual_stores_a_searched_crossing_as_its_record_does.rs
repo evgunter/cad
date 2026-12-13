@@ -191,7 +191,7 @@ fn a_dual_stores_a_searched_crossing_with_its_records_bits_tangent_and_admission
     let tol = Tol::witness();
     let (doc, extrusion, record) = of_record(R);
     let seeded = EvalOptions {
-        seed: Some(doc.var_named("r").expect("the variable")),
+        seeding: editor_core::Seeding::one(doc.var_named("r").expect("the variable")),
         ..EvalOptions::default()
     };
     let dual: Evaluation<Dual64> =

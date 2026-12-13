@@ -3519,3 +3519,89 @@ only on PR 9016's branch; noted on ONEROUND's log.
 
 **Anchor-place** (PR 9047): the first reviewer estimates four to five
 hours from 04:00Z.
+
+## 2026-12-13 04:32 UTC: turn-engine reported and at review; PR 9088's question narrowed by a fourth round
+
+**Turn-engine (PR 9101, head `4d42488e6e`, hosted gate green).** The
+lane's report is in; a single full review is out on that head (brief
+`probe/briefs/review-turn-engine.md` and its dispatch message on
+`boxfinish/briefs` at `202ce60c81d`; rows to
+`boxfinish/review-turn-engine`). What the report measured on the
+finished engine: 0 resolver diagnoses changed; 0 drive verdicts changed
+in class and 2 leaves named differently (the ruled change: a check
+that turned before a choice now names the choice first); 1 failed-node
+flip newly read by the resolver; 0 of 13 parity pins moved. Its
+deviation: `lanes_at_the_nominal` returns the vectors and the first
+comparison, not the two evaluations, since the replay's scalar is
+generic inside the leaf read. The reviewer is asked whether a stack
+overflow the lane met on a clean main
+(`name_depth::a_chain_of_unions_names_past_every_stack_through_every_door_on_the_smallest_stack`)
+reproduces on the base tree; if it does it is filed on GREEN.
+
+**PR 9088 (what a parted leaf says), updated in place before Ev
+answered.** The round-3 reports left one detail to a fact the
+implementer was to enumerate. The fact: the drive builds `Parted` only
+past `classify_replay`'s failure arm, so both runs built the node at
+every construction (34 of 34 measured); differing standings and a
+missing record never reach it, and two of `step`'s three meanings are
+unreachable. That bears on more than the detail, since two of the four
+arms the PR proposed for `at` are those unreachable states, so I ran a
+fourth round rather than edit the proposal myself: one identical
+message to the three designers, the fact as the author's claim to
+check in the tree. All three checked it and agree: `at` names which
+walk parted (the choices or the checks), how (a mark with its query,
+another step, an end) and the step along that walk, which is then the
+resolver's number too; no arm for a state the drive cannot reach, no
+standing field, and the two fallbacks become a loud stop. One designer
+named a path it had not traced (a node absent because the run stopped
+short); I traced it: the leaf replay returns `Stopped` before the leaf
+is classified, and the witness is refused the same way at the drive's
+entry. The PR's body, E6's comment on the signature line, the row
+`a-parted-leaf-says-what-parted` and the fork-log row (labels only)
+carry the new shape. The decision asked of Ev is the same one line.
+
+- **Checked by me, not by a reviewer yet:** the 34-of-34 count is the
+  lane's; the turn-engine reviewer's claim 6 tries to reach `Parted`
+  with a failed or poisoned run.
+
+**Slots (PR 8532):** the lane's report for `761a512c47b` crossed my
+conflict notice; hosted gate green on that head. It is merging main.
+
+## 2026-12-13 05:12 UTC: the slots unit lands (PR 8532)
+
+`a-duals-tangent-holds-a-compiled-count-of-slots` closes. `Dual<T, D = T>` with a sealed tangent, compiled at 4 and 8 slots; one slot is byte-identical to the merge base over the Band-4 corpus (35 documents, 1,039 runs), and slot `i` of a K-slot build is the one-slot build seeded on parameter `i` through every operation in `dual.rs` and through the storing door.
+
+- **The last merge.** The storing door (PR 9106) merged first, by my sequencing, and conflicted with this unit in `curve_face/store.rs` and `store_rows.rs`. The lane merged main and carried the door to a dual of any tangent (three changed expressions in `store.rs`, five private views re-spelled, one editor-core row's seeding); both reviewers read what the merge wrote and approved with nothing owed, each re-running the rows and two mutants. Hosted gate, slow set and closure green on `78a1d801910`. I merged main once more locally for this commit (no conflict; the log had diverged) and merged on that, without a further hosted run.
+- **What it leaves, each a row:** two sites decide by reading a dual's tangent (`zero_everywhere` on MSOLVE, `plain_constant` on NURBS, both P1, both predating slots); a request of more than K parameters refuses until the request unit splits it. `a-sensitivity-request-is-one-gated-build-and-the-record-goes` now waits on the switch alone.
+- **Second-reviewer row:** `docs/second-reviewer-log/rows/PR-8532.md`.
+- One reviewer's note, not owed and not filed: at four or eight slots the spline door's `NotBuilt` and the non-searched doors' `Desync` have no row past one slot; they read no tangent.
+
+## 2026-12-13 05:13 UTC: slots merged; four reviews back; one probe red of ours
+
+- **Slots, PR 8532, merged** (main `124911cdc53`, 05:12Z); entry above. Notes left on MSOLVE's and NURBS's logs for the two P1 rows its review filed there. Both reviewers archived.
+- **Plain-box, PR 8496:** the fix pass reported 04:44Z (head `b923660b27b`; every item taken, `scalar_name` argued; four more merges of main with real re-cuts in `drive.rs`, PR 7723's three box rows and the tour's `chaintol`). The one delta read went out 04:48Z. It files `a-named-span-of-width-at-the-pair-binds-with-no-session-installed` (P1, M) here: dispatchable once the PR lands.
+- **A probe-only row is red on main since our PR 7723** (`assemble_one_local_battery::the_gather_pays_tier_3_prime_once_and_the_at_rest_check_nothing`: the gather records 368 samples where tier 3′ records 2,439). Found by the plain-box lane, filed on GREEN in its PR. The cause is ours, so the fix is: sent to the gather-carries implementer at 04:48Z on `boxfinish/gather-probe-row`, to decide whether the row's premise is the old gather's (re-cut, my read) or the carry skips work it owes (stop, review). The PR gate does not build `probe`, which is why PR 7723's run was green.
+- **Anchor-place, PR 9047:** first review APPROVE-WITH-FIXES with one MAJOR, demonstrated: an unannotated new caller of the slide passes the hosted lint step, because `ci.yml` runs clippy with `--force-warn clippy::disallowed_methods`, which overrides the crates' deny, and no census counts these paths. Class: `scripts/gates/README.md`'s hazard-site rule is inert in the lint job for any `clippy.toml` path no census counts. One fix list, 18 items, 04:52Z. Sequential unit with a MAJOR, so the second review runs on the fix-pass head.
+- **Line-pair, PR 9083:** both reviews NOT-MERGEABLE-AS-IS on the same two MAJORs: a stated leg after a fillet resolved direction-first records a length that is not its segment's (a valid profile that builds on the merge base is refused at `extrude`), and `closure.yml` red on the PR's own `Stride` export. One fix list, 18 items, 04:58Z. Class named to the lane: a stored value beside points that later move, held by one flag set at one of two sites.
+- **Piece-sort:** delta verdict APPROVE-WITH-FIXES, no MAJOR; one closing list of eight, 05:09Z, which I read myself. The lane opens its PR against `oneround/certified-role`: ONEROUND's PR 9016 has been quiet since 12-12 02:27Z and this unit, and the switch behind it, cannot reach main until it lands.
+- **Turn-engine, PR 9101:** the lane pushed one commit past the frozen head (a late message of mine crossed its report); the reviewer was told to read `4d42488e6eb..95fe0bd2d56` with the rest.
+
+## 2026-12-13 05:22 UTC: the spine-token unit lands (PR 8474)
+
+- **Delta read: APPROVE** on `10ccb6f3b5c` (05:21Z), no MAJOR and no MINOR. The three types hold as types (`Regulated` private with no setter, `mint()` reads its own `decided`, `ArmRecord::regulated` decides both spines itself); `arms::straight_spine` is a real decision on the old funnel; the Sym half of the editor rows passes only on `Ok` or the one named escalation. Four mutants on 858 fast blend rows: three caught (3, 1 and 2 rows red), one equivalent.
+- **The equivalent mutant is a finding, filed**: `a-regulated-arms-mint-decides-again-what-its-constructor-decided` (P3, E) carries it with the two-homes dispatch and the chamfer's undecided band. All three were minted by this unit's fix pass, so the follow-up is this sitting's and goes to the same implementer. P3 and not P1: the copies are a two-arm dispatch and a dead refusal inside one module, not something other work builds on.
+- Two sentences in the PR body were false (the count of `same_value` call sites; who filed the slit row); the author corrects the body.
+- The branch carries a merge of main (the slots unit, and twenty files under `crates/sweep` changed on main since the branch last took it; no textual conflict), which no review read; it merges on that head's hosted gate.
+## 2026-12-13 05:40 UTC: the gather probe row re-cut (PR 9124); slots lands under four open branches
+
+- **PR 9124, merged on my read** (main `14ce0ea1c14`; test file only, hosted green). The red was the row's premise, not the carry: the gather's 368 samples are exactly tier 3′'s census (60 + 188 + 120), and the 2,071 it no longer records are the member's own tier 3, bit for bit what a standalone `topo::finish` of the member's body records, all of them in the evaluation's log. The row now asserts that split (`the_census_at_the_gather_and_the_members_own_tier_3_pay_tier_3_prime_once`); forcing `Arrivals::carries` false reds it. Tier: orchestrator's read, since the change is one test's assertions and the lane's evidence is a measured equality. The lane ran every probe-gated module of editor-core, topo, sweep and mesh (152 rows green); not run: `demos/tour`'s `k_probe_brackets` (nightly-only).
+- **Class, for the record:** a `probe`-gated row that a `src` change moves is red only at the nightly, because the PR gate's feature set has no `probe`. PR 7723's lane ran default and `test-support` features only. A unit that changes what a gate or the gather RECORDS runs the probe modules of the crates it touches before it reports; briefs for such units say so.
+- The GREEN row for this red (`main-red-the-gather-records-368-samples…`) exists only on plain-box's branch and closes with PR 8496.
+- **Slots (PR 8532) on main made four open branches conflict**: plain-box (three editor-core files), bare-fields (`geom-core/src/dual.rs`), piece-sort (`.config/nextest.toml`, `topo/src/props.rs`), line-pair (`tests/all.rs`). Each lane was told at once and merges main itself; an approved delta does not cover what such a merge re-writes, so each reports what its merge wrote beyond the automatic one. Plain-box's delta read was APPROVE at `b923660b27` before the conflict.
+- **Bare-fields, PR 9108, reported** (head `d415451a45`, before its slots merge): the breach was live (1,861 of 1,861 chart rows of dual bodies held a `PcurveCertificate<Dual64>`); `row_certifies` read false 0 times of 20 at a dual on the base, so no corpus document takes the other branch from the pick; dual corpus wall time 18.33 s before, 17.56 s after. Review brief written (`probe/briefs/review-bare-fields.md` on `boxfinish/briefs`); the review goes out on the head that holds slots.
+
+## 2026-12-13 05:50 UTC: spine-token landed; lane-partings to review; the gather-under-a-union row dispatched
+
+- **PR 8474 (spine-token) merged**, main `d8addadb395` (05:40Z), on its merged head's hosted lint and fast tests (the slow set, green on the head before the merge of main, was still running). Its follow-up row is dispatched to the same implementer on `boxfinish/spine-mint`; tier: the same reviewer reads the delta once. Ruled for it: the cylinder's radius witness is minted once, from predicate 3's decision; a ledger count that moves is re-baselined and stated; only a moved caller-visible refusal stops the unit.
+- **Lane-partings, PR 9112, reported** (05:46Z): five sites repaired with a red row and mutant each (`cylinder_rim_axial`, `pair_held`'s clamp, `chart_singularity::below`, the census's `nearest_offset`, `Curve3::foot_held` on a circle's axis); `face_axes`' key measured (+247% `bool_pair_gap` reads under either scalar-free key) and filed on BOXES; the pose screen filed on CPAIR; the rest of the pins re-pointed. Frozen at `92142741d6c`; single FULL review dispatched 05:48Z (`probe/briefs/review-lane-partings.md`), tier as logged at the unit's dispatch. The author's push of one more tracker row (`8f49fc0b850`, OVOID's slate) crossed the freeze; the reviewer was told. The author holds its push and re-takes `die_composed`'s two pins locally on a merge of main, since their named cause (the spine-token row) is now closed.
+- **`a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask` (P1, M) dispatched** to the lane that found it (the gather-carries implementer, un-archived), on `boxfinish/gather-taker-census`, brief `probe/briefs/gather-taker-census.md`. Tier: single FULL review — the repair decides what both lanes of a drive put on the record at a taker. Lane-partings said the row is outside its sweep, by reading. It traces first and sends an opening note; no repair before my answer, and if the answer would change what E6 says it goes to designers. The slate now has no dispatchable P0 or P1 row.

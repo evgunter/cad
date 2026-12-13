@@ -150,6 +150,8 @@ mod a_minted_vertex_on_a_curved_face;
 mod a_mirrored_loft_placement_is_no_sketch_plane;
 #[path = "a_move_through_a_neighbour_inverts_the_body.rs"]
 mod a_move_through_a_neighbour_inverts_the_body;
+#[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
+mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
 #[path = "a_one_band_face_covers_its_face.rs"]
 mod a_one_band_face_covers_its_face;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
@@ -567,6 +569,8 @@ mod verbs_shell;
 
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
+#[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
+mod a_regulated_arm_holds_what_predicate_3_decided;
 #[path = "a_thin_tube_cut_by_a_brick_meshes.rs"]
 mod a_thin_tube_cut_by_a_brick_meshes;
 #[path = "a_thin_wall_bounds_the_band.rs"]

@@ -750,9 +750,9 @@ pub struct Bisected<T> {
 /// dual side alone: the bracket the base's own walk closes on, as the
 /// dual's walk decided on the value channel (`curve_face::store`). It
 /// exists from a dual to its base and nowhere else.
-impl<B: Real> Bisected<geom_core::Dual<B>>
+impl<B: Real, D> Bisected<geom_core::Dual<B, D>>
 where
-    geom_core::Dual<B>: Real<Value = B>,
+    geom_core::Dual<B, D>: Real<Value = B>,
 {
     pub(crate) fn on_value_channel(&self) -> Bisected<B> {
         let Self { lo, hi, speed_hi } = self;

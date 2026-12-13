@@ -1460,3 +1460,71 @@ fn an_iterates_own_tangent_does_not_reach_the_stored_tangent() {
         carried.deriv
     );
 }
+
+/// **A crossing stored at four slots carries each slot's own tangent**:
+/// the rising plane's row with the plane's height seeded in slot 2 and a
+/// second number of the fixture (the plane's origin `x`, which the
+/// cubic's `y` heights hold too) in slot 0. The stored parameter's value
+/// is the one-slot build's, bit for bit, and each slot's tangent is the
+/// one-slot build's seeded on that slot's number alone; the slots that
+/// carry nothing read what the unseeded one-slot build reads. Red under
+/// a lift that gives every slot the first slot's `∂F/∂p`.
+#[test]
+fn a_crossing_stored_at_four_slots_carries_each_slots_one_slot_tangent() {
+    use geom_core::TangentSlot;
+    let n = Vec3::new(0.2, -0.1, 1.0);
+    let n = n / n.norm();
+    let (h, x) = (0.537_109_375, 0.1);
+    let carrier = spline();
+    let span = (0.5, 1.0);
+    let surface = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(x, -0.2, h),
+            n,
+            n.cross(Vec3::unit_x()).normalize(),
+        ),
+    };
+    // The one-slot build seeded on `datum` alone (on nothing, for none).
+    let one = |datum: Option<f64>| {
+        let lift = move |v: f64| match datum {
+            Some(d) if v.to_bits() == d.to_bits() => Dual64::variable(v),
+            _ => Dual64::constant(v),
+        };
+        stored(
+            &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+            (lift(span.0), lift(span.1)),
+            &surface.map_scalar(geom_core::lift::Stated(&lift)),
+        )
+        .0
+    };
+    let lift = |v: f64| {
+        if v.to_bits() == h.to_bits() {
+            geom_core::Dual64x4::seeded(v, TangentSlot(2)).unwrap()
+        } else if v.to_bits() == x.to_bits() {
+            geom_core::Dual64x4::seeded(v, TangentSlot(0)).unwrap()
+        } else {
+            geom_core::Dual64x4::still(v)
+        }
+    };
+    let (many, proposed) = stored(
+        &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+        (lift(span.0), lift(span.1)),
+        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+    );
+    assert!(proposed, "the row reads a searched door");
+    let want = [one(Some(x)), one(None), one(Some(h)), one(None)];
+    assert!(
+        want[0].deriv != 0.0 && want[2].deriv != 0.0 && want[0].deriv != want[2].deriv,
+        "the two seeded slots move the crossing, each its own way: {want:?}"
+    );
+    for (slot, want) in want.iter().enumerate() {
+        assert_eq!(
+            (
+                many.value.to_bits(),
+                many.slot(TangentSlot(slot)).unwrap().to_bits()
+            ),
+            (want.value.to_bits(), want.deriv.to_bits()),
+            "slot {slot}"
+        );
+    }
+}

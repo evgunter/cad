@@ -555,7 +555,7 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
 /// (`torus_tube_positive`, `geom::RingTorus`), none under another
 /// producer's row.
 ///
-/// Mutant: `arms::ball_radius` or `ArmRecord::mint` minting under the
+/// Mutant: `arms::ball_radius` or `Regulated::mint` minting under the
 /// offset's row (`RadiusMint::Offset`) logs `offset_radius_floor`.
 #[test]
 fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {

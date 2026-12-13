@@ -156,7 +156,11 @@ fn a_public_door_mints_the_removed_refusal() {
             let rho_max = r1;
             let vspan = h / half_angle.cos();
             let (nu, nv_old, _hu) = cone_schedule(delta, rho_max, theta, vspan);
-            let head = mesh::tessellate(&body, delta, Tol::witness());
+            let head = mesh::tessellate(
+                &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                delta,
+                Tol::witness(),
+            );
             let head_s = match &head {
                 Ok(m) => format!(
                     "Ok({} tris)",
