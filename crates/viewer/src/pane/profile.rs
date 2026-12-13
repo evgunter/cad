@@ -857,15 +857,18 @@ fn placed_among(
 fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
     const SIDES: u32 = 64;
     match *step {
-        Step::Circle { centre, radius } => Some(
-            (0..SIDES)
-                .map(|i| {
-                    let t = f64::from(i) * core::f64::consts::TAU / f64::from(SIDES);
-                    let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
-                    [centre.x + radius * cos, centre.y + radius * sin]
-                })
-                .collect(),
-        ),
+        Step::Circle { centre, radius } => {
+            let turn = pncad::geom_core::period::Period::<f64>::angle().length();
+            Some(
+                (0..SIDES)
+                    .map(|i| {
+                        let t = f64::from(i) * turn / f64::from(SIDES);
+                        let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
+                        [centre.x + radius * cos, centre.y + radius * sin]
+                    })
+                    .collect(),
+            )
+        }
         Step::Rectangle {
             centre,
             width,
@@ -2055,7 +2058,6 @@ mod tests {
         let Ok(open) = path(legs.clone()) else {
             panic!("the legs alone draw")
         };
-        let open_chain = PreviewHold::OpenChain(0).to_string();
         for state in census {
             let Some(way_in) = ::profile::test_support::way_in(state) else {
                 assert_eq!(state, TipState::Entry, "only the entry has no way in");
@@ -2099,10 +2101,13 @@ mod tests {
                 Some(voices.weak),
                 "{state:?}"
             );
+            // The tip's own refusal holds it, not the open chain's: the
+            // two say one sentence (`sketch::not_closed`), so the hold is
+            // read, not its words.
             assert!(
-                !painted.iter().any(|landed| landed.text == open_chain),
+                matches!(prefix.hold(), Some(PreviewHold::Unfinished(_))),
                 "{state:?}: {:?}",
-                painted.iter().map(|l| &l.text).collect::<Vec<_>>()
+                prefix.hold()
             );
         }
     }
@@ -2118,10 +2123,9 @@ mod tests {
     ///
     /// Red if the preview draws nothing for such a chain, if the
     /// refusal is not painted or is painted loud, or if the open
-    /// chain's sentence is said instead.
+    /// chain holds it instead.
     #[test]
     fn a_close_refused_on_its_geometry_says_its_own_sentence_quietly() {
-        let open_chain = PreviewHold::OpenChain(0).to_string();
         for fixture in test_support::geometry_refused_closes() {
             let preview = path(fixture.steps.clone());
             let Ok(drawn_legs) = &preview else {
@@ -2146,10 +2150,10 @@ mod tests {
                 fixture.steps
             );
             assert!(
-                !painted.iter().any(|landed| landed.text == open_chain),
+                matches!(drawn_legs.hold(), Some(PreviewHold::Unfinished(_))),
                 "{:?}: {:?}",
                 fixture.steps,
-                painted.iter().map(|l| &l.text).collect::<Vec<_>>()
+                drawn_legs.hold()
             );
         }
     }

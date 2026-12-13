@@ -103,12 +103,13 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     let mut hold = load(ui.ctx());
     let now = core::mem::take(&mut hold.now);
     let was = core::mem::replace(&mut hold.was, now.clone());
-    // On the pane's rows: in the pane and above the end of what it
-    // draws, past which no row can come under the pointer.
+    // On the pane's rows: in the pane and within what it draws, past
+    // whose end or beside whose widest row no row comes under the
+    // pointer.
     let pointer = ui
         .ctx()
         .pointer_hover_pos()
-        .filter(|pointer| ui.clip_rect().contains(*pointer) && pointer.y <= ui.min_rect().bottom());
+        .filter(|pointer| ui.clip_rect().contains(*pointer) && ui.min_rect().contains(*pointer));
     if hold.selection != *selection || pointer.is_none() {
         // Given back: nothing the person points at is held.
         if hold.scrolled > 0.0 {
@@ -117,7 +118,8 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
         hold.selection = selection.clone();
-    } else if let Some(pointer) = pointer {
+    } else if let Some(pointer) = pointer.filter(|_| !was.is_empty()) {
+        // (A first pass has no layout before it to hold to.)
         let moved = moved_above(&was, &now, pointer.y);
         if moved.abs() > 0.5 {
             if moved > 0.0 {
