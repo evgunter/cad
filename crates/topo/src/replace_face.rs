@@ -7092,7 +7092,7 @@ mod spline_corner {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{ReplaceFaceError, corner_of_root};
+    use super::{ReplaceFaceError, corner_of_root, gap_within_eps_along};
     use crate::entity::{EdgeKey, VertexKey};
     use crate::offset_derive::{CornerVerdict, SectionLane, SectionLaneOf};
 
@@ -7349,6 +7349,78 @@ mod spline_corner {
                 "k = {k}: the root's point is on the plane, not the carrier's end: {point:?}"
             );
         }
+    }
+
+    /// **A root a few ε inside the carrier's end is carried past the end
+    /// rule's window and admitted through the door, and the corner's ε
+    /// reading decides it at the admitted value.** The plane `x = −kε`
+    /// crosses the segment at `t = 1 − kε`:
+    ///
+    /// - k = 1.5, 3, 10: the crossing table leaves a window at the end
+    ///   (the root's chord to it in the band's gap), which carries the
+    ///   root its walk closed on. The corner stores it with its reach,
+    ///   and its point is within ε of the plane at every candidate
+    ///   ([`gap_within_eps_along`]).
+    /// - k = 0.5: the walk reads the end as the meeting, stored at the
+    ///   end's own parameter; k = 12: a meeting inside. Both as before.
+    /// - At k = 3 every other reader of the table sees the same refusal:
+    ///   the window, and no meeting found.
+    ///
+    /// Mutant: the window's carried root dropped (the corner reads a
+    /// short root and takes the end, or escalates).
+    #[test]
+    fn a_root_a_few_eps_inside_the_end_is_carried_past_the_end_window() {
+        use crate::offset_derive::plane_spline_root;
+        let (tol, band) = (Tol::witness(), band());
+        let eps = band.zero();
+        let spline = std::sync::Arc::new(segment());
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
+        let stored = |k: f64| {
+            corner_of_root(
+                plane_spline_root(&across(-k * eps), &spline, 1.0, band),
+                (VertexKey::default(), EdgeKey::default(), false),
+                0.1,
+                band,
+                tol,
+            )
+        };
+        for k in [1.5, 3.0, 10.0] {
+            let got = stored(k);
+            let Ok(Ok((t, along))) = got else {
+                panic!("k = {k}: the corner stores the carried root: {got:?}");
+            };
+            let point = carrier.eval(t);
+            assert!(
+                (t - (1.0 - k * eps)).abs() <= 1e-15 && along < 1e-6 * eps,
+                "k = {k}: the root at 1 − kε with its bracket's reach: {t} {along:e}"
+            );
+            assert!(
+                matches!(
+                    gap_within_eps_along((point.x + k * eps).abs(), along, tol, band),
+                    Ok(true)
+                ),
+                "k = {k}: the admitted point is within ε of the plane at every candidate"
+            );
+        }
+        assert!(
+            matches!(stored(0.5), Ok(Ok((t, along))) if t.to_bits() == 1.0f64.to_bits() && along == 0.0),
+            "k = 0.5: the end is the meeting: {:?}",
+            stored(0.5)
+        );
+        assert!(
+            matches!(stored(12.0), Ok(Ok((t, _))) if (t - (1.0 - 12.0 * eps)).abs() <= 1e-15),
+            "k = 12: a meeting inside: {:?}",
+            stored(12.0)
+        );
+        let span = geom_brep::curve_pair::Span::new(&carrier, (0.0, 1.0));
+        let read = geom_brep::curve_face::cross(&span, &across(-3.0 * eps), band);
+        assert!(
+            matches!(&read, Err(r) if r.found.is_empty()
+                && r.windows.len() == 1
+                && r.windows[0].why.diag().is_some_and(|d| d.predicate == Some("curve_pair_span_end_chord"))
+                && r.beside_ends.len() == 1),
+            "k = 3: the table still refuses over the end's window, which carries the root: {read:?}"
+        );
     }
 
     /// A cylinder, which the lane roots no spline against: a derived
