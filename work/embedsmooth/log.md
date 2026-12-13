@@ -252,6 +252,7 @@ Dispatched in parallel from ff5ac60ca9: `embedsmooth/tie-bar` (bisect and fix th
   - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
   - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
   - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/native-iso`) **The offset door states a plane × wall level-row section as the wall's iso, as the import does** (Ev's 2026-10-16 selector ruling). Native witness first: a tapered arc loft's top cap moved inward 0.25; on main the four moved rims are `Witness` `Intersection`s, and one split at its middle refuses at finish (a stepped trim at QUAD, `dihedral_arm` at the split vertex). `offset_derive`'s section now answers the `level_row` iso with its carrier (`WallSection`), and `replace_face`'s `derive_edge` states it as `Chart` on the wall; a wall's `IsoLine` beside a moved plane is derived rather than transported, so `plan_edge`'s neighbour-chart restatement is gone. The witness finishes; `placed_m7_8_instance` (inward: four isos; outward: `NoBranch` at the section) and `imported_loft_rim_offset` re-pinned. Filed: the boolean's plane × spline lane (P2, the tapered loft minus a brick refuses at `ImageMiss` 1.5e-4 on main), a moved plane on a non-level wall's boundary row (P3), and EXCH's straight-level-row import divergence (P2; opened by this change, main agreed on a witness for straight rows; the ruling sides with the iso).
 
 ## 2026-12-13 — wedge-end closes (9109); two P2s dispatched
 
@@ -302,3 +303,56 @@ Dual review's eight fixes applied: `spline_plane` reads no plane outside the exa
 ## 2026-12-13 — native-iso: reviewer B lands with fixes
 
 The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
+
+## 2026-12-13 — a TESSLIE main red bisected; two P2s dispatched
+
+The seam split's hair-off-tangency row (slow set, 13 of 21 poses build against a pin of 18) bisects to PR 8835 (TESSLIE, quarter-turn `trig_at`), not to 9132; filed as TESSLIE P1 `main-red-a-seam-split-a-hair-off-tangency-builds-13-of-21-poses-since-the-quarter-turn-trig` (merged with 9174).
+
+Dispatched in parallel: `embedsmooth/wedge-zero` (re-measure the wedge-0 second-order row after 8900; build the remaining carriers' arm or report a fork; check 9167, 8359, 9110, 8634 for overlap first) and `embedsmooth/revolved-plane` (the rounding-coplanar meridian row: witness off-axis and Interval domes, then a sound plane or a fork).
+## 2026-12-13 — wedge-zero: re-measured; two NURBS lofts are left, and the fork is set out
+
+(EMBEDSMOOTH lane `embedsmooth/wedge-zero`) Re-measured `the-second-order-arm-certifies-a-declared-wedge-0-edge` on main `f24eb92313`:
+
+- **What moved.** The torus already has a carrier (`3f01d14746`), so the title's "or torus" was stale and the title now says spline. The census door was ported from `embedcorner/second-order-arm-measure` and never committed. Over the row's named `sweep` modules (4132 reads) it finds no `SecondOrder` refusal left on the cylinder/cylinder, ruling or crescent cases. The only three are NURBS lofts at a straight wedge-0 seam: `a_cusp_loft_passes_with_its_nurbs_seam_unjudged_by_kind` (`Edge(9v1)`) and `a_loft_whose_sections_disagree_…` (`Edge(6v1)`, both orders).
+- **What did not move, and why no fix was built.** Building the arm for these needs a separator choice with real alternatives: a fitted cylinder along a straight seam; a NURBS read as its exact analytic surface; a separator-free parametric second-order reading; or a spline implicit. It is coupled with tier 3 classing spline-beside edges. The row now carries `design: true`, with the options and the evidence for each. The sibling row `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` is pointed at this one, so that the choice is made once for both.
+- **No new rows.** `review_4831_probes` p1, p8 and p10 now read `Crosses` at 8.9e-16. That is TANG's open nested-kiss row, which already holds this evidence.
+## 2026-12-13 — revolved-plane: the rounded meridian is a design fork (lane revolved-plane)
+
+Lane revolved-plane worked `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and stopped before building, as briefed. No open PR overlaps it: 9167 and 9076/9069 touch `injective.rs`, but not `spline_plane`. Measured on main:
+
+- **The dome turned 30°.** All four edge-sharing pairs refuse `Uncertified { Edge, Departure }`.
+- **The dome moved obliquely at `f64`.** Two pairs refuse `Uncertified`, and two refuse `Budget` at 4,096 pairs.
+- **The pole-only pairs.** These hold in both bodies.
+- **`Interval`.** No door builds this body at `Interval`.
+
+The stored 30° meridian lies in no plane: its exact determinant is about `2e-17`. The net states no axis (`Surface::axis_line` is `None` for a net). So a plane "from the revolution" holds the edge only to rounding, like any other plane. An unsound probe built `spline_plane` through rounded points by membership, and with it every pair holds. The missing plane is the whole cause.
+
+The routes are:
+
+- **(A)** An edge held within a stated `δ`, added to the corner's existing ε concession.
+- **(B)** Snapping the net at import.
+- **(C)** A stated revolution representation.
+- **(D)** Leaving it refused.
+
+Each is a design choice, and the row records them with the evidence.
+
+## 2026-12-13 — the meridian fork weighed; banded-meridian dispatched
+
+revolved-plane (PR 9180, findings only, merged) stopped at a fork: a meridian coplanar only to rounding (dome at 30°, dome moved) gets no plane, and no route keeps the stored net on any plane exactly. Two Opus designers (`~/.local/share/cad-work/meridian-fork-designer-{1,2}.md`) agreed independently: the row's premise that the pole corner "needs the side's zero exactly" is false (the corner's concession already starts from |ψ∘Φ| ≤ |n|ε); choose a plane near the edge, list the edge `Banded`, and read the corner's regular side by value at the band (the restricted-net hull), the posture `Banded` already takes for lines. Same ε strip, no ratified text moves, not Ev's call. Their one difference (keep the exact tier or retire it) is settled by measurement: retire unless the value reading fails where membership reads. Dispatched `embedsmooth/banded-meridian`.
+
+## 2026-12-13 — native-iso: PR 9132 merges
+
+Both reviews' fixes applied (the straight-row disagreement named in the body, EXCH at P2, the unwitnessed notes, a reversed-column row red under `rate` forced to 1, the `Sectioned` doc corrected, the Interval narrowing stated unreachable). The lane kept `held.kind() == Nurbs` in `wall_iso` with a reason: without it an analytic wall's `IsoLine` beside a moved plane would go to the derivation where it now keeps the transport. Orchestrator read the delta (tests and docs only), merged main in (a tracker-only conflict), and merged at gate ok. Lane cleaned.
+## 2026-12-13 — banded-meridian: a spline edge's plane is chosen and held to the band (lane banded-meridian)
+
+Closed `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` on the two designers' reconciled answer (R). `spline_plane` chooses a plane through the edge's control points; `planes_through` lists the edge as `Banded`; `sign_on`'s corner arm reads a banded regular side on its edges beside a pole by `ψ`'s value along it (the side's restricted net), at the band. The exact-coplanarity tier is retired: the 0° dome holds every pair on the value reading alone (23 and 28 splits). The 30° dome (new fixture `dome30.step`) and the moved dome hold every pair within 28 splits; every banded corner read went through `rect_net`, about `3e-15` against a `1e-9` band. Mutants: no value read, and a side not on its edges, turn the new unit row red; removing the arm turns all three dome rows red. Docs: `Banded`, the module's band paragraph, "The corner's concession" (`z` read, not inferred). `two-spline-walls-tangent-along-a-non-planar-edge-have-no-separator` updated: such an edge now gets a chosen plane that reads past the band. No import reaches `Interval`; the loft door's `Interval` spline walls now get a plane through their nets' middles, read by value (no verdict moved in review). Dual review: A land, B land-with-fixes; the endpoint census moved to 367/142 (`spline_plane`'s norm read behind its ask) and was re-pinned, the banded `Zero::Side` now also asks `on_edges`, and the corner row pins a plane ten bands off on the wrong side and a pole the plane does not list.
+
+## 2026-12-13 — banded-meridian: PR 9186 merges
+
+Built per the two designers' reconciled reading (the exact tier retired: the 0° dome holds without it, and no arm read spline membership beyond Side, Point and Corner). Dual review: A (soundness) LAND, the corner's concession holds with z read by value, a bad plane cannot certify, the collapsed side needs only Φ_x = 0; B (reach) LAND-WITH-FIXES, the slow-set endpoint census was red at the head (injective.rs 367/142; the hosted probe had run without `--run-ignored`). Fixes: census re-pinned and run to green locally, a wrong-sign row (δ = −10·zero refuses), `on_edges` on `zero_on`'s banded Side branch, the pole-listing guard pinned, the cone-apex reach under `line_alike` stated, Interval wording. Orchestrator read the delta and merged at gate ok. Lane cleaned. Reviewer B's unfiled main red (`a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval`) is noted on EMBED's collapsed-side row and filed by the lane as a GREEN P1.
+
+## 2026-12-13 — the sitting stands
+
+Open in EMBEDSMOOTH: the wedge-0 spline arm waits on Ev at `[ev]` PR 9191 (and on EMBED's draft 8634, which it builds on); the rest is P3/P4. No P0/P1 row is dispatchable.
+
+Per the sitting rule (Ev, 2026-10-19) the track is handed back `ready`: no P0/P1 row is dispatchable, and the P3 rows are. The orchestrator stays subscribed to 9191 for Ev's answer; once Ev rules, the arm is built on 8634 (both designers' "For the orchestrator" items are in their reports: the `tied_vertex` check on witness 2, the lune loft's Interval panic, the equal-section loft question for the sweep program).
