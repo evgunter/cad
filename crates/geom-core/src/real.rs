@@ -2343,54 +2343,41 @@ pub mod bounds_allowlist {
     //! `PcurveCache::recertify`.
     //!
     //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
-    //! DL5.2 place row) — `anchor_place`, the slide's place.** "A place
-    //! may be read off a value only inside an operation whose result is
-    //! the same set at every place it could have been, and it does not
-    //! leave that operation." The one such operation is
-    //! `geom_brep::surface_anchored_at`, which slides a plane's origin or
-    //! a cylinder's axis point along the orbit its kind forgets to the foot
-    //! of a face's anchor. Its door is `geom_brep::AnchorPlace`: a value's
-    //! bracket and the step from a place back to the scalar, in private
-    //! fields, with one constructor bounded on a SOLE
-    //! [`CertifiedBounds`](super::CertifiedBounds), supplied per scalar by
-    //! `topo::AtRestPolicy::anchor_place` and handed down the face
-    //! measure's `Decide` chain as a value, so no bracket bound climbs it.
-    //! The compound matcher does not see a sole bound or a read through a
-    //! door's fields, so the door's constructor and the slide are listed in
-    //! `clippy.toml` `disallowed-methods`: production code reaches either
-    //! only under an `#[expect(…, reason = "anchor_place: …")]` that says
-    //! why at the site, and clippy reds a site that has none.
+    //! DL5.2 place row) — `anchor_place`, the slide's place.** The one
+    //! operation that reads a place off a value is
+    //! `geom_brep::surface_anchored_at`: it slides a plane's origin or a
+    //! cylinder's axis point along the orbit its kind forgets to the foot
+    //! of a face's anchor, so the slid carrier is the stored carrier's set
+    //! wherever the anchor is taken. Its door, `geom_brep::AnchorPlace`,
+    //! holds the bracket read in private fields behind one constructor
+    //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
+    //! the compound matcher does not read. Each scalar's
+    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
+    //! the face measure's `Decide` chain as a value.
     //!
-    //! *Necessary*: the anchor is a face's mean vertex, read off lifted
-    //! carriers, so at the box scalar it is an enclosure, and anchoring
-    //! at it whole widens the slid datum by the anchor's width levered
-    //! along the orbit (a face's measure reading `props_cylinder_circle_off_axis`
-    //! out of its window at 1e-12, the rows `geom_brep`'s
-    //! `extent::anchor_rows`, `sweep`'s `parallel_cylinder_join` and
-    //! `editor-core`'s far-off carrier pin). A place of the enclosure is
-    //! the only thing that removes that width, and no evaluator yields
-    //! one: it is read off the value's bracket.
+    //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
+    //! an enclosure, anchoring at it whole widens the slid datum by that
+    //! width levered along the orbit, and no evaluator yields a place of it.
+    //! *Decides nothing*: the slide takes the bracket's middle, or keeps a
+    //! coordinate that is no finite enclosure wider than a point, and the
+    //! carrier's set is the same either way. A second use is admitted only
+    //! where its result is the same set at every place it could have been.
     //!
-    //! *Decides nothing*: the slide takes the bracket's middle where it is
-    //! a finite enclosure wider than a point, and `at` itself otherwise;
-    //! either way the slid carrier is the stored carrier's set, so what
-    //! the measure decides on it does not depend on the choice. The
-    //! admission test for any second use is the sentence above: the
-    //! operation's result is the same set at every place it could have
-    //! been.
-    //!
-    //! *What does not hold the line*: the slid origin's coordinates are
-    //! a point a reader can take back (`topo::props`'s rounding bound reads
-    //! them as a lever, a bound on what the measure rounds, not as the
-    //! anchor). They are not a stand-in for the anchor, and no type stops
-    //! code reading them back as one: this entry and the one call site are
-    //! what hold the line, and Ev was told so on PR 7835. The rounding bound
-    //! is the one reader today. Its lever is sound at every place (it bounds
-    //! the rounding of the closed form actually computed about that datum),
-    //! but its number differs with the place, so it is not admitted by the
-    //! sentence's letter. BOXFINISH's
-    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point` row
-    //! holds it until ONEROUND retires the stated bound.
+    //! *Where it is held*: the slide and the door's constructor are
+    //! `clippy.toml` `disallowed-methods`. A production site carries an
+    //! `#[expect]` saying why its result is the same set, and the lint job's
+    //! unforced gating clippy reds one that does not. `AtRestPolicy::
+    //! anchor_place` is public and not listed, so only the slide's listing
+    //! stands between the door and a use. Nothing holds the slid origin's
+    //! coordinates: `topo::props::rounding_bound` reads them back as a
+    //! point. It anchors every face, so it is also the slide's plane arm's
+    //! only production reader (a plane with loops goes to `planar_face`
+    //! first). It slides the stored surface again, which is a second place
+    //! read and not the datum the closed form used (that one slides the
+    //! surface moved by `−about`), so its lever's number differs with the
+    //! place and the sentence does not admit it. BOXFINISH's
+    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
+    //! row holds it.
 }
 
 /// **"May this value enter certified code?"** — the other half of what

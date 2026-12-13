@@ -138,8 +138,40 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// anchor_place`); the `Bounds` ledger's `anchor_place` entry
 /// (`geom_core::real::bounds_allowlist`) says why the read is needed and
 /// what holds it to this one use. The constructor and the slide are
-/// `clippy.toml` `disallowed-methods`, so each production site says why
-/// at the site.
+/// `clippy.toml` `disallowed-methods`: a production site says why in an
+/// `#[expect]`, and the lint job's unforced gating clippy reds one that
+/// does not.
+///
+/// No scalar that carries a tangent has a door, at any nesting:
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::Dual64>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::DualInterval>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// let _ = geom_brep::AnchorPlace::<geom_core::Sym<geom_core::Dual64>>::new();
+/// ```
+///
+/// ```compile_fail,E0599
+/// type S = geom_core::Sym<geom_core::Interval>;
+/// let _ = geom_brep::AnchorPlace::<geom_core::Dual<S>>::new();
+/// ```
+///
+/// and none is made from another's fields:
+///
+/// ```compile_fail,E0451
+/// let door = geom_brep::AnchorPlace::<geom_core::Interval>::new();
+/// let _ = geom_brep::AnchorPlace::<geom_core::Interval> { ..door };
+/// ```
+///
+/// ```
+/// let _ = geom_brep::AnchorPlace::<geom_core::Interval>::new();
+/// let _ = geom_brep::AnchorPlace::<geom_core::Sym<geom_core::Interval>>::new();
+/// ```
 #[derive(Clone, Copy)]
 pub struct AnchorPlace<T> {
     bracket: fn(T) -> Option<(f64, f64)>,
@@ -201,7 +233,7 @@ pub fn surface_anchored_at<T: Real>(
         None => at,
         Some(place) => at.map(|x| match (place.bracket)(x) {
             Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
-                (place.step)(geom_core::mid_param(lo, hi).clamp(lo, hi))
+                (place.step)(geom_core::mid_param(lo, hi))
             }
             _ => x,
         }),
@@ -4171,18 +4203,18 @@ mod anchor_rows {
         assert!(off.lo() <= 0.0 && 0.0 <= off.hi(), "{off:?}");
     }
 
-    /// **At `Sym` the slide's place is its own unknown, and the slid axis
-    /// point lies on the stored axis as a theorem.** A cylinder whose
-    /// axis point and direction are parameters, anchored at a parameter
-    /// point 2e-9 wide: `(c − o) × d`, the slid point's offset from the
-    /// stored one across the stored direction, decides `Zero` on every
-    /// component with the station an atom (`d × d = 0`), and on the value
-    /// channel the slid point is bit for bit the one slid from the
-    /// anchor's middle given as a point. Red against a foot off the axis,
-    /// against the anchor read whole (its width along the axis), and
-    /// against a place other than the middle.
+    /// **At `Sym<Interval>` the slid axis point lies on the stored axis as
+    /// a theorem, wherever the place is.** A cylinder whose axis point and
+    /// direction are parameters, anchored at a parameter point 2e-9 wide:
+    /// `(c − o) × d`, the slid point's offset from the stored one across
+    /// the stored direction, decides `Zero` on every component with the
+    /// station whatever it is (`d × d = 0`), and the slid point is under
+    /// 1e-11 wide, so a place was read and not the anchor whole. Which
+    /// place is not pinned: the sentence leaves the choice free. Red
+    /// against a foot off the axis, and against the anchor read whole (its
+    /// 2e-9 width along the axis).
     #[test]
-    fn at_sym_the_slid_axis_point_is_on_the_axis_as_an_identity() {
+    fn at_sym_the_slid_axis_point_lies_on_the_stored_axis_as_an_identity() {
         use geom_core::{Decide, ParamSymbol, Sign, Sym};
         type S = Sym<Interval>;
         let budget = geom_core::SymBudget {
@@ -4219,11 +4251,7 @@ mod anchor_rows {
             };
             (frame.origin(), o, d)
         }
-        let middles = data.map(|(lo, hi)| {
-            let m = geom_core::mid_param(lo, hi);
-            (m, m)
-        });
-        let (zero, wide, middle) = geom_core::sym::with_session(budget, || {
+        let (zero, slid_at) = geom_core::sym::with_session(budget, || {
             let mut id = 0;
             let mut params = |data: [(f64, f64); 9]| {
                 data.map(|(lo, hi)| {
@@ -4234,15 +4262,13 @@ mod anchor_rows {
             let (c, o, d) = slid(&params(data));
             let off = (c - o).cross(d);
             let zero = [off.x, off.y, off.z].map(|x| x.sign_within(band).ok().map(|d| d.sign));
-            let (m, _, _) = slid(&params(middles));
-            (zero, c.map(Sym::value), m.map(Sym::value))
+            (zero, c.map(Sym::value))
         })
         .0;
         assert_eq!(zero, [Some(Sign::Zero); 3], "the slid point is on the axis");
-        assert_eq!(
-            [wide.x, wide.y, wide.z].map(ends),
-            [middle.x, middle.y, middle.z].map(ends),
-            "slid from the anchor's middle"
+        assert!(
+            width(slid_at) < 1e-11,
+            "a place was read, not the anchor whole: {slid_at:?}"
         );
     }
 
@@ -4385,7 +4411,7 @@ mod anchor_rows {
         let origin = |s: &Surface<Interval>| match s {
             Surface::Cylinder { frame, .. } | Surface::Plane { frame } => {
                 let o = frame.origin();
-                [o.x, o.y, o.z].map(Interval::repr_bits)
+                [o.x, o.y, o.z].map(|c| (ends(c), c.is_certified()))
             }
             _ => panic!("the kind changed"),
         };

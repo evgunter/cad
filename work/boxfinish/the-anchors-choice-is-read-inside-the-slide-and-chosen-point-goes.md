@@ -38,5 +38,9 @@ line Ev held on PR 7155 (no number read off a value), under a sentence Ev
 ratified here, so what a reviewer must believe is more than a read.
 
 The anchor is ONEHOME's work (PR 7659); its log carries a note.
+
+At `Dual<Interval>` no place is read (the dual's policy supplies no door),
+so the anchor is read whole there and PR 7659's 1e-12 widths stand at that
+scalar, as on main, where `chosen_point` was the identity at a dual.
 `points-are-chosen-out-of-a-box-values-enclosure` (the kin of
 `chosen_point`) waits on this unit: the same sentence decides each of them.

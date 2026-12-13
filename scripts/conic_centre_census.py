@@ -192,6 +192,7 @@ def selftest():
         ("a new frame mint's use", [*clean, *mint("crates/geom/src/b.rs", 1)], pins, True),
         ("a system-libm call is another census's", [*clean, *[message("crates/geom/src/a.rs", 50, "lib", "use of a disallowed method `f64::hypot`")] * 2], pins, False),
         ("the anchor place's slide is another census's", [*clean, *[message("crates/topo/src/a.rs", 5, "lib", "use of a disallowed method `geom_brep::surface_anchored_at`")] * 2], pins, False),
+        ("a conic-centre read under an anchor_place reason is still a read", [*clean, *[message("crates/geom/src/a.rs", 70, "lib", "use of a disallowed method `geom::Circle::frame`\nnote: anchor_place: a reason that names the slide")] * 2], pins, True),
         ("a pinned door body that has gone", [x for x in clean if x not in door], pins, True),
     ]
     for name, lines, pins_, red in cases:
@@ -200,7 +201,7 @@ def selftest():
         if bool(bad) != red:
             print(f"conic_centre_census selftest: {name}: expected {'red' if red else 'green'}", file=sys.stderr)
             return 1
-    print("conic_centre_census selftest OK: passes a clean census with a test-only read and a test-only mint, the home module and an unchecked crate's pin; fires on a new production read, a read in an unpinned file, a pinned read that has gone, a new frame mint's use and a pinned door body that has gone")
+    print("conic_centre_census selftest OK: passes a clean census with a test-only read and a test-only mint, the home module and an unchecked crate's pin; fires on a new production read, a conic-centre read whose note names an anchor_place reason, a read in an unpinned file, a pinned read that has gone, a new frame mint's use and a pinned door body that has gone")
     return 0
 
 

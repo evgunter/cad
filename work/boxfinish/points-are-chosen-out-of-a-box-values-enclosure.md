@@ -30,3 +30,18 @@ enclosure is certified afterwards), and which read a place off a
 value as PR 7835's caller does.
 
 Signed: (BOXFINISH orchestrator)
+
+**At concrete `Interval`, a middle re-enters as a point enclosure that
+neither site gate reads** (PR 9047's review, swept on
+`boxfinish/anchor-place`): `from-computed-sites.sh` and
+`from-f64-allowlist.sh` read `from_computed`/`from_f64`, not
+`Interval::point(m)` or `Interval::from_bounds(m, m)`. The production
+sites that build one at a bracket's middle: `geom/src/curves/nurbs.rs`
+`read_span_deriv` and `geom/src/surfaces/nurbs.rs` `restricted_jet` (the
+rational slope's cell origin); `geom-brep/src/ssi/enclose.rs` near 1704 and
+`ssi/four.rs` near 320, 368 and 371 (mean-value and Krawczyk centres);
+`geom-brep/src/intersect/section_bounds.rs` near 794 (a station at a
+bracket's middle) and 810 (Poincaré–Miranda's centre). Each is read and
+used inside one operation whose true result does not depend on the point
+chosen, the shape DL5.2's place-row sentence admits; none is listed
+anywhere. (`patch_bound.rs` near 365 is `cfg(test)`.)

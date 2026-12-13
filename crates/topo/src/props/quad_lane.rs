@@ -158,11 +158,11 @@ pub(super) fn closed_form<T: Decide + geom_core::CertifiedBounds>(
         return about_centre(flux, area, from);
     }
     let surface = surface.map_scalar(geom_core::lift::Certified);
-    let place = <Interval as super::AtRestPolicy>::anchor_place();
     if let Surface::Plane { frame, .. } = surface {
         let normal = frame.axis();
         return Ok((planar_face_about(&loops, normal, centre)?, true));
     }
+    let place = <Interval as super::AtRestPolicy>::anchor_place();
     match moved_by(&surface, &loops, centre) {
         Some((surface, moved_loops)) => {
             let moved_held: Vec<Point3<Interval>> =

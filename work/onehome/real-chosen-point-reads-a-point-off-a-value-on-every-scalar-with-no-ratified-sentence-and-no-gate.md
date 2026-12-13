@@ -65,7 +65,10 @@ operation. PR 9047 (BOXFINISH, `boxfinish/anchor-place`) removes
 `Real::chosen_point` from every scalar and reads the anchor's place
 inside `geom_brep::surface_anchored_at`, through a door
 (`geom_brep::AnchorPlace`) the scalar's at-rest policy supplies; its
-`Bounds` ledger entry (`anchor_place`) and `bounds-allowlist.sh`'s
-`ANCHOR_PLACE_SITES` are the gated call-site list. The numbers main
+`Bounds` ledger entry (`anchor_place`) states the admission test. The
+gated call-site list is `clippy.toml`'s `disallowed-methods`, which lists
+the slide and the door's constructor, with an `#[expect(…, reason)]` at
+each production site. The lint job's unforced gating clippy reds a site
+that has none. The numbers main
 computes are unchanged; at `Sym` the place is now its own unknown
 rather than a literal.

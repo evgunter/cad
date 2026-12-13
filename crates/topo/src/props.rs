@@ -8530,8 +8530,10 @@ pub trait AtRestPolicy:
     /// scalar, where a face's anchor is read at a place of itself.
     /// `None` at `f64` and the recording scalar, whose value is a point,
     /// and at a dual, which carries a tangent and has no value of the
-    /// door's type: there the anchor is the value itself. The face
-    /// measure's anchor is its one reader; the `Bounds` ledger's
+    /// door's type: there the anchor is the value itself, read whole, so
+    /// at `Dual<Interval>` the slid datum carries the anchor's whole width
+    /// levered along the orbit. The
+    /// face measure's anchor is its one reader; the `Bounds` ledger's
     /// `anchor_place` entry and `clippy.toml`'s `disallowed-methods` hold
     /// it there.
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
@@ -8768,7 +8770,7 @@ pub trait AtRestPolicy:
 /// certificates that hold [`AtRestPolicy::QuadLane`] and
 /// [`AtRestPolicy::RegionLane`]; this bound says the two spellings are
 /// one type. It equates two of the eleven doors, the two a certified door
-/// constructs; the other eight are read from the policy wherever they
+/// constructs; the other nine are read from the policy wherever they
 /// are held.
 pub trait CertifiedPolicy:
     geom_core::Certifies + AtRestPolicy<QuadLane = QuadLane<Self>, RegionLane = crate::RegionLane<Self>>
@@ -9324,7 +9326,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
     /// The door: an enclosure's anchor is read at a place of itself.
     #[expect(
         clippy::disallowed_methods,
-        reason = "anchor_place: the scalar's at-rest policy is where the slide's door is minted"
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
     )]
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         Some(geom_brep::AnchorPlace::new())
@@ -9538,7 +9540,7 @@ where
     /// The door, reading the value channel's bracket.
     #[expect(
         clippy::disallowed_methods,
-        reason = "anchor_place: the scalar's at-rest policy is where the slide's door is minted"
+        reason = "anchor_place: the door is spent only by the slide, whose carrier is the stored carrier's set at every place of the anchor"
     )]
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         Some(geom_brep::AnchorPlace::new())
@@ -10948,7 +10950,7 @@ mod shell_reference_rows {
                 )),
                 about,
                 Some(crate::test_support::pinned_len(tol)),
-                None,
+                <f64 as AtRestPolicy>::anchor_place(),
             )
         })
         .unwrap();
@@ -11063,7 +11065,7 @@ mod shell_reference_rows {
                     )),
                     first_start(f),
                     Some(crate::test_support::pinned_len(tol)),
-                    None,
+                    <f64 as AtRestPolicy>::anchor_place(),
                 )
             })
             .unwrap();

@@ -29,11 +29,21 @@ on PR 7835. The `Bounds` ledger's `anchor_place` entry names it.
 
 ## Is it admissible
 
-It is sound at every place: the closed form is computed about the slid
-datum, so a lever read off that datum bounds the rounding of the
-computation actually made there. It is not admitted by the sentence's
-letter, though: the bound's number differs with the place, so the place
-leaves the slide through it.
+It is not the datum the closed form used. `closed_form_about` slides the
+surface moved by `−about` (its anchor is the moved loops' mean), while
+`rounding_bound` calls `face_anchored` on the stored surface again: a
+second place read, and at `Sym<Interval>` three fresh unknowns per face
+per call. The two places are points of one anchor enclosure, one carried
+by `−about`, so the lever is off the computed datum's by at most that
+enclosure's width plus the move's rounding. It is a stated model bound,
+not a certificate. Either way it is not admitted by the sentence's
+letter: its number differs with the place, so the place leaves the slide
+through it.
+
+It is also the slide's PLANE arm's only production reader. A plane with
+loops goes to `planar_face` before `face_anchored`, and a plane with none
+to the empty rule, so only `rounding_bound`, which anchors every face,
+reaches that arm.
 
 ## Where it goes
 
