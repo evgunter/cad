@@ -1252,3 +1252,15 @@ re-gates. The lane was asked whether it closes 9168's deferral row
 
 **At 9163's state-sync:** narrow the row to "the site entry and its
 where-line", and cite 9163 for the callout half.
+
+**Pattern member pick, mid-lane finding.** With the fix in, the
+finding's own scenario (a pin drawn on a free profile, so the pattern
+stands in the pin's space) no longer cuts one hole silently: the
+subtract is refused, "only a placement relates two spaces". The holes
+land across spaces only once 9153's decision 3 is built (the combine
+re-targets the pattern's placement). The same-space case cuts every
+member. I agreed with the lane's choice not to stack an identity copy
+itself, since that is the alternative 9153 rejects. The refusal goes
+through the tool's existing dry-run path, if there is one. The row
+closes with this PR, and the cross-space remainder belongs to the
+holes row.
