@@ -1029,3 +1029,9 @@ Usage, per `get_session` at each phase's end:
 - **Ruling, mine:** one fix for both MAJORs. The foot is posed before it is bracketed, by 9147's F1 rule on the foot's residual `(C − p)·C′` (steep: adjacent floats in the parameter's own floats; shallow: ends decided past the band; the held end by the same posed sign; no unposed fallback). Stop if the thin-ellipse row still reds at 1e-12. Everything else TAKEN, except the bounds ripple (kept) and `polish.rs`'s place (its own row). Rows filed: step-import's foot (P2); `Dual<Interval>`'s tangent at the stored number is not DL1's derivative enclosure, shared with the crossing (P2, owed a ruling).
 - **Class, logged at adjudication:** a sign decided on a rounded `f64` residual with no pose is now found in three solvers (9147's composite, 9203's foot and held end). Any `f64` search that brackets by residual sign owes the F1 pose; I check for it in every SCALAR review brief from here.
 - Fix pass `briefs/fix-one-foot-on-a-carrier.md` @ `c3a2edcf410`, sent to the implementer. The door lane is told of its own 1e-12 red row (`spline_corner`'s corner root), which both reviews flagged as not this PR's.
+
+### 2026-12-13 22:58Z — 9142 merged
+
+- Merged at `a2ebf1c9fc` on run 49173050650 at `d1695c608d` (the state-sync, then main merged in after GitHub found a conflict). Every gate job green but the slow set, whose one red is main's (`topo euler::tests::a_fan_mev_rebases_the_plane_x_nurbs_class_…`, held by `work/green/main-red-the-fan-mev-plane-x-nurbs-row-misses-a-tied-vertex-finding-at-the-default-eps.md`), annotated on the PR. Closure green.
+- Lane archived. Implementer and fix passes (Opus 5.5): output 176,763, 34.71 USD in all.
+- Downstream: the fitted-chart lane (PR 9209) and BOXFINISH's design row on a dual's edge door now read main with the fold in.
