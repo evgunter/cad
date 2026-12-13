@@ -291,3 +291,40 @@ fn a_second_harmonics_remainder_stays_within_its_bound_about_an_anchor() {
         "the row reaches the bound's scale: {worst:e} of {rest:e}"
     );
 }
+
+/// **A height's extent over a window holds the stated points' heights
+/// within its bound**: on each carrier, along a tilted direction, every
+/// sampled point's height, read at `Interval` from the stated numbers,
+/// lies inside the bounded extent, and each end's bound is at least one
+/// rounding of the end itself. Red where the ends carry no bound.
+#[test]
+fn a_heights_extent_holds_its_window_within_its_bound() {
+    use geom_core::{Bounds, Interval, Real};
+    for (carrier, span) in carriers() {
+        let k = carrier.conic().unwrap();
+        let n = Vec3::new(0.3, 0.1, 1.0).normalize();
+        let o = k.point_at(0.0) + Vec3::new(0.2, -0.1, 0.05);
+        let h = k.height_along(o, n);
+        let window = crate::curves::boxes::ArcWindow::new(span.0, span.1);
+        let (lo, hi) = h.extent_rounded(&window);
+        for end in [lo, hi] {
+            assert!(
+                end.error >= 0.5 * f64::EPSILON * end.value.abs(),
+                "{carrier:?}: an end {end:?} carries less than its own rounding"
+            );
+        }
+        let ci = carrier.map_scalar(geom_core::lift::Stated(Interval::from_f64));
+        let i = Interval::from_f64;
+        for t in samples(span) {
+            let p = ci.eval(i(t));
+            let height =
+                (p.x - i(o.x)) * i(n.x) + (p.y - i(o.y)) * i(n.y) + (p.z - i(o.z)) * i(n.z);
+            assert!(
+                lo.lower_end() <= height.hi() && height.lo() <= hi.upper_end(),
+                "{carrier:?} θ {t:e}: {height:?} outside [{:?}, {:?}]",
+                lo,
+                hi
+            );
+        }
+    }
+}
