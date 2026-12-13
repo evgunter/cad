@@ -35836,8 +35836,9 @@ mod presentation_rows {
     /// continuation, the face below both. `d` puts the chart depth
     /// `d²/(2A)` at `m` of the band's zeros. Whether the cell about the
     /// vertex is read by the curve alone ([`leaving`] at order two) or, the
-    /// rim not read as leaving, as one run with it.
-    fn rim_off_the_curve(radius: f64, m: f64) -> &'static str {
+    /// rim not read as leaving, as one run with it. The rim's end at the
+    /// vertex stands `gap` of the band's zeros along `u` off it.
+    fn rim_off_the_curve(radius: f64, m: f64, gap: f64) -> &'static str {
         let s = cylinder_of(radius);
         let a = 0.1;
         let d = (2.0 * a * m * band().zero()).sqrt();
@@ -35866,7 +35867,7 @@ mod presentation_rows {
             ends: [vertex(3), vertex(1)],
             uses: vec![Use {
                 plus: true,
-                image: Some([p2((1.0, 0.0)), p2((0.0, 0.0))]),
+                image: Some([p2((1.0, 0.0)), p2((gap * band().zero(), 0.0))]),
                 iso: Some(Iso {
                     held: Axis::V,
                     at: iv0(0.0),
@@ -35937,11 +35938,31 @@ mod presentation_rows {
             (1.0, 2.0, "run"),
         ] {
             assert_eq!(
-                rim_off_the_curve(radius, m),
+                rim_off_the_curve(radius, m, 0.0),
                 want,
                 "radius {radius}, a chart depth of {m} of the band's zero"
             );
         }
+    }
+
+    /// **The rate at the vertex is read at the other edge's end, not at the
+    /// curve's own vertex parameter** ([`OverGraph`]'s gap term): the rim of
+    /// [`rim_off_the_curve`] on a unit cylinder, the curve's slope at the
+    /// vertex exactly zero (depth zero), its end at the vertex half the
+    /// band's zero along `u` off it, which [`on_vertex`] concedes. There the
+    /// curve's slope is `g″·gap`, not zero, so the rim's rate off the graph at
+    /// its own end excludes zero: it is no straight angle read at order two,
+    /// and the cell is one run. From the vertex itself it is read alone. Red
+    /// if the slope at the vertex is not carried to the edge's end (the rim
+    /// is then read alone off the vertex too).
+    #[test]
+    fn the_rate_at_the_vertex_is_read_at_the_other_edges_end() {
+        assert_eq!(rim_off_the_curve(1.0, 0.0, 0.0), "alone", "from the vertex");
+        assert_eq!(
+            rim_off_the_curve(1.0, 0.0, 0.5),
+            "run",
+            "half a zero off it"
+        );
     }
 
     /// **A bend positive at both ends of the piece and negative between is
