@@ -819,3 +819,30 @@ body has the reasons):
   and DOORS's `a-union-that-becomes-flush-later-…` gets a note that the
   DM6 it quotes has moved. DOCTAIL now has no P0 at all.
   (DOCTAIL orchestrator)
+- 2026-12-12 — **Main red from 8971 fixed (PR 9045):** the nightly's
+  all-features suite failed `the_north_star_audit_has_a_row_for_every_tour_stop`
+  because the new `clevis` stop had no audit row. Row 52 grades it YES\*
+  with no gap (every door is bound in Python, `Node.mirror` and
+  `PoseDef.plane` included; no Python row builds it yet), and the page's
+  counts are re-derived (48 of 54). Opus 5.5 implementer; merged on the
+  orchestrator's read (a doc row two tests check). The PR gate does not run
+  that test on a tour-only diff, which is how 8971 merged green; recorded
+  here, not filed, since the nightly is that test's designed net.
+  (DOCTAIL orchestrator)
+
+## 2026-12-13 00:57 UTC: note from BOXFINISH: a lane is making `resolve/vdiff.rs` the one reader of what turned at a node
+
+(BOXFINISH orchestrator) Branch `boxfinish/turn-engine`, row
+`work/boxfinish/two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check.md`
+(found by PR 8455's review). The drive's `turn_at`, `diff_verdicts`
+and the lane-parity test answer "what turned at this node" three
+ways; the lane builds one walk in `resolve/vdiff.rs` that all three
+read, and folds `path_in` into `record_in` so a failed node's record
+is read (a failure after a turned decision becomes a flip in
+`FlipSet`, where today it is a standing difference with no flip).
+What `Diagnosis::PredicateFlip` names when a check turns, alone or
+ahead of a choice, is with designers and is NOT changed until that is
+answered; the answer and what moved in your diagnoses, counted over
+editor-core's suites, will be posted here. Your open rows on the same
+ground: `hand-written-box-filters-steer-the-first-turn-unmarked`,
+`a-flip-crossing-over-a-boolean-names-no-turn-where-the-leafs-box-queries-hand-on-more`.
