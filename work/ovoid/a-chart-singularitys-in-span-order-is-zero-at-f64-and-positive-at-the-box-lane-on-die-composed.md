@@ -31,4 +31,4 @@ This is not the order the unit repaired (`below`, ledger row F52). That
 order chooses what to read, while this is a reading. Which lane reads
 the end right is not established. When PR 8474 lands, the parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
-pins `die_composed` here.
+pins `die_composed` here (PR 8474 has landed).

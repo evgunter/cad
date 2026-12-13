@@ -36,9 +36,9 @@ use crate::corpus::{self, CorpusDoc};
 /// alone.
 const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
 
-/// The row that holds the box lane's Fillet refused at the mint where
-/// the witness builds it.
-const SPINE: &str = "work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md";
+/// The row that holds a foot's place in an edge read at its end at
+/// `f64` and apart from it at the box lane.
+const IN_SPAN: &str = "work/ovoid/a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed.md";
 
 /// The row that holds the narrow phase's axis set read by a key that
 /// rounding moves.
@@ -158,11 +158,10 @@ witnesses! {
     symmetric_plate: corpus::symmetric_plate::document() => None;
     loft_prism: corpus::loft_prism::document() => None;
     die_composed: corpus::die_composed::document() => Some((
-        "fillet3_size:Positive:Choice", "end:Failed", SPINE,
+        "chart_singularity_in_span:Zero:Check", "chart_singularity_in_span:Positive:Check",
+        IN_SPAN,
     ));
-    die_composed_tour: corpus::die_composed_tour::document() => Some((
-        "fillet3_size:Positive:Choice", "end:Failed", SPINE,
-    ));
+    die_composed_tour: corpus::die_composed_tour::document() => None;
     plate_param: corpus::plate_param::document() => None;
     kiss_carry: corpus::kiss_carry::document() => None;
     tube_ring: corpus::tube_ring::document() => None;
