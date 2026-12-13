@@ -264,3 +264,12 @@ are not recorded this sitting, designer rows are.
   session_013mPGJ6GZL218kXueB2Ar6c; `ux/chrome-tail`
   session_013mPGJ1dUXmh1mV97WEmM8X; drive 2 session_013mPGJ2GMKNs5KaG2vewBZX.
   Each reports by `send_message` to the orchestrator's session.
+- 2026-12-13 — Paused at the user's request, then restarted. The six
+  lane sessions above had their opening briefs cancelled by the pause
+  before they ran, so they were archived (nothing pushed) and restarted
+  with the same briefs: `ux/inspector` session_013mPGJ52yUiUy17cJ2o6J8B;
+  `ux/profile-rows` session_013mPGJ3SFegu9Z7Uo6zZR75; `ux/failure-at-site`
+  session_013mPGJ3ANuvL9Yy1chUW2xM; `ux/draw-on-datum`
+  session_013mPGJ6FpvKxnEh7KUVD8Db; `ux/chrome-tail`
+  session_013mPGJ5LJ2HU3SBSnte9GPR; drive 2 session_013mPGJ3umMjxsG5eQpb5CUB.
+  The two reviews and two designers resumed where they stopped.
