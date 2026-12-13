@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Point3;
+use geom_core::scalar_map::Included as _;
 use geom_core::{Bounds, Interval, Point2, Real, Tol};
 use profile::SketchPlane;
 use profile::{ProfileLoop, RawLoop};
@@ -33,7 +34,7 @@ fn swaying(a: f64) -> (Vec<Section>, Vec<SketchPlane<f64>>) {
 /// the true minimum speed, so a meter above it is unsound with
 /// certainty.
 fn min_speed_ceiling(c: &geom::NurbsCurve3<f64>) -> f64 {
-    let ci = c.fixture_at(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let (lo, hi) = c.domain();
     (0..=4000)
         .map(|i| {

@@ -17,6 +17,7 @@ use crate::shared::surf::off_cone;
 use crate::shared::tol::{band, eps};
 use geom::{Curve3, Surface};
 use geom_brep::{Pcurve, PcurveCertifyError, chart_pcurve};
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real, Tol, Vec3};
 
@@ -572,7 +573,7 @@ fn only_an_incidence_reading_ends_as_one() {
         want(
             &format!("{what} (Interval)"),
             chart_pcurve(
-                &carrier.fixture_at::<Interval>(geom_core::lift::Embed),
+                &carrier.included::<geom_core::Interval>(),
                 &surface.fixture_at(geom_core::lift::Embed),
                 band(),
             )

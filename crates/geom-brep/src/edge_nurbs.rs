@@ -3904,6 +3904,7 @@ fn refusal(e: SsiError) -> PlaneNurbsRefusal {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use geom_core::FileCoincidence;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
 
     use crate::exact_q::Q;
@@ -4532,7 +4533,7 @@ mod tests {
             vec![w; ctl.len()],
         )
         .unwrap()
-        .fixture_at(Interval::from_f64);
+        .included::<geom_core::Interval>();
         let (a, b) = (0.1, 0.55);
         let piece = edge_piece(&carrier, a, b).unwrap();
         assert_eq!(piece.domain(), (a, b));

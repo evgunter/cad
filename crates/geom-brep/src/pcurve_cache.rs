@@ -17555,7 +17555,8 @@ mod iso_arc_poison {
 mod off_chart_class_rows {
     use super::{PcurveCertifyError, chart_pcurve};
     use geom::{Curve3, Surface};
-    use geom_core::{Band, Interval, Point3, Tol, Vec3};
+    use geom_core::scalar_map::Included as _;
+    use geom_core::{Band, Point3, Tol, Vec3};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -17650,7 +17651,7 @@ mod off_chart_class_rows {
         for (what, carrier, surface) in cases {
             let at_f64 = ends(&carrier, &surface);
             let at_iv = ends(
-                &carrier.fixture_at::<Interval>(geom_core::lift::Embed),
+                &carrier.included::<geom_core::Interval>(),
                 &surface.fixture_at(geom_core::lift::Embed),
             );
             for (lane, got) in [("f64", at_f64), ("Interval", at_iv)] {

@@ -1874,6 +1874,7 @@ impl<T: Real> Curve3<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
 
     use geom_core::{Point3, Real, Vec3};
 
@@ -2946,7 +2947,7 @@ mod tests {
     fn an_enclosure_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .fixture_at(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let e = super::Ellipse::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),
@@ -2969,7 +2970,7 @@ mod tests {
     fn a_circle_radius_across_zero_constructs_and_its_speeds_bound_it() {
         use geom_core::{Bounds, Interval};
         let f = super::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x())
-            .fixture_at(Interval::from_f64);
+            .included::<geom_core::Interval>();
         let c = super::Circle::new(
             f,
             geom_core::Size::fixture(Interval::from_bounds(-2.0, 1.0)),

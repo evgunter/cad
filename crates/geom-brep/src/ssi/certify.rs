@@ -3388,6 +3388,7 @@ fn tube_transversality<T: Decide>(
 
 #[cfg(test)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     std::thread_local! {
         /// Chart-lane tube probes run on this thread (one per rung).
         pub(super) static CHART_PROBES: core::cell::Cell<usize> =
@@ -4421,12 +4422,11 @@ mod tests {
             .collect();
         let at_f64 = misses(&at_f64);
         assert!(at_f64.is_empty(), "f64 chain missed {at_f64:?}");
-        let at_interval: Vec<Box3> =
-            super::CoverBase::of(&curve.fixture_at(<Interval as geom_core::Real>::from_f64))
-                .links
-                .iter()
-                .map(|l| l.raw)
-                .collect();
+        let at_interval: Vec<Box3> = super::CoverBase::of(&curve.included::<geom_core::Interval>())
+            .links
+            .iter()
+            .map(|l| l.raw)
+            .collect();
         let at_interval = misses(&at_interval);
         assert!(
             at_interval.is_empty(),

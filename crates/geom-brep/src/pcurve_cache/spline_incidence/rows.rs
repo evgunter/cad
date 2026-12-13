@@ -16,6 +16,7 @@ test_utils::gated_to!["crates/geom-brep/src/pcurve_cache/spline_incidence.rs"];
 
 use geom::{Curve3, NurbsSurface, Surface};
 use geom_core::running::Tracked;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Bounds, Interval, Point3, Tol, Vec3};
 use std::sync::Arc;
@@ -662,10 +663,7 @@ fn a_value_only_cut_is_the_tracked_cuts_values_bit_for_bit() {
     for _ in 0..4 {
         let (chart, _) = knotted(&mut rng);
         agree(&chart, "f64");
-        agree(
-            &chart.fixture_at(<Interval as geom_core::Real>::from_f64),
-            "Interval",
-        );
+        agree(&chart.included::<geom_core::Interval>(), "Interval");
     }
 }
 

@@ -1612,6 +1612,7 @@ mod stated_rows {
     use crate::dual::Dual64;
     use crate::interval::Interval;
     use crate::real::{Bounds, Real};
+    use geom_core::scalar_map::Included as _;
 
     fn bits(v: Vec3<f64>) -> [u64; 3] {
         [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]
@@ -1684,7 +1685,7 @@ mod stated_rows {
         // stated direction, which a point box of its entries is not.
         let iv = UnitVec3::stated(v)
             .unwrap()
-            .fixture_at(Interval::from_f64)
+            .included::<geom_core::Interval>()
             .get();
         let got = UnitVec3::checked(iv).get();
         assert!(
@@ -1782,7 +1783,7 @@ mod stated_rows {
     #[test]
     fn a_stated_direction_lifts_to_its_enclosure_and_within_its_kind() {
         let v = UnitVec3::stated(Vec3::new(0.6, 0.8, 0.0)).unwrap();
-        let at = v.fixture_at(Interval::from_f64).get();
+        let at = v.included::<geom_core::Interval>().get();
         for (e, x) in [(at.x, 0.6), (at.y, 0.8), (at.z, 0.0)] {
             assert!(e.lo() <= x && x <= e.hi(), "the enclosure holds {x}: {e:?}");
         }

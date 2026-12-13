@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::print_stdout, clippy::float_cmp)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 
 use geom_core::{Bounds, Interval, Point3, Real, Vec3};
 use test_utils::fuzz::Rng;
@@ -238,7 +239,7 @@ fn an_arc_held_cover_encloses_its_stored_points_at_interval() {
             Site::Point(q) => Site::Point(ipt(*q)),
             Site::Line(l) => Site::Line(Line {
                 origin: ipt(l.origin),
-                dir: l.dir.fixture_at(Interval::from_f64),
+                dir: l.dir.included::<geom_core::Interval>(),
             }),
         };
         let ranges = sites.map(|s| cover.distance_range(&isite(&s)));

@@ -25,6 +25,7 @@ test_utils::gated_to![
 ];
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Interval, Point3, Real};
 use test_utils::fuzz;
@@ -33,7 +34,7 @@ use test_utils::fuzz;
 /// least enclosure ceiling over `n + 1` grid points and a 60-step
 /// golden-section refinement around every grid-local minimum.
 fn min_speed_ceiling(c: &NurbsCurve3<f64>, n: usize) -> f64 {
-    let ci = c.fixture_at(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let ceiling = |t: f64| ci.deriv(Interval::from_f64(t)).norm().hi();
     let speed = |t: f64| c.deriv(t).norm();
     let (lo, hi) = c.domain();
@@ -67,7 +68,7 @@ fn min_speed_ceiling(c: &NurbsCurve3<f64>, n: usize) -> f64 {
 /// The meter at both scalars: the `f64` reading and the certified
 /// lane's floor.
 fn meters(c: &NurbsCurve3<f64>) -> (f64, f64) {
-    let ci = c.fixture_at(<Interval as Real>::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     (
         c.speed_lower_bound().get(),
         ci.speed_lower_bound().get().lo(),

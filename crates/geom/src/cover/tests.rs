@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 
 use geom_core::{Band, Bounds, Dual, Interval, KnotVector, Point3, Real, Sym, UnitVec3, Vec3};
@@ -150,7 +151,7 @@ fn lift_site(site: &Site<f64>) -> Site<Interval> {
         Site::Line(l) => Site::Line(Line {
             origin: ipt(l.origin),
             // The stated direction's lift: its polar unit enclosure.
-            dir: l.dir.fixture_at(Interval::from_f64),
+            dir: l.dir.included::<geom_core::Interval>(),
         }),
     }
 }
@@ -1570,7 +1571,7 @@ fn the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset() {
             let (nf, _) = f.distance_range(&Site::Line(line));
             let (ni, _) = i.distance_range(&Site::Line(Line {
                 origin: ipt(line.origin),
-                dir: line.dir.fixture_at(Interval::from_f64),
+                dir: line.dir.included::<geom_core::Interval>(),
             }));
             assert!(
                 nf <= want + tol && nf >= least - tol,

@@ -9,6 +9,7 @@
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::interval::certification::Certification;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
@@ -297,7 +298,7 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     let witness = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
     let w = 0.1 * ZERO;
     let fat = chart
-        .fixture_at(Interval::point)
+        .included::<geom_core::Interval>()
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-w, w)));
     let fat_line = line.fixture_at(geom_core::lift::Stated(Interval::point));
     let span = (Interval::point(0.0), Interval::point(2.0 * half));

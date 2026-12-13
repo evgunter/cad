@@ -142,7 +142,7 @@ fn r2_embed_is_both_retired_walks_at_the_interval_scalar() {
     use geom_core::{Bounds, Interval};
 
     let src = awkward();
-    let door: ProfileLoop<Interval> = src.fixture_at(Interval::from_f64);
+    let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);
     let loft = loft_walk::<Interval>(&src);
     let anchor = anchor_walk::<Interval>(&src);
 

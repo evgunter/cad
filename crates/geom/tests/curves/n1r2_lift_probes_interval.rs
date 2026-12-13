@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::curves::n1r2_fixtures;
+use geom_core::scalar_map::Included as _;
 
 use std::sync::Arc;
 
@@ -76,7 +77,7 @@ impl IntoVecI for geom_core::Vec3<Interval> {
 #[test]
 fn n1r2_curve2_interval_lift_encloses_source() {
     for (name, c) in curves2() {
-        let ci = c.fixture_at(Interval::from_f64);
+        let ci = c.included::<geom_core::Interval>();
         for t in params(c.knots_f64_interim()) {
             let p = ci.eval(Interval::from_f64(t));
             let q = c.eval(t);
@@ -169,7 +170,7 @@ fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
         .collect();
     control[4] = Point3::new(f64::NAN, f64::NAN, f64::NAN);
     let c = NurbsCurve3::new(knots, control, vec![1.0, 2.0, 0.5, 1.0, 1.0]).unwrap();
-    let ci = c.fixture_at(Interval::from_f64);
+    let ci = c.included::<geom_core::Interval>();
     let p = ci.eval(Interval::from_f64(0.1));
     let q = c.eval(0.1);
     assert!(contains(p.x, q.x) && width_ok(p.x, q.x, 1e-12));
@@ -179,8 +180,9 @@ fn n1r2_placeholder_and_poison_at_interval_and_dual_interval() {
 #[test]
 fn n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit() {
     for (name, c) in curves3() {
-        let composed: NurbsCurve3<Dual<Interval>> =
-            c.fixture_at(Interval::from_f64).fixture_at(Dual::constant);
+        let composed: NurbsCurve3<Dual<Interval>> = c
+            .included::<geom_core::Interval>()
+            .fixture_at(Dual::constant);
         let ctrl = c
             .control()
             .iter()

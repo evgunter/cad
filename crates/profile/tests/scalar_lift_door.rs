@@ -108,7 +108,7 @@ fn the_lift_to_f64_is_the_identity_down_to_the_sign_of_a_zero() {
 #[test]
 fn the_lift_to_interval_is_point_wide() {
     use geom_core::{Bounds, Interval};
-    let lp: ProfileLoop<Interval> = source_loop().fixture_at(Interval::from_f64);
+    let lp: ProfileLoop<Interval> = source_loop().fixture_at(geom_core::Interval::from_f64);
     for (k, (v, &(x, y, _))) in lp.vertices().iter().zip(VERTS.iter()).enumerate() {
         let mut pairs = vec![(v.x, x), (v.y, y)];
         if let Some((got, want)) = arc_fields(&lp.segments()[k], k) {

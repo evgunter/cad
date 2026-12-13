@@ -129,7 +129,7 @@ fn r1_embed_is_total_on_a_poisoned_table() {
 fn r1_embed_carries_each_field_at_interval() {
     use geom_core::Interval;
     let src = awkward();
-    let door: ProfileLoop<Interval> = src.fixture_at(Interval::from_f64);
+    let door: ProfileLoop<Interval> = src.fixture_at(geom_core::Interval::from_f64);
     let point = |x: f64| format!("{:?}", Interval::from_f64(x));
     let got = |x: &Interval| format!("{x:?}");
     for (i, (d, s)) in door.vertices().iter().zip(src.vertices()).enumerate() {

@@ -2567,6 +2567,7 @@ mod tests {
     use crate::interval::Interval;
     use crate::real::Bounds;
     use crate::tolerance::Tol;
+    use geom_core::scalar_map::Included as _;
 
     pub(super) const SITE: &str = "rigid_motion_test_axis";
 
@@ -2685,7 +2686,7 @@ mod tests {
             w: -turned.w,
             ..turned
         };
-        let lifted = reflected.fixture_at(Interval::from_f64);
+        let lifted = reflected.included::<geom_core::Interval>();
         for c in [lifted.u, lifted.v, lifted.w] {
             for x in [c.get().x, c.get().y, c.get().z] {
                 assert!(
@@ -2694,7 +2695,7 @@ mod tests {
                 );
             }
         }
-        let kept = turned.fixture_at(Interval::from_f64);
+        let kept = turned.included::<geom_core::Interval>();
         assert!(!kept.u.get().x.lo().is_nan(), "the rotation itself lifts");
     }
 
@@ -2711,7 +2712,7 @@ mod tests {
             0.83,
         )
         .unwrap();
-        let polar = turned.fixture_at(Interval::from_f64);
+        let polar = turned.included::<geom_core::Interval>();
         let width = |x: Interval| x.hi() - x.lo();
         let entries: Vec<Interval> = [polar.u, polar.v, polar.w]
             .iter()
@@ -2746,7 +2747,7 @@ mod tests {
         let origin = Point3::new(1.0, 2.0, 3.0).map(Interval::from_f64);
         let stated = RigidMotion::squared(origin, lift(w), lift(u));
         let minted = RigidMotion::<f64>::squared(Point3::new(1.0, 2.0, 3.0), w, u)
-            .fixture_at(Interval::from_f64);
+            .included::<geom_core::Interval>();
         assert_eq!(
             bits(&stated),
             bits(&minted),
@@ -4395,6 +4396,7 @@ mod crossing_and_turn_rows {
     use super::tests::{SITE, band, bits12};
     use super::*;
     use crate::interval::Interval;
+    use geom_core::scalar_map::Included as _;
 
     fn unit(v: Vec3<f64>) -> UnitVec3<f64> {
         UnitVec3::new(v, SITE, band()).unwrap()
@@ -4719,7 +4721,7 @@ mod crossing_and_turn_rows {
                 // enclosure of a unit vector, which the turn's rigid
                 // image door holds to, where a point box of the rounded
                 // direction encloses none.
-                let at_interval = |d: UnitVec3<f64>| d.fixture_at(Interval::from_f64);
+                let at_interval = |d: UnitVec3<f64>| d.included::<geom_core::Interval>();
                 let (ai, bi) = (at_interval(a), at_interval(b));
                 let mi = RigidMotion::least_turn(
                     ai,

@@ -269,6 +269,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
 /// re-spelling built, field for field.
 mod interval_probes {
     use super::*;
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Bounds, Interval, Vec3};
 
     fn contains(e: Interval, x: f64) -> bool {
@@ -281,7 +282,7 @@ mod interval_probes {
     #[test]
     fn n1r1_interval_lift_encloses_source_with_exact_width() {
         for (name, c) in [("brutal", brutal_curve()), ("circle", full_circle())] {
-            let ci = c.fixture_at(Interval::from_f64);
+            let ci = c.included::<geom_core::Interval>();
             // The lift itself adds NO width: every control coordinate is
             // a degenerate interval.
             for p in ci.control() {

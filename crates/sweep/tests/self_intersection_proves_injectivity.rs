@@ -62,6 +62,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::TAU;
+use geom_core::scalar_map::Included as _;
 use topo::LeafBody as _;
 
 use geom::{NurbsCurve3, Surface};
@@ -2454,7 +2455,7 @@ fn lune_twin_turned(body: &Body<Interval>, axis: [f64; 3], angle: f64) -> Body<I
         geom_core::Vec3::new(axis[0] / n, axis[1] / n, axis[2] / n),
         angle,
     );
-    let rigid = geom_core::test_support::rigid(&m, tol()).fixture_at(Interval::from_f64);
+    let rigid = geom_core::test_support::rigid(&m, tol()).included::<geom_core::Interval>();
     topo::transform_rigid(body, &rigid).expect("the lune's twin moves")
 }
 

@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::scalar_map::Included as _;
 use std::sync::Arc;
 use sweep::ExtrudeSide;
 use topo::construction::Construct;
@@ -276,7 +277,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
 /// no fit: a NURBS cap, offset at `Interval`.
 #[test]
 fn the_interval_mint_refuses_through_the_public_offset_door() {
-    use geom_core::{Bounds, Interval, Real};
+    use geom_core::{Bounds, Interval};
     use profile::{Profile, SketchPlane, test_support::bulge_loop};
 
     use crate::common::interval::{iv, p2};
@@ -308,7 +309,7 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         })
         .map(|(k, _)| k)
         .expect("the extruded box has a top cap");
-    let nurbs = planar_patch(1.0).fixture_at(Interval::from_f64);
+    let nurbs = planar_patch(1.0).included::<geom_core::Interval>();
     // Lifts RechartStrandsDescriptions: the cap's chart is the lane under test; its edges are not.
     body.set_face_surface_unvouched_for_tests(
         face,

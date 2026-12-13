@@ -47816,6 +47816,7 @@ mod presentation_rows {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rate_rows {
     use super::*;
+    use geom_core::scalar_map::Included as _;
 
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
@@ -47969,7 +47970,7 @@ mod rate_rows {
                         // type lifts a stated `f64` direction.
                         let unit_a = geom_core::UnitVec3::stated(a * (1.0 / a.norm()))
                             .expect("unit to rounding")
-                            .fixture_at(Interval::from_f64);
+                            .included::<geom_core::Interval>();
                         let (_, member) = carriers(unit_a, o()).swap_remove(k);
                         let want = fd(&member, qm, vm);
                         assert!(

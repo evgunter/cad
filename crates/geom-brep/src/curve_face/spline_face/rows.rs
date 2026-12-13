@@ -8,6 +8,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use core::f64::consts::FRAC_1_SQRT_2;
+use geom_core::scalar_map::Included as _;
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
@@ -954,7 +955,7 @@ fn review_r1_the_nurbs_rows_read_alike_at_interval() {
         let got = lane.chart_meetings(
             &up(&c),
             (Interval::point(0.0), Interval::point(1.0)),
-            &chart.fixture_at(Interval::point),
+            &chart.included::<geom_core::Interval>(),
             band(),
         );
         assert_eq!(got.as_ref().map(Vec::len).ok(), Some(n), "{got:?}");

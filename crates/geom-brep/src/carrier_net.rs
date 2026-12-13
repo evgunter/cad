@@ -974,6 +974,7 @@ fn enclosing_net<T: CertifiedBounds>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     /// **The basis memo keys on certification** (the dual review's
     /// MINOR on its key). A spiric whose major radius does not certify
     /// (`Trv`, a domain violation upstream) with the same bracket ends as
@@ -1121,11 +1122,7 @@ mod tests {
             },
         ];
         for carrier in carriers {
-            let h = harmonic(
-                &carrier.fixture_at::<geom_core::Interval>(geom_core::lift::Embed),
-                None,
-            )
-            .unwrap();
+            let h = harmonic(&carrier.included::<geom_core::Interval>(), None).unwrap();
             for (a, b) in [(0.0, 0.19), (0.4, 0.61), (2.9, 3.1), (0.4, 0.61)] {
                 let got: Vec<Vec<(u64, u64)>> = span_bernstein(&h, a, b, ORDER)
                     .0

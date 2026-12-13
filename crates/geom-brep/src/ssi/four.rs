@@ -1103,8 +1103,9 @@ fn unreadable(wall: usize, e: super::SsiError) -> RowUnreadable {
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 pub(in crate::ssi) mod tests {
     use geom::NurbsSurface;
+    use geom_core::scalar_map::Included as _;
     use geom_core::spline::KnotVector;
-    use geom_core::{CertifiedBounds, Interval, Point3, Real};
+    use geom_core::{CertifiedBounds, Point3};
 
     use super::super::ChartedNurbs;
     use super::super::one_arc::Shortfall;
@@ -1168,8 +1169,8 @@ pub(in crate::ssi) mod tests {
     fn an_end_on_a_domain_side_is_reached_by_the_root_there() {
         let (a, b) = walls();
         let (ia, ib) = (
-            a.fixture_at(<Interval as Real>::from_f64),
-            b.fixture_at(<Interval as Real>::from_f64),
+            a.included::<geom_core::Interval>(),
+            b.included::<geom_core::Interval>(),
         );
         let ends = [([0.5, 0.0, 0.5, 0.25], 3), ([0.5, 1.0, 0.5, 0.75], 3)];
         for eps in [1e-6, 1e-9, 1e-12] {

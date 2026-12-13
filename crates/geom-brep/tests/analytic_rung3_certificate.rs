@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use geom_core::scalar_map::Included as _;
 use std::f64::consts::FRAC_PI_2;
 use std::sync::Arc;
 
@@ -119,7 +120,7 @@ fn in_file_words(eps_in: f64) -> String {
 }
 
 fn lift(c: &NurbsCurve3<f64>) -> NurbsCurve3<Interval> {
-    c.fixture_at(Interval::from_f64)
+    c.included::<geom_core::Interval>()
 }
 
 /// **The plane side of a plane × cylinder rung-3 edge is stated by the

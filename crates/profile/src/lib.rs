@@ -1286,7 +1286,7 @@ mod lowering_tests {
         let bits = |l: &ProfileLoop<f64>| format!("{:?}", (l.vertices(), l.segments()));
         check_reversal(&lp, &lp.reversed());
         assert_eq!(bits(&lp.reversed().reversed()), bits(&lp), "an involution");
-        let lp = lp.fixture_at(Interval::from_f64);
+        let lp = lp.fixture_at(geom_core::Interval::from_f64);
         check_reversal(&lp, &lp.reversed());
     }
 
@@ -1309,7 +1309,7 @@ mod lowering_tests {
             })
             .collect();
         let lp = ProfileLoop::from_chain(nudged);
-        let lifted = lp.fixture_at(Interval::from_f64);
+        let lifted = lp.fixture_at(geom_core::Interval::from_f64);
         for (k, (f, i)) in lp.segments().iter().zip(lifted.segments()).enumerate() {
             match (f, i) {
                 (Segment::Line, Segment::Line) => {}

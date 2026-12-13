@@ -667,7 +667,7 @@ fn point_inputs_loft_in_t_at_interval() {
     use sweep::{LoftError, SkinError};
     let lift = |s: &[ProfileLoop<f64>]| -> Vec<ProfileLoop<Interval>> {
         s.iter()
-            .map(|lp| lp.fixture_at(Interval::from_f64))
+            .map(|lp| lp.fixture_at(geom_core::Interval::from_f64))
             .collect()
     };
     let at_interval = |sections: &[Vec<ProfileLoop<f64>>], zs: &[f64], degree| {

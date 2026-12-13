@@ -378,6 +378,7 @@ pub fn plane_offset_rounded<T: Real>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use geom_core::scalar_map::Included as _;
     use geom_core::{Band, Point3, RigidMotion, Tol, UnitVec3, Vec3};
 
     use super::Frame;
@@ -583,7 +584,7 @@ mod tests {
             );
         };
         let f = tilted();
-        holds("polar read", &f.fixture_at(Interval::from_f64));
+        holds("polar read", &f.included::<geom_core::Interval>());
         let o = Point3::origin().map(Interval::from_f64);
         let lift = |v: Vec3<f64>| v.map(Interval::from_f64);
         let boxed = Frame::new(

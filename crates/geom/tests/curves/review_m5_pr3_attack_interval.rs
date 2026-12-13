@@ -8,6 +8,7 @@
 #![allow(missing_docs)]
 
 use geom::NurbsCurve3;
+use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Bounds, Dual, Interval, Point3, Real};
 
@@ -25,7 +26,7 @@ fn kink_curve() -> NurbsCurve3<f64> {
 }
 
 fn lift(c: &NurbsCurve3<f64>) -> NurbsCurve3<Interval> {
-    c.fixture_at(Interval::from_f64)
+    c.included::<geom_core::Interval>()
 }
 
 fn contains(e: Interval, v: f64) -> bool {

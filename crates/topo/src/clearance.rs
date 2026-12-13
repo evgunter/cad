@@ -12363,6 +12363,7 @@ mod pole_part_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod self_join_rows {
+    use geom_core::scalar_map::Included as _;
     use std::sync::Arc;
 
     use geom::{NurbsSurface, Surface};
@@ -12378,7 +12379,7 @@ mod self_join_rows {
     }
 
     fn lifted(net: &NurbsSurface<f64>) -> Surface<Interval> {
-        Surface::Nurbs(Arc::new(net.fixture_at(Interval::from_f64)))
+        Surface::Nurbs(Arc::new(net.included::<geom_core::Interval>()))
     }
 
     /// A wall ruled in `v` over the unit segment in `x`, its ruling at
