@@ -2,8 +2,8 @@
 //! (`work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md`).
 //!
 //! The lantern's mouth rim, filleted: a torus band whose spine radius
-//! is a computed number with rounding width at an enclosure scalar
-//! ([0.94572843310698 48, …884] at `Interval`). Predicate 3 decides the
+//! is a computed number with rounding width at an enclosure scalar.
+//! Predicate 3 decides the
 //! spine regular and the post-battery mint makes the band's ring from
 //! its token. At `f64` and at plain `Interval` the fillet builds; at
 //! `Sym<Interval>` it refused `SurgeryInvariant` ("a band reached the
@@ -167,17 +167,13 @@ fn a_fillet_whose_spine_has_rounding_width_builds_at_every_scalar_at_the_nominal
 
 /// Over a box of real width on the radius (half-width 1e-11) the spine
 /// is an enclosure as wide as the box makes it, and the radius a symbol
-/// of the replay. The fillet builds at `Interval`, and neither box
-/// scalar refuses it at the post-battery mint or with nothing logged.
-/// Red on main, where `Sym<Interval>` refused at the mint
-/// (`SurgeryInvariant`, nothing logged).
-///
-/// `Sym<Interval>` may still refuse later, in the surgery: today its
-/// contact edge's description escalates on `pcurve_map_residual`
-/// (`[0, 1.08e-9]`, logged), a reading over a box of real width where
-/// plain `Interval` decides. That is the BOXFINISH read door's ground
-/// and not this row's, so the row holds only that such a refusal is
-/// logged and is not the mint's.
+/// of the replay. The fillet builds at `Interval`; at `Sym<Interval>` it
+/// passes the post-battery mint, and either builds or refuses after it,
+/// in the surgery: today its contact edge's description escalates on
+/// `pcurve_map_residual` (a reading over a box of real width where plain
+/// `Interval` decides, the BOXFINISH read door's ground). Red on main,
+/// where `Sym<Interval>` refused at the mint (`SurgeryInvariant`,
+/// nothing logged).
 #[test]
 fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_both_box_scalars() {
     let (doc, fillet, radius) = filleted_lantern();
@@ -189,13 +185,34 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_both_box_scalars() {
         &opts(Some(box_.clone())),
         Tol::witness(),
     );
+    assert_eq!(standing(&iv, fillet), Ok(()), "Interval over the box");
     let sy = at_sym(&doc, box_);
-    let (iv, sy) = (standing(&iv, fillet), standing(&sy, fillet));
-    assert_eq!(iv, Ok(()), "Interval over the box");
-    if let Err(why) = &sy {
-        assert!(
-            !why.contains("SurgeryInvariant") && !why.ends_with("escalations logged: []"),
-            "Sym<Interval> refuses at the mint, or with nothing logged: {why}"
-        );
+    match sy.nodes.get(&fillet) {
+        Some(NodeResult::Ok(_)) => {}
+        Some(NodeResult::Failed(e)) => {
+            let editor_core::NodeErrorKind::Blend {
+                error: sweep::blend::BlendError::Op { site, source },
+                ..
+            } = &e.kind
+            else {
+                panic!("Sym<Interval> refuses before the surgery: {:?}", e.kind);
+            };
+            assert_eq!(*site, "surgery contact edge", "{:?}", e.kind);
+            let topo::EulerOpError::DescriptionUncertified {
+                error: geom_brep::CertifyError::Escalated { cause, .. },
+                ..
+            } = source.as_ref()
+            else {
+                panic!("the contact edge refuses on another cause: {source:?}");
+            };
+            assert_eq!(cause.predicate, Some("pcurve_map_residual"), "{cause:?}");
+            assert!(
+                e.escalations
+                    .iter()
+                    .any(|x| x.predicate() == "pcurve_map_residual"),
+                "and it is logged"
+            );
+        }
+        other => panic!("no result of its own: {other:?}"),
     }
 }

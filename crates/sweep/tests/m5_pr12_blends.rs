@@ -473,18 +473,18 @@ fn the_rim_trimlines_are_tangency_loci_with_definite_second_order_separation() {
     }
 }
 
-/// **A band cylinder's radius is minted where the band is**: the
-/// post-battery mint decides the ball's radius positive on the run's
-/// band and states the cylinder at it, and a radius in the band is
-/// `Unminted::Ball`, the mint's own escalation. No request the doors
-/// admit reaches that refusal: predicate 1 escalates a radius in the
-/// band first.
+/// **A band cylinder's radius is minted where its arm was decided**:
+/// the post-battery mint decides the ball's radius positive on the band
+/// the arm was regulated on and states the cylinder at it. A radius in
+/// the band never reaches the mint: predicate 3 decides the straight
+/// spine's margin, the radius itself, on the same band first, and
+/// escalates (as predicate 1 does on any request the doors admit).
 ///
-/// Mutant: `Regulated::mint` stating the cylinder on any verdict of the
-/// band (the witness's `Positive` arm widened) mints the in-band band.
+/// Mutant: `ArmRecord::regulated` stating a cylinder without its
+/// straight decision lets the in-band record through to the mint.
 #[test]
-fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
-    use sweep::blend::arms::Unminted;
+fn a_band_cylinders_radius_is_minted_on_the_band_it_was_decided_on() {
+    use sweep::blend::arms::Unregulated;
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let record = |r: f64| {
         plane_plane_blend(
@@ -497,24 +497,24 @@ fn a_band_cylinders_radius_is_minted_on_the_runs_band() {
             band,
         )
         .expect("the ball is a size")
-        // Predicate 3's straight decision skipped, as predicate 1 is: the
-        // row reaches the mint's own refusal.
-        .regulated("fillet3_spine_regularity", band, |_| Ok::<(), ()>(()))
-        .expect("a cylinder's band regulates")
     };
-    let minted = record(0.05).mint(band).expect("a band past the tolerance");
+    let minted = record(0.05)
+        .regulated(band)
+        .expect("a ball past the band regulates")
+        .mint()
+        .expect("a band past the tolerance");
     let Surface::Cylinder { radius, .. } = minted.surface else {
         panic!("a plane–plane blend is a cylinder");
     };
     assert_eq!(radius.get().to_bits(), 0.05_f64.to_bits());
 
     let in_band = 0.5 * (band.zero() + band.escalate());
-    match record(in_band).mint(band) {
-        Err(Unminted::Ball(source)) => {
-            assert_eq!(source.predicate, Some("surface_radius_positive"));
+    match record(in_band).regulated(band) {
+        Err(Unregulated::Escalated(source)) => {
+            assert_eq!(source.predicate, Some("fillet3_spine_regularity"));
             assert_eq!(source.band, band);
         }
-        other => panic!("a radius in the band is not minted: {other:?}"),
+        other => panic!("a radius in the band is not regulated: {other:?}"),
     }
 }
 
@@ -553,9 +553,9 @@ fn a_torus_mints_only_from_its_own_records_token() {
             panic!("a pip rim's band is a torus");
         };
         let minted = record
-            .regulated("fillet3_spine_regularity", band, |_| Ok::<(), ()>(()))
+            .regulated(band)
             .expect("predicate 3 passes its own spine")
-            .mint(band)
+            .mint()
             .expect("its own token mints it");
         let Surface::Torus { ring, .. } = minted.surface else {
             panic!("a torus");

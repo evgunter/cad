@@ -2823,7 +2823,7 @@ pub fn minted_arm<E: core::fmt::Debug>(
     let record = record.unwrap_or_else(|e| panic!("the arm states its record, got {e:?}"));
     let band = Band::linear(tol).expect("the run's band");
     regulated(record, band)
-        .mint(band)
+        .mint()
         .unwrap_or_else(|e| panic!("the band mints, got {e:?}"))
 }
 
@@ -2837,24 +2837,15 @@ pub fn minted_arm<E: core::fmt::Debug>(
 /// Where predicate 3 refuses the spine.
 #[must_use]
 pub fn regulated(record: ArmRecord<f64>, band: Band) -> crate::blend::arms::Regulated<f64> {
-    let decided = if record.band.ball().is_some() {
-        crate::blend::battery::regulate(
-            record,
-            (EdgeKey::default(), band),
-            |radius| {
-                crate::blend::battery::spine_regularity(
-                    crate::blend::arms::Spine::Straight,
-                    radius,
-                    (EdgeKey::default(), band),
-                )
-                .map(|_| ())
-            },
-            |miss, ball| crate::blend::battery::spine_miss(miss, ball, (EdgeKey::default(), band)),
-        )
+    if record.band.ball().is_some() {
+        record
+            .regulated(band)
+            .unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e:?}"))
     } else {
-        crate::blend::battery::ruled(record, EdgeKey::default())
-    };
-    decided.unwrap_or_else(|e| panic!("predicate 3 passes the spine, got {e}"))
+        record
+            .ruled(band)
+            .unwrap_or_else(|e| panic!("a chamfer's band is ruled, got {e:?}"))
+    }
 }
 
 /// **[`minted_arm`] as a method**: a bare arm's record minted as the

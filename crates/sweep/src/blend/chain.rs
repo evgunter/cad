@@ -82,12 +82,12 @@ impl<T: Real, B: Banded<T>> Link<T, B> {
     /// one reading of [`Link::trim_on`] the battery has.
     pub(crate) fn trim_record(&self, face: FaceKey) -> Option<&TrimRecord<T>> {
         self.stands_on(face)
-            .then(|| self.blend.record().trims(self.face_a == face).0)
+            .then(|| Banded::trims(&self.blend, self.face_a == face).0)
     }
 
     /// The link's band as numbers.
-    pub(crate) fn band(&self) -> &BandRecord<T> {
-        &self.blend.record().band
+    pub(crate) fn band(&self) -> BandRecord<T> {
+        Banded::band(&self.blend)
     }
 }
 
@@ -552,10 +552,17 @@ pub(super) fn break_at_turns<T: Real, B>(chain: Chain<T, B>, turns: &[usize]) ->
                 .filter(|j| j.leaving == j.arriving + 1)
                 .collect();
             junctions.sort_by_key(|j| j.arriving);
-            let rest: Option<Vec<Link<T, B>>> = rest.iter().map(|&i| links[i].take()).collect();
+            // The runs partition the walk, so each link is taken once.
+            let mut take = |i: usize| {
+                links[i]
+                    .take()
+                    .unwrap_or_else(|| unreachable!("a turn's runs partition the chain's links"))
+            };
+            let first = take(first);
+            let rest: Vec<Link<T, B>> = rest.iter().map(|&i| take(i)).collect();
             Some(Chain::new(
-                links[first].take()?,
-                rest?,
+                first,
+                rest,
                 junctions,
                 ChainClosure::Open { head, tail },
             ))

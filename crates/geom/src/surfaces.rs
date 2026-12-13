@@ -540,12 +540,9 @@ impl SurfaceKind {
 /// band puts `r` past it too. [`RingTorus::of_regular_spine`] takes the
 /// token as its ring without a further decision.
 ///
-/// **What a holder may assume**: the token was decided for exactly the
-/// radii and the band it carries, and it is the only holder of them a
-/// ring is made from: a fillet's band holds the token in place of its
-/// spine and tube (`sweep`'s `Regulated`), so nothing matches a token to
-/// numbers held elsewhere. It is neither `Clone` nor `Copy`, so it mints
-/// one ring.
+/// **What a holder may assume**: the token was decided regular for
+/// exactly the radii it carries, on the band its mint was handed. It is
+/// neither `Clone` nor `Copy`, so it mints one ring.
 ///
 /// A token is minted only by the decision:
 ///
@@ -591,6 +588,20 @@ pub enum SpineMiss<T> {
         /// Its verdict.
         verdict: Result<geom_core::Sign, geom_core::Indeterminate>,
     },
+}
+
+impl<T: Copy> SpineRegular<T> {
+    /// The spine's radius the token was decided regular for.
+    #[must_use]
+    pub fn spine(&self) -> geom_core::Size<T> {
+        self.spine
+    }
+
+    /// The tube's radius the token was decided regular for.
+    #[must_use]
+    pub fn tube(&self) -> geom_core::Size<T> {
+        self.tube
+    }
 }
 
 impl<T: geom_core::Decide> SpineRegular<T> {

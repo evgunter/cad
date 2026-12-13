@@ -444,13 +444,9 @@ fn the_plane_plane_bands_u_ref_is_its_first_supports_foot_direction() {
             geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
         )
         .expect("the arm records")
-        .regulated(
-            "fillet3_spine_regularity",
-            geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
-            |_| Ok::<(), ()>(()),
-        )
+        .regulated(geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"))
         .expect("a cylinder's band regulates")
-        .mint(geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"))
+        .mint()
         .expect("a cylinder needs no token");
         let Surface::Cylinder { frame, .. } = blend.surface else {
             panic!("{convexity}: the plane–plane arm mints a cylinder at Interval");

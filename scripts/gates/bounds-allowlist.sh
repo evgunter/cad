@@ -911,20 +911,7 @@ BOUNDS_ALLOWLIST=(
   # `cap_departure` (`classify_reported`, `Decide` alone) and carries
   # that report, instead of asking `cap_transverse` for an ellipse it
   # only refused on; no bound was added.
-  # 20 -> 21 (spine-token, the fillet's token as the band's only holder
-  # of its radii): predicate 3's refusal of a circular spine is told by
-  # `spine_miss`, split out of `spine_regularity` so the record's own
-  # regulation (`regulate`, `Decide` alone) and the bare-spine door share
-  # it. It reads the brackets of numbers already decided into the
-  # refusal's payload (`classified`, and `measured` into
-  # `ClassifiedMargin::of` for the ring half, the ball's `lo()`), as
-  # `spine_regularity` does in place: the token's mint decides through
-  # `decide`, which hands back no report to read a margin off. It decides
-  # nothing. No other bound was added: the record path and the per-chain
-  # map take `Decide` or `Real` alone, and the steps that read a
-  # regulated link are generic over `Banded` beside the bounds they
-  # already wrote.
-  'crates/sweep/src/blend/battery.rs 21 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
+  'crates/sweep/src/blend/battery.rs 20 M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery'
   # build.rs 5 -> 3 (ONEHOME, finished-body doors): `fillet_edges` and
   # `chamfer_edges` take the scalar's finished body (`F: FinishedBody`),
   # so their `T: Decide + Bounds` is now `F::Scalar: Bounds` in a

@@ -66,23 +66,19 @@
 //!
 //! Every arm returns a record of numbers ([`ArmRecord`]): its band's
 //! frame and sizes, its spine, and on each support the trimline's
-//! numbers and the EXACT setback — and the battery consumes the setback
-//! from HERE, not from a parallel first-order estimate. That is what
-//! makes the ordering claim honest: the quantity predicate 2 refuses
-//! on is bit-for-bit the quantity the entity is minted from. A record
-//! holds no [`Surface`] and no [`Curve3`]; the battery reads its numbers,
-//! and the one post-battery mint ([`Regulated::mint`]) states the band
-//! and its trimlines once every predicate has passed.
+//! numbers and the exact setback the battery consumes, so the quantity
+//! predicate 2 refuses on is the quantity the entity is minted from. A
+//! record holds no [`Surface`] and no [`Curve3`].
 //!
-//! **A size an arm computes stays a number until the mint**: the spine
-//! `s` and each trim circle's radius ride the record unminted, so every
-//! predicate that reads the link decides on them first, as on any input,
-//! and only a size the battery passed reaches [`Size::new`] at the mint
-//! ([`Regulated::mint`], [`ArmRefusal`]). The spine is minted where
-//! predicate 3 decides it ([`geom::SpineRegular::regular_as`]). The
-//! ball's radius is the request's, minted by the arm at its given role
-//! ([`Size::given`]).
-//!
+//! **Predicate 3 turns a record into a [`Regulated`] arm**
+//! ([`ArmRecord::regulated`], [`ArmRecord::ruled`] for a chamfer): a
+//! circular spine and its tube are minted there into the token that
+//! decided them ([`geom::SpineRegular::regular_as`]), which holds them
+//! from then on. The one post-battery mint ([`Regulated::mint`]) states
+//! the band and its trimlines from the regulated arm, on the band it was
+//! decided on; a trim circle's radius reaches [`Size::new`] only there
+//! ([`ArmRefusal`]). The ball's radius is the request's, minted by the
+//! arm at its given role ([`Size::given`]).
 //!
 //! **Sense, from stored structure** (S10/S11): a blend face's chart
 //! normal agrees with the material's outward normal exactly when the
@@ -379,23 +375,31 @@ impl<T: Real> ArmRecord<T> {
     }
 }
 
-/// **A band read as its numbers**: the record itself in the battery,
-/// the record a minted band was stated from after it. A reader that
-/// needs numbers only reads them through this, on either side.
+/// **A band read as its numbers**, on any side of the battery: a
+/// record, a regulated arm (a torus's spine and tube read off its
+/// token), a minted band.
 pub trait Banded<T: Real> {
     /// The band's numbers.
-    fn record(&self) -> &ArmRecord<T>;
+    fn band(&self) -> BandRecord<T>;
+    /// The trim on one support, then the other's ([`EdgeBlend::trims`]).
+    fn trims(&self, first_is_a: bool) -> (&TrimRecord<T>, &TrimRecord<T>);
 }
 
 impl<T: Real> Banded<T> for ArmRecord<T> {
-    fn record(&self) -> &ArmRecord<T> {
-        self
+    fn band(&self) -> BandRecord<T> {
+        self.band
+    }
+    fn trims(&self, first_is_a: bool) -> (&TrimRecord<T>, &TrimRecord<T>) {
+        in_order(&self.trim_a, &self.trim_b, first_is_a)
     }
 }
 
 impl<T: Real> Banded<T> for EdgeBlend<T> {
-    fn record(&self) -> &ArmRecord<T> {
-        &self.record
+    fn band(&self) -> BandRecord<T> {
+        self.record.band
+    }
+    fn trims(&self, first_is_a: bool) -> (&TrimRecord<T>, &TrimRecord<T>) {
+        self.record.trims(first_is_a)
     }
 }
 
@@ -419,36 +423,50 @@ pub enum Unminted {
     HalfAngle(geom::HalfAngleRefusal),
 }
 
-/// **A link's arm once predicate 3 has decided it**: the record the
-/// battery read, and its band as the post-battery mint states it. A
-/// torus band holds predicate 3's token in place of its spine and tube
-/// ([`geom::SpineRegular`]): the token was decided on this record's own
-/// spine and ball by [`ArmRecord::regulated`], which mints it there and
-/// holds it in the record's place, so the band's ring is made from the
-/// radii it was decided for and no other. There is no door from a
-/// record's torus to a ring but this one ([`ArmRecord::ruled`], the
-/// other constructor, takes no torus).
+/// **A link's arm once predicate 3 has decided it**, on the band it
+/// was decided on. Its torus band holds predicate 3's token
+/// ([`geom::SpineRegular`]) in place of a spine and a tube: the token is
+/// the arm's only holder of those radii, minted from the record's own
+/// by [`ArmRecord::regulated`]. A straight spine's band is a cylinder
+/// whose ball's radius that constructor decided past the band
+/// (`r − r²·0`, under predicate 3's row). A chamfer's band
+/// ([`ArmRecord::ruled`]) has no spine to decide.
 ///
-/// A token for another spine has no spelling: a `Regulated`'s fields
-/// are private, and neither constructor takes a token.
+/// The mint ([`Regulated::mint`]) takes no band and no token: it states
+/// the surface on the band the arm was decided on, a torus's ring from
+/// its token. Nothing else builds one:
 ///
 /// ```compile_fail,E0451
 /// fn crossed<T: geom_core::Real>(
-///     record: sweep::blend::arms::ArmRecord<T>,
 ///     band: sweep::blend::arms::RegularBand<T>,
+///     trims: [sweep::blend::arms::TrimRecord<T>; 2],
+///     decided: geom_core::Band,
 /// ) -> sweep::blend::arms::Regulated<T> {
-///     sweep::blend::arms::Regulated { record, band }
+///     let [trim_a, trim_b] = trims;
+///     sweep::blend::arms::Regulated { band, trim_a, trim_b, decided }
+/// }
+/// ```
+///
+/// and no band but its own reaches the mint:
+///
+/// ```compile_fail,E0061
+/// fn elsewhere(
+///     arm: sweep::blend::arms::Regulated<f64>,
+///     band: geom_core::Band,
+/// ) {
+///     let _ = arm.mint(band);
 /// }
 /// ```
 #[derive(Debug)]
 pub struct Regulated<T: Real> {
-    record: ArmRecord<T>,
     band: RegularBand<T>,
+    trim_a: TrimRecord<T>,
+    trim_b: TrimRecord<T>,
+    decided: geom_core::Band,
 }
 
-/// **A regulated arm's band, as the mint states it** ([`Regulated`]):
-/// the record's band, a torus's spine and tube replaced by the token
-/// predicate 3 decided them regular with.
+/// **A regulated arm's band** ([`Regulated`]): a record's band, a
+/// torus's spine and tube held by their token.
 #[derive(Debug)]
 pub enum RegularBand<T: Real> {
     /// The cylinder about a straight spine.
@@ -458,12 +476,11 @@ pub enum RegularBand<T: Real> {
         /// The ball's radius.
         radius: Size<T>,
     },
-    /// The torus about a circular spine, its ring's radii held by the
-    /// token alone.
+    /// The torus about a circular spine.
     Torus {
         /// The band's frame: origin the spine's centre, axis its normal.
         frame: geom::Frame<T>,
-        /// Predicate 3's token for this record's spine and ball.
+        /// Predicate 3's token: the spine and the tube.
         ring: geom::SpineRegular<T>,
     },
     /// The chamfer's plane strip.
@@ -480,101 +497,150 @@ pub enum RegularBand<T: Real> {
     },
 }
 
-/// **Why a record could not be regulated**: predicate 3's refusal of
-/// a circular spine, the caller's of a straight one, or a band asked
-/// the wrong question.
+/// **Why predicate 3 did not regulate a record** ([`ArmRecord::regulated`]).
 #[derive(Debug)]
-pub enum Unregulated<T, E> {
-    /// A straight spine refused by the caller's decision.
-    Refused(E),
-    /// A circular spine the token's one mint refused
+pub enum Unregulated<T> {
+    /// A straight spine's margin, the ball's radius `r`, escalated.
+    Escalated(geom_core::Indeterminate),
+    /// A straight spine's margin decided `sign`, not `Positive`.
+    Straight {
+        /// The margin `r − r²·0`.
+        margin: T,
+        /// Its sign.
+        sign: geom_core::Sign,
+        /// The ball's radius.
+        ball: Size<T>,
+    },
+    /// A circular spine the token's mint refused
     /// ([`geom::SpineRegular::regular_as`]).
-    Spine(geom::SpineMiss<T>),
-    /// A rolling ball's band asked nothing, or a band with no ball asked
-    /// predicate 3: a caller that mistook the request's kind, a kernel
-    /// defect.
-    Defect(&'static str),
+    Spine {
+        /// The mint's refusal.
+        miss: geom::SpineMiss<T>,
+        /// The ball's radius.
+        ball: Size<T>,
+    },
+    /// A band with no rolling ball (a chamfer's): predicate 3 asks it
+    /// nothing, and only [`ArmRecord::ruled`] takes it.
+    NoBall,
+}
+
+/// **A rolling ball's band handed to [`ArmRecord::ruled`]**, which takes
+/// only a chamfer's: predicate 3 decides a ball's band
+/// ([`ArmRecord::regulated`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RollingBall;
+
+/// **Predicate 3 on a straight spine**: the margin `r − r²·0`, the
+/// ball's radius `r`, decided `Positive` on `band` under
+/// [`super::BlendDecision::SpineRegularity`]'s row.
+///
+/// # Errors
+///
+/// [`Unregulated::Escalated`] or [`Unregulated::Straight`].
+pub(crate) fn straight_spine<T: geom_core::Decide>(
+    radius: Size<T>,
+    band: geom_core::Band,
+) -> Result<(), Unregulated<T>> {
+    let row = super::BlendDecision::SpineRegularity.predicate();
+    let r = radius.get();
+    let margin = r - r.powi(2) * Spine::<T>::Straight.curvature();
+    match geom_core::k_stats::decide(row, geom_core::Margin::of(margin), band) {
+        Ok(geom_core::Sign::Positive) => Ok(()),
+        Ok(sign) => Err(Unregulated::Straight {
+            margin,
+            sign,
+            ball: radius,
+        }),
+        Err(source) => Err(Unregulated::Escalated(source)),
+    }
 }
 
 impl<T: geom_core::Decide> ArmRecord<T> {
-    /// **This record once predicate 3 has decided its rolling ball's
-    /// spine** ([`Regulated`]), one of the two constructors. A circular
-    /// spine is decided here, on the record's OWN spine and ball, by the
-    /// token's one mint ([`geom::SpineRegular::regular_as`] under `site`
-    /// on `band`), and the token takes the place of the spine and tube; a
-    /// straight spine is decided by `straight` on the ball's radius.
+    /// **This record once predicate 3 has decided it on `band`**
+    /// ([`Regulated`]): a circular spine by the token's one mint on the
+    /// record's own spine and ball, a straight one by its margin `r`,
+    /// both under [`super::BlendDecision::SpineRegularity`]'s row.
     ///
     /// # Errors
     ///
-    /// [`Unregulated::Spine`] where the mint refuses the circular spine;
-    /// [`Unregulated::Refused`] with `straight`'s refusal;
-    /// [`Unregulated::Defect`] for a band with no ball.
-    pub fn regulated<E>(
-        self,
-        site: &'static str,
-        band: geom_core::Band,
-        straight: impl FnOnce(Size<T>) -> Result<(), E>,
-    ) -> Result<Regulated<T>, Unregulated<T, E>> {
+    /// [`Unregulated`]: the straight margin escalated or not `Positive`,
+    /// the circular spine refused, or a band with no ball.
+    pub fn regulated(self, band: geom_core::Band) -> Result<Regulated<T>, Unregulated<T>> {
+        let row = super::BlendDecision::SpineRegularity.predicate();
         let regular = match self.band {
             BandRecord::Torus { frame, spine, tube } => RegularBand::Torus {
                 frame,
-                ring: geom::SpineRegular::regular_as(site, spine, tube, band)
-                    .map_err(Unregulated::Spine)?,
+                ring: geom::SpineRegular::regular_as(row, spine, tube, band)
+                    .map_err(|miss| Unregulated::Spine { miss, ball: tube })?,
             },
             BandRecord::Cylinder { frame, radius } => {
-                straight(radius).map_err(Unregulated::Refused)?;
+                straight_spine(radius, band)?;
                 RegularBand::Cylinder { frame, radius }
             }
             BandRecord::Strip { .. } | BandRecord::Frustum { .. } => {
-                return Err(Unregulated::Defect(NO_BALL_ASKED));
+                return Err(Unregulated::NoBall);
             }
         };
         Ok(Regulated {
-            record: self,
             band: regular,
+            trim_a: self.trim_a,
+            trim_b: self.trim_b,
+            decided: band,
         })
     }
 }
 
 impl<T: Real> ArmRecord<T> {
-    /// **A chamfer's record, which predicate 3 asks nothing**
-    /// ([`Regulated`]), the other constructor: a ruled band has no spine
-    /// to decide.
+    /// **A chamfer's record on `band`, which predicate 3 asks nothing**
+    /// ([`Regulated`]): a ruled band has no spine to decide.
     ///
     /// # Errors
     ///
-    /// [`Unregulated::Defect`] for a rolling ball's band, which only
-    /// [`ArmRecord::regulated`] takes.
-    pub fn ruled<E>(self) -> Result<Regulated<T>, Unregulated<T, E>> {
+    /// [`RollingBall`] for a ball's band.
+    pub fn ruled(self, band: geom_core::Band) -> Result<Regulated<T>, RollingBall> {
         let regular = match self.band {
             BandRecord::Strip { frame } => RegularBand::Strip { frame },
             BandRecord::Frustum { frame, half_angle } => RegularBand::Frustum { frame, half_angle },
-            BandRecord::Torus { .. } | BandRecord::Cylinder { .. } => {
-                return Err(Unregulated::Defect(A_BALL_NOT_ASKED));
-            }
+            BandRecord::Torus { .. } | BandRecord::Cylinder { .. } => return Err(RollingBall),
         };
         Ok(Regulated {
-            record: self,
             band: regular,
+            trim_a: self.trim_a,
+            trim_b: self.trim_b,
+            decided: band,
         })
     }
 }
 
-/// [`Unregulated::Defect`]'s sentences.
-pub(crate) const A_BALL_NOT_ASKED: &str = "a rolling ball's band was not asked predicate 3";
-pub(crate) const NO_BALL_ASKED: &str = "a fillet link's band is not a rolling ball's";
-
 impl<T: Real> Banded<T> for Regulated<T> {
-    fn record(&self) -> &ArmRecord<T> {
-        &self.record
+    fn band(&self) -> BandRecord<T> {
+        match &self.band {
+            RegularBand::Cylinder { frame, radius } => BandRecord::Cylinder {
+                frame: *frame,
+                radius: *radius,
+            },
+            RegularBand::Torus { frame, ring } => BandRecord::Torus {
+                frame: *frame,
+                spine: ring.spine().get(),
+                tube: ring.tube(),
+            },
+            RegularBand::Strip { frame } => BandRecord::Strip { frame: *frame },
+            RegularBand::Frustum { frame, half_angle } => BandRecord::Frustum {
+                frame: *frame,
+                half_angle: *half_angle,
+            },
+        }
+    }
+    fn trims(&self, first_is_a: bool) -> (&TrimRecord<T>, &TrimRecord<T>) {
+        in_order(&self.trim_a, &self.trim_b, first_is_a)
     }
 }
 
 impl<T: Real> Regulated<T> {
     /// **The one post-battery mint**: the band and its trimlines, stated
-    /// once the battery has passed on `band`. A torus's ring is its
-    /// token's ([`geom::RingTorus::of_regular_spine`]); every other band
-    /// is stated from the numbers it holds.
+    /// on the band the arm was decided on. A torus's ring is its token's
+    /// ([`geom::RingTorus::of_regular_spine`]); every other band is
+    /// stated from the numbers it holds.
     ///
     /// # Errors
     ///
@@ -582,10 +648,16 @@ impl<T: Real> Regulated<T> {
     /// [`Unminted::Ball`] for a cylinder's radius the band does not
     /// decide positive;
     /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none.
-    pub fn mint(self, band: geom_core::Band) -> Result<EdgeBlend<T>, Unminted>
+    pub fn mint(self) -> Result<EdgeBlend<T>, Unminted>
     where
         T: geom_core::Decide,
     {
+        let record = ArmRecord {
+            band: self.band(),
+            trim_a: self.trim_a,
+            trim_b: self.trim_b,
+        };
+        let band = self.decided;
         let surface = match self.band {
             RegularBand::Torus { frame, ring } => Surface::Torus {
                 frame,
@@ -602,7 +674,6 @@ impl<T: Real> Regulated<T> {
                 half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
             },
         };
-        let record = self.record;
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
             surface,
