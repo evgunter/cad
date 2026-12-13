@@ -100,6 +100,8 @@ mod chart_singularity_sweep;
 mod closed_form_limb2;
 #[path = "cone_torus_pose.rs"]
 mod cone_torus_pose;
+#[path = "r2_edge_door_probes.rs"]
+mod r2_edge_door_probes;
 
 #[path = "axis_rows_read_as_one_sum.rs"]
 mod axis_rows_read_as_one_sum;
