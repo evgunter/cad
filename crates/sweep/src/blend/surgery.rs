@@ -2586,9 +2586,8 @@ pub(super) fn stored_piece<T: Real>(
 
 /// **How near and how far one boundary piece comes to a point `c`**:
 /// `(near, far)` with `near ≤ ‖p − c‖ ≤ far` for every point `p` of
-/// `carrier` over the window `(ta, tb)`, in closed form; `None` for a
-/// carrier with no closed form here (neither a line, a circle nor an
-/// ellipse).
+/// `carrier` over the window `(ta, tb)`; `None` for a carrier read by
+/// none of the arms here (neither a line, a circle nor an ellipse).
 ///
 /// On a LINE the distance is convex, so `far` is the larger end and
 /// `near` the distance to `c`'s foot clamped into the window, read on

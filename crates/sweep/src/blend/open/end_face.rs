@@ -267,9 +267,10 @@ impl<T: Decide + Bounds> EndCut<T> {
 ///   lowest along `dₖ`, only where `E`'s outward normal is the
 ///   direction in which the function keeps growing (the reach) or
 ///   falling (a floor); `S` lies outside `E` there — and `center`,
-///   `E`'s own centre, inside it — so `S` runs on past that point. So `reach` and the floors are those extremes over the two
-///   rim pieces, each in closed form over its own window
-///   ([`piece_distance`], [`piece_along`]).
+///   `E`'s own centre, inside it — so `S` runs on past that point. So
+///   `reach` and the floors are those extremes over the two rim
+///   pieces, each read over its own window ([`piece_distance`],
+///   [`piece_along`]).
 ///
 /// The directions `dₖ` are free for soundness — every unit direction
 /// gives a sound floor. They are `toward`, the unit direction from
@@ -687,7 +688,8 @@ fn conic_off_segment<T: Bounds>(
 }
 
 /// **A lower bound on the distance between two conic pieces in one
-/// plane**, each read whole: every point of the other piece is
+/// plane**, each conic's whole carrier read against the other's piece:
+/// every point of the other piece is
 /// `‖x − o‖ ∈ [near, far]` from its centre ([`piece_distance`]), so at
 /// least `near − radius` from it outside and `radius − far` inside. An
 /// ellipse is read the same way through the disc of its major
@@ -984,7 +986,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                 unbuilt_geometry(
                     EntityId::Edge(rims[i].0),
                     "an end face's rim is neither a line, a circle nor an ellipse, the only \
-                     rims the sliver's extent is closed-form over",
+                     rims the sliver's extent is read over",
                 )
             };
             let (_, far) = piece_distance(carrier, *window, center).ok_or_else(unsupported)?;
