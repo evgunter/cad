@@ -327,3 +327,276 @@ fn a_size_just_under_the_stated_bound_passes_on_a_parallelogram() {
         );
     }
 }
+
+// ---------------------------------------------------------------
+// Delta review of PR 9168 at cb979d5e51 (uncommitted reviewer rows).
+// ---------------------------------------------------------------
+
+fn review_solid(tag: &str, loops: Vec<LoopProgram<Formula>>, height: f64) -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
+    let (doc, profile) = mint(
+        &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
+        Node::Profile(ProfileProgram { loops, ids: Vec::new(), on: None }),
+    );
+    let (doc, extrude) = mint(&doc, Node::Extrude { profile: profile.into(), distance: mm(height) });
+    let ev = eval(&doc);
+    let edges = editor_core::all_edges(&ev, extrude);
+    (doc, extrude, edges)
+}
+
+fn review_try(base: &ProfileDoc, extrude: RecipeNodeId, edges: &[editor_core::StableName], size: f64, chamfer: bool) -> Option<(ProfileDoc, NodeError)> {
+    let node = if chamfer {
+        Node::chamfer(extrude, mm(size), edges.to_vec())
+    } else {
+        Node::fillet(extrude, mm(size), edges.to_vec())
+    };
+    let (doc, node) = mint(base, node);
+    match eval(&doc).nodes.get(&node) {
+        Some(NodeResult::Failed(error)) => Some((doc.clone(), error.clone())),
+        _ => None,
+    }
+}
+
+fn review_is_clearance(e: &NodeError) -> bool {
+    matches!(&e.kind, editor_core::NodeErrorKind::Blend { error: sweep::blend::BlendError::FaceClearanceUncertified { .. }, .. })
+}
+
+/// Probes one request: returns (report line, hard violation, soft violation).
+fn review_probe(label: &str, base: &ProfileDoc, extrude: RecipeNodeId, edges: &[editor_core::StableName], size: f64, chamfer: bool) -> (String, bool, bool) {
+    let what = if chamfer { "chamfer" } else { "fillet" };
+    let Some((d, e)) = review_try(base, extrude, edges, size, chamfer) else {
+        return (format!("{label} {what} {size}: builds"), false, false);
+    };
+    let failure = e.failure(&d, Speaker::of(&d));
+    let n = failure.notation(Notation::DEFAULT);
+    let head = failure.headline(n).to_string();
+    let bound = failure.levers.iter().find_map(|l| match l {
+        FailureLever::Slot { under: Some(under), .. } => Some(geom_core::Tell::told_in(under, n).to_string()),
+        _ => None,
+    });
+    let mut line = format!("{label} {what} {size}: clearance={} | {head} | under={bound:?}", review_is_clearance(&e));
+    let (mut hard, mut soft) = (false, false);
+    if let Some(b) = bound {
+        let b: f64 = b.trim_end_matches(" mm").parse().unwrap_or_else(|_| panic!("bound reads mm: {b}"));
+        for k in [0.999, 0.99999] {
+            match review_try(base, extrude, edges, b * k, chamfer) {
+                None => line.push_str(&format!(" | {k}x builds")),
+                Some((d2, e2)) => {
+                    let f2 = e2.failure(&d2, Speaker::of(&d2));
+                    let n2 = f2.notation(Notation::DEFAULT);
+                    let b2 = f2.levers.iter().find_map(|l| match l {
+                        FailureLever::Slot { under: Some(under), .. } => Some(geom_core::Tell::told_in(under, n2).to_string()),
+                        _ => None,
+                    });
+                    if review_is_clearance(&e2) { hard = true } else { soft = true }
+                    line.push_str(&format!(" | {k}x FAILS clearance={} [{}] under={b2:?}", review_is_clearance(&e2), f2.headline(n2)));
+                }
+            }
+        }
+    }
+    (line, hard, soft)
+}
+
+fn review_sweep(label: &str, base: &ProfileDoc, extrude: RecipeNodeId, requests: &[Vec<editor_core::StableName>], sizes: &[f64]) -> (usize, usize) {
+    let (mut hard, mut soft) = (0, 0);
+    for (i, req) in requests.iter().enumerate() {
+        for &size in sizes {
+            for chamfer in [false, true] {
+                let (line, h, s) = review_probe(&format!("{label}#{i}"), base, extrude, req, size, chamfer);
+                if h || s || std::env::var_os("REVIEW2_VERBOSE").is_some() {
+                    println!("{line}");
+                }
+                hard += usize::from(h);
+                soft += usize::from(s);
+            }
+        }
+    }
+    (hard, soft)
+}
+
+fn review_rect(w: f64, h: f64) -> LoopProgram<Formula> {
+    LoopProgram::Rectangle { centre: [mm(w / 2.0), mm(h / 2.0)], width: mm(w), height: mm(h) }
+}
+
+#[test]
+fn review2_single_edges_plate_and_parallelogram() {
+    let mut total = (0, 0);
+    let (doc, ex, edges) = review_solid("r2-plate", vec![review_rect(80.0, 50.0)], 10.0);
+    let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
+    let r = review_sweep("plate", &doc, ex, &reqs, &[60.0, 90.0, 30.0]);
+    total = (total.0 + r.0, total.1 + r.1);
+    let (doc, ex, edges) = review_solid("r2-para", vec![chain(&[[0.0, 0.0], [80.0, 0.0], [105.0, 43.301_270_189], [25.0, 43.301_270_189]])], 10.0);
+    let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
+    let r = review_sweep("para", &doc, ex, &reqs, &[150.0, 100.0, 60.0, 45.0]);
+    total = (total.0 + r.0, total.1 + r.1);
+    let (doc, ex, edges) = review_solid("r2-L", vec![chain(&[[0.0, 0.0], [80.0, 0.0], [80.0, 20.0], [30.0, 20.0], [30.0, 60.0], [0.0, 60.0]])], 40.0);
+    let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
+    let r = review_sweep("L", &doc, ex, &reqs, &[70.0, 45.0, 25.0]);
+    total = (total.0 + r.0, total.1 + r.1);
+    println!("TOTAL hard={} soft={}", total.0, total.1);
+    assert_eq!(total.0, 0, "a size under a stated bound failed the clearance screen again");
+}
+
+#[test]
+fn review2_holed_plate() {
+    let mut total = (0, 0);
+    for (tag, hole) in [("centre", [40.0, 25.0, 5.0]), ("near", [40.0, 10.0, 5.0]), ("big", [40.0, 25.0, 15.0])] {
+        let (doc, ex, edges) = review_solid(&format!("r2-holed-{tag}"), vec![review_rect(80.0, 50.0), LoopProgram::Circle { centre: [mm(hole[0]), mm(hole[1])], radius: mm(hole[2]) }], 100.0);
+        let reqs: Vec<_> = edges.iter().map(|e| vec![e.clone()]).collect();
+        let r = review_sweep(&format!("holed-{tag}"), &doc, ex, &reqs, &[60.0, 49.0, 28.0, 12.0, 7.0]);
+        total = (total.0 + r.0, total.1 + r.1);
+    }
+    println!("TOTAL hard={} soft={}", total.0, total.1);
+    assert_eq!(total.0, 0, "a size under a stated bound failed the clearance screen again");
+}
+
+#[test]
+fn review2_two_edge_requests() {
+    let mut total = (0, 0);
+    for (tag, w, h, z) in [("plate", 80.0, 50.0, 10.0), ("long", 120.0, 50.0, 200.0)] {
+        let (doc, ex, edges) = review_solid(&format!("r2-two-{tag}"), vec![review_rect(w, h)], z);
+        let mut reqs = Vec::new();
+        for i in 0..edges.len() {
+            for j in (i + 1)..edges.len() {
+                reqs.push(vec![edges[i].clone(), edges[j].clone()]);
+            }
+        }
+        let r = review_sweep(&format!("two-{tag}"), &doc, ex, &reqs, &[60.0, 45.0, 27.0]);
+        total = (total.0 + r.0, total.1 + r.1);
+    }
+    println!("TOTAL hard={} soft={}", total.0, total.1);
+    assert_eq!(total.0, 0, "a size under a stated bound failed the clearance screen again");
+}
+
+fn review_bound_mm(d: &ProfileDoc, e: &NodeError) -> Option<f64> {
+    let failure = e.failure(d, Speaker::of(d));
+    let n = failure.notation(Notation::DEFAULT);
+    failure.levers.iter().find_map(|l| match l {
+        FailureLever::Slot { under: Some(under), .. } => {
+            let told = geom_core::Tell::told_in(under, n).to_string();
+            Some(told.trim_end_matches(" mm").parse().unwrap_or_else(|_| panic!("mm: {told}")))
+        }
+        _ => None,
+    })
+}
+
+/// **FAILS AT cb979d5e51.** The 80 x 50 plate, 100 tall, with a 5 mm
+/// hole at its middle; one long top edge filleted at 60 mm. The failure
+/// says "under 50 mm"; the pairwise screen stood down on the hole's
+/// ring (`battery::strip_decided`), so the bound never saw it, and a
+/// size just under the bound is refused by the same decision
+/// (`fillet3_face_clearance`) under another refusal.
+#[test]
+fn review2_a_size_under_the_stated_bound_builds_on_a_holed_plate() {
+    let (doc, ex, edges) = review_solid("r2-holed-centre", vec![review_rect(80.0, 50.0), LoopProgram::Circle { centre: [mm(40.0), mm(25.0)], radius: mm(5.0) }], 100.0);
+    let mut stated = 0;
+    let mut broken = Vec::new();
+    for edge in &edges {
+        for chamfer in [false, true] {
+            let req = vec![edge.clone()];
+            let Some((d, e)) = review_try(&doc, ex, &req, 60.0, chamfer) else { continue };
+            let Some(bound) = review_bound_mm(&d, &e) else { continue };
+            stated += 1;
+            if let Some((d2, e2)) = review_try(&doc, ex, &req, bound * 0.999, chamfer) {
+                // The largest size that does build, by bisection.
+                let (mut lo, mut hi) = (0.5, bound * 0.999);
+                let builds_lo = review_try(&doc, ex, &req, lo, chamfer).is_none();
+                for _ in 0..12 {
+                    let mid = 0.5 * (lo + hi);
+                    if review_try(&doc, ex, &req, mid, chamfer).is_none() { lo = mid } else { hi = mid }
+                }
+                broken.push(format!(
+                    "chamfer={chamfer} {edge:?}: said under {bound} mm; {} mm is refused: {} (builds at 0.5: {builds_lo}; largest building size found ~{lo:.2} mm)",
+                    bound * 0.999,
+                    e2.failure(&d2, Speaker::of(&d2)).line(Notation::DEFAULT)
+                ));
+            }
+        }
+    }
+    assert!(stated > 0, "the premise: some edge states a bound");
+    assert!(broken.is_empty(), "{} of {stated} stated bounds were followed by a refusal:\n{}", broken.len(), broken.join("\n"));
+}
+
+fn review_spike() -> (ProfileDoc, RecipeNodeId, Vec<editor_core::StableName>) {
+    review_solid(
+        "r2-spike",
+        vec![chain(&[[0.0, 0.0], [300.0, 0.0], [300.0, 100.0], [295.0, 100.0], [290.0, 5.0], [285.0, 100.0], [0.0, 100.0]])],
+        100.0,
+    )
+}
+
+/// The spike of `sweep`'s `a_spike_into_the_strip_refuses_at_the_strip_meter`,
+/// in millimetres: where the strip meter itself refuses (a 10 or 8 mm
+/// blend along the edge the spike comes within 5 mm of), its bound and
+/// its headline hold. Passes at cb979d5e51; the only row that reaches
+/// `Room::ToAnotherEdge`.
+#[test]
+fn review2_the_strip_meters_own_bound_holds_on_a_spike() {
+    let (doc, ex, edges) = review_spike();
+    let mut seen = 0;
+    for (i, edge) in edges.iter().enumerate() {
+        for chamfer in [false, true] {
+            for size in [10.0, 8.0] {
+                let (line, hard, soft) = review_probe(&format!("spike#{i}"), &doc, ex, &[edge.clone()], size, chamfer);
+                if line.contains("another edge") {
+                    seen += 1;
+                    println!("{line}");
+                    assert!(line.contains("does not fit in the 5 mm to another edge of this face") && line.contains("under=Some(\"5 mm\")"), "{line}");
+                    assert!(!hard && !soft, "under the strip meter's bound refuses: {line}");
+                }
+            }
+        }
+    }
+    assert!(seen > 0, "the premise: the strip meter refuses somewhere on the spike");
+}
+
+/// **FAILS AT cb979d5e51 (claim 1).** The same spike, a 40 mm blend:
+/// the pairwise screen refuses first, on its sampled gap to the spike
+/// (11.18 mm, where the spike's tip is 5 mm away), and states "under
+/// 11.1 mm". The strip meter never ran. A size under that bound passes
+/// the pairwise screen and is refused by the strip meter, the same
+/// `FaceClearanceUncertified`, which then says "under 5 mm".
+#[test]
+fn review2_a_size_under_the_pairwise_bound_clears_the_strip_meter_too() {
+    let (doc, ex, edges) = review_spike();
+    let mut stated = 0;
+    let mut broken = Vec::new();
+    for (i, edge) in edges.iter().enumerate() {
+        for chamfer in [false, true] {
+            let (line, hard, _) = review_probe(&format!("spike#{i}"), &doc, ex, &[edge.clone()], 40.0, chamfer);
+            stated += usize::from(line.contains("under=Some"));
+            if hard {
+                broken.push(line);
+            }
+        }
+    }
+    assert!(stated > 0, "the premise: a 40 mm blend states a bound somewhere");
+    assert!(broken.is_empty(), "a size under the stated bound fails the clearance screen again:\n{}", broken.join("\n"));
+}
+
+/// **FAILS AT cb979d5e51 (its last assertion, a nit).** The
+/// parallelogram in mm, its radius written in inches: a size just under
+/// the told bound builds, but the "three figures" are three figures of
+/// metres, so in inches the bound and the headline read at ten.
+#[test]
+fn review2_the_bound_told_in_inches_is_not_above_the_bound() {
+    let (doc, ex, edges) = review_solid("r2-inches", vec![chain(&[[0.0, 0.0], [80.0, 0.0], [105.0, 43.301_270_189], [25.0, 43.301_270_189]])], 200.0);
+    let inch = |x: f64| Formula::length_in(x, quantity::IN).unwrap();
+    let mut seen = 0;
+    for edge in edges.iter().filter(|name| format!("{name:?}").contains("LateralEdge")) {
+        let (d, node) = mint(&doc, Node::fillet(ex, inch(6.0), vec![edge.clone()]));
+        let ev = eval(&d);
+        let Some(NodeResult::Failed(e)) = ev.nodes.get(&node) else { panic!("6 in fails") };
+        let failure = e.failure(&d, Speaker::of(&d));
+        let n = failure.notation(Notation::DEFAULT);
+        let head = failure.headline(n).to_string();
+        let Some(FailureLever::Slot { under: Some(under), .. }) = failure.levers.first() else { panic!("a bound: {head}") };
+        let told = geom_core::Tell::told_in(under, n).to_string();
+        println!("inches: {head} | under {told}");
+        let bound: f64 = told.trim_end_matches(" in").parse().unwrap_or_else(|_| panic!("in: {told}"));
+        let (d2, node2) = mint(&doc, Node::fillet(ex, inch(bound * 0.9999), vec![edge.clone()]));
+        assert!(matches!(eval(&d2).nodes.get(&node2), Some(NodeResult::Ok(_))), "just under {told} builds");
+        assert!(told.trim_end_matches(" in").len() <= 6, "float noise in the told bound: {told}");
+        seen += 1;
+    }
+    assert!(seen > 0);
+}

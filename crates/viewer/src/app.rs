@@ -10023,6 +10023,110 @@ mod properties_pane_tests {
         );
     }
 
+    /// Delta review of PR 9168 (uncommitted): the failures of four
+    /// oversized fillets and two extrudes of no length, drawn in
+    /// `window`: every callout's title and headline, with where each was
+    /// painted.
+    fn review2_callouts(window: egui::Vec2, zero_extrudes: usize) -> Vec<(String, egui::Rect)> {
+        let mut driven = Driven::in_window(
+            Vec::new(),
+            |app| {
+                let tol = pncad::tolerance::witness();
+                let mut doc = app.session.committed_doc().clone();
+                for _ in 0..zero_extrudes {
+                    doc = crate::test_support::edited(
+                        &doc,
+                        pncad::document::DocEdit::InsertNode {
+                            node: Box::new(Node::Extrude {
+                                profile: startup_node(0).into(),
+                                distance: crate::test_support::len(0.0),
+                            }),
+                            fresh: Vec::new(),
+                        },
+                        tol,
+                    )
+                    .0;
+                }
+                app.session = crate::session::DocSession::inline(doc, tol);
+                app.session.pump();
+            },
+            window,
+        );
+        driven.settle();
+        let laterals: Vec<_> = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .filter(|name| format!("{name:?}").contains("LateralEdge"))
+                .collect()
+        };
+        for lateral in laterals {
+            driven.perform(SessionOp::AddFillet {
+                target: extrude(),
+                radius: crate::test_support::len(10.0),
+                selection: vec![lateral],
+            });
+        }
+        driven.settle();
+        let painted = driven.quiet();
+        let doc = driven.app.session.committed_doc();
+        let notation = driven.app.session.notation();
+        let mut words: Vec<String> = Vec::new();
+        for id in doc.ids() {
+            if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
+                driven.app.session.node_row(id).map(|row| row.status)
+            {
+                words.push(failure.title.to_string());
+                words.push(failure.headline(notation).to_string());
+            }
+        }
+        painted
+            .into_iter()
+            .filter(|(run, _)| words.contains(run))
+            .collect()
+    }
+
+    /// Delta review of PR 9168: **no two callouts' words are painted over
+    /// one another**, at the suite's window and at smaller ones.
+    #[test]
+    fn review2_callouts_do_not_overlap_at_any_window() {
+        let mut broken = Vec::new();
+        for (window, zero) in [
+            (WINDOW, 2),
+            (egui::vec2(1400.0, 930.0), 2),
+            (egui::vec2(1000.0, 600.0), 2),
+            (egui::vec2(900.0, 480.0), 3),
+            (egui::vec2(1600.0, 420.0), 3),
+        ] {
+            let drawn = review2_callouts(window, zero);
+            println!("window {window:?}: {} callout runs", drawn.len());
+            for (run, rect) in &drawn {
+                println!("  {rect:?} {}", run.chars().take(48).collect::<String>());
+            }
+            assert!(drawn.len() >= 4, "the premise: callouts are drawn in {window:?}: {drawn:?}");
+            for (i, (a, ra)) in drawn.iter().enumerate() {
+                for (b, rb) in &drawn[i + 1..] {
+                    if ra.shrink(1.0).intersects(rb.shrink(1.0)) {
+                        broken.push(format!("{window:?}: {a:?} at {ra:?} over {b:?} at {rb:?}"));
+                    }
+                }
+            }
+        }
+        assert!(broken.is_empty(), "callout words painted over one another:\n{}", broken.join("\n"));
+    }
+
+    /// Delta review of PR 9168: a failure's site is drawn under the marks
+    /// of a pick, so a picked site edge reads as picked.
+    #[test]
+    fn review2_the_site_lane_is_drawn_under_every_pick_mark() {
+        use crate::marks::EdgeLane;
+        let at = |lane| EdgeLane::DRAW_ORDER.iter().position(|l| *l == lane).expect("a lane");
+        for pick in [EdgeLane::Held, EdgeLane::Hovered, EdgeLane::Selected] {
+            assert!(at(EdgeLane::Site) < at(pick), "{pick:?} is drawn over the site");
+        }
+    }
+
+
     /// **A stranded product's recourse is painted beside its badge**,
     /// on the toolbar's second row with the other reads: the node the
     /// plate's product reads deleted under the slot, the product badge
