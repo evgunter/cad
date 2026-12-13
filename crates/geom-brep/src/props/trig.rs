@@ -11,6 +11,11 @@ use geom_core::interval::certification::Certification;
 
 use crate::props::bracket::{mid, pt, tau_bracket};
 
+/// A cosine or sine's enclosure cut to `[−1, 1]`, where the truth lies.
+fn on_circle(x: Interval) -> Interval {
+    x.clamped_to(-1.0, 1.0)
+}
+
 /// Terms of the series [`series`] sums before enclosing its tail: at
 /// `|r| ≤ π/4` the first dropped one, `r²⁰/20!`, is below `4e-21`.
 const SERIES_TERMS: u32 = 10;
@@ -36,8 +41,7 @@ fn series(r: Interval) -> (Interval, Interval) {
         sign = -sign;
     }
     let tail = sign * Interval::from_bounds(0.0, 1.0);
-    let clamp = |x: Interval| x.clamped_to(-1.0, 1.0);
-    (clamp(c + tail * c_term), clamp(s + tail * s_term))
+    (on_circle(c + tail * c_term), on_circle(s + tail * s_term))
 }
 
 /// One rotation: `(c, s)` advanced by a step whose `(cos, sin)`
@@ -50,8 +54,7 @@ pub(in crate::props) fn rotate(
     ch: Interval,
     sh: Interval,
 ) -> (Interval, Interval) {
-    let clamp = |x: Interval| x.clamped_to(-1.0, 1.0);
-    (clamp(c * ch - s * sh), clamp(s * ch + c * sh))
+    (on_circle(c * ch - s * sh), on_circle(s * ch + c * sh))
 }
 
 /// The limit a trim edge is integrated from or to, off the bracket `t`
@@ -100,10 +103,12 @@ pub(in crate::props) fn trig_at(base: (Interval, Interval), off: f64) -> (Interv
     }
     let k = (off / core::f64::consts::FRAC_PI_2).round();
     let (c, s) = series(pt(off) - pt(k) * (tau_bracket() / pt(4.0)));
-    let (c, s) = match k.rem_euclid(4.0) {
-        0.0 => (c, s),
-        1.0 => (-s, c),
-        2.0 => (-c, -s),
+    // `k` is a whole number under `2⁵³` in magnitude, so exact as an `i64`.
+    #[allow(clippy::cast_possible_truncation)]
+    let (c, s) = match (k as i64).rem_euclid(4) {
+        0 => (c, s),
+        1 => (-s, c),
+        2 => (-c, -s),
         _ => (s, -c),
     };
     rotate(base.0, base.1, c, s)

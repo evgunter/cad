@@ -48,10 +48,24 @@ even though its points agree: the gap's lower bound is at rounding.
   `props_chart_junction_closed` (R1's reading; that file's doc names the
   mechanism: the ellipse's chart image at the vertex is read through its
   centre, `1/sin ψ` away).
+- `crates/sweep/tests/bisector_nodes.rs`, the 3° slanted bores: every
+  cell refused `props_chart_junction_closed` at 1e-12 (base margin
+  3.707e-12). With PR 8835's narrower trig the worst gap is 6.9e-14 and
+  every cell builds (R2's measurement). The narrower trig fixed this
+  one, as it did the prism corner; neither is a fix of the class.
 - Likely the same: `work/measuredoor/a-wall-grazing-a-plane-face-leaves-its-volume-uncomputable-at-1e-12.md`,
   a wall grazing a plane face at 0.14°, which escalates
   `props_chart_junction_open` at margin 0, the shape the section poses
   had before PR 8835. Not measured here.
+
+## How close the live instance sits
+
+At PR 8835's head, the section-end poses read a gap of
+`[2.2e-16, 4.55e-12]` against a slack of 3.0e-12: 1.52× the slack, and
+all of it width. A junction between two harmonic edges adds both ends'
+widths, so the trig term alone (`A·6e-15` an end) reaches the 3ε slack
+at `A ≈ 300` at ε = 1e-12. Before ulps of `A` are counted, that is a
+tilt of about `R/300` off a cylinder's axis.
 
 ## What it blocks
 
