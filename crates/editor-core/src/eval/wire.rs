@@ -6464,9 +6464,7 @@ mod written_loops_tests {
         );
         let frame = Bracket::open();
         let kind = NodeErrorKind::Profile(profile::ProfileError::PlaneNotFinite);
-        let kept = written_loops::<f64>(&loops, &kind, None, tol, |m: &RigidMotion<f64>| {
-            Some(m.clone())
-        });
+        let kept = written_loops::<f64>(&loops, &kind, None, tol, |m: &RigidMotion<f64>| Some(*m));
         let recorded = frame.finish();
         assert_eq!(kept.map(|k| k.loops.len()), Some(2), "both loops are kept");
         assert!(

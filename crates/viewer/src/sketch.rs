@@ -39,6 +39,17 @@
 //! answered by [`PreviewError::Unflattenable`], and it exists because
 //! this module is the one place that turns a loop into coordinates.
 //!
+//! # What the document's profiles draw
+//!
+//! [`committed`] draws each profile of the landed evaluation: its
+//! validated value, or for a profile that failed the loops the
+//! evaluation kept beside its refusal (`NodeError::written`), standing
+//! in for it with the place its refusal names lit ([`StandIn`]). It
+//! never replays a committed program itself: the editor's [`preview`]
+//! is the one replay here, of what the editor holds, and the prefix of
+//! a refused loop both draw is the profile layer's one answer
+//! (`profile::path::prefix::drawable_prefix`).
+//!
 //! Module kind: **vocabulary** — it names no driver type and no
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
@@ -1872,9 +1883,11 @@ pub struct CommittedProfile {
     /// shows its space ([`committed`]).
     pub plane: SketchPlane<f64>,
     /// One polyline per loop, in the value's canonical order (outer
-    /// first). A profile's every one ends `LoopEnd::Closed`: a validated
-    /// profile has no open chain. A datum's square closes and its two
-    /// axes do not, all at a unit half side ([`ShownDatum`]).
+    /// first). A validated profile's every one ends `LoopEnd::Closed`:
+    /// it has no open chain. A stand-in's loops are in the order its
+    /// refusal counts them, a loop cut short drawn open, and a loop with
+    /// nothing drawn left out ([`StandIn`]). A datum's square closes and
+    /// its two axes do not, all at a unit half side ([`ShownDatum`]).
     pub loops: Vec<PreviewLoop>,
     /// **What it draws** ([`OutlineDrawing`]): a profile's validated
     /// loops, a failed profile's stand-in, or a datum's square — what a
@@ -1917,22 +1930,23 @@ pub enum OutlineDrawing {
 pub struct CommittedProfiles {
     /// One per profile node drawn, in document order.
     pub drawn: Vec<CommittedProfile>,
-    /// The profile nodes whose validated value has a point the
-    /// flattener cannot draw ([`PreviewError::Unflattenable`]'s case),
-    /// in document order. Drawn not at all rather than with that leg
+    /// The profile nodes whose validated value, or whose kept loops
+    /// where it failed, have a point the flattener cannot draw
+    /// ([`PreviewError::Unflattenable`]'s case), in document order. Drawn not at all rather than with that leg
     /// missing: a loop drawn without one of its legs is a shape the
     /// document does not have.
     pub undrawn: Vec<RecipeNodeId>,
 }
 
-/// **Every profile the landed evaluation validated**, flattened at
-/// `chord` — the picture of a committed profile, drawn from the same
-/// value the features built on it consume.
+/// **Every profile of the landed evaluation**, flattened at `chord` —
+/// the picture of a committed profile, drawn from the same value the
+/// features built on it consume, or where it failed from the loops the
+/// evaluation kept beside its refusal.
 ///
 /// Walks the document's live nodes in order. The NODE says it is a
 /// profile and the EVALUATION says what it came to: a profile node
-/// whose replay or validation refused is drawn as the loops the
-/// evaluation kept beside its refusal ([`StandIn`]), never a replay
+/// whose resolve, replay or validation refused is drawn as the loops
+/// the evaluation kept beside its refusal ([`StandIn`]), never a replay
 /// of the program here; one with no value and no loops kept (poisoned,
 /// or never reached) draws nothing, and the tree's badge says why.
 ///
@@ -2266,7 +2280,9 @@ impl RevolveAxis {
 /// ([`committed`]'s drawings of it), as `display` carries each, and none
 /// in a space the author hid. The axis is the revolve's `axis` output,
 /// read against `evaluation` ([`editor_core::eval::bound_pose`]); a
-/// revolve whose axis or profile has no value draws nothing.
+/// revolve whose axis has no value draws nothing, which a revolve over
+/// a failed profile is: it is poisoned, and answers no axis, while its
+/// profile stands in as the loops it wrote.
 pub fn revolve_axes(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
@@ -2497,7 +2513,7 @@ impl StandIn {
     #[must_use]
     pub fn site_on(&self, plane: &SketchPlane<f64>) -> Option<Point3<f64>> {
         let first = self.lit.first()?;
-        let leg = |pair: &[[f64; 2]]| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+        let leg = |pair: &[[f64; 2]]| libm::hypot(pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]);
         let half = first.windows(2).map(leg).sum::<f64>() / 2.0;
         let mut run = 0.0;
         let mut at = *first.first()?;

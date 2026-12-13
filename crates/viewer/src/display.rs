@@ -45,8 +45,9 @@
 //!
 //! A committed outline — a profile's loops or a datum's square
 //! ([`crate::world::draws_an_outline`]) — has a toggle too, read by the
-//! same key: the picture draws every outline whose value landed, so its
-//! toggle reads on until the author turns it off, and a hide drops its
+//! same key: the picture draws every outline whose value landed, and a
+//! failed profile as the loops it wrote, so its toggle reads on until
+//! the author turns it off, and a hide drops its
 //! drawings from the outline lane and from the pick
 //! ([`DisplayView::outline`]). A space's hide drops the outlines drawn
 //! in it with its bodies. Each toggle is admitted on any live node the
@@ -779,7 +780,9 @@ impl FrameKey {
 /// it, so it is a handle on the picture it is drawn in.
 ///
 /// What has no value has no picture to move, so the test also asks
-/// an evaluation (DI3): `eval` answers `doc`, the session's
+/// an evaluation (DI3) — a failed profile drawn as the loops it wrote
+/// among them: it is moved with the space it is drawn in, never alone
+/// ([`AdmissionFault::NoSpace`]) — `eval` answers `doc`, the session's
 /// [`crate::session::DocSession::space_evaluation`], or is `None` when
 /// none has landed that does ([`AdmissionFault::NotEvaluated`]). What
 /// the picture draws is read under the landed run's `standing`.
@@ -1183,9 +1186,10 @@ impl From<BoxRefusal> for DisplayFault {
 ///   ([`pncad::topo::points_in_session_box`]) at a reach bounded from
 ///   above ([`outline_reach_points`]).
 ///
-/// What evaluated to no value, or to no body at an index the recipe
-/// counts (an empty half or an empty family member), draws nothing, so
-/// there is nothing of it to ask.
+/// A body that evaluated to no value, or to no body at an index the
+/// recipe counts (an empty half or an empty family member), draws
+/// nothing, so there is nothing of it to ask; a failed profile drawn
+/// as the loops it wrote is asked as it is drawn.
 fn box_check(
     doc: &Doc<ProfileProgram>,
     eval: &Evaluation<f64>,

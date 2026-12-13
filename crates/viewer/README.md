@@ -2776,7 +2776,14 @@ writes.
 A failed profile stands in the same way, as the loops it writes: they
 are drawn where the document puts them, in the stand-in mark, as far as
 they got where a step itself failed, with the failing place lit and the
-failure's callout at it. Clicking them selects the profile.
+failure's callout at it. Clicking them selects the profile. A loop
+refused before its first leg is at the place its first step names (a
+circle's centre, a chain's start), lit there; a loop whose expressions
+do not resolve writes nothing, and the loops beside it that do are
+drawn. A profile refused before any loop is written (the frame it is
+drawn on unread, the run's tolerance) or after its loops validated (its
+frame refusing to carry them) has nothing to draw, and its callout
+docks at the viewport's edge.
 
 Each drawn body is drawn in its own space through the one composing
 door (`editor_core::mate::solve::in_space`), a `⊔` as its pieces. The

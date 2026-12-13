@@ -4601,7 +4601,7 @@ impl ProfileLane for f64 {
     }
 
     fn motion_f64(motion: &geom_core::RigidMotion<f64>) -> Option<geom_core::RigidMotion<f64>> {
-        Some(motion.clone())
+        Some(*motion)
     }
 
     fn path_pass_one<'p>(
