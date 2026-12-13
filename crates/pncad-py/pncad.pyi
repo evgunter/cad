@@ -3944,8 +3944,10 @@ class DocEdit:
         `DocEdit.set_param` at its `frame` slot re-points the frame alone.
 
         Every check `Doc.insert` makes of a profile is remade of the
-        rewritten one (`slot_var_kind`, `would_cycle`,
-        `profile_program_refused`); a node that is no profile refuses
+        rewritten one: `slot_var_kind`, `would_cycle` for a frame that
+        reads the profile, `profile_program_refused` for a step reading a
+        trace the new frame and list do not hold (any trace, drawn free).
+        A node that is no profile refuses
         `set_drawn_on_non_profile`. Raises `ValueError` for faces traced
         with no frame."""
 

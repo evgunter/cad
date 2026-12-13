@@ -1238,8 +1238,8 @@ pub enum SessionOp {
     /// **Take a profile off the frame it is drawn on**: one
     /// `DocEdit::SetDrawnOn` writing it free, one undo. Every reader of
     /// the profile moves with it, into its own coordinates. A step that
-    /// reads a face the profile traced is refused by the door, in its
-    /// own words.
+    /// reads a trace is refused by the door, in its own words: a free
+    /// profile traces nothing.
     DrawFree {
         /// The profile.
         node: RecipeNodeId,

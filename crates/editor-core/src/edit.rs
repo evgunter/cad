@@ -276,10 +276,15 @@ pub enum DocEdit<P: crate::ProfilePayload> {
     /// Each read is lowered at its seat's kind, a `Frame` and `Face`
     /// selections, and the rewritten node passes every check the insert
     /// door makes of a node ([`check_written_node`]): a step that reads
-    /// a traced face the new `on` does not hold is refused there, as an
-    /// insert refuses it. A move is not a re-point of any reader: every
-    /// reader of the profile is built in its new space. The write
-    /// reports the payload names it strands, as an operand write does.
+    /// a trace the new `on` does not hold, with the profile drawn on no
+    /// frame or past the faces it traces, is refused there
+    /// ([`EditError::ProfileProgramRefused`] with its
+    /// [`crate::ProgramRefusal::Trace`]), as an insert refuses it. A frame
+    /// that reads the profile, through its reads or through a space it
+    /// reads by name, is refused [`EditError::WouldCycle`]. A move is not a
+    /// re-point of any reader: every reader of the profile is built in
+    /// its new space. The write reports the payload names it strands, as
+    /// an operand write does.
     SetDrawnOn {
         /// The profile node.
         node: RecipeNodeId,
@@ -7873,8 +7878,8 @@ enum Writes {
 /// lowered, judged against `new` before it is written there. One
 /// function, called by `InsertNode` of the node it mints and by the
 /// doors that rewrite a node's reads ([`DocEdit::SetParam`] at an
-/// operand, [`DocEdit::SetMembers`], [`DocEdit::SetLoftSections`]), so
-/// no door admits a node another refuses:
+/// operand, [`DocEdit::SetMembers`], [`DocEdit::SetLoftSections`],
+/// [`DocEdit::SetDrawnOn`]), so no door admits a node another refuses:
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
@@ -8919,7 +8924,8 @@ fn apply_with<P: Clone + crate::ProfilePayload>(
 
 /// **The node `edit` re-points**, whose reads it rewrites in place:
 /// a [`DocEdit::SetParam`] at an operand but a placement's `target`,
-/// a [`DocEdit::SetMembers`], or a [`DocEdit::SetLoftSections`]. Such
+/// a [`DocEdit::SetMembers`], a [`DocEdit::SetLoftSections`], or a
+/// [`DocEdit::SetDrawnOn`]. Such
 /// a node is held to D10
 /// `[placement.spaces]` as one written whole is. A re-target is not:
 /// it is the one write that may leave reads in two spaces, reported
