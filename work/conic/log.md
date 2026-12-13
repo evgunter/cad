@@ -33,3 +33,7 @@
 - Reviews 9139 (maps), 9143 (centre) and 9144 (poly-topo) are created with their briefs and wait for slots, each single FULL. The retired far-touch session is archived (it pushed nothing).
 - poly-topo's new row `topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum` names sites `conic/centre` (PR 9143) moves onto `Centre`: whichever of the two lands second reconciles the row (closed by 9143 for the sites it moves).
 - Hosted runners queue: CI time is a budget too.
+
+## 2026-12-13 07:47Z · orchestrator · correction: the cap counts containers
+
+- The refusal is the organization's container cap (`org_container_limit`), shared with every program in the organization, and an idle session still holds its container. Only archiving releases one. So a lane that has reported with nothing unpushed is archived, and unarchived (on a fresh container) for its fix pass; a reviewer is archived once its report is in.
