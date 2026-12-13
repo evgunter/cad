@@ -183,10 +183,7 @@ witnesses! {
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
-    revolves_on_one_axis: corpus::revolves_on_one_axis::document() => Some((
-        "curve_pair_walk_held_end:Zero:Choice", "curve_pair_pose_basin:Positive:Choice",
-        TWO_LANES,
-    ));
+    revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
     cup: corpus::cup::document() => Some((
         "offset_chart_motion:Zero:Choice", "session_box_reach:Positive:Choice", CUP,
     ));
