@@ -8189,8 +8189,7 @@ fn curved_walls<'a>(
                             .map(|(v, w, h)| present_curves_corner(piece, v, w, h, band))
                     })
             };
-            let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices)
-            {
+            let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices) {
                 Some(c) if line_unshared(piece, c) => after_quadrant(quadrant(), || at_corner(c)),
                 Some(c) => at_corner(c).or_else(quadrant),
                 None => quadrant(),
@@ -8207,10 +8206,11 @@ fn curved_walls<'a>(
     })
 }
 
-/// **A plane's line corner whose line the pair does not share**: at a
-/// vertex shared alone, read from the line ([`corner_of`] puts it
-/// first), or with nothing shared ([`OnShared::Apart`]), which only a
-/// plane's line reading reads ([`reading_in`]).
+/// **A line corner whose line the pair does not share**: at a vertex
+/// shared alone, read from the line ([`corner_of`] puts it first), or
+/// with nothing shared ([`OnShared::Nothing`]). Only a plane's line reading
+/// reads either ([`reading_in`]); on any other chart the line's reading is
+/// none, and [`after_quadrant`] leaves the quadrant's answer as it was.
 fn line_unshared(piece: &Piece<'_>, c: Corner) -> bool {
     let straight_read = || {
         piece
@@ -8220,8 +8220,8 @@ fn line_unshared(piece: &Piece<'_>, c: Corner) -> bool {
             .is_some_and(|r| !is_curved(piece.surface, r))
     };
     match c.on {
-        OnShared::Apart => true,
-        OnShared::Alone => matches!(piece.surface, Surface::Plane { .. }) && straight_read(),
+        OnShared::Nothing => true,
+        OnShared::Alone => straight_read(),
         OnShared::Read | OnShared::Run | OnShared::Both => false,
     }
 }
@@ -10410,7 +10410,7 @@ enum OnShared {
     Alone,
     /// Nothing is shared in reach: the region is read with no zero, on
     /// the distance path. `read` is chosen as at [`OnShared::Alone`].
-    Apart,
+    Nothing,
     /// `other` is, straight in the chart (a plane's line edge or a
     /// torus's parallel, [`run_from_line`]), and `read` the curve it gives
     /// way to at the vertex: the two are read as one run
@@ -10552,7 +10552,7 @@ fn join_smooth(surface: &Surface<Interval>, e: &Rim, band: Band) -> bool {
 /// in common, one of them on the shared cell ([`OnShared::Read`]), both
 /// ([`OnShared::Both`]), or neither where that end is the shared cell
 /// alone ([`OnShared::Alone`]) or nothing is shared in reach
-/// ([`OnShared::Apart`]). Two edges meeting at both
+/// ([`OnShared::Nothing`]). Two edges meeting at both
 /// ends, a lens, make a corner at the one of its ends among `at` (the
 /// cell's local vertices), where exactly one is; where both are, and
 /// one edge is on the shared cell, a [`Corner::lens`] at that edge's
@@ -10629,7 +10629,7 @@ fn corner_of(
             let on = if vertex_alone(near_edges, near_vertices) == Some(vertex) {
                 OnShared::Alone
             } else if near_edges.is_empty() && near_vertices.is_empty() {
-                OnShared::Apart
+                OnShared::Nothing
             } else {
                 return None;
             };
@@ -10949,7 +10949,7 @@ fn reading_in(
     let curved = |r: &Rim| is_curved(s, r);
     // With nothing shared only a plane's line reads the corner: every
     // other reading names a zero on the shared cell.
-    if c.on == OnShared::Apart {
+    if c.on == OnShared::Nothing {
         return plane_line(s, e, o, whole, band);
     }
     // A curve no presentation reads is read by no corner: `Structural`,
@@ -11084,13 +11084,7 @@ fn reading_in(
 /// the other edge `o` a curve with one use, its chart curve harmonic or
 /// read by its enclosures, and the cell not the whole face. `None`
 /// otherwise.
-fn plane_line(
-    s: &Surface<Interval>,
-    e: &Rim,
-    o: &Rim,
-    whole: bool,
-    band: Band,
-) -> Option<Reading> {
+fn plane_line(s: &Surface<Interval>, e: &Rim, o: &Rim, whole: bool, band: Band) -> Option<Reading> {
     let Surface::Plane { .. } = s else {
         return None;
     };
@@ -12386,7 +12380,7 @@ fn present_line_corner<'a>(
 /// the vertex is shared alone ([`OnShared::Alone`]), the vertex, a
 /// corner of `R` ([`Zero::Point`]) or a point inside its side
 /// ([`Zero::Through`]: the face's points on the side are the line
-/// edge's); and nothing where nothing is shared ([`OnShared::Apart`]).
+/// edge's); and nothing where nothing is shared ([`OnShared::Nothing`]).
 fn present_plane_corner<'a>(
     piece: &Piece<'a>,
     c: Corner,
@@ -12563,7 +12557,7 @@ fn present_plane_corner<'a>(
         OnShared::Alone if x.0 == vx => Zero::Point(Side::XLo, Side::YLo, c.vertex),
         OnShared::Alone if x.1 == vx => Zero::Point(Side::XHi, Side::YLo, c.vertex),
         OnShared::Alone => Zero::Through(Side::YLo, Along::of(surface, b, &[c.read]), c.vertex),
-        OnShared::Apart => Zero::None,
+        OnShared::Nothing => Zero::None,
         OnShared::Read | OnShared::Run | OnShared::Both => Zero::Side(
             Side::YLo,
             Along::over(surface, b, c.read, false, || segment_params(ta, tb, x)),
@@ -30838,12 +30832,14 @@ mod presentation_rows {
     /// [`a_line_tangent_to_the_arc_at_the_corner_is_read_by_the_line_the_arc_bends_onto`],
     /// the arc bending onto the line's face side at order two. With the
     /// vertex shared alone, the cell about it is presented by the line's
-    /// face side, its zero the side through the vertex; with nothing
+    /// face side, its zero the side through the vertex, or the corner
+    /// where the cell stops short of it along the line; with nothing
     /// shared, by the same region with no zero, and the face's part of the
     /// cell is cut to the line (`u ≤ 1`). Where the arc bends off the
-    /// line's face side (the loop's sense flipped) the line reads nothing,
-    /// at any share. Red if either unshared corner is left unread (no
-    /// [`OnShared::Alone`] or [`OnShared::Apart`] line reading), the zero
+    /// line's face side (the loop's sense flipped) nothing reads it, at
+    /// either share: no run through the vertex is read off a shared line.
+    /// Red if either unshared corner is left unread (no
+    /// [`OnShared::Alone`] or [`OnShared::Nothing`] line reading), the zero
     /// is the line's side, or the bend-away corner is read by the line.
     #[test]
     fn a_straight_corner_is_read_by_its_line_whatever_the_pair_shares() {
@@ -30859,6 +30855,17 @@ mod presentation_rows {
                     if a.edges == [edge(20)] && a.whole && *v == vertex(1))),
             "the vertex shared alone: the line's side through it: {:?}",
             read(alone)
+        );
+        let short = Piece {
+            v: (-0.02, -0.001),
+            ..piece_on(&s, &b, &local, 1)
+        };
+        let corner = present_plane(&short, &[], &[vertex(1)], band());
+        assert!(
+            matches!(&corner, Ok(Presentation::Of(q)) if line_read(q)
+                && matches!(q.zero, Zero::Point(Side::XHi, Side::YLo, v) if v == vertex(1))),
+            "a cell short of the vertex along the line: the vertex is the reach's corner: {:?}",
+            read(corner)
         );
         let apart = present_plane(&piece, &[], &[], band());
         assert!(
@@ -30880,8 +30887,8 @@ mod presentation_rows {
         for vertices in [vec![vertex(1)], vec![]] {
             let got = present_plane(&piece, &[], &vertices, band());
             assert!(
-                !matches!(&got, Ok(Presentation::Of(q)) if line_read(q)),
-                "the arc bending off the line's face side is not read by it ({vertices:?}): {:?}",
+                got.is_err(),
+                "the arc bending off the line's face side is read by nothing ({vertices:?}): {:?}",
                 read(got)
             );
         }
