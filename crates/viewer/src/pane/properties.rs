@@ -84,10 +84,11 @@ impl ViewerBehavior<'_> {
         // What is said about the selection, between the tool form and
         // its rows, after the room the hold reserves (`pane::hold`): each
         // part a block of its own, so a pointer on one is held when
-        // another above it arrives or leaves. Its name and Delete are
-        // pinned above the pane's scroll ([`Self::inspector_header_ui`]).
+        // another above it arrives or leaves. First the selection's
+        // name and verdict, then its status, then its Delete.
         super::hold::reserved(ui);
         let standing = self.session.standing();
+        super::hold::block(ui, "name", |ui| self.standing_ui(ui, &standing));
         // Under the node's name, above everything that edits it: what
         // its run said, the one place a failure is put into words.
         super::hold::block(ui, "status", |ui| {
@@ -97,6 +98,22 @@ impl ViewerBehavior<'_> {
             } = &standing
             {
                 self.node_status_ui(ui, *node);
+            }
+        });
+        // On a row of its own, so it is whole in a narrow pane.
+        super::hold::block(ui, "delete", |ui| {
+            if let Standing::Node {
+                node,
+                present: true,
+            } = &standing
+                && delete_button(
+                    ui,
+                    self.session,
+                    *node,
+                    crate::widgets::DeleteDrawn::UnderTheName,
+                )
+            {
+                self.ops.push(SessionOp::DeleteNode { node: *node });
             }
         });
         // The acts that take the selection, each live only while it
@@ -155,16 +172,6 @@ impl ViewerBehavior<'_> {
         super::hold::settle(ui, &selection);
     }
 
-    /// **The inspector's header, pinned above its scroll**: the
-    /// selection's name (renamed in place), its Delete and its verdict.
-    /// Pinned, so what arrives under it — a status, a refusal — and the
-    /// hold that keeps the rows under the pointer still never scroll the
-    /// name out of view.
-    pub(crate) fn inspector_header_ui(&mut self, ui: &mut egui::Ui) {
-        let standing = self.session.standing();
-        self.standing_ui(ui, &standing);
-    }
-
     /// **The Variables pane**: the document's variables, each its own
     /// row ([`Self::variables_ui`]), the named sources, and the door to
     /// a new variable. It reads the document, never the selection, so
@@ -179,14 +186,16 @@ impl ViewerBehavior<'_> {
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
-    /// profile editor where it holds the profile — a profile it cannot
-    /// hold is edited by its slot rows, under why — else its slot rows,
-    /// a placement's, or nothing.
-    fn edit_surface(&mut self, node: RecipeNodeId) -> EditSurface {
+    /// profile editor where it can hold the profile — a profile it
+    /// cannot hold is edited by its slot rows, under why — else its slot
+    /// rows, a placement's, or nothing. A query: it asks whether the
+    /// editor could hold the profile ([`crate::sketch::held_written`])
+    /// and loads nothing; the editor loads its draft when it is drawn.
+    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
         let groups = props::slot_groups(self.session.doc(), node);
         if admits(doc, node, NodeKindWanted::Profile) {
-            return match self.drafts.profile_edit(doc, node) {
+            return match crate::sketch::held_written(doc, node) {
                 Ok(_) => EditSurface::Profile,
                 Err(refusal) => EditSurface::Slots {
                     groups,
@@ -221,10 +230,7 @@ impl ViewerBehavior<'_> {
                 }
                 self.slot_rows_ui(ui, node, &groups);
             }
-            EditSurface::Profile => {
-                let held = self.edit_profile_ui(ui, node);
-                debug_assert!(held, "the surface was read off the editor's own hold");
-            }
+            EditSurface::Profile => self.edit_profile_ui(ui, node),
             EditSurface::Placement(groups) => {
                 self.slot_rows_ui(ui, node, &groups);
                 self.placement_editing_ui(ui);
@@ -744,15 +750,9 @@ impl ViewerBehavior<'_> {
                     if *present {
                         // The node's name IS its label field: renamed
                         // in place, its hover saying which node it is.
+                        // Its Delete is under its status
+                        // ([`Self::properties_ui`]).
                         self.label_ui(ui, *node);
-                        if delete_button(
-                            ui,
-                            self.session,
-                            *node,
-                            crate::widgets::DeleteDrawn::BesideTheName,
-                        ) {
-                            self.ops.push(SessionOp::DeleteNode { node: *node });
-                        }
                     } else {
                         let heading = selected_node_heading(
                             landed.map(|(doc, _)| doc),
@@ -1058,9 +1058,10 @@ impl ViewerBehavior<'_> {
     /// the gesture mapping, the doors — is called once per COMPONENT, so
     /// a component of a vector is edited by exactly the operations a
     /// stand-alone slot is; a right-click on a component opens its own
-    /// doors. What a used door shows — a naming field, a range
-    /// reading — and the doors to the variables the components read
-    /// ([`edit_doors`]) are drawn under the row.
+    /// doors. A used `range…` door's state is on the row, beside the
+    /// doors ([`Self::range_state_ui`]); a naming field and the doors to
+    /// the variables the components read ([`edit_doors`]) are drawn
+    /// under it.
     pub(crate) fn slot_group_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1085,6 +1086,7 @@ impl ViewerBehavior<'_> {
                     // arrival moves no row, stands beside them.
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                        ui.horizontal(|ui| self.range_state_ui(ui, node, row, ""));
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
                             ui.weak("structural");
@@ -1121,12 +1123,17 @@ impl ViewerBehavior<'_> {
                     }
                     crate::widgets::at_the_right_edge(ui, |ui| {
                         self.value_doors_ui(ui, node, &tagged, None, true);
+                        ui.horizontal(|ui| {
+                            for (row, axis) in &tagged {
+                                self.range_state_ui(ui, node, row, axis);
+                            }
+                        });
                         ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
                     });
                 });
                 self.edit_doors_ui(ui, rows.iter());
-                // The notes stay PER COMPONENT: a reading and a range
-                // are one field's. Each names its component's slot.
+                // The notes stay PER COMPONENT: a reading is one
+                // field's. Each names its component's slot.
                 for row in rows.iter() {
                     self.slot_notes_ui(ui, node, row);
                 }
@@ -1273,7 +1280,7 @@ impl ViewerBehavior<'_> {
         // fields (`pane::profile`): here, the readings and the naming
         // field.
         for (row, _) in rows {
-            self.slot_readings_ui(ui, node, row);
+            self.slot_readings_ui(ui, node, row, RangeShown::Under);
             if untouched {
                 self.name_field_ui(ui, node, row.slot);
             }
@@ -1532,31 +1539,79 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
-        self.slot_readings_ui(ui, node, row);
+        self.slot_readings_ui(ui, node, row, RangeShown::OnTheRow);
         self.name_field_ui(ui, node, row.slot);
     }
 
-    /// The notes a slot says under its row ([`slot_notes`]), with the
-    /// session's `range?` reading when one was taken for this field,
-    /// and its stop while it is proving.
-    fn slot_readings_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow) {
+    /// The notes a slot says under its row ([`slot_notes`]), in a hold
+    /// block of their own: a reading that lands later moves no row
+    /// under the pointer. Where the row has no room for its `range?`
+    /// reading ([`RangeShown::Under`]), the reading and its stop are
+    /// here too.
+    fn slot_readings_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        row: &SlotRow,
+        range: RangeShown,
+    ) {
+        let target = RangeTarget::Slot {
+            node,
+            slot: row.slot,
+        };
+        let (lines, proving) = match range {
+            RangeShown::Under => self.range_lines(&target),
+            RangeShown::OnTheRow => (Vec::new(), false),
+        };
+        super::hold::block(ui, ("readings", node, row.slot), |ui| {
+            let clicked = slot_notes(
+                ui,
+                &self.theme,
+                row,
+                &lines,
+                self.session.doc(),
+                *self.notation,
+            );
+            self.ops.extend(clicked.map(SessionOp::Follow));
+            if proving && stop_link(ui) {
+                self.ops.push(SessionOp::StopRange);
+            }
+        });
+    }
+
+    /// **A used `range…` door's state, on its row** (`proven 5…20 mm`):
+    /// the reading's first line, `tag` ahead of it for a component, the
+    /// rest of the reading on its hover, and its stop beside it while it
+    /// proves. Nothing while no run was taken for the field.
+    fn range_state_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, row: &SlotRow, tag: &str) {
         let target = RangeTarget::Slot {
             node,
             slot: row.slot,
         };
         let (lines, proving) = self.range_lines(&target);
-        let clicked = slot_notes(
-            ui,
-            &self.theme,
-            row,
-            &lines,
-            self.session.doc(),
-            *self.notation,
-        );
-        self.ops.extend(clicked.map(SessionOp::Follow));
+        let Some((first, rest)) = lines.split_first() else {
+            return;
+        };
+        // Right to left: the stop stands rightmost, nearest the doors.
         if proving && stop_link(ui) {
             self.ops.push(SessionOp::StopRange);
         }
+        let state = if tag.is_empty() {
+            first.clone()
+        } else {
+            pncad::document::sentence!(format_args!("{tag} "), first)
+        };
+        let (response, followed) = crate::widgets::sentence_drawn(
+            ui,
+            &state,
+            self.session.doc(),
+            Some((&self.theme, Tone::Advisory)),
+        );
+        if !rest.is_empty() {
+            let detail: Vec<String> = rest.iter().map(crate::tree::said).collect();
+            response.on_hover_text(detail.join("\n"));
+        }
+        self.ops.extend(followed.map(SessionOp::Follow));
     }
 
     /// **The offer a typed value earns** (D10), on its row's doors
@@ -2878,6 +2933,17 @@ fn stop_link(ui: &mut egui::Ui) -> bool {
 /// **The body's toggle**: answers whether it was changed.
 fn body_toggle(ui: &mut egui::Ui, on: &mut bool) -> bool {
     ui.checkbox(on, "shown in viewport").changed()
+}
+
+/// **Where a slot's `range?` reading is drawn**: on its row, where the
+/// row has the room ([`ViewerBehavior::range_state_ui`]), or under it,
+/// where the row is a held field's doors line.
+#[derive(Clone, Copy)]
+enum RangeShown {
+    /// On the row; nothing of it under the row.
+    OnTheRow,
+    /// Under the row, with its stop.
+    Under,
 }
 
 /// What stands ahead of a row's offer menus (`ViewerBehavior::offer_doors`).

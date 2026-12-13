@@ -3618,9 +3618,6 @@ impl egui_tiles::Behavior<Pane> for ViewerBehavior<'_> {
         // The Properties pane's own scrolls land on the pass that asks
         // for them: the hold (`pane::hold`) draws a pass again with its
         // scroll taken, and an animated scroll would land frames later.
-        if *pane == Pane::Properties {
-            self.inspector_header_ui(ui);
-        }
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .id_salt(tile_id)

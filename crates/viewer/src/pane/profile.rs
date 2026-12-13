@@ -46,20 +46,15 @@ impl ViewerBehavior<'_> {
     /// held as that expression, its number the reading, locked; text
     /// typed into any field is an expression the draft holds.
     ///
-    /// Returns `false`, having said why in the actionable colour, when
-    /// the node is no profile the editor can hold: the caller shows the
-    /// slot rows instead.
-    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> bool {
+    /// Drawn only for a node the editor can hold
+    /// ([`crate::sketch::held_written`], which the inspector's
+    /// `EditSurface` asked): one it cannot is edited by its slot rows,
+    /// under why, and draws nothing here.
+    pub(crate) fn edit_profile_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) {
         let session = self.session;
         let doc = session.committed_doc();
-        if let Err(refusal) = self.drafts.profile_edit(doc, node) {
-            crate::widgets::message_toned(
-                ui,
-                format!("the profile editor cannot hold this profile: {refusal}"),
-                &self.theme,
-                frame::Tone::Actionable,
-            );
-            return false;
+        if self.drafts.profile_edit(doc, node).is_err() {
+            return;
         }
         self.profile_drawn.edit = true;
         notation_row(
@@ -143,7 +138,6 @@ impl ViewerBehavior<'_> {
                 .take_heard(heard, self.tools, self.session.committed_doc());
             self.notices.extend(news);
         }
-        true
     }
 }
 

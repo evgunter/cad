@@ -2158,23 +2158,27 @@ impl ViewerBehavior<'_> {
             .node()
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
             .ok_or_else(|| SWEEP_WAITS.to_owned())?;
-        match doc.node(profile) {
-            Some(Node::Profile(program)) if !program.loops.is_empty() => {}
-            _ => return Err(SWEEP_NO_LOOP.to_owned()),
-        }
-        // Loops written that do not close are no loop to sweep: the
-        // editor open on the profile says which, in its own words.
+        // The editor open on the profile governs, asked first: loops
+        // written that do not close are no loop to sweep, and it says
+        // which, in its own words — before the document, which holds
+        // no loop until a closed one is written.
         let edited = self
             .drafts
             .profile_edit
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {
-            Some(Err(error)) => Err(error.to_string()),
-            Some(Ok(preview)) => preview
-                .hold()
-                .map_or(Ok(profile), |hold| Err(hold.to_string())),
-            None => Ok(profile),
+            Some(Err(error)) => return Err(error.to_string()),
+            Some(Ok(preview)) => {
+                if let Some(hold) = preview.hold() {
+                    return Err(hold.to_string());
+                }
+            }
+            None => {}
+        }
+        match doc.node(profile) {
+            Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
+            _ => Err(SWEEP_NO_LOOP.to_owned()),
         }
     }
 

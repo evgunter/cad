@@ -2388,10 +2388,19 @@ pub(crate) fn doors_menu(
     field: Option<&egui::Response>,
     doors: &ValueDoors,
 ) -> Option<DoorPicked> {
+    let Some(hover) = doors_hover(doors) else {
+        // Nothing to open: the `…` keeps its place in the column,
+        // disabled, saying so.
+        let _ = ui
+            .push_id(salt, |ui| ui.add_enabled(false, egui::Button::new(DOORS)))
+            .inner
+            .on_disabled_hover_text(NO_DOORS);
+        return None;
+    };
     let mut picked = None;
     let button = ui.push_id(salt, |ui| ui.menu_button(DOORS, |ui| doors_list(ui, doors)));
     let button = button.inner;
-    let _ = button.response.on_hover_text(doors_hover(doors));
+    let _ = button.response.on_hover_text(hover);
     if let Some(inner) = button.inner.flatten() {
         picked = Some(inner);
     }
@@ -2405,20 +2414,42 @@ pub(crate) fn doors_menu(
 /// region** — its clip, not the content width a scroll area may run
 /// past — so a row's doors stand in one column at the pane's edge, and
 /// none is cut off by it.
+///
+/// **Where the room left of that edge does not hold them**, a pane
+/// narrower than its row, they are laid left to right after what the
+/// row already holds, past the edge for the pane's scroll to reach,
+/// never over it. Which it is, is learned from the last frame's
+/// drawing: a right-to-left run that spilled left of where it began
+/// is laid left to right from the next frame on, until the room holds
+/// it again.
 pub(crate) fn at_the_right_edge<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let key = ui.next_auto_id().with("at_the_right_edge");
+    let start = ui.cursor().min.x;
     let right = ui.clip_rect().right() - ui.spacing().item_spacing.x;
-    let width = (right - ui.cursor().min.x).max(0.0);
-    ui.allocate_ui_with_layout(
-        egui::vec2(width, ui.spacing().interact_size.y),
+    let room = right - start;
+    let needed: Option<f32> = ui.ctx().data(|data| data.get_temp(key));
+    if needed.is_some_and(|needed| needed > room) || room <= 0.0 {
+        let drawn = ui.horizontal(add);
+        let width = drawn.response.rect.width();
+        ui.ctx().data_mut(|data| data.insert_temp(key, width));
+        return drawn.inner;
+    }
+    let drawn = ui.allocate_ui_with_layout(
+        egui::vec2(room, ui.spacing().interact_size.y),
         egui::Layout::right_to_left(egui::Align::Center),
         add,
-    )
-    .inner
+    );
+    // The run's own width: from the edge to its leftmost widget.
+    let width = right - drawn.response.rect.left().min(right);
+    ui.ctx().data_mut(|data| data.insert_temp(key, width));
+    drawn.inner
 }
 
 /// **A value's doors, opened by a right-click on its `field` alone** —
 /// the half of [`doors_menu`] a field with no `…` of its own has.
 pub(crate) fn doors_context(field: &egui::Response, doors: &ValueDoors) -> Option<DoorPicked> {
+    // A field with no door opens no empty menu.
+    doors_hover(doors)?;
     let mut picked = None;
     let _ = field.context_menu(|ui| picked = doors_list(ui, doors));
     picked
@@ -2437,9 +2468,13 @@ pub(crate) fn doors_width(ui: &egui::Ui) -> f32 {
     ui.spacing().item_spacing.x + text + 2.0 * ui.spacing().button_padding.x
 }
 
+/// What a `…` with no door to offer says on hover.
+const NO_DOORS: &str = "this value has no unit, name or range to set";
+
 /// **What the `…` says on hover**: the doors it offers, and that a
-/// right-click on the field opens them too.
-fn doors_hover(doors: &ValueDoors) -> String {
+/// right-click on the field opens them too; `None` where it offers
+/// none.
+fn doors_hover(doors: &ValueDoors) -> Option<String> {
     let mut offered: Vec<&str> = Vec::new();
     if doors.unit.is_some() {
         offered.push(UNIT_DOOR);
@@ -2450,7 +2485,7 @@ fn doors_hover(doors: &ValueDoors) -> String {
     if !doors.slots.is_empty() {
         offered.push(RANGE_DOOR);
     }
-    format!("{} (or right-click the field)", offered.join(", "))
+    (!offered.is_empty()).then(|| format!("{} (or right-click the field)", offered.join(", ")))
 }
 
 /// **What a [`doors_menu`] lists**: the unit door, then each
@@ -2539,7 +2574,7 @@ pub(crate) fn delete_button(
 ) -> bool {
     let affordance = session.delete_affordance(node);
     let label = match drawn {
-        DeleteDrawn::BesideTheName => affordance.beside,
+        DeleteDrawn::UnderTheName => affordance.beside,
         DeleteDrawn::Alone => affordance.label,
     };
     let refusal = session
@@ -2557,8 +2592,9 @@ pub(crate) fn delete_button(
 /// names its node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DeleteDrawn {
-    /// Beside the node's own name: `Delete` and its cost.
-    BesideTheName,
+    /// Under the node's own name and its status: `Delete` and its
+    /// cost.
+    UnderTheName,
     /// Where nothing beside it names the node: `Delete <name>`.
     Alone,
 }
