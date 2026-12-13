@@ -2,7 +2,7 @@
 id: the-tie-bar-turned-refuses-departure-on-main
 kind: issue
 title: the_tie_bar_turned_is_embedded is red on main: the tie bar's T ∪ P turned refuses Departure on 1v9/3v1 across 6v7
-status: open
+status: dispatched
 opened: 2026-12-12
 priority: P1
 cost: M

@@ -2,7 +2,7 @@
 id: at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth
 kind: issue
 title: At the end vertex of a wedge-0 (End) ruling between a plane and a cylinder tangent along it, the second-order arm reads Undecided at every depth, so the pair splits to the floor and refuses SecondOrder
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P1
 cost: M
