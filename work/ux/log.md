@@ -904,3 +904,19 @@ Round 2 is at 22b42b9428:
 
 The delta review runs here on Opus at the same tier. It tests the
 lane's four claims, then mutates each previous fix back.
+
+## 2026-12-13: 9146 round 2, delta review
+
+Round 2 is at 525b0fc8db, with `gate ok` green on the first run. Every
+Escape read now lives in `widgets::escape`. Readers claim and nothing
+consumes; egui's takers are latched at frame end, and the window-closer
+runs last. The name is one `session::Backing` enum, the floating
+windows are one `app::Floating` list, and a `FileNameFault` refusal
+covers names that are not one portable file name. The delta review
+runs here on Opus, at the tier set in the last entry.
+
+Noted, not filed: `cargo clippy -p viewer --all-targets` without the
+`app` feature fails on dead code in `parts.rs` (`StoreRead::scanned`)
+and `tree.rs` (`test_constraint_row`), on main as well. CI's clippy
+runs with all features, so it never sees this. Two lanes (9146 and
+9151's delta reviewer) reported it independently.
