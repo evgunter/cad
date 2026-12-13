@@ -67,7 +67,7 @@ use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 use pncad::workspace::{HistoryArea, Missing, Replaces, WorkspaceError};
 
 use crate::blend::BlendKindChoice;
@@ -1052,7 +1052,7 @@ struct Gathered {
     /// path that must not pay one, so a change that made
     /// [`DocSession::landed_body`] gather, or that stopped `land`
     /// keeping the body, reds there.
-    body: Arc<Body<f64>>,
+    body: Arc<AtRestBody<f64>>,
 }
 
 /// Exhaustive by destructuring, through [`Gathered`] too; the shared
@@ -1844,7 +1844,7 @@ impl DocSession {
     /// `None` has two causes and they are not the same question:
     /// nothing has landed, or the gather REFUSED, so no product exists
     /// ([`DocSession::product_fault`] says so).
-    pub fn landed_body(&self) -> Option<&Body<f64>> {
+    pub fn landed_body(&self) -> Option<&AtRestBody<f64>> {
         Some(&self.derived.landed.as_ref()?.gather.as_ref().ok()?.body)
     }
 

@@ -209,8 +209,12 @@ fn die_meshes(
 ) {
     let meshes = |what: &str, id: editor_core::RecipeNodeId| {
         let body = body_of(ev, id);
-        let m = mesh::tessellate(&body, 1e-3, Tol::witness())
-            .unwrap_or_else(|e| panic!("{spoken}: {what} meshes: {e:?}"));
+        let m = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            1e-3,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("{spoken}: {what} meshes: {e:?}"));
         assert_eq!(
             mesh::validate::check_mesh(&m),
             Ok(()),
