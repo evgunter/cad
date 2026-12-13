@@ -35,6 +35,15 @@ pub(crate) const NEW_VARIABLE: &str = "New variable…";
 /// What the product door's button says ([`SessionOp::AddToProduct`]).
 pub(crate) use crate::recourse::ADD_TO_THE_PRODUCT;
 
+/// Why `Add to the product` is greyed on a node its run gave no value.
+pub(crate) const PRODUCT_WAITS_FOR_A_VALUE: &str =
+    "it did not evaluate, so it has no body to add: its status says why";
+
+/// Why `Add to the product` is greyed on a body the picture does not
+/// draw (an operation reads it, and is drawn in its place).
+pub(crate) const PRODUCT_WAITS_FOR_A_PICTURE: &str =
+    "an operation reads it, so the product has its body through that operation";
+
 /// What the button taking a copy out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
 
@@ -121,6 +130,7 @@ impl ViewerBehavior<'_> {
                     if placed_apart {
                         self.placement_editing_ui(ui);
                     }
+                    self.relations_ui(ui, feature);
                 }
             }
             // A variable is edited on its own row in the Variables
@@ -173,20 +183,34 @@ impl ViewerBehavior<'_> {
         self.placement_ui(ui);
     }
 
-    /// **What edits `node`**, as one value ([`EditSurface`]).
-    fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
+    /// **What edits `node`**, as one value ([`EditSurface`]): the
+    /// profile editor where it holds the profile — a profile it cannot
+    /// hold is edited by its slot rows, under why — else its slot rows,
+    /// a placement's, or nothing.
+    fn edit_surface(&mut self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
+        let groups = props::slot_groups(self.session.doc(), node);
         if admits(doc, node, NodeKindWanted::Profile) {
-            return EditSurface::Profile;
+            return match self.drafts.profile_edit(doc, node) {
+                Ok(_) => EditSurface::Profile,
+                Err(refusal) => EditSurface::Slots {
+                    groups,
+                    unheld: Some(format!(
+                        "the profile editor cannot hold this profile: {refusal}"
+                    )),
+                },
+            };
         }
-        let groups = self.session.slot_groups();
         let placement = doc
             .node(node)
             .is_some_and(|held| !crate::tree::constraint_rows(node, held).is_empty());
         let claim = matches!(doc.node(node), Some(Node::Assertion(_)));
         match (placement, groups.is_empty() && !claim) {
             (true, _) => EditSurface::Placement(groups),
-            (false, false) => EditSurface::Slots(groups),
+            (false, false) => EditSurface::Slots {
+                groups,
+                unheld: None,
+            },
             (false, true) => EditSurface::Nothing,
         }
     }
@@ -196,14 +220,15 @@ impl ViewerBehavior<'_> {
     /// saying it carries no parameters.
     fn edit_surface_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, surface: EditSurface) {
         match surface {
-            EditSurface::Slots(groups) => self.slot_rows_ui(ui, node, &groups),
-            // Only a profile the editor cannot hold shows its refusal
-            // and its slot rows instead.
-            EditSurface::Profile => {
-                if !self.edit_profile_ui(ui, node) {
-                    let groups = self.session.slot_groups();
-                    self.slot_rows_ui(ui, node, &groups);
+            EditSurface::Slots { groups, unheld } => {
+                if let Some(unheld) = unheld {
+                    crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
+                self.slot_rows_ui(ui, node, &groups);
+            }
+            EditSurface::Profile => {
+                let held = self.edit_profile_ui(ui, node);
+                debug_assert!(held, "the surface was read off the editor's own hold");
             }
             EditSurface::Placement(groups) => {
                 self.slot_rows_ui(ui, node, &groups);
@@ -239,11 +264,15 @@ impl ViewerBehavior<'_> {
             if rows.is_empty() {
                 continue;
             }
-            let named: Vec<String> = rows
-                .iter()
-                .flat_map(|row| row.entries.iter())
-                .map(|entry| crate::tree::said(entry.said()))
-                .collect();
+            // Each node once, however many of its seats reach this one.
+            let mut seen: Vec<(Option<Selection>, String)> = Vec::new();
+            for entry in rows.iter().flat_map(|row| row.entries.iter()) {
+                let one = (entry.selects(), crate::tree::said(entry.said()));
+                if !seen.contains(&one) {
+                    seen.push(one);
+                }
+            }
+            let named: Vec<String> = seen.into_iter().map(|(_, said)| said).collect();
             let heading = format!("{} ({})", direction.fold(), named.join(", "));
             egui::CollapsingHeader::new(heading)
                 .id_salt(("relations", direction.fold()))
@@ -423,7 +452,9 @@ impl ViewerBehavior<'_> {
                 self.variable_unit_ui(ui, var, dimension, written);
             }
             if pickers.range {
-                self.variable_doors_ui(ui, var, field.as_ref());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    self.variable_doors_ui(ui, var, field.as_ref());
+                });
             }
             field
         });
@@ -719,7 +750,12 @@ impl ViewerBehavior<'_> {
                         // The node's name IS its label field: renamed
                         // in place, its hover saying which node it is.
                         self.label_ui(ui, *node);
-                        if delete_button(ui, self.session, *node, true) {
+                        if delete_button(
+                            ui,
+                            self.session,
+                            *node,
+                            crate::widgets::DeleteDrawn::BesideTheName,
+                        ) {
                             self.ops.push(SessionOp::DeleteNode { node: *node });
                         }
                     } else {
@@ -794,7 +830,7 @@ impl ViewerBehavior<'_> {
         let response = ui
             .add(
                 egui::TextEdit::singleline(&mut text)
-                    .hint_text(crate::tree::spelled(&spoken))
+                    .hint_text(egui::RichText::new(crate::tree::spelled(&spoken)).heading())
                     .font(egui::TextStyle::Heading)
                     .desired_width(LABEL_FIELD_WIDTH),
             )
@@ -832,7 +868,14 @@ impl ViewerBehavior<'_> {
         let (label, feature) = entity_header(picked, by);
         let label = crate::widgets::sentence(ui, &label, self.session.doc(), None);
         self.ops.extend(label.map(SessionOp::Follow));
-        if standing.live() && delete_button(ui, self.session, feature, false) {
+        if standing.live()
+            && delete_button(
+                ui,
+                self.session,
+                feature,
+                crate::widgets::DeleteDrawn::Alone,
+            )
+        {
             self.ops.push(SessionOp::DeleteNode { node: feature });
         }
     }
@@ -993,30 +1036,36 @@ impl ViewerBehavior<'_> {
                     bodies: crate::world::product_without(doc, var),
                 });
             }
-        } else if crate::world::has_a_body_to_add(doc, &standing, node, body)
-            && crate::world::is_drawn(doc, &standing, node)
-            && ui.button(ADD_TO_THE_PRODUCT).clicked()
-        {
-            self.ops.push(SessionOp::AddToProduct { node, body });
+        } else if read.is_some() {
+            // A node that makes a body is offered the door; it is live
+            // only while the add would put a body in the product.
+            let waits = if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
+                Some(PRODUCT_WAITS_FOR_A_VALUE)
+            } else if !crate::world::is_drawn(doc, &standing, node) {
+                Some(PRODUCT_WAITS_FOR_A_PICTURE)
+            } else {
+                None
+            };
+            if crate::widgets::gated_button(ui, egui::Button::new(ADD_TO_THE_PRODUCT), waits, None)
+            {
+                self.ops.push(SessionOp::AddToProduct { node, body });
+            }
         }
     }
 
-    /// One PANEL ROW: a scalar slot on its own, or a 3-vector's three
-    /// components on one line.
+    /// **One row per value**: a scalar slot on its own, or a 3-vector's
+    /// three components on one line, its doors behind one `…` at the
+    /// row's right edge ([`Self::value_doors_ui`]).
     ///
     /// The grouping is [`crate::props::SlotGroup`]'s and the vocabulary's (see
     /// its docs); this function only lays it out. What the two arms
     /// share — the value field (numbers AND expressions, one widget),
-    /// the gesture mapping, `range?` — is called once per COMPONENT, so
+    /// the gesture mapping, the doors — is called once per COMPONENT, so
     /// a component of a vector is edited by exactly the operations a
-    /// stand-alone slot is.
-    ///
-    /// **One line per door, whatever the group's arity.** Folding
-    /// three slots onto one line buys nothing if their doors then take
-    /// three lines each, so `range?` is a single line of small
-    /// buttons tagged by axis rather than a stacked block per
-    /// component, and the doors to the variables the components read
-    /// are one line ([`edit_doors`]).
+    /// stand-alone slot is; a right-click on a component opens its own
+    /// doors. What a used door shows — a naming field, a range
+    /// reading — and the doors to the variables the components read
+    /// ([`edit_doors`]) are drawn under the row.
     pub(crate) fn slot_group_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1035,13 +1084,17 @@ impl ViewerBehavior<'_> {
                     }
                     let room = left_after(ui, &after) - crate::widgets::doors_width(ui);
                     let field = self.slot_value_ui(ui, node, row, FieldRoom::Left(room));
-                    self.slot_doors_ui(ui, node, row, field.as_ref(), true);
-                    if row.structural {
-                        ui.weak("structural");
-                    }
-                    // On the row it is about, so an offer arriving
-                    // moves no row under the pointer.
-                    self.offer_doors(ui, node, &[(row, "")]);
+                    // At the row's right edge, so every row's doors stand
+                    // in one column and none moves as its field's text
+                    // does; an offer, on the row it is about so its
+                    // arrival moves no row, stands beside them.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.slot_doors_ui(ui, node, row, field.as_ref(), true);
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
+                        if row.structural {
+                            ui.weak("structural");
+                        }
+                    });
                 });
                 self.edit_doors_ui(ui, [row]);
                 self.slot_notes_ui(ui, node, row);
@@ -1068,11 +1121,13 @@ impl ViewerBehavior<'_> {
                     // point that are written at all are written in one
                     // unit, and its unit door reports a disagreement or
                     // a computed component rather than hiding it.
-                    self.value_doors_ui(ui, node, &tagged, None, true);
                     for (row, field) in fields {
                         self.slot_context_doors(node, row, &field);
                     }
-                    self.offer_doors(ui, node, &tagged);
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        self.value_doors_ui(ui, node, &tagged, None, true);
+                        ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+                    });
                 });
                 self.edit_doors_ui(ui, rows.iter());
                 // The notes stay PER COMPONENT: a reading and a range
@@ -1085,7 +1140,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **A component's right-click doors**: the doors menu of its one
-    /// slot, opened from its field alone (the vector's `⋯` is the whole
+    /// slot, opened from its field alone (the vector's `…` is the whole
     /// value's). Its doors are only read while it is opening or open.
     fn slot_context_doors(&mut self, node: RecipeNodeId, row: &SlotRow, field: &egui::Response) {
         if !field.secondary_clicked() && !field.context_menu_opened() {
@@ -1117,9 +1172,9 @@ impl ViewerBehavior<'_> {
     /// The number is shown in the unit the slot is WRITTEN in, scrubbed
     /// at a tick in that same unit, and authored back through the same
     /// factor ([`FieldWriting`], the text door's one-multiply
-    /// semantics), with NO unit suffix on the text: the picker beside
-    /// the field names the unit, and saying it twice adjacently says
-    /// it once.
+    /// semantics), the unit said after the number
+    /// ([`FieldShowing::unit`]): the field is where the unit is read,
+    /// and its doors' unit door is where it is changed.
     /// `room` is the room the row gives the field ([`FieldRoom`]).
     pub(crate) fn slot_value_ui(
         &mut self,
@@ -1734,21 +1789,16 @@ impl ViewerBehavior<'_> {
             slot: row.slot,
         };
         let refused = self.session.range_refusal(&target);
+        // A tagged button keeps its tag while it restarts, and says
+        // so on hover.
         let restarts = self.proving(&target);
-        // A scalar row's button says it restarts; a vector's tagged one
-        // keeps its axis tag and says so on hover.
-        let label = if restarts && label == "range?" {
-            "restart"
-        } else {
-            label
-        };
         if range_control(ui, label, refused.as_ref(), restarts) {
             self.ops.push(SessionOp::ProveRange { target });
         }
     }
 
     /// **One slot's doors menu** ([`crate::widgets::doors_menu`]): its
-    /// `⋯`, which a right-click on its `field` also opens, offering its
+    /// `…`, which a right-click on its `field` also opens, offering its
     /// unit, its range run and, where its variable has no name and
     /// `naming` holds, naming it. What a door opens is drawn under the
     /// row by [`Self::slot_notes_ui`].
@@ -1886,7 +1936,7 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **A free variable's doors menu**: its `⋯`, which a right-click
+    /// **A free variable's doors menu**: its `…`, which a right-click
     /// on its field also opens, offering its range run. Its unit and
     /// dimension are pickers on its row.
     fn variable_doors_ui(&mut self, ui: &mut egui::Ui, var: VarId, field: Option<&egui::Response>) {
@@ -2007,8 +2057,15 @@ impl Direction {
 /// profile's editor.
 #[derive(Clone, Debug)]
 pub(crate) enum EditSurface {
-    /// Its slot rows, one per value.
-    Slots(Vec<SlotGroup>),
+    /// Its slot rows, one per value; for a profile the editor cannot
+    /// hold, under why it cannot.
+    Slots {
+        /// The rows.
+        groups: Vec<SlotGroup>,
+        /// Why the profile editor does not hold it, where it is a
+        /// profile.
+        unheld: Option<String>,
+    },
     /// The profile editor, whose fields are its slots'.
     Profile,
     /// A placement: its slot rows, then its mates and the door to its

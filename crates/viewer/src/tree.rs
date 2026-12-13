@@ -808,23 +808,30 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
 /// cannot be drawn ([`crate::widgets::sentence`]): its words, each node
 /// it mentions by [`spelled`], each variable by [`spelled_var`].
 pub fn said(sentence: &pncad::document::Sentence) -> String {
-    use pncad::document::{Mentioned, Run};
+    use pncad::document::Run;
     sentence
         .runs()
         .iter()
         .map(|run| match run {
             Run::Words(words) => words.clone(),
-            Run::Mention(mention) => match mention.mentioned() {
-                Mentioned::Node(node) => spelled(node),
-                Mentioned::Var(var) => spelled_var(var),
-            },
+            Run::Mention(mention) => mention_text(mention),
         })
         .collect()
 }
 
+/// **A mention as the viewer writes it**: a node by [`spelled`], a
+/// variable by [`spelled_var`] — the one spelling [`said`] and a drawn
+/// sentence (`widgets::sentence_drawn`) share.
+pub fn mention_text(mention: &pncad::document::Mention) -> String {
+    match mention.mentioned() {
+        pncad::document::Mentioned::Node(node) => spelled(node),
+        pncad::document::Mentioned::Var(var) => spelled_var(var),
+    }
+}
+
 /// A spoken node and which one of its kind it is, as [`node_label`]
-/// draws them: `InstantiatePart 000000000002 — bracket.pncad`, or
-/// `"left" (000000000002) — bracket.pncad` when the node is labelled.
+/// draws them: `InstantiatePart — bracket.pncad`, or `left —
+/// bracket.pncad` when the node is labelled.
 pub fn named(spoken: &SpokenNode, which: Option<&str>) -> String {
     let spoken = spelled(spoken);
     match which {
@@ -845,8 +852,8 @@ pub struct Headline {
 }
 
 /// **What a node's headline says** (DESIGN.md Band 1,
-/// "Node labels"): the node as every sentence spells it ([`spelled`]),
-/// `"base plate" (3fa9c1d2a0b1)` or `Extrude 3fa9c1d2a0b1`, with which
+/// "Node labels"): the node as the viewer names it ([`spelled`]),
+/// `base plate` or `Extrude`, with which
 /// one of its kind it is (an instance's part file) muted beside it, as
 /// [`named`] joins them (`— bracket.pncad`).
 #[must_use]

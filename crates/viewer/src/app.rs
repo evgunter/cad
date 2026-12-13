@@ -7326,13 +7326,18 @@ mod properties_pane_tests {
     fn a_literal_slots_unit_picker_opens_and_says_nothing() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         pane.open_doors(0);
-        assert!(
-            !pane
-                .gained_hovering(crate::widgets::UNIT_DOOR)
-                .iter()
-                .any(|run| run.contains(' ')),
-            "the unit door says nothing, it opens"
-        );
+        // Resting on the unit door opens its units and says nothing
+        // else: no sentence, no refusal.
+        let mut gained = pane.gained_hovering(crate::widgets::UNIT_DOOR);
+        gained.retain(|run| run != "⏵");
+        let mut units: Vec<String> =
+            crate::widgets::unit_choices(pncad::document::Dimension::Length)
+                .into_iter()
+                .map(|unit| unit.symbol().to_owned())
+                .collect();
+        gained.sort();
+        units.sort();
+        assert_eq!(gained, units, "the unit door says nothing, it opens");
         pane.click(crate::widgets::UNIT_DOOR);
         pane.click("mm");
         assert_eq!(
@@ -7934,6 +7939,37 @@ mod properties_pane_tests {
                     )
                 })
                 .and_then(|row| row.value.ok()?.one().map(|value| value.as_f64()))
+        }
+
+        /// **A profile whose loop does not close offers no sweep, and
+        /// says why in its editor's words**: the plate with its outline
+        /// left open greys Extrude with the editor's own sentence, not
+        /// "no loop yet".
+        #[test]
+        fn an_unclosed_loop_greys_the_sweep_with_the_editors_reason() {
+            let (mut driven, _, _) = pending_unclosed();
+            let at = super::sweep_button(&mut driven, crate::pane::create::EXTRUDE);
+            // The editor says the same sentence on its own line, so the
+            // hover is the one more painting of it.
+            let open = |painted: &[(String, egui::Rect)]| {
+                painted
+                    .iter()
+                    .filter(|(run, _)| run.contains("is not closed"))
+                    .count()
+            };
+            let quiet = driven.quiet();
+            let hovered = driven.hovered(at);
+            assert_eq!(
+                open(&hovered),
+                open(&quiet) + 1,
+                "Extrude says the loop is not closed: {hovered:?}"
+            );
+            assert!(
+                !hovered
+                    .iter()
+                    .any(|(run, _)| run == crate::pane::create::SWEEP_NO_LOOP),
+                "{hovered:?}"
+            );
         }
 
         /// The plate with its outline's last row removed: the chain no
@@ -9108,8 +9144,13 @@ mod properties_pane_tests {
     #[test]
     fn a_right_click_on_a_value_opens_its_doors() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
-        let doors = pane.each(crate::widgets::DOORS)[0];
-        let field = doors - egui::vec2(40.0, 0.0);
+        let label = pane.row(extrude(), SlotId::Distance).label;
+        let painted = pane.quiet();
+        let field = painted
+            .windows(2)
+            .find(|pair| pair[0].0 == label)
+            .map(|pair| pair[1].1.center())
+            .unwrap_or_else(|| panic!("the depth's field follows {label:?}: {painted:?}"));
         let press = |pressed| egui::Event::PointerButton {
             pos: field,
             button: egui::PointerButton::Secondary,
@@ -10178,7 +10219,7 @@ mod properties_pane_tests {
     /// (`world::has_a_body_to_add`). Red if the pane offers the door on
     /// a failed node.
     #[test]
-    fn a_failed_nodes_properties_offer_no_product_door() {
+    fn a_failed_nodes_product_door_is_greyed_with_why() {
         use crate::pane::properties::ADD_TO_THE_PRODUCT;
         let mut driven = Driven::with(Vec::new());
         driven.settle();
@@ -10215,9 +10256,22 @@ mod properties_pane_tests {
             painted.iter().any(|(run, _)| run.contains("failed")),
             "the premise: the failure is on screen: {painted:?}"
         );
+        // Offered greyed, saying why, and a click adds nothing.
+        let at = Driven::only(&painted, ADD_TO_THE_PRODUCT);
+        let hovered = Driven::gained(&painted, driven.hovered(at));
         assert!(
-            !painted.iter().any(|(run, _)| run == ADD_TO_THE_PRODUCT),
-            "a failed node offers no product door: {painted:?}"
+            hovered
+                .iter()
+                .any(|run| run == crate::pane::properties::PRODUCT_WAITS_FOR_A_VALUE),
+            "a failed node's product door says why it waits: {hovered:?}"
+        );
+        let product = crate::world::product_reads(driven.app.session.committed_doc());
+        driven.click_at(at);
+        driven.settle();
+        assert_eq!(
+            crate::world::product_reads(driven.app.session.committed_doc()),
+            product,
+            "the greyed door adds nothing"
         );
     }
 

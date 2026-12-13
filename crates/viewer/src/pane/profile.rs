@@ -818,7 +818,7 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable() && formed.is_none()) {
+    if discard_control(ui, edit.discardable()) {
         edit.revert();
         news.standing = None;
     }

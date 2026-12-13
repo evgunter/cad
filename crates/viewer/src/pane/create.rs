@@ -1495,14 +1495,22 @@ impl ViewerBehavior<'_> {
         if let Some((sentence, tone)) = said {
             crate::widgets::message_toned(ui, sentence, &self.theme, tone);
         }
-        let open = edited.differs_from_base() && formed.is_none();
-        if crate::pane::profile::discard_control(ui, open) {
+        // Cancel first on its line, so the discard arriving beside it
+        // moves no control.
+        let (cancel, discard) = ui
+            .horizontal(|ui| {
+                let cancel = ui.button(crate::widgets::CANCEL).clicked();
+                let discard = crate::pane::profile::discard_control(ui, edited.differs_from_base());
+                (cancel, discard)
+            })
+            .inner;
+        if discard {
             edited.discard(self.session.committed_doc());
         }
         if let Some(op) = formed {
             self.ops.push(op);
         }
-        if ui.button(crate::widgets::CANCEL).clicked() {
+        if cancel {
             self.tools.close();
         } else if edited != tool
             && let Some(open) = self.tools.placement_mut()
@@ -2110,17 +2118,31 @@ impl ViewerBehavior<'_> {
     /// profile, where the document gives it a loop, else what they wait
     /// for — the one admission the create bar's entries and the
     /// inspector's acts both read, so they cannot disagree.
-    fn sweep_admission(&self) -> Result<RecipeNodeId, &'static str> {
+    fn sweep_admission(&self) -> Result<RecipeNodeId, String> {
         let doc = self.session.committed_doc();
         let profile = self
             .session
             .selection()
             .node()
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
-            .ok_or(SWEEP_WAITS)?;
+            .ok_or_else(|| SWEEP_WAITS.to_owned())?;
         match doc.node(profile) {
-            Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
-            _ => Err(SWEEP_NO_LOOP),
+            Some(Node::Profile(program)) if !program.loops.is_empty() => {}
+            _ => return Err(SWEEP_NO_LOOP.to_owned()),
+        }
+        // Loops written that do not close are no loop to sweep: the
+        // editor open on the profile says which, in its own words.
+        let edited = self
+            .drafts
+            .profile_edit
+            .as_ref()
+            .is_some_and(|edit| edit.node == profile);
+        match self.profile_previews.edit.as_ref().filter(|_| edited) {
+            Some(Err(error)) => Err(error.to_string()),
+            Some(Ok(preview)) => preview
+                .hold()
+                .map_or(Ok(profile), |hold| Err(hold.to_string())),
+            None => Ok(profile),
         }
     }
 
@@ -2131,20 +2153,20 @@ impl ViewerBehavior<'_> {
         let admitted = self.sweep_admission();
         let notation = *self.notation;
         let in_unit = |metres: f64| notation.length.def().quotient(metres);
-        let extent = match admitted {
+        let extent = match &admitted {
             Err(_) => Err(NoAxis::NoLoops),
             Ok(_) if self.session.busy() => Err(NoAxis::Evaluating),
             Ok(profile) => self
                 .session
                 .evaluation()
-                .and_then(|evaluation| evaluation.value(profile))
+                .and_then(|evaluation| evaluation.value(*profile))
                 .ok_or(NoAxis::NoValue)
                 .and_then(profile_extent),
         };
         let axis_x = extent.and_then(|[lo, hi]| revolve_axis_x(in_unit(lo[0]), in_unit(hi[0])));
         let mut pushed: Option<(&'static str, SessionOp)> = None;
         let mut refused: Option<(FormKind, DimensionError)> = None;
-        let waits = admitted.err();
+        let waits = admitted.as_ref().err().map(String::as_str);
         if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
             && let Ok(profile) = admitted
         {
@@ -2157,11 +2179,11 @@ impl ViewerBehavior<'_> {
         }
         let revolve_waits = waits.or(axis_x.err().map(NoAxis::words));
         if crate::widgets::gated_button(ui, egui::Button::new(REVOLVE), revolve_waits, None)
-            && let (Ok(profile), Ok(x)) = (admitted, axis_x)
+            && let (Ok(profile), Ok(x)) = (&admitted, axis_x)
         {
             let op = || {
                 Ok(SessionOp::AddRevolve {
-                    profile,
+                    profile: *profile,
                     axis_through: [
                         Formula::written_length(WrittenLength::in_unit(x, notation.length))?,
                         notation.length_literal(0.0)?,
