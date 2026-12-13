@@ -279,3 +279,11 @@ The trace found no production rim reaching `iso_params` with a curveless iso arc
 ## 2026-12-13 — native-iso: PR 9132 to dual review
 
 The offset door now states a plane × spline-wall level-row section as the wall's iso (`plane_wall_section` → `IsoLine`; `derive_edge` → `Chart(wall)`; `plan_edge` re-derives a wall iso beside a moved plane, retiring 8898's Witness restatement). Witness: a lofted wall with a moved top cap now finishes (it refused on main). Re-pins: `placed_m7_8` outward `OnLocus` → `NoBranch`, `encl_curved_loft_shell` finishes, `r1_lane0`'s red pin gone. The lane states the iso for straight level rows too, where the importer uses a line; whether Ev's 2026-10-16 ruling settles that is put to reviewer B. Filed P2 boolean (ImageMiss on the witness), P3 offset-door sites, P3 to EXCH.
+
+## 2026-12-13 — spline-seam: PR 9131 merges
+
+Dual review's eight fixes applied: `spline_plane` reads no plane outside the exact range `[2⁻³⁰⁰, 2³⁰⁰]` (reviewer A's 1e-170 probe pinned), returns a unit normal (thousand-unit row), a corner side past its edge is not marked on it (new row), the corner's ε concession argued at `sign_on`; the rounding row is P2, the non-planar row is a plain witness row. Each guard was mutated locally and turned its row red. The orchestrator read the delta (the interval norm can only loosen the normal) and merged at gate ok. Lane cleaned.
+
+## 2026-12-13 — native-iso: reviewer B lands with fixes
+
+The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
