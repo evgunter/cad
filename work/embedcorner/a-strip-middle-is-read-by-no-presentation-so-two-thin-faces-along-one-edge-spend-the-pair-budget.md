@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-10
 priority: P1
 cost: M
+design: true
 pr: 9056
 branch: embedcorner/strip-middle
 ---
@@ -158,3 +159,7 @@ the conic tip's remainders are on their rows, and the tilted-plane
 `embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`
 (traced 2026-12-13: the walk reaches two faces sharing nothing a band
 apart once the slab's side strips are read).
+
+## The remainder is a design question (2026-12-13, orchestrator)
+
+The tight rim's strip is within the band by construction, so no cap is decided past the band. Whether the embedding question can and should certify such a face, and if not, what answers the body, is a question with several viable answers. It is weighed by designers first (`docs/DESIGN-FORK-PROTOCOL.md`), with brief `briefs/design-strip-in-the-band.md` on `embedcorner/briefs` (`f9d01e6a21`). A lane builds once the question is decided.
