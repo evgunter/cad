@@ -2,7 +2,7 @@
 //! validated line side ([`crate::SegmentKind::Line`]) and a constructed
 //! line segment ([`crate::ConstructedSegment::Line`]) record, so that
 //! the start plus the length along the director is the end as a
-//! formula, and no reader re-derives either from the two points.
+//! formula, and no door re-derives either from the two points.
 
 use geom_core::spline::SpanLocate;
 use geom_core::{Point2, Real, UnitVec2};
@@ -18,19 +18,30 @@ use geom_core::{Point2, Real, UnitVec2};
 /// ([`UnitVec2::chord`]); a stated side, what it was given.
 ///
 /// Read per scalar:
-/// - at `f64` the director is a unit to rounding and the length the
-///   chord's to rounding, so `end_from` is the end to rounding;
+/// - at `f64`, and at `Probe` (an `f64` that records its decisions),
+///   the director is a unit to rounding and the length the chord's to
+///   rounding, so `end_from` is the end to rounding;
 /// - at `Interval` each encloses its value at every point of the box,
 ///   so `end_from` encloses the end;
 /// - at `Sym` each is the form its mint wrote, and `end_from` is the
-///   end as a form along an axis and for a stated side, and through
-///   `√X² = X` on the chord's quotient;
+///   end as a form, proved zero with no rule along an axis, on the
+///   chord's quotient and for a stated side;
 /// - at `Dual` each carries its value and its tangent through the
 ///   mint's formula.
 ///
-/// The fields are not reachable outside this crate, and its one
-/// constructor is crate-private, so a director without its length, or
-/// a length beside another segment's director, cannot be written:
+/// The fields are not reachable outside this crate and its constructor
+/// is crate-private, so no stride is written from a bare director and a
+/// bare length. Two public makers build a stride from strides:
+/// [`Stride::continued`] (a run's: one director, lengths summed) and
+/// [`Stride::part`] (a fraction of one), and through them a caller can
+/// set one stride's director beside another's length
+/// (`s1.part(0.0).continued(s2)`). This type does not hold a stride to
+/// its segment: the chain that stores a constructed line does (its head
+/// keeps only a stride its own segment starts from), validation mints a
+/// table's, and the door that built a chain reads each stride back
+/// against its segment's end. A [`crate::ValidatedSegment`]'s fields are
+/// public and its kind is `Copy`, so a caller can also write a validated
+/// segment whose stride is another's.
 ///
 /// ```compile_fail,E0451
 /// use geom_core::UnitVec2;
@@ -50,7 +61,8 @@ pub struct Stride<T: Real> {
 }
 
 impl<T: Real> Stride<T> {
-    /// The pair, as its mint made it (type docs).
+    /// The pair, as its mint made it (type docs): the one constructor,
+    /// beside the test-support doors (`fixture_chord`, `lifted`).
     pub(crate) fn new(director: UnitVec2<T>, length: T) -> Self {
         Self { director, length }
     }
