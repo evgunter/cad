@@ -1877,11 +1877,10 @@ impl ViewerBehavior<'_> {
         // else where it was minted.
         let carrier = pncad::select::face_carrier_kind(ev, face.node, &face.name)
             .or_else(|_| pncad::select::face_carrier_kind(ev, face.name.node, &face.name));
-        match (kind, carrier) {
-            (K::Plane, Ok(S::Plane)) => true,
-            (K::Axis, Ok(S::Cylinder | S::Cone | S::Torus | S::Spindle)) => true,
-            _ => false,
-        }
+        matches!(
+            (kind, carrier),
+            (K::Plane, Ok(S::Plane)) | (K::Axis, Ok(S::Cylinder | S::Cone | S::Torus | S::Spindle))
+        )
     }
 
     /// **New ring tube, New elbow tube, and their hollow twins**: the

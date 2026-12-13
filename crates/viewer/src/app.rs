@@ -18923,20 +18923,19 @@ mod properties_pane_tests {
             let painted = runs(&mut driven);
             let mut leaks = Vec::new();
             for run in &painted {
-                if run.contains("Draw on")
+                if (run.contains("Draw on")
                     || run.contains("moves with it")
                     || run.starts_with("frame")
-                    || run.contains("drawn on")
+                    || run.contains("drawn on"))
+                    && has_tag(run)
                 {
-                    if has_tag(run) {
-                        leaks.push(run.clone());
-                    }
+                    leaks.push(run.clone());
                 }
             }
             assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
         }
 
-        /// a datum downstream of the profile (in its
+        /// A datum downstream of the profile (in its
         /// extrude's own space) picked in the graph is not held, and no
         /// commit is offered for it.
         #[test]
