@@ -382,7 +382,7 @@ Two findings were appended to existing rows: `a-failure-reads-in-kernel-vocabula
 - the nits;
 - style Q1 and Q7: the screen view becomes `DisplayView` state, so a `None` no longer hides every datum.
 
-The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass is session_013mPGJ27s5UetSyu1D7TYag. It was refused a start by the cloud session limit; ask it to start once a lane ends.
+The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass first went to cloud session session_013mPGJ27s5UetSyu1D7TYag, which the session limit never started; it was archived unstarted, and the fix pass runs as a local lane in the `merge-viewport` worktree.
 
 The driven face miss was a coordinate slip in the drive (`vclick` takes fractions of the viewport rect, not the window), so `a-visible-face-reads-nothing-under-the-cursor` is closed. The doctail row `an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part` closes in 8981's state-sync commit.
 
