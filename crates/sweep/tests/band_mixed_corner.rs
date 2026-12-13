@@ -549,17 +549,19 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
 /// **A blend's bands and corner balls mint their radii under their own
 /// producers' rows**, through the door: the bracket filleted all round
 /// states cylinder bands and octant corner spheres, each of the
-/// request's radius. The blend's log shows each band cylinder's radius
-/// decided by predicate 3 on its straight spine
-/// (`fillet3_spine_regularity`, `RadiusMint::BlendSpine`), each corner
-/// sphere's as a stated radius (`surface_radius_positive`), and every
+/// request's radius. The blend's log shows the band cylinders' radii
+/// decided by predicate 3 on their straight spines
+/// (`blend_cylinder_radius`, `RadiusMint::BlendCylinder`), the corner
+/// spheres' as stated radii (`surface_radius_positive`), and every
 /// mixed corner's ring's tube under the convention's tube row
 /// (`torus_tube_positive`, `geom::RingTorus`), none under another
 /// producer's row.
 ///
-/// Mutant: `arms::ball_radius` or predicate 3's straight arm
+/// Mutants: `arms::ball_radius` or predicate 3's straight arm
 /// (`arms::regular_spine`) minting under the offset's row
-/// (`RadiusMint::Offset`) logs `offset_radius_floor`.
+/// (`RadiusMint::Offset`) logs `offset_radius_floor`; the straight arm
+/// minting under the convention's row (`RadiusMint::Convention`) logs no
+/// `blend_cylinder_radius`.
 #[test]
 fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
     let body = bracket(true);
@@ -589,15 +591,15 @@ fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
         .map(|v| v.predicate)
         .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
         .collect();
-    let rows = ["fillet3_spine_regularity", "surface_radius_positive"];
+    let rows = ["blend_cylinder_radius", "surface_radius_positive"];
     assert!(
         rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
                 .all(|p| rows.contains(p) || *p == "torus_tube_positive"),
-        "every band cylinder's radius is predicate 3's, every corner sphere's a \
-         stated one, and every mixed corner's tube under the convention's own tube \
-         row: {radius_rows:?}"
+        "the band cylinders' radii are predicate 3's, the corner spheres' stated \
+         ones, and every mixed corner's tube under the convention's own tube row: \
+         {radius_rows:?}"
     );
 }
 

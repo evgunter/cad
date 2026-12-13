@@ -175,11 +175,8 @@ pub enum RadiusMint {
     /// its radial coordinate, a cylinder wall's radius where it is
     /// decided positive.
     RevolveVertex,
-    /// `sweep`'s blend, predicate 3 on a straight spine: the ball's
-    /// radius `r` is the margin `(1 − r·κ)·r` at `κ = 0`, so the
-    /// decision that the ball's centre path does not fold is the band
-    /// cylinder's radius decided positive.
-    BlendSpine,
+    /// `sweep`'s blend: a band cylinder's radius, the rolling ball's.
+    BlendCylinder,
 }
 
 impl RadiusMint {
@@ -191,7 +188,7 @@ impl RadiusMint {
             Self::TorusTube => RadiusSite::rows_as("torus_tube_positive"),
             Self::Offset => RadiusSite::rows_as("offset_radius_floor"),
             Self::RevolveVertex => RadiusSite::rows_as("axis_vertex_radius"),
-            Self::BlendSpine => RadiusSite::rows_as("fillet3_spine_regularity"),
+            Self::BlendCylinder => RadiusSite::rows_as("blend_cylinder_radius"),
         }
     }
 }

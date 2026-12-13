@@ -76,9 +76,9 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, Banded, BlendArm, Branch, Meridian, RegularSpine,
-    Regulated, RollingBall, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted,
-    Unregulated, chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit,
-    line_meet, offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
+    Regulated, Ruling, Spine, SupportTrace, TrimRecord, TrimShape, Unminted, Unregulated,
+    chamfer_feet, chamfer_frustum, chamfer_setback_point, chamfer_strip, inward_unit, line_meet,
+    offset_room, plane_plane_blend, plane_sphere_blend, plane_sphere_room, refused_at,
 };
 use super::band_end::{BandEnd, EndSection, MixedVertex, Overrun, Turn, TurnMeet, TurnRunOut};
 use super::build::fan_at;
@@ -319,7 +319,7 @@ impl<T: Decide> Link<T, Regulated<T>> {
 pub(crate) struct NotRegulated<T> {
     edge: EdgeKey,
     band: Band,
-    why: Result<Unregulated<T>, RollingBall>,
+    why: Unregulated<T>,
 }
 
 impl<T: Bounds> NotRegulated<T> {
@@ -341,11 +341,12 @@ impl<T: Bounds> NotRegulated<T> {
             radius: ball.get().lo(),
         };
         match why {
-            Ok(Unregulated::Escalated(source)) => escalated(source),
-            Ok(Unregulated::Straight { margin, sign, ball }) => {
-                irregular(classified(decision, margin, band, sign), ball)
-            }
-            Ok(Unregulated::Spine { miss, ball }) => match miss {
+            Unregulated::Escalated(source) => escalated(source),
+            Unregulated::Straight { verdict, ball } => irregular(
+                ClassifiedMargin::of(geom::RadiusMint::BlendCylinder.site().row(), verdict, band),
+                ball,
+            ),
+            Unregulated::Spine { miss, ball } => match miss {
                 geom::SpineMiss::Spine(refusal) => BlendError::ComputedSize {
                     at,
                     size: super::arms::ArmSize::Spine,
@@ -373,8 +374,8 @@ impl<T: Bounds> NotRegulated<T> {
                     }
                 },
             },
-            Ok(Unregulated::NoBall) => invariant_broken(at, NO_BALL_ASKED),
-            Err(RollingBall) => invariant_broken(at, A_BALL_NOT_ASKED),
+            Unregulated::NoBall => invariant_broken(at, NO_BALL_ASKED),
+            Unregulated::RollingBall => invariant_broken(at, A_BALL_NOT_ASKED),
         }
     }
 }
@@ -383,17 +384,16 @@ impl<T: Bounds> NotRegulated<T> {
 const NO_BALL_ASKED: &str = "a fillet link's band is not a rolling ball's";
 const A_BALL_NOT_ASKED: &str = "a chamfer link's band is a rolling ball's";
 
-/// **Predicate 3 over every link of every chain, on `band`**, in walk
-/// order: a fillet's links regulated ([`ArmRecord::regulated`]), a
-/// chamfer's ruled ([`ArmRecord::ruled`]); the chains as the rest of the
-/// battery and the mint hold them.
+/// **Predicate 3 over every link of every chain of a `kind` request, on
+/// `band`**, in walk order ([`ArmRecord::regulated_as`]); the chains as
+/// the rest of the battery and the mint hold them.
 ///
 /// # Errors
 ///
 /// The first link in walk order that does not regulate.
 pub(crate) fn regulated<T: Decide>(
     chains: Vec<RecordChain<T>>,
-    rolling_ball: bool,
+    kind: BlendKind,
     band: Band,
 ) -> Result<Vec<Chain<T, Regulated<T>>>, NotRegulated<T>> {
     chains
@@ -403,7 +403,7 @@ pub(crate) fn regulated<T: Decide>(
                 let edge = link.edge;
                 link.try_map_blend(|record| {
                     record
-                        .regulated_or_ruled(rolling_ball, band)
+                        .regulated_as(kind, band)
                         .map_err(|why| NotRegulated { edge, band, why })
                 })
             })
@@ -776,14 +776,7 @@ pub fn spine_regularity<T: Decide + Bounds>(
     radius: Size<T>,
     (edge, band): (EdgeKey, Band),
 ) -> Result<Option<geom::SpineRegular<T>>, BlendError> {
-    let refused = |why| {
-        NotRegulated {
-            edge,
-            band,
-            why: Ok(why),
-        }
-        .refusal()
-    };
+    let refused = |why| NotRegulated { edge, band, why }.refusal();
     match super::arms::regular_spine(spine, radius, band).map_err(refused)? {
         RegularSpine::Straight(_) => Ok(None),
         RegularSpine::Circle(ring) => Ok(Some(ring)),
@@ -2119,7 +2112,7 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
     // the link's spine and tube: from here the battery holds each link
     // as predicate 3 decided it (`Regulated`), and the post-battery mint
     // makes its ring from nothing else.
-    let chains = regulated(chains, rolling_ball, band).map_err(NotRegulated::refusal)?;
+    let chains = regulated(chains, kind, band).map_err(NotRegulated::refusal)?;
 
     // --- 4. chain G1 closure (closed) / termination (open). The
     // junctions the walk recorded are exactly the vertices where two
