@@ -1525,6 +1525,36 @@ fn enclosure_sign_as(x: Interval, row: &'static str) -> Option<Sign> {
     definite_as(row, Margin::sign_of(x), Band::enclosure_sign())
 }
 
+// REVIEW PROBE: runtime-keyed mutants, `WAS_MUTANT=<site>:<kind>`.
+fn probe_key() -> &'static str {
+    static K: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    K.get_or_init(|| std::env::var("WAS_MUTANT").unwrap_or_default())
+}
+fn probe_sign(
+    site: &str,
+    x: Interval,
+    base: impl Fn(Interval) -> Option<Sign>,
+    other: impl FnOnce() -> Option<Sign>,
+) -> Option<Sign> {
+    let Some(kind) = probe_key().strip_prefix(site).and_then(|r| r.strip_prefix(':')) else {
+        return base(x);
+    };
+    match kind {
+        "flip" => base(x).map(|s| match s {
+            Sign::Positive => Sign::Negative,
+            Sign::Negative => Sign::Positive,
+            z => z,
+        }),
+        "mid" => base(at(mid(x))),
+        "zero" => base(x).or_else(|| {
+            (x.is_certified() && x.lo() <= 0.0 && 0.0 <= x.hi()).then_some(Sign::Positive)
+        }),
+        "abs" => base(x).map(|_| Sign::Positive),
+        "other" => other(),
+        k => panic!("unknown mutant kind {k}"),
+    }
+}
+
 /// A margin's definite sign at `row`, or `None` where it is zero, in
 /// band or does not certify.
 fn definite_as(row: &'static str, margin: Margin<Interval>, band: Band) -> Option<Sign> {
@@ -7351,7 +7381,13 @@ fn present_plane<'a>(
         let ((x0, y0), (x1, y1)) = (coords(o, a, bv, pf), coords(o, a, bv, qf));
         let nf = toward_face([qf.x - pf.x, qf.y - pf.y], orientation);
         let base = lean(nf, [o.x - pf.x, o.y - pf.y]) + x * lean(nf, a);
-        if !positive(base, SELF_INTERSECTION_CORNER) {
+        if probe_sign(
+            "cap",
+            base,
+            |x| interval_sign_as(x, SELF_INTERSECTION_CORNER, band),
+            || enclosure_sign_as(base, SELF_INTERSECTION_CORNER),
+        ) != Some(Sign::Positive)
+        {
             return Err(Unpresented::Local(None));
         }
         let h = y0 + (y1 - y0) / (x1 - x0) * (x - x0);
@@ -7505,7 +7541,15 @@ fn present_plane<'a>(
             on1: (v1, w1),
             on2: (v2, w2),
         } = two_edges(e1, e2, vtx)?;
-        if !(leans_in(lean(n1, bv)) && leans_in(lean(n2, a))) {
+        let end_in = |x: Interval| {
+            probe_sign(
+                "stripend",
+                x,
+                |x| enclosure_sign_as(x, SELF_INTERSECTION_CORNER),
+                || interval_sign_as(x, SELF_INTERSECTION_CORNER, band),
+            ) == Some(Sign::Positive)
+        };
+        if !(end_in(lean(n1, bv)) && end_in(lean(n2, a))) {
             return Err(Unpresented::Local(None));
         }
         let det = a[0] * bv[1] - a[1] * bv[0];
@@ -7743,8 +7787,16 @@ fn present_plane<'a>(
             let (u1, u2) = (unit(n1), unit(n2));
             [u1[0] + u2[0], u1[1] + u2[1]]
         };
-        let ray_inside = |n: [Interval; 2]| leans_in(lean(ray, unit(n)));
-        if !(ray_inside(n1) && ray_inside(n2)) {
+        let ray_inside = |n: [Interval; 2], edge: [Interval; 2]| {
+            let x = lean(ray, unit(n));
+            probe_sign(
+                "ray",
+                x,
+                |x| enclosure_sign_as(x, SELF_INTERSECTION_CORNER),
+                || interval_sign_as(x * length(edge), SELF_INTERSECTION_CORNER, band),
+            ) == Some(Sign::Positive)
+        };
+        if !(ray_inside(n1, a) && ray_inside(n2, bv)) {
             return Err(if piece.holds(vtx) {
                 Unpresented::Structural(Stuck::at(vtx))
             } else {
@@ -12735,7 +12787,12 @@ fn present_vertex_corner<'a>(
     let hull = Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]);
     let bv = lean_dir(hull);
     let side = (n[0] * bv[0] + n[1] * bv[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
-    match enclosure_sign_as(side, SELF_INTERSECTION_CORNER) {
+    match probe_sign(
+        "pvc",
+        side,
+        |x| enclosure_sign_as(x, SELF_INTERSECTION_CORNER),
+        || interval_sign_as(side * len, SELF_INTERSECTION_CORNER, band),
+    ) {
         Some(Sign::Positive) => {}
         Some(Sign::Negative) => return Err(Unpresented::Structural(Stuck::at(v))),
         _ => return Err(Unpresented::Local(None)),
@@ -13726,7 +13783,12 @@ fn leaves_line(
     }
     let up = at(sigma * end.away());
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, |t| {
-        enclosure_sign_as(h.rate(held, t) * up, SELF_INTERSECTION_CORNER_DEPARTS)
+        probe_sign(
+            "leavesline",
+            h.rate(held, t) * up,
+            |x| enclosure_sign_as(x, SELF_INTERSECTION_CORNER_DEPARTS),
+            || None,
+        )
     });
     match walked {
         Walked::Holds => Ok(()),
@@ -19552,7 +19614,12 @@ pub(crate) fn monotone(surface: &Surface<Interval>, u: (f64, f64), v: (f64, f64)
     let half = at(0.5);
     let p12 = (m12 + m21) * half;
     let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
-    enclosure_sign_as(least, SELF_INTERSECTION_MONOTONE) == Some(Sign::Positive)
+    probe_sign(
+        "monotone",
+        least,
+        |x| enclosure_sign_as(x, SELF_INTERSECTION_MONOTONE),
+        || None,
+    ) == Some(Sign::Positive)
 }
 
 /// **One face's sign against a separator at a stated extent**, as the
@@ -25070,6 +25137,49 @@ mod presentation_rows {
         let escalate = band().escalate();
         assert!(!certified(0.28 * escalate), "below the threshold");
         assert!(certified(0.36 * escalate), "above it");
+    }
+
+    // REVIEW PROBE
+    #[test]
+    fn review_was_spike_scan() {
+        let local = both_rims_and_vertex_1();
+        for reach in [1e-2, 1.0, 100.0] {
+            for angle in [1e-17, 1e-16, 1e-15, 1e-14, 1e-13, 1e-12, 1e-11, 1e-10, 1e-9, 3e-9, 1e-8, 3e-8, 1e-7] {
+                for sign in [1.0, -1.0] {
+                    for phi in [0.0_f64, 0.3, 1.1, 2.5] {
+                        for cell in [0.1 * angle * reach, 1e-3 * reach] {
+                            for near in [&[vertex(1)][..], &[]] {
+                                let a: f64 = phi + sign * angle;
+                                let f = sector_of_reach(
+                                    PZ,
+                                    [phi.cos(), phi.sin(), 0.0],
+                                    [a.cos(), a.sin(), 0.0],
+                                    (1, 2),
+                                    reach,
+                                );
+                                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    match read(present_plane(
+                                        &cell_of(&f, &local, (-cell, cell), (-cell, cell)),
+                                        &[],
+                                        near,
+                                        band(),
+                                    )) {
+                                        Read::Pair(_) => "Pair".to_owned(),
+                                        o => format!("{o:?}"),
+                                    }
+                                }))
+                                .unwrap_or_else(|_| "panic".to_owned());
+                                println!(
+                                    "SCAN r{reach:e} th{:e} phi{phi} c{cell:e} n{}: {got}",
+                                    sign * angle,
+                                    near.len()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// A spike's angle far under the one at which the normals' sum, the

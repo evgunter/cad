@@ -623,6 +623,8 @@ mod band_turn_overrun_chamfer;
 mod band_turn_overrun_fillet;
 #[path = "band_turn_overrun_fillet_model.rs"]
 mod band_turn_overrun_fillet_model;
+#[path = "review_was_fillet_probe.rs"]
+mod review_was_fillet_probe;
 #[path = "band_turn_overrun_oracles.rs"]
 mod band_turn_overrun_oracles;
 #[path = "band_turn_overrun_probe.rs"]
