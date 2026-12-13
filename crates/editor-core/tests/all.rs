@@ -249,8 +249,6 @@ mod edit_planar_carve;
 mod edit_recorded_notation;
 #[path = "edit_ruled_carve.rs"]
 mod edit_ruled_carve;
-#[path = "review_set_drawn_on.rs"]
-mod review_set_drawn_on;
 #[path = "edit_set_drawn_on.rs"]
 mod edit_set_drawn_on;
 #[path = "edit_set_program.rs"]
@@ -337,6 +335,8 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_set_drawn_on.rs"]
+mod review_set_drawn_on;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]

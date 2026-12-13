@@ -1153,7 +1153,7 @@ fn a_re_pick_of_a_plane_declines_a_frames_xy_in_the_doors_words() {
         Err(viewer::pickcache::NotIndexed::Absent),
         &[SessionOp::Select(Selection::Node(datum))],
     );
-    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::Refused(refusal))] =
+    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::Refused(refusal), _)] =
         &notices[..]
     else {
         panic!("one notice, the door's refusal: {notices:?}")
@@ -5745,7 +5745,7 @@ fn a_re_pick_whose_node_is_undone_away_closes_and_says_so() {
     );
     let notices = tools.reconcile(session.committed_doc(), session.landed_pair());
     assert_eq!(tools.open_kind(), None, "the tool closed");
-    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::NodeGone { node, .. })] =
+    let [viewer::tools::ToolNotice::Repick(viewer::combine::RepickEvent::NodeGone { node, .. }, _)] =
         &notices[..]
     else {
         panic!("one notice, the node gone: {notices:?}")

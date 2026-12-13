@@ -9,7 +9,7 @@
 //! must say where the failure is and must NOT recite what it was —
 //! the defect that reading gives is four instance rows carrying the
 //! same paragraph of refusal prose — and the row it points at must be
-//! one this same status badges FAILED, or "upstream failure at Mate 000000000005"
+//! one this same status badges FAILED, or "upstream failure at Mate"
 //! sends the user somewhere there is nothing to read.
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -55,15 +55,9 @@ fn a_failing_document_renders_failed_and_poisoned_from_the_typed_payloads() {
             assert_eq!(*through, extrude, "poison names the failure it came from");
             assert_eq!(
                 message.as_deref(),
-                Some(
-                    format!(
-                        "upstream failure at Extrude {} — its status says why",
-                        test_utils::refusal::tag(extrude.0.digest())
-                    )
-                    .as_str()
-                ),
-                "a poisoned row POINTS at the cause's row, spoken by its kind and tag; it \
-                 does not recite it"
+                Some("upstream failure at Extrude — its status says why"),
+                "a poisoned row POINTS at the cause's row, spoken by its kind; it does not \
+                 recite it"
             );
         }
         other => panic!("expected Poisoned, got {other:?}"),
@@ -255,7 +249,7 @@ fn a_refused_bundle_names_its_placement_and_reads_every_chained_row_downstream()
             assert_eq!(through, bench.shelf_i, "post_b points at the shelf");
             assert_eq!(
                 message,
-                Some(downstream_at(bench.shelf_i)),
+                Some(DOWNSTREAM_AT_INSTANCE.to_owned()),
                 "post_b points at the cause's row"
             );
             assert!(
@@ -447,7 +441,7 @@ fn a_union_over_a_chained_copy_points_at_the_refused_placement() {
                 through, bench.shelf_i,
                 "the union points at the placement that refused"
             );
-            assert_eq!(message, Some(downstream_at(bench.shelf_i)));
+            assert_eq!(message, Some(DOWNSTREAM_AT_INSTANCE.to_owned()));
         }
         other => panic!("the union reads as downstream, got {other:?}"),
     }
@@ -1325,14 +1319,9 @@ fn a_placements_constraint_rows_are_its_bundle() {
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// What a row downstream of a refused placement says, spelled from the
-/// instance's id alone: the instance as the document speaks it.
-fn downstream_at(instance: pncad::document::RecipeNodeId) -> String {
-    format!(
-        "upstream failure at InstantiatePart {} — its status says why",
-        test_utils::refusal::tag(instance.0.digest())
-    )
-}
+/// What a row downstream of a refused placement says: the unlabelled
+/// instance by its kind.
+const DOWNSTREAM_AT_INSTANCE: &str = "upstream failure at InstantiatePart — its status says why";
 
 /// One relation as an edge: the reader, the seat, the node it reads.
 type Edge = (

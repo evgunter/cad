@@ -22,14 +22,13 @@ use pncad::document::{
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
 use pncad::quantity::UnitDef;
-use pncad::trace::TraceMarks;
 
 use crate::blend::BlendKindChoice;
 use crate::combine::{AssertionMeasure, PatternOutputChoice};
 use crate::forms::{PatternLayoutChoice, ShapeKind};
 use crate::props::{self, Notation, SlotRow};
 use crate::seats::{FaceRole, SeatError};
-use crate::session::{FaceSelection, Refusal, SessionOp, SketchTraceFault};
+use crate::session::{FaceSelection, Refusal, SessionOp, SketchTrace, SketchTraceFault};
 use crate::sketch::{self, HeldRefusal, HeldStep, HeldStepFault};
 use crate::tree::HeldPick;
 
@@ -2100,7 +2099,7 @@ impl Drafts {
         &mut self,
         (plane, face): (FaceSelection, FaceSelection),
         landed: Option<&Arc<Evaluation<f64>>>,
-        read: Result<TraceMarks, SketchTraceFault>,
+        read: Result<SketchTrace, SketchTraceFault>,
     ) {
         self.trace_shown = Some(TraceShown {
             plane,
@@ -2140,7 +2139,10 @@ impl Drafts {
 
     /// **`face` latched as the face to trace**, by its button: the face
     /// selected to latch it re-pointed `on` as it landed
-    /// ([`Self::selection_landed`]), so `on` gets back what it held.
+    /// ([`Self::selection_landed`]), so `on` gets back what it held; a
+    /// curved face selected to latch it was refused as the face drawn on
+    /// ([`Self::on_face_curved`]), and latched here it is a refusal no
+    /// longer.
     pub(crate) fn latch_trace(&mut self, face: &FaceSelection, doc: &Doc<ProfileProgram>) {
         if self
             .on_face
@@ -2149,6 +2151,9 @@ impl Drafts {
             && let Some(before) = self.on_face_before.take()
         {
             self.on_face = before;
+        }
+        if self.on_face_curved.as_ref() == Some(face) {
+            self.on_face_curved = None;
         }
         latch(&mut self.trace_face, doc, face);
     }
@@ -2507,7 +2512,7 @@ pub(crate) struct TraceShown {
     face: FaceSelection,
     against: Weak<Evaluation<f64>>,
     /// The trace's points, or why it shows none.
-    pub(crate) read: Result<TraceMarks, SketchTraceFault>,
+    pub(crate) read: Result<SketchTrace, SketchTraceFault>,
 }
 
 /// Why a creation form's commit did not produce an op.
@@ -2611,7 +2616,7 @@ pub(crate) fn latch(slot: &mut Option<HeldPick>, doc: &Doc<ProfileProgram>, face
 pub(crate) fn latch_said(held: Option<&HeldPick>, by: Speaker<'_>) -> String {
     held.map_or_else(
         || crate::seats::NONE_PICKED.to_owned(),
-        |held| pncad::document::Said(held, by).sentence().to_string(),
+        |held| crate::tree::said(&pncad::document::Said(held, by).sentence()),
     )
 }
 

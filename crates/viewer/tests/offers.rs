@@ -335,7 +335,7 @@ fn an_interferences_lead_seats_its_pair_and_the_persons_bound_quiets_it() {
         let name = reference
             .name()
             .unwrap_or_else(|| panic!("a face is a cell's reference: {reference:?}"));
-        let said = pncad::document::sentence!(by.name(name)).to_string();
+        let said = viewer::tree::said(&pncad::document::sentence!(by.name(name)));
         assert!(line.contains(&said), "the tool says {said}: {line}");
     }
     let bound = len(-0.001);

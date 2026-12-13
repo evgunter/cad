@@ -4220,7 +4220,8 @@ impl DocSession {
     /// door the commit draws through ([`pncad::document::chart_on_face`],
     /// [`the_forms_chart`]), read as that
     /// profile would read it, and sampled across a square the traced
-    /// body spans. Nothing is written.
+    /// body spans; and the plane that profile stands on
+    /// ([`SketchTrace::plane`]). Nothing is written.
     ///
     /// # Errors
     ///
@@ -4229,7 +4230,7 @@ impl DocSession {
         &self,
         on: &FaceSelection,
         face: &FaceSelection,
-    ) -> Result<pncad::trace::TraceMarks, SketchTraceFault> {
+    ) -> Result<SketchTrace, SketchTraceFault> {
         let (doc, ev) = self.name_run().ok_or(SketchTraceFault::Unevaluated)?;
         let picked = |face: &FaceSelection| {
             SketchTraceFault::Picked(Arc::new(Refusal::PickedMember {
@@ -4247,16 +4248,43 @@ impl DocSession {
             self.tol,
         );
         let half = TRACE_WINDOW_MARGIN * body_reach(ev, face.node, face.body).unwrap_or(1.0);
-        pncad::trace::sketch_trace(
+        let marks = pncad::trace::sketch_trace(
             doc,
             ev,
-            frame,
-            traced,
+            frame.clone(),
+            traced.clone(),
             (pncad::geom_core::Point2::origin(), half),
             SKETCH_TRACE_RAYS,
             self.tol,
         )
-        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))
+        .map_err(|fault| SketchTraceFault::Trace(Arc::new(fault)))?;
+        // The plane the points stand on is the form's profile's, so it is
+        // read off that profile: inserted as the commit inserts it, with
+        // no loop yet, and evaluated with `ev` as its memo.
+        let mut probe = Recording::start(doc, self.tol);
+        let plane = probe
+            .insert(Node::Profile(ProfileProgram {
+                loops: Vec::new(),
+                ids: Vec::new(),
+                on: Some(pncad::document::DrawnOn {
+                    frame,
+                    faces: vec![traced],
+                }),
+            }))
+            .ok()
+            .and_then(|node| {
+                let scratch = probe.doc();
+                let ev = pncad::document::evaluate(
+                    scratch,
+                    Some(ev),
+                    &pncad::document::CancelToken::new(),
+                    &self.eval_options(),
+                    self.tol,
+                );
+                let plane = sketch::drawn_plane(scratch, Some(&ev), node)?;
+                Some((plane, sketch::edited_frame(scratch, node)))
+            });
+        Ok(SketchTrace { marks, plane })
     }
 
     /// Write the path editor's program over a committed profile's
@@ -7427,6 +7455,20 @@ const SKETCH_TRACE_RAYS: u32 = 24;
 /// more, so the body's own outline is inside the window.
 const TRACE_WINDOW_MARGIN: f64 = 1.25;
 
+/// **A face's trace as the profile-on-a-face form shows it**
+/// ([`DocSession::sketch_trace`]).
+#[derive(Debug, Clone)]
+pub struct SketchTrace {
+    /// The points, in the coordinates of the plane the form's profile is
+    /// drawn on.
+    pub marks: pncad::trace::TraceMarks,
+    /// That plane in its space ([`sketch::drawn_plane`]), and the
+    /// picture it is drawn in ([`sketch::edited_frame`]): where the
+    /// form's profile stands once it is inserted. `None` where that
+    /// profile has no value, and the points are drawn nowhere.
+    pub plane: Option<(pncad::profile::SketchPlane<f64>, crate::display::FrameKey)>,
+}
+
 /// **Why a face's trace could not be shown** ([`DocSession::sketch_trace`]).
 #[derive(Debug, Clone)]
 pub enum SketchTraceFault {
@@ -7923,13 +7965,7 @@ mod tests {
             .expect("the op refuses a deleted instance")
             .to_string();
         assert_eq!(said, got);
-        assert_eq!(
-            said,
-            format!(
-                "node {} is not in the document",
-                test_utils::refusal::tag(instance.0.digest())
-            )
-        );
+        assert_eq!(said, "node is not in the document");
     }
 
     /// **No witness is named in a run its pair was not certified for**:

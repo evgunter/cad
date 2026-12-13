@@ -456,7 +456,7 @@ impl pncad::document::Say for SeatEvent {
 /// Its sentence, each node as the seat kept it.
 impl core::fmt::Display for SeatEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -689,7 +689,9 @@ pub(crate) fn member_said(at: &[i64]) -> String {
 /// seat takes them all at once ([`Seat::takes_every`]).
 pub(crate) fn pick_said(by: Speaker<'_>, kept: &SpokenNode, port: &Port, seat: Seat) -> String {
     let held = HeldNodes::of_nodes(by.document(), [kept.clone()]);
-    let node_said = pncad::document::sentence!(by.or_held(&held).node(kept.id())).to_string();
+    let node_said = crate::tree::said(&pncad::document::sentence!(
+        by.or_held(&held).node(kept.id())
+    ));
     let member = match &port.members {
         Members::One(at) => member_said(at),
         Members::Every if seat.takes_every() => ", every member".to_owned(),

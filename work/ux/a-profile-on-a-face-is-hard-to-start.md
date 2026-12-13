@@ -77,8 +77,10 @@ way `Extrude` and `Revolve` appear beside a selected profile.
 
 ## Landed (`ux/viewport`)
 
-- A face clicked while the form is open fills the empty `on` latch, with
-  no button pressed (`trace_rows`); the button re-points it.
+- A flat face clicked while the form is open is latched as the face
+  drawn on, with no button pressed, each later one re-pointing it
+  (`Drafts::selection_landed`); a curved one is not latched and the form
+  says it is curved, until it is latched as the face to trace.
 - An edge or a vertex picked says "an edge is picked: pick a face".
 - The latch button comes first and the latched face is said in normal
   weight after it, wrapping, so a long name no longer pushes the button

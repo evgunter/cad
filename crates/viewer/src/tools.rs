@@ -388,8 +388,9 @@ pub enum ToolNotice {
     /// The assertion tool lost a face seat.
     Assertion(AssertionEvent),
     /// The re-pick tool dropped or declined a pick, in its holder's
-    /// words.
-    Repick(RepickEvent),
+    /// words, said under the tool's name
+    /// ([`crate::combine::RepickTool::name`]: **Draw on** at a frame).
+    Repick(RepickEvent, String),
     /// A seated tool lost a pick.
     Seated {
         /// Which tool.
@@ -421,7 +422,9 @@ impl Say for ToolNotice {
             Self::Mirror(event) => ToolKind::Mirror.says_into(f, Said(event, by)),
             Self::Split(event) => ToolKind::Split.says_into(f, Said(event, by)),
             Self::Assertion(event) => ToolKind::Assertion.says_into(f, Said(event, by)),
-            Self::Repick(event) => ToolKind::Repick.says_into(f, Said(event, by)),
+            Self::Repick(event, tool) => {
+                pncad::document::say!(f, format_args!("{tool}: "), Said(event, by))
+            }
             Self::Seated { tool, event } => tool.says_into(f, Said(event, by)),
             Self::Missed { tool, kinds } => tool.says_into(
                 f,
@@ -439,7 +442,7 @@ pub(crate) fn capitalised(text: &str) -> String {
     format!("{}{rest}", first.to_uppercase())
 }
 
-fn compose(name: &str, what: &impl core::fmt::Display) -> String {
+pub(crate) fn compose(name: &str, what: &impl core::fmt::Display) -> String {
     format!("{name}: {what}")
 }
 
@@ -547,7 +550,7 @@ impl core::fmt::Display for PanelRefusal {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for ToolNotice {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -557,9 +560,7 @@ impl ToolNotice {
     /// name within its table in that document's evaluation
     /// ([`Speaker::within`]); by its tag, in full, with nothing landed.
     pub fn said(&self, landed: Option<(&Doc<ProfileProgram>, &Evaluation<f64>)>) -> String {
-        Said(self, crate::frame::landed_speaker(landed))
-            .sentence()
-            .to_string()
+        crate::tree::said(&Said(self, crate::frame::landed_speaker(landed)).sentence())
     }
 }
 
@@ -674,9 +675,6 @@ pub struct Tools {
     /// The face selected when it was asked for, which that row reads on
     /// its far side ([`Self::awaiting_datum`]).
     datum_face: Option<crate::session::FaceSelection>,
-    /// A datum made opened the placement editor since its section was
-    /// last drawn ([`Self::reveal_placement`]).
-    placement_opened: bool,
 }
 
 impl Tools {
@@ -726,14 +724,6 @@ impl Tools {
     pub fn standing(&self, stood: Option<RecipeNodeId>) -> Option<SessionOp> {
         let node = self.repick().map(RepickTool::node);
         (stood != node).then_some(SessionOp::ShowBefore { node })
-    }
-
-    /// **Whether the placement editor's section is to be opened**: once
-    /// after a datum made opens the editor ([`Self::datum_made`]), from a
-    /// button in another section, since its panel is where its changes
-    /// are offered; taken. The section folds as any other after.
-    pub fn reveal_placement(&mut self) -> bool {
-        core::mem::take(&mut self.placement_opened) && self.placement().is_some()
     }
 
     /// Close whatever is open (the Cancel door, and the one a committed
@@ -1080,7 +1070,6 @@ impl Tools {
         tool.add_mate(kind);
         let event = self.datum_face.take().and_then(|face| tool.pick(doc, face));
         self.open_placement(tool);
-        self.placement_opened = true;
         event
     }
 
@@ -1119,7 +1108,6 @@ impl Tools {
             open,
             datum_kind: _,
             datum_face: _,
-            placement_opened: _,
         } = core::mem::take(self);
         *self = Self {
             // Which tool is open is chrome; what it holds is not.
@@ -1236,7 +1224,11 @@ impl Tools {
                     | Selection::Variable(_) => {}
                 },
                 Some(OpenTool::Repick(tool)) => {
-                    notices.extend(tool.feed(doc, selection, index).map(ToolNotice::Repick));
+                    let name = tool.name();
+                    notices.extend(
+                        tool.feed(doc, selection, index)
+                            .map(|event| ToolNotice::Repick(event, name)),
+                    );
                 }
                 Some(OpenTool::Assertion(tool)) => match selection.face() {
                     Some(face) => tool.seat_face(doc, face.clone()),
@@ -1442,13 +1434,17 @@ impl Tools {
             // commit of it could land.
             OpenTool::Repick(tool) => {
                 let events = tool.reconcile(doc, landed);
+                let name = tool.name();
                 if events
                     .iter()
                     .any(|event| matches!(event, crate::combine::RepickEvent::NodeGone { .. }))
                 {
                     self.open = None;
                 }
-                return events.into_iter().map(ToolNotice::Repick).collect();
+                return events
+                    .into_iter()
+                    .map(|event| ToolNotice::Repick(event, name.clone()))
+                    .collect();
             }
         };
         dropped

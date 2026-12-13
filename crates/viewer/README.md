@@ -85,7 +85,7 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has **name…** behind its `⋯`, which
+slot whose variable has no name has **name…** behind its `…`, which
 opens an empty field, which takes the keyboard as it opens; nothing is
 stored until you type a name and press **Name** or Enter. Text a slot's
 field refuses stays in the field, with why said under it — an unknown
@@ -96,7 +96,7 @@ In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door behind its `⋯`. A
+unit its value is written in — with its `range…` door behind its `…`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -136,9 +136,9 @@ the node carries no parameters. The document's variables are the
 sized to its rows up to a cap, as the recipe graph's pane is; it does
 not move when the selection changes.
 
-A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+A value is one row, `distance [10 mm] …`: the unit is part of what the
 field shows and takes. Its doors (name its variable, set a range, pick
-a unit) sit behind the `⋯`, which a right-click on the field also
+a unit) sit behind the `…`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
 one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
@@ -2410,7 +2410,13 @@ is its preview.
   landing, `PlacementEditor::landed`), and a fresh row opens flush rather than
   turned to face it. A datum is drawn in its space as its xy plane's
   square with its x and y axes and a z leg, a fixed size on screen at
-  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres, and
+  its origin's depth (`sketch::DATUM_HALF_PX`) rather than in metres.
+  The frame's one view sizes it (`FramedCamera::view`, the camera the
+  viewport's fold settles on): the drawing, and the lit square of a
+  selected datum through the display the viewport sees through that
+  view (`DisplayView::screen`); a reader with no view draws it at
+  `sketch::DATUM_HALF_UNSEEN`. The pick sizes it against the picking
+  camera (`PickIndex::near`), and
   that drawing is picked, at the size drawn, under every tool rule but edges-only
   (`PickedKind::Datum`): a datum picked whole fills a plane seat through
   its xy plane (`PlaneSeats::feed`) and a mate's far side through the
@@ -2866,12 +2872,15 @@ from the eye dimmed (`pane::viewport::triad`); a scale bar in its
 lower-right spans the longest one, two or five times a power of ten of
 the working unit (`Notation::length`) that fits its room, at the orbit
 target's depth, and says that length (`pane::viewport::scale_bar`). A
-pane too narrow for the bar draws none.
+bar the room leaves shorter than 24 points is not drawn.
 
 **A profile is drawn on the frame it is drawn on.** Its loops stand on
 its own `xy` carried by the frame its evaluation stood it on — a face's
 chart, a datum (`sketch::drawn_plane`) — and its edit preview stands
-there too.
+there too; a profile drawn on a frame that has no value stands nowhere
+known, and its edit preview is not drawn. The profile-on-a-face form's
+trace is drawn on the plane its profile will stand on, read off that
+profile evaluated with no loop (`session::SketchTrace::plane`).
 
 **A revolve's axis is drawn while the revolve, or a profile it
 revolves, is selected** (`sketch::revolve_axes`): the line its `axis`

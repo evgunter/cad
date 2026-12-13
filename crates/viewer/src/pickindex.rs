@@ -478,7 +478,7 @@ impl Say for IdMapError {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for IdMapError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -505,7 +505,7 @@ impl Say for PickIndexError {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for PickIndexError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -553,7 +553,7 @@ impl Say for UndrawnBody {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for UndrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -2628,15 +2628,14 @@ impl PickIndex {
     /// outline as `display` shows it ([`DisplayView::outline`]: none
     /// where it is hidden, under its space's frame where that is
     /// moved). What the pick measures a cursor against and what the
-    /// profile marks light. A datum's is sized against `screen`
-    /// ([`crate::sketch::ShownDatum::sized`]), and is empty without one.
+    /// profile marks light. A datum's is sized as `display` is seen
+    /// ([`DisplayView::screen`], [`crate::sketch::ShownDatum::sized`]).
     pub fn drawn_outline<'a>(
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
-        screen: Option<crate::screen::View>,
     ) -> Cow<'a, [Vec<Point3<f64>>]> {
-        self.drawings_of(node, display, screen)
+        self.drawings_of(node, display)
             .into_iter()
             .next()
             .unwrap_or(Cow::Borrowed(&[][..]))
@@ -2650,9 +2649,8 @@ impl PickIndex {
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
-        screen: Option<crate::screen::View>,
     ) -> Vec<Cow<'a, [Vec<Point3<f64>>]>> {
-        self.drawn_outlines(display, screen)
+        self.drawn_outlines(display, display.screen)
             .into_iter()
             .filter(|(drawn, _, _)| *drawn == node)
             .map(|(_, _, loops)| loops)
@@ -2663,7 +2661,7 @@ impl PickIndex {
     /// ([`PickIndex::drawn_outline`]): the committed ones in document
     /// order, the previewed node's in its committed one's place, or
     /// last where the index holds no committed outline of it. A datum's
-    /// is sized against `screen`, and drawn nowhere without one.
+    /// is sized against `screen` ([`crate::sketch::ShownDatum::sized`]).
     fn drawn_outlines<'a>(
         &'a self,
         display: &'a DisplayView,
@@ -2677,7 +2675,7 @@ impl PickIndex {
             .iter()
             .filter_map(|outline| {
                 if let Some(datum) = &outline.datum {
-                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen)?;
+                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen);
                     return Some((outline.node, true, Cow::Owned(sized)));
                 }
                 let loops = match &display.previewed_profile {
@@ -3248,7 +3246,7 @@ impl pncad::document::Say for VertexNameFault {
 /// Its sentence, each node said by tag.
 impl core::fmt::Display for VertexNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, pncad::document::Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3294,7 +3292,7 @@ impl Say for PatchNameFault {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for PatchNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3363,7 +3361,7 @@ impl Say for EdgeNameFault {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for EdgeNameFault {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3428,7 +3426,7 @@ impl Say for EdgeNamesRefused {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for EdgeNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3478,7 +3476,7 @@ impl Say for VertexNamesRefused {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for VertexNamesRefused {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3518,7 +3516,7 @@ impl Say for PickError {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for PickError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -3616,14 +3614,16 @@ mod tests {
             badge.label(),
             format!(
                 "picture: {}",
-                Said(
-                    &UndrawnBody {
-                        node: copy,
-                        error: refusal
-                    },
-                    Speaker::of(&doc).within(&eval)
+                crate::tree::said(
+                    &Said(
+                        &UndrawnBody {
+                            node: copy,
+                            error: refusal
+                        },
+                        Speaker::of(&doc).within(&eval)
+                    )
+                    .sentence()
                 )
-                .sentence()
             ),
             "the copy, by name, in the build's own words"
         );

@@ -1111,7 +1111,7 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     // screen nowhere else. Built here as a placement added after the
     // run the index is read against, which that run never saw.
     let (landed, evaluation) = session.landed_pair().expect("landed");
-    let (later, unrun) = common::placed(landed, healthy, tol);
+    let (later, _) = common::placed(landed, healthy, tol);
     let index = pickindex::PickIndex::build(
         &later,
         evaluation,
@@ -1128,13 +1128,10 @@ fn a_copy_with_no_value_is_left_to_its_tree_row_and_the_rest_draw() {
     assert_eq!(badge.tone(), frame::Tone::Actionable);
     assert_eq!(
         badge.label(),
-        format!(
-            "picture: Place {} is not drawn: pick: this node is not a node of the document \
-             this evaluation ran over. Recourse: ask about one of that document's nodes, or \
-             evaluate the document the node is in",
-            test_utils::refusal::tag(unrun.0.digest())
-        ),
-        "the copy, by name, and its build's own words; the failed copy is still not badged"
+        "picture: Place is not drawn: pick: this node is not a node of the document this \
+         evaluation ran over. Recourse: ask about one of that document's nodes, or evaluate the \
+         document the node is in",
+        "the copy, by its kind, and its build's own words; the failed copy is still not badged"
     );
 
     // The refusals that are the index's own are loud, in their own
@@ -3766,11 +3763,8 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
         panic!("a discarded placement is news, not silence: {verdict:?}");
     };
     assert!(
-        message.text().contains(&format!(
-            "InstantiatePart {}",
-            test_utils::refusal::tag(bench.post_b.0.digest())
-        )),
-        "the line names which of the user's placements went: {message}"
+        message.text().contains("InstantiatePart's free-move moves"),
+        "the line names the user's placement that went, by its kind: {message}"
     );
     assert_eq!(
         message.subject(),
@@ -3814,21 +3808,11 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // Two faults, once as why the drag refused and once as why the
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
-    let post = test_utils::refusal::tag(bench.post_b.0.digest());
-    let (space_node, _) = session
-        .doc()
-        .defined_by(own)
-        .expect("a `new_space()` defines the post's own space");
-    let space_tag = test_utils::refusal::tag(space_node.0.digest());
-    let in_the_world = format!(
-        "InstantiatePart {post} is in the world, the product's space, so the free-move \
-         probe refuses. Free-move moves another shown space"
-    );
-    let not_shown = format!(
-        "InstantiatePart {post}'s free-move moves Space {space_tag}, which is not shown — \
-         every body in it is read by an operation and drawn there — so there is no picture \
-         of it to move"
-    );
+    // The space is named by its kind, never its tag (GUI-DESIGN G4).
+    let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
+         probe refuses. Free-move moves another shown space";
+    let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
+         in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
         format!(
@@ -4269,11 +4253,10 @@ fn every_withdrawal_kind_rides_beside_a_refusal() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} free move: a committed placement was discarded — node 000000000004 is \
-         not in the document \u{2022} hide: a hide was dropped with what it was on — \
-         node 000000000005 is not in the document \u{2022} show: a show was dropped with what \
-         it was on — node 000000000007 is not in the document \u{2022} free move: the drag in flight was ended — node \
-         000000000006 is not in the document"
+        "nothing to undo \u{2022} free move: a committed placement was discarded — node is not \
+         in the document \u{2022} hide: a hide was dropped with what it was on — node is not in \
+         the document \u{2022} show: a show was dropped with what it was on — node is not in the \
+         document \u{2022} free move: the drag in flight was ended — node is not in the document"
     );
 }
 

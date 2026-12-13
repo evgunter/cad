@@ -241,7 +241,7 @@ fn a_held_face_on_a_hidden_instance_is_not_marked() {
     };
     let read = |session: &DocSession| {
         let view = session.display_view();
-        let (marked, _) = marks::compose(&index, &view, None, &Selection::None, None, &held);
+        let (marked, _) = marks::compose(&index, &view, &Selection::None, None, &held);
         marked.held[0]
     };
     let mark = read(&session);
@@ -478,7 +478,7 @@ fn drawing_check_tells_an_absent_node_from_one_that_draws_nothing() {
         display::drawing_check(doc, absent)
             .expect_err("absent refuses")
             .to_string(),
-        "node 00000000270f is not in the document",
+        "node is not in the document",
     );
     assert_eq!(
         display::drawing_check(&measured, measure)

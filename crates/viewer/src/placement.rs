@@ -1770,13 +1770,13 @@ impl core::fmt::Display for PlacementEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PickLost { pick, .. } => {
-                pncad::document::display_said(self, Speaker::held(pick.said()), f)
+                crate::tree::display_said(self, Speaker::held(pick.said()), f)
             }
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
             | Self::ChangeDropped { .. }
-            | Self::NotADatum { .. } => pncad::document::display_said(self, Speaker::TAG, f),
+            | Self::NotADatum { .. } => crate::tree::display_said(self, Speaker::TAG, f),
         }
     }
 }
@@ -1874,11 +1874,10 @@ struct DraftInputs {
 pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
-        PlaceTarget::Space(space) => {
-            (pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::TAG)
-                .sentence())
-            .to_string()
-        }
+        PlaceTarget::Space(space) => crate::tree::said(
+            &pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::TAG)
+                .sentence(),
+        ),
     }
 }
 
@@ -3553,7 +3552,7 @@ impl PlacementEditor {
                 let role = seat_role(side, seat);
                 let said = drafted
                     .pick(seat)
-                    .map(|pick| Said(pick, by).sentence().to_string())
+                    .map(|pick| crate::tree::said(&Said(pick, by).sentence()))
                     .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
                 roles.push((role, said));
             }

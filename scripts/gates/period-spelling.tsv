@@ -34,5 +34,5 @@ crates/topo/src/chart_region_r2_probes.rs	probe_seam_straddle_and_exact_full_wra
 crates/topo/src/injective.rs	periodic	1	owed
 crates/viewer/src/camera.rs	wrap_angle	1	angle
 crates/viewer/src/combine.rs	fmt	1	angle
-crates/viewer/src/pane/create.rs	sweep_ui	1	angle
+crates/viewer/src/pane/create.rs	sweep_buttons	1	angle
 crates/viewer/src/pane/viewport.rs	push_circle	1	angle

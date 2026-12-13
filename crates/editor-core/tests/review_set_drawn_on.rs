@@ -157,7 +157,10 @@ fn review_free_to_datum_and_back_is_the_document_it_was() {
         ("revolve", r.revolve),
         ("copy", r.boss_copy),
     ] {
-        eprintln!("on the datum, {what}: {:?}", ev.nodes.get(&node).map(|n| matches!(n, NodeResult::Ok(_))));
+        eprintln!(
+            "on the datum, {what}: {:?}",
+            ev.nodes.get(&node).map(|n| matches!(n, NodeResult::Ok(_)))
+        );
         if let Some(e) = ev.node_error(node) {
             eprintln!("   {what} error: {}", e.kind);
         }
@@ -293,17 +296,15 @@ fn review_a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
                 faces: before
                     .on
                     .as_ref()
-                    .map(|o| {
-                        o.faces
-                            .iter()
-                            .map(|&v| Operand::Var(v))
-                            .collect::<Vec<_>>()
-                    })
+                    .map(|o| o.faces.iter().map(|&v| Operand::Var(v)).collect::<Vec<_>>())
                     .unwrap_or_default(),
             }),
         },
     );
-    eprintln!("SetDrawnOn whole with the traced faces: {:?}", whole.as_ref().map(|_| ()));
+    eprintln!(
+        "SetDrawnOn whole with the traced faces: {:?}",
+        whole.as_ref().map(|_| ())
+    );
 }
 
 /// **PR claim 1's other half**: a datum in the WORLD while the traced
@@ -332,7 +333,10 @@ fn review_a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
         "world datum re-point: {:?}",
         moved.as_ref().map(|_| ()).map_err(|e| format!("{e:?}"))
     );
-    assert!(moved.is_err(), "a frame in another space than the traces is refused");
+    assert!(
+        moved.is_err(),
+        "a frame in another space than the traces is refused"
+    );
 }
 
 /// **PR claim 2**: Draw free on a profile whose steps read a traced face
@@ -427,13 +431,26 @@ fn review_follow_up_datum_in_own_space_evaluates() {
     )
     .expect("admitted");
     let ev = fixture::run(&drawn, &editor_core::EvalOptions::default());
-    for (what, node) in [("datum", d), ("profile", r.profile), ("boss", r.boss), ("revolve", r.revolve), ("copy", r.boss_copy)] {
+    for (what, node) in [
+        ("datum", d),
+        ("profile", r.profile),
+        ("boss", r.boss),
+        ("revolve", r.revolve),
+        ("copy", r.boss_copy),
+    ] {
         eprintln!(
             "FOLLOWUP own-space {what}: ok={:?} err={:?}",
             ev.nodes.get(&node).map(|n| matches!(n, NodeResult::Ok(_))),
             ev.node_error(node).map(|e| e.kind.to_string())
         );
     }
-    eprintln!("FOLLOWUP spaces: boss {:?} space var {:?}", drawn.node_space(r.boss), space);
-    eprintln!("FOLLOWUP cascade of profile: {:?}", editor_core::cascade_delete_order(&drawn, r.profile));
+    eprintln!(
+        "FOLLOWUP spaces: boss {:?} space var {:?}",
+        drawn.node_space(r.boss),
+        space
+    );
+    eprintln!(
+        "FOLLOWUP cascade of profile: {:?}",
+        editor_core::cascade_delete_order(&drawn, r.profile)
+    );
 }

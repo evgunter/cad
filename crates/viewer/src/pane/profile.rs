@@ -818,7 +818,7 @@ pub(crate) fn edit_door_ui(
             crate::widgets::message_toned(ui, sentence, &theme, frame::Tone::Actionable);
         }
     });
-    if discard_control(ui, edit.discardable() && formed.is_none()) {
+    if discard_control(ui, edit.discardable()) {
         edit.revert();
         news.standing = None;
     }
@@ -1496,20 +1496,16 @@ fn step_control(ui: &mut egui::Ui, glyph: &str, action: &str, blocked: Option<&s
 pub(crate) const DISCARD: &str = "Discard pending changes";
 
 /// **An editor's one way out of a pending draft** — the profile
-/// editor's and the placement editor's: live only while the editor has
-/// changes the document does not (`pending`), which never landed.
-/// Answers whether it was clicked, which a disabled control never is.
+/// editor's and the placement editor's: drawn only while the editor has
+/// changes the document does not (`pending`), which never landed; with
+/// nothing pending there is nothing to discard. Answers whether it was
+/// clicked.
 pub(crate) fn discard_control(ui: &mut egui::Ui, pending: bool) -> bool {
-    let button = ui.add_enabled(pending, egui::Button::new(DISCARD));
-    if pending {
-        button
+    pending
+        && ui
+            .button(DISCARD)
             .on_hover_text("drop the pending changes and show it as the document has it")
             .clicked()
-    } else {
-        button
-            .on_disabled_hover_text("nothing is pending: every change is in the document")
-            .clicked()
-    }
 }
 
 #[cfg(test)]
@@ -1893,22 +1889,18 @@ mod tests {
         );
     }
 
-    /// **The discard control says why while nothing is pending**, and
-    /// live says what it drops.
+    /// **The discard control is there only while something is
+    /// pending**, and says what it drops.
     #[test]
-    fn discard_says_there_is_nothing_pending_until_a_draft_is() {
-        let idle = painted_while_hovering(super::DISCARD, 0, |ui| {
+    fn discard_is_drawn_only_while_a_draft_is_pending() {
+        let idle = crate::pane::headless::painted_text(|ui| {
             let _clicked = super::discard_control(ui, false);
         });
-        assert!(
-            idle.contains("nothing is pending: every change is in the document"),
-            "{idle}"
-        );
+        assert!(!idle.contains(super::DISCARD), "nothing pending: {idle}");
         let held = painted_while_hovering(super::DISCARD, 0, |ui| {
             let _clicked = super::discard_control(ui, true);
         });
         assert!(held.contains("drop the pending changes"), "{held}");
-        assert!(!held.contains("nothing is pending"), "{held}");
     }
 
     /// A chord fine enough that nothing here is short of points.

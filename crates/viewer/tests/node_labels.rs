@@ -137,18 +137,17 @@ fn only_a_creation_can_be_labelled() {
     );
 }
 
-/// A row leads with its node as every sentence spells it — a labelled
-/// one by its label and tag, never its kind beside them, an unlabelled
-/// one by its kind and tag — and mutes which one of its kind it is.
+/// A row leads with its node as the viewer names it — a labelled one
+/// by its label, never its kind beside it, an unlabelled one by its
+/// kind — and mutes which one of its kind it is.
 #[test]
 fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-headline", tol);
-    let t = tag(extrude.0.digest());
     assert_eq!(
         headline(&doc.spoken(extrude), None),
         Headline {
-            lead: format!("Extrude {t}"),
+            lead: "Extrude".to_owned(),
             muted: None,
         }
     );
@@ -156,7 +155,7 @@ fn a_rows_headline_is_its_node_as_a_sentence_spells_it() {
     assert_eq!(
         headline(&doc.spoken(extrude), Some("unused pose")),
         Headline {
-            lead: format!("\"base plate\" ({t})"),
+            lead: "base plate".to_owned(),
             muted: Some("— unused pose".to_owned()),
         }
     );
@@ -1141,10 +1140,7 @@ fn the_path_editors_refusal_speaks_its_node() {
     let (doc, extrude) = extruded("viewer-node-labels-held", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
     let refused = viewer::sketch::held_loops(&doc, extrude).expect_err("an extrude is no profile");
-    assert_eq!(
-        refused.to_string(),
-        format!("\"plate\" ({}) is not a profile", tag(extrude.0.digest()))
-    );
+    assert_eq!(refused.to_string(), "plate is not a profile");
 }
 
 /// **The gather's refusal speaks its nodes**, on the toolbar badge and
@@ -1155,24 +1151,19 @@ fn the_gathers_refusal_speaks_its_nodes() {
     let tol = Tol::witness();
     let (doc, extrude) = extruded("viewer-node-labels-product", tol);
     let doc = relabelled(&doc, extrude, "plate", tol);
-    let spoken = format!("\"plate\" ({})", tag(extrude.0.digest()));
+    let spoken = "plate";
     let lineage = pncad::document::ProductError::ContactLineage {
         node: extrude,
         what: "face",
     };
     let badge = viewer::frame::product_badge(Some(&lineage), &doc).expect("a lineage fault badges");
-    assert!(badge.label().contains(&spoken), "{}", badge.label());
+    assert!(badge.label().contains(spoken), "{}", badge.label());
 
     let (broken, failed, _) = common::broken_document(tol);
     let broken = relabelled(&broken, failed, "pocket", tol);
     let refused =
         viewer::scene::product_body(&broken, tol).expect_err("a failed placement gathers nothing");
-    assert!(
-        refused
-            .to_string()
-            .contains(&format!("\"pocket\" ({})", tag(failed.0.digest()))),
-        "{refused}"
-    );
+    assert!(refused.to_string().contains("pocket"), "{refused}");
 }
 
 /// **The Checks window speaks from the landed document.** The report
@@ -1215,8 +1206,7 @@ fn the_checks_window_speaks_from_the_landed_document() {
         .iter()
         .find(|row| row.select == viewer::Selection::Node(big))
         .expect("the two overlapping boxes are an interference finding about the big one");
-    let b = tag(big.0.digest());
-    assert_eq!(row.button, format!("\"big block\" ({b})"));
+    assert_eq!(row.button, "big block");
     // The finding is about the two copies, and names them by their
     // placements (A10).
     let copy = |body| tag(common::copy_of(landed, body).0.digest());
@@ -1326,7 +1316,7 @@ fn a_labelled_creation_keeps_its_label_through_save_and_reopen() {
     assert_eq!(reopened.committed_doc().label(node), Some(&label(text)));
     assert_eq!(
         headline(&reopened.committed_doc().spoken(node), None).lead,
-        format!("\"{text}\" ({})", tag(node.0.digest())),
+        text,
         "the reopened row leads with the label"
     );
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
