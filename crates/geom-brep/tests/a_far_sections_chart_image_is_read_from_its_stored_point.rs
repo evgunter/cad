@@ -233,9 +233,12 @@ use geom_brep::Channel;
 /// by `sin(t − m)` (the first derivative's `sin s`) and by
 /// `cos(t − m) − 1` (the second's `1 − cos s`), each sized so its sup
 /// over the span is `0.9 ε`, which certifies, and `2 ε`, which does not.
-/// An envelope read as zero certifies the constant's `2 ε`; one that
-/// drops `D′·sin s`, the sine's; one that drops `D″·(1 − cos s)`, the
-/// bend's; one read at the middle alone, the sine's and the bend's.
+/// Read at `Interval`, where the closed form is the whole statement (the
+/// sampled schedule, which would catch a `2 ε` miss on its own, runs at
+/// `f64` only): an envelope read as zero certifies the constant's
+/// `2 ε`; one that drops `D′·sin s`, the sine's; one that drops
+/// `D″·(1 − cos s)`, the bend's; one read at the middle alone, the
+/// sine's and the bend's.
 #[test]
 fn each_term_of_the_plane_envelope_holds_its_own_miss() {
     let eps = band().zero();
@@ -247,12 +250,21 @@ fn each_term_of_the_plane_envelope_holds_its_own_miss() {
     ] {
         for (k, certifies) in [(0.9, true), (2.0, false)] {
             let (carrier, plane, image) = perturbed_circle(kind, k * eps / unit, m);
-            let got = geom_brep::PcurveCache::certify(image, m - w, m + w, &carrier, &plane, band());
+            let iv = <geom_core::Interval as geom_core::Real>::from_f64;
+            let embed = geom_core::lift::Embed;
+            let got = geom_brep::PcurveCache::certify(
+                image.map_scalar(embed),
+                iv(m - w),
+                iv(m + w),
+                &carrier.map_scalar(embed),
+                &plane.map_scalar(embed),
+                band(),
+            );
             assert_eq!(
                 got.is_ok(),
                 certifies,
-                "{kind} moved to {k} ε over the span: {:?}",
-                got.map(|c| c.certificate().envelope)
+                "{kind} moved to {k} ε over the span, at Interval: {:?}",
+                got.map(|c| geom_core::Bounds::hi(c.certificate().envelope))
             );
         }
     }
