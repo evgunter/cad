@@ -2,10 +2,12 @@
 id: a-regulated-arms-mint-decides-again-what-its-constructor-decided
 kind: issue
 title: A regulated arm's mint decides again what its constructor decided, the spine dispatch has two homes, and a chamfer's arm records a band nothing decided on
-status: open
+status: review
 opened: 2026-12-13
 priority: P3
 cost: E
+pr: 9140
+branch: boxfinish/spine-mint
 ---
 
 
