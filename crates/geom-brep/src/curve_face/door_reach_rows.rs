@@ -145,7 +145,7 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         assert!(
             matches!(
                 got,
-                Err(StoreRefusal::OutsideBracket { candidate, bracket, .. })
+                Err(StoreRefusal::Unadmitted(geom_core::solved::Unadmitted::Outside { candidate, over: bracket, .. }))
                     if candidate.to_bits() == t.to_bits() && bracket == (lo, hi)
             ),
             "{t}, outside [{lo}, {hi}], is no candidate of the root: {got:?}"
@@ -340,7 +340,12 @@ fn a_root_in_the_walks_tail_is_stored_inside_two_adjacent_scalars() {
     for t in [lo.next_down(), hi.next_up()] {
         let got = Place::Proposed(found.moved_to(&circle, t)).stored(&on, &wall, band());
         assert!(
-            matches!(got, Err(StoreRefusal::OutsideBracket { .. })),
+            matches!(
+                got,
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
+            ),
             "{t}, beside the bracket, is no candidate: {got:?}"
         );
     }

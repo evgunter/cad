@@ -240,6 +240,22 @@ where
     }
 }
 
+/// **The enclosure the door admits a line's crossing of a spline chart inside**
+/// (`geom_core::solved::Encloses`): the line's parameters the region spans,
+/// whose difference is the line's length over them, its direction
+/// being a unit.
+impl<T: geom_core::Certifies + geom_core::Bounds> geom_core::solved::Encloses for Advance<T> {
+    fn over(&self) -> (f64, f64) {
+        let (a, b) = self.ends();
+        (a.lo().min(b.lo()), a.hi().max(b.hi()))
+    }
+
+    fn length(&self) -> f64 {
+        let (lo, hi) = self.ends();
+        (hi - lo).hi()
+    }
+}
+
 impl<T: Real> Advance<T> {
     /// The least and greatest, ascending.
     pub const fn ends(&self) -> (T, T) {

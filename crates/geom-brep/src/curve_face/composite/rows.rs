@@ -576,7 +576,7 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
 /// its reach is a float step, so the crossing reads inside: `t*` stands
 /// two hundred zero bands from the end, past its escalation. The other
 /// two parameters lie outside that bracket and are no candidates of the
-/// root: the door refuses them ([`crate::curve_face::StoreRefusal::OutsideBracket`]).
+/// root: the door refuses them (`geom_core::solved::Unadmitted::Outside`).
 /// The same crossing at the span's middle is inside.
 #[test]
 fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
@@ -642,7 +642,9 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
         assert!(
             matches!(
                 moved.stored(&span, &ground(), band()),
-                Err(StoreRefusal::OutsideBracket { .. })
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
             ),
             "{candidate} lies outside the bracket: no candidate of the root"
         );

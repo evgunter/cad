@@ -764,6 +764,21 @@ where
     }
 }
 
+/// **The enclosure the door admits a conic's bisected root inside**
+/// (`geom_core::solved::Encloses`): the two scalars the bisection closed
+/// on, their outer bounds ascending, and the carrier's length over them
+/// at its top speed.
+impl<T: geom_core::Certifies + geom_core::Bounds> geom_core::solved::Encloses for Bisected<T> {
+    fn over(&self) -> (f64, f64) {
+        let (a, b) = self.ends();
+        (a.lo().min(b.lo()), a.hi().max(b.hi()))
+    }
+
+    fn length(&self) -> f64 {
+        self.length().hi()
+    }
+}
+
 impl<T: Real> Bisected<T> {
     /// The two scalars, in the walk's order along the piece.
     pub const fn ends(&self) -> (T, T) {

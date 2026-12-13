@@ -5728,7 +5728,7 @@ fn spline_verdict<T: Bounds + crate::props::AtRestPolicy>(
         StoreRefusal::Unadmitted(Unadmitted::Undecided(diag))
         | StoreRefusal::FlatSlope(Some(diag))
         | StoreRefusal::Unbracketed(Some(diag)) => refuse(escalated(diag)),
-        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
             Err(BooleanError::ClassificationInvariant {
                 what: StoreRefusal::UNHELD,
             })
@@ -6101,7 +6101,7 @@ fn crossing_unstored<T: geom_core::Real>(
         StoreRefusal::Desync => Err(BooleanError::ClassificationInvariant {
             what: "a crossing's proposal was stored against another span or surface",
         }),
-        StoreRefusal::OutsideBracket { .. } | StoreRefusal::Unbracketed(None) => {
+        StoreRefusal::Unadmitted(Unadmitted::Outside { .. }) | StoreRefusal::Unbracketed(None) => {
             Err(BooleanError::ClassificationInvariant {
                 what: StoreRefusal::UNHELD,
             })
@@ -9944,8 +9944,8 @@ mod spline_face_rows {
     /// band, is clear of the boundary. One whose box is three escalations
     /// long has the edge within its reach, and the reading escalates: no
     /// answer is every parameter's. The box of a walk at `f64` is some
-    /// `10⁻¹⁵` m, which no fixture brings to the band, so the reach is
-    /// stated through the solved door here.
+    /// `10⁻¹⁵` m, which no fixture brings to the band, so the box is
+    /// stated through the test's enclosure door here.
     ///
     /// Mutant: the meeting read with no reach, the long box reads clear.
     #[test]
@@ -9959,13 +9959,17 @@ mod spline_face_rows {
         let (u, off) = (0.2_f64, 2.0 * escalate);
         let point = Point3::new((u + off).cos(), (u + off).sin(), 0.5);
         let meeting = |along: f64| {
-            let (admitted, ()) =
-                decide_admit::<f64, ()>("spline_face_root_on", 0.5, band(), |_| Checked {
+            let (admitted, ()) = decide_admit::<f64, ()>(
+                "spline_face_root_on",
+                0.5,
+                &geom_core::test_support::enclosure((0.5, 0.5), along),
+                band(),
+                |_| Checked {
                     residual: geom_core::Margin::of(0.0),
-                    reach: along,
                     witness: (),
-                })
-                .unwrap();
+                },
+            )
+            .unwrap();
             let (t, reach) = admitted.into_parts();
             ChartMeeting {
                 t,
