@@ -4085,7 +4085,7 @@ fn tangent_arc<T: Real>(
     // The radial at each end is the tangent there turned a quarter away
     // from the centre: the departure at `a`, and at `b` the departure
     // reflected across the chord.
-    let away = |t| crate::radial_from_tangent(t, side);
+    let away = |t: UnitVec2<T>| crate::radial_from_tangent(t, side);
     BuiltArc::new(
         Arc2 {
             centre: a + Vec2::new(-u.y, u.x) * rho,
@@ -5202,7 +5202,7 @@ impl<T: Decide> Core<T> {
         // The centre is each tangent point moved `σ·r` along its leg's
         // left normal, so the radial there is that normal turned to the
         // vertex: each leg's director a quarter turn the other way.
-        let away = |u| crate::radial_from_tangent(u, sense);
+        let away = |u: UnitVec2<T>| crate::radial_from_tangent(u, sense);
         let facts = match fillet_held(crate::Held::ByConstruction, trims.fit_in) {
             crate::Held::ByConstruction => crate::Facts::Registered {
                 radials: [away(pending.dir), away(arr_ang)],

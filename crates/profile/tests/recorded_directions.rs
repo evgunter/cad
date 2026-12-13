@@ -2064,7 +2064,11 @@ fn filleted_polygon<T: Decide>(
 
 /// The polygons the fillet rows round: both handednesses, turns off a
 /// right angle, and a reflex corner in a counter-clockwise loop.
-const POLYGONS: [(&str, &[(f64, f64)], f64); 5] = [
+/// A named polygon (its corners in order) and the fillet radius at
+/// each corner.
+type Polygon = (&'static str, &'static [(f64, f64)], f64);
+
+const POLYGONS: [Polygon; 5] = [
     (
         "ccw square",
         &[(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
