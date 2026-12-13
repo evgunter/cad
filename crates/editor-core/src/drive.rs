@@ -570,7 +570,7 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
 /// one by type.
 ///
 /// **What it names**, per node whose record differs from the witness's
-/// ([`turn_at`]), from the one comparison of the two records
+/// (`turns_at`), from the one comparison of the two records
 /// ([`resolve::compare_at`](crate::resolve::compare_at)): the branch's
 /// turn, the first choice the two take differently, then the checks'
 /// turn, a check answered otherwise before the branch parts where
