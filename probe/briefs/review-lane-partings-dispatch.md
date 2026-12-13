@@ -76,3 +76,16 @@ Rows filed or edited:
 - The unit's row carries the trace table.
 
 The probes are kept on the never-merged branch boxfinish/lane-partings-probes.
+
+## Re-dispatch, 2026-12-13 ~16:20Z: review head `fe455a386e4`
+
+The first reviewer of this unit stopped mid-review and did not report. You review the whole unit afresh at **`fe455a386e4`** (`git fetch origin boxfinish/lane-partings && git checkout fe455a386e4`), not at `92142741d6c`. The author's messages reached it late, and three commits landed on the frozen head:
+- `8f49fc0b850`: one tracker file on OVOID's slate, `work/ovoid/a-chart-singularitys-in-span-order-is-zero-at-f64-and-positive-at-the-box-lane-on-die-composed.md`.
+- A merge of `origin/main` that brings in PR 8474 (spine-token) and PR 8532 (dual slots). Read what it wrote beyond the automatic merge: `t=$(git merge-tree --write-tree M^1 M^2 | head -1); git diff $t M`.
+- `fe455a386e4`, the re-pin: `die_composed` is now pinned to that ovoid row (`chart_singularity_in_span`, Zero at f64 against Positive at the box lane; site `geom-brep` `chart_singularity::strictly_inside`). `die_composed_tour` now records alike and its pin is gone. The parted-leaf row's `blocked_on` is updated.
+
+The author's figures on that head:
+- parity test 38/38 locally; `die_composed_tour` took 1,287 s at opt 0 on a shared box and 281 s in the hosted slow set, so no timing row is owed (claim 8);
+- hosted `gate ok` red only on `sweep` `each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage`, red on main and filed.
+
+The author also answered: the gather-under-a-union row is outside its sweep, by reading only. Its duplicate GREEN row stays until the line-pair unit's row of the same red lands. The unit row is closed, because every standing pin names its own owner's row.
