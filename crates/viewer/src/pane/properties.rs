@@ -452,7 +452,7 @@ impl ViewerBehavior<'_> {
                 self.variable_unit_ui(ui, var, dimension, written);
             }
             if pickers.range {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::widgets::at_the_right_edge(ui, |ui| {
                     self.variable_doors_ui(ui, var, field.as_ref());
                 });
             }
@@ -1088,7 +1088,7 @@ impl ViewerBehavior<'_> {
                     // in one column and none moves as its field's text
                     // does; an offer, on the row it is about so its
                     // arrival moves no row, stands beside them.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::widgets::at_the_right_edge(ui, |ui| {
                         self.slot_doors_ui(ui, node, row, field.as_ref(), true);
                         ui.horizontal(|ui| self.offer_doors(ui, node, &[(row, "")]));
                         if row.structural {
@@ -1124,7 +1124,7 @@ impl ViewerBehavior<'_> {
                     for (row, field) in fields {
                         self.slot_context_doors(node, row, &field);
                     }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    crate::widgets::at_the_right_edge(ui, |ui| {
                         self.value_doors_ui(ui, node, &tagged, None, true);
                         ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
                     });
