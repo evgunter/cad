@@ -581,3 +581,22 @@ an origin datum. A small second round went to the local lane, with
 nits and the double computation of the frame's view. The orchestrator
 owes doctail a note: 8981 removes the refusal its row describes. The
 note goes in at 8981's state-sync.
+
+## 2026-12-13: 9033 delta reviewed; second round sent
+
+The 9033 delta review on Opus at cb8e63049d found the hold sound for
+one change at a time, and every fix it switched off turned its test
+red. It found three new MAJORs:
+- two blocks changing in one frame cancel in the hold's arithmetic,
+  so the row moves 63 px;
+- typing `0` in the GUI stores a literal, so the offer row's main
+  complaint returns;
+- the status region shares a block with the forms under it.
+
+The second is answered at the door: a lone `0` writes the constant
+zero, as G4 and DESIGN say. A value filter on offers was not used.
+Default zeros stay tracked in `a-template-zero-is-written-as-a-typed-literal`.
+Should-fix: `placed_among` keeps a stale outline; an S6 test is
+missing; egui's two-pass cap. The tool-form row goes in as
+`design: true`. The reviewer's tests are on
+`ux/editing-delta-reviewer-tests`.

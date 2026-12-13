@@ -32,3 +32,13 @@ needs two things:
 That is a representation choice, which is why this row is `design`.
 It sits beside `same-value-as-offers-every-coincidence`, which it
 should be weighed with.
+
+**Delta review of 9033 (2026-12-13).** Every zero the GUI writes is a
+literal: templates, the plate's corners, and a typed `0`. The typed
+`0` is fixed in 9033's second round. A lone `0` typed in a field
+writes the constant zero, as GUI-DESIGN G4 and DESIGN
+`[variables.literals]` say. Default zeros stay a known violation of
+`crates/viewer/README.md:78` ("a default `0` is never the one
+offered") until this row lands. The interim fix the reviewer
+suggested, never offering a zero-valued variable, was not taken. It
+would also suppress a typed `0 m`, which G4 makes the person's own.
