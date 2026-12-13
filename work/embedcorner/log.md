@@ -2299,3 +2299,17 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Item 2 (step 1's other direction) is not built: it STOPPED, as the brief allows.** Reading the corner from an unshared arc needs a zero that does not exist: a curve through a vertex alone, or a one-run reading with nothing shared. It is filed as P2 design `a-straight-corner-bending-off-its-lines-face-side-is-read-by-nothing-where-the-line-is-unshared`, which cites design report B and step 1. The bend-away leg pins `Local`.
   - The refused line reads are broken down by cause; the dominant cause is 9069's horn reading. Row 1's closure stands.
   - The PR stays stacked on `embed/corner-order-up` beside 9069. Its lane is idle until EMBED lands.
+
+- 2026-12-13 02:10Z — **PR 9056 (strip middle) merged** at `738f1c9ddd` (frozen head `502f636d2d`, `gate ok` green with the slow set).
+  - Every TAKEN item is done.
+  - The body pin asserts each ask's verdict as measured. The 8-, 11- and 9-face asks read `Embedded` and the two unions' 12-face asks `Budget(Depth)`; with the arm off it is red.
+  - `capped` returns `Option<Interval>`.
+  - The cap's span is asked over the reach.
+  - One shared `rectangle_holds`, with slack set by the strip's width, which a cap forced to height zero reds.
+  - The base `e1` is argued immaterial.
+  - The strip row is back to `open`, re-titled to the tight rim's in-band strip.
+  - On the merge with main: main had re-pinned the bracket row independently, and main's row was taken. The endpoint census is pinned to 368/143 and is green on the merge, **which clears main's `injective.rs` red (366 against 364)**.
+  - Filed:
+    - P3 `a-vacuous-presentation-can-be-returned-before-the-faces-convexity-is-decided` (here);
+    - P3 `work/embedwalk/a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk` (EMBEDWALK's slate). The rk move on the tilted-plane asks is the distance walk at two faces Kε apart sharing nothing, not the arm's cost. Noted in EMBEDWALK's log.
+  - The lane is done.
