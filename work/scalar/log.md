@@ -582,3 +582,10 @@ Usage, per `get_session` at each phase's end:
 - Shared ground: BOXFINISH's open 9104 and 9127 touch `cross.rs`'s `Held::Stretch` / `Along::lever`, which this PR removes. The brief tells reviewers the textual conflict is not a finding.
 
 **2026-12-13 09:30Z, PR 9170 (a pick decides what is built) opened by its lane.** The lane is still counting tour and wild. The count so far is 12 site-1 events, 5 site-2 and 3 `exact_arc_rim`, none on an everyday body, so the brief's stop condition is not met. The review brief is ready (`briefs/review-a-pick-decides-what-is-built.md`, `39d683860d`); the single full review goes on Fable when the lane reports. The PR shares files with SECTARMS 7537 and BOXFINISH 9104 / 9108 / 9127.
+
+**2026-12-13 09:28Z, `a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone` dispatched, stacked on PR 9147.**
+- The composite lane's report gives what a crossing hands its readers. On it, the leg's `keep` reads the section's side at every scalar `decide_each` hands it, and refuses `Reach` where those readings differ. The precedent is topo's `joined_on_face`.
+- Brief: `briefs/a-legs-section-side-reads-every-candidate.md` (`scalar/briefs` `1029232905`). Implementer: Opus 5.5, `session_013mPGJ5BREDcteLoTStLmtp`. Branch: `scalar/a-legs-section-side-reads-every-candidate`, from 9147's head `4c9c76dfdd`.
+- **Tier: SINGLE FULL, Fable.** The change itself is small, but whether every candidate is covered takes more than reading to believe.
+- **Sequencing call, mine:** I dispatch now, on an unmerged base, rather than wait for 9147 to merge. What it risks: 9147's concurrent review may change `decide_each` or `Each`, and the lane is told to stop if it does.
+- `on_surface.rs` is in the territory of cpair, onecopy and planar. Open PRs 9159, 9139 and 9104 edit the file, but none touches `keep`.
