@@ -11384,3 +11384,97 @@ mod general_arm_rows {
         );
     }
 }
+
+/// **An edge's locus is compared by its stored numbers** (the review of
+/// PR 9108, F1): two copies of one certified edge whose loci are over
+/// pairs that differ in a plane's frame `v` alone, which a frame's
+/// `Debug` does not print, differ in `locus` (`EdgeCurve::stored_differences`).
+/// Red under a comparison of the locus by `Debug`.
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod a_locus_is_compared_by_its_numbers {
+    use super::*;
+
+    /// Two planes of one frame run back two ways (`reversed`,
+    /// `reversed_as_difference`), differing in the sign of a zero of `v`
+    /// alone: a frame's `Debug` does not print `v`, so the two print alike
+    /// and store other numbers (the review of PR 9108's witness).
+    fn planes_apart_in_v_alone() -> (geom::Surface<f64>, geom::Surface<f64>) {
+        use geom_core::{Point3, RigidMotion, Vec3};
+        let candidates = [
+            (Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, -2.0, 1.0)),
+            (Vec3::new(1.0, 2.0, 3.0), Vec3::new(3.0, 0.0, -1.0)),
+            (Vec3::new(2.0, 1.0, 2.0), Vec3::new(1.0, 0.0, -1.0)),
+        ];
+        let plane = |m: RigidMotion<f64>| geom::Surface::Plane {
+            frame: geom::Frame::of_motion(&m),
+        };
+        for (w, u) in candidates {
+            let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
+            let (v, wv) = (m.v().get(), m.w().get());
+            if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
+                continue;
+            }
+            let (a, b) = (plane(m.reversed()), plane(m.reversed_as_difference()));
+            assert_eq!(
+                format!("{a:?}"),
+                format!("{b:?}"),
+                "the witness: the two planes print alike"
+            );
+            return (a, b);
+        }
+        panic!("no candidate frame has a zero in v and none in w")
+    }
+
+    #[test]
+    fn a_pair_apart_in_a_frames_v_alone_is_not_the_same_support() {
+        let (a, b) = planes_apart_in_v_alone();
+        let (p0, p1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let edge = EdgeCurve::certify(
+            EdgeCurveSpec::line_between(p0, p1),
+            p0,
+            p1,
+            |_| Err(crate::SurfaceMiss::Stale),
+            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+            Band::linear(geom_core::Tol::witness()).expect("a band"),
+            NurbsLane::certified(),
+        )
+        .expect("the chord certifies");
+        let other = Surface::Plane {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, 0.0),
+                geom_core::Vec3::unit_y(),
+                geom_core::Vec3::unit_x(),
+            ),
+        };
+        let band = Band::linear(geom_core::Tol::witness()).expect("a band");
+        let over = |plane: &Surface<f64>| {
+            LocusCertificate::derived(
+                edge.carrier(),
+                edge.params(),
+                [plane, &other],
+                band,
+                Default::default(),
+            )
+        };
+        // The control: the helper the comparison reads.
+        assert!(
+            over(&a).stored_numbers_equal(&over(&a)) && !over(&a).stored_numbers_equal(&over(&b)),
+            "the control: one support compares the same, the two planes' do not"
+        );
+        let with = |plane: &Surface<f64>| EdgeCurve {
+            locus: Some(over(plane)),
+            ..edge.clone()
+        };
+        assert_eq!(
+            with(&a).stored_differences(&with(&a)),
+            Vec::<&str>::new(),
+            "the control: one locus is no difference"
+        );
+        assert_eq!(
+            with(&a).stored_differences(&with(&b)),
+            ["locus"],
+            "a locus over a pair apart in a plane's v alone"
+        );
+    }
+}
