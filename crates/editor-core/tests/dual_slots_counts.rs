@@ -124,8 +124,11 @@ fn slot_i_of_an_eight_slot_build_is_its_one_slot_build_past_the_fourth_slot() {
 
 /// **Over the interval base**, four slots: each slot's enclosure and
 /// decoration is its one-slot `Dual<Interval>` run's, node by node, on
-/// the small documents and on a document with a spline wall.
-/// Red under a kink whose hull or decoration cap reaches one slot only.
+/// the small documents and on a document with a spline wall. Red under a
+/// formula that reads another slot (a `zip` reading slot 0). Not under a
+/// tie hull or a decoration cap reaching one slot only: no slot past the
+/// first meets an interval tie or a capped decision in these documents;
+/// `geom_core`'s `dual::tests::slots` Interval rows hold those.
 #[test]
 fn slot_i_of_a_four_slot_interval_build_is_its_one_slot_interval_build() {
     let mut docs = small_documents();

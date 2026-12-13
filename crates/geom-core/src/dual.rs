@@ -152,9 +152,10 @@
 //!
 //! Nothing else is a dual: a `Slots` of zero or one slot is not in the
 //! compiled set (one slot is `D = T`), a tangent of another scalar
-//! family than its value has no [`Tangent`] impl, and a dual over a dual
-//! is not a [`Real`] (its base would need [`KinkJacobian`], which only
-//! the kernel's base scalars have). Each sentence, as the compiler holds
+//! family than its value has no [`Tangent`] impl, and a dual over
+//! anything but `f64` or [`Interval`] has no tangent at all (every
+//! [`Tangent`] impl is over a [`KinkJacobian`] scalar, which only the
+//! kernel's base scalars are). Each sentence, as the compiler holds
 //! it:
 //!
 //! ```
@@ -189,6 +190,18 @@
 //! ```compile_fail,E0277
 //! fn real<T: geom_core::Real>() {}
 //! real::<geom_core::Dual<geom_core::Dual64>>();
+//! ```
+//!
+//! A dual over anything but a base scalar is not a dual at all: it has no
+//! tangent, so no constructor and no arithmetic either.
+//!
+//! ```compile_fail,E0599
+//! let _ = geom_core::Dual::<geom_core::Dual64>::still(geom_core::Dual64::constant(1.0));
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom_core::{Dual, Real, Slots, Sym};
+//! let _ = Dual::<Sym<f64>, Slots<Sym<f64>, 8>>::still(Sym::from_f64(1.0));
 //! ```
 //!
 //! Every derivative formula below is written once, over [`Tangent`]:
@@ -272,7 +285,10 @@ impl<T: Real, D: Tangent<T>> Dual<T, D> {
 /// One-slot spellings of [`Dual::still`] and [`Dual::seeded`]: a path
 /// such as `Dual::still` cannot infer the tangent from `Dual`'s default,
 /// so `.map(Dual64::constant)` and kin name the one slot here.
-impl<T: Real + Tangent<T>> Dual<T> {
+// The base scalars are crate-private by design (`KinkJacobian` seals
+// them); the bound only names which `T` these one-slot spellings exist at.
+#[allow(private_bounds)]
+impl<T: KinkJacobian> Dual<T> {
     /// A one-slot constant: `value` with derivative zero (an input the
     /// derivative is *not* taken with respect to).
     pub fn constant(value: T) -> Self {

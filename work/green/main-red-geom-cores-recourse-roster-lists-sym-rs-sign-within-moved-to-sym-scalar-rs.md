@@ -16,3 +16,5 @@ a listed indirect site the census no longer finds: sym.rs: sign_within: band
 ```
 
 The site moved file (`crates/geom-core/src/sym.rs` to `crates/geom-core/src/sym/scalar.rs`) and the roster still names the old path. The repair is the roster line's path; whether the read is otherwise the same is the re-pinning lane's to confirm. A slow-set row: no PR that moves a site runs it (`work/ciw/census-source-reading-tests-leave-the-slow-set.md`).
+
+SYM's closed `a-root-square-substitution-forms-the-product-the-work-bound-refuses` saw the same red at its merge base (`06d3bd1b3b`) and recorded it as main's; no open row held it.
