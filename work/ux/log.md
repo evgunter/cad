@@ -1380,3 +1380,45 @@ unless he wants intersect to follow the union.
 Class finding: **a read that carries no record of how it was chosen
 cannot be decided again when its seat changes.** Re-seating then
 preserves a choice nobody made at the new seat.
+
+## 2026-12-13: 9151 delta review 2 adjudicated; round 3
+
+Delta review 2 (Opus 5.5, local) ran at c1cd0c6bce. Held:
+- the inspector order, S2, S5 and the cannot-hold message;
+- the kernel change, whose own text is byte-identical (950/950
+  editor-core sentence tests);
+- the full app suite, 2014/2014.
+
+Three MAJORs:
+1. The tag class is open a third time. The reviewer instrumented every
+   painted run and found tags in placement value fields, check-offer
+   buttons, the maintenance notice, the kernel's taken-name refusal
+   and `EvalError`, and likely in `Speaker::space`/`output`.
+2. The open tool is drawn outside the hold.
+3. A range state arriving on its row flips the doors' layout and grows
+   the row.
+
+`tree::Plain` blocks only direct passing: `to_string`, `format!`,
+`format_args!` and `From` all compile. The review's tests are on
+`ux/inspector-reviewer-tests-3` (48640c62e2, four red).
+
+**Unilateral call: the class door is a runtime check, not a site
+list.** The app harness asserts that no painted run outside a hover
+matches a tag, variable id or space id. The whole suite then probes
+every site it reaches, and an exception must be listed with its row.
+Three rounds of site lists missed sites each time, and the type bound
+cannot see a `format!`.
+
+VR2 against G4: the lane's reading ("as a node does") is a faithful
+elaboration. It goes into one sentence of the viewer README, with no
+`[ev]` question.
+
+**Tier:** delta review 3 on Opus 5.5.
+
+Class findings:
+- **A type bound cannot close a class that `format!` can reach.** Make
+  the observable the guard: check what is painted, not how it was
+  built.
+- **A decision that reads content which arrives** (`at_the_right_edge`
+  flipping the doors on the state's width) **moves what the person is
+  using.** Lay out from the pane's width alone.
