@@ -749,10 +749,16 @@ pub(super) fn distance_to_face(
 /// decided inside is never a witness.
 ///
 /// **The search is best-first**, from the cells standing farthest from
-/// what the two faces share: a cell's reach is the distance in model
-/// space, in metres, from the middle of its enclosure to the nearest
-/// shared vertex, the widest first among equals (and where the two share
-/// no vertex). A cell decided [`CellRegion::Outside`] holds none of the
+/// the face's boundary, which holds what the two faces share: a cell's
+/// depth is the distance in model space, in metres, from the middle of
+/// its enclosure to the nearest of the boundary's samples (its vertices
+/// and seven points along each edge that is not a seam), the widest
+/// first among equals. A witness has to stand off what is shared by the
+/// band, and its cell has to clear the rest of the trim to be decided
+/// inside, so the deepest cells are tried first; measured from the
+/// shared vertices alone, a cap whose rim is all it shares would be
+/// searched along the rim, where no cell is decided inside, before its
+/// pole. A cell decided [`CellRegion::Outside`] holds none of the
 /// face and is dropped. A cell is halved across its wider side while its
 /// enclosure is wider than the band (`past_the_band` of its diameter):
 /// an undecided one, and one decided inside whose station did not clear
@@ -803,7 +809,25 @@ fn a_point_clear_of(
     // lies wholly within the band of the other (a cap on a rim it
     // shares) needs: the centre stations of cells of the face's own
     // window its region decides inside, best-first.
-    let key = |cell: &Cell| (reach(&cell.enc), width(&cell.enc));
+    let mut samples: Vec<Point3<Interval>> = mine.vertices.values().copied().collect();
+    for part in mine.edges.values().filter(|part| !part.seam) {
+        if let Some((carrier, span)) = &part.arc {
+            let (t0, t1) = (lo_signed(span.0), hi(span.1));
+            for k in 1..8 {
+                let t = t0 + (t1 - t0) * f64::from(k) / 8.0;
+                // from_f64: concrete — a parameter place the reading chose, an exact f64
+                samples.push(carrier.eval(Interval::from_f64(t)));
+            }
+        }
+    }
+    let depth = |p: &Point3<Interval>| {
+        let p = mid(p);
+        samples
+            .iter()
+            .map(|q| (p - mid(q)).norm())
+            .fold(f64::INFINITY, f64::min)
+    };
+    let key = |cell: &Cell| (depth(&cell.enc), width(&cell.enc));
     let mut live = vec![(key(&mine_w.root), mine_w.root)];
     let mut read = 0;
     while let Some(k) = live
