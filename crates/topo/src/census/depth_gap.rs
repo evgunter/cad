@@ -671,6 +671,43 @@ mod tests {
         );
     }
 
+    /// **A segment whose far end's box reaches nearer the axis than its
+    /// near end's is read over its whole run.** Along the `z` axis, `p`'s
+    /// box is `x ∈ 0.25 ± d` and `q`'s reaches from `0.25 − 10d` to
+    /// `0.25 + d`, so the projection `w` straddles zero and the quotient
+    /// is unbounded. A member from `p = (0.25 + d, 0)` to
+    /// `q = (0.25 − 10d, 0)` has its nearest point at `q`, at depth
+    /// `0.25 − 10d`, below every point of `p`'s own box. Red where the
+    /// read over `[0, 1]` is narrowed to the end `p` at a wide box: the
+    /// depth then reads `p`'s box alone and misses that member.
+    #[test]
+    fn a_segment_whose_far_box_reaches_nearer_the_axis_is_read_over_its_run() {
+        use geom_core::Bounds;
+        use geom_core::interval::Interval;
+        let iv = Interval::from_bounds;
+        let d = 1e-3;
+        let axis = Around::Line(geom::Line {
+            origin: Point3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(0.0, 0.0)),
+            dir: geom_core::UnitVec3::squared(Vec3::new(iv(0.0, 0.0), iv(0.0, 0.0), iv(1.0, 1.0))),
+        });
+        let near = Point3::new(iv(0.25 - d, 0.25 + d), iv(-d, d), iv(5.0, 5.0));
+        let far = Point3::new(iv(0.25 - 10.0 * d, 0.25 + d), iv(-d, d), iv(7.0, 7.0));
+        let depth = nearest_offset(axis, near, far)
+            .expect("an axis depth")
+            .norm();
+        for (a, c) in [(d, -10.0 * d), (-d, -10.0 * d), (0.0, 0.0), (d, d)] {
+            let member = nearest_offset(z_axis(), p(0.25 + a, 0.0, 5.0), p(0.25 + c, 0.0, 7.0))
+                .expect("an axis depth")
+                .norm();
+            assert!(
+                depth.lo() <= member && member <= depth.hi(),
+                "the member from x = {} to x = {} at depth {member} lies in {depth:?}",
+                0.25 + a,
+                0.25 + c
+            );
+        }
+    }
+
     /// **A torus face's tube reads its core at its minor radius, and a
     /// disc across the hole reaches the core's distance at its centre.**
     /// Red where a tube's core depth is read through its whole `(ρ, t)`
