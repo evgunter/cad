@@ -4269,8 +4269,7 @@ mod tests {
                 )
                 .estimate();
                 assert!(
-                    off == 0.0
-                        && [plane.axis().x, plane.axis().y, plane.axis().z] == [n.x, n.y, n.z],
+                    off == 0.0 && plane.axis().same_bits(n),
                     "a = {a:e}, {name}: the plane's origin stands {off:e} off the conic's plane, \
                      its axis {:?} against the stored {n:?}",
                     plane.axis()
