@@ -967,8 +967,8 @@ pub(super) fn rim_trim_circles<T: Real>(
 
 /// A rim edge's stored circle carrier, read once.
 pub(super) struct RimCarrier<T: Real> {
-    /// The stored circle's frame, which the band's arcs carry.
-    pub(super) frame: geom::Frame<T>,
+    /// The stored circle, whose placement the band's arcs carry.
+    pub(super) circle: geom::Circle<T>,
     pub(super) t0: T,
     pub(super) t1: T,
     /// Whether the host-side half is the edge's `he_plus`.
@@ -976,13 +976,9 @@ pub(super) struct RimCarrier<T: Real> {
 }
 
 /// One rim edge's stored circle carrier, plus which side its `he_plus`
-/// lies on. The band inherits this frame rather than reconstructing it,
+/// lies on. The band inherits this circle rather than reconstructing it,
 /// which is what keeps every arc's seam structure and parameter window
 /// the rim's own.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(super) fn rim_carrier<T: Decide>(
     body: &Body<T>,
     link: &Link<T>,
@@ -1004,7 +1000,7 @@ pub(super) fn rim_carrier<T: Decide>(
     };
     let (t0, t1) = c.params();
     Ok(RimCarrier {
-        frame: circle_3.frame(),
+        circle: circle_3,
         t0,
         t1,
         plus_on_host: ed.he_plus == host_half,
@@ -1012,7 +1008,8 @@ pub(super) fn rim_carrier<T: Decide>(
 }
 
 /// The scaled trim carrier for the arc REPLACING a rim edge on one
-/// side: same frame, same parameter window, oriented so `he_plus` runs
+/// side: the rim's circle centred at `center` at `radius`, its axis and
+/// seam kept, over the same parameter window, oriented so `he_plus` runs
 /// with that side's loop — reversed by [`Curve3::reversed`] over the
 /// negated window, never by an endpoint `atan2` (π-arc safe).
 pub(super) fn scaled<T: Real>(
@@ -1021,7 +1018,7 @@ pub(super) fn scaled<T: Real>(
     radius: Size<T>,
     forward: bool,
 ) -> (Curve3<T>, T, T) {
-    let circle = Curve3::Circle(geom::Circle::new(rc.frame.with_origin(center), radius));
+    let circle = Curve3::Circle(rc.circle.centred_at(center).concentric(radius));
     if forward {
         (circle, rc.t0, rc.t1)
     } else {
