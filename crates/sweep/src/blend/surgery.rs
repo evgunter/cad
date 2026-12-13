@@ -6926,6 +6926,7 @@ mod tests {
                 Convexity::Convex,
                 geom_core::Band::linear(geom_core::Tol::witness()).expect("the band"),
             ),
+            crate::blend::BlendKind::Fillet,
             geom_core::Tol::witness(),
         );
         let mut swapped = blend.clone();

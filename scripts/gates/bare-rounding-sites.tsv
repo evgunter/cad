@@ -124,7 +124,7 @@ crates/geom/src/cover/tests/held_arc_rows.rs	test	5	oracle
 crates/geom/src/cover/tests/held_arc_sweep.rs	test	5	oracle
 crates/geom/src/curves.rs	test	3	oracle
 crates/geom/src/curves/conic.rs	prod	12	far-centre
-crates/geom/src/curves/conic.rs	test	9	oracle
+crates/geom/src/curves/conic.rs	test	10	oracle
 crates/geom/src/curves/conic/door_rows.rs	test	4	oracle
 crates/geom/src/curves/fit.rs	test	1	oracle
 crates/geom/src/frame.rs	prod	4	re-pose
@@ -154,6 +154,7 @@ crates/profile/src/seg.rs	prod	6	far-centre
 crates/profile/src/seg.rs	test	2	oracle
 crates/profile/src/seg_reach_fuzz.rs	test	2	oracle
 crates/profile/src/sugar.rs	prod	1	re-pose
+crates/profile/tests/a_recorded_radial_points_at_its_own_vertex.rs	test	3	oracle
 crates/profile/tests/arc_fillet.rs	test	2	oracle
 crates/profile/tests/arc_read_back_sweep.rs	test	1	oracle
 crates/profile/tests/bool11_probes.rs	test	1	oracle
