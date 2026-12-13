@@ -161,6 +161,8 @@ impl<T: Real> MassProperties<T> {
         let pad = if self.volume_pad == 0.0 {
             T::zero()
         } else {
+            // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — MassProperties::enclosure:
+            //   a pad held as T
             T::from_computed(self.volume_pad)
         };
         VolumeEnclosure {
@@ -849,6 +851,8 @@ fn deciding_walk<T: AtRestPolicy>(
             settle::Step::Settled(_) => match round.interval_volume() {
                 Some(Ok((volume, area))) if volume.is_certified() && area.is_certified() => {
                     step(VolumeEnclosure {
+                        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — deciding_walk:
+                        //   a bracket end held as a T field
                         volume_lo: T::from_computed(volume.lo()),
                         volume_hi: T::from_computed(volume.hi()),
                         surface_area: T::from_computed(area.hi()),
@@ -2707,6 +2711,45 @@ impl<T: AtRestPolicy> KeptSign<T> {
                 })
                 .collect(),
         }
+    }
+
+    /// **This certificate in the keys of the graft its body was grafted
+    /// into** with `keys` ([`crate::Assembled::graft_finished`]): each run
+    /// re-keyed to the face the graft minted for its face, so
+    /// [`SignCertificate::assembled`] reads the arrivals' runs over the
+    /// aggregate and checks they partition its face arena.
+    ///
+    /// # Panics
+    ///
+    /// Where `keys` has no image of a run's face: the graft maps every
+    /// face of its source, so that is a kernel bug.
+    pub(crate) fn grafted(&self, keys: &crate::GraftKeys) -> Self {
+        Self {
+            runs: self
+                .runs
+                .iter()
+                .map(|run| FaceRun {
+                    face: keys.face(run.face).unwrap_or_else(|| {
+                        unreachable!(
+                            "the graft that minted these keys maps every face of its source, \
+                             {:?} among them",
+                            run.face
+                        )
+                    }),
+                    ..run.clone()
+                })
+                .collect(),
+            band: self.band,
+            tol: self.tol,
+            quad: self.quad,
+        }
+    }
+
+    /// Each run's reference point, in run order: where the face's flux is
+    /// read about, which moves with the body ([`Self::moved`]).
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn reference_points(&self) -> Vec<Point3<T>> {
+        self.runs.iter().map(|run| run.about.point()).collect()
     }
 
     /// **This certificate over `body`**, the one body it was derived
@@ -6342,6 +6385,8 @@ impl<T: Real> FaceRun<T> {
             }
             None => {
                 let (mid, pad) = quad_lane::mid_pad(carry);
+                // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — carried:
+                //   an f64 flux middle added at T
                 c.flux = c.flux + T::from_computed(mid);
                 c.flux_pad += pad;
             }
@@ -6360,6 +6405,8 @@ fn quadrature_contribution<T: Real>(
     let (fc, fp) = quad_lane::mid_pad(flux);
     let (ac, ap) = quad_lane::mid_pad(area);
     let at = FaceContribution {
+        // from_computed: owed(volume-bracket-ends-are-t-fields-built-from-f64-bounds) — quadrature_contribution:
+        //   an f64 flux held as T; quadrature_contribution: an f64 area held as T
         flux: T::from_computed(fc),
         area: T::from_computed(ac),
     };
@@ -8484,10 +8531,12 @@ pub trait AtRestPolicy:
     ) -> Result<Self::Finished, crate::NotFinished>;
 
     /// **A `⊔`'s gate** (`[assertions]`, "the census is each `⊔`'s
-    /// door"): tier 3 over the graft, then the census as the deciding
-    /// operation, recording each touch between two arrivals on the
-    /// finished body and handing back what it reports besides. Nothing
-    /// the census finds refuses. At a dual, tier 2 alone and no census.
+    /// door"): tier 3 over the graft, carried from the arrivals where
+    /// every one came finished ([`crate::Assembled::carries_its_arrivals`])
+    /// and derived otherwise, then the census as the deciding operation,
+    /// recording each touch between two arrivals on the finished body and
+    /// handing back what it reports besides. Nothing the census finds
+    /// refuses. At a dual, tier 2 alone and no census.
     ///
     /// # Errors
     ///
@@ -8537,11 +8586,17 @@ pub trait AtRestPolicy:
     /// The final state is every door finishing its own result
     /// ([`AtRestPolicy::finish`]). The doors behind the switch end in
     /// this leaf instead: the sweep doors (extrude, revolve, loft, sweep,
-    /// the tube) and, in the evaluator, the `⊔` graft. A move of a leaf
+    /// the tube) and, in the evaluator, the `⊔` graft (whose gate, where it
+    /// runs, carries its arrivals' verdicts where they all came finished,
+    /// [`crate::Assembled::carries_its_arrivals`]). A move of a leaf
     /// is a leaf of the same kind ([`crate::LeafBody::moved`]): at `f64`
-    /// and `Probe` the image is finished again, held off the log, so its
-    /// record is what the box lane's taker decides of the same body, and
-    /// that re-finish goes with this switch. A twisted or mirrored
+    /// and `Probe` the image is finished again as a plain body, held off
+    /// the log, and that re-finish goes with this switch. For a sweep's
+    /// leaf its record is what the box lane's taker decides of the same
+    /// body. For a `⊔`'s leaf it is not: the plain finish runs no census,
+    /// where the box lane's taker runs the `⊔`'s gate, so a moved `⊔`
+    /// leaf's two lanes log different vectors at its taker
+    /// (`work/boxfinish/a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker.md`). A twisted or mirrored
     /// Boolean result is a finished value and stays finished, with no
     /// finish. At the box
     /// scalars the leaf is tier 2 alone ([`crate::Replay`]): it does not
@@ -9498,9 +9553,9 @@ where
 /// geometry beyond it (trait docs). The base-scalar evaluation
 /// of the same recipe is where these bits are validated — the DL3
 /// pairing obligation.
-impl<T> AtRestPolicy for geom_core::Dual<T>
+impl<T, D> AtRestPolicy for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Decide
+    geom_core::Dual<T, D>: Decide
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,

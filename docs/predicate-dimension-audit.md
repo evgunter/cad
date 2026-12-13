@@ -1232,7 +1232,8 @@ Flagged, NOT fixed here (dispositions):
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
   `clearance_margin`, `self_intersection_gap`,
-  `clearance_support_gap` and `clearance_depth_gap`: the compares the
+  `clearance_support_gap`, `clearance_depth_gap` and
+  `clearance_radial_gap`: the compares the
   E7 inner subdivision makes on a pair decided by DISTANCE. SELFX added the injectivity
   question's local certificates beside them, each its own row in the
   `injective.rs` block above; this entry is about the distance test,
@@ -1273,7 +1274,11 @@ Flagged, NOT fixed here (dispositions):
   the presentation's ε concessions (`injective`'s *The ε
   concessions*): points of the face within a few ulps, in the chart, of
   a line its boundary is placed on, within the band of a corner's other
-  edge or of a vertex, or within `4ε` of a joint. Read off the cells,
+  edge or of a vertex, or within `4ε` of a joint. A sphere face's cell
+  that holds the face at most at a pole is read the same way as the
+  cover over its sliver there (`injective::sphere_pole_slivers`): its
+  band off the poles is shown clear of the boundary's chart boxes and
+  its station placed off the face by the point door, at the band. Read off the cells,
   `L` bounds the cells' separation from below. Read off the parts, it
   bounds from below the separation of the face points the parts keep,
   and the faces' separation only to within those few ε (`clearance`'s
@@ -1298,6 +1303,21 @@ Flagged, NOT fixed here (dispositions):
   as `L` is: only `Sign::Positive`, which discharges the root whole. It
   has its own name because its population is a face pair's depth
   margins, not a cell pair's support margins.
+  A fifth compare, `clearance_radial_gap` (`parted_about_loci`), is
+  asked of a cell pair the box margin, the supports and, under the
+  injectivity question, the parts leave open, where one of the two
+  carriers lies at a level about a locus: a cylinder's axis line, a
+  sphere's centre, a torus's or a spindle sheet's core circle. Its
+  comparand is `R − c`: `R` one cell's least distance from the locus
+  less the other's greatest, each read off the cell's hull as a cover
+  (`Cover::range_about`), a curved cell's met with its carrier at its
+  level (`Surface::level_over`). Distance from a line, a point
+  or a circle is 1-Lipschitz, so `R` bounds the cells' separation from
+  below, in METRES, and **the site is not flagged**; read off a part,
+  it bounds the faces' separation to within the parts' ε concessions,
+  as `L` does. It is read as `L` is: only `Sign::Positive`, which
+  discharges the pair under either bound. Its own name, so the cells'
+  radial margins and their support margins are two populations.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
   name) `editor-core/src/expr.rs` `refuse_non_finite`: the ruled

@@ -990,6 +990,9 @@ pub trait Real:
     /// (`interval_transcendentals::DInterval::scale_pow2`). A `k` that
     /// is not one is never wrong, only not exact.
     fn scale_pow2(self, k: f64) -> Self {
+        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a helper's f64:
+        //   scale_pow2's default: the power of two a subdivision's 2^-r scale names, a constant of
+        //   the cut
         self * Self::from_f64(k)
     }
 
@@ -2525,6 +2528,11 @@ impl<C> Admission<C> {
 /// ```compile_fail,E0277
 /// use geom_core::{CertifiedEnclosure, Dual64};
 /// let _ = <Dual64 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64x4};
+/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
 /// ```
 ///
 /// ```compile_fail,E0277

@@ -3965,6 +3965,9 @@ impl<T: Decide> Link<T> {
         // A point scalar reads a candidate as the point it is; an
         // enclosure keeps every point it stands for.
         let point_of = |t: T| t.point_value();
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
+        //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
+        //   place, decided on; reached by a dual)
         let still = |t: T| point_of(t).map(T::from_computed);
         let flip = |sign: Option<Sign>| match sign {
             Some(Sign::Positive) => Some(Sign::Negative),
@@ -4506,6 +4509,9 @@ impl<T: Decide> Round<T> {
         let t = if t.is_poison() || !t.is_bounded() {
             T::zero().enclosure_hull(T::one())
         } else {
+            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Link::lowest_on,
+            //   Round::lowest_on: a closed-form root at T read down to its point and re-entered (a
+            //   place, decided on; reached by a dual)
             t.point_value().map_or(t, T::from_computed)
         };
         if t.is_poison() {

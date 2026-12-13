@@ -3011,12 +3011,8 @@ impl Drop for NodeGuard {
 /// a part's run, the product's gather. Opened over no identity, it
 /// decides and counts apart from every node, and the record it leaves
 /// goes where the unit's result goes, so that every decision of a
-/// replay is on a record some reader of its result receives.
-///
-/// The product's gather reads no registration this way, though the
-/// instances it gathers feed it: its doors hold pieces and no node
-/// value
-/// (`work/boxfinish/a-documents-registrations-do-not-reach-its-products-gather`).
+/// replay is on a record some reader of its result receives. What the
+/// unit reads, it reads inside `work` ([`reads`]).
 pub fn apart<R>(work: impl FnOnce() -> R) -> (R, NodeRecord) {
     node_scope([], work)
 }
@@ -5485,6 +5481,7 @@ impl<T: Real> Real for Sym<T> {
     }
 
     fn from_computed(x: f64) -> Self {
+        // from_computed: scalar — Sym's impl: an opaque unknown over its numeric scalar's
         Self::opaque(T::from_computed(x))
     }
 

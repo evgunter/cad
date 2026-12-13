@@ -1491,6 +1491,8 @@ fn sum_walk<T: Decide>(
     // rounding per addition — Higham's `γ_n·Σ|term|`, `n = m` additions
     // and a term's own four, at `2u` each with room (`u` the unit
     // roundoff, `geom_core::UNIT_ROUNDOFF`).
+    // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound (a rounding
+    //   pad): a summation's rounding factor, from the count of its terms
     let rounding = T::from_f64(2.0 * (m as f64 + 8.0) * geom_core::UNIT_ROUNDOFF) * magnitude;
     let error = errors.iter().fold(rounding, |a, &e| a + e);
     Some(WalkSum {

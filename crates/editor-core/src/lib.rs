@@ -100,9 +100,9 @@ pub mod witness;
 
 pub use analysis::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, AxisScalar, BoxAxis,
-    DEFAULT_QUANTILE_MASS, MeasureUnavailable, OffsetInterval, ParamBox, ParamBoxError, SeedError,
-    SeedScalar, analyzed_box, box_mass, is_axis, sample_offset, seed_env, std_deviation, tail_mass,
-    var_env_over,
+    DEFAULT_QUANTILE_MASS, MeasureUnavailable, NotCarried, OffsetInterval, ParamBox, ParamBoxError,
+    SeedError, SeedScalar, Seeding, Unseedable, analyzed_box, box_mass, is_axis, sample_offset,
+    seed_env, std_deviation, tail_mass, var_env_over,
 };
 pub use appearance::{
     AppearanceKey, AppearanceLoss, AppearanceLossCause, AppearanceMap, AppearanceRecord,
@@ -132,7 +132,7 @@ pub use doc::{
 pub use drive::{
     BudgetKind, CertifiedLeaf, DEFAULT_MAX_DEPTH, DEFAULT_MAX_LEAVES, DriveConfig, DriveRefusal,
     FlipEvidence, LeafResults, MeasureAccounting, MemoDial, ParamBoxVerdict, ReasonClass, Receipt,
-    RefusalReason, RefusedLeaf, StructureFlip, Unsettled, drive,
+    RefusalReason, RefusedLeaf, StructureFlip, Turn, Unsettled, drive,
 };
 pub use edit::{
     Applied, BoundShapeFault, CarryForwardDoor, DEFINITION_NODE_BOUND, DocEdit, DrawnOnFace,

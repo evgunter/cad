@@ -895,6 +895,8 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                     face: contact.face,
                     cause,
                 })?;
+            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — read_vertex_on_face:
+            //   PierceLever::Within(T::from_computed(arm))
             PierceLever::Within(T::from_computed(arm))
         }
     };

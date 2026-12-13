@@ -162,7 +162,7 @@ pub enum RingPlacementError {
     OuterEmpty,
     /// A ring is one vertex (`LoopBoundary::Empty`): it has no edge, so
     /// no lift and no place in the chart, and it bounds no region of the
-    /// face. Tier 2 admits one at rest, as a lone vertex inside a face.
+    /// face. Tier 2 refuses one at rest (`ScaffoldingEmptyLoop`).
     RingEmpty {
         /// The ring.
         ring: LoopKey,
@@ -714,6 +714,8 @@ impl<'a, T: Decide> Outer<'a, T> {
             let room = [size[0] / scale, size[1] / scale];
             // The window's ends are places the arms are read over, not
             // bounds decided against.
+            // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — Ring::side:
+            //   the v window a chart's arms are read over
             let rv = T::from_computed(room[1]);
             let arms = match self.arms(v - rv, v + rv, band) {
                 Ok(arms) => arms,

@@ -2243,6 +2243,8 @@ fn point_in_faces<T: Decide + crate::props::AtRestPolicy>(
     ray_walk::walk(
         &SCHEDULE,
         |r| {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
+            //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::squared(r.map(T::from_f64));
             match cast_ray(body, &geos, ball, d, band)? {
                 Some(side) => Ok(side),
@@ -3552,6 +3554,9 @@ pub(crate) fn along_half<T: Decide>(
     let plus = view.record().claim(half)?.plus;
     let curve = view.certified()?;
     let (t0, t1) = curve.params();
+    // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a caller's
+    //   fraction held as f64): a fixed fraction of a circle arc's span, as the half-edge walks it:
+    //   a sample point of the arc whose turn is read
     let t = t0 + (t1 - t0) * T::from_f64(if plus { f } else { 1.0 - f });
     let d = curve.carrier().deriv(t);
     Some((curve.carrier().eval(t), if plus { d } else { -d }))

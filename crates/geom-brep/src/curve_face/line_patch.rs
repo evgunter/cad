@@ -225,6 +225,21 @@ pub struct Advance<T> {
     hi: T,
 }
 
+/// **A dual's region on its value channel**, as
+/// [`crate::half_angle::Bisected`]'s.
+impl<B: Real, D> Advance<geom_core::Dual<B, D>>
+where
+    geom_core::Dual<B, D>: Real<Value = B>,
+{
+    pub(crate) fn on_value_channel(&self) -> Advance<B> {
+        let Self { lo, hi } = self;
+        Advance {
+            lo: lo.without_tangent(),
+            hi: hi.without_tangent(),
+        }
+    }
+}
+
 impl<T: Real> Advance<T> {
     /// The least and greatest, ascending.
     pub const fn ends(&self) -> (T, T) {
@@ -425,6 +440,9 @@ impl<T: Real> Form<T> {
                             * binomial(self.dv, j)
                             * binomial(other.dv, l);
                         let at = (i + k) * (dv + 1) + (j + l);
+                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
+                        //   constant (a count held as f64): a product of four binomial
+                        //   coefficients, an exact small integer
                         c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
                     }
                 }
@@ -434,6 +452,9 @@ impl<T: Real> Form<T> {
             for j in 0..=dv {
                 let at = i * (dv + 1) + j;
                 let over = binomial(du, i) * binomial(dv, j);
+                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
+                //   count held as f64): a product of two binomial coefficients, an exact small
+                //   integer
                 c[at] = c[at] / T::from_f64(over);
             }
         }
@@ -683,6 +704,8 @@ impl<T: Decide> Walk<T> {
         };
         let w = form(&|h| h[3]);
         let [u0, u1, v0, v1] = cell.rect;
+        // from_computed: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — Walk::gradient_boxes:
+        //   a part's width scales its numerator boxes into chart parameters, a place lifted into T
         let scale = [
             T::from_computed(1.0 / (u1 - u0)),
             T::from_computed(1.0 / (v1 - v0)),

@@ -5502,6 +5502,157 @@ pub struct PcurveCache<T: Real> {
     support: Option<Arc<RowSupport<T>>>,
 }
 
+/// **A chart row in a record map** ([`geom_core::scalar_map`]): its
+/// image and its span at the target, which the target certifies through
+/// the door the image's kind names ([`RowImage::earned`]). The row's
+/// certificate and the support its checks read are named and dropped:
+/// each is earned again at the target.
+///
+/// **No certificate crosses, by type**: an edge, a row and a surface map
+/// to what their target certifies (an edge's spec, a row's image, an
+/// approximating surface's spec), and no certificate kind a body stores
+/// has a map of its own: an edge's certificate, its turn and its locus,
+/// a row's certificate.
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::Certificate<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::CertifiedTurn<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::LocusCertificate<f64>>();
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::PcurveCertificate<f64>>();
+/// ```
+///
+/// The records that hold them map to what the target certifies:
+///
+/// ```
+/// fn crosses<X: geom_core::scalar_map::MapScalar<f64>>() {}
+/// crosses::<geom_brep::EdgeCurve<f64>>();
+/// crosses::<geom_brep::PcurveCache<f64>>();
+/// crosses::<geom::Surface<f64>>();
+/// ```
+#[derive(Clone, Debug)]
+pub struct RowImage<T: Real> {
+    pcurve: Pcurve<T>,
+    params: (T, T),
+}
+
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for PcurveCache<T> {
+    type At<U: Real> = RowImage<U>;
+    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> RowImage<U> {
+        let Self {
+            pcurve,
+            param_start,
+            param_end,
+            certificate: _,
+            support: _,
+        } = self;
+        RowImage {
+            pcurve: geom_core::scalar_map::MapScalar::crossed_to(pcurve, lift),
+            params: (lift.of(*param_start), lift.of(*param_end)),
+        }
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> PcurveCache<T> {
+    /// **Which of this row's stored fields differ from `other`'s**, every
+    /// field named: the image, the span and the support's carrier and
+    /// surface by their stored numbers, the rest by `Debug`.
+    #[must_use]
+    pub fn stored_differences<U: Real>(&self, other: &PcurveCache<U>) -> Vec<&'static str> {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Self {
+            pcurve,
+            param_start,
+            param_end,
+            certificate,
+            support,
+        } = self;
+        let mut out = Vec::new();
+        let mut differ = |name, same: bool| {
+            if !same {
+                out.push(name);
+            }
+        };
+        differ(
+            "pcurve",
+            n(pcurve) == n(&other.pcurve) && format!("{pcurve:?}") == format!("{:?}", other.pcurve),
+        );
+        differ(
+            "params",
+            n(&(*param_start, *param_end)) == n(&(other.param_start, other.param_end)),
+        );
+        differ(
+            "certificate",
+            format!("{certificate:?}") == format!("{:?}", other.certificate),
+        );
+        differ(
+            "support",
+            match (support, &other.support) {
+                (None, None) => true,
+                (Some(a), Some(b)) => {
+                    let RowSupport {
+                        carrier,
+                        surface,
+                        band,
+                        fitted,
+                        recorded,
+                    } = &**a;
+                    n(carrier) == n(&b.carrier)
+                        && n(surface) == n(&b.surface)
+                        && *band == b.band
+                        && *fitted == b.fitted
+                        && *recorded == b.recorded
+                }
+                _ => false,
+            },
+        );
+        out
+    }
+}
+
+impl<T: Decide> RowImage<T> {
+    /// The image.
+    #[must_use]
+    pub fn pcurve(&self) -> &Pcurve<T> {
+        &self.pcurve
+    }
+
+    /// The span.
+    #[must_use]
+    pub fn params(&self) -> (T, T) {
+        self.params
+    }
+
+    /// **The row certified at this scalar** for `carrier` on `surface`
+    /// at `band` ([`PcurveCache::certify_stated_image`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`PcurveCache::certify_stated_image`].
+    pub fn earned(
+        &self,
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        band: Band,
+        fitted: Option<impl crate::FittedLaneOf<T>>,
+    ) -> Result<PcurveCache<T>, PcurveCertifyError> {
+        PcurveCache::certify_stated_image(&self.pcurve, self.params, carrier, surface, band, fitted)
+    }
+}
+
 /// **What a row's checks read besides the row**: the edge's carrier,
 /// the chart's surface, the band, and whether check 4 read the image
 /// through the fitted door ([`RowSupport::fitted_read`]). With the row's
@@ -11085,6 +11236,9 @@ pub(crate) fn own_interval<T: Real>(carrier: &Curve3<T>) -> (T, T) {
         Curve3::Circle(..) | Curve3::Ellipse(..) | Curve3::Spiric { .. } => (T::zero(), T::tau()),
         Curve3::Nurbs(net) => {
             let (a, b) = net.domain();
+            // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at
+            //   f64: own_interval: a net's knot-domain ends, knots of its bare KnotVector, which
+            //   holds no value in a scalar
             (T::from_f64(a), T::from_f64(b))
         }
         // One turn from the base knot.
@@ -14363,6 +14517,10 @@ mod incidence {
             unreachable!("line_incidence: the line arm reads a line")
         };
         let (t0, t1) = span;
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place: a
+        //   sample schedule's fraction: a line's critical parameter read at its data's middles, a
+        //   place in the span to read the distance at; a definite Off does not rely on its value,
+        //   the supremum (a Zero read as within the band) relies on its placement
         let inner: Vec<T> = super::line_incidence::critical_fractions(line, surface, span)
             .into_iter()
             .map(|l| t0 + (t1 - t0) * T::from_f64(l))
