@@ -160,9 +160,9 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifiedTurn, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane,
-    NurbsLaneOf, RowRefusal, SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading,
+    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
+    EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane, NurbsLaneOf,
+    RowRefusal, SpanTurn, SplineFoot, SplineFootOf, StatedImage, StatedSpan, WindingReading,
     folded_parallelism, sample_param, schedule_param, side_row_certifies,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
@@ -212,11 +212,12 @@ pub use enters::{
     parting, parting_arm, parting_side, rise, tied_germ_turn,
 };
 pub use extent::{
-    BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds, PlacedReach, Reach,
-    SideLength, SpanPiece, anchored_at, centre_line, cover_diameter, decide_at_lever,
-    decide_at_lever_off, decide_at_levers, edge_coordinate_along_below, edge_extent_inf,
-    edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter,
-    points_lever_from, span_pieced, span_pieces, span_reach_bounds, surface_anchored_at,
+    AnchorPlace, BoundaryStations, EdgeLocus, EdgeReach, ExtentBall, Forgets, LeverBounds,
+    PlacedReach, Reach, SideLength, SpanPiece, anchored_at, centre_line, cover_diameter,
+    decide_at_lever, decide_at_lever_off, decide_at_levers, edge_coordinate_along_below,
+    edge_extent_inf, edge_extent_sup, edge_reach_bounds, edges_extent_inf, oval_clearance,
+    points_diameter, points_lever_from, span_pieced, span_pieces, span_reach_bounds,
+    surface_anchored_at,
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
@@ -246,7 +247,7 @@ pub use locus::{
     Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
     tangent_locus_of_faces,
 };
-pub use locus_certificate::{Certified, LocusCertificate};
+pub use locus_certificate::{Certified, HeldLocus, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
@@ -294,12 +295,13 @@ pub use pcurve_cache::{
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowImage, Ruling, SectorChannel,
-    SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
-    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
-    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
+    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowCertificate, RowImage, Ruling,
+    SectorChannel, SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate,
+    azimuth_lever_inf, chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends,
+    chart_stretch_inf, chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of,
+    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
+    read_edge_incidence, read_incidence, read_point_incidence, reads_singular_ends, ruling_miss,
+    spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
