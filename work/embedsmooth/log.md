@@ -302,3 +302,23 @@ Dual review's eight fixes applied: `spline_plane` reads no plane outside the exa
 ## 2026-12-13 — native-iso: reviewer B lands with fixes
 
 The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
+
+## 2026-12-13 — revolved-plane: the rounded meridian is a design fork (lane revolved-plane)
+
+Lane revolved-plane worked `a-spline-meridian-coplanar-only-to-rounding-gets-no-plane` and stopped before building, as briefed. No open PR overlaps it: 9167 and 9076/9069 touch `injective.rs`, but not `spline_plane`. Measured on main:
+
+- **The dome turned 30°.** All four edge-sharing pairs refuse `Uncertified { Edge, Departure }`.
+- **The dome moved obliquely at `f64`.** Two pairs refuse `Uncertified`, and two refuse `Budget` at 4,096 pairs.
+- **The pole-only pairs.** These hold in both bodies.
+- **`Interval`.** No door builds this body at `Interval`.
+
+The stored 30° meridian lies in no plane: its exact determinant is about `2e-17`. The net states no axis (`Surface::axis_line` is `None` for a net). So a plane "from the revolution" holds the edge only to rounding, like any other plane. An unsound probe built `spline_plane` through rounded points by membership, and with it every pair holds. The missing plane is the whole cause.
+
+The routes are:
+
+- **(A)** An edge held within a stated `δ`, added to the corner's existing ε concession.
+- **(B)** Snapping the net at import.
+- **(C)** A stated revolution representation.
+- **(D)** Leaving it refused.
+
+Each is a design choice, and the row records them with the evidence.
