@@ -3076,7 +3076,7 @@ prefix `embedcorner/`; tag `(EMBEDCORNER orchestrator)`.
 
 | pri | item | kind | cost | status | title | blocked on | PR |
 |---|---|---|---|---|---|---|---|
-| P1 | `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` | issue | M | open | A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget |  | #9056 |
+| P1 | `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` | issue | M +design | open | A thin plane face Kε wide is read by no presentation (its strip's cap reads its rise in the band), so the tight rim's faces still spend the pair budget |  | #9056 |
 | P1 | `a-plane-corner-is-read-whatever-the-pair-shares` | unit | M | dispatched | A plane face's corner reading is chosen by the face and the cell, not by what the pair shares; the shared cells only name the zero (a vertex shared alone, the distance path) |  |  |
 | P1 | `a-plane-horn-at-one-tied-end-is-read-from-its-line` | unit | M | dispatched | A plane face's horn (a line and an arc leaving a vertex along one ray) is read from its line, the arc's side taken from tier 3's tie, at one tied end as the lens is at two |  |  |
 | P1 | `a-plane-cell-holding-a-line-arc-vertex-is-read-whole-on-the-distance-path` | issue | M | parked | A plane face's cell holding a vertex where a line meets an arc has no part on the distance path, so it is read whole against a partner across crossing carriers and the pair halves to the depth floor | a-plane-corner-is-read-whatever-the-pair-shares |  |
