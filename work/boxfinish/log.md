@@ -2265,3 +2265,33 @@ Filed from the delta read:
 is the review.* The assertion defect was found because the fix list
 asked for a trace of one path rather than a fix; three reads of the
 diff had passed it.
+
+## 2026-12-13 00:45 UTC: two rows the parted gate opened are dispatched
+
+Both were waiting on PR 8455 and are P1, so they go out now rather
+than behind the lanes in flight. Briefs: `probe/briefs/turn-engine.md`
+and `probe/briefs/lane-partings.md` (briefs `2bb198a838`).
+Implementers on Opus 5.5.
+
+- **`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`**
+  on `boxfinish/turn-engine`. Tier: single FULL review on Fable 5.2:
+  it changes what a certificate's evidence and the resolver's
+  diagnosis name, and believing that takes more than reading it. The
+  lane sends an opening note saying what a turn is for each kind of
+  difference and whether either narrower reading is needed; if more
+  than one final state is defensible it stops there and the question
+  goes to designers.
+- **`the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same`**
+  on `boxfinish/lane-partings`. Tier: single FULL review on Fable 5.2,
+  for the same reason (a repair changes what one lane logs). Step 1 is
+  a trace of every pinned parting to its cause BY RUNNING (the row's
+  earlier traces were read); the lane then waits for my answer on each
+  repair, since which lane's logging is right is a decision about what
+  the record means and several sites are other programs' ground.
+
+The two share the parity test: the engine lane owns how it reads a
+difference, the partings lane owns its pins.
+
+Alternative not taken: holding both until the one-build units land, to
+keep the slate short. Nothing in either reads the one-build work, and
+the track's load does not change by dispatching them.

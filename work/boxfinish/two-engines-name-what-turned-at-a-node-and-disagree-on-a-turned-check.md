@@ -2,10 +2,11 @@
 id: two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check
 kind: issue
 title: Two engines answer what turned at a node, the drive's turn_at and vdiff's diff_verdicts, and they disagree on a turned check; the parity test reads a third way
-status: open
+status: dispatched
 opened: 2026-12-12
 priority: P1
 cost: M
+branch: boxfinish/turn-engine
 ---
 
 
