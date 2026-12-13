@@ -69,3 +69,11 @@ So no reconciliation round is run (rule 5: rounds run when the designers disagre
   - The parenthesis adds "a face's edge or corner within the band of the other face".
   - Choice 1: (b), every pair of cells sharing nothing; whether distance's conviction then goes for vertex-only and self pairs is left to that class's own measurement.
   - Choice 2: yes. The clause says only "with that point and the two sides it was shown by"; the variants are the unit's.
+- **B, closing round**, 2026-12-13T13:16:47Z: AMENDED, three sentences; the rest is signed. Verbatim: `embed-routed-crossing-B-closing.md`.
+  - Sentence 1: "two cells that share nothing cross" (the argument never uses the shared edge).
+  - Sentence 2: the crossing is a set, not a point held: everywhere the path can meet the surface is decided inside the other face's trim, off what the two cells share; the path is decided inside its own face.
+  - Sentence 3: "Each side is a distance decided past the band, with its sign" (the trim placements are readings and are not distances).
+  - Sentence 6: the parenthesis is not the whole list; "a touch from one side and a crossing no deeper than the band never resolve".
+  - Choice 1: (b) in the text, (a) in the unit; distance's conviction stays where the pieces do not meet; vertex-only and self pairs are their own decision.
+  - Choice 2: yes, in the unit, not the clause.
+  - For the PR: it does not end the far-corner rows; the two prototypes' cost differs by an order of magnitude (seek the point first); the reach is searched, not fixed; free-form faces likely have no gap (interval Newton or Miranda), unmeasured; E7 is agent text; pose variance is covered by PR 7319; PR 7994's answer stays true.
