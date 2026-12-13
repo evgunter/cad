@@ -286,7 +286,7 @@ impl<T: Real> std::error::Error for SectionError<T> {}
 /// reads of the same loops).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a reporter into a centre-form format: the public `SectionEdge::Arc` states a conic arc by its centre and semi-axis vectors"
 )]
 pub fn plane_section<F: crate::FinishedBody>(
     operand: &F,
@@ -365,7 +365,7 @@ where
                     let conic = carrier
                         .conic()
                         .unwrap_or_else(|| unreachable!("a conic half's carrier is a conic"));
-                    let c = chart(conic.frame().origin() - plane.origin);
+                    let c = chart(conic.centre().coordinates() - plane.origin);
                     let (a, b) = conic.semi_axis_vectors();
                     SectionEdge::Arc {
                         center: Point2::new(c.x, c.y),

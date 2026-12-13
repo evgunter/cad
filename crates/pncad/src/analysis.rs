@@ -44,14 +44,15 @@
 //! nominal through [`clearances_at_nominal`].
 
 // `ParamBoxError` and `SeedError` are what `document::NodeErrorKind`'s
-// `ParamBox` and `Seed` arms hold: a payload type a consumer can match
+// `ParamBox` and `Seed` arms hold (and `SpanRefusal` what
+// `ParamBoxError::AxisUnbound` holds): a payload type a consumer can match
 // and cannot name is the refusal `crate::document` rules out for
 // `NodeRefusal`.
 use editor_core::Speaker;
 pub use editor_core::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, DEFAULT_QUANTILE_MASS,
-    MeasureUnavailable, OffsetInterval, ParamBoxError, SeedError, analyzed_box, box_mass,
-    sample_offset, tail_mass,
+    MeasureUnavailable, OffsetInterval, ParamBoxError, SeedError, SpanRefusal, analyzed_box,
+    box_mass, sample_offset, tail_mass,
 };
 
 /// The E6 driver and the box it drives over.

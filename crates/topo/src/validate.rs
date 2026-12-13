@@ -11892,8 +11892,9 @@ impl Bar {
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2
-/// alone and its taker runs tier 3 there, logged, so both lanes log the
-/// finish at the taker (`docs/predicate-dimension-audit.md` F34).
+/// alone and its taker finishes it there, logged (a `⊔`'s gate once per
+/// value, relogged at each take), so both lanes log the finish at the
+/// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
@@ -12332,16 +12333,13 @@ pub const INSIDE_OUT_REFUSAL: &str = concat!(
 );
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
+impl AtRestBody<f64> {
     /// **Where this finished body and `other` differ**: the body's every
     /// stored record ([`crate::copy_out::stored_differences`]), and the
     /// finish's own products, each by its `Debug` (an `f64` prints its
     /// bits), the facts `Debug` on this type leaves out included.
     #[must_use]
-    pub fn finished_differences<U: crate::props::AtRestPolicy>(
-        &self,
-        other: &AtRestBody<U>,
-    ) -> Vec<String> {
+    pub fn finished_differences(&self, other: &AtRestBody<f64>) -> Vec<String> {
         let Self {
             body,
             records,
