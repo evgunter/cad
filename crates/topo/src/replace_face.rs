@@ -7168,6 +7168,67 @@ mod spline_corner {
         );
     }
 
+    /// **Review row (red at `d46e362660`): an edge lying in the moved
+    /// plane is refused, never rooted at its end.** The segment lies in
+    /// the plane `y = 0`. The crossing table refuses it with one window
+    /// over the whole carrier, which `plane_spline_root` reads as "a
+    /// window at an end" and answers `Short { near_gap: 0 }`, so the
+    /// corner takes the carrier's end as the root. Before the root was a
+    /// crossing this was `Unsupported("the edge lies in the moved
+    /// plane")`.
+    #[test]
+    fn review_an_edge_lying_in_the_moved_plane_is_refused_not_rooted_at_its_end() {
+        use crate::offset_derive::plane_spline_root;
+        let spline = std::sync::Arc::new(segment());
+        let lying = Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_z()),
+        };
+        let root = plane_spline_root(&lying, &spline, 1.0, band());
+        assert!(
+            matches!(root, Err(CornerVerdict::Unsupported { .. })),
+            "a carrier in the plane has no root along it: {root:?}"
+        );
+        let corner = corner_of_root(
+            plane_spline_root(&lying, &spline, 1.0, band()),
+            (VertexKey::default(), EdgeKey::default(), false),
+            0.1,
+            band(),
+            Tol::witness(),
+        );
+        assert!(
+            !matches!(corner, Ok(Ok(_))),
+            "no corner is stored on an edge the plane holds whole: {corner:?}"
+        );
+    }
+
+    /// **Review row (red at `d46e362660`): a transverse root a few ε
+    /// inside the carrier's end is a root.** The plane `x = −kε` crosses
+    /// the segment at `t = 1 − kε`, inside the carrier. The crossing
+    /// table leaves a window at the end there (its end reading is in the
+    /// band's gap), `plane_spline_root` answers `Short`, and the corner
+    /// takes the end (k ≤ 2), escalates (2 < k ≲ 11), where the old root
+    /// answered the crossing. An end-to-end body that moved with it:
+    /// `sweep` `encl_curved_loft_shell`'s twisted loft, cap offset inward
+    /// by 0.5ε to 8ε.
+    #[test]
+    fn review_a_root_a_few_eps_inside_the_carriers_end_is_a_root() {
+        use crate::offset_derive::{SplineRoot, plane_spline_root};
+        let spline = std::sync::Arc::new(segment());
+        let eps = band().zero();
+        for k in [1.5, 3.0, 5.0, 8.0] {
+            let plane = across(-k * eps);
+            let root = plane_spline_root(&plane, &spline, 1.0, band());
+            let Ok(SplineRoot::At(stored)) = root else {
+                panic!("k = {k}: the plane crosses the segment inside its end: {root:?}");
+            };
+            let (_, point, _) = stored.into_parts();
+            assert!(
+                (point.x + k * eps).abs() <= 0.5 * eps,
+                "k = {k}: the root's point is on the plane, not the carrier's end: {point:?}"
+            );
+        }
+    }
+
     /// A cylinder, which the lane roots no spline against: a derived
     /// section passes it over with the lane's verdict, any other carrier
     /// refuses the corner with it.
