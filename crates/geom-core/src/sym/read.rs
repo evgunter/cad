@@ -1007,6 +1007,11 @@ pub mod tally {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::pedantic, clippy::indexing_slicing)]
+#[path = "read_review_rows.rs"]
+mod review_rows;
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::super::{ParamSymbol, Sym, SymBudget, SymCounts, SymRules, with_session_rules};
