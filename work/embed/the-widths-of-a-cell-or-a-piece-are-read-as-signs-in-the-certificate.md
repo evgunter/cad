@@ -97,9 +97,10 @@ multiplied by no length:
 - the column advance (`column_advance`, `line_advances`, `advance`, so
   `monotone_run`, `wedge_advances` and `curve_onward`'s run).
 - the monotone arm (`monotone`).
-- the plane corner's three leans (`present_plane`: the cap over the
-  base, the strip end's two far ends, `ray_inside`) and the line-and-curve
-  corner's second axis (`present_vertex_corner`).
+- the plane corner's sides (`present_plane`: the strip end's two far
+  ends, `ray_inside`) and the line-and-curve corner's second axis
+  (`present_vertex_corner`). The cap's base lean, read by sign on the
+  first head, is a distance again after review (below).
 
 The body's geometry ε off is conceded where the certificate names it:
 the edge's end within the band of the vertex (`on_vertex`) at the
