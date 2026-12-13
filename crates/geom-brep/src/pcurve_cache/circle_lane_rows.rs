@@ -883,7 +883,8 @@ fn a_cone_sections_form_stays_within_its_bound() {
 
 /// The verifier's needle (the row above): its `f64` projected envelope
 /// covers its 50-digit distance from the cone, `2.7234227197864185e-12`
-/// m, and so does its `Interval` envelope.
+/// m, and so does its `Interval` envelope's upper end, the end the
+/// certificate reads.
 #[test]
 fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     let far = 1e5;
@@ -937,8 +938,10 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )
     .unwrap_or_else(|e| panic!("the envelope reads at Interval: {e:?}"));
+    // The certificate reads an enclosure's envelope by its upper end
+    // (`certifies_projected_at`); its lower end need not bound.
     assert!(
-        ti.total().lo() >= exact,
+        ti.total().hi() >= exact,
         "Interval envelope {:?} under the 50-digit distance {exact:e}",
         ti.total()
     );
