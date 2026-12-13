@@ -2381,7 +2381,9 @@ mod conic_tests {
     /// zero or one without `2·sup|P₁| + 4R²` is red here. And
     /// [`TorusDegreeTwo::fourth`] is at least the greatest `|F⁗|` read off
     /// the jet's `F‴` by central differences, which `F₂`'s own bound
-    /// is not: a fourth without the rest's `4⁴` is red.
+    /// is not: a fourth without the rest's `4⁴` is red. On a circle,
+    /// where the rest is rounding, the bound is within twice the greatest
+    /// `|F⁗|` read (measured 1.006 of it): a fourth halved is red.
     #[test]
     fn the_torus_degree_two_part_holds_f_within_its_rest() {
         let torus = (
@@ -2445,51 +2447,79 @@ mod conic_tests {
                 two.f.fourth_bound()
             );
         }
+        // On a circle the rest is rounding, and the bound is `F₂`'s
+        // harmonics' `Σ k⁴Aₖ`: within twice the greatest `|F⁗|` read.
+        let circle = geom::Circle::new(geom::Frame::new(at, n, u), size(1.5));
+        let two = conic_torus_form(&circle, line, torus.2, torus.3).degree_two();
+        let seen = (0..256)
+            .map(|i| {
+                let t = TAU * f64::from(i) / 256.0;
+                let jet = |x| conic_torus_jet(&circle, line, torus.2, torus.3, x);
+                ((jet(t + 1e-4)[3].value - jet(t - 1e-4)[3].value) / 2e-4).abs()
+            })
+            .fold(0.0, f64::max);
+        println!(
+            "CIRCLE fourth {:e} seen {seen:e} ratio {}",
+            two.fourth(),
+            two.fourth() / seen
+        );
+        assert!(
+            two.fourth() >= seen * (1.0 + 1e-3) && two.fourth() <= 2.0 * seen,
+            "the circle: |F⁗| read {seen:e}, the bound {:e}",
+            two.fourth()
+        );
     }
 
     /// **The torus jet holds the exact `F` and `F′` within its bounds
-    /// where `S`'s rounding is what it carries**: a circle of radius
-    /// `1e3` held at its centre, grazing a torus of `R = 1`, `r = 0.25`,
-    /// where each coordinate of `q` cancels `1e3`-sized terms to the
-    /// tube's size. At parameters about the graze the exact `F` and `F′`
-    /// of the stored numbers ([`exact_torus_jet`]) are within the jet's
-    /// bounds, and the bounds less `S`'s own share would not hold them: a
-    /// jet whose `S` or `S′` is charged nothing is red.
+    /// where `S`'s rounding is what it carries**: circles of radius `1e3`
+    /// held at their centres, grazing a torus of `R = 1`, `r = 0.25` on
+    /// its tube at a tilt, so each coordinate of `q` cancels `1e3`-sized
+    /// terms, rounded, to the tube's size. At parameters about the graze
+    /// the exact `F` and `F′` of the stored numbers
+    /// ([`exact_torus_jet`]) are within the jet's bounds, and the most a
+    /// reading spends is past what the bounds carry without `S`'s own
+    /// share: a jet whose `S` or `S′` is charged nothing is red.
     #[test]
     fn the_torus_jet_holds_the_exact_value_and_slope_where_s_rounds() {
         let (big, small, rho) = (1.0, 0.25, 1e3);
-        let graze = geom::Circle::new(
-            geom::Frame::new(
-                Point3::new(big + small + rho, 0.0, 0.0),
-                Vec3::new(0.0, -1.0, 0.0),
-                Vec3::new(-1.0, 0.0, 0.0),
-            ),
-            geom_core::Size::fixture(rho),
-        );
-        let torus = (
-            Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, 0.0, 1.0),
-            big,
-            small,
-        );
+        let axis = Vec3::new(0.1, -0.2, 1.0).normalize();
+        let torus = (Point3::new(0.3, -0.7, 0.2), axis, big, small);
         let line = geom::Line {
             origin: torus.0,
             dir: geom::stated_direction(torus.1),
         };
-        let centre = Point3::new(big + small + rho, 0.0, 0.0);
-        for j in -8_i32..=8 {
-            let t = f64::from(j) * 1e-4;
-            let jet = conic_torus_jet(&graze, line, big, small, t);
-            let exact = exact_torus_jet(&graze, centre, (0.0, 0.0), torus, t);
-            for (k, (got, want)) in jet.iter().zip(&exact).enumerate() {
-                let off = gap(&crate::exact_dyadic::Dy::of(got.value), want);
-                assert!(
-                    off <= got.error,
-                    "F^({k}) at {t}: off by {off:e}, its bound {:e}",
-                    got.error
-                );
+        let radial = Vec3::new(0.8, 0.5, 0.0);
+        let radial = (radial - axis * radial.dot(axis)).normalize();
+        let mut spent = [0.0_f64; 2];
+        for (phi, tilt) in [(0.3_f64, 0.1), (-0.7, 0.4), (1.1, -0.2)] {
+            let normal = (radial * phi.cos() + axis * phi.sin()).normalize();
+            let on = torus.0 + radial * big + normal * small;
+            let tangent = axis.cross(radial).normalize();
+            let carrier =
+                crate::curve_face::conic_oracle::graze(on, normal, tangent, (rho, 0.0, tilt));
+            let geom::Curve3::Circle(circle) = carrier else {
+                unreachable!("a circle")
+            };
+            let centre = circle.frame().origin();
+            for j in -8_i32..=8 {
+                let t = f64::from(j) * 1e-4;
+                let jet = conic_torus_jet(&circle, line, big, small, t);
+                let exact = exact_torus_jet(&circle, centre, (0.0, 0.0), torus, t);
+                for (k, (got, want)) in jet.iter().zip(&exact).enumerate() {
+                    let off = gap(&crate::exact_dyadic::Dy::of(got.value), want);
+                    assert!(
+                        off <= got.error,
+                        "F^({k}) at {t}: off by {off:e}, its bound {:e}",
+                        got.error
+                    );
+                    spent[k] = spent[k].max(off / got.error);
+                }
             }
         }
+        assert!(
+            spent.iter().all(|&x| x > 1e-3),
+            "the readings spend {spent:?} of their bounds: the pose does not exercise S's rounding"
+        );
     }
 
     /// Unit, orthogonal frames at several tilts and eccentricities, in
