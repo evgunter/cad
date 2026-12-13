@@ -2,10 +2,12 @@
 id: main-red-the-endpoint-census-reads-injective-at-366-against-364-since-the-iso-mint-corner-cut
 kind: issue
 title: main red: the endpoint census reads injective.rs at 366 against its pin of 364 since PR 8898's corner_cut
-status: open
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: E
+closed: 2026-12-13
+pr: 8900
 ---
 
 
@@ -29,3 +31,10 @@ read asks `is_certified()` (the second column did not move).
 
 Owed: write the roster's disposition for `within`, or ask the enclosure
 behind it, and move the row to 366. PR 8900 leaves the pin to its owner.
+
+## Closed (2026-12-13, orchestrator, on PR 8900)
+
+`within` reads the same corner lines as the cut itself, which
+`chart_corners` admits only where they certify: disposition (1)'s
+`corner_cut` clause covers it, now naming `within`. The pin moves to
+366.

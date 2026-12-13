@@ -856,7 +856,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        364,
+        366,
         141,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
@@ -889,7 +889,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
-         corner); `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
+         corner), both where it cuts and where `within` holds the other line in the cell; `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
          line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \
