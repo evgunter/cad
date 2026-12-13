@@ -3715,3 +3715,9 @@ PR 9140's single review (Opus 5.5, FULL) returned APPROVE-WITH-FIXES with no MAJ
 - **Base:** cut from `origin/main`, not stacked on two-doors (PR 9104). That PR already deletes `ApproxSurface::map_scalar` and re-spells `copy_out`'s crossings. Its review is held until the Fable reset (about 12-19), so stacking would tie this unit to it. The lane that lands second resolves the meeting hunks. Bare-fields (PR 9108) is merged in when it lands.
 - **The door census comes first:** each door that puts or copies a surface onto a slot becomes one of three constructors (certify, carry, plain). A door that fits none is the stop case.
 - **Notes left** on CONESLOPE's, ONECOPY's and TOPO's logs: their ground is touched (`geom/src/surfaces/approx.rs`; the slot and the validator).
+
+## 2026-12-13 16:37 UTC: named-span dispatched
+
+`a-named-span-of-width-at-the-pair-binds-with-no-session-installed` (P1, M) is dispatched to the plain-box implementer, branch `boxfinish/named-span`.
+- Tier: a single FULL review on Opus 5.5. It is a door refusal plus six rows re-cut; it can be read and checked by mutants.
+- Ruling on the row's "or": prefer that the call has no spelling. The named doors bind a span of width only given a session value, if a session is a value a caller holds. If a session is ambient state, they refuse typed, as `Interval` does. The opening note comes first and is the stop point.
