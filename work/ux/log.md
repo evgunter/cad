@@ -1545,3 +1545,41 @@ rule from the record of the one replay, or tie them with an oracle
 test.
 
 The reviewer's worktree and its 5.7 GB target were reclaimed.
+
+## 2026-12-13 — 9146 delta 3 adjudicated; round 4
+
+Delta review 3 of PR 9146 (Opus, cloud) at 3f1dcdf1c1 found no MAJOR.
+The delta-2 MAJOR is closed by behaviour, and all eight claims held.
+The declines are accepted: the README's toolbar "Cancel drag" door is
+the stranded drag's exit, and one set is keyed by Floating.
+
+The review's tests are on `ux/chrome-tail-reviewer-tests-4`
+(a4079fced1, one red).
+
+The gate's red is inherited: `face_normal::no_source_file_folds_the_bit_by_hand`
+fails on main. It is held by SCALAR's
+`main-red-two-hand-folds-of-the-sense-bit-in-battery-and-injective`,
+and the PR is annotated. The reviewer found two more main reds that
+the lane had not listed. The lane lists all five, each with its
+holding row.
+
+Round 4 was sent:
+- Escape during a profile-field drag keeps the value. This is
+  pre-existing, but it sits in the lane's Escape work and the test is
+  written, so the lane fixes it here, or files it if it proves large.
+- the free-move probe is unkeyed;
+- the title is spelled twice;
+- the `DrawnField` side channel;
+- stale prose;
+- the third test-only reader, recorded as evidence on ONECOPY's
+  `the-cfg-test-rule-is-spelled-by-eight-text-readers`, not unified;
+- the stranded-preview wording;
+- the `title()` match.
+
+**Tier next:** the orchestrator's read, then merge after 9033, whose
+branch 9146 carries.
+
+Class finding: **a gesture's Escape is the vocabulary's to map, and
+one held state mapped to Rest keeps a moved draft.** Every held
+gesture's Escape abandons. A gesture that holds nothing must
+genuinely hold nothing.
