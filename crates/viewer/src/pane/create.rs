@@ -1363,11 +1363,13 @@ impl ViewerBehavior<'_> {
                 && ui
                     .button(format!(
                         "strike the {reading} that read {}",
-                        pncad::document::Said(
-                            &doc.spoken_space(old),
-                            pncad::document::Speaker::TAG
+                        crate::tree::said(
+                            &pncad::document::Said(
+                                &doc.spoken_space(old),
+                                pncad::document::Speaker::TAG
+                            )
+                            .sentence()
                         )
-                        .sentence()
                     ))
                     .clicked()
             {
@@ -1658,7 +1660,9 @@ impl ViewerBehavior<'_> {
             ui,
             ToolKind::Place.says(&format_args!(
                 "{what} is in {read}; this placement is into {into}",
-                read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                read = crate::tree::said(
+                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                )
             )),
             &self.theme,
             Tone::Actionable,
@@ -1666,7 +1670,9 @@ impl ViewerBehavior<'_> {
         if ui
             .button(format!(
                 "Into {read}",
-                read = pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                read = crate::tree::said(
+                    &pncad::document::Said(&read, pncad::document::Speaker::TAG).sentence()
+                )
             ))
             .clicked()
         {
@@ -1803,8 +1809,13 @@ impl ViewerBehavior<'_> {
         let into = space.as_ref().map(|&space| {
             format!(
                 "a datum in {}",
-                pncad::document::Said(&doc.spoken_space(space), pncad::document::Speaker::of(doc))
+                crate::tree::said(
+                    &pncad::document::Said(
+                        &doc.spoken_space(space),
+                        pncad::document::Speaker::of(doc)
+                    )
                     .sentence()
+                )
             )
         });
         ui.horizontal(|ui| {
@@ -2492,7 +2503,7 @@ impl ViewerBehavior<'_> {
         ui.weak(match (target, self.session.landed_pair()) {
             (Some(target), Some((landed, _))) => format!(
                 "{count} edges picked on {}",
-                Said(&target, Speaker::of(landed)).sentence()
+                crate::tree::said(&Said(&target, Speaker::of(landed)).sentence())
             ),
             (Some(target), None) => format!("{count} edges picked on {target}"),
             (None, _) => open_pick(EdgeRole::Blended.name()),

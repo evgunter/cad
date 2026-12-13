@@ -1088,7 +1088,7 @@ impl ViewerBehavior<'_> {
         let rows = [(row, "")];
         let (doors, writable) = self.value_doors(node, &rows, true);
         let picked = crate::widgets::doors_context(field, &doors);
-        self.door_picked(node, &rows, &writable, picked);
+        self.door_picked(&field.ctx, node, &rows, &writable, picked);
     }
 
     /// **The one value field: a number AND an expression.**
@@ -1552,14 +1552,7 @@ impl ViewerBehavior<'_> {
                             name: None,
                         });
                     } else {
-                        self.drafts.name_draft = Some(NameDraft {
-                            node,
-                            slot,
-                            var: offer.var,
-                            share: true,
-                            text: String::new(),
-                        });
-                        crate::widgets::open_door(ui.ctx(), name_field_id(node, slot, offer.var));
+                        self.open_name_field(ui.ctx(), node, slot, offer.var, true);
                     }
                 }
                 if ui
@@ -1587,15 +1580,29 @@ impl ViewerBehavior<'_> {
             .on_hover_text(NAME_HOVER)
             .clicked()
         {
-            self.drafts.name_draft = Some(NameDraft {
-                node,
-                slot: row.slot,
-                var,
-                share: false,
-                text: String::new(),
-            });
-            crate::widgets::open_door(ui.ctx(), name_field_id(node, row.slot, var));
+            self.open_name_field(ui.ctx(), node, row.slot, var, false);
         }
+    }
+
+    /// **Open the naming field** for `var`, the variable `slot` reads
+    /// (`share`: on offer there, to be shared once named), empty, and
+    /// taking the keyboard as it is drawn.
+    fn open_name_field(
+        &mut self,
+        ctx: &egui::Context,
+        node: RecipeNodeId,
+        slot: SlotId,
+        var: VarId,
+        share: bool,
+    ) {
+        self.drafts.name_draft = Some(NameDraft {
+            node,
+            slot,
+            var,
+            share,
+            text: String::new(),
+        });
+        crate::widgets::open_door(ctx, name_field_id(node, slot, var));
     }
 
     /// The unnamed variable `row`'s slot reads, which its naming
@@ -1767,7 +1774,7 @@ impl ViewerBehavior<'_> {
         let (doors, writable) = self.value_doors(node, rows, naming);
         let salt = ("doors", node.0, format!("{:?}", first.slot));
         let picked = crate::widgets::doors_menu(ui, salt, field, &doors);
-        self.door_picked(node, rows, &writable, picked);
+        self.door_picked(ui.ctx(), node, rows, &writable, picked);
     }
 
     /// **What a value's doors offer** ([`Self::value_doors_ui`]), and
@@ -1840,6 +1847,7 @@ impl ViewerBehavior<'_> {
     /// unit is written into every `writable` component.
     fn door_picked(
         &mut self,
+        ctx: &egui::Context,
         node: RecipeNodeId,
         rows: &[(&SlotRow, &str)],
         writable: &[SlotId],
@@ -1850,13 +1858,7 @@ impl ViewerBehavior<'_> {
                 if let Some((row, _)) = rows.get(i)
                     && let Some(var) = self.unnamed(node, row)
                 {
-                    self.drafts.name_draft = Some(NameDraft {
-                        node,
-                        slot: row.slot,
-                        var,
-                        share: false,
-                        text: String::new(),
-                    });
+                    self.open_name_field(ctx, node, row.slot, var, false);
                 }
             }
             Some(DoorPicked::Range(i)) => {

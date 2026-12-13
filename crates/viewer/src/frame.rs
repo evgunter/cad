@@ -1573,8 +1573,9 @@ pub fn maintenance_notices(rows: &[Maintenance]) -> impl Iterator<Item = Message
         Maintenance::values_dropped(rows).map(|said| {
             Message::new(
                 Subject::Document,
-                (pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence())
-                    .to_string(),
+                crate::tree::said(
+                    &pncad::document::Said(&said, pncad::document::Speaker::TAG).sentence(),
+                ),
                 Retold::Never,
             )
         }),
@@ -2719,9 +2720,9 @@ fn coincidence_cells(
                         Selection::Node(node),
                     ));
                 };
-                let label = Said(&crate::tree::PickedName::new(name, on), by)
-                    .sentence()
-                    .to_string();
+                let label = crate::tree::said(
+                    &Said(&crate::tree::PickedName::new(name, on), by).sentence(),
+                );
                 let (node, body, name) = (on.node(), on.body(), name.clone());
                 Some(match name.kind {
                     EntityKind::Face => {
@@ -3783,7 +3784,6 @@ mod tests {
         };
         let report = coincidence_report(&doc, split, vec![cell(0), cell(1)]);
         let rows = check_rows(&report, &doc, None);
-        let s = test_utils::refusal::tag(split.0.digest());
         let face = |body| {
             Selection::Face(FaceSelection {
                 name: name.clone(),
@@ -3794,11 +3794,8 @@ mod tests {
         assert_eq!(
             rows.iter().map(|row| row.cells.clone()).collect::<Vec<_>>(),
             [vec![
-                (format!("the face of Split {s}"), face(0)),
-                (
-                    format!("the face of Split {s}, on body 1 of Split {s}"),
-                    face(1)
-                ),
+                ("the face of Split".to_owned(), face(0)),
+                ("the face of Split, on body 1 of Split".to_owned(), face(1)),
             ]],
             "each half's button says its half and selects it"
         );

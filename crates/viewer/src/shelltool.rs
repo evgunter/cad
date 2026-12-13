@@ -221,7 +221,7 @@ fn faces_said(count: usize) -> String {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for ShellEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -281,7 +281,7 @@ impl ShellTool {
                 format!(
                     "{}. {}",
                     i + 1,
-                    Said(&PickedName::face(face), by).sentence()
+                    crate::tree::said(&Said(&PickedName::face(face), by).sentence())
                 )
             })
             .collect();

@@ -3808,18 +3808,11 @@ fn a_superseded_free_move_is_news_the_ranking_shows() {
     // Two faults, once as why the drag refused and once as why the
     // placement went: two typed values, each rendering itself, which
     // is the join's rule.
-    let (space_node, _) = session
-        .doc()
-        .defined_by(own)
-        .expect("a `new_space()` defines the post's own space");
-    let space_tag = test_utils::refusal::tag(space_node.0.digest());
+    // The space is named by its kind, never its tag (GUI-DESIGN G4).
     let in_the_world = "InstantiatePart is in the world, the product's space, so the free-move \
          probe refuses. Free-move moves another shown space";
-    let not_shown = format!(
-        "InstantiatePart's free-move moves Space {space_tag}, which is not shown — \
-         every body in it is read by an operation and drawn there — so there is no picture \
-         of it to move"
-    );
+    let not_shown = "InstantiatePart's free-move moves Space, which is not shown — every body \
+         in it is read by an operation and drawn there — so there is no picture of it to move";
     assert_eq!(
         line.text(),
         format!(

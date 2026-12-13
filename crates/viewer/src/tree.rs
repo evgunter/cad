@@ -786,6 +786,24 @@ pub fn node_hover(node: &SpokenNode) -> String {
     format!("{} {}", node.kind().unwrap_or(UNKNOWN_KIND), node.id())
 }
 
+/// **The one `Display` of a viewer value that says a sentence**: its
+/// sentence as `by` says it, written as the viewer writes plain text
+/// ([`said`]) — so a node is its label or its kind, never its tag
+/// (GUI-DESIGN G4). The kernel's own `display_said` spells the tag;
+/// every viewer `Display` over a `Say` value is this line instead, and
+/// `plain_text_tests` refuses the kernel's in this crate's source.
+///
+/// # Errors
+///
+/// The formatter's.
+pub fn display_said<T: pncad::document::Say + ?Sized>(
+    value: &T,
+    by: pncad::document::Speaker<'_>,
+    f: &mut core::fmt::Formatter<'_>,
+) -> core::fmt::Result {
+    f.write_str(&said(&pncad::document::Said(value, by).sentence()))
+}
+
 /// **A sentence as the viewer writes it as plain text**, where it
 /// cannot be drawn ([`crate::widgets::sentence`]): its words, each node
 /// it mentions by [`spelled`], each variable by [`spelled_var`].
@@ -914,7 +932,7 @@ impl Say for DrawnBody {
 /// The sentence where no document is at hand: the node by its tag.
 impl core::fmt::Display for DrawnBody {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -993,7 +1011,7 @@ impl Say for PickedName<'_> {
 /// The sentence where no document is at hand: each node by its tag.
 impl core::fmt::Display for PickedName<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -1123,7 +1141,7 @@ impl<P: PickedEntity> Say for HeldPick<P> {
 /// The sentence where no document is at hand: each node as kept.
 impl<P: PickedEntity> core::fmt::Display for HeldPick<P> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::held(&self.said), f)
+        crate::tree::display_said(self, Speaker::held(&self.said), f)
     }
 }
 
@@ -2209,6 +2227,172 @@ mod written_bounds {
             bound.spelled(Notation::DEFAULT),
             "gap = t / 10 = 0.002 m",
             "a clearance's bound"
+        );
+    }
+}
+
+/// **The viewer writes a sentence as plain text through one door**
+/// ([`said`], [`display_said`]): the kernel's spellings, which say a
+/// node's tag, are refused in this crate's production code outside
+/// this module (GUI-DESIGN G4).
+#[cfg(test)]
+mod plain_text_tests {
+    // Panicking is a test's failure mechanism (workspace lint note).
+    #![allow(clippy::panic)]
+
+    /// The kernel's doors from a sentence to text: its `display_said`,
+    /// and `to_string` straight off a sentence.
+    const REFUSED: [&str; 3] = [
+        "document::display_said(",
+        ".sentence().to_string()",
+        ".sentence()).to_string()",
+    ];
+
+    /// Each file's production code: comments and literals blanked, and
+    /// its trailing `#[cfg(test)] mod` cut off. A test module that is
+    /// not the file's last item is read as production, which errs on
+    /// the side of refusing.
+    fn production(text: &str) -> String {
+        let code = test_utils::source::code_only(text);
+        let cut = code
+            .match_indices("#[cfg(test)]")
+            .map(|(at, _)| at)
+            .find(|&at| {
+                code[at..]
+                    .trim_start_matches("#[cfg(test)]")
+                    .trim_start()
+                    .starts_with("mod ")
+            })
+            .unwrap_or(code.len());
+        code[..cut].to_owned()
+    }
+
+    /// `sentence!(…)` immediately followed by `.to_string()`, its
+    /// parentheses matched.
+    fn sentence_to_string(code: &str) -> usize {
+        let mut found = 0;
+        for (at, _) in code.match_indices("sentence!(") {
+            let mut depth = 0usize;
+            let mut end = None;
+            for (i, ch) in code[at + "sentence!".len()..].char_indices() {
+                match ch {
+                    '(' => depth += 1,
+                    ')' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = Some(at + "sentence!".len() + i + 1);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(end) = end
+                && code[end..]
+                    .split_whitespace()
+                    .collect::<String>()
+                    .starts_with(".to_string()")
+            {
+                found += 1;
+            }
+        }
+        found
+    }
+
+    /// The closing parenthesis matching the one at `open`.
+    fn matched(code: &str, open: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (i, ch) in code[open..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(open + i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// **A sentence handed to a formatting macro as it is** — its
+    /// `Display` is the kernel's — once every `said(&…)` in the call is
+    /// cut out: one per call, over code with its whitespace squeezed
+    /// out. A sentence bound to a name first and formatted by the name
+    /// is not seen.
+    fn formatted_sentences(code: &str) -> usize {
+        let mut found = 0;
+        for name in ["format!(", "format_args!(", "write!(", "writeln!("] {
+            for (at, _) in code.match_indices(name) {
+                let open = at + name.len() - 1;
+                let Some(close) = matched(code, open) else {
+                    continue;
+                };
+                let mut body = code[open..=close].to_owned();
+                while let Some(start) = body.find("said(&") {
+                    let Some(end) = matched(&body, start + "said".len()) else {
+                        break;
+                    };
+                    body.replace_range(start..=end, "");
+                }
+                if body.contains("sentence!(") || body.contains(".sentence()") {
+                    found += 1;
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn no_production_code_spells_a_sentence_by_the_kernels_door() {
+        let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut sites: Vec<String> = Vec::new();
+        for path in test_utils::source::rust_sources(&src) {
+            if path.ends_with("tree.rs") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("a readable source {}: {e}", path.display()));
+            let code = production(&text);
+            let squeezed: String = code.split_whitespace().collect();
+            for refused in REFUSED {
+                if squeezed.contains(refused) {
+                    sites.push(format!("{}: {refused}", path.display()));
+                }
+            }
+            if sentence_to_string(&code) > 0 {
+                sites.push(format!("{}: sentence!(…).to_string()", path.display()));
+            }
+            if formatted_sentences(&squeezed) > 0 {
+                sites.push(format!("{}: a sentence formatted as it is", path.display()));
+            }
+        }
+        assert!(
+            sites.is_empty(),
+            "write a sentence as text through `tree::said` / `tree::display_said`: {sites:#?}"
+        );
+    }
+
+    /// The scan reads what it refuses: each spelling, planted.
+    #[test]
+    fn the_scan_finds_each_refused_spelling() {
+        let planted = "fn f() { let a = pncad::document::display_said(x, by, f); \
+                       let b = Said(x, by).sentence().to_string(); \
+                       let c = sentence!(by.node(n)) .to_string(); }";
+        let code = production(planted);
+        let squeezed: String = code.split_whitespace().collect();
+        assert!(squeezed.contains(REFUSED[0]) && squeezed.contains(REFUSED[1]));
+        assert_eq!(sentence_to_string(&code), 1);
+        let formatted = production(
+            "fn g() { format!(\"{}\", Said(x, by).sentence()); \
+             format!(\"{}\", crate::tree::said(&sentence!(by.node(n)))); }",
+        );
+        assert_eq!(
+            formatted_sentences(&formatted),
+            1,
+            "the bare one, not the said one"
         );
     }
 }

@@ -357,7 +357,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                     add(
                         format!(
                             "Add {} to the product",
-                            pncad::document::sentence!(by.node(node))
+                            crate::tree::said(&pncad::document::sentence!(by.node(node)))
                         ),
                         node,
                     )
@@ -372,7 +372,7 @@ fn product_offers(current: Current<'_>, fault: &ProductError) -> Vec<Offer> {
                 add(
                     format!(
                         "Move {} into the world",
-                        pncad::document::sentence!(by.node(node))
+                        crate::tree::said(&pncad::document::sentence!(by.node(node)))
                     ),
                     node,
                 )

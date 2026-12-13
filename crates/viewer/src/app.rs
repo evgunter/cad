@@ -6660,9 +6660,11 @@ mod properties_pane_tests {
         pane.hovered(before);
         pane.app.perform_batch(vec![fail()]);
         let painted = pane.settled(quiescent, Some(before));
+        // The status arrived above the held rows, so the hold scrolled
+        // it up out of view; the toolbar's badge says the failure.
         assert!(
-            painted.iter().any(|(run, _)| run == "FAILED"),
-            "the premise: the extrude's status says it failed: {painted:?}"
+            painted.iter().any(|(run, _)| run.starts_with("failed: ")),
+            "the premise: the extrude failed: {painted:?}"
         );
         let painted = pane.hovered(before);
         let after = doors(&painted);
@@ -6685,6 +6687,15 @@ mod properties_pane_tests {
         );
     }
 
+    /// Where the depth row's doors (its `…`, the first painted) are.
+    fn depth_doors(painted: &[(String, egui::Rect)]) -> egui::Pos2 {
+        painted
+            .iter()
+            .find(|(run, _)| run == crate::widgets::DOORS)
+            .map(|(_, rect)| rect.center())
+            .expect("the depth row's doors are painted")
+    }
+
     fn rev_depth(value: f64) -> SessionOp {
         SessionOp::SetSlot {
             node: extrude(),
@@ -6705,7 +6716,7 @@ mod properties_pane_tests {
             painted.iter().any(|(run, _)| run == "FAILED"),
             "premise: failing"
         );
-        let before = Driven::only(&painted, "range?");
+        let before = depth_doors(&painted);
         pane.hovered(before);
         pane.app.perform_batch(vec![rev_depth(0.005)]);
         pane.settled(quiescent, Some(before));
@@ -6714,7 +6725,7 @@ mod properties_pane_tests {
             !painted.iter().any(|(run, _)| run == "FAILED"),
             "premise: recovered"
         );
-        let after = Driven::only(&painted, "range?");
+        let after = depth_doors(&painted);
         assert!(
             (after.y - before.y).abs() < 1.0,
             "the line under the pointer stays put: {before:?} then {after:?}"
@@ -6727,7 +6738,7 @@ mod properties_pane_tests {
         let off = egui::pos2(400.0, 600.0);
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         let painted = pane.quiet();
-        let before = Driven::only(&painted, "range?");
+        let before = depth_doors(&painted);
         let heading: Vec<egui::Pos2> = painted
             .iter()
             .filter(|(run, _)| run == "select a feature" || run == "Properties")
@@ -6741,7 +6752,7 @@ mod properties_pane_tests {
         pane.app.perform_batch(vec![rev_depth(0.005)]);
         pane.settled(quiescent, Some(off));
         let painted = pane.hovered(off);
-        let after = Driven::only(&painted, "range?");
+        let after = depth_doors(&painted);
         let heading_after: Vec<egui::Pos2> = painted
             .iter()
             .filter(|(run, _)| run == "select a feature" || run == "Properties")
@@ -6759,7 +6770,7 @@ mod properties_pane_tests {
     fn rev_no_frame_shows_the_row_moved() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         let painted = pane.quiet();
-        let before = Driven::only(&painted, "range?");
+        let before = depth_doors(&painted);
         pane.hovered(before);
         pane.app.perform_batch(vec![rev_depth(0.0)]);
         let mut ys = Vec::new();
@@ -6768,7 +6779,7 @@ mod properties_pane_tests {
             ys.push(
                 painted
                     .iter()
-                    .filter(|(run, _)| run == "range?" || run == "FAILED")
+                    .filter(|(run, _)| run == crate::widgets::DOORS || run == "FAILED")
                     .map(|(run, rect)| (run.clone(), rect.center().y))
                     .collect::<Vec<_>>(),
             );
@@ -6777,7 +6788,7 @@ mod properties_pane_tests {
         assert!(
             ys.iter()
                 .flatten()
-                .filter(|(run, _)| run == "range?")
+                .filter(|(run, _)| run == crate::widgets::DOORS)
                 .all(|(_, y)| (y - before.y).abs() < 1.0),
             "{ys:?}"
         );
@@ -6789,7 +6800,7 @@ mod properties_pane_tests {
     fn rev_the_naming_field_does_not_take_the_keyboard_back_later() {
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(extrude()))]);
         pane.quiet();
-        pane.click("name\u{2026}");
+        pane.door(0, "name…");
         pane.frame(vec![egui::Event::Text("a".to_owned())]);
         assert_eq!(
             pane.app.drafts.name_draft.as_ref().map(|d| d.text.clone()),
