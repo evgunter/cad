@@ -6,6 +6,7 @@
 use geom_core::Point3;
 use profile::SketchPlane;
 use profile::test_support::bulge_loop;
+use topo::construction::Construct;
 
 use geom_core::Point2;
 use sweep::loft_body;
@@ -216,6 +217,27 @@ fn z1_fixtures_still_tessellate_with_the_falsifier_gated_out() {
                 .unwrap_or_else(|e| panic!("{name} at delta={delta:.0e}: not watertight: {e:?}"));
         }
     }
+}
+
+/// Z2 (d'): a NURBS-face half-edge with no stored pcurve is minted again
+/// by the finish, and the finished body meshes: the missing-row refusal
+/// (`DomainUnread { Gap }`) has no finished body to meet.
+#[test]
+fn z2_a_detached_pcurve_is_minted_by_the_finish() {
+    let tol = Tol::witness();
+    let mut body = loft_prism(tol);
+    let hek = body
+        .pcurves()
+        .map(|(h, _)| h)
+        .next()
+        .expect("body has pcurve caches");
+    body.detach_pcurve(hek);
+    let body = topo::test_support::finished("the loft less one row", body, tol);
+    assert!(
+        body.pcurve(hek).is_some(),
+        "the finish minted the row again"
+    );
+    mesh::tessellate(&body, 1e-2, tol).expect("the finished body meshes");
 }
 
 /// Z5: cross-process bitwise determinism — print a hash of all

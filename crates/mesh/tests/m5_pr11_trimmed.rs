@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use sweep::ExtrudeSide;
+use topo::construction::Construct;
 
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
@@ -226,4 +227,55 @@ fn trimmed_lane_is_bit_deterministic() {
     for (pa, pb) in a.patches.iter().zip(&b.patches) {
         assert_eq!(pa.triangles, pb.triangles);
     }
+}
+
+/// **A trimmed body whose pcurve rows are detached finishes with them
+/// minted again, and meshes as the body it was stripped from.** With
+/// every row detached a face's loop has no lift in its chart
+/// (`topo::Body::loop_lift` answers a `LiftGap`). The finish completes
+/// the rows, so the finished body stores every one: the mesher's
+/// missing-row refusal (`DomainUnread { Gap }`) has no finished body to
+/// meet.
+#[test]
+fn a_body_stripped_of_its_rows_finishes_and_meshes_as_it_did() {
+    let (above, _) = halves();
+    let mut stripped = above.clone();
+    let hes: Vec<_> = stripped.pcurves().map(|(he, _)| he).collect();
+    for he in hes {
+        stripped.detach_pcurve(he);
+    }
+    assert!(
+        stripped
+            .faces()
+            .any(|(_, face)| stripped.loop_lift(face.outer).is_err()),
+        "a stripped face's loop has no lift"
+    );
+    let tol = Tol::witness();
+    let stripped = topo::test_support::finished("the stripped half", stripped, tol);
+    let lifted = |body: &Body<f64>| -> Vec<bool> {
+        body.faces()
+            .map(|(_, face)| body.loop_lift(face.outer).is_ok())
+            .collect()
+    };
+    assert_eq!(
+        lifted(&stripped),
+        lifted(&above),
+        "the finish minted every row the half stores"
+    );
+    let above = topo::test_support::finished("the half", above, tol);
+    let (got, want) = (
+        mesh::tessellate(&stripped, 0.01, tol).expect("the finished body meshes"),
+        mesh::tessellate(&above, 0.01, tol).expect("the half meshes"),
+    );
+    assert_eq!(
+        got.patches
+            .iter()
+            .map(|p| p.triangles.len())
+            .collect::<Vec<_>>(),
+        want.patches
+            .iter()
+            .map(|p| p.triangles.len())
+            .collect::<Vec<_>>(),
+        "face for face, as the body it was stripped from"
+    );
 }
