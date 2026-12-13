@@ -2224,3 +2224,44 @@ through (`2214484da1` on the remote); asked whether that is the head
 to review. Anchor-place (PR 9047) was parked on a probe three hours
 into a run on a superseded head while its gate had concluded (red on
 the slow set only); told to read the reds, drop the probe and report.
+
+## 2026-12-13 00:39 UTC: parted gate merged (PR 8455)
+
+Merged at `e24942d32e` (merge commit `d455d5381b`) on the reviewer's
+APPROVE of the fix pass's delta, the hosted gate green on that head.
+The reviewer ran the one mutant that mattered and read the rest.
+
+- **My question about a failed assertion found a defect.** On the
+  reviewed head the failure arm settled any failed node with a turned
+  record, and the certifying vector drops assertion rows, so a leaf
+  whose only difference was a failed assertion with a turned record
+  certified where main bisects. Fixed: the arm settles only a node the
+  vector holds. DEMONSTRATED by the reviewer: with the guard removed
+  the new row goes red printing `certified`.
+- The tilted cut with a pocket runs in the slow set with its class
+  counts (16 certified, 32 parted, 16 budget; containment false). Its
+  three named causes (the Boolean's glue-pair query handing on other
+  candidates over the leaf box at two subtracts; an extra point-in-solid
+  advance at one) are in the test's header and asserted by nothing:
+  another cause parting the same 32 leaves stays green.
+- A refusal's verdicts and marks are compared by both debug checks; a
+  family's refusal carries its members' records.
+- One behaviour change by the shared opening: the parity door refuses
+  `NothingVaries` for a box with no axis, where it replayed. No corpus
+  document has one.
+- A fix-pass commit (`d0bfc8b387`) cut a block from `drive.rs` and does
+  not build; the next restores it, character for character by the
+  reviewer's diff. Both are in history before the green head.
+
+Filed from the delta read:
+`a-familys-refusal-carries-its-members-decisions-and-not-their-escalations`
+(P3) and
+`the-failure-arms-guard-spells-the-certifying-vectors-predicate-a-second-time`
+(P4). Filed by the lane:
+`two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`
+(P1). VERDICT has rows parked on this PR; noted on its log.
+
+**Class.** *"Can X happen?" asked of a lane gets a trace, and the trace
+is the review.* The assertion defect was found because the fix list
+asked for a trace of one path rather than a fix; three reads of the
+diff had passed it.
