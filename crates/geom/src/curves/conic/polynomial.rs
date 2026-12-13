@@ -111,13 +111,12 @@ impl<T: Real> Position<T> {
         let (p, q) = self.along(n);
         let (a, b) = self.semi;
         let reach = n.norm();
+        // The products the offset's dot is summed from: its rounding is
+        // relative to their magnitudes, not to the offset's length.
+        let d = self.at - o;
+        let products = (d.x * n.x).abs() + (d.y * n.y).abs() + (d.z * n.z).abs();
         let mut c = ConicPoly::zero(self.held);
-        c.set(
-            0,
-            0,
-            crate::frame::plane_offset(o, n, self.at),
-            (self.at - o).norm() * reach,
-        );
+        c.set(0, 0, crate::frame::plane_offset(o, n, self.at), products);
         c.set(1, 0, p, a.abs() * reach);
         c.set(0, 1, q, b.abs() * reach);
         c.degree = 1;
@@ -601,14 +600,21 @@ impl<T: Real> ConicPoly<T> {
     }
 
     /// **A bound on the distance of the computed `F` from the exact one
-    /// at any angle**: the coefficients' bounds at their monomials' sups,
-    /// and the evaluation's rounding charged against [`Self::terms`].
+    /// at any angle**: the coefficients' bounds at their monomials' sups
+    /// (each carries its own formation), and an evaluation's rounding
+    /// charged against the coefficients' values at those sups.
     #[must_use]
     pub fn noise(&self) -> T {
         let (ks, ss) = turn_sups(self.held);
-        monomials(self.degree).fold(rounding_charge(self.terms()), |acc, (i, j)| {
-            acc + self.c[i][j].error * ks.powi(i as i32) * ss.powi(j as i32)
-        })
+        let (errors, values) =
+            monomials(self.degree).fold((T::zero(), T::zero()), |(e, v), (i, j)| {
+                let sup = ks.powi(i as i32) * ss.powi(j as i32);
+                (
+                    e + self.c[i][j].error * sup,
+                    v + self.c[i][j].value.abs() * sup,
+                )
+            });
+        errors + rounding_charge(values)
     }
 
     /// **The polynomial's harmonics**: `F = Σₖ cos[k]·cos kθ + sin[k]·sin kθ`,
@@ -660,13 +666,14 @@ impl<T: Real> ConicPoly<T> {
 
     /// **The `(lo, hi)` of the exact `F` over the whole turn**: the
     /// constant less and plus every harmonic's amplitude, widened by
-    /// [`Self::noise`] and by the expansion's own rounding, charged at the
-    /// coefficients' magnitudes.
+    /// [`Self::noise`], whose chain charge covers the expansion's own
+    /// rounding (halvings and sums of the coefficients at their
+    /// magnitudes).
     #[must_use]
     pub fn range_over_turn(&self) -> (T, T) {
         let (c0, amp) = self.amplitudes();
         let swing = amp.iter().fold(T::zero(), |acc, &a| acc + a);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         (c0 - swing - slack, c0 + swing + slack)
     }
 
@@ -678,7 +685,7 @@ impl<T: Real> ConicPoly<T> {
     pub fn derivative_bound(&self, n: usize) -> T {
         let (c0, amp) = self.amplitudes();
         let order = i32::try_from(n.min(4)).unwrap_or(4);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()

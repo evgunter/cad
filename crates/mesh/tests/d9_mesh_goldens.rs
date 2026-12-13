@@ -60,7 +60,7 @@
 //!   that triangulation's bytes, which no ε moves. `notched_wall` moved
 //!   by PR 7543 (`oneround/conic-pair-readers`: the plane door's roots
 //!   on a circle held at its centre are the crest ± the half-chord read
-//!   from the extreme that crossed the less, `Height::roots`, where they
+//!   from the extreme that crossed the less, `ConicPoly::roots`, where they
 //!   were `acos(−d₀/R)` about the crest; equal in ℝ), from
 //!   `0xd6d3_dbb7_1e3f_5f8f` and `0xe61d_4386_75ed_2af5`: the same 28 and
 //!   72 positions and the same triangles, 4 and 10 rim points moved by at
