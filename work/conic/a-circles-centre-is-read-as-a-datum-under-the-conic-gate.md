@@ -27,6 +27,36 @@ No construction mints an arc-held circle today, so each of these reads a stored 
 
 `boolean/join.rs` `pt_germ_frame` left this list for `Centre` (PR 9143): a section loop's turning axis, a mint on its closed list.
 
+### Behind an accessor over a held circle (added by `conic/maps`, PR 9139)
+
+The census counts one read at each accessor, not the decisions its
+callers make. Two accessors hand out a held circle's stored centre, each
+under one `#[expect]`, and these production callers decide on it:
+
+- `topo/src/rim_wedge.rs` `Rim::center`:
+  - `rim_wedge.rs` `same_circle` (the `RIM_CIRCLE_CENTER` margin, and the reach it levers at)
+  - `rim_wedge.rs` `locus_param` (a point's angle about the rim)
+  - `rim_wedge.rs` `reach_as` (the rim's tangent at a point)
+  - `rim_wedge.rs` `on_locus` (the rim's axis line)
+  - `rim_wedge.rs` `crossings` (the heights and offsets about the centre, four sites)
+  - `solid_contain.rs` `sphere_chart_trim` (a rim's height along the sphere's axis)
+  - `boolean/reduce.rs` `junction_end_boundary_clear`, `junction_end_held`, `junction_conormal`
+  - `boolean/sectors.rs` `junction_bound_side`
+  - `boolean/glue.rs` `decided_glue`
+- `topo/src/validate.rs` `arc_centre`, the meeting arc's centre:
+  - `validate.rs` `segments_meet` (the line arm's foot and `ring_outer_meet_reach`; the arc pair's `circles_of` and `circle_pair`, through which `EdgePair::Apart` is decided)
+
+The same shape without an accessor: a record filled with a held conic's
+centre that its readers decide on. These were found by grepping outside
+`geom` for `fn …centre/center(&self)` wrappers, and for functions that
+take a conic and return a point read off its frame. Those two greps
+found only the two accessors above. Of the record kind, found by
+reading:
+
+- `boolean/ops.rs` `CutSection::Circle`'s `foot`
+- `sweep/src/blend/junction.rs` `rim_trim_circles`'s `(centre, Size)` pairs
+- `step-import/src/on_built.rs` `Conic::of`'s `center`
+
 ## Decided (Ev, PR 7523, 2026-11-23): `Centre`, a datum no decision reads
 
 The centre is a wrapped value that cannot be added to a vector, stored on a centre-held conic and derived (rounded at the semi-axes' scale) on an arc-held one; asking for it never panics. It has two doors, `axis_line()` and one coordinate door, each gated with a reason per caller, and its callers are a closed list: reporters into a format that is centre-form by its own definition (the STEP writer, a sketch arc written back) and mints of a new entity's datum (a blend surface about a rim's axis, a section loop's turning axis). A classification of the 79 circle readers by an agent told nothing of the designers' positions (39 decide, 22 construct, 12 evaluate) is on `analysis/design-fork/conic-reader-interface` (`circle-reads-classified.md`): the readers that decide go through the polynomial or the point-against-conic readings, not through `Centre`.
