@@ -15,7 +15,7 @@
 )]
 
 use crate::curves::boxes::ArcWindow;
-use crate::{Conic as _, Curve3};
+use crate::Curve3;
 use geom_core::{Point3, Size, Vec3};
 
 #[test]

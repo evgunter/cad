@@ -256,7 +256,7 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
     /// its points at every scalar.
     fn locate(&self, (t0, t1): (T, T), start: T) -> T {
         let (lo, hi) = (t0.min(t1), t0.max(t1));
-        let middle = |x: T| (x.lo() + x.hi()) * 0.5;
+        let middle = |x: T| geom_core::bracket_mid((x.lo(), x.hi()));
         let (l, width) = (middle(lo), middle(hi) - middle(lo));
         let place = |at: f64| {
             let share = if width > 0.0 {
