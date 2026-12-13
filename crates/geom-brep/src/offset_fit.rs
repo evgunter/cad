@@ -964,11 +964,12 @@ impl std::error::Error for OffsetFitError {}
 // The DERIVATION is `f64`-only — every door here is monomorphic at
 // `f64`, taking `NurbsSurface<f64>` or `ApproxSurface<f64>` and never a
 // `T: Real` — but the RECORD is not confined to that scalar.
-// It carries no scalar parameter of its own, and
-// `ApproxSurface::map_scalar` carries it verbatim onto a lifted
-// surface, so a certificate DOES reach consumers at scalars this
-// module never runs at. It arrives there as provenance and never as
-// authority: at `f64` the validator re-derives against the
+// It carries no scalar parameter of its own, and no walk carries it
+// across scalars (a surface's projection leaves it behind), but a
+// certifier may state it at another scalar (a test fixture's
+// `ApproxSurface::stated_fixture_at`), so a certificate CAN reach
+// consumers at scalars this module never runs at. It arrives there as
+// provenance and never as authority: at `f64` the validator re-derives against the
 // description and never consults the stored copy, and at a scalar
 // with no re-derivation lane — `topo::AtRestPolicy::offset_fit_lane`
 // answering `None` — tier 3 REFUSES the face with

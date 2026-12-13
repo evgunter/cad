@@ -1,4 +1,4 @@
-//! CERT-N1 R1 reviewer probes — adversarial `map_scalar` battery.
+//! CERT-N1 R1 reviewer probes — adversarial a walk battery.
 //!
 //! Independent of the lane's fixtures: extreme weight ratios, degree 5
 //! with interior multiplicity `p − 1`, a closed rational circle, a 2-D
@@ -264,7 +264,7 @@ fn n1r1_surface_lift_matches_source_including_normal() {
     }
 }
 
-/// The composition `map_scalar(Interval::from_f64).map_scalar(
+/// The composition `the walk(Interval::from_f64).the walk(
 /// Dual::constant)` reaches the same object the retired hand
 /// re-spelling built, field for field.
 mod interval_probes {

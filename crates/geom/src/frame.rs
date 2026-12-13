@@ -14,7 +14,7 @@
 //! squared with no decision ([`Frame::new`], [`RigidMotion::squared`]).
 //! [`Frame::moved`] is its image under a motion. At another scalar it
 //! is carried within one witness kind and re-minted across kinds
-//! ([`Frame::map_scalar`]). Under an improper map its image is
+//! (`Frame`'s walk). Under an improper map its image is
 //! [`Frame::reflected`], one axis reversed to keep it right-handed; which
 //! one is a per-kind rule (a conic's axis, a plane's outward normal),
 //! stated where the map is applied.
@@ -569,7 +569,7 @@ mod tests {
     /// stands for** ([`Frame::rounding`] is zero there by that argument):
     /// for each mint path the enclosure passes [`can_hold_a_rotation`],
     /// read exactly with no pad. The paths: the polar read of an `f64`
-    /// frame (`map_scalar`), a stated frame squared (`Frame::new`), a turn
+    /// frame (a walk), a stated frame squared (`Frame::new`), a turn
     /// by a boxed angle, a composition, an inverse, the turn helpers and a
     /// reversal. Red where the polar read is replaced by the stated
     /// entries as points, which a frame rounded at `f64` is not.

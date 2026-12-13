@@ -13458,7 +13458,7 @@ mod tests {
     }
 
     /// **Check 1's analytic verdicts at BOTH scalars**, one surface
-    /// lifted from `f64` to `Interval` through `Surface::map_scalar`
+    /// lifted from `f64` to `Interval` through `Surface`'s walk
     /// and handed to the same door. The rows a scalar-shaped
     /// degradation would red: the zero normal (`[0,0]/[0,0]` is the
     /// empty interval, poison), a NaN datum (NaI at the interval

@@ -50,7 +50,7 @@
 //!   enclosure of one. The doors refute only a box whose bracket of
 //!   `v·v − 1` excludes zero; a point box of a rounded unit vector, which
 //!   encloses none, usually passes that test, so a caller lifting an
-//!   `f64` direction lifts it as a direction ([`UnitVec3::map_scalar`]),
+//!   `f64` direction lifts it as a direction (`UnitVec3`'s walk),
 //!   never entry by entry.
 //! - [`UnitVec3::checked`] — that measurement for a vector whose
 //!   construction has no door of its own (a frame squared into bare
@@ -73,14 +73,14 @@
 //! holds it, as for a frame ([`RigidMotion`](super::RigidMotion)'s
 //! "Crossing scalars"): its point value, down to `f64` as an axis of
 //! its frame ([`RigidMotion::point_value`](super::RigidMotion::point_value)),
-//! and its enclosure, to `Interval` ([`UnitVec3::map_scalar`]): from
+//! and its enclosure, to `Interval` (`UnitVec3`'s walk): from
 //! `Interval` the direction itself, from `Dual` or `Sym` over an
 //! enclosure each component's bracket, and from `f64` the unit vector
 //! nearest the stored one, `v/|v|`, enclosed component by component with
 //! no decision ([`Real::enclose_unit`], which
 //! normalizes the one column directly, not through a frame). No read
 //! carries a direction into `Dual` or `Sym` from another scalar's lane:
-//! [`UnitVec3::map_scalar`] across witness
+//! `UnitVec3`'s walk across witness
 //! kinds into any target but `Interval` fails a debug assertion, and a
 //! release build answers the direction poisoned.
 //!
@@ -905,7 +905,7 @@ impl UnitVec3<f64> {
     /// to rounding keeps every bit, so a reading pinned to the stated
     /// bits reads them, where [`UnitVec3::squared`] would move the last
     /// place. A direction the type then carries to another scalar goes
-    /// through [`UnitVec3::map_scalar`]: the polar unit enclosure at
+    /// through `UnitVec3`'s walk: the polar unit enclosure at
     /// `Interval`, poison into a lane.
     #[must_use]
     pub fn stated(v: Vec3<f64>) -> Option<Self> {

@@ -87,7 +87,7 @@ fn chan<T: Decide + Bounds + CertifiedEnclosure>(
 /// One face's flux about `centre` and its area, at the interval scalar.
 ///
 /// A closed-form face (`quadrature` is `None`): its surface and loops
-/// lifted point for point (`map_scalar`, which does no arithmetic),
+/// lifted point for point (a walk, which does no arithmetic),
 /// carried by `−centre` ([`translated_surface`], [`translated_curve`]),
 /// and handed to the same closed form the face walk runs
 /// (`super::closed_form_of`), whose flux about the moved origin is the

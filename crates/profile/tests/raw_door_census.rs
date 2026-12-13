@@ -8,7 +8,7 @@
 //!
 //! 1. [`no_production_source_writes_a_vertex_table`] — the census of
 //!    the tree as it stands. Every writer the emission layer and
-//!    [`profile::ProfileLoop::map_scalar`] do not account for is inside a
+//!    `ProfileLoop`'s walk do not account for is inside a
 //!    test region or a test target.
 //! 2. [`the_door_carries_its_gate`] — the door itself, so an edit that
 //!    widens the gate fails here rather than silently restoring the
@@ -493,7 +493,7 @@ fn no_production_source_writes_a_vertex_table() {
         hits.is_empty(),
         "production source writes a vertex table by hand — author \
          through the `path` lattice, or, for a table that already \
-         exists in another scalar, `ProfileLoop::map_scalar`:\n  {}",
+         exists in another scalar, `ProfileLoop`'s walk:\n  {}",
         hits.join("\n  ")
     );
 }

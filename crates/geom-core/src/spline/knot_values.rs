@@ -381,7 +381,7 @@ impl<T: Real> Knots<T> {
     /// The same knots at another scalar under a LIFT `f`, one that
     /// keeps each breakpoint's point: `f` applied once per breakpoint,
     /// the structure carried over. That `f` keeps the point is the
-    /// caller's contract, the one every `map_scalar` door states; a
+    /// caller's contract, the one every record walk states; a
     /// caller at a scalar that reads its point takes [`Self::map`],
     /// which checks it.
     #[must_use]

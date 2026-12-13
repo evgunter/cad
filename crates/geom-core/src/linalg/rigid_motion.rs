@@ -190,7 +190,7 @@
 //! **Two reads take a frame out of the lane that holds it**:
 //!
 //! - **its point value**, down to `f64` ([`RigidMotion::point_value`]);
-//! - **its enclosure, to `Interval`** ([`RigidMotion::map_scalar`]):
+//! - **its enclosure, to `Interval`** (`RigidMotion`'s walk):
 //!   from `Interval` the frame itself;
 //!   from `Dual` or `Sym` over an enclosure each component's bracket,
 //!   the claim the frame's value channel already makes; and from `f64`
@@ -204,17 +204,17 @@
 //! scalar's lane.** A frame at a scalar that carries derivatives or
 //! forms holds the rotation in those channels, and no read of another
 //! lane's frame supplies them; a computation there
-//! mints its frames there. `map_scalar` across witness kinds into any
+//! mints its frames there. a walk across witness kinds into any
 //! target but `Interval` is a kernel defect: it fails a debug
 //! assertion, and a release build answers the frame poisoned. Within
-//! one kind `map_scalar` carries the entries as they are, the same
+//! one kind a walk carries the entries as they are, the same
 //! claim at another spelling of the scalar.
 //!
 //! **The polar read's poison arm is unreachable from a stored frame.**
 //! It answers poison where `η` is not below ½ or the determinant is not
 //! certified positive, and every mint stores a rotation within its
 //! rounding, so a whole frame stored at `f64` never reaches it; a frame
-//! that does was built off the mints, and `map_scalar` fails a debug
+//! that does was built off the mints, and a walk fails a debug
 //! assertion on it (`a_reflected_frame_lifted_to_an_enclosure_poisons`).
 //!
 //! A skin's carry, over a path that is a constant of the model, chooses
@@ -1280,7 +1280,7 @@ impl<T: Real> RigidMotion<T> {
     /// ([`Real::stated_point`]), the frame they state does not vary over
     /// the box, so it is minted at `f64` (this squaring there) and read
     /// into the scalar by its enclosure, the polar factor of the `f64`
-    /// frame ([`RigidMotion::map_scalar`], the read a stored frame takes),
+    /// frame (`RigidMotion`'s walk, the read a stored frame takes),
     /// `origin` kept as given. Directions that are not points (a bracket,
     /// a value over the box) are a claim about the reals they enclose and
     /// are squared at the scalar, as above: where the scalar offers it
@@ -2638,7 +2638,7 @@ mod tests {
     }
 
     /// **No read carries a frame into `Dual` or `Sym`**: across witness
-    /// kinds `map_scalar` reads only to `Interval`, and a target that
+    /// kinds a walk reads only to `Interval`, and a target that
     /// carries derivatives or forms declines the enclosure
     /// ([`Real::enclose_rotation`] answers `None` there), so the map is a
     /// kernel defect, loud in a debug build and poison in release.
@@ -4717,7 +4717,7 @@ mod crossing_and_turn_rows {
                     "{at}: the suites' door admits the f64 turn entered at Interval, as given"
                 );
                 // The same two directions at `Interval`, each lifted as a
-                // direction (its polar unit enclosure, `map_scalar`): an
+                // direction (its polar unit enclosure, a walk): an
                 // enclosure of a unit vector, which the turn's rigid
                 // image door holds to, where a point box of the rounded
                 // direction encloses none.

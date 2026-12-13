@@ -791,7 +791,7 @@ fn a_planted_certificate_is_carried_by_the_map() {
 /// fit is derived at `f64` only, and the map derives nothing: it carries
 /// the face's certificate, which bounds a distance the isometry keeps.
 /// The surface is an `f64`-certified one read at `Interval`
-/// (`ApproxSurface::map_scalar`, a structural lift), which is how such
+/// (`ApproxSurface`'s walk, a structural lift), which is how such
 /// a face becomes reachable at a scalar with no fit lane.
 #[test]
 fn an_approx_face_moves_at_a_scalar_with_no_fit_lane() {

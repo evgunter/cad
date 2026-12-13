@@ -10,7 +10,7 @@
 //! the standard test-lint allows below. One later edit is NOT
 //! mechanical and is the one exception to "verbatim": the reviewer's
 //! hand-written `Surface<f64> → Surface<Interval>` ladder and its
-//! `Dual<Interval>` re-spelling were retired for `Surface::map_scalar`,
+//! `Dual<Interval>` re-spelling were retired for `Surface`'s walk,
 //! under the rule that a scalar-EMBEDDING helper carrying the
 //! `Nurbs(_) => nurbs_placeholder()` substitution is retired while a
 //! battery's independent DERIVATION stays. Every derivation in this

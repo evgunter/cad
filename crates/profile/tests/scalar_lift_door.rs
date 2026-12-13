@@ -1,4 +1,4 @@
-//! **The raw scalar-lift door**: `ProfileLoop::map_scalar`.
+//! **The raw scalar-lift door**: `ProfileLoop`'s walk.
 //!
 //! The claim under test is that the lift is STRUCTURAL — every stored
 //! scalar goes through `f` and nothing is computed, every count and

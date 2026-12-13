@@ -490,7 +490,7 @@ fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Op
 
 /// The widest a frame direction's component may enclose and still be
 /// read as one direction: a frame re-minted at an enclosure scalar from
-/// an `f64` one (`geom::Frame::map_scalar`) is an enclosure of one
+/// an `f64` one (`Frame`'s walk) is an enclosure of one
 /// rotation about an ulp wide at each entry, and nothing a computation
 /// widened is this narrow. It is `16·EPSILON`, 32 units in the last
 /// place of an entry below one.

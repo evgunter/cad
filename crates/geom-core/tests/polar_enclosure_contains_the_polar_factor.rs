@@ -1,6 +1,6 @@
 //! **The polar enclosure contains the true polar factor**
 //! ([`Real::enclose_rotation`] at `Interval`, the lift of a stated frame
-//! to an enclosure, `RigidMotion::map_scalar`).
+//! to an enclosure, `RigidMotion`'s walk).
 //!
 //! Each case's reference is the polar factor `R = M(MᵀM)^(−1/2)` of the
 //! stated `M` (or of each sampled corner of a box of them), computed

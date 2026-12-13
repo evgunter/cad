@@ -2303,7 +2303,7 @@ mod tests {
     }
 
     /// **A line carrier reaches `Interval` through its direction's lift**
-    /// ([`Curve3::map_scalar`]): its direction is the polar enclosure of
+    /// (`Curve3`'s walk): its direction is the polar enclosure of
     /// the stated unit vector, which holds the stated bits, and its point
     /// at `t` encloses the `f64` line's.
     #[test]

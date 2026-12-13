@@ -225,7 +225,7 @@ impl<T: AtRestPolicy> KeptArrival<T> {
 /// decides no sign. The frame a `⊔` arrival is grafted at is a
 /// [`geom_core::RigidMotion`]: proper at every mint and through `compose`,
 /// `inverse` and `translated` (a mirror is a [`crate::Reflection`]), but
-/// `RigidMotion::map_scalar` carries each entry through any closure, so a
+/// `RigidMotion`'s walk carries each entry through any closure, so a
 /// point inversion, or a box of them, is typed as one, and the type records
 /// no flag a reader could take the fact from
 /// (`work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).

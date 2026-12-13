@@ -163,7 +163,7 @@ fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
 
 /// A built line at the certification scalar: its origin exact, and its
 /// direction the polar enclosure of the `f64` direction's normalization
-/// ([`geom_core::UnitVec3::map_scalar`]), the same point set, since a
+/// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
     let [ox, oy, oz] = pt(origin);

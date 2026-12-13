@@ -313,7 +313,7 @@ pub fn plane_at<T: geom_core::Decide>(plane: SketchPlane<f64>) -> SketchPlane<T>
 }
 
 /// Replays a recorded `f64` program at `T`, at the suite tolerance: each
-/// step lifted through `Step::map_scalar(T::from_f64)`, the exact
+/// step lifted through `Step`'s walk, the exact
 /// embedding.
 pub fn try_replay_at<T: profile::ArcCarrierScalar>(
     program: &[profile::Step<f64>],

@@ -436,7 +436,7 @@ impl<T: Real> PeriodicNurbs3<T> {
     }
 
     /// The same curve read at another scalar: `f` applied to every
-    /// stored value and to the two openings' ([`NurbsCurve3::map_scalar`],
+    /// stored value and to the two openings' (`NurbsCurve3`'s walk,
     /// which says what `f` must be).
     #[must_use]
     pub(crate) fn walk_by<U: Real>(&self, f: impl Fn(T) -> U) -> PeriodicNurbs3<U> {

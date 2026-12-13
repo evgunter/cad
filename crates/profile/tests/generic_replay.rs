@@ -321,7 +321,7 @@ fn the_anchor_coincident_corner_reduces_to_input_width_at_interval() {
 
     /// The eye's one fused step, with every length scaled by `s` — the
     /// same geometry, read at a different size. A scale, not a scalar
-    /// lift: `Step::map_scalar` would move the angles and bulges too, so
+    /// lift: `Step`'s walk would move the angles and bulges too, so
     /// this walks the lengths itself and refuses any step or mode whose
     /// fields it has not sorted into the two.
     fn scaled(step: &Step<f64>, s: f64) -> Step<f64> {

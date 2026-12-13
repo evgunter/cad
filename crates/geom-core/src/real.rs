@@ -674,7 +674,7 @@ pub trait Real:
     /// each entry enclosed. `m` is a frame stated at a point scalar
     /// (columns `u`, `v`, `w`, read here), which claims the exact
     /// rotation it is the rounding of; this is the lift of that claim
-    /// into an enclosure ([`crate::RigidMotion::map_scalar`] across
+    /// into an enclosure (`RigidMotion`'s walk across
     /// kinds). A scalar with no such enclosure answers `None` (the
     /// default): a point scalar has none to give, and a scalar that also
     /// carries derivatives or symbolic forms holds the rotation in those
@@ -765,7 +765,7 @@ pub trait Real:
     /// enclosed, each step widened outward by an ulp or two (the row pins
     /// the width at `32u`); anywhere else, the plain enclosure, which is
     /// sound but carries the curve's size. A frame lifted from `f64` the
-    /// production way (`Curve3::map_scalar(Interval::from_f64)`) states
+    /// production way (`Curve3`'s walk) states
     /// its axis and seam as enclosures of the polar factor, not as
     /// points, so it reads the plain enclosure, about `10¹⁶u` of the
     /// belly wide at a far scale, and a decision on it escalates

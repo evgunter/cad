@@ -606,7 +606,7 @@ fn no_public_door_carries_over_a_body_no_gate_read() {
 }
 
 /// **A `⊔` grafted through a map that is no proper motion derives, and
-/// refuses as a finish of the image does**: `RigidMotion::map_scalar`
+/// refuses as a finish of the image does**: `RigidMotion`'s walk
 /// carries a point inversion as a motion (`x -> -x`,
 /// `work/boxfinish/rigid-motion-map-scalar-carries-a-mirror-as-a-rigid-motion.md`).
 /// Carried, the arrival's verdict would stand on a reflected image with
@@ -690,7 +690,7 @@ fn four_joints() -> RigidMotion<Interval> {
 }
 
 /// **A box of reflections is not carried**: the wide four-joint frame with
-/// every entry negated through `RigidMotion::map_scalar` (the inversion
+/// every entry negated through `RigidMotion`'s walk (the inversion
 /// row's door) is a box of point inversions of rotations, each improper.
 /// Its enclosure of `(u × v) · w` is the four-joint frame's negated, which
 /// reaches above zero, so only a certified sign (every member's

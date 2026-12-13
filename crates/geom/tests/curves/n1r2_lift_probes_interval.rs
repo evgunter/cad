@@ -2,7 +2,7 @@
 //! described NURBS encloses the f64 evaluation (value, first and second
 //! derivative, normal) with widths consistent with an exact structural
 //! map; the placeholder and poison posture at Interval and
-//! Dual<Interval>; the composition `map_scalar(from_f64).map_scalar
+//! Dual<Interval>; the composition `the walk(from_f64).the walk
 //! (Dual::constant)` is the hand re-spelling, bit for bit.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

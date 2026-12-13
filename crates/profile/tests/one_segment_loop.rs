@@ -108,7 +108,7 @@ fn a_one_segment_circle_validates_at_interval_and_lifts_verbatim() {
 }
 
 /// **The prerequisite**: every crossing that used to re-lower a segment
-/// from its chord and kept bulge (`map_scalar`, `reversed`) now copies
+/// from its chord and kept bulge (a walk, `reversed`) now copies
 /// the stored carrier, so a one-segment circle — chord zero — comes
 /// back with its own centre and radius, never a NaN one.
 #[test]

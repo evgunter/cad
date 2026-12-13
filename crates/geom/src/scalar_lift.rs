@@ -1,71 +1,110 @@
-//! Scalar lifts of the two geometry enums: **the same curve or
-//! surface, read at another scalar.**
+//! The geometry families' record maps: **the same curve or surface,
+//! read at another scalar, by one of two doors.**
 //!
 //! `DESIGN.md` makes "evaluate the same function with a different
-//! scalar type" the reason the geometry layer is generic over `T`, and
-//! this module holds the ENUM half of that: `Curve3::map_scalar` and
-//! `Surface::map_scalar`, one exhaustive match per enum, the scalar
-//! conversion as the parameter, so a caller never spells the variant
-//! ladder and a variant added to either enum fails to compile here
-//! rather than silently falling to a default arm.
+//! scalar type" the reason the geometry layer is generic over `T`. A
+//! record crosses between scalars by two doors only, each with its map
+//! fixed by its type and none passed in
+//! ([`geom_core::scalar_map`]):
 //!
-//! # Where the rest of the lift lives
+//! - **the projection** ([`MapScalar::projected`]): a record at `T`
+//!   read at `T::Value`, a dual's value channel bit for bit;
+//! - **the inclusion** ([`geom_core::scalar_map::Included::included`]):
+//!   stored `f64` geometry read at `Interval`, each number its point
+//!   enclosure.
 //!
-//! The enum arms delegate to their payloads, and each payload's lift
-//! sits beside its private fields because that is the only place that
-//! can construct it: [`NurbsCurve3::map_scalar`] (and `NurbsCurve2`'s)
-//! in `curves/nurbs.rs` and [`NurbsSurface::map_scalar`] in
-//! `surfaces/nurbs.rs`, each through a `from_validated_parts` door that
-//! takes the count argument below rather than re-validating;
-//! [`PeriodicNurbs3::map_scalar`], [`Circle::map_scalar`] and
-//! [`Ellipse::map_scalar`] in `curves/`;
-//! [`SurfaceDescription::map_scalar`] and [`ApproxSurface::map_scalar`]
-//! in `surfaces/approx.rs`, which delegate to the NURBS rung. The leaf
-//! maps are `geom_core`'s `Point2/3::map`, `Vec2/3::map`, `Mat3::map`
-//! and `Affine3::map`. One name, `map_scalar`
-//! on every geometry type whose fields are all structural and `map` on
-//! every leaf; a reader looking for "where does this crate lift X" finds
-//! it on X. A frame is not such a type: it has two named reads out of
-//! its lane and no lift into one (below).
+//! This module holds each family's walk, which both doors take: one
+//! exhaustive match per enum ([`Curve3`], [`Surface`]), so a variant
+//! added to either fails to compile here rather than falling to a
+//! default arm, and each payload's walk beside its private fields, the
+//! only place that can construct it (the NURBS nets' and a periodic
+//! cubic's `walk_by`, a conic's, a frame's). No certificate crosses: a
+//! surface's projection is a [`SurfaceImage`], whose approximating arm
+//! is the spec its target certifies again.
 //!
-//! # The fallible direction, and where it exists
+//! A caller's closure reaches no record's walk:
 //!
-//! A lift that can REFUSE has its own name beside the infallible one:
-//! `try_map` on [`Vec3`](geom_core::Vec3), [`Mat3`](geom_core::Mat3)
-//! and [`Affine3`](geom_core::Affine3) — the same structural walk with
-//! `f: Fn(T) -> Result<U, E>`, the first refusal returned and no
-//! component after it consulted, each `map` written AS its `try_map` so
-//! the walk's component placement is stated once for both directions —
-//! and `try_map_scalar` on [`Circle`] and [`Ellipse`], through a sealed
-//! [`TryLift`](geom_core::lift::TryLift) that has no image for some
-//! sizes. The other leaves and `map_scalar` rungs have no fallible
-//! twin. The rule is one name per direction, on the types that have
-//! that direction — not both names on every type.
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::MapScalar;
+//! let c = geom::Curve3::line(
+//!     geom_core::Point3::new(0.0, 0.0, 0.0),
+//!     geom_core::UnitVec3::exact_x(),
+//! );
+//! let _ = c.walked(&|x: f64| -x);
+//! ```
 //!
-//! # What a lift is, and is not
+//! and the projection takes no map:
 //!
-//! A lift is a **structural map** but for one field: every scalar field
-//! goes through `f` (a NURBS payload's control points, weights and held
-//! knots among them), every `f64` structure field (degrees, knot
-//! structure, the weights' value channel, windows, tolerances) is
-//! carried verbatim, and no arithmetic is performed. `f` keeps every
-//! value's point, so the structure carried over is still the lifted
-//! values' value channel. It is therefore exact whenever `f` is —
-//! `Real::from_f64` at every scalar, `Dual::constant` for the dual lanes
-//! — and then a lifted payload with no frame **evaluates to the source**,
-//! bit for bit in a `Dual`'s value channel. The rows named
-//! `described_nurbs_lifts_as_its_payload` in the enum modules' tests pin
-//! exactly that.
+//! ```compile_fail,E0061
+//! use geom_core::scalar_map::MapScalar;
+//! let c = geom::Curve3::line(
+//!     geom_core::Point3::new(0.0, 0.0, 0.0),
+//!     geom_core::UnitVec3::exact_x(),
+//! );
+//! let _ = c.projected(|x: f64| -x);
+//! ```
 //!
-//! **The field is a carrier's frame** ([`crate::Frame::map_scalar`]). A
-//! frame is a claim, and it has only the two reads out of its lane that
-//! `geom_core`'s `RigidMotion` "Crossing scalars" names: carried as it
-//! is between two scalars of one [`Witness`](geom_core::Witness) kind,
-//! and from `f64` to `Interval` the enclosure, about an ulp per entry,
-//! of the polar factor of its stored entries. Nothing lifts a frame into
-//! `Dual` or `Sym`; a carrier there is minted there. So an `f64` carrier
-//! read at `Interval` is the carrier on that rotation, not a bracket of
-//! the rounded entries.
+//! Stored `f64` geometry has no door into a dual:
+//!
+//! ```compile_fail,E0277
+//! use geom_core::scalar_map::Included;
+//! let c = geom::Curve3::line(
+//!     geom_core::Point3::new(0.0, 0.0, 0.0),
+//!     geom_core::UnitVec3::exact_x(),
+//! );
+//! let _ = c.included::<geom_core::Dual64>();
+//! ```
+//!
+//! while the same line reads at `Interval`:
+//!
+//! ```
+//! use geom_core::scalar_map::Included;
+//! let c = geom::Curve3::line(
+//!     geom_core::Point3::new(0.0, 0.0, 0.0),
+//!     geom_core::UnitVec3::exact_x(),
+//! );
+//! let _: geom::Curve3<geom_core::Interval> = c.included::<geom_core::Interval>();
+//! ```
+//!
+//! A certificate has neither door:
+//!
+//! ```compile_fail,E0599
+//! use geom_core::scalar_map::MapScalar;
+//! fn projected(c: &geom::OffsetCertificate) {
+//!     let _ = c.projected();
+//! }
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom_core::scalar_map::Included;
+//! fn included(c: &geom::OffsetCertificate) {
+//!     let _ = c.included::<geom_core::Interval>();
+//! }
+//! ```
+//!
+//! Test builds have one more walk, a row's fixture built at a scalar
+//! by a map the row states (each family's `fixture_at`); it is compiled
+//! only under `test-support`.
+//!
+//! # What a walk is, and is not
+//!
+//! A walk is a **structural map** but for a frame and a size: every
+//! scalar field goes through it (a NURBS payload's control points,
+//! weights and held knots among them), every `f64` structure field
+//! (degrees, knot structure, the weights' value channel, windows,
+//! tolerances) is carried verbatim, and no arithmetic is performed. A
+//! walk keeps every value's point, so the structure carried over is
+//! still the image's value channel, and a payload with no frame walked
+//! **evaluates to the source**, bit for bit in a `Dual`'s value channel.
+//!
+//! **A frame** ([`crate::Frame`]) is a claim, and has only the two reads
+//! out of its lane that `geom_core`'s `RigidMotion` "Crossing scalars"
+//! names: carried as it is between two scalars of one
+//! [`Witness`](geom_core::Witness) kind, and from `f64` to `Interval`
+//! the enclosure, about an ulp per entry, of the polar factor of its
+//! stored entries. **A size** (a radius, a semi-axis, a ring) crosses
+//! with its decision ([`geom_core::Size::lifted`]), which is why a walk
+//! is a sealed [`geom_core::lift::Lift`] and not a closure.
 //!
 //! # Why a structural map's counts survive it (the one home of this argument)
 //!
@@ -125,20 +164,17 @@
 //! own rows (the reversal's "the weight rides the same permutation")
 //! are where it is pinned.
 //!
-//! # The NURBS and approximating variants lift their PAYLOAD
+//! # The NURBS variants walk their PAYLOAD
 //!
-//! A [`Curve3::Nurbs`] lifts to a [`Curve3::Nurbs`] whose control net
-//! went through `f` ([`NurbsCurve3::map_scalar`]); a [`Surface::Nurbs`]
-//! and a [`Surface::Approx`] likewise ([`NurbsSurface::map_scalar`],
-//! [`ApproxSurface::map_scalar`]), the same geometry at another scalar.
-//! The map is structural and every scalar embedding keeps a value that
-//! is not a finite number non-finite (`from_f64` sends NaN and `±∞` to
-//! the interval's poison), so a net that is not finite lifts to one
-//! that is not finite, in the same points.
+//! A [`Curve3::Nurbs`] walks to a [`Curve3::Nurbs`] whose control net
+//! went through the walk, and a [`Surface::Nurbs`] likewise: the same
+//! geometry at another scalar. The walk is structural and every scalar
+//! embedding keeps a value that is not a finite number non-finite
+//! (`from_f64` sends NaN and `±∞` to the interval's poison), so a net
+//! that is not finite walks to one that is not finite, in the same
+//! points. A [`Surface::Approx`] projects to its spec (above).
 
 use geom_core::Real;
-#[cfg(doc)]
-use geom_core::UnitVec3;
 #[cfg(any(test, feature = "test-support"))]
 use geom_core::lift::Lift;
 use geom_core::lift::Walk;
@@ -147,8 +183,6 @@ use geom_core::scalar_map::MapScalar;
 use crate::curves::Curve3;
 use crate::surfaces::{ApproxSurface, Surface};
 
-#[cfg(doc)]
-use crate::curves::{Circle, Ellipse};
 #[cfg(doc)]
 use crate::surfaces::SurfaceDescription;
 #[cfg(doc)]

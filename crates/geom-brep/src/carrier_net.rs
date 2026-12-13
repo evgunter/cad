@@ -140,7 +140,7 @@ fn harmonic<T: CertifiedBounds>(carrier: &Curve3<T>, frame: Option<&Frame>) -> O
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
             // The axes at the enclosure scalar as the frame's lift there
-            // gives them (`Frame::map_scalar`): the rotation the stated
+            // gives them (`Frame`'s walk): the rotation the stated
             // frame names, enclosed, as the conic arm reads its axes.
             let center = frame.origin();
             let lifted = geom_core::scalar_map::Reads::read_brackets(frame);

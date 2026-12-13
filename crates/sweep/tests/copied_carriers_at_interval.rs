@@ -1,6 +1,6 @@
 //! **A copied arc carrier places at `Interval` without a contradiction.**
 //!
-//! The pinned lift and `map_scalar` copy an arc's stored f64 carrier
+//! The pinned lift and a walk copy an arc's stored f64 carrier
 //! into the lane scalar verbatim. Over the reals such a carrier's rim at
 //! its start is the radius only up to the f64 rounding it was built
 //! with, so the sweep may state nothing about it past rigidity

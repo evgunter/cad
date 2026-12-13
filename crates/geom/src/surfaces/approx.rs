@@ -184,7 +184,7 @@ impl<T: Real> SurfaceDescription<T> {
     }
 
     /// The same description read at another scalar: the base through
-    /// [`NurbsSurface::map_scalar`] (whose own door states why the
+    /// `NurbsSurface`'s walk (whose own door states why the
     /// net's invariants survive), the distance through `f`. A
     /// structural map, exact whenever `f` is; this enum carries no
     /// invariant of its own beyond its base's, so there is nothing
@@ -225,7 +225,7 @@ pub struct SurfaceSpec<T: Real> {
 /// Fields are private and the only constructor from uncertified parts
 /// is [`ApproxSurface::certify`], so an uncertified value is
 /// unrepresentable (D4 ¶2 made structural — the `EdgeCurve` invariant,
-/// lifted one dimension). [`ApproxSurface::map_scalar`] only re-reads
+/// lifted one dimension). `ApproxSurface`'s walk only re-reads
 /// a value that already passed that door at another scalar.
 ///
 /// **The certificate is provenance, not authority**, and that holds at

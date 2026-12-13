@@ -396,7 +396,7 @@ impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> fo
     }
 }
 
-/// A direction crosses by its own door ([`crate::UnitVec3::map_scalar`]),
+/// A direction crosses by its own door (`UnitVec3`'s walk),
 /// which says what it is between witness kinds.
 impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     type At<U: Real> = crate::UnitVec3<U>;
@@ -405,7 +405,7 @@ impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     }
 }
 
-/// A placement crosses by its own door ([`crate::RigidMotion::map_scalar`]).
+/// A placement crosses by its own door (`RigidMotion`'s walk).
 impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     type At<U: Real> = crate::RigidMotion<U>;
     fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {

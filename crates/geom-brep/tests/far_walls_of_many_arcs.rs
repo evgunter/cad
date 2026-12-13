@@ -49,7 +49,7 @@ fn frame<T: Decide>() -> (Point3<T>, Vec3<T>, Vec3<T>, Vec3<T>) {
 }
 
 /// The stated frame `(o, n, x)`, minted at `f64` and lifted to `T`
-/// (`Frame::map_scalar`): at `Interval` the enclosure of the rotation it
+/// (`Frame`'s walk): at `Interval` the enclosure of the rotation it
 /// names, about an ulp of each axis, where squaring the lifted vectors
 /// there would carry the squaring's own width at every carrier.
 fn placed<T: Decide>() -> geom::Frame<T> {

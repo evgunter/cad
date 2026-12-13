@@ -234,7 +234,7 @@ where
 /// This fixture is the rocker eye and the vesica lens, built through
 /// the typed surface and replayed at the walk's scalar. It uses no
 /// API the lift introduced (`replay` is pre-lift). Its embedding goes
-/// through `profile::Step::map_scalar`, which is younger than the lift,
+/// through `Step`'s walk, which is younger than the lift,
 /// so on a tree older than that door the embed is written out
 /// by hand to carry this file across. A row that REFUSES is
 /// observed as its refusal: the eye does not certify at `Interval`

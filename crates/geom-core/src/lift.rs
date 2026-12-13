@@ -10,6 +10,12 @@
 //! scalars through one without minting or deciding again. Each
 //! implementation says why it keeps both facts.
 //!
+//! In a shipped build the lifts are the walks a record map takes
+//! ([`Walk`]): the projection's ([`ValueChannel`]), the inclusion's
+//! ([`Inclusion`]) and the named reads' at `f64` or `Interval`. `Embed`,
+//! `Certified`, `Bracket` and `Stated` are a test build's, the maps a
+//! row's fixture is built by.
+//!
 //! A closure is no lift:
 //!
 //! ```compile_fail,E0277
@@ -17,7 +23,9 @@
 //! takes(|x: f64| -x);
 //! ```
 
-use crate::real::{Bounds, CertifiedBounds, CertifiedEnclosure};
+#[cfg(any(test, feature = "test-support"))]
+use crate::real::CertifiedBounds;
+use crate::real::{Bounds, CertifiedEnclosure};
 use crate::{Interval, Real};
 
 pub(crate) mod sealed {
@@ -43,15 +51,18 @@ impl<T, U, L: Lift<T, U> + ?Sized> Lift<T, U> for &L {
 /// image of one `f64`, a point enclosure, a constant jet or a literal
 /// leaf. It carries the same one number, so every read of it agrees
 /// with the `f64`'s.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Embed;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Embed {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl<U: Real> Lift<f64, U> for Embed {
     fn of(&self, x: f64) -> U {
         // from_f64: owed(f64-data-left-lifted-when-the-built-at-t-unit-closed) — data built at f64:
-        //   lift::Embed, the sealed lift a carrier's or a surface's map_scalar takes: the bare door
+        //   lift::Embed, the sealed lift a test fixture's walk takes: the bare door
         //   as a value, its f64 whatever datum its caller's f64-built geometry stores
         U::from_f64(x)
     }
@@ -60,11 +71,14 @@ impl<U: Real> Lift<f64, U> for Embed {
 /// **A value's certified enclosure** ([`Interval::from_certified`]): the
 /// scalar's own bracket, end for end, so a sign decided past the band
 /// on the bracket is decided the same on the enclosure.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Certified;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Certified {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
     fn of(&self, x: T) -> Interval {
         Interval::from_certified(x)
@@ -76,43 +90,17 @@ impl<T: CertifiedBounds> Lift<T, Interval> for Certified {
 /// reads the bracket without certifying it. The same ends as
 /// [`Certified`], so it keeps a size and a decided sign as that lift
 /// does; only the decoration differs.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Bracket;
 
+#[cfg(any(test, feature = "test-support"))]
 impl sealed::Sealed for Bracket {}
 
+#[cfg(any(test, feature = "test-support"))]
 impl<T: Bounds> Lift<T, Interval> for Bracket {
     fn of(&self, x: T) -> Interval {
         Interval::from_bounds(x.lo(), x.hi())
-    }
-}
-
-/// **[`Certified`], noting where a crossing does not certify**: the same
-/// enclosure, and `refused` set where the value carried a domain
-/// violation, for a reader that takes nothing an uncertified crossing
-/// lifted.
-#[derive(Clone, Copy, Debug)]
-pub struct CertifiedNoting<'a> {
-    refused: &'a core::cell::Cell<bool>,
-}
-
-impl<'a> CertifiedNoting<'a> {
-    /// The crossing that sets `refused` where a value does not certify.
-    #[must_use]
-    pub fn new(refused: &'a core::cell::Cell<bool>) -> Self {
-        Self { refused }
-    }
-}
-
-impl sealed::Sealed for CertifiedNoting<'_> {}
-
-impl<T: CertifiedBounds> Lift<T, Interval> for CertifiedNoting<'_> {
-    fn of(&self, x: T) -> Interval {
-        let i = Interval::from_certified(x);
-        if !i.is_certified() {
-            self.refused.set(true);
-        }
-        i
     }
 }
 

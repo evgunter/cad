@@ -119,7 +119,7 @@ const NOT_A_PARTNER: &str = concat!(
 
 /// **A stored `f64` frame as every certified partner read takes it**: its
 /// origin, and the columns `u_ref`, `v_ref`, `axis` of the enclosure of
-/// its polar factor ([`geom::Frame::map_scalar`] to [`Interval`], decision
+/// its polar factor (`Frame`'s walk to [`Interval`], decision
 /// 1 of PR 7131), the rotation the `Interval` lift reads the carrier on.
 /// Never the stored entries lifted as points and squared at the scalar,
 /// which is a second carrier a rounding of turn away, and near a graze of

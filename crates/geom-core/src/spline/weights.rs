@@ -186,7 +186,7 @@ impl<T> Weights<T> {
 
 impl<T: Real> Weights<T> {
     /// The same weights at another scalar under a LIFT `f`, one that
-    /// keeps each weight's point (the `map_scalar` contract,
+    /// keeps each weight's point (a record walk's contract,
     /// `geom`'s `scalar_lift` module docs): `f` applied to each, the
     /// `f64` vector carried over.
     #[must_use]
