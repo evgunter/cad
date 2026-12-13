@@ -276,6 +276,8 @@ fn held_field(
                 }
             }
             HeldAct::Hold(value) => *held = value,
+            // A typed lone `0` is written as a literal here, not the
+            // constant: work/ux/a-template-zero-is-written-as-a-typed-literal.md.
             HeldAct::Number(value) => match props::typed_formula(slot, value, unit) {
                 Ok(literal) => typed = Some(HeldEntry::Literal(literal)),
                 Err(error) => notices.push(frame::refusal_message_untargeted(
@@ -391,15 +393,8 @@ impl ArgDoors for HeldArgs<'_, '_> {
             .as_ref()
             .filter(|(at, ..)| *at == row)
             .and_then(|(_, arg, _, why)| {
-                let why = why.as_ref()?;
-                let dimension = self
-                    .rows
-                    .get(row)
-                    .and_then(|args| args.iter().find(|(each, _)| each == arg))
-                    .map_or(pncad::document::Dimension::Length, |(_, held)| {
-                        held.dimension
-                    });
-                Some(refusal_words(why, dimension))
+                // The argument's own role says its dimension.
+                Some(refusal_words(why.as_ref()?, arg.dimension()))
             });
         super::hold::block(ui, ("refused", self.node, self.index, row), |ui| {
             if let Some(said) = said {
@@ -541,15 +536,16 @@ pub(crate) fn edit_door_ui(
     // The rows the committed slots' doors read: the landed document's,
     // so a reading under a field follows a drag of what it reads.
     let committed_rows = props::slot_rows(landed, node);
-    // Each circle and rectangle loop the rows hold, as an outline: what a
-    // new loop keeps clear of when the preview drew nothing.
-    let shapes: Vec<Vec<[f64; 2]>> = views
+    // Each loop as the preview's replay draws it alone, where its rows
+    // read at plain numbers: what a new loop keeps clear of when the
+    // whole preview draws nothing. Each by its identity: the committed
+    // step it starts with.
+    let loop_keys: Vec<Option<StepId>> = edit
+        .ids()
         .iter()
-        .filter_map(|steps| match steps.as_slice() {
-            [Ok(step)] => shape_outline(step),
-            _ => None,
-        })
+        .map(|ids| ids.iter().flatten().next().copied())
         .collect();
+    remember_drawn(ui, node, preview, &loop_keys);
     let last_circle =
         views
             .iter()
@@ -740,17 +736,21 @@ pub(crate) fn edit_door_ui(
         .map(|(index, row)| Change::Row(index, row))
         .chain(removed.map(Change::RemoveLoop))
         .chain(added.and_then(|kind| {
-            let drawn = placed_among(ui, node, preview, &shapes);
+            // Only an add reads the loops drawn alone: replayed here, on
+            // its click.
+            let outlines: Vec<Option<Outline>> = edit
+                .steps(landed, tol)
+                .iter()
+                .map(|steps| drawn_alone(steps, tol))
+                .collect();
+            let drawn = placed_among(ui, node, preview, (&outlines, &loop_keys));
             let change = new_loop(kind, edit, last_circle, &drawn, (notation, landed));
             if change.is_none() {
                 news.notices.push(frame::Message::new(
                     frame::Subject::Document,
                     format!(
                         "there is no room inside the outline for a new {} loop",
-                        ShapeKind::ALL
-                            .iter()
-                            .find(|(each, _)| *each == kind)
-                            .map_or("", |(_, label)| label)
+                        shape_word(kind)
                     ),
                     frame::Retold::Again,
                 ));
@@ -830,65 +830,96 @@ pub(crate) fn edit_door_ui(
     formed
 }
 
+/// Where the profile editor keeps the loops the last preview that drew
+/// drew, for `node`.
+fn drawn_id(node: RecipeNodeId) -> egui::Id {
+    egui::Id::new("profile_last_drawn").with(node)
+}
+
+/// A loop's outline, as a closed polyline in sketch-plane metres.
+type Outline = Vec<[f64; 2]>;
+
+/// What a loop is remembered by: the committed step it starts with, and
+/// what the preview drew of it.
+type Remembered = Vec<(StepId, Outline)>;
+
+/// **Keep the loops a preview drew**, every frame one draws, each by the
+/// committed step it starts with (`keys`, in the draft's loop order): a
+/// loop the editor made has none, and is not kept. [`placed_among`]'s
+/// fallback for a loop that cannot be drawn alone.
+fn remember_drawn(
+    ui: &egui::Ui,
+    node: RecipeNodeId,
+    preview: Option<&Result<ProfilePreview, PreviewError>>,
+    keys: &[Option<StepId>],
+) {
+    if let Some(Ok(drawn)) = preview {
+        let loops: Remembered = keys
+            .iter()
+            .zip(&drawn.loops)
+            .filter_map(|(key, each)| Some(((*key)?, each.points.clone())))
+            .collect();
+        ui.data_mut(|data| data.insert_temp(drawn_id(node), loops));
+    }
+}
+
 /// **What a loop added to the profile is placed among**: the loops the
-/// preview drew; while it draws none (a loop not closed yet, a step it
-/// refuses), the loops the last preview that drew drew, kept per
-/// profile in `ui`'s memory, and the circle and rectangle loops the
-/// rows hold (`shapes`), so a new loop placed then is clear of both.
+/// preview draws; while it draws none (a loop not closed yet, a step it
+/// refuses), each loop as the preview's replay draws it alone (`drawn`,
+/// [`drawn_alone`]), and, for a loop that cannot be drawn alone, that
+/// loop as the last preview that drew drew it ([`remember_drawn`]),
+/// found by the committed step it starts with (`keys`).
 fn placed_among(
     ui: &egui::Ui,
     node: RecipeNodeId,
     preview: Option<&Result<ProfilePreview, PreviewError>>,
-    shapes: &[Vec<[f64; 2]>],
+    (drawn, keys): (&[Option<Outline>], &[Option<StepId>]),
 ) -> Vec<Vec<[f64; 2]>> {
-    let id = egui::Id::new("profile_last_drawn").with(node);
-    match preview {
-        Some(Ok(drawn)) => {
-            let drawn: Vec<Vec<[f64; 2]>> =
-                drawn.loops.iter().map(|each| each.points.clone()).collect();
-            ui.data_mut(|data| data.insert_temp(id, drawn.clone()));
-            drawn
-        }
-        _ => ui
-            .data(|data| data.get_temp::<Vec<Vec<[f64; 2]>>>(id))
-            .unwrap_or_default()
-            .into_iter()
-            .chain(shapes.iter().cloned())
-            .collect(),
+    if let Some(Ok(preview)) = preview {
+        return preview
+            .loops
+            .iter()
+            .map(|each| each.points.clone())
+            .collect();
     }
+    let remembered = ui
+        .data(|data| data.get_temp::<Remembered>(drawn_id(node)))
+        .unwrap_or_default();
+    drawn
+        .iter()
+        .zip(keys)
+        .filter_map(|(drawn, key)| {
+            drawn.clone().or_else(|| {
+                let key = (*key)?;
+                remembered
+                    .iter()
+                    .find(|(each, _)| *each == key)
+                    .map(|(_, points)| points.clone())
+            })
+        })
+        .collect()
 }
 
-/// **A circle's or a rectangle's outline**, as a closed polyline.
-fn shape_outline(step: &Step<f64>) -> Option<Vec<[f64; 2]>> {
-    const SIDES: u32 = 64;
-    match *step {
-        Step::Circle { centre, radius } => {
-            let turn = pncad::geom_core::period::Period::<f64>::angle().length();
-            Some(
-                (0..SIDES)
-                    .map(|i| {
-                        let t = f64::from(i) * turn / f64::from(SIDES);
-                        let (sin, cos) = pncad::geom_core::Real::sin_cos(t);
-                        [centre.x + radius * cos, centre.y + radius * sin]
-                    })
-                    .collect(),
-            )
-        }
-        Step::Rectangle {
-            centre,
-            width,
-            height,
-        } => {
-            let [dx, dy] = [0.5 * width, 0.5 * height];
-            Some(vec![
-                [centre.x - dx, centre.y - dy],
-                [centre.x + dx, centre.y - dy],
-                [centre.x + dx, centre.y + dy],
-                [centre.x - dx, centre.y + dy],
-            ])
-        }
-        _ => None,
-    }
+/// The chord a loop drawn alone for placing is flattened to, in metres.
+const PLACING_CHORD: f64 = 1.0e-5;
+
+/// **A loop as the preview's replay draws it alone**
+/// ([`sketch::preview`], the viewport's geometry): every verb, an arc as
+/// the arc it is. `None` for a loop with a row that has no view at plain
+/// numbers, or drawn as fewer than three points (nothing, or a prefix of
+/// one leg, which bounds no room): such a loop is placed against as it
+/// was last drawn whole, where it was ([`placed_among`]).
+fn drawn_alone(
+    steps: &[Result<Step<f64>, sketch::HeldStepFault>],
+    tol: Tol,
+) -> Option<Vec<[f64; 2]>> {
+    let steps: Vec<Step<f64>> = steps
+        .iter()
+        .map(|step| step.as_ref().ok().copied())
+        .collect::<Option<_>>()?;
+    let drawn = sketch::preview(sketch::profile_plane(), &[steps], tol, PLACING_CHORD).ok()?;
+    let points = drawn.loops.into_iter().next()?.points;
+    (points.len() >= 3).then_some(points)
 }
 
 /// **The loop `Add … loop` appends** ([`crate::drafts::template_steps`]):
@@ -1040,11 +1071,15 @@ pub(crate) const REMOVE_LOOP: &str = "Remove loop";
 
 /// The button that appends a loop starting as `kind`'s template.
 pub(crate) fn add_loop_label(kind: ShapeKind) -> String {
-    let label = ShapeKind::ALL
+    format!("Add {} loop", shape_word(kind))
+}
+
+/// The word a template shape is called by (`ShapeKind::ALL`'s label).
+fn shape_word(kind: ShapeKind) -> &'static str {
+    ShapeKind::ALL
         .into_iter()
         .find_map(|(each, label)| (each == kind).then_some(label))
-        .unwrap_or_else(|| unreachable!("`ShapeKind::ALL` lists every shape"));
-    format!("Add {label} loop")
+        .unwrap_or_else(|| unreachable!("`ShapeKind::ALL` lists every shape"))
 }
 
 /// **The editor's add-loop row**, one button per template
@@ -1400,27 +1435,34 @@ pub(crate) fn step_rows_ui(
                 verb.is_some()
             })
             .inner;
-        // **The step's arguments on their own line(s)**, under its
-        // controls: each field has the pane's width rather than what
-        // the index, the controls and the verb leave, and a field the
-        // line has no room left for goes onto the next line whole —
-        // before its expression is cut (`widgets::FieldRoom::Wrapping`).
-        if has_fields && let StepRow::Step(step) = &mut steps[index] {
-            let was = *step;
-            ui.horizontal_wrapped(|ui| {
-                path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
-            });
-            // A target or an arc switched to another form is placed
-            // where the row stands, as a picked verb is, rather than
-            // at the form's fixed starting numbers.
-            let around = (
-                &viewed[..place.min(viewed.len())],
-                &viewed[(place + 1).min(viewed.len())..],
-            );
-            if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
-                *step = placed;
+        // A row's fields are one block: a row above the pointer's that
+        // rewraps (its field's text refused or typed over) moves no row
+        // under the pointer (`pane::hold`). What is said under them, and
+        // the slot doors under that, are drawn outside it: the sentence a
+        // block of its own, the doors not under any changing part.
+        super::hold::block(ui, (salt, "fields", index), |ui| {
+            // **The step's arguments on their own line(s)**, under its
+            // controls: each field has the pane's width rather than what
+            // the index, the controls and the verb leave, and a field the
+            // line has no room left for goes onto the next line whole —
+            // before its expression is cut (`widgets::FieldRoom::Wrapping`).
+            if has_fields && let StepRow::Step(step) = &mut steps[index] {
+                let was = *step;
+                ui.horizontal_wrapped(|ui| {
+                    path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
+                });
+                // A target or an arc switched to another form is placed
+                // where the row stands, as a picked verb is, rather than
+                // at the form's fixed starting numbers.
+                let around = (
+                    &viewed[..place.min(viewed.len())],
+                    &viewed[(place + 1).min(viewed.len())..],
+                );
+                if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    *step = placed;
+                }
             }
-        }
+        });
         if !steps[index].is_blank() {
             args.under(ui, place);
             let now = drawn(ui);

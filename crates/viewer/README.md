@@ -1348,12 +1348,24 @@ picture lights nothing of), the link to the node to repair, the
 pointer at the node a poisoned one is downstream of, why an assertion
 has no verdict, an instance's standing, and the acts the failure
 offers. A status arriving or leaving there moves no row under the
-pointer, on any frame, and nor does a refused entry's sentence or a
-`Close loop` offer arriving among the rows (`pane::hold`): while the
-pointer is in the pane, room a block above it gives up is left
-reserved, and room it takes comes from that reserve and then from a
-scroll, drawn again before the frame is shown. Once the pointer leaves
-the pane the reserve and the scroll are given back. The node's recipe graph box keeps its status as a glyph at
+pointer, on any frame, and nor does anything else the pane keys as a
+block arriving, leaving or changing height above the pointer: each
+part of what is said about the selection (its header, each piece of
+its status, the display toggle, the free-move probe or why there is
+none, the product's sentence and its button apart, each placement
+offer's sentence and its button apart, the sweep forms), a profile row's fields, the
+refused sentence under a profile row or a slot row (the doors under it
+in no block), a `Close loop` offer, and the profile editor's verdict
+(`pane::hold`). Nothing a person can point at sits under a changing
+part of its own block; where a block holds several pointables they
+change together, as one thing (a profile row's fields, a status's
+pointers and its offers, the selection's header). While the pointer is on the pane's
+rows, room a block above it gives up is left reserved, and room it
+takes comes from that reserve and then from a scroll, drawn again
+before the frame is shown. The reserve and the scroll are given back
+when the pointer leaves the pane, when it rests past the end or beside
+the widest of what the pane draws, and when the selection changes. The
+tool forms at the pane's top are not held. The node's recipe graph box keeps its status as a glyph at
 its tone, a link that selects the node and so opens its status, and
 draws none of the words. The toolbar's `frame::failed_badge`
 names every node whose row is `Failed` (`tree::failed_rows`, the
