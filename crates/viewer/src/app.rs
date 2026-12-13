@@ -2045,10 +2045,13 @@ impl ViewerApp {
                 .map(crate::drafts::Dropped::notice),
         );
         let refusal = frame::batch_refusal(refusal, &performed, self.session.committed_doc());
+        // A parse refusal whose text is kept in its field is said under
+        // that field (`Properties`' slot notes) and nowhere else.
+        let retyped = frame::retype_draft(&performed, refusal.as_ref());
         let verdict = frame::frame_status(
             &notices,
             &performed,
-            refusal.as_ref(),
+            refusal.as_ref().filter(|_| retyped.is_none()),
             frame::refusal_speaker(&performed, self.session.committed_doc()),
         );
         // The refuse-then-offer pair for a parse refusal: hold the
@@ -2061,7 +2064,7 @@ impl ViewerApp {
         // releases it back to the document, which now says what became
         // of what the user asked for. An entry at another field leaves
         // it standing.
-        match frame::retype_draft(&performed, refusal.as_ref()) {
+        match retyped {
             Some((node, slot, text)) => {
                 self.drafts.expr_target = Some((node, slot));
                 self.drafts.expr_text = text;

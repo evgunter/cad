@@ -182,6 +182,23 @@ impl Offer {
         }))
     }
 
+    /// **The bound a lead states beside its control** — "under 50 mm"
+    /// beside a radius whose failing decision passes under 50 mm — told
+    /// in the failure's notation for a reader working in `notation`;
+    /// `None` for any other offer.
+    pub fn bound(&self, notation: crate::props::Notation) -> Option<String> {
+        use pncad::geom_core::Tell as _;
+        let Self::Lead(Lead::Slot {
+            under: Some(under),
+            written,
+            ..
+        }) = self
+        else {
+            return None;
+        };
+        Some(format!("under {}", under.told_in(written.over(notation))))
+    }
+
     /// The control's label, `None` for words.
     pub fn label(&self) -> Option<&str> {
         match self {

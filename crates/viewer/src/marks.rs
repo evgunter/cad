@@ -127,6 +127,10 @@ pub struct SiteMark {
     /// Each named operand entry that lights nothing, by its failed node
     /// and its place in that node's site, and why.
     pub unlit: std::collections::BTreeMap<(RecipeNodeId, usize), Unlit>,
+    /// **Where each failed node's callout stands**: the drawn centre of
+    /// the first face its site lights ([`PickIndex::patch_centre`]). A
+    /// failed node with none docks its callout at the viewport's edge.
+    pub anchors: std::collections::BTreeMap<RecipeNodeId, [f64; 3]>,
 }
 
 /// **Why a named site entry lights nothing** ([`SiteMark::unlit`]).
@@ -236,6 +240,13 @@ pub fn site(
                             body,
                         });
                         let lit = !ids.is_empty();
+                        if let Some(centre) =
+                            ids.first().and_then(|&id| index.patch_centre(id, display))
+                        {
+                            mark.anchors
+                                .entry(failed)
+                                .or_insert([centre.x, centre.y, centre.z]);
+                        }
                         mark.faces.extend(ids);
                         lit
                     }

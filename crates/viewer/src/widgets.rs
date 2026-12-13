@@ -5709,7 +5709,7 @@ pub(crate) fn offer_controls(
                         Offer::Unoffered(_) => unreachable!("words have no control"),
                     });
                 }
-                if let Some(bound) = lead_bound(offer, notation) {
+                if let Some(bound) = offer.bound(notation) {
                     ui.label(crate::app::voiced(
                         egui::RichText::new(bound).strong(),
                         theme,
@@ -5725,27 +5725,6 @@ pub(crate) fn offer_controls(
         }
     }
     taken
-}
-
-/// **The bound a lead states beside its control** — "under 50 mm"
-/// beside a radius whose failing decision passes under 50 mm — told in
-/// the failure's notation for a reader working in `notation`; `None`
-/// for any other offer.
-pub(crate) fn lead_bound(
-    offer: &crate::recourse::Offer,
-    notation: crate::props::Notation,
-) -> Option<String> {
-    use crate::recourse::{Lead, Offer};
-    use pncad::geom_core::Tell as _;
-    let Offer::Lead(Lead::Slot {
-        under: Some(under),
-        written,
-        ..
-    }) = offer
-    else {
-        return None;
-    };
-    Some(format!("under {}", under.told_in(written.over(notation))))
 }
 
 /// **A kernel sentence drawn by [`sentence`]**: a mention inside one
