@@ -4523,20 +4523,7 @@ pub(crate) fn corner_arm<T: Decide>(carrier: &Curve3<T>, t0: T, t1: T) -> geom_c
     geom_brep::edge_extent_inf(carrier, t0, t1)
 }
 
-/// **Whether the distance `gap`, in metres, is within ε**
-/// (`offset_vertex_agreement`): two points that should be one corner, a
-/// corner and the edge read at it, or a carrier's end and the surface
-/// it stands in for a root on. The module's one read of ε: a corner is
-/// held to it on every surface.
-///
-/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
-/// 2ε reads coincident, one past ε + K·ε does not, and one between the
-/// two escalates by the predicate's name.
-fn gap_within_eps<T: Decide>(gap: T, tol: Tol, band: Band) -> Result<bool, ReplaceFaceError<T>> {
-    gap_within_eps_along(gap, 0.0, tol, band)
-}
-
-/// [`gap_within_eps`] of a gap read as an `f64` bound: `ε − gap`, the
+/// [`gap_within_eps_along`] of a gap read as an `f64` bound: `ε − gap`, the
 /// gap the margin's subtracted bound ([`Margin::less`]). A gap that is no
 /// number reads no sign, as [`decided`] keeps a margin that is not finite.
 fn bound_within_eps<T: Decide>(
@@ -4554,7 +4541,7 @@ fn bound_within_eps<T: Decide>(
         })
 }
 
-/// [`gap_within_eps`]'s sign test, the file's one spelling of it: the
+/// [`gap_within_eps_along`]'s sign test, the file's one spelling of it: the
 /// margin `ε − gap` decided negative is a gap past ε.
 fn past_eps(d: &Decided) -> bool {
     d.sign == Sign::Negative
@@ -4663,7 +4650,7 @@ fn corner_apart<T: Decide>(
 /// candidate within `along` of it** (metres; a stored crossing's reach):
 /// within where `gap + along` is, past where `gap − along` is, and
 /// otherwise a straddle of the two readings under
-/// [`GAP_WITHIN_EPS`]. With no reach it is [`gap_within_eps`]'s reading.
+/// [`GAP_WITHIN_EPS`]. With no reach it is [`gap_within_eps_along`]'s reading.
 ///
 /// # Errors
 ///
@@ -4704,8 +4691,17 @@ fn within_eps_along<T: Decide>(
     ))
 }
 
-/// [`within_eps_along`] for a re-anchor's gap: [`gap_within_eps`]'s
-/// reading of a gap whose point stands anywhere within `along` of the one
+/// **Whether the distance `gap`, in metres, is within ε**
+/// (`offset_vertex_agreement`): two points that should be one corner, a
+/// corner and the edge read at it, or a carrier's end and the surface
+/// it stands in for a root on. The module's one read of ε: a corner is
+/// held to it on every surface.
+///
+/// The margin `ε − gap` is decided at the band (ε, K·ε), so a gap up to
+/// 2ε reads coincident, one past ε + K·ε does not, and one between the
+/// two escalates by the predicate's name.
+///
+/// [`within_eps_along`] for a re-anchor's gap: that reading of a gap whose point stands anywhere within `along` of the one
 /// it was read at, the one form every solved value with a reach is held
 /// to ε by (a corner's crossing, a carrier's foot).
 ///
@@ -4729,10 +4725,10 @@ fn gap_within_eps_along<T: Decide>(
     within_eps_along(gap, along, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })
 }
 
-/// [`gap_within_eps`]'s predicate name.
+/// [`gap_within_eps_along`]'s predicate name.
 const GAP_WITHIN_EPS: &str = "offset_vertex_agreement";
 
-/// [`gap_within_eps`]'s margin, `ε − gap`: negative where `gap` is past ε.
+/// [`gap_within_eps_along`]'s margin, `ε − gap`: negative where `gap` is past ε.
 fn gap_within_eps_margin<T: Decide>(gap: T, tol: Tol) -> Margin<T> {
     Margin::of(eps_of::<T>(tol) - gap)
 }
@@ -4789,43 +4785,6 @@ struct CarrierFoot<T> {
     clamped: Option<f64>,
     /// The place the foot stands at, compared and never stored.
     place: f64,
-}
-
-/// **Whether a gap read at an admitted foot is within ε for every
-/// candidate within `along` of it along the carrier** ([`gap_within_eps`]): within where the
-/// farthest candidate's gap is, past where the nearest's is, and
-/// otherwise the straddle of the two under the same row.
-fn gap_within_eps_along<T: Decide>(
-    gap: T,
-    along: f64,
-    tol: Tol,
-    band: Band,
-) -> Result<bool, ReplaceFaceError<T>> {
-    if along == 0.0 {
-        return gap_within_eps(gap, tol, band);
-    }
-    let read = |less: f64| {
-        geom_core::k_stats::decide_reported(
-            GAP_WITHIN_EPS,
-            gap_within_eps_margin(gap, tol).less(less),
-            band,
-        )
-        .map_err(|cause| {
-            let (Kept::InBand(source) | Kept::Blocked(source)) = Kept::of(cause);
-            ReplaceFaceError::Escalated { source }
-        })
-    };
-    let far = read(along)?;
-    if !past_eps(&far) {
-        return Ok(true);
-    }
-    let near = read(-along)?;
-    if past_eps(&near) {
-        return Ok(false);
-    }
-    Err(ReplaceFaceError::Escalated {
-        source: geom_core::k_stats::straddle(GAP_WITHIN_EPS, near, far, band),
-    })
 }
 
 /// **A corner's root along the spline carrier of `edge`**, nearest
