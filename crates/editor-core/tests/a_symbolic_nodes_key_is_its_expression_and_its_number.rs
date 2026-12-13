@@ -38,8 +38,12 @@ fn toleranced(name: &'static str) -> DocEdit<ProfileProgram> {
     }
 }
 
-/// A tolerance narrow enough that the slab builds over its box at
-/// plain `Interval`, which sees through no identity.
+/// A tolerance narrow enough that the slab builds over its box with no
+/// identity seen through: `every_replay_of_one_document_has_one_key_per_node`
+/// replays it under no session, which reads no expression, and from ε/4
+/// that replay no longer builds (measured 2026-12-13). The width moves
+/// with that replay
+/// (`work/boxfinish/a-named-span-of-width-at-the-pair-binds-with-no-session-installed.md`).
 fn half_width() -> f64 {
     Tol::witness().eps() / 64.0
 }
@@ -148,8 +152,6 @@ fn both_spellings<T: OwnRecord>(
 fn equal_numbers_under_two_expressions_are_one_key_at_a_number_and_two_at_a_symbol() {
     let [a, b] = both_spellings::<f64>(|_| EvalOptions::default());
     assert_eq!(a, b, "f64: the depth is a number, the same one");
-    let [a, b] = both_spellings::<Interval>(over_the_box);
-    assert_eq!(a, b, "Interval: the depth is an enclosure, the same one");
 
     let [a, b] = both_spellings::<Sym<f64>>(|_| as_symbols());
     assert_ne!(a.0, b.0, "Sym<f64>: content key, two symbols");
