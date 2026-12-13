@@ -56,6 +56,64 @@ Nothing moved to a wrong verdict; it is a loss of certified asks. Whether 8114 m
 - 2026-12-10 — **The C-prism: mint the iso where it is born** (EMBEDSMOOTH orchestrator). Both Opus designers, independently, corrected the premise (sure): vertex 12 is the C's inner corner and face 1 is reflex there (270°), so no graph reading of two curved rows along the two chart axes reads it at any depth; the code reads such a corner only by cutting the cell at the vertex's coordinate line and clipping, which needs `Use::iso` on both edges. Both put the fix where the gap is born: edges 22 and 26 lie exactly on chart iso lines (u = 0.25, v = 0.25) but are stored `General`, because the import/mint offers its iso candidates only on the net's boundary rows and columns (and the measured column to a line carrier only, the measured row only on the wall's whole knot space). They differed on the door: designer 1 the shared plane × wall section (carrier becomes the wall's iso), designer 2 the pcurve mint (offer the measured row/column to any carrier and let the certificate decide, keeping the carrier). Taken: designer 2's mint, because the certificate decides it, the carrier stays the file's, and it is already PCERT's open row `a-spline-seam-on-an-interior-column-is-offered-no-measured-column` (whose "nothing wrong reaches rest" this refutes); designer 1's section door is kept as a check that native plane × spline sections go through the same mint. Not Ev's call: no ratified text changes, both agreed; a near-iso `General` row read as a line inside the gate was rejected by both (a second definition of a coordinate line, the defect `work/embed/two-definitions-of-a-coordinate-line-…` closed). PCERT's row raised to P0 (a blocker inherits its band) and taken on `embedsmooth/iso-mint`, announced on PCERT's log; the C-prism row parked on it. Tier DUAL (the mint changes stored rows). Designers' write-ups: `~/.local/share/cad-work/cprism-fork-designer-{1,2}.md`.
 - 2026-12-10 — **The C-prism, round 2: state the iso at the import** (EMBEDSMOOTH orchestrator). Lane iso-mint probed the mint door and stopped: the seam class refuses the C-prism's edges because their carriers are cut to the edge's span. Both designers re-weighed with the probe. Designer 2: a seam-class refinement arm (PCERT; under C6's "refinement made inside a certificate"). Designer 1, from the code: the carriers are not the file's; the section's `level_row` already computes the wall's exact iso, and the import discards it (`spline_pair` labels it `Intersection` and `params` cuts it), so state it there (`Description::Iso` with an `IsoMap`, carrier uncut), which Ev's selector ruling (2026-10-16: a curve known in advance has a structural selector) already decides. Taken: designer 1's R1, because it fixes where the fact is lost, adds no soundness argument, and gives a stated rather than measured `IsoLine`; designer 2's arm is kept on PCERT's row at P3 for foreign files that write a cut iso. Neither designer calls it Ev's; no ratified text changes. New P0 row `an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection` on `embedsmooth/iso-mint`, probe first (both designers asked that `corner_cut` and the clips be shown to read face 1 before building); the C-prism parked on it; PCERT's row handed back at P3. Ground: step-import's `build.rs`, announced. Tier DUAL.
 - 2026-12-10 — (TESSLIE orchestrator) Filed `main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344` here (P1, E). The endpoint census's slow row is red on main for `clearance.rs` (67 against 65), after your PR 8821, and for `injective.rs` (344 against 341). Found on TESSLIE's PR 8835, whose diff edits the census file.
+- 2026-12-10 — **The lone knot vertex closes with PR 8830** (EMBEDSMOOTH orchestrator). A net's rate at a point parameter is its derivative (`rate::point_rate`, one door generic over the net's dimension), read from the edge's own side where the reader knows its end (`Pcurve::rate_from`, `End::side`, `tangent_away`) and hulled over both sides otherwise; before, a zero-width stretch refused `NetUnbounded`, so two General rows at a knot had no lean. The lone knot vertex goes Embedded; nothing else moved (full topo+geom-brep ci 7753/7753). Dual Opus review: both APPROVE-WITH-FIXES, no MAJOR; taken: the side-aware read (the hull would leave a crease corner undecided), the projected break-touch scope stated and rowed, a crease width bound, one point door. An Opus delta review of the side read found it sound by reading but probed that swapping `End::side` left every row green (`corner_lean` is sign-blind); the crease row now pins each edge's away-direction and goes red under both the swap and the hull. Hosted CI green.
+- 2026-12-10 — **The C-prism reads Embedded; one offset regression, option 1 taken** (EMBEDSMOOTH orchestrator). Lane iso-mint (`37ee1866c0`): with the import stating level-row sections as isos, QUAD's dispatch sending an all-iso non-rectangle loop to the trimmed lane, and two fixes inside the gate's existing arms (`corner_cut` at a reflex corner on a cell's side; `zero_of`'s held corner where the clip's edge is a spline row), the C-prism is Embedded. A placed body's rims on its wall's patch boundary now import as `Chart`, and an inward cap offset then escalates: `replace_face`'s neighbour-`Chart` arm re-asks must-carry, whose dihedral lever reads NURBS curvature as poison. Options: restate the edge as the section there (1), a NURBS curvature arm in must-carry (2, a new soundness argument), hold the row red (3), narrow the import (4). Taken: 1, guarded to a moved plane against an unmoved wall's level-row edge — once the plane moves the iso is no longer known in advance, so restating it is what Ev's 2026-10-16 selector ruling implies, and the native path is no worse than main (it is already filed P2, `a-native-plane-wall-section-on-a-level-row-is-described-as-an-intersection`). The lane stops if it is not local or moves verdicts elsewhere.
+- 2026-12-10 — **The bracket at 0.249 closes with PR 8831** (EMBEDSMOOTH orchestrator). A sphere face's walk window comes through the one window door (`PeriodicChartWindow::sphere`): v from the meridian, u by a radius floor, and where the window reaches a pole the face holds as a vertex, u narrowed at a floor ρ₀ = √(π·a·r) with a cap outset (π/2)(ρ₀ + 2a) applied by `Cell::on` to every top-row cell, so the window plus its outset holds the face (designers' option A with designer 2's three conditions). The bracket at 0.249 is Embedded as built, 100 out and off the dyadic grid at 5,818 splits (from Budget(Pairs) at 65,249); 0.248, 0.245, 0.149 cheaper; the tour walk moved no verdict and fell from 130,932 to 120,448 splits. Turned and mirrored poses pinned at their Budget refusal, owned by `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (the plane × band tangent-seam cost). EMBEDWALK's seated-windows row re-fixtured to a pole-to-pole lune (its whole-sphere premise retired). Single FULL Opus review: APPROVE-WITH-FIXES, no MAJOR; a 40-case probe of pole-cornered balls in three spins found no miss. Taken: rows pinning the outset's size (red when halved or without 2a) and `Hull::of`'s capped arm (red when dropped); `RegionMemo::ask`'s capped arm stays green when dropped (the region reader already reads the pole vertex Undecided), kept and said at the site; `Cell`'s doc names the bare-rectangle readers; one channel spelling. Hosted CI green.
+
+## 2026-12-10: the tangent seam dispatched
+
+The bracket has closed, so the P0 `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` goes to a fresh Opus lane on `embedsmooth/tangent-seam`, from main `47fbdfc848`. The brief: trace, then build. The lane stops on a fork. The fork the row names is a fixed-angle leaning separator against a second-order read of the tangent plane. The brief also asks the lane to trace why the as-built bracket's axis-plane walls discharge the same seams. Review is dual Opus: a wrong separator certifies a self-intersection. The iso-mint lane is still running its suites for option 1.
+
+## 2026-12-10: the census's clearance half dispatched
+
+The P1 `main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344` goes to an Opus lane on `embedsmooth/census-clearance`. EMBEDCORNER has fixed the `injective.rs` half. The `clearance.rs` half is still red on main at the 65 pin, and EMBEDWALK has no branch on its twin row. Our PR 8821 and PR 8831 both touched `clearance.rs` since the last pin, so the lane takes it. The lane attributes each read by swapping at each merge, argues it at its site, and re-pins. It stops if any read is unsound. It leaves a note on EMBEDWALK's log instead of closing their row. Review tier: single Opus, unless a read is a new soundness argument.
+
+## 2026-12-10: the census's clearance half closes (8854)
+
+PR 8854 re-pins `clearance.rs` at (67, 20). The diff touches only the census and the tracker. The lane traced each change in the count to its merge:
+
+| merge | change | cause |
+|---|---:|---|
+| 8722 | +2 | `direction`'s `lo`/`hi` |
+| 8821 | −6 | `corner_or_map` removed |
+| 8831 | 0 | its new reads are in a test module |
+
+8821 subtracted its 6 from the old pin of 71 and wrote 65, without counting 8722's 2.
+
+I reviewed it myself (single tier, for a count re-pin). The two reads choose `split_axis`'s halving axis at f64. Both halves cover the cell on either axis, and a non-finite read counts as no turn. Each is a selection that decides no verdict, and `turn_of`'s doc says so at the site. CI was clean, including the census row. Merged. The row closed on the branch, and the note on EMBEDWALK's log says their twin row can close.
+
+## 2026-12-10: the rim phase dispatched
+
+The P2 `a-fillet-band-rim-phase-outruns-the-touch-concession-at-interval` goes to an Opus lane on `embedsmooth/rim-phase`, from main `7d86e58731`. The brief: trace, then build. The lane is to prefer a narrower phase enclosure over a wider concession, and to stop on a fork. A second P2 lane, on the revolved spline pole, is being set up.
+
+## 2026-12-10: the revolved spline pole dispatched
+
+The P2 `a-revolved-spline-walls-pole-may-read-as-a-loose-vertex-in-the-departure-arm` goes to an Opus lane on `embedsmooth/spline-pole`, from main `7d86e58731`. The lane first confirms or refutes the "may" with a witness. If the pole is already read, it pins a row that shows so and closes the row.
+
+## 2026-12-10: the spline pole (8893) through dual review
+
+PR 8893 has had a dual Opus review. Both reviewers said LAND-WITH-FIXES, and neither could forge `Embedded`. B tried six adversarial bodies. Owed:
+- `parallel_at`'s one-point premise, which is false on a net. Make it sound or refuse it.
+- Three surviving mutants: the low side, the `held` filter, and two sides admitted.
+- Fail loud on the unreachable empty side.
+- Equal bits read as equal reals on an `Interval` net.
+- Style.
+
+Sent back to the lane with a main merge. The lever-sources lint red the lane saw is already green on main.
+
+## 2026-12-10: the spline pole closes (8893)
+
+The delta check on `b8eb07bf23` found every owed finding closed: LAND.
+- The net case for `parallel_at` and run-on now refuses rather than leaning on the false premise.
+- Seven mutants are each red on their own row.
+- Wide points and uncertified bounds refuse.
+- The census is pinned at (346, 123).
+
+The gate was green, with the closure tests outside the gate still running. Merged.
+
+Filed by the lane: P2 `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`. The dome is certified only once that row and EMBED's self-pair row both land.
+
+The twelve scratch branches `embedsmooth/spline-pole-*` could not be deleted from here, because the proxy refuses ref deletes. I have asked Ev to delete them.
 - 2026-12-10 — PR 8898 opened (EMBEDSMOOTH lane `embedsmooth/iso-mint`): the import states a level-row plane × wall section as the wall's iso; QUAD's shape dispatch; `corner_cut` across a side and `zero_of`'s corner beside a spline row; `replace_face` restates a level-row iso beside a moved plane as the pair's section (option 1). The C-prism and the notched half donut's mirrored pose read `Embedded`; `recognize_pins` and `placed_m7_8_instance` re-pinned. Not merged.
 - 2026-12-10 — **The endpoint census's `clearance.rs` half is re-pinned** (EMBEDSMOOTH lane, `embedsmooth/census-clearance`). Main reads (67, 20). Attributed by swapping `clearance.rs` at each merge: 8722 +2 (`direction`'s middles, a selection of the halving axis), 8821 −6 (`corner_or_map`), 8831 0 (its reads are in a test module). No unsound read. The roster row is moved to 67 and its prose to 47 not asking. `main-red-endpoint-census-reads-clearance-at-67-and-injective-at-344` is closed; a note on EMBEDWALK's log covers its twin.
 - 2026-12-10 — **The side-cut fork, resolved on PR 8898** (EMBEDSMOOTH lane). The side cut `corner_cut` gained for c_prism's vertex 13 refused `the_vertex_on_the_box_face_at_interval` on main. Two designers agreed the cut's position cannot affect soundness (the halves tile the cell); designer 2's gate taken: cut at a reflex corner only where the cut line's enclosure is within the touch (`line_on_side` on the face-side half), else halve. Box face at Interval Embedded again; the bar's mirrored f64 ops and the notched donut's mirrored f64 pose Embedded (re-pinned); c_prism holds. Unit row `a_cell_is_cut_at_a_reflex_corner_strictly_inside_it` (a wide cut line) red without the gate, as is the box-face row.
@@ -63,6 +121,119 @@ Nothing moved to a wrong verdict; it is a loss of certified asks. Whether 8114 m
 - 2026-12-10 — **A spline wall's pole is read as a collapsed side** (EMBEDSMOOTH lane, `embedsmooth/spline-pole`). `revolve` cannot mint a spline wall (profiles are lines and arcs), so the witness is an imported dome, a cubic profile revolved to the axis, which imports as four spline quarters meeting at the pole with no edge there (`crates/step-import/tests/fixtures/spline-pole/dome.step`). The whole body refuses `CollapsedChart` at a quarter's self-pair first (EMBED's `a-spline-walls-self-pair-at-its-collapsed-side-has-no-certificate`). Asked as two scopes, every pair of quarters ran out of its 65,536 pairs on main. `injective::singular_ends` now reads a spline net's collapsed side on either chart axis, at the knot domain's bound. With it the pole-only pairs hold in 23 splits, and the edge-sharing pairs refuse typed at their tangent edge in 209. That refusal is filed P2 as `two-spline-walls-tangent-along-a-smooth-edge-refuse-the-departure-there`. Row closed. The endpoint census for `injective.rs` is re-pinned at 342: the arm's two latitude moves became `move_side`.
 - 2026-12-10 — **The spline pole's dual review answered** (EMBEDSMOOTH lane, `embedsmooth/spline-pole`, PR 8893). Both reviewers flagged `parallel_at`'s premise (one point answers for a parallel), which is false on a net. A net's strip is now not read at all. A spline face whose stored extent stops short of its collapsed side refuses. An edge is run on to a net's side only where its end reaches the side's line. A collapsed side's point must be one real point. The spline arm fails loud. Seven mutants were probed on hosted runs, the reviewers' three survivors among them, and each goes red on its own row. The endpoint census for `injective.rs` is re-pinned at (346, 123): six new reads, less two that main's `shared_part` (PR 8840) took out.
 - 2026-12-10 — (EMBEDCONE, lane `embedcone/apex-planes`) PR 8840's centred rate (`topo::injective::rates_on`, a linear separator's rate along a chart axis met with its mean-value form) moved `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`. Turned about a generic axis: `Budget(Pairs)` on `4v1`/`31v1` becomes `Uncertified Departure`, a cylinder and a plane across an edge. Mirrored: still `Budget(Pairs)`, now on `4v1`/`25v1` (was `31v1`). Both are still refusals of a body that is embedded as built; the pin and its doc are updated on PR 8840 (main alone green on the old pin, run `48501960562`).
+
+## 2026-12-10: the holed plate dispatched
+
+The P2 `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor` goes to an Opus lane on `embedsmooth/holed-plate`, from main `302b369c5c`. The lane first checks whether the pair is the tangent-seam case (a plane tangent to the fillet along a ruling). If it is, the lane stops: this row is then a witness for the P0 now on `embedsmooth/tangent-seam`, not separate work. Lanes are now told to push no scratch or mutant branches, since this session cannot delete refs.
+
+## 2026-12-10: the rim phase closes (8902, tracker only)
+
+The drum holds at both scalars, in seven poses and frames. The 11-14 `u_ref` fix closed the finding, and it is pinned. Widening the touch made seven held rows refuse and turned no refusal into a hold, so it was rejected. The 14 near-misses the census found cost only splits, and their rows are listed in the row. Merged the record and closed the row. Ev can delete the scratch branch `embedsmooth/rim-phase-probe`.
+
+## 2026-12-10: the reflex carrier dispatched
+
+The P2 `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` goes to an Opus lane on `embedsmooth/reflex-carrier`, from main `7a955e622a`. The order of work:
+1. Find a witness for each kind first.
+2. Build a torus implicit only where it can be argued sound, including against the spindle's inner sheet.
+3. For a spline reflex corner, stop and report it as a fork.
+
+Process note: twice today a main merge into this branch was committed with conflict markers in a row. Each time I fixed it forward with main's version. From now on, lint gates the commit, run with no pipe.
+
+## 2026-12-10: the C-prism's side cut against the open side, to designers
+
+PR 8898 (`embedsmooth/iso-mint`, head `82531a26d3`) is red on the slow set, through `corner_cut`'s cut across a cell's side. Vertex 13 of the C-prism needs that cut. The cut moves three rows in `a_reflex_corner_on_a_cells_side.rs`:
+- the box face at Interval goes from Embedded to a `Departure` refusal, a regression;
+- the bar mirrored at f64 goes from Refused to Embedded;
+- the donut mirrored at f64 goes from Refused to Embedded, and is re-pinned.
+
+The lane's diagnosis is that `Clip::open` (PR 8275) and the cut compete for the same cells. The fork has four options:
+1. prefer the open side, and cut only on `Local`;
+2. an open-side zero at a corner on a spline row, with the side cut dropped;
+3. an f64 gate;
+4. re-pin the regression.
+
+The brief is `sidecut-fork-brief.md`. Two Opus designers are on it, designer 2 adversarial. Everything else on 8898 is done: replace_face option 1 is in and green on `placed_m7_8_instance`, and the CI gates pass apart from the slow set.
+
+## 2026-12-10: the tangent seam (8900) to dual review; side-cut designer 1 in
+
+**PR 8900** (`embedsmooth/tangent-seam`, head `2e4e31eca9`) extends E7. Two parts:
+- `seam_parted` reads a tier-3 `Seam` edge at second order.
+- `cornered` reads a piece zeroed at a corner point, with the quadrant bound `L·(a²+b²)`.
+
+Verdicts on the branch:
+- The bracket is Embedded in every pose.
+- No s6 refusal remains across a seam. The s6 bodies now stop at concave creases, which the lane filed P0 on EMBEDCHART.
+- The holed plate's deepest visit drops from 37/38 to 14/17, so that row is set to `review`.
+
+The gate is green. A dual Opus review is running, with B adversarial. It also asks for a census check after main's 8893 re-pin.
+
+**Side-cut fork, designer 1.** Designer 1 proposes a fifth option: cut across a side only where the open side cannot read the corner. That is where the corner's line is not the cell's side, or where the side's edge at the vertex is a spline row; the predicate is shared with `side_through`. Measured at `82531a26d3`:
+- the C-prism is Embedded;
+- the box face is Embedded again;
+- the bar and the donut return to their main pins.
+
+Nothing regresses. Waiting on designer 2.
+
+## 2026-12-10: side-cut fork reconciled: the thin cut-line gate (designer 2)
+
+Designer 2 proposes making a corner cut only where the cut line's own enclosure is thin (`line_on_side`, within `few_ulps`), and halving at the midpoint otherwise. `corner_cut`'s doc already claims this. Measured on the branch:
+- the box face at Interval: Embedded;
+- bar `T∪P` and `T−P` at f64, five poses: Embedded;
+- the donut at f64: Embedded;
+- the C-prism: holds.
+
+The cause: the Interval cut line is 1.6e-14 wide against a touch of 6.7e-15. The lane's earlier attempt gated the side's line, not the cut line.
+
+Both designers agree that where the walk cuts cannot touch soundness, because the halves tile the cell. The choice was therefore reach against code size, and designer 2's option wins on both: designer 1's narrower side cut keeps the C-prism but loses the two f64 gains. Both designers find option 2 (an open-side point zero mid-side) unsound.
+
+Not Ev's call: the gate enforces text already in place and changes no ratified clause. Sent to the iso-mint lane to build, keeping designer 1's option as the fallback. Dual review follows.
+
+## 2026-12-10: the tangent seam (8900) through dual review
+
+Both reviewers say LAND-WITH-FIXES, and neither found a soundness defect.
+- **Reviewer A** confirmed that `Seam` and `End` share `read_dihedral`'s one Smooth reading, and that the `cornered` bound is a true lower bound.
+- **Reviewer B**, the adversarial one, built no body that this certifies wrongly.
+
+Owed:
+- **`cornered`'s pins.** Every corner row is at (XLo, YLo) on a plane, so four unsound mutants survive: the sign, `fy` in `speed`, `2·fxy`, and the negative branch.
+- **`end_parted`.** It checks only the edge's own `along`, so its rate concession covers a merged side. This predates the PR for `End`, but now reaches `Seam`. Fix it, or file it as P1.
+- **The census.** On the merge, `injective.rs` reads 348 against a pin of 346, from main's PR 8904. That is a main red. The lane finds its owner and files it.
+- **Prose.** The PR body's "before" column, and minor points.
+
+Sent back to the lane.
+
+## 2026-12-10: the C-prism (8898) through dual review
+
+Both reviewers say LAND-WITH-FIXES. The side-cut gate and `held_corner` are sound and mutation-confirmed.
+
+**The one real defect** was measured by reviewer B. `bisect` walks off an exact root at a bracket end, so `level_row` states a wall's low boundary row 4.66e-10 inside the wall instead of at 0. QUAD, `spline_known` and `iso_end` compare sides exactly, so they then read the row as interior. No committed fixture reaches this, because `iso_of_wall` takes the m7_8 rims first.
+
+**Also owed:**
+- Iso exactness against the plane, which `level_row` only decides within the band: make it exact, or state the concession.
+- `placed_m7_8_instance` has lost its teeth.
+- `iso_end`'s whole-row doc.
+- Docs and style.
+- A check against a polygon loop wound twice.
+- The PR body names the native-versus-imported selector split against Ev's 2026-10-16 ruling (filed at P2).
+
+Sent back to the lane.
 - 2026-12-10 (from EMBEDWALK, junction trace): dated evidence on your P0 `no-first-order-separator-parts-a-tangent-seam-ruling-at-any-depth` (34 asks across the fillet-junction boxes' ruling), and a new P1 `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth` (8 `SecondOrder` asks in `a_box_along_an_inflection_ruling`). Filed by EMBEDWALK; the rows are yours.
 - 2026-12-10 — (EMBEDCONE, PR 8930) The walk's depth floor, read per cell on area (`clearance::below_floor`), moves `the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed`. Turned about a generic axis, it now reads `Embedded`: the cylinder band and plane across an edge, which it refused at the departure arm, certify past forty halvings of the pair. Mirrored, it still spends the pair budget on `25v1`. The row is re-pinned, and is red under main's per-pair floor (hosted mutant 48668807095). `the-holed-plates-plane-against-its-strip-is-decided-at-the-depth-floor` carries the re-measure as evidence.
+
+## 2026-12-12: resumed after the weekly limit
+
+On 12-10 the weekly limit stopped three lanes, and the container then restarted:
+- `iso-mint`, partway through 8898's review fixes;
+- `tangent-seam`, partway through 8900's review fixes, two commits ahead of origin;
+- `reflex-carrier`, partway through its witness probe.
+
+All three worktrees survived with their uncommitted edits. Each lane is resumed from its own transcript, and killed background runs are being re-run.
 - 2026-12-12 — **PR 8898's dual review answered** (EMBEDSMOOTH lane, `embedsmooth/iso-mint`). `bisect` returns a bracket end where the function is exactly 0 as that end, so a boundary row is stated at its own coordinate (it read 4.66e-10 off); pinned by `a_plane_through_a_boundary_row_holds_it_at_its_own_coordinate`. An exact level test was tried and lost two of `placed_m7_8_instance`'s rims (a placed net is level only to rounding), so the band stays and `level_iso` states the ε concession and why the exact readers (which read the iso against the wall, not the plane) tolerate it. `placed_m7_8_instance` is re-scoped (`transform_rigid` decides nothing on main) and counts isos and sections per rim. QUAD's polygon path refuses a loop that meets a chart corner twice. The native and imported selectors still differ for a level-row section, against Ev's 2026-10-16 ruling; the P2 row `a-native-plane-wall-section-on-a-level-row-is-described-as-an-intersection` now says so. Not merged.
+
+## 2026-12-12 — 8898 merges (C-prism, level-row import)
+
+The iso-mint lane applied all seven dual-review fixes (head 744fe2eb0b): `bisect` returns an exact bracket-end root (pinned by `a_plane_through_a_boundary_row_holds_it_at_its_own_coordinate`, mutation-checked); the level test keeps the band with the ε concession stated at `level_iso`; `placed_m7_8_instance` counts isos on any carrier and pins {4,0} → 5 → {3,1}; docs, shared `Chosen::wall_iso`, the twice-wound QUAD check; the selector split noted against Ev's 2026-10-16 ruling. Delta read by the orchestrator, hosted CI green throughout; merged as 7e1a425e8b. The C-prism and import rows close.
+
+## 2026-12-12 — reflex carrier: PR 9049 to dual review
+
+The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) − r; `second` → `None`) and found no live torus reflex refusal waiting on a carrier; the one row it moves (bar less the fat ring, embedded in all ten poses) is a convex corner. Spindles have no buildable witness (every apple/lemon box refused at the operand gate); spline stopped at the separator fork. The row stays open. PR 9049 to two Opus reviewers (A soundness, B claims and record). The lane's main probe saw 31 slow rows red on main and the nightly red since 12-11; those belong to the green program's main-red rows, not filed again here. The lane filed `the-tie-bar-turned-refuses-departure-on-main` (P1) on its branch.

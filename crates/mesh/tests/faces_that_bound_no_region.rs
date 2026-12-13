@@ -6,8 +6,8 @@
 //!   walk returns along itself, its Newell sum cancels, and the planar
 //!   lane's frame refuses the outer loop as enclosing no area, before
 //!   any region is read. Without a refusal both faces emit no triangle
-//!   and the cross-face census panics (`tessellate`'s
-//!   `unpaired_chord_segment`).
+//!   and the cross-face census panics (`tessellate::joined`'s
+//!   fewer-than-two-uses arm).
 //! * **trimmed** — the spline twin of the rim-only sphere cap: a NURBS
 //!   hemisphere closed in `u`, its top row collapsed to the pole, bounded
 //!   by its rim alone. Its chart image is a segment, which the lane never

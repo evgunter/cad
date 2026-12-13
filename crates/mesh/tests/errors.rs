@@ -116,6 +116,7 @@ test_utils::f6_variants! {
         OuterLoopEnclosesNoArea,
         Band,
         TrimLoopOrientation,
+        TieChainsApart,
         FoldedTriangle,
         UnresolvedWinding,
         SphereTrimShape,
@@ -152,6 +153,7 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "height:",
     "faces:",
     "uses:",
+    "edges:",
 ];
 
 /// The Display contract (#1111): a façade consumer renders a
@@ -297,6 +299,13 @@ fn tessellate_error_display_names_its_content_not_its_struct() {
         (
             TessellateError::TrimLoopOrientation { face },
             vec!["winds against", "complement", "a ring winds the same way"],
+        ),
+        (
+            TessellateError::TieChainsApart {
+                face,
+                edges: [edge, edge],
+            },
+            vec!["tie", "bitwise", "chorded alike"],
         ),
         (
             TessellateError::FoldedTriangle { face },
