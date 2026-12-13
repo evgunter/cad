@@ -43,16 +43,23 @@ same seat; the answer may be a door fix rather than a fork.
 ## Design
 
 Answered by the holes fork's designers (`[ev]` PR 9153, decision 4),
-as a fix given for information rather than a question: **in a list
-seat (a union's or an intersect's member, a subtract's tool), a pick
-on a drawn pattern member reads the family whole**, as a graph pick
-already does, until the panel's member row chooses one member. A
-one-body seat (a subtract's kept body, a split's target, a mirror's
-body) keeps reading the member clicked. The held-picks line says which
-read it holds (`Pattern 1, every member` against `Pattern 1[1]`).
-Built in `seats::Port::at_seat`, the one place a pick's members are
-decided; the rule is stated in `crates/viewer/README.md`, "Each operand
-is the body read the pick reached".
+as a fix given for information rather than a question: **at a union's
+member and a subtract's tool, a click on a drawn pattern member reads
+the family whole**, as a graph pick already does, until the panel's
+member row chooses one member (or every member again). Reading the one
+member clicked there cut one hole of a row and left the rest standing,
+with nothing said. An intersect's member and every one-body seat (a
+subtract's kept body, a split's target, a mirror's body) keep reading
+the member clicked: an intersect over a row read whole is empty
+wherever its members stand apart, so it would fail as silently the
+other way (the UX orchestrator's call in PR 9212's review; 9153's item
+4 is built for the union and the subtract's tool only). A change of
+operation decides a click again for its new seat and keeps the row's
+choice. The held-picks line says which read it holds (`Pattern 1,
+every member` against `Pattern 1[1]`). Built in
+`seats::Members::picked`, the one place a pick's members are decided;
+the rule is stated in `crates/viewer/README.md`, "Each operand is the
+body read the pick reached".
 
 In the finding's own scenario the pin is drawn on a free profile, so
 the pattern stands in the pin's space and the plate in its own: the
