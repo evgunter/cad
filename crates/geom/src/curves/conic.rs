@@ -704,6 +704,24 @@ impl<T: Decide> Curve3<T> {
     }
 }
 
+/// **Whether a lever is read** ([`Curve3::conic_lever`], or a line's
+/// `|oᵢ| + |dᵢ|·max|t|`): decided not past the session box
+/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]), on the exact band
+/// (`lever_within_the_box`). The box stands in for the run's rounding
+/// reach `R`, the longest lever over which a short chain's rounding
+/// still fits the headroom: `R` is at least the box for every admitted
+/// run, so a lever within the box is within `R`. It reads the box until
+/// `R` is handed down from where a `Tol` is held
+/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`),
+/// and a lever past the box but within `R` refuses until then.
+pub fn lever_is_read<T: Decide>(lever: T) -> bool {
+    let room = T::from_f64(geom_core::tolerance::SESSION_BOX_EXTENT) - lever;
+    matches!(
+        geom_core::k_stats::prove("lever_within_the_box", Margin::of(room)),
+        Ok(geom_core::Sign::Positive | geom_core::Sign::Zero)
+    )
+}
+
 /// A frame's origin, `u_ref` and `v_ref` entered exactly into running
 /// arithmetic, `v_ref` crossed there in [`Vec3::cross`]'s order.
 fn running_frame<T: Real>(f: &Frame<T>) -> RunningFrame<T> {

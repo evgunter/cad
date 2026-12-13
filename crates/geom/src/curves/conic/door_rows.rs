@@ -526,7 +526,7 @@ fn a_conic_point_is_a_short_chain() {
                 Point3::origin(),
             ] {
                 let seam = Ellipse::anchored(at, n, u, a, b);
-                conics.push(Curve3::Ellipse(seam.clone()));
+                conics.push(Curve3::Ellipse(seam));
                 for k in 1..8 {
                     let turn = f64::from(k) * FRAC_PI_2 / 2.0;
                     conics.push(Curve3::Ellipse(seam.seamed_toward(turn.cos(), turn.sin())));

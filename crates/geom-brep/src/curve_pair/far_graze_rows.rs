@@ -256,20 +256,21 @@ fn far_line_grazes(far: f64, arc_held: bool, eps: f64) -> [usize; 4] {
 /// the door bypassed): the door is pinned by
 /// [`a_circle_crossing_a_far_centre_held_ellipse_is_refused`],
 /// [`a_line_touching_a_far_arc_held_conic_is_not_read_apart`] and
-/// [`a_pair_is_read_inside_the_bands_reach_and_refused_past_it`]. The
+/// [`a_pair_is_read_inside_the_box_and_refused_past_it`]. The
 /// pose charges no rounding (`[simple.conditioned]`), so no reading may
 /// be definite where the exact belly is not: an `Apart` on a touch is
-/// wrong. Past the band's rounding reach the pair is refused at the
-/// kernel's limit ([`super::read_within_rounding_reach`]): at ε 1e-12
-/// every far here is past it. Inside it, at 1e-9 and 1e-6, the poses
-/// read. Both placements: the ellipse held at its centre and held on its
-/// arc.
+/// wrong. A pair whose lever passes the session box, which stands in for
+/// the rounding reach ([`geom::lever_is_read`]), is refused at the
+/// kernel's limit ([`super::read_within_rounding_reach`]): every far from
+/// 1e4 is, at every ε. At far 1e2 the lever is inside the box and the
+/// poses read. Both placements: the ellipse held at its centre and held
+/// on its arc.
 #[test]
 fn a_line_grazing_a_far_centred_conic_is_read_wrong_nowhere() {
     let mut got = Vec::new();
     for eps in [1e-12, 1e-9, 1e-6] {
         for arc_held in [false, true] {
-            for far in [1e4, 1e5, 1e6] {
+            for far in [1e2, 1e4, 1e5, 1e6] {
                 got.push(((eps, far, arc_held), far_line_grazes(far, arc_held, eps)));
             }
         }
@@ -352,25 +353,26 @@ fn limit<T>(got: &Result<T, super::MeetRefusal<f64>>) -> bool {
     matches!(got, Err(r) if r.fault == MeetFault::Unsettled(Unsettled::KernelLimit))
 }
 
-/// **A pair is read inside the band's rounding reach and refused typed
-/// past it** ([`super::read_within_rounding_reach`]), through `meet` and
-/// `pose` alike, the edge read off [`Band::rounding_reach`] and the
+/// **A pair is read inside the session box, which stands in for the
+/// rounding reach, and refused typed past it**
+/// ([`super::read_within_rounding_reach`], [`geom::lever_is_read`]),
+/// through `meet` and `pose` alike, the edge read off the box and the
 /// fixture as built. A circle of radius 1 held at its centre `(x, 0, 0)`
 /// in `z = 0`, whose lever is `x` plus its two radii, and a line in its
 /// plane along `y` half a metre outside it, whose lever `x + 1.5` is the
-/// lesser: at a lever a tenth inside the reach, and at a lever equal to
-/// it (`x + 2 = R` exactly, which fits), the pair reads `Apart`; a tenth
-/// past it, it refuses. And a line along `y` through the origin
-/// against that circle past the reach: the pair's lever is the farther
+/// lesser: at a lever a tenth inside the box, and at a lever equal to it
+/// (`x + 2` the box exactly, which fits), the pair reads `Apart`; a tenth
+/// past it, it refuses. And a line along `y` through the origin against
+/// that circle past the box: the pair's lever is the farther
 /// span's, so it refuses too. At the least ε a run admits, 1e-9 and
 /// 1e-6.
 #[test]
-fn a_pair_is_read_inside_the_bands_reach_and_refused_past_it() {
+fn a_pair_is_read_inside_the_box_and_refused_past_it() {
     let along_y = || geom::stated_direction(Vec3::unit_y());
     for eps in [geom_core::tolerance::EPS_MIN, 1e-9, 1e-6] {
         let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         for (scale, inside) in [(0.9, true), (1.0, true), (1.1, false)] {
-            let x = scale * band.rounding_reach().get() - 2.0;
+            let x = scale * geom_core::tolerance::SESSION_BOX_EXTENT - 2.0;
             let circle = Curve3::circle(
                 Point3::new(x, 0.0, 0.0),
                 Vec3::unit_z(),
@@ -454,19 +456,21 @@ fn a_pair_inside_its_lever_reads_at_the_least_eps() {
     }
 }
 
-/// **A pair in the box whose lever passes it refuses at the least ε a
-/// run admits, and reads where `R` is wider**: the lever counts both
-/// semi-axes ([`super::read_within_rounding_reach`]), so a conic whose
-/// stored point plus both semi-axes passes the box refuses there,
-/// although its coordinates stop inside it
-/// (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
-/// A circle of radius 600 held at the origin and a line along `x`
-/// through it (lever 1200), and two circles of radius 200 held at
-/// `(700, 0, 0)` and `(700, 300, 0)` (lever 1100): each refuses at the
-/// least ε, `R` the box (1000 m), and meets at two points at ε 1e-12,
-/// `R` 5,067 m.
+/// **A pair in the box whose lever passes it refuses, at every ε**: the
+/// lever counts both semi-axes ([`super::read_within_rounding_reach`]),
+/// so a conic whose stored point plus both semi-axes passes the box
+/// refuses, although its coordinates stop inside it
+/// (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`);
+/// and while the box stands in for the run's rounding reach
+/// ([`geom::lever_is_read`]) it refuses at every ε, not only at the least,
+/// where the rounding reach is the box. Handing the reach down
+/// (`work/oneround/a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol.md`)
+/// lifts it at the wider ε. A circle of radius 600 held at the origin and
+/// a line along `x` through it (lever 1200), and two circles of radius
+/// 200 held at `(700, 0, 0)` and `(700, 300, 0)` (lever 1100), each at
+/// the least ε, 1e-12 and 1e-9.
 #[test]
-fn a_pair_in_the_box_past_its_lever_refuses_at_the_least_eps() {
+fn a_pair_in_the_box_past_its_lever_refuses_at_every_eps() {
     let circle = |x: f64, y: f64, r: f64| {
         Curve3::circle(
             Point3::new(x, y, 0.0),
@@ -489,16 +493,11 @@ fn a_pair_in_the_box_past_its_lever_refuses_at_the_least_eps() {
         ),
         ("the two circles", turn(&first), turn(&second)),
     ] {
-        let least =
-            Band::linear_at(geom_core::Tol::witness(), geom_core::tolerance::EPS_MIN).unwrap();
-        let met = super::meet(&a, &b, least);
-        assert!(limit(&met), "{what}, at the least ε: {met:?}");
-        let wider = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();
-        let met = super::meet(&a, &b, wider);
-        assert!(
-            met.as_ref().is_ok_and(|m| m.points.len() == 2),
-            "{what}, at ε 1e-12: {met:?}"
-        );
+        for eps in [geom_core::tolerance::EPS_MIN, 1e-12, 1e-9] {
+            let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+            let met = super::meet(&a, &b, band);
+            assert!(limit(&met), "{what}, at ε {eps:e}: {met:?}");
+        }
     }
 }
 

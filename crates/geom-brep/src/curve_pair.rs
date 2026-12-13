@@ -405,18 +405,19 @@ pub fn meet<T: Decide>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    read_within_rounding_reach(a, b, band)?;
+    read_within_rounding_reach(a, b)?;
     match method(a.carrier().kind(), b.carrier().kind()) {
         Method::Closed(arm) => closed(arm, a, b, band),
         Method::Walk => walk::meet(a, b, band),
     }
 }
 
-/// **Whether the band reads the pair's evaluated points**: the farther
-/// span's lever held against the band's rounding reach `R`
-/// ([`Band::rounding_reach`]), the longest lever over which a short
-/// chain's rounding still fits the headroom between the band's zero and
-/// its escalation.
+/// **Whether the pair's evaluated points are read**: the farther span's
+/// lever ([`span_lever`]) held against the run's rounding reach `R`, the
+/// longest lever over which a short chain's rounding still fits the
+/// headroom between a band's zero and its escalation
+/// ([`geom::lever_is_read`], which reads the session box in its stead
+/// until `R` is handed down to it).
 ///
 /// The pose and the walk decide, uncharged, on distances between points
 /// evaluated on the two carriers: a point against a span (`place`), and a
@@ -424,16 +425,16 @@ pub fn meet<T: Decide>(
 /// short chain ([`geom::Conic::running_point`]; its guard,
 /// `conic::door_rows::a_conic_point_is_a_short_chain`), and a line's is
 /// `o + d·t`. So where every evaluated point's coordinates are levers
-/// within `R` (a lever equal to `R` fits), every such distance rounds within the headroom, and one
+/// within `R`, every such distance rounds within the headroom, and one
 /// decided past the escalation is past the zero exactly. Every point
 /// either walk evaluates lies on one of the two spans; a root or a foot
 /// the pose evaluates off a span decides only against a span it lies
 /// within the window's reach of, so its coordinates are a span point's
-/// within that reach. Past `R` the pair is refused typed, at the kernel's
-/// limit ([`Unsettled::KernelLimit`]), and nothing else is decided
-/// differently. The pair reads its farther span: a coarse piece's middle
-/// point rounds at its own lever, however far the piece runs from the
-/// other span.
+/// within that reach. Past the stand-in the pair is refused typed, at the
+/// kernel's limit ([`Unsettled::KernelLimit`]), and nothing else is
+/// decided differently. The pair reads its farther span: a coarse
+/// piece's middle point rounds at its own lever, however far the piece
+/// runs from the other span.
 ///
 /// A line pair is not read here: its arm charges its own ends
 /// (`geom_core::one_line`). Nor is a spline's, a spiric's or a periodic
@@ -441,13 +442,11 @@ pub fn meet<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`MeetFault::Unsettled`] ([`Unsettled::KernelLimit`]) where `R` less
-/// the lever is not decided positive or zero on the exact band
-/// (`curve_pair_rounding_reach`).
+/// [`MeetFault::Unsettled`] ([`Unsettled::KernelLimit`]) where the lever
+/// is not read.
 pub fn read_within_rounding_reach<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    band: Band,
 ) -> Result<(), MeetFault> {
     use geom::Curve3::Line;
     if matches!((a.carrier(), b.carrier()), (Line(_), Line(_))) {
@@ -458,10 +457,10 @@ pub fn read_within_rounding_reach<T: Decide>(
         (Some(x), None) | (None, Some(x)) => x,
         (None, None) => return Ok(()),
     };
-    let margin = band.rounding_reach().at::<T>() - lever;
-    match geom_core::k_stats::prove("curve_pair_rounding_reach", geom_core::Margin::of(margin)) {
-        Ok(geom_core::Sign::Positive | geom_core::Sign::Zero) => Ok(()),
-        _ => Err(MeetFault::Unsettled(Unsettled::KernelLimit)),
+    if geom::lever_is_read(lever) {
+        Ok(())
+    } else {
+        Err(MeetFault::Unsettled(Unsettled::KernelLimit))
     }
 }
 
@@ -473,8 +472,9 @@ pub fn read_within_rounding_reach<T: Decide>(
 /// ([`geom::Curve3::conic_lever`]). `None` on a kind it does not read.
 ///
 /// The lever counts both semi-axes, so it narrows what reads at the least
-/// ε a run admits, where `R` is the box: a conic whose stored point plus
-/// both semi-axes passes the box refuses, although its coordinates stop
+/// ε a run admits, and at every ε while the box stands in for `R`
+/// ([`geom::lever_is_read`]): a conic whose stored point plus both
+/// semi-axes passes the box refuses, although its coordinates stop
 /// inside it (`work/conic/an-in-box-conic-pair-refuses-at-the-least-eps-because-its-lever-counts-both-semi-axes.md`).
 fn span_lever<T: Decide>(span: &Span<'_, T>) -> Option<T> {
     let widest = |w: geom_core::Vec3<T>| w.x.max(w.y).max(w.z);
