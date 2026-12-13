@@ -7558,7 +7558,7 @@ fn split_other_at_point<T: Decide + crate::props::AtRestPolicy>(
     } else {
         point_param(y, y_is, edge, &curve, p)?
     };
-    // The edge's certificate holds its turn, which is never over one
+    // The edge's turn, which its mint decided, is never over one
     // ([`geom_brep::SpanTurn`]), so the branch about the span's
     // middle is the one inside it.
     let t = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params()).branch(t);

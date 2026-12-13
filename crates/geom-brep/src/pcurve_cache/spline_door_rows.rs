@@ -678,4 +678,112 @@ mod a_dual_row_door_refuses_where_its_base_does {
             "the dual restates what its base refuses: {dual:?}"
         );
     }
+
+    /// The general door, a ruling a millimetre off the wall: the base
+    /// with its fitted door and the dual with none end alike, read off
+    /// the wall (the dual's missing door never decides first).
+    #[test]
+    fn an_off_wall_general_row_refuses_at_the_general_door_at_a_dual() {
+        fn general<T: Decide>(
+            lane: Option<impl crate::FittedLaneOf<T>>,
+        ) -> Result<(), PcurveCertifyError> {
+            let c = T::from_f64;
+            PcurveCache::certify_general(
+                column_curve::<T>(),
+                c(0.0),
+                c(1.0),
+                &ruling::<T>(Place::Off),
+                &ring::<T>(),
+                band(),
+                lane,
+            )
+            .map(|_| ())
+        }
+        let base = general::<f64>(Some(FittedLane::certified()));
+        let dual = general::<D>(None::<geom_core::NoLane>);
+        let off = |e: &Result<(), PcurveCertifyError>| {
+            e.as_ref()
+                .err()
+                .is_some_and(|e| read_off(e, Some(geom::SurfaceKind::Nurbs), None))
+        };
+        assert!(off(&base), "the base refuses, read off: {base:?}");
+        assert!(off(&dual), "the dual refuses as its base: {dual:?}");
+    }
+
+    /// The door a stated image's kind names, a general image on a ruling
+    /// off the wall: refused alike at the base and at a dual.
+    #[test]
+    fn an_off_wall_stated_image_refuses_at_its_door_at_a_dual() {
+        fn stated<T: Decide>(
+            lane: Option<impl crate::FittedLaneOf<T>>,
+        ) -> Result<(), PcurveCertifyError> {
+            let c = T::from_f64;
+            PcurveCache::certify_stated_image(
+                &Pcurve::General(column_curve::<T>()),
+                (c(0.0), c(1.0)),
+                &ruling::<T>(Place::Off),
+                &ring::<T>(),
+                band(),
+                lane,
+            )
+            .map(|_| ())
+        }
+        let base = stated::<f64>(Some(FittedLane::certified()));
+        let dual = stated::<D>(None::<geom_core::NoLane>);
+        let off = |e: &Result<(), PcurveCertifyError>| {
+            e.as_ref()
+                .err()
+                .is_some_and(|e| read_off(e, Some(geom::SurfaceKind::Nurbs), None))
+        };
+        assert!(off(&base), "the base refuses, read off: {base:?}");
+        assert!(off(&dual), "the dual refuses as its base: {dual:?}");
+    }
+
+    /// The projected door: a cylinder's ruling's projected image, read
+    /// against the ruling a millimetre off the wall, refuses alike.
+    #[test]
+    fn an_off_wall_projected_row_refuses_at_the_projected_door_at_a_dual() {
+        fn projected_door<T: Decide>(
+            lane: Option<impl crate::FittedLaneOf<T>>,
+        ) -> Result<(), PcurveCertifyError> {
+            let c = T::from_f64;
+            let wall = Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                radius: geom::Radius::fixture(1.0, Tol::witness()),
+            }
+            .map_scalar(geom_core::lift::Embed);
+            let ruling = |r: f64| {
+                let (line, _) = geom::Line::chord(
+                    Point3::new(c(r), c(0.0), c(0.0)),
+                    Point3::new(c(r), c(0.0), c(1.0)),
+                );
+                Curve3::Line(line)
+            };
+            let image = super::super::projected::project(
+                &ruling(1.0),
+                Some((c(0.0), c(1.0))),
+                &wall,
+                band(),
+            )
+            .unwrap_or_else(|e| panic!("the ruling projects at {}: {e:?}", T::NAME));
+            PcurveCache::certify_projected(
+                image,
+                c(0.0),
+                c(1.0),
+                &ruling(1.001),
+                &wall,
+                band(),
+                lane,
+            )
+            .map(|_| ())
+        }
+        let base = projected_door::<f64>(Some(FittedLane::certified()));
+        let dual = projected_door::<D>(None::<geom_core::NoLane>);
+        assert!(base.is_err(), "the base refuses: {base:?}");
+        assert!(
+            dual.as_ref().err().map(core::mem::discriminant)
+                == base.as_ref().err().map(core::mem::discriminant),
+            "the dual refuses as its base: {dual:?} against {base:?}"
+        );
+    }
 }

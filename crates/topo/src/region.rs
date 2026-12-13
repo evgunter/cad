@@ -553,8 +553,8 @@ pub(crate) struct RegionEdge<T: geom_core::Real> {
     pub(crate) carrier: geom::Curve3<T>,
     pub(crate) t0: T,
     pub(crate) t1: T,
-    /// The certified turn of `[t0, t1]` on a periodic carrier
-    /// ([`geom_brep::SpanTurn`]), the interval and extent a conic
+    /// The turn of `[t0, t1]` on a periodic carrier, as the edge's mint
+    /// decided it ([`geom_brep::SpanTurn`]), the interval and extent a conic
     /// reading reads; `None` on a line or a spline.
     pub(crate) turn: Option<geom_brep::SpanTurn<T>>,
     /// Whether the loop runs `t0 → t1` (its `he_plus`).

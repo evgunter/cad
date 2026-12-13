@@ -134,24 +134,13 @@ impl<T: Decide> PcurveCache<T> {
         if image.certifying_door() == CertifyingDoor::ClosedForm {
             return PcurveCache::certify(image.clone(), t0, t1, carrier, surface, band);
         }
-        if fitted.is_none() && image.needs_fitted_door() {
-            return Err(Self::refused_without_the_fitted_door(
-                image,
-                (t0, t1),
-                carrier,
-                surface,
-                band,
-            ));
-        }
         let read = super::Read {
             span: (t0, t1),
             carrier,
             surface,
             band,
         };
-        let certified = T::certified(super::RowAtRest {
-            door: super::RowDoor::Stated(image, fitted, read),
-        })?;
+        let certified = Self::through_the_door(super::RowDoor::Stated(image, fitted, read))?;
         Ok(Self {
             pcurve: image.clone(),
             param_start: t0,
