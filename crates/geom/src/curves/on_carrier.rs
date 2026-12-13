@@ -36,11 +36,14 @@
 //! enclosure of the point's direction never crosses the angle's own cut.
 //! Each polish step is kept only where it decides the gap smaller, so
 //! the foot's gap is never worse than its seed's. At a scalar that holds
-//! enclosures, each polish iterate is a point, its bracket's midpoint.
-//! The parameter certifies nothing, so it encloses nothing, and the gap
-//! read at a point carries only the width of `q` and of the carrier.
-//! An iterate held as an enclosure would carry that width into every
-//! later step and compound it.
+//! enclosures, each polish iterate is read at a point, its bracket's
+//! middle, so the gap read there carries only the width of `q` and of
+//! the carrier: the parameter certifies nothing, and an iterate held as
+//! an enclosure would carry its width into every later step and compound
+//! it. The one exception is an iterate held at an end of the interval
+//! the foot is held to: it is the end itself, as stored ([`held_in`]),
+//! an enclosure where the end is one, and the gap is then read over the
+//! end's width, still an upper bound on the distance.
 //!
 //! **Nearest.** On a line and a circle the foot is the point's nearest
 //! point of the whole carrier ([`Foot::nearest`]), except a point on a
@@ -932,11 +935,12 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
 /// run's end itself, bit for bit, where `x`'s bracket reaches it (onto
 /// the end's own bracket or past it), and `x` otherwise. At a point
 /// scalar this is `x.max(lo).min(hi)`. At an enclosure, `min` against an
-/// end returns neither operand, so `walk::held`'s exact read of the end
-/// (`geom-brep`'s `curve_pair::walk::held`) would not see it held. So an `x` that straddles an end returns the
-/// end, which does not enclose what `max`/`min` would have given: sound,
-/// since an iterate held this way certifies nothing (a pair polish's, a foot polish's). An `x` reaching both ends
-/// returns the higher one. A bracket that is poison falls back to that
+/// end returns neither operand, so a reader that asks whether a held
+/// parameter is the end itself would not see it held. So an `x` that
+/// straddles an end returns the end, which does not enclose what
+/// `max`/`min` would have given: sound, since an iterate held this way
+/// certifies nothing (a foot polish's, and a pair polish's downstream).
+/// An `x` reaching both ends returns the higher one. A bracket that is poison falls back to that
 /// `max`/`min`, as do two ends whose brackets overlap.
 pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
     let (Some(xb), Some(lb), Some(hb)) = (
@@ -963,9 +967,10 @@ pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
 }
 
 /// **`t` at a point**: its bracket's middle where the scalar holds a
-/// wider value, `t` itself where it is one. A foot's parameter certifies
-/// nothing, so it encloses nothing (module docs): a polish iterate, and a
-/// circle's parameter where the point's angle is undefined.
+/// wider value, `t` itself where it is one: a polish iterate before it is
+/// held to its interval (an iterate held at an end is then that end, as
+/// stored, [`held_in`]), and a circle's parameter where the point's angle
+/// is undefined. A foot's parameter certifies nothing (module docs).
 fn at_a_point<T: Decide>(t: T) -> T {
     match t.structure_bracket() {
         Some((lo, hi)) if t.point_value().is_none() => {

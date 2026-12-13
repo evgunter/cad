@@ -74,7 +74,7 @@ pub(super) fn pair_held<T: Decide>(
     keep: impl Fn(T) -> bool,
     (hold_a, hold_b): (Hold<T>, Hold<T>),
 ) -> (T, T) {
-    let clamp = |x: T, hold: Hold<T>| hold.map_or(x, |run| geom::held_in(x, run));
+    let clamp = |x: T, hold: Hold<T>| hold.map_or(x, |run| geom::curves::held_in(x, run));
     let mut structure = false;
     for _ in 0..STEPS {
         let ((pa, da), (pb, db)) = (a(s), b(t));
@@ -321,7 +321,7 @@ mod tests {
     use geom_core::{Point3, Vec3};
 
     use super::{least_norm, pair_held};
-    use geom::held_in;
+    use geom::curves::held_in;
 
     /// **A parameter held at a run's end is the end itself, at every
     /// scalar** (`held_in`): an iterate whose bracket reaches the end's

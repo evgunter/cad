@@ -732,16 +732,15 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 /// a span settled unclear where halving it again might clear it), never
 /// what a reading decides. A tie is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
-    geom_core::k_stats::unlogged("F52", || {
-        matches!(
-            decide(
-                "chart_singularity_nearer",
-                Margin::sign_of(a - b),
-                Band::enclosure_sign()
-            ),
-            Ok(Sign::Negative)
-        )
-    })
+    matches!(
+        geom_core::k_stats::choose_at(
+            "chart_singularity_nearer",
+            Margin::sign_of(a - b),
+            "F52",
+            Band::enclosure_sign()
+        ),
+        geom_core::k_stats::Pick::Negative
+    )
 }
 
 /// The spans a sampled carrier starts from, and the refinement's

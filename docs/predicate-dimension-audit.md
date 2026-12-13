@@ -2308,8 +2308,9 @@ Flagged, NOT fixed here (dispositions):
   parted on it: `f64` decides an exact tie of two corners' distances
   Zero, which an enclosure straddles, so `die_fillet` and
   `die_composed_tour` logged a row at `f64` that the box lane could not
-  have. **Carried as `k_stats::unlogged("F52", ..)`** around the decision
-  it always made, at `Band::enclosure_sign()`, a tie not below. Not a
+  have. **Carried as `k_stats::choose_at(.., "F52",
+  Band::enclosure_sign())`**, the heuristic-choice door on the band the
+  order was always read on, a tie not below. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
