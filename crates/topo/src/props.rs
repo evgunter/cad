@@ -397,9 +397,9 @@ impl MassPropsError {
                         "{head}: a chart row's edge holds no carrier: {}",
                         read_at(error, at_rest(at))
                     ),
-                    E::RowOnPendingFace { face, .. } => write!(
+                    E::RowOnPendingFace { .. } => write!(
                         f,
-                        "{head}: a chart row on face {face:?}, which has no surface yet. {}",
+                        "{head}: a chart row on a face that has no surface yet. {}",
                         crate::pcurves::PLACEHOLDER_RECOURSE
                     ),
                 }
