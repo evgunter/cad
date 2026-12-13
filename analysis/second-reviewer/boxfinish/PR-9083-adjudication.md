@@ -1,6 +1,6 @@
 # PR 9083 (line pair): the orchestrator's adjudication
 
-UNBLINDED (the orchestrator dispatched the pair and knows the arm). Written 2026-12-13 ~05:05Z, before the blind coder's result was read. R1 = report A, R2 = report B.
+UNBLINDED (the orchestrator dispatched the pair and knows the arm). Written 2026-12-13 04:58Z, before the blind coder's result was read. R1 = report A, R2 = report B.
 
 | finding | R1 | R2 | call |
 |---|---|---|---|
