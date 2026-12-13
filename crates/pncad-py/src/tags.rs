@@ -1848,6 +1848,7 @@ pub fn loft_error_tag(err: &LoftError) -> &'static str {
         LoftError::JointEscalated { .. } => "joint_escalated",
         LoftError::SectionsTouch { .. } => "sections_touch",
         LoftError::ClearanceUndecided { .. } => "clearance_undecided",
+        LoftError::ClearanceUnread { .. } => "clearance_unread",
         LoftError::ClearanceFault { .. } => "clearance_fault",
     }
 }

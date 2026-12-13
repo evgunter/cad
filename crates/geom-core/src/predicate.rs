@@ -853,14 +853,16 @@ impl Band {
     /// band's own ε (its zero) and K, through the one door it is read by,
     /// [`crate::Tolerance::rounding_reach`]. The longest lever over which a
     /// short chain's rounding still fits the headroom between the band's
-    /// zero and its escalation.
+    /// zero and its escalation, as the width it enters a scalar by.
     #[must_use]
-    pub fn rounding_reach(self) -> f64 {
-        crate::Tolerance {
-            eps: self.zero,
-            k: self.k(),
-        }
-        .rounding_reach()
+    pub fn rounding_reach(self) -> BandWidth {
+        BandWidth(
+            crate::Tolerance {
+                eps: self.zero,
+                k: self.k(),
+            }
+            .rounding_reach(),
+        )
     }
 
     /// [`Band::zero`] as the width a scalar enters it by

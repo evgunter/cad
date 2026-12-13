@@ -457,7 +457,7 @@ pub fn read_within_rounding_reach<T: Decide>(
         (Some(x), None) | (None, Some(x)) => x,
         (None, None) => return Ok(()),
     };
-    let margin = T::from_f64(band.rounding_reach()) - lever;
+    let margin = band.rounding_reach().at::<T>() - lever;
     match geom_core::k_stats::prove("curve_pair_rounding_reach", geom_core::Margin::of(margin)) {
         Ok(geom_core::Sign::Positive) => Ok(()),
         _ => Err(MeetFault::Unsettled(Unsettled::KernelLimit)),
@@ -520,7 +520,7 @@ fn span_lever<T: Decide>(span: &Span<'_, T>) -> Option<T> {
             let seam = exact_zero("curve_pair_reach_seam_cos", T::one() - phase.x)
                 && exact_zero("curve_pair_reach_seam_sin", phase.y);
             if seam {
-                (anchor, (far_t * far_t / two).min(two), far_t.min(T::one()))
+                (anchor, (far_t.powi(2) / two).min(two), far_t.min(T::one()))
             } else {
                 (anchor, two, two)
             }

@@ -5395,6 +5395,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "band",
             "clearance_fault",
             "clearance_undecided",
+            "clearance_unread",
             "corner_escalated",
             "degenerate_stacking",
             "euler",

@@ -416,6 +416,18 @@ pub enum LoftError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
+    /// Two segments of a slab's two sections, one an arc, lie past the
+    /// band's rounding reach (`geom_brep::curve_pair::read_within_rounding_reach`):
+    /// the kernel's points of them round past the band there, so whether
+    /// they are apart is not read, and no later reading of the slab
+    /// reads it.
+    ClearanceUnread {
+        /// The slab — the pair [`SlabPair`] names.
+        slab: usize,
+        /// The segment of section `slab`, then the segment of section
+        /// `slab + 1`.
+        segments: [LoopSegment; 2],
+    },
     /// The curve-pair reader's readings of two segments of a slab's two
     /// sections contradicted each other, or it misread a carrier's kind
     /// (`geom_brep::curve_pair::MeetFault`'s `Contradiction` and
@@ -688,6 +700,15 @@ impl LoftError {
                     ),
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
+            ),
+            Self::ClearanceUnread { slab, segments } => write!(
+                f,
+                "loft section {slab}'s {} and section {far}'s {} lie too far from the origin \
+                 for the kernel to read whether they are apart at this tolerance. Recourse: \
+                 place the sections nearer the origin, or loosen the tolerance",
+                segments[0],
+                segments[1],
+                far = SlabPair(*slab).far()
             ),
             Self::ClearanceFault {
                 slab,

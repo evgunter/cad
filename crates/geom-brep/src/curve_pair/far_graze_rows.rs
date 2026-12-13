@@ -364,7 +364,7 @@ fn a_pair_is_read_inside_the_bands_reach_and_refused_past_it() {
     for eps in [geom_core::tolerance::EPS_MIN, 1e-9, 1e-6] {
         let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         for (scale, inside) in [(0.9, true), (1.1, false)] {
-            let x = scale * band.rounding_reach() - 2.0;
+            let x = scale * band.rounding_reach().get() - 2.0;
             let circle = Curve3::circle(
                 Point3::new(x, 0.0, 0.0),
                 Vec3::unit_z(),
