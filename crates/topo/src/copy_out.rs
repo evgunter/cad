@@ -43,8 +43,9 @@
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
-//! certification that first made them (a move carries every one as
-//! data; a remap keeps a locus over its pair as it was ordered), so a
+//! certification that first made them (a move carries every certificate
+//! as data and drops the locus, which the copy derives; a remap keeps a
+//! locus over its pair as it was ordered), so a
 //! copy is compared with a plain build in two parts: every stored number
 //! but a certificate-kind field (an edge's certificate and locus, a row's
 //! certificate and support) bit for bit against the plain body, and the
@@ -198,6 +199,9 @@ where
     }
     // One reader for every edge's reach, as tier 3's check 2 holds one.
     let wedges = crate::wedge_reach::WedgeReach::new(body, band);
+    // The arena is read raw, not through the edge view: the rebuild keeps
+    // every slot at its version, and a curve no edge names is refused by
+    // name, neither of which a per-edge view offers.
     let curves = rekeyed(&body.curves, |curve, geom| match geom {
         CurveGeom::NullScaffold(null) => Ok(CurveGeom::NullScaffold(*null)),
         CurveGeom::Certified(stored) => {
@@ -283,6 +287,10 @@ where
         )
     };
     let read = geom_brep::TangentFree::of(reach.bounds());
+    // `Callers`, not `Kernels`: the interval was decided at the source's
+    // scalar, and where the source is not its base bit for bit (a dual
+    // over an enclosure) the base may read it refused; that is a finding
+    // the finish reports, not a kernel bug to panic on.
     crate::policy_lane::certify_stated(
         crate::policy_lane::Origin::Callers,
         spec,

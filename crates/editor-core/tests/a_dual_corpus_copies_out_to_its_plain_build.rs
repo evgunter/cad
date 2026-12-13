@@ -101,7 +101,9 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
                 differ.is_empty(),
                 "{name} {id:?}/{slot}: certificates included, the dual copy is not the plain body's own copy: {differ:?}"
             );
-            // The same by `Debug`, which does not walk the map under test.
+            // The same by `Debug`, which does not walk the map under test
+            // (an edge's `Debug` leaves out its reading and locus, which
+            // the typed comparison above holds).
             assert!(
                 format!("{copy:?}") == format!("{own:?}"),
                 "{name} {id:?}/{slot}: the dual copy prints apart from the plain body's own copy"
