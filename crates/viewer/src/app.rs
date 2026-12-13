@@ -15856,6 +15856,266 @@ mod properties_pane_tests {
         }
     }
 
+    /// REVIEW (9146 delta): an Escape a `take_escape` reader above
+    /// takes is gone for the field below it.
+    mod review_escape_order {
+        use eframe::egui;
+        use pncad::document::SlotId;
+
+        use super::{Driven, with_revolve};
+        use crate::session::{Selection, SessionOp};
+
+        fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+            egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }
+        }
+
+        /// Where the field after the row labelled `label` was painted.
+        fn field(painted: &[(String, egui::Rect)], label: &str) -> egui::Pos2 {
+            painted
+                .windows(2)
+                .find(|pair| pair[0].0 == label)
+                .map(|pair| pair[1].1.center())
+                .unwrap_or_else(|| panic!("a field follows {label:?}: {painted:?}"))
+        }
+
+        /// The revolve selected; refused text standing at the upper of
+        /// its angle and heading rows; answers the pane, the revolve,
+        /// the lower row's field and its slot.
+        fn standing_above() -> (Driven, pncad::document::RecipeNodeId, egui::Pos2, SlotId) {
+            let (mut driven, revolve) =
+                with_revolve(|revolve| vec![SessionOp::Select(Selection::Node(revolve))]);
+            let painted = driven.quiet();
+            let slots = [SlotId::RevolveAngle, SlotId::AxisHeading];
+            let mut at: Vec<(egui::Pos2, SlotId)> = slots
+                .iter()
+                .map(|&slot| (field(&painted, &driven.row(revolve, slot).label), slot))
+                .collect();
+            at.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
+            let (upper, _) = at[0];
+            let (lower, lower_slot) = at[1];
+            assert!(lower.y > upper.y + 5.0, "two rows: {at:?}");
+            driven.click_at(upper);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("5 furlongs".to_owned())]);
+            driven.frame(vec![key(egui::Key::Enter, egui::Modifiers::default())]);
+            driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "the premise: refused text stands above"
+            );
+            // The refusal said under the upper row moves the lower one.
+            let _ = lower;
+            let painted = driven.quiet();
+            let lower = field(&painted, &driven.row(revolve, lower_slot).label);
+            (driven, revolve, lower, lower_slot)
+        }
+
+        /// An edit typed into the lower field and abandoned with Escape
+        /// writes nothing.
+        #[test]
+        fn review_escape_abandons_a_typed_edit_below_standing_text() {
+            let (mut driven, _revolve, lower, _slot) = standing_above();
+            let held = driven.app.session.committed_doc().clone();
+            driven.click_at(lower);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("7".to_owned())]);
+            let before = driven.app.drafts.expr_target;
+            let typing = driven.app.typing;
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            let after = driven.app.drafts.expr_target;
+            driven.quiet();
+            assert!(
+                driven.app.session.committed_doc().bit_eq(&held),
+                "Escape abandoned the edit, so nothing was written (draft {before:?} -> {after:?}, typing {typing})"
+            );
+        }
+
+        /// The revolve selected with a length `w` declared; refused
+        /// text standing at its axis heading; answers the pane, `w`,
+        /// and where `w`'s field is.
+        fn standing_above_w() -> (Driven, pncad::document::VarId, egui::Pos2) {
+            let (mut driven, revolve) = with_revolve(|revolve| {
+                vec![
+                    SessionOp::DeclareVar {
+                        name: pncad::document::VarName::from_static("w"),
+                        value: pncad::document::FreeVar::continuous(
+                            pncad::document::Dimension::Length,
+                            0.004,
+                        ),
+                    },
+                    SessionOp::Select(Selection::Node(revolve)),
+                ]
+            });
+            let painted = driven.quiet();
+            let at = field(&painted, &driven.row(revolve, SlotId::AxisHeading).label);
+            driven.click_at(at);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("5 furlongs".to_owned())]);
+            driven.frame(vec![key(egui::Key::Enter, egui::Modifiers::default())]);
+            let painted = driven.quiet();
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "the premise: refused text stands above"
+            );
+            let w = crate::props::variable_rows(driven.app.session.doc())
+                .into_iter()
+                .find(|row| crate::tree::spelled_var(&row.label) == "w")
+                .expect("w is declared")
+                .var;
+            let below = painted
+                .iter()
+                .find(|(run, _)| run == "variables")
+                .map(|(_, rect)| rect.bottom())
+                .unwrap_or_else(|| panic!("the variables list: {painted:?}"));
+            let at = painted
+                .iter()
+                .find(|(run, rect)| rect.top() > below && run.trim_start().starts_with("w"))
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("w's field: {painted:?}"));
+            (driven, w, at)
+        }
+
+        /// **The `edit w` door's focus**, then an edit typed into `w`
+        /// and abandoned with Escape: nothing is written.
+        #[test]
+        fn review_escape_abandons_a_variable_edit_below_standing_text() {
+            let (mut driven, w, _) = standing_above_w();
+            let held = driven.app.session.committed_doc().clone();
+            driven.app.drafts.variable_focus = Some(crate::drafts::VariableFocus::Var(w));
+            driven.frame(Vec::new());
+            driven.frame(Vec::new());
+            assert!(driven.ctx.text_edit_focused(), "the premise: w's field has the keyboard");
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("9".to_owned())]);
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            let after = driven.app.drafts.expr_target;
+            driven.quiet();
+            assert!(
+                driven.app.session.committed_doc().bit_eq(&held),
+                "Escape abandoned w's edit, so nothing was written (standing after: {after:?})"
+            );
+        }
+
+        /// A drag on `w`'s field abandoned with Escape writes nothing.
+        #[test]
+        fn review_escape_abandons_a_variable_drag_below_standing_text() {
+            let (mut driven, _, from) = standing_above_w();
+            let held = driven.app.session.committed_doc().clone();
+            let button = |at, pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let to = from + egui::vec2(60.0, 0.0);
+            driven.frame(vec![egui::Event::PointerMoved(from)]);
+            driven.frame(vec![button(from, true)]);
+            for step in 1..=6 {
+                driven.frame(vec![egui::Event::PointerMoved(
+                    from.lerp(to, step as f32 / 6.0),
+                )]);
+            }
+            let gesture = !driven.app.session.doc().bit_eq(&held);
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            let after = driven.app.drafts.expr_target;
+            driven.frame(vec![button(to, false)]);
+            driven.quiet();
+            assert!(
+                driven.app.session.committed_doc().bit_eq(&held),
+                "Escape abandoned the drag on w, so nothing was written (previewing {gesture}, standing after {after:?})"
+            );
+        }
+
+        /// A label's text selection is let go of on Escape (egui's
+        /// `LabelSelectionState`, read at the end of the pass).
+        #[test]
+        fn review_escape_lets_go_of_a_label_selection() {
+            let mut driven = Driven::with(Vec::new());
+            let painted = driven.quiet();
+            let rect = painted
+                .iter()
+                .find(|(run, _)| run == "untitled")
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("a label: {painted:?}"));
+            let (from, to) = (rect.left_center() + egui::vec2(1.0, 0.0), rect.right_center() - egui::vec2(1.0, 0.0));
+            let button = |at, pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(from)]);
+            driven.frame(vec![button(from, true)]);
+            for step in 1..=4 {
+                driven.frame(vec![egui::Event::PointerMoved(from.lerp(to, step as f32 / 4.0))]);
+            }
+            driven.frame(vec![button(to, false)]);
+            driven.frame(Vec::new());
+            let selected = |driven: &Driven| {
+                driven
+                    .ctx
+                    .with_plugin(|state: &mut egui::text_selection::LabelSelectionState| {
+                        state.has_selection()
+                    })
+            };
+            assert_eq!(selected(&driven), Some(true), "the premise: the label's text is selected");
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(Vec::new());
+            assert_eq!(selected(&driven), Some(false), "Escape lets go of the selection");
+        }
+
+        /// Control: the same edit with Enter lands.
+        #[test]
+        fn review_control_enter_lands_the_typed_edit_below() {
+            let (mut driven, _, lower, _) = standing_above();
+            let held = driven.app.session.committed_doc().clone();
+            driven.click_at(lower);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("7".to_owned())]);
+            driven.frame(vec![key(egui::Key::Enter, egui::Modifiers::default())]);
+            driven.quiet();
+            assert!(
+                !driven.app.session.committed_doc().bit_eq(&held),
+                "Enter lands the edit"
+            );
+        }
+
+        /// A drag on the lower field abandoned with Escape writes
+        /// nothing.
+        #[test]
+        fn review_escape_abandons_a_drag_below_standing_text() {
+            let (mut driven, _, lower, _) = standing_above();
+            let held = driven.app.session.committed_doc().clone();
+            let button = |at, pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let to = lower + egui::vec2(60.0, 0.0);
+            driven.frame(vec![egui::Event::PointerMoved(lower)]);
+            driven.frame(vec![button(lower, true)]);
+            for step in 1..=6 {
+                driven.frame(vec![egui::Event::PointerMoved(
+                    lower.lerp(to, step as f32 / 6.0),
+                )]);
+            }
+            driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
+            driven.frame(vec![button(to, false)]);
+            driven.quiet();
+            assert!(
+                driven.app.session.committed_doc().bit_eq(&held),
+                "Escape abandoned the drag, so nothing was written"
+            );
+        }
+    }
+
     /// **A slot row's value field over a refused entry** — the Properties
     /// pane's half of what `profile_editor_fields`' held-field rows ask:
     /// the startup extrude's depth, typed into as a person types.
