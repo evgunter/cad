@@ -1032,6 +1032,7 @@ fn as_the_viewer_shows_it(e: topo::BooleanError) -> String {
         marks: std::sync::Arc::default(),
         sym: std::sync::Arc::default(),
         keys: None,
+        written: None,
     }
     .to_string()
 }

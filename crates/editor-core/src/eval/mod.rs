@@ -1994,6 +1994,43 @@ pub struct NodeError {
     /// before them (an input, a slot, a cycle). A drive serves a refusal
     /// under them and counts it once. **Not persisted.**
     pub keys: Option<(ContentKey, NamingKey)>,
+    /// **The loops a failed profile wrote**, kept beside its refusal
+    /// so a surface draws them in its place rather than replaying the
+    /// program itself ([`WrittenLoops`]). `Some` for a profile whose
+    /// replay or validation refused, on the `f64` lane over the
+    /// nominal; `None` for every other failure. **Not persisted.**
+    pub written: Option<Arc<WrittenLoops>>,
+}
+
+/// **What a failed profile wrote, as far as it got**: each kernel loop
+/// replayed at the nominal, on the plane the profile is drawn on
+/// ([`NodeError::written`]).
+#[derive(Debug, Clone)]
+pub struct WrittenLoops {
+    /// The frame the profile is drawn on, in its space's coordinates;
+    /// `None` for a free profile, whose loops stand on its own `xy`.
+    pub frame: Option<geom_core::RigidMotion<f64>>,
+    /// One per kernel loop, in the order a refusal's indices count
+    /// them ([`NodeErrorKind::Profile`]'s `SegmentRef`s index these).
+    pub loops: Vec<WrittenLoop>,
+}
+
+/// One kernel loop of a failed profile ([`WrittenLoops`]).
+#[derive(Debug, Clone)]
+pub enum WrittenLoop {
+    /// The loop replayed whole; validation is what refused, if anything
+    /// did.
+    Closed(profile::ConstructedLoop<f64>),
+    /// The loop's replay refused at a step ([`profile::ReplayError`],
+    /// whose `raised_at` names it). `drawn` is the longest prefix
+    /// before that step that replays as an open chain, `None` where no
+    /// leg before it does.
+    Cut {
+        /// The prefix drawn.
+        drawn: Option<profile::PlanarChain<f64>>,
+        /// The replay's refusal.
+        error: profile::ReplayError<f64>,
+    },
 }
 
 /// **An evaluation refusal, carried into a document-layer
@@ -4455,6 +4492,19 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// **`frame` at `f64`, where this lane is the first pass**
+    /// ([`Self::pass_one`]'s condition): `Some(None)` for a profile
+    /// drawn on no frame, and `None` on every other scalar. What a
+    /// failed profile's kept loops are placed by
+    /// ([`WrittenLoops::frame`]).
+    fn first_pass_frame(
+        _frame: Option<&geom_core::RigidMotion<Self>>,
+        _params: &crate::expr::VarEnv<Self>,
+        _nominal: &crate::expr::VarEnv<f64>,
+    ) -> Option<Option<geom_core::RigidMotion<f64>>> {
+        None
+    }
+
     /// [`Self::pass_one`] for a path's chain.
     fn path_pass_one<'p>(
         _chain: &'p profile::PlanarChain<f64>,
@@ -4502,6 +4552,14 @@ impl ProfileLane for f64 {
         nominal: &crate::expr::VarEnv<f64>,
     ) -> Option<&'p profile::ValidatedProfile<f64>> {
         binds_nominal(params, nominal).then_some(validated)
+    }
+
+    fn first_pass_frame(
+        frame: Option<&geom_core::RigidMotion<f64>>,
+        params: &crate::expr::VarEnv<f64>,
+        nominal: &crate::expr::VarEnv<f64>,
+    ) -> Option<Option<geom_core::RigidMotion<f64>>> {
+        binds_nominal(params, nominal).then(|| frame.cloned())
     }
 
     fn path_pass_one<'p>(
@@ -5436,6 +5494,7 @@ impl RecordBinding {
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
+                written: None,
             }),
             reused: false,
         })
@@ -6023,6 +6082,7 @@ where
                     marks: Arc::default(),
                     sym: Arc::default(),
                     keys: None,
+                    written: None,
                 }),
             );
         }
@@ -6316,6 +6376,7 @@ where
                     marks: Arc::default(),
                     sym: Arc::default(),
                     keys: None,
+                    written: None,
                 }),
             )
         })
@@ -6517,6 +6578,7 @@ where
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
+                written: None,
             }),
             reused: false,
         },
@@ -6529,6 +6591,7 @@ where
                 marks: Arc::default(),
                 sym: Arc::default(),
                 keys: None,
+                written: None,
             }),
             reused: false,
         },
@@ -6921,7 +6984,9 @@ where
     let bracket = geom_core::k_stats::Bracket::open();
     // A failure carries what the frame recorded on the way to it,
     // whether or not the op ran.
-    let fail = |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| {
+    let failed = |bracket: geom_core::k_stats::Bracket,
+                  kind: NodeErrorKind,
+                  written: Option<Arc<WrittenLoops>>| {
         let recorded = bracket.finish();
         NodeStep {
             result: NodeResult::Failed(NodeError {
@@ -6932,10 +6997,12 @@ where
                 marks: Arc::new(recorded.marks),
                 sym: Arc::default(),
                 keys: None,
+                written,
             }),
             reused: false,
         }
     };
+    let fail = |bracket: geom_core::k_stats::Bracket, kind: NodeErrorKind| failed(bracket, kind, None);
     let Some(node) = doc.node(id) else {
         // Unreachable: the schedule only lists live nodes.
         return fail(bracket, NodeErrorKind::MissingInput { input: id });
@@ -7083,7 +7150,15 @@ where
                 };
             let pre = match wire::prepare_profile(&resolved, &program.ids, tol) {
                 Ok(pre) => pre,
-                Err(kind) => return fail(bracket, kind),
+                Err(kind) => {
+                    // What the refused program wrote is drawn in its
+                    // place, on the frame it is drawn on, where this
+                    // lane is the first pass.
+                    let written = wire::written_loops(&resolved, drawn.map(|d| d.on), tol, |m| {
+                        T::first_pass_frame(m, op_env.lane.params, op_env.lane.nominal)
+                    });
+                    return failed(bracket, kind, written.map(Arc::new));
+                }
             };
             // The lane's form: the first pass's validated form where the
             // `f64` lane IS the first pass (`ProfileLane`), and otherwise
@@ -7388,6 +7463,7 @@ where
                 marks: Arc::new(recorded.marks),
                 sym: Arc::default(),
                 keys: Some((content_key, naming_key)),
+                written: None,
             }),
             reused: false,
         },

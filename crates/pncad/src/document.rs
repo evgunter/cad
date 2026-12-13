@@ -371,6 +371,8 @@ pub use editor_core::{
     PoseValue, PriorRefusal, SplitSide, StoodBy, Stop, Stopped, ValuePayload, evaluate,
 };
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
+// What a failed profile wrote, kept beside its refusal (`NodeError::written`).
+pub use editor_core::{WrittenLoop, WrittenLoops};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
 // computing frame a test runs an evaluation in: a test's setting, which
 // only a test build compiles.

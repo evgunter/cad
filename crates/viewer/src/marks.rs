@@ -723,6 +723,11 @@ pub struct EdgeOverlay {
     /// profile-on-a-face form's preview is a trace, never a profile's
     /// loops.)
     pub profiles: Vec<[f32; 3]>,
+    /// **Profiles with no value, drawn as the loops they wrote**
+    /// (`crate::sketch::StandIn`), in the stand-in mark: in the
+    /// document, and standing in for what it failed to make. Their
+    /// failing place is in [`Self::site`].
+    pub stand_ins: Vec<[f32; 3]>,
 }
 
 vocabulary! {
@@ -738,6 +743,9 @@ vocabulary! {
     ///
     /// - A committed profile is first: it is the backdrop the rest is
     ///   placed against.
+    /// - A failed profile's loops are with the committed profiles,
+    ///   under all the rest: they are the document's, in the stand-in
+    ///   mark, and their failing place is lit in the site's lane.
     /// - A construction is over the committed profiles and under the
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
@@ -752,6 +760,8 @@ vocabulary! {
     pub enum EdgeLane {
         /// [`EdgeOverlay::profiles`].
         Profile,
+        /// [`EdgeOverlay::stand_ins`].
+        StandIn,
         /// [`EdgeOverlay::construction`].
         Construction,
         /// [`EdgeOverlay::preview`].
@@ -791,6 +801,7 @@ impl EdgeOverlay {
     pub fn lane(&self, lane: EdgeLane) -> &[[f32; 3]] {
         match lane {
             EdgeLane::Profile => &self.profiles,
+            EdgeLane::StandIn => &self.stand_ins,
             EdgeLane::Construction => &self.construction,
             EdgeLane::Preview => &self.preview,
             EdgeLane::Site => &self.site,
@@ -811,9 +822,11 @@ impl EdgeOverlay {
             // A site's legs span every stand-in a failure is lit on, of
             // no one instance, so they composite over the unprobed body
             // base; the probe tint is the face's to carry.
-            EdgeLane::Profile | EdgeLane::Construction | EdgeLane::Preview | EdgeLane::Site => {
-                false
-            }
+            EdgeLane::Profile
+            | EdgeLane::StandIn
+            | EdgeLane::Construction
+            | EdgeLane::Preview
+            | EdgeLane::Site => false,
         }
     }
 }
@@ -924,6 +937,7 @@ pub fn edge_overlay(
         preview: Vec::new(),
         construction: Vec::new(),
         profiles: Vec::new(),
+        stand_ins: Vec::new(),
     }
 }
 

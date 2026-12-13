@@ -339,6 +339,7 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
             marks: Arc::new(record.marks),
             sym: Arc::default(),
             keys: None,
+            written: None,
         }),
         reused: false,
     };
@@ -764,6 +765,7 @@ mod tests {
                 marks: std::sync::Arc::default(),
                 sym: Arc::default(),
                 keys: None,
+                written: None,
             }),
         );
         results.insert(held.node, NodeResult::Members(Arc::clone(&held)));

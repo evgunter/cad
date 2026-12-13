@@ -45,8 +45,9 @@
 use pncad::document::{
     DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    SpokenNode, StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceRefusal, TraceSense,
-    ValuePayload, WrittenLoopFault, resolve_written_loops,
+    NodeErrorKind, NodeResult, SpokenNode, StepArg, StepId, StepShape, TraceCrossing,
+    TracePassage, TraceRefusal, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault,
+    WrittenLoops, resolve_written_loops,
 };
 use pncad::geom_core::{Arc2, Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::program::{FilletConstruction, replay_drawn};
@@ -2052,6 +2053,10 @@ pub struct CommittedProfile {
     /// Whether this is a datum's square rather than a profile's loops:
     /// what a pick of it is ([`crate::pickindex::PickedKind::Datum`]).
     pub datum: bool,
+    /// **The failure this drawing stands in for**, where it is a
+    /// profile with no value drawn as the loops it wrote
+    /// ([`StandIn`]); `None` for a profile that validated, and a datum.
+    pub stand_in: Option<StandIn>,
     /// The picture this drawing is in — the space of the node's own, or
     /// the one a copy showing it is drawn in, or a free profile's own:
     /// what its display frame and a space's hide are read off
@@ -2253,6 +2258,7 @@ fn datum_drawing(
             open(vec![[0.0, 0.0], [0.0, h]]),
         ],
         datum: true,
+        stand_in: None,
         frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
         copy: None,
     })
@@ -2578,16 +2584,25 @@ pub fn drawn_plane(evaluation: Option<&Evaluation<f64>>, node: RecipeNodeId) -> 
         .unwrap_or_else(profile_plane)
 }
 
-/// `node`'s drawing: `None` for a node with no validated profile
-/// value, `Err` for one whose loops cannot be flattened; [`committed`]
-/// asks it of a profile ([`crate::world::outline_kind`]).
+/// `node`'s drawing: its validated loops, or for a profile that failed
+/// the loops it wrote standing in for it ([`stand_in_drawing`]); `None`
+/// for a node with neither, `Err` for one whose loops cannot be
+/// flattened. [`committed`] asks it of a profile
+/// ([`crate::world::outline_kind`]).
 fn drawing(
     doc: &Doc<ProfileProgram>,
     evaluation: &Evaluation<f64>,
     chord: f64,
     node: RecipeNodeId,
 ) -> Option<Result<CommittedProfile, ()>> {
-    let ValuePayload::Profile(profile) = &evaluation.value(node)?.payload else {
+    let Some(value) = evaluation.value(node) else {
+        let NodeResult::Failed(failed) = evaluation.result(node)? else {
+            return None;
+        };
+        let written = failed.written.as_deref()?;
+        return Some(stand_in_drawing(doc, node, written, &failed.kind, chord));
+    };
+    let ValuePayload::Profile(profile) = &value.payload else {
         return None;
     };
     let Ok(plane) = on_its_frame(profile) else {
@@ -2616,11 +2631,194 @@ fn drawing(
                 plane,
                 loops,
                 datum: false,
+                stand_in: None,
                 frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
                 copy: None,
             })
             .map_err(|_| ()),
     )
+}
+
+/// **A failed profile's stand-in mark** ([`CommittedProfile::stand_in`]):
+/// the drawing is the loops the profile wrote, as far as they got
+/// ([`WrittenLoops`]), and `lit` is the failing place on them.
+#[derive(Clone, Debug, Default)]
+pub struct StandIn {
+    /// The failing place, as polylines in the frame of the drawing's
+    /// [`PreviewLoop::points`]: each segment the refusal names, each
+    /// whole loop it names, and the last leg drawn of a loop its replay
+    /// cut short. Empty where the refusal names no place the loops
+    /// draw.
+    pub lit: Vec<Vec<[f64; 2]>>,
+}
+
+impl StandIn {
+    /// **Where the failure's callout stands**: the middle point of the
+    /// first lit polyline, on `plane`; `None` where nothing is lit.
+    #[must_use]
+    pub fn site_on(&self, plane: &SketchPlane<f64>) -> Option<Point3<f64>> {
+        let first = self.lit.first()?;
+        let [x, y] = *first.get(first.len() / 2)?;
+        Some(plane.to_world(Point2::new(x, y)))
+    }
+}
+
+/// **A failed profile drawn as the loops it wrote** (README, the
+/// stand-in paragraph): on the frame they were written on, each whole
+/// loop closed, each loop its replay refused as the prefix before the
+/// refused step, and the place `kind` names lit ([`StandIn`]). `Err`
+/// for loops that cannot be flattened, or a frame that does not
+/// compose.
+fn stand_in_drawing(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    written: &WrittenLoops,
+    kind: &NodeErrorKind,
+    chord: f64,
+) -> Result<CommittedProfile, ()> {
+    let xy = profile_plane();
+    let plane = match &written.frame {
+        None => xy,
+        Some(frame) => SketchPlane::from_frame(frame.compose(xy.frame()).map_err(|_| ())?),
+    };
+    let mut loops = Vec::with_capacity(written.loops.len());
+    for (index, lp) in written.loops.iter().enumerate() {
+        let (points, vertices, end) = match lp {
+            WrittenLoop::Closed(lp) => {
+                let arcs = lp.segments().iter().map(|s| match *s {
+                    pncad::profile::ConstructedSegment::Line { .. } => None,
+                    pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
+                });
+                let (points, vertices) = flatten(lp.vertices(), arcs, chord).map_err(|_| ())?;
+                (points, vertices, LoopEnd::Closed)
+            }
+            WrittenLoop::Cut { drawn, error } => {
+                let (points, vertices) = match drawn {
+                    Some(chain) => {
+                        let legs: Vec<_> = chain.legs().collect();
+                        let ends: Vec<Point2<f64>> = core::iter::once(chain.start())
+                            .chain(legs.iter().map(|leg| leg.to))
+                            .collect();
+                        let arcs = (legs.iter())
+                            .map(|leg| match leg.segment {
+                                pncad::profile::ConstructedSegment::Line { .. } => None,
+                                pncad::profile::ConstructedSegment::Arc { arc, .. } => Some(arc),
+                            })
+                            .chain(core::iter::once(None));
+                        flatten(&ends, arcs, chord).map_err(|_| ())?
+                    }
+                    None => (Vec::new(), Vec::new()),
+                };
+                let cut = Cut {
+                    refusal: refusal(index, error),
+                    closes: false,
+                };
+                (points, vertices, LoopEnd::Refused(cut))
+            }
+        };
+        loops.push(PreviewLoop {
+            points,
+            vertices,
+            end,
+        });
+    }
+    let lit = lit_place(&loops, kind);
+    loops.retain(|lp| !lp.points.is_empty());
+    Ok(CommittedProfile {
+        node,
+        plane,
+        loops,
+        datum: false,
+        stand_in: Some(StandIn { lit }),
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+        copy: None,
+    })
+}
+
+/// **The place a profile's refusal names, on the loops it wrote**
+/// ([`StandIn::lit`]): `loops` indexed as the refusal counts kernel
+/// loops.
+fn lit_place(loops: &[PreviewLoop], kind: &NodeErrorKind) -> Vec<Vec<[f64; 2]>> {
+    use pncad::profile::{EscalationSite, ProfileError as E, SegmentRef};
+    let segment = |at: &SegmentRef| -> Option<Vec<[f64; 2]>> {
+        let lp = loops.get(at.loop_index)?;
+        let start = *lp.vertices.get(at.segment_index)?;
+        let mut out = match lp.vertices.get(at.segment_index + 1) {
+            Some(&end) => lp.points.get(start..=end)?.to_vec(),
+            None => lp.points.get(start..)?.to_vec(),
+        };
+        if at.segment_index + 1 == lp.vertices.len() && lp.end.closes() {
+            out.extend(lp.points.first());
+        }
+        Some(out)
+    };
+    let whole = |index: usize| -> Option<Vec<[f64; 2]>> {
+        let lp = loops.get(index)?;
+        let mut out = lp.points.clone();
+        if lp.end.closes() {
+            out.extend(lp.points.first());
+        }
+        Some(out)
+    };
+    let error = match kind {
+        NodeErrorKind::Profile(error) => Some(error),
+        NodeErrorKind::RepeatedProfile { error, .. } => Some(&**error),
+        _ => None,
+    };
+    let mut lit: Vec<Vec<[f64; 2]>> = match error {
+        Some(
+            E::DegenerateSegment(at)
+            | E::NearFullArc(at)
+            | E::InconsistentArc { at, .. }
+            | E::ArcBelowSceneResolution { at, .. }
+            | E::Escalated {
+                site: EscalationSite::Segment(at),
+                ..
+            },
+        ) => segment(at).into_iter().collect(),
+        Some(
+            E::NonSimple { first, second, .. }
+            | E::TangentialContact { first, second }
+            | E::TangencyContradicted { first, second, .. }
+            | E::Escalated {
+                site: EscalationSite::SegmentPair(first, second),
+                ..
+            },
+        ) => [first, second].into_iter().filter_map(segment).collect(),
+        Some(
+            E::EmptyLoop { loop_index }
+            | E::TangentJointOutOfRange { loop_index, .. }
+            | E::TangentJointOnFullTurn { loop_index }
+            | E::SliverLoop { loop_index }
+            | E::NestingTooDeep { loop_index, .. }
+            | E::Escalated {
+                site: EscalationSite::Loop { loop_index },
+                ..
+            },
+        ) => whole(*loop_index).into_iter().collect(),
+        Some(E::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        }) => [*loop_index, *against_loop]
+            .into_iter()
+            .filter_map(whole)
+            .collect(),
+        Some(E::MultipleOuterLoops { outer_loops }) => {
+            outer_loops.iter().copied().filter_map(whole).collect()
+        }
+        Some(E::Band(_) | E::PlaneNotFinite | E::Structure(_)) | None => Vec::new(),
+    };
+    // A loop its replay cut short stops where the refused step would
+    // have gone on from: its last leg drawn.
+    lit.extend(loops.iter().filter_map(|lp| {
+        lp.end.refusal()?;
+        let [.., from, to] = lp.vertices[..] else {
+            return None;
+        };
+        lp.points.get(from..=to).map(<[_]>::to_vec)
+    }));
+    lit.retain(|polyline| !polyline.is_empty());
+    lit
 }
 
 /// **A lattice tip state in words.**

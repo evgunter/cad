@@ -1977,6 +1977,71 @@ pub(crate) fn prepare_profile(
     })
 }
 
+/// **What a refused profile program wrote, as far as it got**
+/// ([`super::WrittenLoops`]): each kernel loop of `resolved` replayed,
+/// a refused one as the longest prefix before its refused step that
+/// replays open, on the frame `on` carried over the loops' reach.
+/// `at_f64` gives that frame at `f64` where the lane is the first pass
+/// ([`super::ProfileLane::first_pass_frame`]); `None` on any other
+/// lane, and where the frame does not carry the loops.
+///
+/// Every decision here is made aside and dropped: the node's log is
+/// what its refusal decided, and drawing it decides nothing for it.
+pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
+    resolved: &crate::ResolvedProgram<f64>,
+    on: Option<trace::OnFrame<T>>,
+    tol: Tol,
+    at_f64: impl Fn(Option<&RigidMotion<T>>) -> Option<Option<RigidMotion<f64>>>,
+) -> Option<super::WrittenLoops> {
+    use super::WrittenLoop;
+    at_f64(None)?;
+    let (written, _aside) = geom_core::k_stats::detached(|| {
+        let loops: Vec<WrittenLoop> = (resolved.loops.iter())
+            .map(|steps| match profile::replay(steps, tol) {
+                Ok(lp) => WrittenLoop::Closed(lp),
+                Err(error) => WrittenLoop::Cut {
+                    drawn: (1..=error.raised_at().min(steps.len()))
+                        .rev()
+                        .find_map(|end| profile::replay_open(&steps[..end], tol).ok()),
+                    error,
+                },
+            })
+            .collect();
+        let frame = match on {
+            None => None,
+            Some(on) => Some(on.carrying(Ok(written_reach(&loops)), tol).ok()?),
+        };
+        Some(super::WrittenLoops {
+            frame: at_f64(frame.as_ref().map(|f| &**f.map()))?,
+            loops,
+        })
+    });
+    written
+}
+
+/// How far from the profile's origin its written loops reach: every
+/// vertex, and every arc's carrier whole.
+fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
+    use profile::ConstructedSegment as S;
+    let point = |p: geom_core::Point2<f64>| p.x.hypot(p.y);
+    let segment = |s: &S<f64>| match s {
+        S::Line { .. } => 0.0,
+        S::Arc { arc, .. } => point(arc.centre) + arc.radius.abs(),
+    };
+    let reach = |lp: &super::WrittenLoop| match lp {
+        super::WrittenLoop::Closed(lp) => (lp.vertices().iter().map(|&p| point(p)))
+            .chain(lp.segments().iter().map(segment))
+            .fold(0.0, f64::max),
+        super::WrittenLoop::Cut { drawn, .. } => (drawn.iter())
+            .flat_map(|chain| {
+                core::iter::once(point(chain.start()))
+                    .chain(chain.legs().flat_map(|leg| [point(leg.to), segment(&leg.segment)]))
+            })
+            .fold(0.0, f64::max),
+    };
+    loops.iter().map(reach).fold(0.0, f64::max)
+}
+
 /// A program's kernel loops resolved at the nominal, with a profile's
 /// written-address map: what the content key reads
 /// ([`OpInput::resolved_program`]).

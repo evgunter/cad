@@ -394,6 +394,9 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
         EdgeLane::Site => "tint(base, uniforms.site)",
+        // A failed profile's loops stand in for what it did not make,
+        // in the mark a stand-in body wears, over the same base.
+        EdgeLane::StandIn => "tint(base, uniforms.stand_in)",
         // A preview is not in the document, and says so in the probe
         // mark — G3's "not committed" — over the same base.
         EdgeLane::Preview => "tint(base, uniforms.probe)",
@@ -508,6 +511,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
             hollow: HELD_EDGE_HOLLOW,
         },
         EdgeLane::Profile
+        | EdgeLane::StandIn
         | EdgeLane::Construction
         | EdgeLane::Preview
         | EdgeLane::Site
@@ -2162,9 +2166,10 @@ mod tests {
             preview: segment(2.0),
             construction: segment(1.5),
             profiles: segment(1.0),
+            stand_ins: segment(1.25),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 7 * QUAD_CORNERS.len());
+        assert_eq!(positions.len(), 8 * QUAD_CORNERS.len());
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
