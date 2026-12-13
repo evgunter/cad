@@ -29,8 +29,9 @@ or a spline chart's iso beside an enclosure-read row) is reached only
 for `OnShared::Read`. At `OnShared::Alone` the corner gets only
 `alone_run` (two conics) or the quadrant readings (`vertex_corner`,
 `curves_corner`: a plane or a cylinder, decided angles); at
-`OnShared::Nothing` it gets nothing, so `plane_part_corners` is `None` off
-a plane in any case. A straight angle of a coordinate line and a curve
+`OnShared::Nothing` it gets nothing. (`plane_part_corners` refuses off a
+plane by its own gate, so the distance path does not ask this there.) A
+straight angle of a coordinate line and a curve
 at a vertex shared alone on a cylinder is therefore read by no reading
 at any depth, as forms 2 and 3 of
 `work/embedcorner/a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path.md`
