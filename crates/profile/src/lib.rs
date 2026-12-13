@@ -1295,7 +1295,7 @@ mod lowering_tests {
     /// an ulp — comes back at `Interval` as the degenerate enclosure of
     /// the stored value, not of a re-derived one.
     #[test]
-    fn map_scalar_carries_the_stored_carrier() {
+    fn fixture_at_carries_the_stored_carrier() {
         let chain = lower_chain(&discriminating());
         let nudged: Vec<_> = chain
             .into_iter()
