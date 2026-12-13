@@ -650,3 +650,9 @@ Usage, per `get_session` at each phase's end:
 - The ripple is contained by making `StoresFoot` a supertrait of geom-brep's `ScalarLanes`, which topo and sweep already bound on about 500 times.
 - Not a method on `Decide`: that changes the core scalar trait every program builds on, which is a design change beyond this unit.
 - The two traits are written as one rule, and are two traits only because they live in two crates.
+
+**2026-12-13 09:59Z, the door lane's door commit forwarded to the foot lane.**
+- Commit `1864c316c8`. `decide_admit` now takes `&impl Encloses`, a `geom_core` trait with `over` and `length`, and derives the reach from it.
+- Four mints implement it, plus a test door. A roster test (`geom-core/tests/enclosure_mints.rs`) is what holds "only a proving search mints one".
+- `StoreRefusal::OutsideBracket` becomes `Unadmitted::Outside`.
+- The door's review will check whether a roster test is enough of a seal for a public trait.
