@@ -5774,7 +5774,7 @@ struct ArcVerbLeg<T: Real> {
 
 /// **A hop's stride**: the director and length of the line a
 /// point-to-point verb draws along `d`, minted once
-/// ([`seg::mint_stride_or`]) from the chord, its quotient's unit the
+/// ([`seg::mint_stride`]) from the chord, its quotient's unit the
 /// chord's ray ([`chord_director`]) where the chord names none. The
 /// verb's junction checks read its director, and the segment records it
 /// where it starts at the hop's origin, so validation mints nothing for
@@ -5785,15 +5785,15 @@ struct ArcVerbLeg<T: Real> {
 /// [`PathError::Escalated`] where the hop lies along an axis and which
 /// way is undecided over the box.
 fn hop_stride<T: Decide>(d: Vec2<T>) -> Result<Stride<T>, PathError<T>> {
-    let (unit, length) = UnitVec2::chord(d);
     let witness = d.norm_witness();
-    let unit = if !is_finite_length(witness) || geom_core::is_exact_zero(witness) {
-        chord_director(d)
+    let minted = if !is_finite_length(witness) || geom_core::is_exact_zero(witness) {
+        // A chord that names no direction: its ray stands in, beside the
+        // chord's length, for the junction gate to refuse.
+        seg::mint_stride_with(d, || Stride::new(chord_director(d), UnitVec2::chord(d).1))
     } else {
-        unit
+        seg::mint_stride(d)
     };
-    seg::mint_stride_or(d, Stride::new(unit, length))
-        .map_err(|unsigned| PathError::escalated(unsigned.source))
+    minted.map_err(|unsigned| PathError::escalated(unsigned.source))
 }
 
 /// The vector `v` rotated by `by` radians — the one spelling of a

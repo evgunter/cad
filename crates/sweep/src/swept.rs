@@ -425,6 +425,10 @@ impl<T: Real> Traversed<T> {
     /// near-collinear pair within the band, so the director can differ
     /// from the run's chord `a_first → b_last` by about margin/ℓ, and the
     /// end it reaches from the stored last endpoint by about the margin.
+    /// A door takes the stored endpoint for the run's vertex and the
+    /// stride for its carrier and wall (the certifier meters the one
+    /// against the other); the revolve's line wall, which must pass
+    /// through both vertices, reads the endpoints.
     pub(crate) fn continued(self, next: Self) -> Self {
         Self(match (self.0, next.0) {
             (SegmentKind::Line { stride }, SegmentKind::Line { stride: more }) => {
@@ -711,10 +715,10 @@ pub(crate) fn sketch_direction<T: Real, S: SweptChord<T>>(seg: &S) -> UnitVec2<T
 }
 
 /// **A line's right normal**, its recorded director turned a quarter
-/// clockwise ([`UnitVec2::right_normal`]), so a frame turned onto it
+/// clockwise (the quarter turn negated), so a frame turned onto it
 /// ([`Placing::frame_onto`]) holds it placed node for node.
 pub(crate) fn sketch_right_normal<T: Real>(stride: profile::Stride<T>) -> UnitVec2<T> {
-    stride.director().right_normal()
+    -stride.director().quarter_turn()
 }
 
 /// **A placed arc's carrier ends ARE its sketch carrier's ends, placed**:

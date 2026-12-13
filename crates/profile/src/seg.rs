@@ -697,11 +697,13 @@ fn check_carrier<T: Decide>(
     Ok(())
 }
 
-/// **A direction minted from the vector `w`**: the axis it lies along
+/// **The axis the vector `w` lies along, with `w`'s length along it**,
 /// where one component's expression is proved zero
 /// ([`geom_core::Expression::proves_zero`], ERROR-DESIGN E12's
-/// structural question), signed by one reading of the other component
-/// as a literal ±1; otherwise `quotient`, `w` over its length. The two
+/// structural question): the axis signed by one reading of the other
+/// component as a literal ±1, and that component signed by the same
+/// sense, so `axis·length` is `w` as a formula; `None` otherwise, where
+/// the caller takes `w` over its length. The two
 /// are spellings of one real direction, and the axis carries no width
 /// the geometry lacks, which a quotient of two values that share a
 /// parameter does (`W − W` over a box).
@@ -715,25 +717,17 @@ fn check_carrier<T: Decide>(
 /// audit row F43) is a decision, taken at the least band: which way a
 /// chord points is its sign, and how long a chord must be is the
 /// question of the gates that own its length. Where it reads Zero the
-/// quotient stands.
+/// answer is `None`.
 ///
 /// **A chord with no length** (both components proved zero, or one
-/// proved and the other reading Zero) is given no axis: it takes the
-/// quotient, which is no direction there, and the verb's junction gate
+/// proved and the other reading Zero) is given no axis: its caller takes
+/// the quotient, which is no direction there, and the verb's junction gate
 /// or validation's `vertex_separation` refuses it on that.
 ///
 /// # Errors
 ///
 /// [`AxisUnsigned`] where the sign reading escalates: the direction is
 /// along an axis and which way is undecided over the box.
-fn axis_or<T: Decide>(w: Vec2<T>, quotient: UnitVec2<T>) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
-    Ok(axis_of(w)?.map_or(quotient, |(axis, _)| axis))
-}
-
-/// **The axis `w` lies along, with `w`'s length along it** ([`axis_or`]'s
-/// question): the sensed axis and the other component signed by the
-/// same literal sense, so `axis·length` is `w` as a formula; `None`
-/// where no component is proved zero, or the sign reads Zero.
 fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsigned<T>> {
     let proved = |c: T| {
         let of = c.expression()?;
@@ -769,13 +763,13 @@ fn axis_of<T: Decide>(w: Vec2<T>) -> Result<Option<(UnitVec2<T>, T)>, AxisUnsign
 
 /// The sign of the component an axis points along
 /// (`segment_direction_axis`), read against `band`: the least band
-/// [`axis_or`] hands it.
+/// [`axis_of`] hands it.
 fn axis_sign<T: Decide>(other: T, band: Band) -> Result<Sign, Escalation> {
     decide(Gate::SegmentDirectionAxis, Margin::of(other), band)
 }
 
 /// **A minted direction lies along an axis and its sign is undecided**
-/// ([`axis_or`]). It names the expression proved zero, so at a numeric
+/// ([`axis_of`]). It names the expression proved zero, so at a numeric
 /// scalar, which carries none, this error has no values and the mint's
 /// result is read with no arm for it (`validate.rs`'s `f64` witness).
 #[derive(Clone, Copy, Debug)]
@@ -845,28 +839,30 @@ pub(crate) fn validated_kind<T: Decide, S: StoredSegment<T>>(
 ///
 /// # Errors
 ///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
 pub(crate) fn mint_stride<T: Decide>(chord: Vec2<T>) -> Result<Stride<T>, AxisUnsigned<T>> {
-    let (unit, length) = UnitVec2::chord(chord);
-    mint_stride_or(chord, Stride::new(unit, length))
+    mint_stride_with(chord, || {
+        let (unit, length) = UnitVec2::chord(chord);
+        Stride::new(unit, length)
+    })
 }
 
-/// [`mint_stride`] with `quotient` standing for the chord's unit and
-/// norm where no axis is proved: for a verb whose chord may name no
+/// [`mint_stride`] with `quotient` making the stride where no axis is
+/// proved, read only there: for a verb whose chord may name no
 /// direction and that hands its own stand-in for one.
 ///
 /// # Errors
 ///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
-pub(crate) fn mint_stride_or<T: Decide>(
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
+pub(crate) fn mint_stride_with<T: Decide>(
     chord: Vec2<T>,
-    quotient: Stride<T>,
+    quotient: impl FnOnce() -> Stride<T>,
 ) -> Result<Stride<T>, AxisUnsigned<T>> {
-    Ok(axis_of(chord)?.map_or(quotient, |(axis, length)| Stride::new(axis, length)))
+    Ok(axis_of(chord)?.map_or_else(quotient, |(axis, length)| Stride::new(axis, length)))
 }
 
 /// **The radial at `p`, minted**: the axis `p − centre` lies along, or
-/// that vector over its own length ([`UnitVec2::normalized`], [`axis_or`]). The
+/// that vector over its own length ([`UnitVec2::normalized`], [`axis_of`]). The
 /// one mint of an arc's direction from its points. The divisor is the
 /// offset's own measured length, so a minted radial is a unit by
 /// construction: a vertex that holds only its points is on the carrier
@@ -879,13 +875,13 @@ pub(crate) fn mint_stride_or<T: Decide>(
 ///
 /// # Errors
 ///
-/// [`AxisUnsigned`], as [`axis_or`] answers it.
+/// [`AxisUnsigned`], as [`axis_of`] answers it.
 pub(crate) fn mint_radial<T: Decide>(
     arc: Arc2<T>,
     p: Point2<T>,
 ) -> Result<UnitVec2<T>, AxisUnsigned<T>> {
     let w = p - arc.centre;
-    axis_or(w, UnitVec2::normalized(w))
+    Ok(axis_of(w)?.map_or_else(|| UnitVec2::normalized(w), |(axis, _)| axis))
 }
 
 /// **A stored line's stride read back against its own segment**, by
