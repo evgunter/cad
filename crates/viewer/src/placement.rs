@@ -684,6 +684,17 @@ pub fn written_side(doc: &Doc<ProfileProgram>, side: &Operand) -> Operand {
     }
 }
 
+/// **The entity a written side selects**, by its name: the last name
+/// its pose is read off ([`face_pose`]) selects, as written in `doc`;
+/// `None` where it selects none (a datum's frame).
+fn written_entity(doc: &Doc<ProfileProgram>, side: &Operand) -> Option<StableName> {
+    let written = written_side(doc, side);
+    face_pose(&written)
+        .selected_names()
+        .last()
+        .map(|&name| name.clone())
+}
+
 /// **The entity kinds a mate of `kind` reads**, at any of its seats, in
 /// the order a reader lists them.
 #[must_use]
@@ -815,6 +826,9 @@ pub enum MateSideDraft {
         /// offset taken off ([`read_offset`]), and that offset: what the
         /// side is written over once its offset changes.
         unslid: Option<Unslid>,
+        /// The entity the side selects, by its name, where it selects
+        /// one: what the panel says the side reads ([`written_entity`]).
+        entity: Option<StableName>,
     },
     /// **The picks its seats hold**.
     Picked {
@@ -849,6 +863,18 @@ impl MateSideDraft {
         }
     }
 
+    /// **A side as the bundle wrote it, said**: the entity it selects in
+    /// the chrome's words, else `as written`; `None` for any other side.
+    fn written_said(&self, by: Speaker<'_>) -> Option<String> {
+        match self {
+            Self::Written { entity, .. } => Some(entity.as_ref().map_or_else(
+                || "as written".to_owned(),
+                |name| pncad::document::sentence!(by.name(name)).to_string(),
+            )),
+            Self::Empty | Self::Picked { .. } | Self::Datum(..) => None,
+        }
+    }
+
     /// Whether the side is as the bundle wrote it.
     #[must_use]
     pub fn is_written(&self) -> bool {
@@ -870,7 +896,7 @@ impl MateSideDraft {
     /// The side as the bundle wrote it, and it unslid, where it is.
     fn written(&self) -> Option<(&RoleRead<Operand>, Option<&Unslid>)> {
         match self {
-            Self::Written { read, unslid } => Some((read, unslid.as_ref())),
+            Self::Written { read, unslid, .. } => Some((read, unslid.as_ref())),
             Self::Empty | Self::Picked { .. } | Self::Datum(..) => None,
         }
     }
@@ -888,6 +914,17 @@ impl MateSideDraft {
             (Self::Picked { first, .. }, MateSeat::One | MateSeat::Axis) => first,
             (Self::Picked { point, .. }, MateSeat::Point) => point,
             _ => unreachable!("the side was just made one of picks"),
+        }
+    }
+
+    /// **A seat's pick, where the side is one of picks**: `None` for a
+    /// side as written, a datum or nothing, which hold no pick to lose
+    /// and are left as they are.
+    fn held_mut(&mut self, seat: MateSeat) -> Option<&mut Option<HeldPick<MatePick>>> {
+        match (self, seat) {
+            (Self::Picked { first, .. }, MateSeat::One | MateSeat::Axis) => Some(first),
+            (Self::Picked { point, .. }, MateSeat::Point) => Some(point),
+            (Self::Empty | Self::Written { .. } | Self::Datum(..), _) => None,
         }
     }
 
@@ -1011,6 +1048,7 @@ impl MateRow {
         let written = |side: &RoleRead<Operand>| MateSideDraft::Written {
             read: side.clone(),
             unslid: None,
+            entity: written_entity(doc, &side.read),
         };
         let unslid = read.and_then(offset_role).map(|role| {
             let to = RoleRead {
@@ -1031,6 +1069,7 @@ impl MateRow {
             to: MateSideDraft::Written {
                 read: mate.to.clone(),
                 unslid,
+                entity: written_entity(doc, &mate.to.read),
             },
             offset,
             struck: false,
@@ -3554,7 +3593,7 @@ impl PlacementEditor {
                 let said = drafted
                     .pick(seat)
                     .map(|pick| Said(pick, by).sentence().to_string())
-                    .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
+                    .or_else(|| drafted.written_said(by));
                 roles.push((role, said));
             }
         }
@@ -3601,7 +3640,9 @@ impl PlacementEditor {
             let kind = row.kind;
             for side in [MateSide::On, MateSide::To] {
                 for &seat in MateSeat::of(kind) {
-                    let held = row.side_mut(side).seat_mut(seat);
+                    let Some(held) = row.side_mut(side).held_mut(seat) else {
+                        continue;
+                    };
                     let lost = held.as_ref().is_some_and(|held| {
                         let pick = held.pick();
                         let on = pick.on();

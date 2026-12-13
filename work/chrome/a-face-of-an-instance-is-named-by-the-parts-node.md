@@ -21,3 +21,12 @@ InstantiatePart "InstantiatePart 2" (…)` — so the instance is named, and
 which face it is. What stays is this row's other half: the header's
 Delete still targets the part's node (`PropertiesPane::entity_header_ui`
 deletes `FaceSelection::feature`), which the assembly cannot act on.
+
+## Seen again (ux exploratory drive 2, 2026-12-13)
+
+Still the case: a face picked on `pin.pncad`'s copy in `plate.pncad`
+reads `the end cap of node 8c29fb8e1f17, on "InstantiatePart 1" (…)`,
+and Properties offers `Delete node 8c29fb8e1f17` beside it. The
+placement editor's mate line, which now names the face a landed mate
+reads, says `the end cap of node 8c29fb8e1f17` as well: its words come
+from the same speaker.
