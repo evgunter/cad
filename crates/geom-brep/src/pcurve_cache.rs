@@ -3764,11 +3764,16 @@ pub struct PcurveCertificate<T: Real> {
     pub max_residual: T,
     /// The certified sup bound on `|S(P(t)) − C(t)|` over the whole
     /// span (metres) — the C2.2 between-samples limb (module docs).
-    /// Always ≥ the true sup, hence ≥ [`Self::max_residual`] for an
-    /// exact-in-family pcurve; it additionally carries the drift the
-    /// winding gate admits (see [`PcurveCache::certify`] step 4), so it
-    /// is the number to quote for "how far can this cache be from its
-    /// carrier".
+    /// It carries the drift the winding gate admits (see
+    /// [`PcurveCache::certify`] step 4), so it is the number to quote for
+    /// "how far can this cache be from its carrier". It is the bound the
+    /// lane's posture states, not a sup above every rounding: a conic's
+    /// plane image (`Channel::Along`) reads its miss from the jets'
+    /// values as computed (`[simple.conditioned]`), and that reading can
+    /// sit below the true sup, and below [`Self::max_residual`], at
+    /// rounding level (2–7 % of a sup of 2e-17 to 9e-15 m on the rows
+    /// measured). A reader that needs both limbs takes their max
+    /// ([`Self::limbs`]).
     ///
     /// For a [`Pcurve::Fitted`] cache the *quantity* changes with the
     /// chart — read [`Self::statement`] before quoting this number.
