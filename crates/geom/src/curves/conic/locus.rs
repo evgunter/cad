@@ -535,6 +535,44 @@ mod tests {
         assert_ne!(a.same_plane(&b), Some(true));
     }
 
+    /// **One circle under two seams off the grid is one locus exactly,
+    /// and its pairing gap is not zero** (reviewer row, PR 9157 at
+    /// `25c48fa6`). A seam `(x, y, 0)` about the axis `ẑ` and the seam
+    /// `(y, x, 0)` have one `x² + y²` in ℝ, so the two circles state one
+    /// `c` and one `L·Lᵀ = r²·(x² + y²)·diag(1, 1, 0)`: the exact door
+    /// reads one, and neither restates the other. The gap's rotation
+    /// `Q` is then a turn by a generic angle, its cosine and sine round,
+    /// and the gap reads about `2.6e-16·r`. So "a pair one exactly and
+    /// not a restatement is axis-aligned" (the row below) does not hold,
+    /// and a band reading the bare gap escalates on such a pair from
+    /// `r ≈ ε/2.6e-16`. RED AT THAT HEAD, for the fix pass to decide.
+    #[test]
+    fn one_circle_under_two_seams_off_the_grid_reads_a_gap_of_zero() {
+        let o = Point3::new(1.0, 2.0, 3.0);
+        let mut exact = 0;
+        for (x, y) in [
+            (0.6, 0.8),
+            (0.37, -0.91),
+            (0.123, 0.456),
+            (0.9, 0.2),
+            (0.31, 0.77),
+        ] {
+            let f = Frame::new(o, Vec3::unit_z(), Vec3::new(x, y, 0.0));
+            let u = f.u_ref();
+            let g = Frame::new(o, Vec3::unit_z(), Vec3::new(u.y, u.x, 0.0));
+            let (a, b) = (Circle::new(f, size(1e7)), Circle::new(g, size(1e7)));
+            if a.same_locus(&b) == Some(true) && !a.restates(&b) {
+                exact += 1;
+                assert_eq!(
+                    (a.pairing_gap(&b), b.pairing_gap(&a)),
+                    (0.0, 0.0),
+                    "seam ({x}, {y}): one locus exactly, off the grid"
+                );
+            }
+        }
+        assert!(exact >= 1, "no seam here swaps exactly");
+    }
+
     /// **Two statements of one locus read a pairing gap of exactly zero**
     /// ([`Conic::pairing_gap`], both orders), so a same-circle reading
     /// that decides the bare gap (`ring_path`'s `misses_in_plane`) needs

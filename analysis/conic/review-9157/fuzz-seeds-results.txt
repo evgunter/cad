@@ -1,0 +1,74 @@
+head 0xfd742ebf08e920ce exit=0 1 seed=0xfd742ebf08e920ce
+head 0x9fc0ce29433ea9cb exit=0 1 seed=0x9fc0ce29433ea9cb
+head 0x605e394913fb8379 exit=0 1 seed=0x605e394913fb8379
+head 0xb2f2d6f1d31ea227 exit=0 1 seed=0xb2f2d6f1d31ea227
+head 0x7e480d85753c24d8 exit=100 1 seed=0x7e480d85753c24d8
+head 0x616c175ca242dbaa exit=0 1 seed=0x616c175ca242dbaa
+head 0x4be68206bda4008b exit=0 1 seed=0x4be68206bda4008b
+head 0x13c6108951d9e6e6 exit=0 1 seed=0x13c6108951d9e6e6
+head 0xba5224c767cab0bf exit=0 1 seed=0xba5224c767cab0bf
+head 0xb040546adc5b44ff exit=0 1 seed=0xb040546adc5b44ff
+head 0x0184194a1131caf9 exit=0 1 seed=0x0184194a1131caf9
+head 0x8fbd8293ee15d987 exit=100 1 seed=0x8fbd8293ee15d987
+head 0xabb2290c14532f61 exit=0 1 seed=0xabb2290c14532f61
+head 0x2d9fb41c97158709 exit=0 1 seed=0x2d9fb41c97158709
+head 0x07a98f9a09176d41 exit=100 1 seed=0x07a98f9a09176d41
+head 0xf4b64c49cc3b7770 exit=100 1 seed=0xf4b64c49cc3b7770
+head 0x9a5499162d6153fb exit=0 1 seed=0x9a5499162d6153fb
+head 0xfb12547a3bcc7834 exit=0 1 seed=0xfb12547a3bcc7834
+head 0x567da8b27f973716 exit=0 1 seed=0x567da8b27f973716
+head 0x707ad6256b6542e4 exit=0 1 seed=0x707ad6256b6542e4
+head 0x391f23e391179275 exit=100 1 seed=0x391f23e391179275
+head 0xa6ea3fedf6ec3986 exit=0 1 seed=0xa6ea3fedf6ec3986
+head 0x53368a065f078fbf exit=0 1 seed=0x53368a065f078fbf
+head 0x412f10115beec502 exit=0 1 seed=0x412f10115beec502
+head 0x3dacc4b93ae01457 exit=100 1 seed=0x3dacc4b93ae01457
+head 0x551d38fe04063a82 exit=0 1 seed=0x551d38fe04063a82
+head 0x0a06893d749c2644 exit=0 1 seed=0x0a06893d749c2644
+head 0xd7498a3ec1e63a07 exit=0 1 seed=0xd7498a3ec1e63a07
+head 0x5117a9c7ad142092 exit=0 1 seed=0x5117a9c7ad142092
+head 0x39499d41db1f6f54 exit=0 1 seed=0x39499d41db1f6f54
+head 0xfe80e90576b45ebf exit=100 1 seed=0xfe80e90576b45ebf
+head 0x81e769fb914836c4 exit=0 1 seed=0x81e769fb914836c4
+head random exit=0 seed=0xa926a04318a9d2ef
+head random exit=0 seed=0x883ca2c7562382ba
+head random exit=0 seed=0x88d69cd5926d5d07
+mainparent 0xfd742ebf08e920ce exit=0 1 seed=0xfd742ebf08e920ce
+mainparent 0x9fc0ce29433ea9cb exit=0 1 seed=0x9fc0ce29433ea9cb
+mainparent 0x605e394913fb8379 exit=0 1 seed=0x605e394913fb8379
+mainparent 0xb2f2d6f1d31ea227 exit=0 1 seed=0xb2f2d6f1d31ea227
+mainparent 0x7e480d85753c24d8 exit=100 1 seed=0x7e480d85753c24d8
+mainparent 0x616c175ca242dbaa exit=0 1 seed=0x616c175ca242dbaa
+mainparent 0x4be68206bda4008b exit=0 1 seed=0x4be68206bda4008b
+mainparent 0x13c6108951d9e6e6 exit=0 1 seed=0x13c6108951d9e6e6
+mainparent 0xba5224c767cab0bf exit=0 1 seed=0xba5224c767cab0bf
+mainparent 0xb040546adc5b44ff exit=0 1 seed=0xb040546adc5b44ff
+mainparent 0x0184194a1131caf9 exit=0 1 seed=0x0184194a1131caf9
+mainparent 0x8fbd8293ee15d987 exit=100 1 seed=0x8fbd8293ee15d987
+mainparent 0xabb2290c14532f61 exit=0 1 seed=0xabb2290c14532f61
+mainparent 0x2d9fb41c97158709 exit=0 1 seed=0x2d9fb41c97158709
+mainparent 0x07a98f9a09176d41 exit=100 1 seed=0x07a98f9a09176d41
+mainparent 0xf4b64c49cc3b7770 exit=100 1 seed=0xf4b64c49cc3b7770
+mainparent 0x9a5499162d6153fb exit=0 1 seed=0x9a5499162d6153fb
+mainparent 0xfb12547a3bcc7834 exit=0 1 seed=0xfb12547a3bcc7834
+mainparent 0x567da8b27f973716 exit=0 1 seed=0x567da8b27f973716
+mainparent 0x707ad6256b6542e4 exit=0 1 seed=0x707ad6256b6542e4
+mainparent 0x391f23e391179275 exit=100 1 seed=0x391f23e391179275
+mainparent 0xa6ea3fedf6ec3986 exit=0 1 seed=0xa6ea3fedf6ec3986
+mainparent 0x53368a065f078fbf exit=0 1 seed=0x53368a065f078fbf
+mainparent 0x412f10115beec502 exit=0 1 seed=0x412f10115beec502
+mainparent 0x3dacc4b93ae01457 exit=100 1 seed=0x3dacc4b93ae01457
+mainparent 0x551d38fe04063a82 exit=0 1 seed=0x551d38fe04063a82
+mainparent 0x0a06893d749c2644 exit=0 1 seed=0x0a06893d749c2644
+mainparent 0xd7498a3ec1e63a07 exit=0 1 seed=0xd7498a3ec1e63a07
+mainparent 0x5117a9c7ad142092 exit=0 1 seed=0x5117a9c7ad142092
+mainparent 0x39499d41db1f6f54 exit=0 1 seed=0x39499d41db1f6f54
+mainparent 0xfe80e90576b45ebf exit=100 1 seed=0xfe80e90576b45ebf
+mainparent 0x81e769fb914836c4 exit=0 1 seed=0x81e769fb914836c4
+mainparent random exit=0 seed=0x2fb4e018151d0a8f
+mainparent random exit=0 seed=0xe35c72afc7a926ec
+mainparent random exit=0 seed=0xd57026d4a6fde176
+mainclean 0x7e480d85753c24d8 exit=100 "draw 28 f64: Recedes;
+mainclean 0x07a98f9a09176d41 exit=100 "draw 5 f64: Recedes;"draw 5 f64: Recedes;"draw 5 f64: Recedes;
+mainclean 0xfe80e90576b45ebf exit=100 "draw 32 f64: Recedes;"draw 32 f64: Recedes;"draw 32 f64: Recedes;
+mainclean 0xfd742ebf08e920ce exit=0 

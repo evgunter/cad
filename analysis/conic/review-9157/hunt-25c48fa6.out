@@ -1,0 +1,59 @@
+ZERO    grid/arc/quarter                                   6751
+ZERO    grid/arc/seamed                                    6751
+ZERO    grid/arc/seamed-reversed                           6751
+ZERO    grid/arc/seamed-seamed                             6751
+ZERO    grid/centre vs arc-at-vertex                       50848
+ZERO    grid/centre-at-derived vs arc                      16920
+ZERO    grid/centre-at-derived(quarter) vs arc             16920
+ZERO    grid/centre/quarter                                6751
+ZERO    grid/centre/seamed                                 6751
+ZERO    grid/centre/seamed-reversed                        6751
+ZERO    grid/centre/seamed-seamed                          6751
+ZERO    grid/circle/ellipse                                6751
+ZERO    grid/circle/ellipse-arc                            4226
+ZERO    grid/circle/ellipse-quarter                        6751
+ZERO    grid/circle/half                                   6751
+ZERO    grid/circle/quarter                                6751
+ZERO    grid/circle/reversed                               6751
+ZERO    inplane/arc/quarter                                4619
+ZERO    inplane/arc/seamed                                 5608
+ZERO    inplane/arc/seamed-reversed                        5621
+ZERO    inplane/arc/seamed-seamed                          5621
+ZERO    inplane/centre vs arc-at-vertex                    5544
+ZERO    inplane/centre-at-derived vs arc                   2304
+ZERO    inplane/centre-at-derived(quarter) vs arc          1872
+ZERO    inplane/centre/quarter                             4619
+ZERO    inplane/centre/seamed                              5611
+ZERO    inplane/centre/seamed-reversed                     5602
+ZERO    inplane/centre/seamed-seamed                       5602
+ZERO    inplane/circle/ellipse                             6625
+ZERO    inplane/circle/ellipse-arc                         569
+ZERO    inplane/circle/ellipse-quarter                     4619
+ZERO    inplane/circle/half                                6625
+ZERO    inplane/circle/quarter                             6625
+ZERO    inplane/circle/reversed                            6625
+ZERO    tilt/arc/seamed                                    3298
+ZERO    tilt/arc/seamed-reversed                           3314
+ZERO    tilt/arc/seamed-seamed                             3314
+ZERO    tilt/centre vs arc-at-vertex                       612
+ZERO    tilt/centre-at-derived vs arc                      1168
+ZERO    tilt/centre/seamed                                 3280
+ZERO    tilt/centre/seamed-reversed                        3346
+ZERO    tilt/centre/seamed-seamed                          3346
+ZERO    tilt/circle/ellipse                                6624
+ZERO    tilt/circle/ellipse-arc                            294
+ZERO    tilt/circle/half                                   6624
+ZERO    tilt/circle/reversed                               6624
+one-locus pairs: 553792 zero, 0 nonzero
+--- derived centre's exact height over the stored plane (anchor, axis), arc-held, tilted
+a=1e0: derived centre off the stored plane in 2000/2000, worst |height| 2.1378476716509177e-15 (the anchor's height is 0 by definition)
+a=1e3: derived centre off the stored plane in 2000/2000, worst |height| 1.7268781707129678e-12 (the anchor's height is 0 by definition)
+a=1e6: derived centre off the stored plane in 2000/2000, worst |height| 1.208334349478175e-9 (the anchor's height is 0 by definition)
+a=1e9: derived centre off the stored plane in 2000/2000, worst |height| 1.2471648957300894e-6 (the anchor's height is 0 by definition)
+--- one circle, two seams (same stored centre, axis, radius)
+r=1e0: swapped-seam pairs same_locus reads one (no restatement): 2778, of them gap nonzero: 2037, worst gap 2.482534153247273e-16; generic other seam worst gap 4.518280359883027e-16
+r=3.7e0: swapped-seam pairs same_locus reads one (no restatement): 2765, of them gap nonzero: 1961, worst gap 9.930136612989092e-16; generic other seam worst gap 1.897149936107019e-15
+r=1e3: swapped-seam pairs same_locus reads one (no restatement): 2740, of them gap nonzero: 1902, worst gap 2.8421709430404007e-13; generic other seam worst gap 4.823324033076557e-13
+r=1e6: swapped-seam pairs same_locus reads one (no restatement): 2733, of them gap nonzero: 1949, worst gap 2.6031257322754127e-10; generic other seam worst gap 4.799926683327254e-10
+r=1e7: swapped-seam pairs same_locus reads one (no restatement): 2801, of them gap nonzero: 2039, worst gap 2.634178031930877e-9; generic other seam worst gap 6.24750175746099e-9
+r=1e9: swapped-seam pairs same_locus reads one (no restatement): 2749, of them gap nonzero: 1940, worst gap 2.6656007498500226e-7; generic other seam worst gap 4.805480091749757e-7
