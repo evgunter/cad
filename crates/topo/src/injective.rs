@@ -40002,7 +40002,12 @@ mod presentation_rows {
             .map_scalar(geom_core::lift::Embed)
         };
         let t = 0.3;
-        let on = [[1.0, 1.0, 0.0], [1.2, 1.2, 0.5], [0.6, 0.6, 1.0], [t, t, 1.0]];
+        let on = [
+            [1.0, 1.0, 0.0],
+            [1.2, 1.2, 0.5],
+            [0.6, 0.6, 1.0],
+            [t, t, 1.0],
+        ];
         let curve = net(&on);
         let (q, n) = spline_plane(&curve).expect("a plane");
         for p in curve.control() {
@@ -40015,7 +40020,12 @@ mod presentation_rows {
         let mut off = on;
         off[3][0] = t.next_up();
         assert!(spline_plane(&net(&off)).is_none(), "a point an ulp off");
-        let line = [[0.0, 0.0, 0.0], [1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]];
+        let line = [
+            [0.0, 0.0, 0.0],
+            [1.0, 2.0, 3.0],
+            [2.0, 4.0, 6.0],
+            [3.0, 6.0, 9.0],
+        ];
         assert!(spline_plane(&net(&line)).is_none(), "every point on a line");
         let wide = curve.map_points(|p| Point3 {
             x: p.x + Interval::from_bounds(-1e-12, 1e-12),
