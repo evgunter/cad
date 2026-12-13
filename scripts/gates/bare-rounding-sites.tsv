@@ -236,6 +236,7 @@ crates/topo/src/offset_axial.rs	test	1	oracle
 crates/topo/src/props.rs	prod	2	re-pose
 crates/topo/src/props.rs	test	2	oracle
 crates/topo/src/props/quad_lane.rs	test	1	oracle
+crates/topo/src/replace_face.rs	test	1	oracle
 crates/topo/src/ring_path.rs	prod	2	far-centre
 crates/topo/src/ring_path.rs	test	2	oracle
 crates/topo/src/ring_path/graze_rows.rs	test	4	oracle
