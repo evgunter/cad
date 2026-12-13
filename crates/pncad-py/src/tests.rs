@@ -6064,6 +6064,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "budget",
             "flip_crossing",
             "infeasible",
+            "parted",
             "reads_no_variable",
             "sliver_terminal",
         ],
@@ -6564,6 +6565,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "self_touching_trim_loop",
             "sphere_trim_shape",
             "step_not_positive",
+            "tie_chains_apart",
             "tolerance_band_unformable",
             "triangulation",
             "trim_loop_orientation",
@@ -6653,7 +6655,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "unproven_tag",
-        values: &["flip_unfounded", "stalled", "unfinished"],
+        values: &["stalled", "unfinished"],
         delegates: &["refusal_reason_tag"],
     },
     TagEntry {
