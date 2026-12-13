@@ -971,7 +971,7 @@ pub(crate) struct WallSection<T: Real> {
 /// **A derived section** ([`section_of`]): its carrier, and the iso of
 /// one of the two surfaces it is, where [`level_row`] built it. An edge
 /// on such a section is that iso, known in advance, and is stated so
-/// (`docs/DESIGN.md` [edges]: a native body and its imported copy carry
+/// (`docs/DESIGN.md` \[edges\]: a native body and its imported copy carry
 /// the same selector).
 #[derive(Clone, Debug)]
 pub(crate) struct Sectioned<T: Real> {

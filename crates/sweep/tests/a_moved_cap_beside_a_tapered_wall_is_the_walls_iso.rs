@@ -4,7 +4,7 @@
 //! A loft between parallel, differently scaled sections has every
 //! control row level in the caps' normal, so a cap plane moved along its
 //! normal cuts each wall along the wall's row at the new level, a curve
-//! known in advance (`docs/DESIGN.md` [edges]). The offset door derives
+//! known in advance (`docs/DESIGN.md` \[edges\]). The offset door derives
 //! the moved rim as the section (the wall does not hold the move) and
 //! states it as the wall's iso, on the whole row, as the import states
 //! the same section (`step-import` `level_iso`). The rim split at its
