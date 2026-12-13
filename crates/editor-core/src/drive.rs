@@ -114,9 +114,7 @@ use crate::eval::{
 };
 use crate::node::{Node, RecipeNodeId};
 use crate::program::ProfileProgram;
-use crate::resolve::{
-    RunStatus, VerdictFlip, compare_at,
-};
+use crate::resolve::{RunStatus, VerdictFlip, compare_at};
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
 use geom_core::k_stats::Role;
@@ -2413,7 +2411,13 @@ fn turn_at<T: topo::AtRestPolicy + geom_core::Decide>(
         (Role::Check, records.checks.flip()),
     ]
     .into_iter()
-    .filter_map(|(role, flip)| Some(Turn::Verdict { node, role, flip: flip? }))
+    .filter_map(|(role, flip)| {
+        Some(Turn::Verdict {
+            node,
+            role,
+            flip: flip?,
+        })
+    })
     .collect();
     if !turns.is_empty() {
         return Reading::Turned(turns);
@@ -3362,7 +3366,13 @@ mod tests {
     fn the_drive_and_the_resolver_name_a_turn_from_one_comparison() {
         use geom_core::Sign;
         use geom_core::k_stats::Verdict;
-        let other = |s: Sign| if s == Sign::Positive { Sign::Negative } else { Sign::Positive };
+        let other = |s: Sign| {
+            if s == Sign::Positive {
+                Sign::Negative
+            } else {
+                Sign::Positive
+            }
+        };
         let flip_of = |v: &Verdict| VerdictFlip {
             predicate: v.predicate,
             from: v.sign,

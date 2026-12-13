@@ -386,7 +386,9 @@ fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>
                 to: b.sign,
             })
         }
-        (RecordStep::Candidate { site, .. }, RecordStep::Candidate { site: other, .. }) if site == other => {
+        (RecordStep::Candidate { site, .. }, RecordStep::Candidate { site: other, .. })
+            if site == other =>
+        {
             FirstTurn::Parted(Parting::Mark { site, step })
         }
         _ => FirstTurn::Parted(Parting::Step { step }),
