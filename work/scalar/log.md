@@ -573,3 +573,12 @@ The stop's remainder moves to `a-frame-squared-from-stated-points-at-a-dual-is-n
 Usage, per `get_session` at each phase's end:
 - implementation and fix pass, one session: 35,505 output tokens, $3.98 (implementation alone, read at its archive: 13,343 output tokens, $1.72);
 - review: 37,452 output tokens, $3.59.
+
+**2026-12-13 09:24Z, PR 9147 (the ring composite states a bracket that encloses its root): the concurrent pair dispatched.**
+- Letter H, tier DUAL, so a concurrent pair. The second reviewer was drawn at 09:20Z (byte 190, even): R2 is Opus 5.5 and R1 is Fable 5.2. The draw is committed to `analysis/second-reviewer/scalar-composite`.
+- Frozen head `4c9c76dfdd`. Both reviewers get one identical brief, `briefs/review-the-composite-states-its-enclosure.md` (`scalar/briefs` `090567e124`). The prompts differ only in the label and the rows branch.
+- The implementer chose option (b): the bracket is minted on the metred residual. At Interval it holds the exact root on all eleven fixtures; at f64 it misses by up to 0.057 band. The PR reads that miss as DL5.2's real-number reading and files a P3 wording row. The brief asks both reviewers whether that is DL5.2 as ruled on 8145, or a change that needs Ev.
+- The implementer session is archived. Usage at archive: 29,054 output tokens, $3.43.
+- Shared ground: BOXFINISH's open 9104 and 9127 touch `cross.rs`'s `Held::Stretch` / `Along::lever`, which this PR removes. The brief tells reviewers the textual conflict is not a finding.
+
+**2026-12-13 09:30Z, PR 9170 (a pick decides what is built) opened by its lane.** The lane is still counting tour and wild. The count so far is 12 site-1 events, 5 site-2 and 3 `exact_arc_rim`, none on an everyday body, so the brief's stop condition is not met. The review brief is ready (`briefs/review-a-pick-decides-what-is-built.md`, `39d683860d`); the single full review goes on Fable when the lane reports. The PR shares files with SECTARMS 7537 and BOXFINISH 9104 / 9108 / 9127.
