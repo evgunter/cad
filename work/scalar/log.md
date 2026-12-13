@@ -926,3 +926,9 @@ Usage, per `get_session` at each phase's end:
   - The row stays open.
 - **Fork to designers.** Two designers (draw on `analysis/design-fork/scalar-the-mints-fit`), run here and read-only. The statement is `~/.local/share/cad-work/scalar-forks/design-brief-the-mints-fit.md`: the problem and where to look, with no options.
   - If they agree, and DL5.2 and the ruling decide it, it is the row's second half and not an `[ev]` PR.
+
+### 2026-12-13 21:57Z — PR 9148 merged
+
+- **PR 9148 merged** at `c8df048b75` (merge `b23f638789`), with its state-sync as the last commit. The inherited slow-set reds are annotated on the PR with their GREEN rows.
+- The lane is archived.
+- One slip: the state-sync commit's `Claude-Session` trailer names the lane's session instead of the orchestrator's. It is pushed, and history is not rewritten.
