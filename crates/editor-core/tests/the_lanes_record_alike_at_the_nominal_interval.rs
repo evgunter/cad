@@ -174,8 +174,7 @@ witnesses! {
     reshaped_rod: corpus::reshaped_rod::document() => None;
     pin_in_bore: corpus::pin_in_bore::document() => None;
     axis_projection: corpus::axis_projection::document() => Some((
-        "census_backstop_depth_toward:Positive:Choice", "census_backstop_depth_across:Zero:Choice",
-        TWO_LANES,
+        "bool_pair_axis:Positive:Choice", "bool_pair_gap:Negative:Choice", TWO_LANES,
     ));
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
