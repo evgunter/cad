@@ -643,3 +643,10 @@ Usage, per `get_session` at each phase's end:
 - Implementer usage: 160,014 output tokens, $25.38. Much of it went on polling hosted CI before the "report and stop" instruction reached this lane.
 - **Tier: SINGLE FULL, Fable.** The review is `session_013mPGJ4hQzvEQyRFmwnhgJz`, on the frozen head, with brief `briefs/review-a-dual-pierces-on-the-value-channel.md` (`scalar/briefs` `19c3a4a122`; claim 8 added for the work beyond the row).
 - Its start was refused at the container limit. I freed a slot by archiving the finished 9145 review (Fable 5.2: 70,586 output tokens, $9.30), then asked the session to start.
+
+**2026-12-13 09:58Z, a shape call between the foot and door lanes.**
+- The foot lane asked how the one foot's per-scalar admission takes its dual side: a sealed trait `StoresFoot` whose bound ripples through `curve_pair`, `pair_section`, topo and sweep, or a method on `geom_core`'s `Decide`.
+- **Ruled: the sealed trait**, mirroring `StoresCrossing`. Each scalar has one impl; a dual stores the base's value plus `−F_p/F′`, and refuses a flat slope typed.
+- The ripple is contained by making `StoresFoot` a supertrait of geom-brep's `ScalarLanes`, which topo and sweep already bound on about 500 times.
+- Not a method on `Decide`: that changes the core scalar trait every program builds on, which is a design change beyond this unit.
+- The two traits are written as one rule, and are two traits only because they live in two crates.
