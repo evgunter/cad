@@ -586,10 +586,10 @@ pub(crate) fn cone_classes<T: Decide>(
     let mut rows = Vec::with_capacity(bounds.len());
     for (he, dir, reach) in bounds {
         let mut given = Vec::with_capacity(faces.len());
-        let (dir_v, reach_v) = (dir.map(v), reach.without_tangent());
+        let (dir, reach) = (dir.map(v), reach.without_tangent());
         for (k, s) in heads.iter().enumerate() {
             let datum = s.datum().without_tangent();
-            let side = super::sectors::given_side(dir_v, reach_v, datum, rd, Unparted::Nothing);
+            let side = super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing);
             given.extend(side.map(|side| (k, side)));
         }
         if let (Some(disc), Some((_, _, against))) = (disc, touched) {
@@ -600,7 +600,7 @@ pub(crate) fn cone_classes<T: Decide>(
             let side = datum.touched_side(dir, reach, band);
             given.extend(side.map(|side| (disc, side)));
         }
-        let class = match cone.reads_tied(reach_v.point(p.map(v), dir_v), &given, band) {
+        let class = match cone.reads_tied(reach.point(p.map(v), dir), &given, band) {
             Ok(crate::link::Material::In) => SideCode::In,
             Ok(crate::link::Material::Out) => SideCode::Out,
             Ok(crate::link::Material::On(_) | crate::link::Material::Boundary) => SideCode::On,

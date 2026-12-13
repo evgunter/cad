@@ -7446,7 +7446,7 @@ mod tests {
         // and only where `cone_classes` hands it to the cone: once for a
         // partner's face, once for the touched face.
         let handed: Vec<core::ops::Range<usize>> = [
-            "super::sectors::given_side(dir, reach, s.datum(), rd, Unparted::Nothing)",
+            "super::sectors::given_side(dir, reach, datum, rd, Unparted::Nothing)",
             "datum.touched_side(dir, reach, band)",
         ]
         .into_iter()
