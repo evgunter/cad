@@ -773,3 +773,34 @@ the same tier as the first round. The first review ran no app-level
 tests (its target hit the budget), so this round is told to test app
 behaviour by running it. It also checks whether the lane's
 `raw_door_census` red is on main's own tree.
+
+## 2026-12-13: 9033 delta review 2 and its third fix round
+
+The delta review ran at d910c6f546. Round 2's B, C and E are fixed,
+and each fails when reverted. Round 1's MAJOR A turned out to be a
+measuring artifact. The review found one MAJOR, which round 2
+introduced. Its six tests are on `ux/editing-reviewer-tests-2`
+(38a46a0a25), all red at head.
+
+Round 3 sent to the lane:
+- **The MAJOR: the profile row block swallows the row's doors.** It
+  wraps the refused sentence and the doors under it, so a refusal
+  arriving above a pointed-at door is "inside what changed" and is not
+  held. That re-opens round 1's M3 for profile rows.
+- A pass-2 change is judged against the discarded pass.
+- `row_outline` re-derives geometry from rows and misreads arcs.
+- The hold doc.
+- One home for "a lone `0` is the constant". The profile field still
+  writes a literal, deferred to the template-zero row, which I
+  corrected here: it had said profile fields were fixed.
+
+Class finding: **a hold block holds nothing a person points at below
+a part of the same block that changes height.** A block is all-or-
+nothing to the hold. The 9151 and 9161 delta reviewers, whose units
+carry these blocks, were sent the shape to check.
+
+Tier for round 3's delta review: **FULL on Fable 5.2**, as a
+cross-model read. Each Opus round on this unit's hold found a MAJOR
+in code the round before had written, and `pane::hold` is the shared
+mechanism every UX lane now stacks on. That makes it the especially
+tricky unit the user named as a candidate for a cross-model review.

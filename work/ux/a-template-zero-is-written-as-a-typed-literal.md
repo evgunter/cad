@@ -34,10 +34,15 @@ It sits beside `same-value-as-offers-every-coincidence`, which it
 should be weighed with.
 
 **Delta review of 9033 (2026-12-13).** Every zero the GUI writes is a
-literal: templates, the plate's corners, and a typed `0`. The typed
-`0` is fixed in 9033's second round. A lone `0` typed in a field
-writes the constant zero, as GUI-DESIGN G4 and DESIGN
-`[variables.literals]` say. Default zeros stay a known violation of
+literal: templates, the plate's corners, and a typed `0`. 9033's
+second round fixes the typed `0` at the slot doors and placement
+values: a lone `0` typed there writes the constant zero, as GUI-DESIGN
+G4 and DESIGN `[variables.literals]` say. **Profile fields are not
+fixed.** A lone `0` typed in a profile editor field still writes
+`0 m`, a literal (`crates/viewer/src/pane/profile.rs:279`, found by
+9033's second delta review). Fixing it needs the profile editor to
+edit a constant as a literal, which is this row's question, so the
+profile case waits for this row. Default zeros stay a known violation of
 `crates/viewer/README.md:78` ("a default `0` is never the one
 offered") until this row lands. The interim fix the reviewer
 suggested, never offering a zero-valued variable, was not taken. It
