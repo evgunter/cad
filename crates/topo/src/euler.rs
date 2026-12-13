@@ -3800,12 +3800,11 @@ impl<T: Decide> Body<T> {
             band,
         );
         let reach = reach_read.bounds();
-        let stated = match spec.description {
-            geom_brep::EdgeDescriptionSpec::OnPair { pair, .. } => {
-                edge.and_then(|edge| self.stated_pair_image(edge, pair))
-            }
-            _ => None,
-        };
+        let stated = spec
+            .description
+            .resting_pair()
+            .zip(edge)
+            .and_then(|(pair, edge)| self.stated_pair_image(edge, pair));
         let own = edge
             .and_then(|edge| self.edge(edge))
             .and_then(crate::live::EdgeView::certified)

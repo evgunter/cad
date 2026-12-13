@@ -164,6 +164,7 @@ pub mod construction;
 pub mod contact;
 mod contain;
 mod contain_loop;
+pub mod copy_out;
 pub mod cover;
 pub mod entity;
 pub mod euler;
@@ -1941,10 +1942,10 @@ pub use face_boxes::{FaceBox, FaceBoxes};
 #[cfg(debug_assertions)]
 pub use finish::finishes_on_this_thread;
 pub use finish::{
-    AssembleError, Assembled, Built, CensusDecision, CensusEscalation, Censused, CensusedLeaf,
-    Completed, CompletedAssembled, FindingFamily, FinishedBody, HeldKind, KernelOnly, LeafBody,
-    MoveError, NotFinished, Replay, finish, finish_assembled, points_in_session_box,
-    session_box_at, take,
+    AssembleError, Assembled, BOX_SCALAR_LEAVES_ARE_FINISHED, Built, CensusDecision,
+    CensusEscalation, Censused, CensusedLeaf, Completed, CompletedAssembled, FindingFamily,
+    FinishedBody, HeldKind, KeptVerdict, KernelOnly, LeafBody, MoveError, NotFinished, Replay,
+    finish, finish_assembled, points_in_session_box, session_box_at, take,
 };
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;

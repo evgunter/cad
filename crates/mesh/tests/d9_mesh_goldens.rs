@@ -389,9 +389,10 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "pinned_wedge",
         [0x6698_efdf_f7af_cdc0, 0x8c4e_63f5_1bb8_b49a],
     ),
+    // Re-taken after PR 9073 decided the planar chart frame: positions identical, triangles re-chosen.
     (
         "corner_pinned_through_three",
-        [0xb407_16fb_b8f7_6c75, 0xac62_5795_58e1_3fb5],
+        [0xaaf6_85ab_7476_fc55, 0xa859_2956_cecb_63f5],
     ),
     (
         "swept_elbow",
