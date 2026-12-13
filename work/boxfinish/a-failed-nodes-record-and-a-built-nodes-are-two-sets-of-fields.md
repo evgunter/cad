@@ -43,3 +43,15 @@ a failure names no flip there, by that engine's design,
 its standing, by design), `drive::turn_at` (`record_in`: reads it).
 (BOXFINISH parted-gate lane)
 
+
+**Since the turn engine (2026-12-13).** `vdiff::path_in` is gone:
+`resolve::record_in` is the one reader of a node's record for every
+comparison of two runs (`vdiff::compare_at`: the resolver's
+`diff_verdicts` and parting rung, the drive's `turn_at`, the parity
+test). A failure names its branch's turn in the resolver now. What
+still reads a log through `NodeResult::verdicts()` and so sees a failed
+node as empty: `vdiff::verdict_summary` and `VerdictVector::of`.
+(BOXFINISH turn-engine lane)
+A node that failed in both runs can carry a flip in `FlipSet` (its two
+partial records turned), while `VerdictVector` and `diff_summaries` see
+two equal empty rows; no current reader reads both.

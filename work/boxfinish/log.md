@@ -3804,3 +3804,39 @@ The close-out commit fixes the two stale docs of NOTE 1: the
 `blend_cylinder_radius` source) goes on BAND's class row.
 
 Closed: `a-regulated-arms-mint-decides-again-what-its-constructor-decided`.
+
+## 2026-12-13 19:14 UTC: turn-engine closes
+
+PR 9101 lands one engine for what turned at a node. The delta read's
+last fix list was sentences, `compare`'s guard spelled as the rule
+reads, and `first_of`/`stretch` reading only what they use. The rows
+also assert their premise: the lane found the suggested premise ("a
+choice directly follows the first check") false of the slab, and
+asserted the true one, six same-named checks between. I read it at
+7b77b9a33f; hosted run 49148082570 is green.
+
+Closed: `two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check`.
+Next on this ground: `a-parted-leaf-says-what-parted` (P3, E; E6 signed
+in PR 9088), dispatched to the same lane as an easy follow-up this
+sitting's context makes cheap.
+
+## 2026-12-13 19:32 UTC: gather-taker-census closes
+
+PR 9192 lands. A `⊔`'s census is decided once: by its gate at the box
+scalars, for every reader of the value, and by its door's finish at
+`f64`, `Probe` and a dual. `topo::CensusedLeaf` (`Finished` |
+`AtItsGate`) and `Decided::Finished`'s `Arc<T::Finished>` carry the two
+guards that were `unreachable!` by type.
+
+Review tier: single FULL review, then a delta read, both Opus 5.5
+during the Fable outage. I read the last fix list myself at 4972fc422d;
+hosted run 49151674717 was green at step level.
+
+Residual, not scheduled because it costs nothing today:
+`CensusedLeaf::Finished` holds `leaf: Arc<T::Leaf>` and
+`body: Arc<T::Finished>`, one allocation by construction in each
+scalar's impl (Leaf == Finished there) rather than by type. The fold of
+`leaf_completed` stays open on
+`the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies`.
+
+Closed: `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`.

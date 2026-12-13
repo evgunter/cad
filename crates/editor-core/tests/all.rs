@@ -77,6 +77,8 @@ mod a_dual_is_bound_to_its_build_of_record;
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
+#[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
+mod a_gather_records_its_gate_once_at_every_taker;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -333,10 +335,14 @@ mod resolve_piece_ladder;
 mod resolve_upstream_scope;
 #[path = "revalue_corpus.rs"]
 mod revalue_corpus;
+#[path = "review_gather_taker_census.rs"]
+mod review_gather_taker_census;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
+mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
 

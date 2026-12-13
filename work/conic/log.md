@@ -521,3 +521,69 @@
   - **What (b) costs.** Far-touch's in-box narrowing, ruled at 11:05Z for ε near EPS_MIN, holds at every ε until R is threaded. Under R, the reviewer's poses B–G read at 5e-13 and above; under (b) they refuse at every ε. That is sound and disclosed: a row pins it, and the P2 row carries it as its second obstacle. Item 4 of far-touch's fix pass 2 (R's type) is moot under (b).
   - **Not sent to designers.** This conforms to another program's standing ruling on its own row, and that ruling rests on a ratified sentence. A note on ONEROUND's log tells them CONIC's two sites join the box-to-R swap list. It also seconds SCALAR's ask that the `Tol` threading be cut as its own unit.
   - **Class.** A unit adding a door that another program's log has already ruled on. Before dispatching a door named in the shared vocabulary (a reach, a band, a `Tol`), `git grep` the other programs' logs for it. Neither the far-touch brief nor my 10:30Z ruling did.
+- 2026-12-13, 11:09Z — (CONIC orchestrator) **anchor (PR 9159) interrupted out of a hosted-CI poll; chart-image told not to wait on a long local test.**
+  - **Anchor** had sat in a `check-runs` until-loop since 10:48Z (three ten-minute rounds), on head 4f1cd433ea.
+    - Its last real work was useful: the readback term in the PR body, and a P2 row filed, `a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution`.
+    - It was interrupted and told to report without polling.
+    - The poll loop is the class logged earlier, now in a fourth lane. The discipline doc's own text ("poll the run's jobs API in the foreground ... until it concludes, then report in the same turn") is what the lanes follow. The `[ev]` PR at sitting's end should reconcile it with "report without polling".
+  - **Chart-image** had been waiting about 40 minutes on one long Morse sweep in its local 1e-12 suite. It was told to stop it if the diff does not name it, list it as not run, and report.
+  - **Clock note.** entries labelled 11:08Z/11:15Z were written 11:01–11:07Z; labels guessed ahead, corrected from here on by date -u.
+- 2026-12-13, 11:12Z — (CONIC orchestrator) **anchor (PR 9159) reported; its dual review dispatched as a concurrent pair.**
+  - **The report**, at head 4f1cd433ea:
+    - The arc-held ellipse is stored at a general anchor, with its parameter zero there.
+    - A re-seam is the identity on an arc-held ellipse. `Position` turns its pairs into the anchor's conjugate pair. `u_ref`/`v_ref` are renamed out of `Conic`/`Ellipse` (to `plane_basis` and `semi_diameters`), with transitional doors for the gated centre-form readers.
+    - The cylinder's tilted section is minted held on its arc. Resolution reads an arc-held carrier at its arc's scale, with a fitted read-back term.
+    - Moved verdicts are listed with their oracles. Two rows were filed, and every red is attributed to the base.
+    - The lane did not run the census script. That is now a claim for the reviewers.
+  - **Tier and draw.** Letter H, dual tier (logged at 06:42Z). The draw is committed to `analysis/second-reviewer/conic-anchor` before the first review's dispatch.
+    - Both briefs are identical and carry ten claims: the bits held on circles, centre-held and θ₀ = 0; the evaluator near the anchor at every phase; the re-seam identity and every reader of it; the polynomial's bounds with the phase turn; the cylinder mint's residuals; the resolution terms against "Float rounding" (is the read-back term a charge a re-posing would remove?); each moved verdict; the census and whether the transitional doors launder centre reads; mutants.
+    - The PR thread was read before briefing; nothing leaks the arm.
+  - **Container cap.** The second reviewer's start was refused by the org container cap. The anchor implementer was archived (its head checked with ls-remote first), and a start retry was sent.
+  - **Gate.** The anchor lane found `from-f64-allowlist` red on the base (`polynomial.rs` `major_mul`). It was sent to the polynomial lane.
+- 2026-12-13, 20:17Z — (CONIC orchestrator) **the weekly limit stopped every lane at about 11:13Z; all resumed at 20:17Z.**
+  - **What happened.** Between 11:13Z and 11:19Z, every CONIC lane's turn ended on the account's weekly usage limit (reset 16:00Z). The orchestrator stopped with them. Three lanes (polynomial, poly-torus, three-doors) held unpushed work. Each was told to push it before anything else and to say whether it survived the idle container.
+  - **Resumed**, each with its outstanding items restated in one message in case a queued message was lost:
+    - the six implementers;
+    - anchor's pair: R1 ran about a minute before the stop, and R2 had never started (container cap). The row will record both as interrupted (protocol rule 8);
+    - the poly-sweep reviewer.
+  - **Class.** A lane's work that exists only in its container is one outage from gone. The briefs already say to push continuously. This outage held three lanes' unpushed work for nine hours. Lane briefs should say: push at least a WIP commit at every green step.
+- 2026-12-13, 20:17Z — (CONIC orchestrator) **poly-topo (PR 9144) delta read: APPROVE; three small items owed before it merges.**
+  - **Verdict.** APPROVE on 0bb34f96c5. Hosted run 49099909179 is green across every job, and the census ran on all 13 crates.
+    - `stored_point`'s centre-held arm reads the gated `frame()` under an `#[expect]`. A probe reads 0 off the true plane in all 168 arc-held and 12 centred cases.
+    - Every first-review finding is answered or filed.
+  - **Owed before merge.** It merges after 9150 (stacked), in a small pass when it next merges its base:
+    - **F4 is fixed in code but held by no row** (MINOR, DEMONSTRATED). A mutant reverting `shell.rs`'s belly roots to plain `roots(0)` passes all 903 shell/boolean/splitting rows. The precision the body claims (4.0e-10 rad against 1.48e-8 at r = 1e3) needs a row. The reviewer's probe3 is the model.
+    - **The depth-gap row's name promises more than it measures** (MINOR, DEMONSTRATED). The certificate refuses long before the reach at every ε (last build 3e2 against reach 5.07e3 at 1e-12), and dropping the reach filter changes nothing. Rename it to what it pins. Densify it as well: 96 readings per size would likely miss a 1% degradation.
+    - **Two work rows** still say the stored point is "read through `Curve3::data()`" for both holdings. That is now true of the anchor only.
+  - **NOTE (S2).** The meridian split is right only for the normal the section was minted with. Both callers hand it, and three rows kill the flip mutant.
+- 2026-12-13, 20:25Z — (CONIC orchestrator) **poly-sweep review (PR 9165, single FULL): NOT-MERGEABLE-AS-IS; fix pass sent; one class reaches every polynomial reader.**
+  - **MAJOR 1. A committed slow-set row is red on the head** (`band_concave_bar::…hair_across…`, which passes on the merge base). It pinned the old looseness of `SectionFrame::outside` at a leaning cap. The new exact reading absorbs the bar, and the volume oracle agrees.
+    - Owed: re-pin it, and close or update BAND's issue row.
+    - Hosted CI never ran the row, since the slow set runs only for tests the diff names. The body's "no test outcome moved" rested on that.
+    - **Class:** a PR body's "no test moved" must name what was run. The lane now runs sweep's whole suite, slow set included.
+  - **MAJOR 2. In-box centre-held conics lose answers the base gave.** The new end arms, `scaled_over` and the ellipse `near` decide a small distance from a squared distance about the stored point: a circle r = 1 at δ ≤ 3e-8 reads 0, and r = 500 loses everything to 1e-5. It is conservative and never unsound, but the README names it as owed a re-posing ("a squared residual over a small `2r` is re-posed (as a distance)").
+    - **Ruled:** the polynomial may locate and bracket the nearest parameter; the value is read as a distance from the point difference at that parameter. The reviewer's table becomes rows that keep the base's answers.
+    - **Class:** every reader moved onto `Position::squared_distance` risks the same. Polynomial, poly-torus and chart-image were each told to sweep their diffs and report a hit list with dispositions. Poly-topo takes it in its small pass, and claim 13 is added to both rv-9150 briefs. The anchor pair's briefs are already out and identical, so their fix pass will carry it.
+  - **MAJOR 3. The arc-held rows read only a minimum at an expansion point.** On an asymmetric window the arc-held `near` errs by 1.2e-12 at a = 1e6 for 1 m of arc and by 2.1e-8 for 10 m, and four stop mutants survive. Owed: the cause measured (the whole-turn noise in the stop is suspected), the stop fixed or the claim narrowed, and rows on asymmetric windows.
+  - **MINORs.**
+    - `conic_off_segment` overstates by up to 3.1e-11 m, because `ConicPoly::extent` has no bound. The polynomial lane is told to give `extent` its bound.
+    - A NaN window panics through `unreachable!`.
+    - `LEAST_GAP` pads the reading. Ruled: the stop decides against the caller's band or at the reading's own rounding, never on a site constant's slack.
+  - **Q1, one home.** `conic_range`/`conic_least` is a second spelling of `ConicPoly::range_over` and moves into geom beside it. `local_taylor` in `pose/window.rs` is filed P3. `scaled_over` and `scaled` become one formation.
+  - **Probes** are pushed on `conic/review-9165` (bb9bf6f12). The reviewer is archived until the delta read; the poly-sweep implementer is unarchived for the fix pass.
+- 2026-12-13, 20:36Z — (CONIC orchestrator) **poly-torus's reach door reads the box, and an in-box slit row now refuses: ruled, accept and re-pin.**
+  - **The door.** Poly-torus took (b): `pose::within_reach` compares the span's coordinate distance from the surface's stored origin against `STORED_FRAME_REACH = SESSION_BOX_EXTENT` and refuses `KernelLimit(PastReach)`. The billion-metre slit row goes green.
+  - **The cost.** `slit::…a_far_walls_own_rim_reads_on…` stores its wall at z = −1000 (in box) with the rim at 0.3. Its lever is ≈ 1001.9, past the box, so it now refuses at default ε where the base read `Lies` through the run's R (5.07e6).
+  - **Ruled: (1), accept and re-pin.**
+    - Comparing against 2·box would be unsound. At the least admissible ε, R equals the box, and 16 ulps of a lever between box and 2·box do not fit a 16u·box headroom. So in-box levers past the box are past R there under the ratified counting.
+    - Threading R is ONEROUND's unit on three programs' ground.
+    - What the stand-in adds is that narrowing at every ε, for a datum standing more than the box from its span.
+    - The row pins each ε's verdict, `Lies` inside and `KernelLimit` past, with an in-box twin just inside the edge. A P2 row, `the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down`, is blocked on ONEROUND's row and names both CONIC doors. Far-touch cites it rather than creating it.
+  - **Class.** A sound stand-in for an unthreaded R moves committed in-box verdicts at the default ε. ONEROUND's threading unit is now a gain on three programs' ground: SCALAR's composite, CONIC's far-touch, and CONIC's poly-torus. That is worth saying to ONEROUND when the row lands.
+- 2026-12-13, 20:42Z — (CONIC orchestrator) **Far-touch (9160): option 4, hold. The lever table splits off if that is cheap.**
+  - The lane's (b) door (lever |S|+a+b against SESSION_BOX_EXTENT at every ε) refuses nine rows typed at the default ε, across geom-brep, a STEP import (a slender frustum whose apex lies far past the box fails validation with MeetUnread(KernelLimit)), sweep and loft. That is a capability loss at the default ε, traded for a wrong `Apart` that only occurs at ε ≤ 1e-12. So option 1 (accept and re-baseline) is out. The cost is unlike poly-torus's single in-box row, which was accepted at 20:36Z.
+  - Option 2 (a Cauchy–Schwarz per-coordinate lever) is unproven: the bound comes out at 20u, not 16u.
+  - Option 3 (hand R down) is ONEROUND's threading: `cross` and `meet` signatures across topo, with work in progress on oneround/conic-distance-walk-wip, 60 files. It is not CONIC's to take this sitting.
+  - Ruling: the door PR is held, blocked on ONEROUND's row. Its nine rows are listed in the PR body as red under the session box, not re-baselined. Gates and census are taken on the held head. The defect's issue row stays open, blocked_on the same row.
+  - The parts that do not need the door (the conic_lever table, renames, docs) land as their own PR if splitting is cheap. That PR keeps main's check unchanged.
+  - Seam: poly-torus (9167) lands first with `pose::within_reach`. The far-touch door converts to that place when it is un-held.
