@@ -3698,3 +3698,14 @@ PR 8496 merges at its head after the last main merge.
   list is taken. It waits on ONEROUND's PR 9016, untouched since 12-12 02:27Z.
 - **For Ev:** branches `boxfinish/pose-rate-hold` and
   `boxfinish/line-pair-probe-{12,d,main}` need deleting by someone who can.
+
+## 2026-12-13 17:08 UTC: anchor-place closes
+
+PR 9047 merges.
+- **Second review** (Opus 5.5, arm FO, on fix pass 1's head): APPROVE-WITH-FIXES, no MAJOR.
+  - It found three holes in the gate that the first review's MAJOR had led to: B, a site under another path's expect; C, a third caller of the private wrapper; D, a `cfg(not(feature))` arm.
+  - It also found a false row doc, a stale body, and the lint's 2-minute cost.
+- **Fix pass 2:** C was closed by inlining the wrapper. B and D were filed as a class on CIW's slate, and the census's hand-written exclusion list on CIW too.
+- **Delta read:** APPROVE-WITH-FIXES, three text items, taken in fix pass 3 (read by me).
+- **The row** `docs/second-reviewer-log/rows/PR-9047.md` rides as the last commit.
+- **A note** is left on CIW's log.

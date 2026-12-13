@@ -812,21 +812,6 @@ pub trait Real:
         None
     }
 
-    /// **A point of this value, chosen**: at a scalar whose value is an
-    /// enclosure, one real it encloses, stated exactly; elsewhere (the
-    /// default) the value itself. It is a choice, not a reading: the
-    /// result encloses a real the value encloses, not the real the value
-    /// stands for, so it serves only a caller to whom any point of the
-    /// enclosure is as good as the true one, such as an anchor whose
-    /// foot on a carrier's orbit is a point of the same carrier wherever
-    /// it is taken (`geom_brep::surface_anchored_at`, a face's anchor).
-    /// The default keeps every point scalar's value and every lane's
-    /// derivative.
-    #[must_use]
-    fn chosen_point(self) -> Self {
-        self
-    }
-
     /// **The meet of two readings of one real**, where `first` and the
     /// value `second` builds enclose the same real by independent
     /// spellings, and neither bounds the other where each widens in its
@@ -2358,6 +2343,48 @@ pub mod bounds_allowlist {
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
     //! `PcurveCache::recertify`.
+    //!
+    //! **2026-12-06 (Ev's answer on `[ev]` PR 7835, the crate README's
+    //! DL5.2 place row) — `anchor_place`, the slide's place.** The one
+    //! operation that reads a place off a value is
+    //! `geom_brep::surface_anchored_at`: it slides a plane's origin or a
+    //! cylinder's axis point along the orbit its kind forgets to the foot
+    //! of a face's anchor, so the slid carrier is the stored carrier's set
+    //! wherever the anchor is taken. Its door, `geom_brep::AnchorPlace`,
+    //! holds the bracket read in private fields behind one constructor
+    //! bounded on a sole [`CertifiedBounds`](super::CertifiedBounds), which
+    //! the compound matcher does not read. Each scalar's
+    //! `topo::AtRestPolicy::anchor_place` supplies it, and it travels down
+    //! the face measure's `Decide` chain as a value.
+    //!
+    //! *Necessary*: at the box scalar a face's anchor (its mean vertex) is
+    //! an enclosure, anchoring at it whole widens the slid datum by that
+    //! width levered along the orbit, and no evaluator yields a place of it.
+    //! *Decides nothing*: the slide takes the bracket's middle, or keeps a
+    //! coordinate that is no finite enclosure wider than a point, and the
+    //! carrier's set is the same either way. A second use is admitted only
+    //! where its result is the same set at every place it could have been.
+    //!
+    //! *Where it is held*: the slide and the door's constructor are
+    //! `clippy.toml` `disallowed-methods`. A production site carries an
+    //! `#[expect]` saying why its result is the same set. The lint job's
+    //! unforced gating clippy reds a use in a scope that carries no such
+    //! expect of its own. It does not see a use inside a function or
+    //! statement that already carries one for another listed path, nor an
+    //! arm under `cfg(not(feature = …))`, which its `--all-features` pass
+    //! never compiles; and examples and `demos/tour` deny nothing.
+    //! `AtRestPolicy::
+    //! anchor_place` is public and not listed, so only the slide's listing
+    //! stands between the door and a use. Nothing holds the slid origin's
+    //! coordinates: `topo::props::rounding_bound` reads them back as a
+    //! point. It anchors every face, so it is also the slide's plane arm's
+    //! only production reader (a plane with loops goes to `planar_face`
+    //! first). It slides the stored surface again, which is a second place
+    //! read and not the datum the closed form used (that one slides the
+    //! surface moved by `−about`), so its lever's number differs with the
+    //! place and the sentence does not admit it. BOXFINISH's
+    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`
+    //! row holds it.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
