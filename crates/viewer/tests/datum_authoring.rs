@@ -420,3 +420,64 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
         "its far side re-seated on the bottom"
     );
 }
+
+/// **Review 9155: a datum picked whole stands through the frame's
+/// reconcile, and the landed mate's line says the datum**.
+#[test]
+fn review_9155_a_datum_side_stands_through_reconcile_and_reads_landed() {
+    use pncad::document::{MateSide, Speaker};
+    let tol = Tol::witness();
+    let (doc, block, _) = viewer::test_support::boss_on_block("review9155-datum", tol);
+    let mut session = DocSession::inline(doc, tol);
+    let datum = session
+        .perform(SessionOp::AddDatum {
+            space: pncad::document::VarId::WORLD,
+        })
+        .made
+        .expect("the op makes the datum");
+    session.pump();
+    let doc = session.doc();
+    let copy = doc
+        .placements()
+        .into_iter()
+        .find(|&p| {
+            doc.copied_read(p)
+                .is_some_and(|read| doc.operation_of(doc.through_sources(read).read) == Some(block))
+        })
+        .expect("the block's copy");
+    let mut tool = crate::common::tree_picked(doc, copy).expect("the editor opens on the copy");
+    tool.add_mate(VarKind::Plane);
+    let bottom = FaceSelection {
+        name: StableName {
+            kind: EntityKind::Face,
+            node: block,
+            path: vec![RoleSeg::Cap(CapEnd::Start)],
+        },
+        node: copy,
+        body: 0,
+    };
+    assert!(tool.pick(doc, bottom).is_none(), "the cap is taken");
+    tool.pick_datum(doc, datum);
+    let before = tool.rows().to_vec();
+    let events = tool.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
+    );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(tool.rows(), before, "reconcile leaves the datum side");
+    assert_eq!(tool.rows()[0].side(MateSide::To).datum(), Some(datum));
+    let picked = tool.line(0, Speaker::of(session.committed_doc()));
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let proposal = tool.proposal(doc, ev, tol).expect("proposes");
+    let outcome = session.perform(proposal.op());
+    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    session.pump();
+    let loaded = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
+    let line = loaded.line(0, Speaker::of(session.committed_doc()));
+    eprintln!("review 9155 datum, picked: {picked}");
+    eprintln!("review 9155 datum, landed: {line}");
+    assert!(
+        !line.contains("as written"),
+        "the landed datum side says the datum: {line}"
+    );
+}
