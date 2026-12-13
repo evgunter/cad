@@ -1042,21 +1042,27 @@ impl Tools {
     /// button named ([`Self::awaiting_datum`]), so every pick fills that
     /// row's far side (create, then edit); with none named, a plane's.
     /// A face selected when the button was clicked is that row's first
-    /// pick, as if clicked: a plane is seated on it. The editor's answer
-    /// to it is the answer.
-    #[must_use = "a declined pick is only reported if its notice is shown"]
+    /// pick, as if clicked: a plane is seated on it. A face the row's
+    /// kind does not read is said by the editor's own panel, as a click
+    /// on it is. An `AddDatum` that made nothing forgets what was
+    /// awaited.
     pub fn datum_made(
         &mut self,
         op: &SessionOp,
         made: Option<RecipeNodeId>,
         doc: &Doc<ProfileProgram>,
-    ) -> Option<crate::placement::PlacementEvent> {
+    ) {
         let op = match op {
             SessionOp::CreateLabelled { creation, .. } => creation.op(),
             op => op,
         };
-        let (SessionOp::AddDatum { .. }, Some(datum)) = (op, made) else {
-            return None;
+        let SessionOp::AddDatum { .. } = op else {
+            return;
+        };
+        let Some(datum) = made else {
+            self.datum_kind = None;
+            self.datum_face = None;
+            return;
         };
         let kind = self
             .datum_kind
@@ -1068,9 +1074,12 @@ impl Tools {
             unreachable!("a datum just made is a placement")
         };
         tool.add_mate(kind);
-        let event = self.datum_face.take().and_then(|face| tool.pick(doc, face));
+        if let Some(face) = self.datum_face.take() {
+            // A pick on a draft the editor holds open is a change made to
+            // it, which answers nothing: what it reads is the panel's.
+            let _ = tool.pick(doc, face);
+        }
         self.open_placement(tool);
-        event
     }
 
     /// **A door's target change held** ([`crate::session::Refusal::TargetHeld`]'s

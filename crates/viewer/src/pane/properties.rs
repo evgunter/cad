@@ -2150,10 +2150,7 @@ pub(crate) fn relation_rows(
             if let Some(tool) = tool
                 && ui
                     .small_button(tool.button())
-                    .on_hover_text(format!(
-                        "pick what the {} reads from now on",
-                        row.seat.label()
-                    ))
+                    .on_hover_text(tool.hover())
                     .clicked()
             {
                 opened = Some(tool);
@@ -2163,11 +2160,12 @@ pub(crate) fn relation_rows(
     opened
 }
 
-/// **Where a profile is drawn**, under its reads: a free profile's
-/// **Draw on…**, which a framed one has on its frame's row, and a framed
-/// one's **Draw free**, which takes it off its frame
-/// ([`SessionOp::DrawFree`]). Nothing for any other node. The answer is
-/// the tool a click opened.
+/// **Where a profile is drawn**, under its relations, which are folded:
+/// **Draw on…**, which puts it on a face or a datum (a framed profile
+/// has it on its frame's row too), and on a framed profile **Draw
+/// free**, which takes it off its frame ([`SessionOp::DrawFree`]), its
+/// hover saying what moves with it ([`crate::combine::moved_with`]).
+/// Nothing for any other node. The answer is the tool a click opened.
 fn drawn_on_ui(
     ui: &mut egui::Ui,
     doc: &Doc<ProfileProgram>,
@@ -2180,25 +2178,36 @@ fn drawn_on_ui(
     };
     let mut opened = None;
     ui.horizontal_wrapped(|ui| {
-        if profile.on.is_some() {
-            if ui
-                .small_button(DRAW_FREE)
-                .on_hover_text("take it off its frame: it and everything that reads it move into its own coordinates")
-                .clicked()
-            {
-                ops.push(SessionOp::DrawFree { node });
-            }
-            return;
+        if profile.on.is_none() {
+            ui.label("drawn free, in its own coordinates");
         }
-        ui.label("drawn free, in its own coordinates");
         let tool = crate::combine::RepickTool::aimed(doc, node, OperandSlot::Frame, tol);
         if let Some(tool) = tool
             && ui
                 .small_button(tool.button())
-                .on_hover_text("put it on a face or a datum: everything that reads it moves with it")
+                .on_hover_text(tool.hover())
                 .clicked()
         {
             opened = Some(tool);
+        }
+        if profile.on.is_some() {
+            // Said only on hover: the readers are a walk of the recipe.
+            let said = || {
+                let moves = crate::combine::moved_with(doc, node);
+                crate::combine::moves_line(&moves, pncad::document::Speaker::of(doc))
+            };
+            if ui
+                .small_button(DRAW_FREE)
+                .on_hover_ui(|ui| {
+                    ui.label(format!(
+                        "take it off its frame, into its own coordinates; {}",
+                        said()
+                    ));
+                })
+                .clicked()
+            {
+                ops.push(SessionOp::DrawFree { node });
+            }
         }
     });
     opened

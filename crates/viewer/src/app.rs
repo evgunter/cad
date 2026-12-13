@@ -2056,14 +2056,11 @@ impl ViewerApp {
                         .map(|notice| frame::tool_notice(notice, landed)),
                 );
             }
-            if committed
-                && let Some(event) =
-                    self.tools
-                        .datum_made(&accepted_op, made, self.session.committed_doc())
-            {
-                let notice = crate::tools::ToolNotice::Place(event);
-                notices.push(frame::tool_notice(&notice, self.session.landed_pair()));
-            }
+            self.tools.datum_made(
+                &accepted_op,
+                made.filter(|_| committed),
+                self.session.committed_doc(),
+            );
             match outcome.refusal {
                 Some(next) => {
                     let over = self.document_key();

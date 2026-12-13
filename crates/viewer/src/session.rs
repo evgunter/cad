@@ -2864,23 +2864,9 @@ impl DocSession {
                 self.commit_written(DocEdit::SetDrawnOn { node, on: None })
             }
             SessionOp::Repick { node, slot, pick } => match self.repicked(slot, pick) {
-                // A free profile has no frame to re-point: it is put on
-                // one whole.
-                Ok(read)
-                    if slot == OperandSlot::Frame
-                        && matches!(
-                            self.committed_doc().node(node),
-                            Some(Node::Profile(ProfileProgram { on: None, .. }))
-                        ) =>
-                {
-                    self.commit_written(DocEdit::SetDrawnOn {
-                        node,
-                        on: Some(pncad::document::DrawnOn {
-                            frame: read.read,
-                            faces: Vec::new(),
-                        }),
-                    })
-                }
+                Ok(read) if slot == OperandSlot::Frame => self.commit_written(
+                    crate::combine::draw_on_write(self.committed_doc(), node, read.read),
+                ),
                 Ok(read) => {
                     let set = crate::combine::repick_write(node, slot, read.read);
                     if read.at.is_empty() {

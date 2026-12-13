@@ -354,12 +354,7 @@ fn new_axis_opens_its_editor_and_each_step_undoes_alone() {
     );
     let mut tools = viewer::tools::Tools::new();
     tools.awaiting_datum(VarKind::Axis, None);
-    assert!(
-        tools
-            .datum_made(&op, Some(datum), session.committed_doc())
-            .is_none(),
-        "no face was selected, so nothing is picked"
-    );
+    tools.datum_made(&op, Some(datum), session.committed_doc());
     let tool = tools.placement_mut().expect("the editor opened").clone();
     assert_eq!(tool.door().map(|d| d.placement), Some(datum));
     assert_eq!(tool.rows().len(), 1);

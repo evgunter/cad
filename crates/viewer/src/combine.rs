@@ -942,9 +942,12 @@ impl core::fmt::Display for PlaneEvent {
 }
 
 /// **The re-pick tool**: a pick held for one operand slot of a live
-/// node, committing the slot door's one write
-/// ([`SessionOp::Repick`], `DocEdit::SetParam` with a read; DM6,
-/// `crates/editor-core/REFERENCES.md`). It is opened on the slot, from
+/// node, committing one write ([`SessionOp::Repick`]): the slot door's
+/// `DocEdit::SetParam` with a read (DM6,
+/// `crates/editor-core/REFERENCES.md`), or, at the frame of a free
+/// profile, `DocEdit::SetDrawnOn` ([`draw_on_write`]); at a profile's
+/// frame it is **Draw on**, and opened on a free profile too. It is
+/// opened on the slot, from
 /// the slot's reads row ([`Self::aimed`]), and holds what that slot
 /// reads the way the tool that inserts the node holds it
 /// ([`Repicking`]): so a split's plane re-picks as the split tool
@@ -1015,10 +1018,36 @@ pub fn moves_line(moves: &[RecipeNodeId], by: Speaker<'_>) -> String {
     format!("moves with it: {}", readers.join(", "))
 }
 
+/// **The write that draws profile `node` on `frame`**: a free profile is
+/// put on it whole, tracing nothing (`DocEdit::SetDrawnOn`); a profile
+/// on a frame has it re-pointed by the slot door ([`repick_write`]),
+/// which keeps the faces it traces. The one place a free profile is told
+/// apart, for the commit ([`SessionOp::Repick`]) and the dry run
+/// ([`RepickTool::feed`]) alike.
+pub fn draw_on_write(
+    doc: &Doc<ProfileProgram>,
+    node: RecipeNodeId,
+    frame: Operand,
+) -> pncad::document::DocEdit<ProfileProgram> {
+    match doc.node(node) {
+        Some(Node::Profile(ProfileProgram { on: None, .. })) => {
+            pncad::document::DocEdit::SetDrawnOn {
+                node,
+                on: Some(pncad::document::DrawnOn {
+                    frame,
+                    faces: Vec::new(),
+                }),
+            }
+        }
+        _ => repick_write(node, pncad::document::OperandSlot::Frame, frame),
+    }
+}
+
 /// **The write a re-pick commits** for `slot` of `node` reading
 /// `read` ([`SessionOp::Repick`]): the slot door's `DocEdit::SetParam`
 /// with a read, which the session commits and the tool dry-runs a
-/// defined plane's pick through ([`RepickTool::feed`]).
+/// defined plane's pick through ([`RepickTool::feed`]); a profile's
+/// frame is written by [`draw_on_write`].
 pub fn repick_write(
     node: RecipeNodeId,
     slot: pncad::document::OperandSlot,
@@ -1042,9 +1071,8 @@ pub enum Repicking {
     Seat(Seats),
     /// A plane ([`PlaneSeat`]): a split's or a mirror's.
     Plane(PlaneSeat),
-    /// A face, or a body read whole ([`Self::Reference`]'s `body`): the
-    /// face a profile is drawn on, a face it traces, a clearance's or a
-    /// measure's reference.
+    /// A face, or a body read whole ([`Self::Reference`]'s `body`): a
+    /// face a profile traces, a clearance's or a measure's reference.
     Reference {
         /// The face's role, which names it in the line.
         role: FaceRole,
@@ -1173,6 +1201,16 @@ impl RepickTool {
         format!("{}…", crate::tools::capitalised(&self.name()))
     }
 
+    /// **What its opening button says on hover**: what a click lets the
+    /// person do.
+    pub fn hover(&self) -> String {
+        if self.draws_on() {
+            "put it on a face or a datum: everything that reads it moves with it".to_owned()
+        } else {
+            format!("pick what the {} reads from now on", self.slot.label())
+        }
+    }
+
     /// The button that commits it.
     pub fn commit(&self) -> String {
         self.words().1
@@ -1279,7 +1317,7 @@ impl RepickTool {
                 None
             }
             Repicking::Frame(held) => {
-                let declined = match selection {
+                let picked = match selection {
                     Selection::Face(face) => {
                         *held = Some(HeldFrame::Face(HeldPick::new(doc, face.clone())));
                         return None;
@@ -1289,18 +1327,31 @@ impl RepickTool {
                         let Some(frame) = crate::tools::datum_frame(doc, *node) else {
                             return Some(RepickEvent::NotAFrame(Mentioned::Node(spoken)));
                         };
-                        *held = Some(HeldFrame::Datum(spoken, frame));
-                        return None;
+                        (frame, HeldFrame::Datum(spoken, frame))
                     }
-                    Selection::Variable(var) => *var,
+                    Selection::Variable(var) => {
+                        if doc.var(*var).map(pncad::document::Var::kind) != Some(VarKind::Frame) {
+                            return Some(RepickEvent::NotAFrame(Mentioned::Var(
+                                doc.spoken_var(*var),
+                            )));
+                        }
+                        (*var, HeldFrame::Defined(doc.spoken_var(*var)))
+                    }
                     Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
                 };
-                if doc.var(declined).map(pncad::document::Var::kind) != Some(VarKind::Frame) {
-                    return Some(RepickEvent::NotAFrame(Mentioned::Var(
-                        doc.spoken_var(declined),
-                    )));
+                // A frame defined is read with no evaluation, so its
+                // write is dry-run through the door here, and a pick the
+                // door would refuse (a datum that reads the profile, or
+                // one in another space than the faces it traces) is
+                // declined in the door's own words, as the plane holder
+                // declines one. A face's chart is read off the landed
+                // evaluation at the commit.
+                let (frame, holding) = picked;
+                let write = draw_on_write(doc, self.node.id(), Operand::Var(frame));
+                if let Err(refusal) = pncad::document::apply(doc, &write, self.tol) {
+                    return Some(RepickEvent::Refused(Box::new(refusal)));
                 }
-                *held = Some(HeldFrame::Defined(doc.spoken_var(declined)));
+                *held = Some(holding);
                 None
             }
             Repicking::Edges(tool) => selection
