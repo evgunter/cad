@@ -256,3 +256,88 @@ fn at_a_numeric_scalar_the_gather_reads_and_records_nothing() {
         );
     }
 }
+
+/// **A family whose members are census doors**: two cylinders' copies
+/// in the world under a `⊔`, a row of two copies of it, each less a third cylinder that
+/// misses it (`{k in row: row[k] − tool}`). Each member's cut is a door
+/// that keeps its operand's pieces and censuses them, so the family
+/// holds one census per member, at the family's node.
+fn a_family_of_census_doors(tol: Tol) -> (ProfileDoc, RecipeNodeId) {
+    use editor_core::{Node, TargetAxis};
+    let (doc, a) = cylinder(empty("gather-records-family-of-doors", tol), [0.0, 0.0]);
+    let (doc, b) = cylinder(doc, [3.0, 0.0]);
+    let (doc, tool) = cylinder(doc, [0.0, 10.0]);
+    let (doc, a) = fixture::place(doc, a);
+    let (doc, b) = fixture::place(doc, b);
+    let (doc, tool) = fixture::place(doc, tool);
+    let (doc, pair) = fixture::insert(
+        doc,
+        Node::Assemble {
+            members: editor_core::Bodies::spelled(vec![a.into(), b.into()]),
+        },
+    );
+    let (doc, _, row) = fixture::row(doc, pair, ("k", 2), TargetAxis::Y, 0.5);
+    let from = fixture::member_here(&doc, Operand::Node(row));
+    let (doc, cut) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from,
+            tool: BodyRead::plain(Operand::Node(tool)).into(),
+        },
+    );
+    (fixture::yielded(doc, cut), cut)
+}
+
+/// **Each member's census reads its own member's record**: a family's
+/// members are values, each handed its own record as it closes, and
+/// each member's census gathers over that record. The at-rest door asks
+/// every member's census ([`editor_core::product::assemble_gathers`]),
+/// and each read the registrations its member was built over.
+///
+/// Mutant: the family's record written over its members' censuses when
+/// the family closes (`eval::eval_node_in`'s family arm handing the
+/// family's record to `Carry::door_closed`) panics, a census handed two
+/// records of its door.
+#[test]
+fn each_member_of_a_family_of_doors_reads_its_own_record() {
+    let tol = Tol::witness();
+    let (doc, cut) = a_family_of_census_doors(tol);
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::of(&analyzed_box(
+            &doc,
+            &AnalysisPolicy::default(),
+        )))),
+        ..EvalOptions::default()
+    };
+    let table = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let (reads, _) = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &table,
+        || {
+            let ev: Evaluation<Sym<Interval>> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, tol);
+            assert!(
+                matches!(ev.result(cut), Some(editor_core::NodeResult::Members(_))),
+                "the cut is a family: {:?}",
+                ev.result(cut).map(|r| r.value().is_some())
+            );
+            editor_core::product::assemble_gathers(&doc, &ev, tol, None)
+                .iter()
+                .filter(|kept| doc.operation_of(kept.var) == Some(cut))
+                .map(|kept| {
+                    kept.gather
+                        .as_ref()
+                        .map(|product| product.sym.read())
+                        .map_err(|e| format!("{e:?}"))
+                })
+                .collect::<Vec<_>>()
+        },
+    );
+    assert_eq!(reads.len(), 2, "one census per member: {reads:?}");
+    for (i, read) in reads.iter().enumerate() {
+        let read = read.as_ref().expect("the member's census gathers");
+        assert!(*read > 0, "member {i}'s census read its member's record");
+    }
+}
