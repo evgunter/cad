@@ -3918,3 +3918,53 @@ built. The row is the spec.
 Tier: single FULL review on Opus 5.5. The change is a refusal's
 signature, its rendering and goldens, plus one loud stop for a state
 measured unreachable. A missed defect would be cheap, and Fable is out.
+
+## 2026-12-13 19:23 UTC: named-span's review adjudicated; bare-fields' delta read adjudicated
+
+**Named-span, PR 9196** (head 636c642803). The single FULL review
+(Opus 5.5; tier: single FULL Opus during the Fable outage, on Ev's
+standing instruction) returned APPROVE-WITH-FIXES, 0 MAJOR / 3 MINOR /
+4 NOTE / 12 style. Its row (`boxfinish/review-named-span` cc61baf647)
+reds under a guard that compares the span by value rather than by bits,
+a mutant every lane row survived; taken. Rulings:
+
+- MINOR-1 (DEMONSTRATED: a value bound in a session and read after it
+  decides as plain `Interval`) and MINOR-2 (the trait doc's "until then"
+  names no scheduled item) are one gap: the session guards binding, not
+  reading, and the "no spelling" state (a session handle threaded
+  through evaluate) closes both. One P2 design row, filed by the fix
+  pass; no shipped path reads outside a session. The suite's own idiom
+  spells the escape (m10_3, intent_literals_a); those rows read inside,
+  and the shape is swept.
+- S8: my earlier ruling deleting the zero-width rules-off reference was
+  keyed on the wrong property. It stayed green under the rung mutant
+  because it guards the numeric channel's parity with plain `Interval`,
+  not the rungs. It is restored under that name.
+- MINOR-3 (the filed kernel row's counts and sites), S1/S3/S4 (two
+  public `AxisRefusal`s, a 1:1 mirrored refusal pair, "has width" spelled
+  twice), S2/S5 (stale docs, recourse text naming `Sym<Interval>` with no
+  session), S7, S9, S11: taken. S6 argued down: `[-0.0, 0.0]` reads
+  NeedsSession at the pair and Unrepresentable at the point scalars, and
+  both are true.
+
+**Bare-fields, PR 9108** (delta 44bf3aeddc..8d23c6f394): APPROVE-WITH-
+FIXES. M1 is closed (every row door through `through_the_door`; the
+f64/Interval refusal differential over geom-brep's and topo's fast sets
+is the base's). Three MINORs, taken:
+
+- F1 (DEMONSTRATED): `Frame`'s hand `Debug` never prints
+  `RigidMotion::v`, a stored field, so the comparison of stored numbers
+  by `Debug` (n4's argument) is blind to a frame differing in `v`
+  alone. Ruled: compare by `stored_numbers`. Class line: `Debug` used
+  as an equality or difference instrument sees only what its author
+  chose to print; the fix pass greps geom, geom-brep and topo for the
+  shape and lists the hits.
+- F2 (DEMONSTRATED): two of the three new door rows were green on the
+  defective head; the stated-image row gets an image whose checks the
+  defect skipped.
+- F3: a catch-all replaced an exhaustive match where the file forbids
+  one; by type, or named loud arms.
+- F6 noted: a `Dual<Interval>` frame squared by another formula than
+  its base is the scalar program's known row
+  (`a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it`);
+  no case found here.
