@@ -1996,3 +1996,9 @@ pub use validate::{
 mod pending_face_rows;
 #[cfg(test)]
 mod revolved_notch_bodies;
+
+/// R1 review probe: the mutant named by `R1_MUT` (not for merge).
+pub(crate) fn r1_mut() -> &'static str {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("R1_MUT").unwrap_or_default())
+}

@@ -974,3 +974,97 @@ fn a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate() 
         gate_refuses_unrecorded(what, &body, records, pair);
     }
 }
+
+// ---- R1 review probes (not for merge) ----
+
+/// R1-A: the untied, unrecorded coincidence (PR body, "The bar").
+#[test]
+fn r1_probe_a_untied_unrecorded_pinch_cavity() {
+    let pose = Pose::rest();
+    let dst = pinch_cavity("r1a", &pose);
+    let all = the_touch_recorded("r1a", &dst);
+    eprintln!("R1-A all records: {all:?}");
+    let none = topo::finish(topo::Built::of(dst.clone()), t()).map(|d| d.bar());
+    eprintln!("R1-A no records: {none:?}");
+    for (i, row) in all.rows().iter().enumerate() {
+        let one: ContactRecords = [row.clone()].into_iter().collect();
+        let r = topo::finish(topo::Built::of(dst.clone()).recording(one), t()).map(|d| d.bar());
+        eprintln!("R1-A only record {i} {:?}: {r:?}", row.cells());
+    }
+}
+
+/// R1-B: a tied wrong-side pair, recorded, beside the pinch's records.
+#[test]
+fn r1_probe_b_tied_wrong_side_recorded_in_a_pinch() {
+    for pose in poses() {
+        let what = pose.label;
+        let (body, mut records) = slit_reverted_in_a_pinch(what, &pose);
+        let [a, b] = keel(what, &body, &pose);
+        records.extend(topo::test_support::records(&body, [(Cell::Edge(a), Cell::Edge(b))]).rows().iter().cloned());
+        let r = topo::finish(topo::Built::of(body.clone()).recording(records), t()).map(|d| d.bar());
+        eprintln!("R1-B {what}: {r:?}");
+        // a record of the pair as a vertex-vertex (its two ends) and no edge-edge
+        let (_, mut records) = slit_reverted_in_a_pinch(what, &pose);
+        let far = body.edges().map(|(k, _)| k).find(|&k| k != a && k != b && {
+            let (v0, v1) = body.edge_vertices(k).unwrap();
+            let (a0, a1) = body.edge_vertices(a).unwrap();
+            v0 == a0 || v1 == a0 || v0 == a1 || v1 == a1
+        }).unwrap();
+        let _ = far;
+        let _ = &mut records;
+    }
+}
+
+/// R1-C: the ⊔ gate over an unrecorded tied coincidence.
+#[test]
+fn r1_probe_c_the_join_gate_over_an_unrecorded_tied_pair() {
+    for pose in poses().into_iter().take(2) {
+        let what = pose.label;
+        let slit = slit_body(&pose);
+        let show = |tag: &str, body: Body<f64>| {
+            let r = topo::finish_assembled(topo::Assembled::of_solids(body), t());
+            match r {
+                Ok(d) => eprintln!(
+                    "R1-C {what} {tag}: Ok bar {:?} records {} findings {:?}",
+                    d.body.bar(),
+                    d.body.records().len(),
+                    d.findings
+                ),
+                Err(e) => eprintln!("R1-C {what} {tag}: Err {e:?}"),
+            }
+        };
+        show("slit", Body::clone(&slit));
+        let (body, _) = slit_reverted(what, &pose);
+        show("slit reverted", body);
+    }
+}
+
+/// R1-D: two lines leaving a vertex at an in-band angle.
+#[test]
+fn r1_probe_d_an_in_band_angle_pair() {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let tol = t();
+    let band = geom_core::Band::linear(tol).unwrap();
+    for (tag, len, eta) in [
+        ("short zero", 1e-3, 0.5 * band.zero()),
+        ("short mid", 1e-3, 0.5 * (band.zero() + band.escalate())),
+        ("long mid", 1.0, 0.5 * (band.zero() + band.escalate())),
+        ("short 3esc", 1e-3, 3.0 * band.escalate()),
+    ] {
+        for describe in [false, true] {
+            let profile = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (len, eta)];
+            let r = std::panic::catch_unwind(|| {
+                let mut b = Body::<f64>::new();
+                prism_ops(&mut b, &profile, (0.0, 1.0), Point3::new, FaceGeometry::Certified, tol);
+                if describe {
+                    describe_as_intersections(&mut b, tol);
+                }
+                eprintln!("R1-D {tag} describe {describe}: tier3 {:?}", validate_geometric(&b, tol));
+                eprintln!("R1-D {tag} describe {describe}: finish {:?}", topo::finish(topo::Built::of(b), tol).map(|d| d.bar()));
+            });
+            if r.is_err() {
+                eprintln!("R1-D {tag} describe {describe}: fixture panicked");
+            }
+        }
+    }
+}

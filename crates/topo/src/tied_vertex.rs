@@ -597,16 +597,35 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                         .map_or(read[0], |r| *r),
                 };
                 let one_carrier = || {
+                    let m = crate::r1_mut();
                     if x.straight {
-                        same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band)
+                        let sw = same_way(x, y, band);
+                        let lo = crate::census::line_overlap(body, x.edge, y.edge, band);
+                        if std::env::var("R1_TRACE").is_ok() {
+                            eprintln!("R1-TRACE straight v {vertex:?} {:?} {:?} same_way {sw} line_overlap {lo} sense {:?} ext {:?} {:?}", x.edge, y.edge, sense(x, y, band), x.extent, y.extent);
+                        }
+                        match m {
+                            "M8" => true,
+                            "M9" => lo,
+                            "M10" => sw,
+                            _ => sw && lo,
+                        }
                     } else {
-                        crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
+                        let co = crate::census::curved_overlap(body, x.edge, y.edge, band).is_some();
+                        if std::env::var("R1_TRACE").is_ok() {
+                            eprintln!("R1-TRACE curved v {vertex:?} {:?} {:?} curved_overlap {co} sense {:?}", x.edge, y.edge, sense(x, y, band));
+                        }
+                        match m {
+                            "M4" => false,
+                            "M3" => true,
+                            _ => co,
+                        }
                     }
                 };
                 match settle(x, y, decided, one_carrier) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::SubBand => {}
+                    Settled::Coincident if crate::r1_mut() == "M1" => {}
                     Settled::Coincident => facts.hand_on(crate::rest_facts::Coincident {
                         vertex,
                         edges: if x.edge < y.edge {
