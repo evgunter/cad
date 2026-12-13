@@ -17288,6 +17288,76 @@ mod properties_pane_tests {
         )
     }
 
+    /// **REVIEWER 4 (9161 round 3, claim 4): a row shown as written
+    /// that holds a slot offers that slot's doors.** The profile runs
+    /// `start at`, a heading, `line to` the point along it whose x is
+    /// 10 mm (`at_x`, a step the editor holds as written: it lowers
+    /// against the pen), then three legs. Row 2's handle menu asks no
+    /// doors though its x is a slot of the document with a unit, a
+    /// name and a range; row 3's, a plain leg, asks its doors.
+    #[test]
+    fn reviewer4_a_row_shown_as_written_offers_the_doors_of_its_slot() {
+        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile {
+                loops: vec![chain],
+            },
+        ]);
+        driven.quiet();
+        assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+        let menu = |driven: &mut Driven, nth: usize| -> Vec<String> {
+            let painted = driven.quiet();
+            let handle = painted
+                .iter()
+                .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+                .nth(nth)
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("handle {nth}: {painted:?}"));
+            driven.click_at(handle);
+            driven.quiet();
+            let opened: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
+            driven.frame(vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::default(),
+            }]);
+            driven.quiet();
+            opened
+        };
+        let doors = |opened: &[String]| {
+            opened
+                .iter()
+                .any(|run| run == crate::widgets::NAME_DOOR || run == crate::widgets::RANGE_DOOR)
+        };
+        let plain = menu(&mut driven, 3);
+        assert!(doors(&plain), "control: a plain leg's menu asks its doors: {plain:?}");
+        let written = menu(&mut driven, 2);
+        assert!(
+            written.iter().any(|run| run.contains("line to") && run.contains("x")),
+            "premise: row 2 is shown as written: {written:?}"
+        );
+        assert!(
+            doors(&written),
+            "a row shown as written, holding a slot, asks no doors: {written:?}"
+        );
+    }
+
     /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {
