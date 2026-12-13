@@ -78,6 +78,16 @@ mod exact_q;
 pub mod extent;
 pub mod fitted_lane;
 pub mod reach;
+#[cfg(test)]
+mod review_dy;
+#[cfg(test)]
+mod review_net;
+#[cfg(test)]
+mod review_probe;
+#[cfg(test)]
+mod review_skew;
+#[cfg(test)]
+mod review_verdicts;
 
 /// The seal of the lane traits (`NurbsLaneOf`, `SplineFootOf`,
 /// `FittedLaneOf`, `OffsetFitLaneOf`, `SsiLaneOf`): each is implemented
