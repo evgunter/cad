@@ -856,8 +856,8 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        377,
-        160,
+        367,
+        143,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
          (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
@@ -924,12 +924,11 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `sharing` refuses the cell `Local`; true, the conjoined `decide` of `sine * chord` \
          decides, and its margin's cross product reads every component the dot does, so the \
          margin does not certify where the dot does not, and `decide` refuses it). \
-         The order-two corner reading: `side_at_order_two` reads the rate's two ends to ask \
-         whether it holds zero and the bend's to sign it, behind the bend's `is_certified()` \
-         and the depth's (`order_two::depth_within`) of the rate; `graph_jet` signs `τ_a` \
-         behind all four enclosures' asks; `line_away` and the horn test sign a direction \
-         behind its ask; `ChartCurve::second_rate` reads a parameter span's ends, minted \
-         from `f64` bounds, to read the row's box over it, as `rate` does. \
+         The order-two corner reading signs through `enclosure_sign_as`, which refuses \
+         an enclosure that does not certify; `bends_onto_face` reads the bend's lower end \
+         only once that sign is decided positive, and `ChartCurve::second_rate` reads a \
+         parameter span's ends, minted from `f64` bounds, to read the row's box over it, \
+         as `rate` does. \
          NOT DISPOSITIONED: `speeds`, the jet norms' upper ends minted as `f64` levers, \
          `work/embed/injective-reads-past-the-trv-census-decide-on-clamped-enclosures`",
     ),
