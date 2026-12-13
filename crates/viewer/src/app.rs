@@ -15619,14 +15619,16 @@ mod properties_pane_tests {
             driven.quiet();
         }
 
-        /// The step-number run `n` of the loop's rows: the leftmost run
-        /// reading exactly `n`, which names a row however its fields
-        /// read (a field holding refused text is not an `x =` run).
+        /// The step-number run `n` of the loop's rows: the run reading
+        /// exactly `n` just after a row's handle, which names a row
+        /// however its fields read (a field holding refused text is not
+        /// an `x =` run) and is not the viewport's number at the step's
+        /// point.
         fn row_number(painted: &[(String, egui::Rect)], n: &str) -> egui::Pos2 {
             painted
-                .iter()
-                .filter(|(run, _)| run == n)
-                .min_by(|(_, a), (_, b)| a.left().total_cmp(&b.left()))
+                .windows(2)
+                .find(|pair| pair[0].0 == crate::app::GLYPH_HANDLE && pair[1].0 == n)
+                .map(|pair| &pair[1])
                 .map(|(_, rect)| rect.center())
                 .unwrap_or_else(|| panic!("row {n}'s number: {painted:?}"))
         }
@@ -15669,7 +15671,7 @@ mod properties_pane_tests {
             let before = row_number(&painted, "1");
             let next = row_number(&painted, "2");
             assert!(
-                before.y < at.y && at.y < next.y,
+                (before.y - at.y).abs() < (next.y - before.y) / 2.0 && at.y < next.y,
                 "premise: the pointer is on row 1: {before:?} {at:?} {next:?}"
             );
             let mut ys = Vec::new();
