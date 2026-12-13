@@ -39,6 +39,7 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
+pub(crate) use wire::Arrivals;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -1450,8 +1451,8 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// like the verdicts. **Not persisted.**
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The candidates the node's pruning queries handed on, placed among
-    /// its verdicts ([`geom_core::k_stats::Mark`]): what the first-turn
-    /// reading ([`crate::resolve::first_turn`]) reads to tell two runs on
+    /// its verdicts ([`geom_core::k_stats::Mark`]): what the comparison
+    /// of two runs ([`crate::resolve::compare`]) reads to tell two runs on
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
@@ -2486,7 +2487,7 @@ pub enum NodeErrorKind {
     /// **An operand that does not finish where this operation takes a
     /// finished body**: a leaf ([`topo::AtRestPolicy::leaf`], the switch:
     /// tier 2 alone at the box scalars); the operation that takes it
-    /// runs tier 3 on it ([`super::Held::finished`]).
+    /// finishes it ([`super::Held::finished`]).
     ///
     /// Where the operation placed the operand in another operand's frame
     /// (a union's or an intersect's fold, or a subtract, computes in one

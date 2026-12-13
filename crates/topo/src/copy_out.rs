@@ -375,7 +375,7 @@ fn rekeyed<K: Key, A, B: Clone, E>(
 /// arena, a key and what differs. Empty where the two are one body.
 #[cfg(any(test, feature = "test-support"))]
 #[must_use]
-pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
+pub fn stored_differences<T: geom_core::CertifiedEnclosure, U: geom_core::CertifiedEnclosure>(
     a: &Body<T>,
     b: &Body<U>,
 ) -> Vec<String> {
@@ -466,7 +466,7 @@ pub fn stored_differences<T: AtRestPolicy, U: AtRestPolicy>(
 /// reader that names a spline or approximating payload by its address
 /// reads as one surface.
 #[cfg(any(test, feature = "test-support"))]
-fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
+fn sharing<T: geom_core::Real>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
     let payload = |slot: &SurfaceSlot<T>| slot.described().ok().and_then(payload_of);
     let mut first = std::collections::HashMap::new();
     body.surfaces

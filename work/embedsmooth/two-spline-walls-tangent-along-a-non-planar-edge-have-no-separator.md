@@ -22,8 +22,12 @@ shared spline edge are read by these separators:
   on the edge, by the rate across it. It has no value off its zero
   (`Psi::value` is `None` for `Psi::Graph`), so it cannot sign a cell
   near the edge that does not reach it.
-- Where the edge lies in one plane, that plane (`spline_plane`, in
-  `planes_through`). It reads every cell, by value or by rate.
+- A plane chosen through the edge's control points (`spline_plane`, in
+  `planes_through`), holding the edge only to the band (`Banded`). It
+  reads a cell on the edge where `ψ`'s value along the face's side is
+  within the band, and a cell off it by value or by rate. On an edge in
+  no plane the side reads past the band and the plane certifies
+  nothing there.
 - No carrier arm. A spline face has no `implicit_of`.
 - No second-order arm. Tier 3 classes no edge beside a spline face
   (`EdgeClass`: check 4 exempts it by kind), so `seam_parted` and the

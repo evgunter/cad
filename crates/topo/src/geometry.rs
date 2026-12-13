@@ -230,7 +230,7 @@ impl<T: Real> SurfaceSlot<T> {
                 Certified {
                     surface: Surface::Approx(Arc::clone(&moved)),
                     image: moved,
-                    held: c.held,
+                    held: c.held.clone(),
                     support: Arc::clone(&c.support),
                     classified: c.classified,
                 }
