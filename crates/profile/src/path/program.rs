@@ -3863,6 +3863,10 @@ impl<T: geom_core::Decide> ConstructedLoop<T> {
     /// Where a side lies along an axis and which way is undecided over
     /// the box: the mint's refusal, which a fixture does not carry.
     #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "a fixture door, absent from every shipped build, whose callers hand it tables"
+    )]
     pub fn fixture(loop_: ProfileLoop<T>, joints: Vec<usize>) -> Self {
         let vertices = loop_.vertices();
         let n = vertices.len();
