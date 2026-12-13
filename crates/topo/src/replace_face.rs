@@ -3111,7 +3111,10 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     // never for a spline wall's iso beside a moved plane: once the plane
     // moves, the edge is the wall's iso at its new level where the wall
     // holds one, which the section states and a transported carrier
-    // does not.
+    // does not. The kind test names the walls this routing changes: a
+    // fitted (`Approx`) wall never holds a plane's move, so its iso is
+    // derived either way, and an analytic wall's iso keeps the
+    // transport, which is the section exactly where it holds.
     let other_key = if sides[0] == old_key {
         sides[1]
     } else {

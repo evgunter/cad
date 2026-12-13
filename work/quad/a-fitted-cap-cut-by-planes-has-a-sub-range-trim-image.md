@@ -71,5 +71,6 @@ rectangle of coordinate lines: tier 3 passes and the volume holds
 `4 (1 + d)` (the row is re-pinned there). A plane × fit edge that is
 no row of the fit (a fit whose rows are not level in the plane's
 normal) still takes a `General` image over a sub-range, so the lane gap
-this row names is untouched; only its witness moved. Whether to close
-it or find a witness of that shape is QUAD's call.
+this row names is untouched, and it is now **unwitnessed**: the
+row it cited finishes, and no live row reproduces the refusal. Whether
+to close it or find a witness of that shape is QUAD's call.

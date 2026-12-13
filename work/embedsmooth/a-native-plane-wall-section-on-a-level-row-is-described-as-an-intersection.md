@@ -126,4 +126,8 @@ row a moved plane holds is
 `the-offset-doors-other-plane-wall-rows-are-stated-as-sections`
 (P3), and the import's straight level rows, which still take the line
 rung, are EXCH's
-`an-imported-straight-level-row-is-a-line-section-where-a-native-move-states-the-walls-iso`.
+`an-imported-straight-level-row-is-a-line-section-where-a-native-move-states-the-walls-iso`
+(P2). That disagreement is this change's: on main both paths stated a
+straight level row as a `Witness` `Intersection`; the ruling reads the
+row as known in advance, so the native side is right and the importer
+owes the iso.

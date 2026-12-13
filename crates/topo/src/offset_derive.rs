@@ -971,8 +971,9 @@ pub(crate) struct WallSection<T: Real> {
 /// **A derived section** ([`section_of`]): its carrier, and the iso of
 /// one of the two surfaces it is, where [`level_row`] built it. An edge
 /// on such a section is that iso, known in advance, and is stated so
-/// (`docs/DESIGN.md` \[edges\]: a native body and its imported copy carry
-/// the same selector).
+/// (`docs/DESIGN.md` \[edges\]). Of a straight level row the import
+/// still states a line section where this states the iso: the ruling
+/// reads that row as known in advance too, and the import owes it.
 #[derive(Clone, Debug)]
 pub(crate) struct Sectioned<T: Real> {
     pub(crate) carrier: Curve3<T>,
@@ -2153,12 +2154,8 @@ mod rational_carriers {
 
     /// A biquadratic wall whose rows are level (height `−½, 0, ½` by
     /// row) and whose weights vary along its columns, so `level_row`
-    /// meters a RATIONAL column: `z = 0` holds its middle row, which
-    /// is the section, every control point on the plane, and the
-    /// section answers it as the wall's iso `v = ½` on the row's own
-    /// parameter (the old edge runs with the row).
-    #[test]
-    fn a_level_row_of_a_rational_wall_is_the_section() {
+    /// meters a RATIONAL column: `z = 0` holds its middle row.
+    fn level_rational_wall() -> NurbsSurface<f64> {
         let control = (0..9)
             .map(|n| {
                 let (i, j) = (n / 3, n % 3);
@@ -2167,18 +2164,24 @@ mod rational_carriers {
             })
             .collect();
         let weights = (0..9).map(|n| [1.0, 0.5, 1.0][n % 3]).collect();
-        let wall = NurbsSurface::new(quad(), quad(), control, weights).expect("a rational wall");
+        NurbsSurface::new(quad(), quad(), control, weights).expect("a rational wall")
+    }
+
+    /// The section of `z = 0` and [`level_rational_wall`] near `old`,
+    /// with its iso image `(at0, rate)` on the row `v = ½`, and every
+    /// carrier control point checked on the plane.
+    fn middle_row_iso(old: &Curve3<f64>) -> (NurbsCurve3<f64>, f64, f64) {
+        let wall = level_rational_wall();
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), geom_core::UnitVec3::exact_x());
         let row = match plane_wall_section(
             &plane,
             Wall {
                 net: &wall,
                 chart: None,
             },
-            &old,
+            old,
             (0.0, 1.0),
             geom_core::test_support::fixture_lever(1.0),
             band(),
@@ -2186,20 +2189,62 @@ mod rational_carriers {
             Ok(Ok(c)) => c,
             other => panic!("the middle row is the section, got {other:?}"),
         };
-        match row.iso {
-            Some(geom_brep::Pcurve::IsoLine { line, at0, rate }) => assert!(
-                line.axis == geom_brep::ssi::ChartAxis::V
-                    && (line.value - 0.5).abs() <= 1e-12
-                    && at0 == 0.0
-                    && rate == 1.0,
-                "the section is the row v = ½ on its own parameter: {line:?} {at0} {rate}"
-            ),
-            other => panic!("the level row is answered as the wall's iso, got {other:?}"),
-        }
         for p in row.carrier.control() {
             assert!(
                 p.z.abs() <= 1e-12,
                 "a row control point off the plane: {p:?}"
+            );
+        }
+        match row.iso {
+            Some(geom_brep::Pcurve::IsoLine { line, at0, rate }) => {
+                assert!(
+                    line.axis == geom_brep::ssi::ChartAxis::V && (line.value - 0.5).abs() <= 1e-12,
+                    "the section is the row v = ½: {line:?}"
+                );
+                (row.carrier, at0, rate)
+            }
+            other => panic!("the level row is answered as the wall's iso, got {other:?}"),
+        }
+    }
+
+    /// The section is the middle row of a level RATIONAL wall, every
+    /// control point on the plane, answered as the wall's iso `v = ½`
+    /// on the row's own parameter: the old edge runs with the row, so
+    /// the image is `at0 = 0, rate = 1` over the row's own domain.
+    #[test]
+    fn a_level_row_of_a_rational_wall_is_the_section() {
+        let old = Curve3::line(Point3::new(0.0, 0.05, 0.0), geom_core::UnitVec3::exact_x());
+        let (carrier, at0, rate) = middle_row_iso(&old);
+        assert!(
+            at0 == 0.0 && rate == 1.0,
+            "a row run forward is the iso on its own parameter: {at0} {rate}"
+        );
+        assert_eq!(carrier.domain(), (0.0, 1.0), "the row's own domain");
+    }
+
+    /// The same row against an old edge that runs against it: the
+    /// carrier is the row reversed (`t ↦ −t`, domain `[−1, 0]`), so the
+    /// image runs the chart coordinate backwards, `at0 = 0, rate = −1`,
+    /// and its point at each `t` is the carrier's. Red if the reversed
+    /// carrier kept a forward image.
+    #[test]
+    fn a_level_row_run_against_the_old_edge_is_the_iso_backwards() {
+        let old = Curve3::line(
+            Point3::new(1.0, 0.05, 0.0),
+            geom_core::UnitVec3::checked(Vec3::new(-1.0, 0.0, 0.0)),
+        );
+        let (carrier, at0, rate) = middle_row_iso(&old);
+        assert!(
+            at0 == 0.0 && rate == -1.0,
+            "a reversed row is the iso run backwards: {at0} {rate}"
+        );
+        assert_eq!(carrier.domain(), (-1.0, 0.0), "the row's reflected domain");
+        let wall = level_rational_wall();
+        for t in [-1.0, -0.7, -0.5, -0.2, 0.0] {
+            let (on, at) = (carrier.eval(t), wall.eval(at0 + rate * t, 0.5));
+            assert!(
+                (on - at).norm() <= 1e-12,
+                "the carrier at {t} is off the wall's iso: {on:?} vs {at:?}"
             );
         }
     }

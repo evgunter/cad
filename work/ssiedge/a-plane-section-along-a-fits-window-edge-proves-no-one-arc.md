@@ -98,5 +98,9 @@ window rows, `Chart` edges owing no tube, and both `f64` mints build
 at the default ε and at 1e-6 (the row is re-pinned there, its 1e-6
 red pin removed). An `Intersection` lying on a fit's window
 edge (stated by another door) would still meet the tube's one-arc
-refusal, so the lane gap is untouched; only its witness moved. Whether
-to close it is SSIEDGE's call.
+refusal, so the lane gap is untouched, and it is now **unwitnessed**:
+its one reproduction, the red pin in `r1_lane0_e2e.rs` cited above,
+was deleted with the re-pin (the row builds), and the wider-window
+contrast in `encl_curved_loft_shell.rs` now states isos too, so no
+live row reaches the tube's one-arc refusal on a window edge. Whether to find a
+witness or close it is SSIEDGE's call.
