@@ -7307,8 +7307,8 @@ mod spline_corner {
             "one number, within the two reaches of the f64 root {t}: {ti:?}"
         );
         assert!(
-            reach_i.along() < 1e-6 * band.zero(),
-            "a family of points spreads no further: {}",
+            step <= reach_i.along() && reach_i.along() <= 4.0 * step,
+            "a family of points spreads no further than the f64 bracket: {:e}",
             reach_i.along()
         );
         let stored = corner_of_root(
