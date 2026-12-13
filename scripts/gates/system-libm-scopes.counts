@@ -41,7 +41,7 @@ crates/step-import/src/recognize_curve.rs 1
 crates/sweep/src/blend/arms.rs 1
 crates/sweep/src/blend/battery.rs 2
 crates/sweep/src/blend/junction.rs 2
-crates/sweep/src/blend/open/end_face.rs 3
+crates/sweep/src/blend/open/end_face.rs 2
 crates/sweep/src/blend/reach.rs 1
 crates/sweep/src/blend/surgery.rs 6
 crates/sweep/src/lib.rs 1

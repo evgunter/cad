@@ -93,9 +93,7 @@ impl<T: Bounds> Position<T> {
             most_of(refine(window, &|span| read.most_piece(span))),
         )
     }
-}
 
-impl<T: Bounds> Position<T> {
     /// **How near the conic over `window` comes to the segment
     /// `origin + s·dir`, `s` in `span`**, from below. A point's distance
     /// from the segment is its distance from the segment's line where
@@ -233,9 +231,9 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
                 .iter()
                 .fold((T::zero(), T::zero()), |(g, dg), h| {
                     let [v, d1, d2, _] = h.jet_at(theta).map(|j| j.value);
-                    (g + v * d1, dg + d1 * d1 + v * d2)
+                    (g + v * d1, dg + d1.powi(2) + v * d2)
                 });
-            (theta - g * dg / (dg * dg + tiny))
+            (theta - g * dg / (dg.powi(2) + tiny))
                 .max(lo)
                 .min(hi)
                 .chosen_point()

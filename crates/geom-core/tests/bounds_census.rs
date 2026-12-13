@@ -349,6 +349,59 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<T: Bounds> Position<T>",
+        why: Selection(
+            "the norm of a conic's heights over a window (`norm_over`, `distance_over`, \
+             `segment_distance_over`): its brackets SELECT which regimes of a segment a \
+             piece's reach along the line may fall in; a regime enters wherever it may \
+             hold, so every selection reads a lower bound. The bounds go to the blend's \
+             end-face meters (`piece_distance`, `SectionFrame::depth` and `outside`, \
+             `apart`), whose margins `ring_clearance` and `sure` decide, so it inherits \
+             their DL5(b) disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<'a, T: Bounds, const K: usize> Norm<'a, T, K>",
+        why: Selection(
+            "a piece's reading of the norm: the bracket of each candidate start's norm \
+             SELECTS where Newton starts and the bracket of each coefficient SELECTS the \
+             axis a perpendicular is crossed from; any start and any axis give a bound, so \
+             the selection moves only its tightness, and the result goes to `Position`'s \
+             norm doors, inheriting their disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "impl<T: Bounds> Segment<'_, T>",
+        why: Selection(
+            "a piece of a segment's distance: the brackets of its reach along the line \
+             SELECT the regimes it may fall in, each entering wherever it may hold, so \
+             every selection reads a lower bound; the result goes to \
+             `Position::segment_distance_over`, inheriting its disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "refine",
+        why: Selection(
+            "the brackets of each piece's bound and value SELECT which piece to halve and \
+             when to stop; every piece's bound holds whatever was halved, so the least of \
+             them does too, and it goes to `Position`'s norm doors, inheriting their \
+             disposition and no other",
+        ),
+    },
+    Site {
+        path: "crates/geom/src/curves/conic/polynomial/norm.rs",
+        subject: "pieces",
+        why: Selection(
+            "the window's width bracket SELECTS how many equal pieces to cut it into, a whole \
+             number and locally constant; the pieces cover the window whatever the count, \
+             and `refine` reads each, inheriting nothing from the count but its cost",
+        ),
+    },
+    Site {
         path: "crates/sweep/src/blend/battery.rs",
         subject: "impl<T: Bounds> NotRegulated<T>",
         why: Payload(
@@ -525,50 +578,9 @@ const ROSTER: &[Site] = &[
         subject: "conic_off_segment",
         why: Selection(
             "`apart`'s segment-against-a-conic reading: it reads no bracket itself (its \
-             reads are `SegmentReads::least`'s and `conic_pieces`'), and its result is one \
-             term of `CapSliver::inside_point` or `ring_inside`, which only `sure` decides, \
-             so it inherits that door's DL5(b) disposition and no other",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/blend/open/end_face.rs",
-        subject: "impl<T: Bounds> SegmentReads<T>",
-        why: Selection(
-            "the brackets of a piece's reach along the segment's line SELECT which of three \
-             lower bounds enter the least (beside the segment, past either end) and whether \
-             the piece is halved; a term enters wherever its regime may hold, so every \
-             selection reads a lower bound, and the result goes to `conic_off_segment`, \
-             inheriting its disposition and no other",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/blend/surgery.rs",
-        subject: "conic_pieces",
-        why: Selection(
-            "the window's width bracket SELECTS how many equal pieces to cut it into, a whole \
-             number and locally constant; the pieces cover the window whatever the count, \
-             and each is read by `conic_least`, which inherits nothing from the count but \
-             its cost",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/blend/surgery.rs",
-        subject: "conic_range",
-        why: Selection(
-            "the range of a polynomial along a conic over a window: it reads no bracket \
-             itself (its reads are `conic_least`'s and `conic_pieces`'), and its ends are \
-             terms of `piece_distance`, `SectionFrame::depth` and `outside` and \
-             `conic_off_segment`, so it inherits their dispositions and no other",
-        ),
-    },
-    Site {
-        path: "crates/sweep/src/blend/surgery.rs",
-        subject: "conic_least",
-        why: Selection(
-            "the brackets of each piece's lower bound and point value SELECT which piece to \
-             halve and when to stop; every piece's bound is a lower bound whatever was \
-             halved, so the least of them is one too, and it goes to `conic_range`, \
-             inheriting its disposition and no other",
+             reads are `Position::segment_distance_over`'s), and its result is one term of \
+             `CapSliver::inside_point` or `ring_inside`, which only `sure` decides, so it \
+             inherits that door's DL5(b) disposition and no other",
         ),
     },
     Site {
