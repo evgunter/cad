@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are fifteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are eighteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,10 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory, and [`open_door`], which leaves word in it for a door field.
+//! memory, and [`open_door`], which leaves word in it for a door field;
+//! [`slot_field_key`] and [`variable_field_key`], which name the id a
+//! value field is drawn under, and [`drawn_field`], which reads back
+//! the field drawn there.
 //! Every read of Escape is [`escape`]'s.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
@@ -1007,7 +1010,7 @@ pub(crate) fn drag_gesture_ops<Value, Op>(
         ops.push(preview(value));
     }
     if widget.drag_stopped() {
-        let escaped = escape::pressed(&widget.ctx);
+        let escaped = escape::ends_drag(&widget.ctx);
         ops.push(if escaped { cancel } else { commit });
         return true;
     }
@@ -1222,6 +1225,27 @@ fn field_room(ui: &mut egui::Ui, said: &props::Equation<'_>, value: &str, kind: 
     }
 }
 
+/// The key a slot's value field is drawn under ([`value_field_ops`]).
+pub(crate) fn slot_field_key(node: RecipeNodeId, slot: pncad::document::SlotId) -> egui::Id {
+    egui::Id::new(("slot value field", node, slot))
+}
+
+/// The key a variable's value field is drawn under ([`value_field_ops`]).
+pub(crate) fn variable_field_key(var: pncad::document::VarId) -> egui::Id {
+    egui::Id::new(("variable value field", var))
+}
+
+/// The id of the field [`value_field_ops`] last drew under `key`.
+#[derive(Clone, Copy, Debug)]
+struct DrawnField(egui::Id);
+
+/// **The field drawn under `key`**, where [`value_field_ops`] drew one:
+/// the widget id a reader compares with who held the keyboard.
+pub(crate) fn drawn_field(ctx: &egui::Context, key: egui::Id) -> Option<egui::Id> {
+    ctx.data(|data| data.get_temp::<DrawnField>(key))
+        .map(|DrawnField(id)| id)
+}
+
 /// **A panel value field: one number, two doors and a gesture** — the
 /// whole of what `pane::properties`' slot row and variable row draw,
 /// spelled once.
@@ -1309,10 +1333,15 @@ fn field_room(ui: &mut egui::Ui, said: &props::Equation<'_>, value: &str, kind: 
 /// TEXT is not showing its number and keeps its text door, which is
 /// how a driven slot and a slot mid-expression stay editable.
 ///
+/// `key` names what the field edits ([`slot_field_key`],
+/// [`variable_field_key`]); the field is drawn under an id of its own
+/// from it, and [`drawn_field`] answers that field's id afterwards.
+///
 /// Answers the field drawn, for a row that brings it into view and
 /// focuses it; `None` where none was.
 pub(crate) fn value_field_ops<Op>(
     ui: &mut egui::Ui,
+    key: egui::Id,
     showing: FieldShowing,
     gesture: GestureVocabulary<impl Fn(f64) -> Op, Op>,
     doors: FieldVocabulary<impl Fn(props::SlotValue) -> Op, impl Fn(String) -> Op>,
@@ -1397,37 +1426,47 @@ pub(crate) fn value_field_ops<Op>(
     if said.expression.is_some() {
         field = field.said(said.to_string(), shortened);
     }
-    let widget = ui.add(
-        field
-            .update_while_editing(false)
-            // `number_field`'s own formatter, plus the two things this
-            // field needs from it: the fixed text a row shows instead
-            // of its number, and a copy of whatever it returned.
-            //
-            // These two REPLACE the constructor's pair rather than
-            // wrapping it — `egui`'s builders overwrite an `Option` —
-            // so the echo veto below is the one that runs here and
-            // the constructor's is inert. Deleting either of these
-            // leaves this field on `egui`'s default parser, not on
-            // `number_field`'s.
-            .custom_formatter(|value, _| {
-                let text = fixed.clone().unwrap_or_else(|| over.text(value));
-                rendered.replace(text.clone());
-                text
-            })
-            .custom_parser(|text| {
-                let edit = props::field_edit(text);
-                let number = match edit {
-                    props::FieldEdit::Number(number) => Some(number),
-                    // Rejected as a number, which routes it to the
-                    // text door and leaves the field where it was
-                    // until the document answers.
-                    _ => None,
-                };
-                typed.replace(Some((text.to_owned(), edit)));
-                number
-            }),
-    );
+    // Under its own id, from `key` rather than from where it falls in
+    // the row: a line above that comes or goes moves every counted id
+    // below it, and a drag in flight on a field whose id moved is never
+    // told it ended.
+    let field = field.update_while_editing(false);
+    let widget = ui
+        .scope_builder(egui::UiBuilder::new().id(key), |ui| {
+            ui.add(
+                field
+                    // `number_field`'s own formatter, plus the two things this
+                    // field needs from it: the fixed text a row shows instead
+                    // of its number, and a copy of whatever it returned.
+                    //
+                    // These two REPLACE the constructor's pair rather than
+                    // wrapping it — `egui`'s builders overwrite an `Option` —
+                    // so the echo veto below is the one that runs here and
+                    // the constructor's is inert. Deleting either of these
+                    // leaves this field on `egui`'s default parser, not on
+                    // `number_field`'s.
+                    .custom_formatter(|value, _| {
+                        let text = fixed.clone().unwrap_or_else(|| over.text(value));
+                        rendered.replace(text.clone());
+                        text
+                    })
+                    .custom_parser(|text| {
+                        let edit = props::field_edit(text);
+                        let number = match edit {
+                            props::FieldEdit::Number(number) => Some(number),
+                            // Rejected as a number, which routes it to the
+                            // text door and leaves the field where it was
+                            // until the document answers.
+                            _ => None,
+                        };
+                        typed.replace(Some((text.to_owned(), edit)));
+                        number
+                    }),
+            )
+        })
+        .inner;
+    ui.ctx()
+        .data_mut(|data| data.insert_temp(key, DrawnField(widget.id)));
     // The drag half only. A typed value is dispatched below, by the
     // match that knows which door the text takes — [`drag_ops`]'s
     // typed arm would emit the number door's operation before that
@@ -2377,6 +2416,9 @@ mod roster_tests {
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
             "open_door",
+            "slot_field_key",
+            "variable_field_key",
+            "drawn_field",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -4435,6 +4477,7 @@ mod value_field_tests {
                 match &subject {
                     Subject::Variable(var) => value_field_ops(
                         ui,
+                        super::variable_field_key(*var),
                         showing,
                         value_gesture(ValueGestureName::Variable(*var)),
                         crate::pane::properties::variable_doors(*var),
@@ -4443,6 +4486,7 @@ mod value_field_tests {
                     ),
                     Subject::Slot { node, slot } => value_field_ops(
                         ui,
+                        super::slot_field_key(*node, *slot),
                         showing,
                         value_gesture(ValueGestureName::Slot {
                             node: *node,

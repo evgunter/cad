@@ -2310,7 +2310,7 @@ impl ViewerApp {
     /// **Every [`Floating`] window, closed**: what an Escape nothing
     /// else took does.
     fn close_floating_windows(&mut self) {
-        for window in Floating::ALL {
+        for (window, _) in Floating::ALL {
             match window {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
@@ -2346,9 +2346,9 @@ impl ViewerApp {
         }
         let mut open = true;
         let mut taken = None;
-        egui::Window::new(Floating::Checks.title())
+        Floating::Checks
+            .window(room)
             .open(&mut open)
-            .constrain_to(room)
             .vscroll(true)
             .default_width(420.0)
             .show(ctx, |ui| {
@@ -2468,9 +2468,9 @@ impl ViewerApp {
             return;
         }
         let mut open = true;
-        egui::Window::new(Floating::Controls.title())
+        Floating::Controls
+            .window(room)
             .open(&mut open)
-            .constrain_to(room)
             .vscroll(true)
             .resizable(false)
             .show(ctx, |ui| {
@@ -2708,7 +2708,7 @@ impl ViewerApp {
                 .desired_width(width),
             egui::Id::new(NEW_DOCUMENT_FIELD),
         );
-        let named = Refusal::new_document_name(name).map(str::to_owned);
+        let named = Refusal::new_document_name(name).map(|named| named.as_str().to_owned());
         let blocked = named.as_ref().err().map(crate::shown);
         let closing =
             crate::widgets::commit_row(ui, NEW_DOCUMENT_COMMIT, blocked.as_deref(), |_| {});
@@ -3070,6 +3070,12 @@ impl ViewerApp {
 }
 
 impl eframe::App for ViewerApp {
+    /// Between one frame and the next: what egui holds that takes an
+    /// Escape ([`crate::widgets::escape::between_frames`]).
+    fn raw_input_hook(&mut self, ctx: &egui::Context, _raw_input: &mut egui::RawInput) {
+        crate::widgets::escape::between_frames(ctx);
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
@@ -3331,7 +3337,7 @@ impl eframe::App for ViewerApp {
         self.perform_batch(ops);
         // Last in the frame, after every other reader of Escape has
         // drawn (`widgets::escape`).
-        if crate::widgets::escape::unclaimed_at_end(ui.ctx()) {
+        if crate::widgets::escape::unclaimed(ui.ctx()) {
             self.close_floating_windows();
         }
     }
@@ -3688,41 +3694,45 @@ pub fn model_stack(tiles: &Tiles<Pane>) -> Option<TileId> {
     })
 }
 
-/// The toolbar's name for the open document ([`Backing`]): the stem of
-/// its file, the name New… gave it, or [`UNTITLED`].
+/// **The file a document is, or would be once Save As… writes it**:
+/// its own, or for a document New… named, that name as a document
+/// file ([`with_doc_extension`], so `bracket.pncad` is itself). `None`
+/// for an untitled document. The one reading of [`Backing`] the
+/// toolbar's name and Save As…'s offer are both taken from.
+fn backing_file(backing: &Backing) -> Option<std::path::PathBuf> {
+    match backing {
+        Backing::Untitled => None,
+        Backing::Named(name) => Some(with_doc_extension(name.as_str().into())),
+        Backing::File(path) => Some(path.clone()),
+    }
+}
+
+/// The toolbar's name for the open document: the stem of its file
+/// ([`backing_file`]), or [`UNTITLED`].
 ///
 /// The STEM, not the full path — the path is already shown in full in
 /// the View pane, and a toolbar is where a user glances for which of
-/// several documents they are in. A name New… gave is shown as the
-/// stem of the file Save As… would offer for it
-/// ([`save_as_file_name`]), so `bracket.pncad` reads `bracket` before
-/// the save as after it. A path whose bytes are not UTF-8 is shown
-/// lossily rather than dropped: a name with a replacement character in
-/// it still identifies the document.
+/// several documents they are in. A name New… gave reads as it will
+/// once saved. A path whose bytes are not UTF-8 is shown lossily rather
+/// than dropped: a name with a replacement character in it still
+/// identifies the document.
 pub fn document_name(backing: &Backing) -> String {
-    let file = match backing {
-        Backing::Untitled => return UNTITLED.to_owned(),
-        Backing::Named(name) => with_doc_extension(name.into()),
-        Backing::File(path) => path.clone(),
-    };
-    file.file_stem().map_or_else(
-        || UNTITLED.to_owned(),
-        |stem| stem.to_string_lossy().into_owned(),
-    )
+    backing_file(backing)
+        .and_then(|file| {
+            file.file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .unwrap_or_else(|| UNTITLED.to_owned())
 }
 
-/// **The file name Save As… offers**: the saved file's own, or, for a
-/// document New… named, that name as a document file
-/// ([`with_doc_extension`], so `bracket.pncad` is offered as itself).
-/// `None` offers nothing; a file name that is not UTF-8 is not offered,
-/// since the dialog takes text.
+/// **The file name Save As… offers** ([`backing_file`]'s). `None`
+/// offers nothing; a file name that is not UTF-8 is not offered, since
+/// the dialog takes text.
 pub fn save_as_file_name(backing: &Backing) -> Option<String> {
-    let file = match backing {
-        Backing::Untitled => return None,
-        Backing::Named(name) => with_doc_extension(name.into()),
-        Backing::File(path) => path.clone(),
-    };
-    file.file_name()?.to_str().map(str::to_owned)
+    backing_file(backing)?
+        .file_name()?
+        .to_str()
+        .map(str::to_owned)
 }
 
 fn theme_label(theme: &Theme) -> String {
@@ -3730,20 +3740,20 @@ fn theme_label(theme: &Theme) -> String {
 }
 
 crate::vocab::vocabulary! {
-    /// **The chrome's floating windows**: the one list that drawing them
-    /// (each takes its title from here), closing them on Escape
+    /// **The chrome's floating windows**: the one list that building
+    /// them ([`Floating::window`]), closing them on Escape
     /// ([`ViewerApp::close_floating_windows`]) and their tests read.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Floating {
         /// The advisory checks' findings.
-        Checks,
+        Checks = "Checks",
         /// The controls guide.
-        Controls,
+        Controls = "Controls",
         /// The `Add part…` chooser.
-        AddPart,
+        AddPart = "Add part",
     }
 
-    /// Every floating window.
+    /// Every floating window, with its title.
     pub const ALL;
 }
 
@@ -3751,11 +3761,21 @@ impl Floating {
     /// The title on the window.
     #[must_use]
     pub fn title(self) -> &'static str {
-        match self {
-            Self::Checks => "Checks",
-            Self::Controls => CONTROLS,
-            Self::AddPart => "Add part",
-        }
+        Self::ALL
+            .iter()
+            .find(|(window, _)| *window == self)
+            .map_or_else(
+                || unreachable!("`ALL` is projected from every variant"),
+                |(_, title)| title,
+            )
+    }
+
+    /// **The one door every floating window is built through**: its
+    /// title, kept inside `room`, the place below the toolbar
+    /// ([`floating_window_room`]). A window built any other way is one
+    /// Escape does not know to close.
+    pub(crate) fn window(self, room: egui::Rect) -> egui::Window<'static> {
+        egui::Window::new(self.title()).constrain_to(room)
     }
 }
 
@@ -16540,6 +16560,10 @@ mod properties_pane_tests {
                 driven.app.session.committed_doc().bit_eq(&held),
                 "Escape abandoned the drag on w, so nothing was written (previewing {gesture}, standing after {after:?})"
             );
+            assert!(
+                driven.app.session.doc().bit_eq(&held),
+                "and no preview of it is left in the session"
+            );
         }
 
         /// A label's text selection is let go of on Escape (egui's
@@ -16676,6 +16700,61 @@ mod properties_pane_tests {
                 driven.app.session.committed_doc().bit_eq(&held),
                 "Escape abandoned the drag, so nothing was written"
             );
+            assert!(
+                driven.app.session.doc().bit_eq(&held),
+                "and no preview of it is left in the session"
+            );
+        }
+
+        /// **A line coming or going above a field mid-drag does not
+        /// orphan the drag**: the refused text above is put back while
+        /// the lower field is dragged, its note goes, and the field moves
+        /// up under the pointer. Its id is its slot's
+        /// (`widgets::slot_field_key`), not its place, so the release
+        /// still ends the gesture: the drag lands and no preview stands.
+        #[test]
+        fn a_line_leaving_above_a_dragged_field_leaves_its_drag_whole() {
+            let (mut driven, _, lower, _) = standing_above();
+            let held = driven.app.session.committed_doc().clone();
+            let button = |at, pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            let to = lower + egui::vec2(60.0, 0.0);
+            driven.frame(vec![egui::Event::PointerMoved(lower)]);
+            driven.frame(vec![button(lower, true)]);
+            for step in 1..=3 {
+                driven.frame(vec![egui::Event::PointerMoved(
+                    lower.lerp(to, step as f32 / 6.0),
+                )]);
+            }
+            assert!(
+                driven.app.drafts.expr_target.is_some(),
+                "the premise: the refused text and its note stand above"
+            );
+            driven.app.drafts.expr_target = None;
+            driven.app.drafts.expr_text.clear();
+            for step in 4..=6 {
+                driven.frame(vec![egui::Event::PointerMoved(
+                    lower.lerp(to, step as f32 / 6.0),
+                )]);
+            }
+            driven.frame(vec![button(to, false)]);
+            driven.quiet();
+            assert!(
+                !driven.app.session.committed_doc().bit_eq(&held),
+                "the release landed the drag"
+            );
+            assert!(
+                driven
+                    .app
+                    .session
+                    .doc()
+                    .bit_eq(driven.app.session.committed_doc()),
+                "and no preview is left in flight"
+            );
         }
 
         /// REVIEW (9146 delta 2): "One Escape does one thing" — an
@@ -16768,7 +16847,10 @@ mod properties_pane_tests {
                 .map(|(_, rect)| rect.center())
                 .unwrap_or_else(|| panic!("the field shows the text: {painted:?}"));
             driven.click_at(at);
-            assert!(driven.ctx.text_edit_focused(), "the premise: the field is focused");
+            assert!(
+                driven.ctx.text_edit_focused(),
+                "the premise: the field is focused"
+            );
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
             driven.quiet();
             assert_eq!(
@@ -16914,10 +16996,16 @@ mod properties_pane_tests {
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
             driven.quiet();
             assert_eq!(driven.app.drafts.expr_target, None, "the premise: reverted");
-            assert!(driven.app.checks_shown, "the premise: the revert claimed it");
+            assert!(
+                driven.app.checks_shown,
+                "the premise: the revert claimed it"
+            );
             driven.frame(vec![key(egui::Key::Escape, egui::Modifiers::default())]);
             driven.quiet();
-            assert!(!driven.app.checks_shown, "the second Escape is the windows'");
+            assert!(
+                !driven.app.checks_shown,
+                "the second Escape is the windows'"
+            );
         }
 
         /// REVIEW (9146 delta 2), claim 1: the latch is a frame late.

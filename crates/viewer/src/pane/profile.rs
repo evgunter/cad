@@ -115,11 +115,13 @@ impl ViewerBehavior<'_> {
         if let Some(note) = self.step_note.and_then(|note| note.for_held(edited)) {
             crate::widgets::message_toned(ui, note.to_string(), &theme, frame::Tone::Advisory);
         }
-        // Escape with no field keeping the keyboard puts back what the
-        // draft holds where refused text stood, as a slot row's does.
-        if news.standing.is_some()
-            && crate::widgets::escape::focused_before(ui.ctx()).is_none()
-            && crate::widgets::escape::take(ui.ctx())
+        // Escape puts back what the draft holds where refused text
+        // stood, by the slot row's own rule.
+        if let Some((slot, _)) = &news.standing
+            && crate::widgets::escape::take_for_refused_text(
+                ui.ctx(),
+                crate::widgets::drawn_field(ui.ctx(), crate::widgets::slot_field_key(node, *slot)),
+            )
         {
             news.standing = None;
         }
@@ -246,6 +248,7 @@ fn held_field(
     let mut acts = Vec::new();
     value_field_ops(
         ui,
+        crate::widgets::slot_field_key(node, row.slot),
         showing,
         GestureVocabulary::held(
             HeldAct::Begin,

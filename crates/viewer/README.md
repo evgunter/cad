@@ -744,12 +744,14 @@ rows `permitted_during_value_gesture` says no to, checked once in
 dissolved under the pointer is the half-acted state that refusal
 exists to prevent. So the precondition is established before either
 door writes anything, and the reset re-checks nothing — a check there
-could only fire with the session already half-replaced. `path` and
+could only fire with the session already half-replaced. `backing` and
 `resolver` are facts about the backing file rather than about the
 document, and are the part of the two doors that genuinely differs:
-`Open` sets both, `NewDocument` clears both. The path is one case of
-`Backing` (untitled, the name New… was given, or a file): `NewDocument`
-makes it `Named`, and `Open` and a save make it `File`.
+`Open` makes `backing` the opened `File` and binds a resolver to its
+folder; `NewDocument` makes it `Named`, with the name New… was given
+and no file, and drops the resolver. `Backing` is one of untitled,
+that name, or a file, so the document's name and its path cannot
+disagree.
 
 **That table governs value gestures only, and there is a second.** The
 free-move drag `DisplayState` owns is a different value with a

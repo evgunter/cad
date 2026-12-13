@@ -307,6 +307,7 @@ impl ViewerBehavior<'_> {
             let room = left_after(ui, &[]) - pickers.width(ui);
             let field = value_field_ops(
                 ui,
+                crate::widgets::variable_field_key(var),
                 FieldShowing {
                     room: FieldRoom::Left(room),
                     ..shown
@@ -1020,6 +1021,7 @@ impl ViewerBehavior<'_> {
         // happens to match.
         let field = value_field_ops(
             ui,
+            crate::widgets::slot_field_key(node, row.slot),
             FieldShowing {
                 room,
                 ..slot_showing(row, None, draft, *self.notation)
@@ -1037,9 +1039,10 @@ impl ViewerBehavior<'_> {
         // focused once Enter has left it. An Escape typed into ANOTHER
         // field is that field's.
         if draft.is_some()
-            && crate::widgets::escape::focused_before(ui.ctx())
-                .is_none_or(|id| field.as_ref().is_some_and(|field| field.id == id))
-            && crate::widgets::escape::take(ui.ctx())
+            && crate::widgets::escape::take_for_refused_text(
+                ui.ctx(),
+                field.as_ref().map(|field| field.id),
+            )
         {
             self.drafts.expr_target = None;
             self.drafts.expr_text.clear();
@@ -2944,6 +2947,7 @@ mod layout_tests {
             ui.horizontal(|ui| {
                 super::value_field_ops(
                     ui,
+                    egui::Id::new("depth"),
                     slot_showing(&row, Some("depth"), None, Notation::DEFAULT),
                     super::value_gesture(crate::session::ValueGestureName::Slot {
                         node: pncad::document::RecipeNodeId::new(0, 1),

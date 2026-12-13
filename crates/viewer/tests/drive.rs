@@ -548,10 +548,13 @@ mod document_name_and_checks_window {
             .click("Create document", 0)
             .expect("the document is made");
         driver.settle().expect("settles");
-        assert_eq!(
-            driver.session().backing(),
-            &viewer::session::Backing::Named("bracket".to_owned()),
-            "the session keeps the trimmed name"
+        assert!(
+            matches!(
+                driver.session().backing(),
+                viewer::session::Backing::Named(name) if name.as_str() == "bracket"
+            ),
+            "the session keeps the trimmed name: {:?}",
+            driver.session().backing()
         );
         assert!(driver.shows("bracket"), "{}", driver.dump());
         assert!(!driver.shows("untitled"), "{}", driver.dump());
@@ -761,6 +764,13 @@ mod document_name_and_checks_window {
             "the Escape that abandoned the drag closed nothing else: {}",
             driver.dump()
         );
+        assert!(
+            driver
+                .session()
+                .doc()
+                .bit_eq(driver.session().committed_doc()),
+            "and the drag was cancelled: no preview is left in the session"
+        );
     }
 
     /// (d) An orbit, a middle drag in the viewport.
@@ -813,7 +823,7 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
-        for window in Floating::ALL {
+        for (window, _) in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
                 Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
@@ -838,15 +848,15 @@ mod document_name_and_checks_window {
         };
         let closed: Vec<usize> = Floating::ALL
             .iter()
-            .map(|window| painted(&driver, window.title()))
+            .map(|(_, title)| painted(&driver, title))
             .collect();
         driver
             .key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("Escape");
         driver.settle().expect("settles");
-        for (window, open) in Floating::ALL.iter().zip(closed) {
+        for ((window, title), open) in Floating::ALL.iter().zip(closed) {
             assert_eq!(
-                painted(&driver, window.title()),
+                painted(&driver, title),
                 open - 1,
                 "{window:?} closed: {}",
                 driver.dump()
@@ -866,24 +876,49 @@ mod document_name_and_checks_window {
     }
 
     /// **Every read of Escape in the crate's production code is
-    /// `widgets::escape`'s**, which no reader removes the key through:
-    /// any other spelling of the key (`key_pressed`, `num_presses`,
-    /// `consume_key`, a shortcut, an alias) names `Escape` and is found
-    /// here, wherever it sits. Test code is not read.
+    /// `widgets::escape`'s**, which no reader removes the key through.
+    ///
+    /// What is seen, outside that file and outside test-only items
+    /// (`test_utils::source::test_only_extents`): the token `Escape`
+    /// (`Key::Escape`, a `use … Key::Escape`, an alias of it), any
+    /// `from_name(` call (a key looked up by its spelling), and the
+    /// literal `"Escape"` (a key's `name()` compared with it). What is
+    /// NOT seen: a key whose identity comes from data at run time (a
+    /// binding read from preferences, an event's key compared with a
+    /// variable), or one looked up by some other function than
+    /// `from_name`.
     #[test]
     fn every_escape_read_is_the_escape_modules() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-        let elsewhere: Vec<String> = test_utils::source::production_sites(&src, &["Escape"])
-            .into_iter()
-            .filter(|site| !site.starts_with("widgets/escape.rs:"))
-            .collect();
+        let home = |site: &String| site.starts_with("widgets/escape.rs:");
+        let mut sites = test_utils::source::production_sites(&src, &["Escape", "from_name"]);
+        sites.extend(test_utils::source::production_literal_sites(
+            &src,
+            &["\"Escape\""],
+        ));
+        let (home_sites, elsewhere): (Vec<String>, Vec<String>) = sites.into_iter().partition(home);
         assert!(
             elsewhere.is_empty(),
             "read Escape through `widgets::escape`: {elsewhere:?}"
         );
         assert!(
-            !test_utils::source::production_sites(&src, &["Escape"]).is_empty(),
+            !home_sites.is_empty(),
             "the premise: the escape module reads the key"
         );
+    }
+
+    /// **Every floating window is built through `Floating::window`**, so
+    /// Escape knows to close it and it keeps below the toolbar: the one
+    /// `Window::new` in the crate's production code is that door's.
+    #[test]
+    fn every_floating_window_is_built_through_its_door() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let built = test_utils::source::production_sites(&src, &["Window::new"]);
+        assert_eq!(
+            built.len(),
+            1,
+            "one `Window::new`, `Floating::window`'s: {built:?}"
+        );
+        assert!(built[0].starts_with("app.rs:"), "{built:?}");
     }
 }
