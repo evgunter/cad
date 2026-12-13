@@ -2,11 +2,12 @@
 id: the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal
 kind: unit
 title: The pcurve door is two functions (derive, certify); a dual derives determined images, holds no certificate and no proposal, and never reaches the incidence read
-status: dispatched
+status: parked
 opened: 2026-11-25
 priority: P1
 cost: H
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+blocked_on: [a-sensitivity-request-is-one-gated-build-and-the-record-goes]
 ---
 
 
@@ -133,3 +134,14 @@ BOXFINISH's PR 9108 (`boxfinish/bare-fields`, landed 2026-12-13, above) makes `P
 - **Construction-time readers of a certificate.** The lane re-measured and found none outside certification. `clearance`'s `measured_allowance` and `edge_nurbs`' `.limbs()` reads sit at certifying bounds.
 
 So after 9108 lands, item 1's remainder is the doors' bound: each door declared over `Certifies`, generic callers through `T::certified(..)?`, and `recertify` read on a certifying bound. The lane's record branch is the reference for that slice. Items 2–4 stand as written. Item 2 waits on PR 9136 (the iso reading). Item 3 goes with `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t`.
+
+## Parked, 2026-12-13: every item now waits on a finish that repeats a door's checks
+
+The ruling in PR 9108's review (DUAL-DESIGN DL3) is that a finding the base makes at a door, and that no finish repeats, is also made at that door in a dual build, on the door's value channel. No finish repeats one today: `copy_out::copied_out` has no production caller. Each item here takes a dual off a door's checks:
+
+- **Item 1's remainder:** each row door is declared over `Certifies`, so it is no function at a dual.
+- **Item 2:** no dual path reaches the incidence read.
+- **Item 3:** a proposal image holds no row at a dual.
+- **Item 4:** the run-time route goes.
+
+So each item waits until a finish repeats those checks. That finish is BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`; its edge-door sibling is `a-dual-edge-door-builds-an-edge-its-base-refuses-at-checks-three-to-six`. Item 2 also waits on PR 9136 (the iso reading). The record branch `scalar/pcurve-door-carries` (`d3114fb7c7`) stays the reference for item 1's remainder. `the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` no longer waits on this row: PR 9108 made its doors halves, and it was dispatched on 2026-12-13.

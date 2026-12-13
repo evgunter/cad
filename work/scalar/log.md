@@ -875,3 +875,14 @@ Usage, per `get_session` at each phase's end:
 - **Adjudicated, all taken** (`briefs/fix-the-door-takes-the-enclosure.md`, `scalar/briefs` `6414b0dcfd`). Finding 1 comes to me as a diagnosis first: its cause may be the composite's end reading (9147's), which 9147's F1 build changes, and its end sign may be read against the band where "Float rounding" reads it against the rounding reach.
 - **The class (finding 2):** a door that answers a refusal window by where it touches the domain must tell a window that covers the carrier from one at an end. A pose arm that cannot run hides that.
 - **Re-review:** the fix head gets a delta re-review by the same reviewer (two MAJORs on a SINGLE tier), whose session is kept open for it.
+
+### 2026-12-13 21:41Z — the fitted chart image dispatched; the pcurve door parked
+
+- **`the-fitted-chart-image-is-c6s-fit-lift-and-a-pcurve-holds-it-at-t` (P1, M) dispatched.**
+  - It was held behind the pcurve lane. BOXFINISH's PR 9108 has since made its doors halves, so it has no reason left to wait.
+  - Branch `scalar/the-fitted-chart-image-enters-at-its-door`, from main. Brief `briefs/the-fitted-chart-image-enters-at-its-door.md` (`scalar/briefs` `1d5b014fca`). Session `session_013mPGJ4S9UZsgL1N94PDX2m`, Opus 5.5 as configured.
+  - Tier **SINGLE FULL, Fable 5.2**: a fit's lift moves into the door that checks it, and two doors part by what they take (a fit at `f64`, a stated image at `T`). Correctness is a claim about every site that lifts a fit, so it needs more than a read.
+  - The lane stops if parting the doors would change what a dual runs at a stated-image door. That question belongs to BOXFINISH.
+- **`the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal` parked** on BOXFINISH's `a-sensitivity-request-is-one-gated-build-and-the-record-goes`.
+  - Each of its items takes a dual off a door's checks. As ruled in 9108's review from DL3, a dual keeps those checks until a finish repeats them. The row's dated section says so item by item.
+  - It was `dispatched` with no lane running since 07:10Z.
