@@ -253,7 +253,7 @@ fn seam_at_eps(swap: bool) -> Option<(Body<f64>, topo::HalfEdgeKey, topo::Surfac
 #[derive(Debug)]
 enum MintPosture {
     /// An image on the chart's own boundary column, `u` banded-constant.
-    Certified(Pcurve<f64>),
+    Certified(Box<Pcurve<f64>>),
     /// The typed, permanent refusal of the excluded class (C5).
     Refused,
     /// The residency pick landed in the sliver band.
@@ -283,7 +283,7 @@ fn posture(
                 "{row}: on the chart's OWN boundary column, u = {} of [{du0}, {du1}]",
                 line.value
             );
-            MintPosture::Certified(p.clone())
+            MintPosture::Certified(Box::new(p.clone()))
         }
         Err(PcurveMintError::Certify {
             error: geom_brep::PcurveCertifyError::IsoUnsupported { what },
@@ -329,7 +329,7 @@ fn a_boundary_column_intersection_mints_its_iso_image() {
         return;
     };
     let derived = format!("{image:?}");
-    let Pcurve::IsoLine { line, at0, rate } = image else {
+    let Pcurve::IsoLine { line, at0, rate } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     // The moving channel is the chart's own `v`, traversed with the
@@ -782,7 +782,7 @@ fn an_imported_domain_chart_mints_the_boundary_intersection() {
     let MintPosture::Certified(image) = posture("imported chart", &out, &chart) else {
         return;
     };
-    let Pcurve::IsoLine { line, rate, .. } = image else {
+    let Pcurve::IsoLine { line, rate, .. } = *image else {
         panic!("a certified posture carries the iso line it asserted")
     };
     assert!(

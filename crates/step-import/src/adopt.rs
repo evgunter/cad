@@ -400,7 +400,7 @@ fn adopt_edges(
             }
             Description::Iso { wall, image } => (
                 AdoptionCandidate::IsoCurve,
-                EdgeDescriptionSpec::chart_image(key(*wall), image.clone()),
+                EdgeDescriptionSpec::chart_image(key(*wall), (**image).clone()),
             ),
             Description::Wrap => (AdoptionCandidate::Wrap, EdgeDescriptionSpec::wrap(fs_plus)),
             Description::Chart { chart } => {
