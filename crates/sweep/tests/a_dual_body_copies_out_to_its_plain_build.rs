@@ -4,6 +4,10 @@
 //! every number the plain build stores, bit for bit, certificates
 //! included, and finishes at `f64` to the plain build's finished body,
 //! its facts and certificate of sign included.
+//!
+//! The three-body row is red with the copy's arena refill dropped (keys
+//! at version 1), its row loop dropped, a point moved one ulp, or a
+//! scalar crossed doubled.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -92,9 +96,11 @@ fn three_dual_bodies_copy_out_to_their_plain_builds() {
 /// carries every certificate its build made, as data
 /// (`topo::transform_rigid`), and its copy at its own scalar derives
 /// each for the edge as it stands. The two differ in certificate-kind
-/// fields and nowhere else. Red with a copy that carries an edge or a
-/// row as it is where the scalar is its own value channel (no field
-/// differs), and with a map that drops anything but a certificate.
+/// fields and nowhere else. Red with a copy that carries an edge as it
+/// is where the scalar is its own value channel (no field differs), and
+/// with a point moved one ulp in the copy. A row carried as it is stays
+/// green here; `review_copy_out_differential`'s
+/// `a_moved_bodys_rows_are_derived_again` holds that.
 #[test]
 fn a_carried_certificate_does_not_survive_the_copy() {
     use geom_core::{Affine3, Mat3, Vec3};

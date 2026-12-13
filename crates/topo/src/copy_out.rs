@@ -487,7 +487,7 @@ fn sharing<T: AtRestPolicy>(body: &Body<T>) -> Vec<(SurfaceKey, SurfaceKey)> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
     use super::rekeyed;
     use slotmap::SlotMap;
@@ -524,8 +524,7 @@ mod tests {
     /// **A payload two slots share is one payload in the copy, and two
     /// equal payloads stay two**: a spline patch held by two surface slots
     /// and an equal one held by a third, at `Dual64`. Red with the copy's
-    /// surface memo dropped (the two images are two `Arc`s), or keyed by
-    /// content (the third joins them).
+    /// surface memo dropped (the two images are two `Arc`s).
     #[test]
     fn a_shared_surface_payload_stays_shared() {
         use geom_core::Dual64;
@@ -557,5 +556,77 @@ mod tests {
             super::sharing(&body),
             "the comparison reads it"
         );
+    }
+
+    fn brick<T: geom_core::Decide + crate::AtRestPolicy>() -> crate::Body<T> {
+        crate::test_support::brick(
+            (0.0, 1.0),
+            (0.0, 2.0),
+            (0.0, 3.0),
+            geom_core::Tol::witness(),
+        )
+    }
+
+    fn annotated<T: geom_core::Real>(mut body: crate::Body<T>) -> crate::Body<T> {
+        let (face, outer) = body.faces.iter().next().map(|(k, f)| (k, f.outer)).unwrap();
+        let pair = crate::null::NullFacePair::Split {
+            above_loop: outer,
+            below_loop: outer,
+        };
+        body.null_faces.insert(face, pair);
+        body
+    }
+
+    /// **A null-face record crosses as it is**: a brick annotated with a
+    /// split's section pair on one face. Red with the null-face records
+    /// dropped from the copy.
+    #[test]
+    fn a_null_face_record_crosses() {
+        let body = annotated(brick::<geom_core::Dual64>());
+        let plain = annotated(brick::<f64>());
+        let copy = super::copied_out(&body, geom_core::Tol::witness()).unwrap();
+        assert_eq!(
+            super::stored_differences(&copy, &plain),
+            Vec::<String>::new(),
+            "the copy is the annotated plain brick, its pair included"
+        );
+    }
+
+    /// **A curve no edge names refuses by name**, not as a link the walk
+    /// lost. Red with the orphan folded into another refusal.
+    #[test]
+    fn an_orphan_curve_refuses_by_name() {
+        let mut body = brick::<geom_core::Dual64>();
+        let named = body.edges.iter().next().map(|(_, e)| e.curve).unwrap();
+        let stray = body.curves[named].clone();
+        let orphan = body.curves.insert(stray);
+        assert!(matches!(
+            super::copied_out(&body, geom_core::Tol::witness()),
+            Err(super::CopyOutError::OrphanCurve { curve }) if curve == orphan
+        ));
+    }
+
+    /// **An edge the base does not certify refuses as that edge's**: a
+    /// brick whose one vertex is moved off its three edges' carriers.
+    /// Red with the edge's refusal dropped (the copy holds an edge the
+    /// base never certified).
+    #[test]
+    fn an_edge_the_base_refuses_names_its_edge() {
+        let mut body = brick::<geom_core::Dual64>();
+        let (point, _) = body.points.iter().next().unwrap();
+        let moved = body.points[point];
+        body.points[point] = geom_core::Point3::new(
+            moved.x,
+            moved.y,
+            moved.z + geom_core::Dual64::new(0.25, 0.0),
+        );
+        match super::copied_out(&body, geom_core::Tol::witness()) {
+            Err(super::CopyOutError::Edge { edge, .. }) => {
+                let (plus, minus) = (body.edges[edge].he_plus, body.edges[edge].he_minus);
+                let ends = [plus, minus].map(|he| body.vertices[body.half_edges[he].start].point);
+                assert!(ends.contains(&point), "{edge:?} ends at the moved point");
+            }
+            other => panic!("the moved brick refuses at an edge: {other:?}"),
+        }
     }
 }

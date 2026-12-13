@@ -360,8 +360,7 @@ mod tests {
     /// **The derive's shapes each map**: a tuple struct, a unit variant
     /// beside a tuple and a named one, a const generic, a where-clause,
     /// a named scalar, a defaulted scalar, fields named as a map's
-    /// parameter is. Red with any shape's arm dropped from the derive
-    /// (it does not compile) or a field crossed by another's binding.
+    /// parameter is. Red with a scalar crossed doubled.
     #[test]
     fn every_shape_the_derive_takes_maps() {
         let lift = crate::lift::ValueChannel;
@@ -428,7 +427,7 @@ mod tests {
 
     /// **A dual record's image is its value channel, bit for bit**: a
     /// point, a bare scalar, a pair, a field with no scalar and an
-    /// `Arc`'s payload. Red with any field read off the tangent.
+    /// `Arc`'s payload. Red with a scalar crossed doubled.
     #[test]
     fn a_dual_record_maps_to_its_value_channel() {
         let net = Arc::new(vec![Dual64::new(0.1, 7.0), Dual64::new(-2.5, 1.0)]);

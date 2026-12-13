@@ -14,8 +14,16 @@
 //!   remap) where the copy derives them for the record as it stands;
 //! - the dual body's copy finishes at `f64`.
 //!
-//! Red with any scalar read off the tangent, a key moved, a field the
-//! map drops that is not a certificate, or a copy the base refuses.
+//! Red, each run, with: a point moved one ulp in the copy, the copy's
+//! arena refill dropped (a key moved), its row loop dropped, an edge's
+//! declared authority cleared, an edge carried as it is. Green, each run,
+//! with: an `OnPair` edge's stated image withheld from the edge door,
+//! every edge read at one edge's reach, a carrier read as its periodic
+//! reading, the null-face records dropped. The corpus holds no
+//! spline-side `OnPair` edge, no periodic carrier and no null face at
+//! rest, and a reach only decides a refusal the base gate decides again;
+//! `topo`'s `copy_out::tests::a_null_face_record_crosses` holds the
+//! null faces.
 //!
 //! A slow-set row: the fast set's is `sweep`'s three bodies
 //! (`a_dual_body_copies_out_to_its_plain_build`).
