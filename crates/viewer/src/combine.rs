@@ -321,8 +321,9 @@ impl BooleanTool {
         self.choose_members(i, None);
     }
 
-    /// [`Self::choose_member`] (`Some`) or [`Self::choose_every_member`].
-    fn choose_members(&mut self, i: usize, at: Option<Vec<i64>>) {
+    /// [`Self::choose_member`] (`Some`) or [`Self::choose_every_member`]:
+    /// what the member row answers.
+    pub fn choose_members(&mut self, i: usize, at: Option<Vec<i64>>) {
         if let Some((_, port)) = self.held.at_mut(i) {
             *port = core::mem::replace(port, Port::ALONE).chosen_member(at);
         }
