@@ -2860,9 +2860,10 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     /// certainly on its refused side refuses as
     /// [`CertifyError::StatedInterval`] — an arc minted at a coarser band,
     /// whose headroom to a full turn that band read as zero, reads past
-    /// one at a finer band. Check 6 reads the edge's own
-    /// [`EdgeCurve::locus_certificate`] where its support is the edge's as it stands
-    /// at `band`, and derives it again otherwise; every other check runs.
+    /// one at a finer band. Check 6 reads the locus of the edge's own
+    /// certificate ([`Certificate::locus`]) where its support is the
+    /// edge's as it stands at `band`, and derives it again otherwise; every
+    /// other check runs.
     ///
     /// # Errors
     ///
