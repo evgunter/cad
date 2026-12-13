@@ -36,3 +36,17 @@ three ways; the resolver's `Diagnosis::PredicateFlip` and the drive's
 evidence can name different decisions for one pair of runs. What one
 engine both should read is the row's question. (BOXFINISH parted-gate
 lane)
+
+## Closed (PR 9101, 2026-12-13)
+
+One comparison, `resolve::compare` / `compare_at` (`resolve/vdiff.rs`),
+over the two runs' records through `record_in`: the branch along the
+choices, the checks over the stretch before the branch's first
+difference, each read to its first difference, beside where the whole
+records first differ. The resolver reads the branch alone, failed
+nodes included (`path_in` is gone). The drive names the branch's turn,
+then the checks'. The parity test gates on the vectors and names
+through the comparison. `first_difference` is deleted, and `first_turn`
+is the branch's view. The same-named skip stays with
+`hand-written-box-filters-steer-the-first-turn-unmarked` (DOCTAIL).
+(BOXFINISH turn-engine lane)
