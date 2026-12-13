@@ -65,7 +65,8 @@ mod cap_rows {
     }
 
     /// **A thin cap across its sphere chart's seam is found past the band
-    /// from its disc**: the cap a hundred-thousandth and a millionth deep,
+    /// from its disc**: the cap a thousand bands and a hundred bands deep
+    /// (a hundred-thousandth and a millionth at the witness tolerance),
     /// its middle on the seam at the chart's equator (the sphere charted
     /// about `+y` from `−z`), so its window runs the whole turn of
     /// longitude while the cap spans a few thousandths of it. Its
@@ -77,7 +78,8 @@ mod cap_rows {
     /// than at the band's scale.
     #[test]
     fn a_thin_cap_across_its_charts_seam_is_found_past_the_band_from_its_disc() {
-        for h in [1e-5, 1e-6] {
+        let band = Band::linear(Tol::witness()).unwrap().escalate();
+        for h in [1e3 * band, 1e2 * band] {
             let read = asks_in(
                 h,
                 Frame::new(Point3::origin(), Vec3::unit_y(), -Vec3::unit_z()),
