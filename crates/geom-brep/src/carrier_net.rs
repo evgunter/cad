@@ -1638,3 +1638,261 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod stored_curve_rows {
+    //! A conic's net against the exact curve its stored numbers state,
+    //! read in exact dyadics with the sine and cosine to `2^-380`.
+
+    use geom_core::{Bounds, Interval, Point3, Real, Vec3};
+    use num_bigint::BigInt;
+    use test_utils::fuzz;
+
+    /// The fixed point the exact sine and cosine are summed in.
+    const FRAC: usize = 400;
+
+    /// An exact dyadic `m·2^e`.
+    #[derive(Clone)]
+    struct Dy {
+        m: BigInt,
+        e: i64,
+    }
+
+    impl Dy {
+        fn of(x: f64) -> Self {
+            let bits = x.to_bits();
+            let sign: i64 = if bits >> 63 == 1 { -1 } else { 1 };
+            let exp = i64::try_from((bits >> 52) & 0x7ff).unwrap();
+            let frac = i64::try_from(bits & ((1 << 52) - 1)).unwrap();
+            let (m, e) = if exp == 0 {
+                (frac, -1074)
+            } else {
+                (frac | (1 << 52), exp - 1075)
+            };
+            Self {
+                m: BigInt::from(sign * m),
+                e,
+            }
+        }
+
+        fn zero() -> Self {
+            Self {
+                m: BigInt::from(0),
+                e: 0,
+            }
+        }
+
+        fn add(&self, o: &Self) -> Self {
+            let e = self.e.min(o.e);
+            let at = |d: &Self| &d.m << usize::try_from(d.e - e).unwrap();
+            Self {
+                m: at(self) + at(o),
+                e,
+            }
+        }
+
+        fn sub(&self, o: &Self) -> Self {
+            self.add(&Self { m: -&o.m, e: o.e })
+        }
+
+        fn mul(&self, o: &Self) -> Self {
+            Self {
+                m: &self.m * &o.m,
+                e: self.e + o.e,
+            }
+        }
+
+        /// Whether this is at most `o`.
+        fn le(&self, o: &Self) -> bool {
+            o.sub(self).m >= BigInt::from(0)
+        }
+    }
+
+    /// `(sin x, cos x)` to within `2^-380`, `|x| ≤ 8`.
+    fn sin_cos(x: f64) -> (Dy, Dy) {
+        assert!(x.abs() <= 8.0);
+        let xd = Dy::of(x);
+        // `x` in fixed point at `2^-FRAC`, exactly (its bits sit above
+        // `2^-FRAC` for every `|x| ≥ 2^-347`; a smaller one is held at zero).
+        let shift = i64::try_from(FRAC).unwrap() + xd.e;
+        let fx: BigInt = match usize::try_from(shift) {
+            Ok(up) => &xd.m << up,
+            Err(_) => BigInt::from(0),
+        };
+        let mut term: BigInt = BigInt::from(1) << FRAC;
+        let (mut sin, mut cos) = (BigInt::from(0), BigInt::from(0));
+        for n in 0..160_u32 {
+            match n % 4 {
+                0 => cos += &term,
+                1 => sin += &term,
+                2 => cos -= &term,
+                _ => sin -= &term,
+            }
+            term = (&term * &fx) >> FRAC;
+            term /= BigInt::from(n + 1);
+        }
+        let fixed = |m: BigInt| Dy {
+            m,
+            e: -i64::try_from(FRAC).unwrap(),
+        };
+        (fixed(sin), fixed(cos))
+    }
+
+    fn d3(v: Vec3<f64>) -> [Dy; 3] {
+        [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)]
+    }
+
+    fn unit(s: &mut fuzz::Rng) -> Vec3<f64> {
+        loop {
+            let v = Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0));
+            if (0.2..1.0).contains(&v.norm()) {
+                return v.normalize();
+            }
+        }
+    }
+
+    /// **A conic's net encloses the curve its stored numbers state**: a
+    /// circle, an ellipse held at its centre and one held on its arc at
+    /// its vertex, of semi-axes `1` to `1e8` stored up to `1e3` off the
+    /// origin, each over four spans of half-width `1e-6` to `1` about a
+    /// parameter (the vertex, held on its arc), in the world and in a
+    /// turned frame beside the arc ([`super::carrier_net`],
+    /// [`super::framed_carrier_net`]). At 17 parameters a span, each
+    /// coordinate's Bernstein form at the scalar's parameter encloses the
+    /// exact point `S + U·κ(t) + V·σ(t)` of the stored numbers. Red where
+    /// an arc-held conic's net is expanded about its derived centre, whose
+    /// rounding at the semi-axes' scale its enclosure does not carry.
+    #[test]
+    fn a_conics_net_encloses_the_curve_its_stored_numbers_state() {
+        let mut s = fuzz::start("carrier_net::stored_curve_rows::encloses");
+        let fi = Interval::from_f64;
+        let mut misses = Vec::new();
+        for held in ["circle", "centre", "arc"] {
+            for a in [1.0, 1e3, 1e6, 1e8] {
+                for w in [1e-6, 1e-2, 1.0] {
+                    for _ in 0..6 {
+                        let far = 1e3;
+                        let at =
+                            Point3::new(s.range(-far, far), s.range(-far, far), s.range(-far, far));
+                        let (normal, toward) = (unit(&mut s), unit(&mut s));
+                        let b = if held == "circle" {
+                            a
+                        } else {
+                            a * s.range(0.1, 1.0)
+                        };
+                        let size = geom_core::Size::fixture;
+                        let (curve, frame) = match held {
+                            "circle" => {
+                                let c = geom::Circle::new(
+                                    geom::Frame::new(at, normal, toward),
+                                    size(a),
+                                );
+                                (geom::Curve3::Circle(c), c.frame())
+                            }
+                            "centre" => {
+                                let e = geom::Ellipse::new(
+                                    geom::Frame::new(at, normal, toward),
+                                    size(a),
+                                    size(b),
+                                );
+                                (geom::Curve3::Ellipse(e), e.frame())
+                            }
+                            _ => {
+                                let e =
+                                    geom::Ellipse::anchored(at, normal, toward, size(a), size(b));
+                                (geom::Curve3::Ellipse(e), e.frame())
+                            }
+                        };
+                        let (u, v) = (d3(frame.u_ref()), d3(frame.v_ref()));
+                        let phase = if held == "arc" { 1.0 } else { 0.0 };
+                        let stored = d3(at - Point3::origin());
+                        let truth = |t: f64| -> [Dy; 3] {
+                            let (sn, cs) = sin_cos(t);
+                            let k = cs.sub(&Dy::of(phase));
+                            core::array::from_fn(|i| {
+                                stored[i]
+                                    .add(&u[i].mul(&Dy::of(a)).mul(&k))
+                                    .add(&v[i].mul(&Dy::of(b)).mul(&sn))
+                            })
+                        };
+                        let mid = if held == "arc" {
+                            0.0
+                        } else {
+                            s.range(0.0, 5.0)
+                        };
+                        let breaks: Vec<f64> = (0..=4)
+                            .map(|i| mid - w + 2.0 * w * f64::from(i) / 4.0)
+                            .collect();
+                        let o = curve.eval(mid) + unit(&mut s) * s.range(0.0, 2.0);
+                        let e0 = unit(&mut s);
+                        let e1 = {
+                            let x = unit(&mut s);
+                            (x - e0 * x.dot(e0)).normalize()
+                        };
+                        let axes = [e0, e1, e0.cross(e1).normalize()];
+                        let framed_in = super::Frame::of(o, axes);
+                        let (od, axes) = (d3(o - Point3::origin()), axes.map(d3));
+                        for framed in [false, true] {
+                            let domain = (breaks[0], breaks[4]);
+                            let net = if framed {
+                                super::framed_carrier_net(&curve, domain, &breaks, &framed_in)
+                            } else {
+                                super::carrier_net(&curve, domain, &breaks)
+                            };
+                            let Ok(net) = net else {
+                                panic!("{held} a {a:e} w {w:e}: the net refused")
+                            };
+                            let (knots, _, coords) = net.operand();
+                            let p = knots.degree();
+                            for (k, pair) in breaks.windows(2).enumerate() {
+                                for j in 0..=16 {
+                                    let t = (pair[0] + (pair[1] - pair[0]) * f64::from(j) / 16.0)
+                                        .clamp(pair[0], pair[1]);
+                                    let c = truth(t);
+                                    let si = (fi(t) - fi(pair[0])) / (fi(pair[1]) - fi(pair[0]));
+                                    for d in 0..3 {
+                                        let want = if framed {
+                                            (0..3).fold(Dy::zero(), |acc, i| {
+                                                acc.add(&c[i].sub(&od[i]).mul(&axes[d][i]))
+                                            })
+                                        } else {
+                                            c[d].clone()
+                                        };
+                                        let control = &coords[d][k * p..=k * p + p];
+                                        let value = control.iter().enumerate().fold(
+                                            Interval::zero(),
+                                            |acc, (i, bz)| {
+                                                acc + *bz
+                                                    * fi(geom_core::spline::pieces::binomial(p, i))
+                                                    * si.powi(i32::try_from(i).unwrap())
+                                                    * (Interval::one() - si)
+                                                        .powi(i32::try_from(p - i).unwrap())
+                                            },
+                                        );
+                                        let held_in = value.is_certified()
+                                            && Dy::of(value.lo()).le(&want)
+                                            && want.le(&Dy::of(value.hi()));
+                                        if !held_in {
+                                            misses.push(format!(
+                                                "{held} a {a:e} w {w:e} framed {framed} span {k} t {t} channel {d}: [{:e}, {:e}]",
+                                                value.lo(),
+                                                value.hi()
+                                            ));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            misses.is_empty(),
+            "{} readings miss the stored curve, first {:?}",
+            misses.len(),
+            misses.iter().take(6).collect::<Vec<_>>()
+        );
+    }
+}
