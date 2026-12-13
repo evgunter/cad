@@ -6235,7 +6235,8 @@ impl Hull {
 /// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
 /// holding no point of the face; [`PartGap::Unread`] off a plane, where
 /// that reader reads no part, or where the window is read through a
-/// motion (a part is read in its body's frame, [`cell_hulls`]).
+/// motion (a part is read in its body's frame, [`cell_hulls`]), or
+/// where the gap's bracket does not certify.
 fn part_gap<T: Real>(
     locals: &mut LocalMemo,
     (side_b, index): (bool, usize),
@@ -6280,6 +6281,11 @@ fn part_gap<T: Real>(
     } else {
         searched_separation(&piece, &hull, from, apart)
     };
+    // A gap whose bracket refuses certifies nothing: unread, the
+    // pair keeps its own low end.
+    if !gap.is_certified() {
+        return PartGap::Unread;
+    }
     PartGap::Low(gap.lo().max(0.0))
 }
 

@@ -826,12 +826,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/clearance.rs",
-        63,
-        20,
-        "the 20 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
-         joins and winding (8) and `extent_of` (6: the hull's 2, each end asked, and a joint's \
+        64,
+        21,
+        "the 21 that ask are `poisoned` (2), `exact`'s knots (4), `iso_bounded_domain`'s \
+         joins and winding (8), `extent_of` (6: the hull's 2, each end asked, and a joint's \
          met reading compared with the row's stored one, 4, both of values `certified_lift` \
-         crossed, the test whether the meet moved it). Of the other 43, `mid_of`'s 2 read an \
+         crossed, the test whether the meet moved it) and `part_gap` (1: the low end of a \
+         plane part's gap, read once the gap certifies). Of the other 43, `mid_of`'s 2 read an \
          enclosure's midpoint, the walk's one spelling of a selection: the `coincidence` and \
          `meeting_stations` seeds, `direction`'s chart line heading for the turn that chooses \
          `split_axis`'s halving axis and `support_separation`'s directions (each cell's \
