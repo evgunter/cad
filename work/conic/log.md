@@ -655,3 +655,31 @@
     - Its callers are named in pcurve_cache, offset_axial and validate, with no catch-all.
     - The far-sphere cull row reads the run's reach through its `Tol`.
   - **Seam list.** Far-touch's held door refuses `KernelLimit` for the same reason poly-torus's door refuses `PastReach`. When 9160 is un-held, its door converts to poly-torus's named place AND to the `PastReach` refusal, so one cause has one type.
+- 2026-12-13, 21:19Z — (CONIC orchestrator) **quarter-turn (9138)'s delta read: one MAJOR, a STEP byte pin, and fix pass 2 goes out.**
+  - **MAJOR-1.** `step-export`'s `a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres` (export.rs:796) is red on f4036ae06c. The hosted closure job, run 49160290709, shows it.
+    - The row landed on main at 08:56Z, from conic/centre.
+    - The new seam keeps an arc-held ellipse's stored seam, where the old rule quarter-turned it. The written semi-axis order and ref direction therefore move, and the derived centre moves one ulp.
+    - Both writings are valid STEP. What is owed is a re-pin with its reason, disclosure in the body, and a sweep of the freecad fixtures, demos and Python goldens.
+  - **MINOR-A.** At f64 and at Interval, the seam lands on opposite ends for 12, 9 and 13 of 1,152 arcs per fixture: every arc whose middle is exactly a quarter turn from the seam. No consumer was found that compares the two. F52's row is to say so, and to cite ONECOPY's metres-door class, since `conic_seam_end` passes a cosine through `Margin::of`.
+  - Everything else holds: the pick never refuses, it is deterministic, and the new rows are red before and green after. Two notes are owed: the new row should assert once after every leg, and one doc misattributes the pencil cut.
+  - **Tier for fix pass 2:** the orchestrator's read plus the hosted closure job. The reviewer is archived.
+  - **Class (Q4: an output pin crossing programs).** A change to which restatement a conic is written as moves every byte-pinned writer downstream: STEP, demos, the Python goldens. A lane's touched-rows set does not reach dependent crates. Here a pin landed on main the same morning, from a sibling CONIC unit, and the merge carried it in unseen.
+  - **Seam list.** Anchor (9159) makes an arc-held re-seam the identity. The pins that encode the end (the scan's [25, 86], the cap pin, the arc-held `x_end` column and the STEP row) move again when 9138 and 9159 have both landed, so whichever lands second re-pins them.
+- 2026-12-13, 21:26Z — (CONIC orchestrator) **chart-image (9152)'s small pass passes the orchestrator's read, and the PR is approved, waiting on 9150.**
+  - Head 27a3f31dff.
+    - `PcurveCertificate::envelope`'s doc now states the values-only posture (`[simple.conditioned]`): it can sit below the true sup and below `max_residual` at rounding level. Nothing asserts otherwise, and `certify.rs` takes the max of the two limbs.
+    - Each surviving envelope mutant is killed at both ε by a new row:
+      - a conic stated 0.9ε off its plane;
+      - a generic frame whose origin is 1e3 off along u. An axis-aligned frame's `rounding()` is exactly 0, so the first form of this row let the mutant live.
+    - M and the compact `Debug` are filed as P3 `a-conic-height-channel-is-held-as-a-whole-polynomial`.
+    - The body's figures are corrected.
+  - **Merge path:** polynomial (9150) lands, then chart-image merges it, retargets to main, adds the PR-9152 second-reviewer row as its last commit, and state-syncs.
+- 2026-12-13, 21:38Z — (CONIC orchestrator) **check-in: the anchor pair's mutant sweeps are paced, and 9150's r2 is in.**
+  - **9150's r2 (Opus) reports APPROVE-WITH-FIXES** on c05cdcbfb4. No wrong answer was found, and every bound it could falsify held against an exact oracle. The union waits for r1.
+    - Its MAJOR: the anchor-formed half-angle constant, the PR's headline choice, is pinned by no row. The row's tolerance is 1e-12·sup, about 4 m² on a 1e6 arc.
+    - Mutants: 9 of 20 survive `polynomial_rows`, and every survivor shrinks a bound.
+    - 27 new production charge sites in polynomial.rs appear on no ONEROUND schedule.
+    - The body's noise figures are stale.
+    - Centre-held zero-lane roots probably change bits.
+  - **The 9159 anchor pair** is running mutant sweeps at about 25 minutes per mutant over geom-brep and topo. Both reviewers are told to report by 22:30Z, with unrun mutants marked UNTESTED and given commands, and to narrow each filter to the rows that read the mutated code.
+  - **Class (process).** A FULL review's mutant sweep, filtered over two crates, costs about 25 minutes per mutant. A brief that asks for mutants should name a filter, or a cap on wall time.
