@@ -7,7 +7,6 @@ opened: 2026-12-12
 priority: P1
 cost: M
 branch: boxfinish/turn-engine
-design: true
 ---
 
 
