@@ -17,7 +17,7 @@
 //! carried, refuses its overlapping wedges.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::bores::halves_at_rest;
+use crate::common::bores::{finished_halves, halves_at_rest};
 use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
@@ -225,7 +225,7 @@ fn lips_recorded(
 /// it as a zero-area ring of two coincident arcs, a coincidence at both
 /// ends: either way up, with the V's tip on the plane and `0.6 ε` either
 /// side, the split records it and its gate reads it ([`lips_recorded`]),
-/// as the open keel's lips
+/// and its halves hold the body's volume, as the open keel's lips
 /// ([`a_curved_keels_lips_are_a_coincidence_the_split_records_and_its_gate_reads`]).
 #[test]
 fn a_curved_keel_closed_at_both_ends_records_its_ring() {
@@ -237,10 +237,16 @@ fn a_curved_keel_closed_at_both_ends_records_its_ring() {
                 Vec3::new(0.0, up, 0.0),
                 tol(),
             );
-            lips_recorded(
-                &format!("the V turned 60°, its tip {s} ε off the plane, normal {up} y"),
-                &body,
-                &plane,
+            let what = format!("the V turned 60°, its tip {s} ε off the plane, normal {up} y");
+            lips_recorded(&what, &body, &plane);
+            let vol = |b: &topo::AtRestBody<f64>| {
+                topo::test_support::pinned_volume("the measured body", b, tol()).volume
+            };
+            let whole = vol(&body);
+            let halves: f64 = finished_halves(&what, &body, &plane).iter().map(vol).sum();
+            assert!(
+                (halves - whole).abs() < 1e-9 * whole,
+                "{what}: the halves hold {halves}, the body {whole}"
             );
         }
     }

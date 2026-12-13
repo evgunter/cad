@@ -51,17 +51,28 @@ true once tier 3 hands every coincidence it finds to the gate.
 
 ## Closed (2026-12-10, `embedcorner/coincident-tie-to-gate`)
 
-- **Tier 3.** `tied_vertex::settle` keeps one `Coincident` arm: two
-  straight sides that curve alike, and two curved ones that the census's
-  one-curve reading (`census::curved_overlap`) reads as one curve. Tier
-  3 keeps no fact of the pair and refuses nothing for it. It hands the
-  pair on (`rest_facts::Coincident`). Two curves that agree to second
-  order but are not one still refuse `CurveAlike`.
+- **Tier 3.** `tied_vertex::settle` keeps one `Coincident` arm for a pair
+  that curves alike and reads as one carrier:
+  - two straight sides decided to leave the vertex the same way
+    (`same_way`), which pass 5's reading
+    (`census::line_overlap`, `parallel_overlap` in key order) reads
+    overlapping along a length;
+  - two arcs that the census's one-curve reading (`census::curved_overlap`)
+    reads as one curve.
+
+  Tier 3 keeps no fact of the pair and refuses nothing for it. It returns
+  the pair beside its facts (`rest_facts::Coincidences`); the at-rest gate
+  takes it and every other reader says it leaves it. A straight pair alike
+  that is not read as one line passes, neither kept nor refused, as on
+  main (`Settled::StraightNotOneLine`; its legality is
+  `a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided`).
+  Two curves that agree to second order but are not one still refuse
+  `CurveAlike`.
 - **The gate.** `AtRestBody::validate` takes what tier 3 handed on.
   `census::unbacked` refuses each pair that no edge–edge record backs,
   as `UnrecordedContact { EdgeEdgeOverlap }`. A pair a record backs has
   its sides read where the record is confirmed (PR 8222). A `⊔`'s gate
-  drops the list, because its census reads every overlap.
+  takes the list and leaves it: its census finds the overlap and reports it at `Bar::Tier3` without refusing it.
 - **The shared-bounds exemption.** It was already retired on main (PR
   8721, merged 2026-12-07), so lines need a record too, as arcs do.
 - **Witnesses.**

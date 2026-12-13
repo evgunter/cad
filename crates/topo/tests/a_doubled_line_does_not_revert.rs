@@ -910,7 +910,9 @@ fn the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate() {
             t(),
         )
         .map(|done| done.bar())
-        .expect_err(&format!("{what}: a record of one keel edge backs the keel"));
+        .expect_err(&format!(
+            "{what}: the gate finished the keel on a record of one of its edges"
+        ));
         assert!(
             refusal.iter().any(|f| matches!(
                 f,
@@ -972,5 +974,73 @@ fn a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate() 
         assert!(!records.is_empty(), "{what}: the pinch holds its records");
         let pair = keel(what, &body, &pose);
         gate_refuses_unrecorded(what, &body, records, pair);
+    }
+}
+
+/// The prism over `(0, 0), (2, 0), (2, 1), (0, 1)` and a fifth corner
+/// `arm·ε` from the origin at `deg` degrees, its faces described as
+/// intersections, handed to `finish` with no record: its bar, or its
+/// refusal.
+fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let tol = t();
+    let th = deg.to_radians();
+    let a = (arm * tol.eps() * th.cos(), arm * tol.eps() * th.sin());
+    let profile = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0), a];
+    let mut b = Body::<f64>::new();
+    prism_ops(
+        &mut b,
+        &profile,
+        (0.0, 1.0),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut b, tol);
+    topo::finish(topo::Built::of(b), tol).map(|done| done.bar())
+}
+
+/// **A sliver corner: one line within the band refuses unrecorded; an
+/// angle the band does not decide finishes at tier 3.** The prism of
+/// [`sliver_corner`], hand-built (the profile door refuses the same
+/// corner `NonSimple` first), its short side leaving the origin decided
+/// the same way as the long side `(0, 0)–(2, 0)`:
+///
+/// - **Its far end within the band of the long side** (15 ε at 3°,
+///   30 ε at 1°, 100 ε at 0.3°, 1000 ε at 0.03°): the two are one line
+///   overlapping along the short side, a coincidence no record backs, and
+///   the gate refuses it `UnrecordedContact` at both ends of the corner's
+///   wall edge. Main finished it at tier 3: a shape that built there
+///   refuses until something records the contact, and no producer makes
+///   it.
+/// - **Its far end in band** (15 ε at 30°, 30 ε at 15°, 100 ε at 4°):
+///   decided the same way, but the census reads no overlap along a
+///   length, so tier 3 passes it as not one line and the gate finishes it
+///   at tier 3.
+///
+/// Red if the census's line reading is dropped (the in-band corner is
+/// handed on and refuses), or the coincidence passes unrecorded.
+#[test]
+fn a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle() {
+    for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
+        let got = sliver_corner(arm, deg);
+        assert!(
+            matches!(&got, Err(f) if !f.as_slice().is_empty()
+            && f.as_slice().iter().all(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { .. },
+                    ..
+                }
+            ))),
+            "one line: arm {arm} ε at {deg}°: {got:?}"
+        );
+    }
+    for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
+        assert_eq!(
+            sliver_corner(arm, deg).map_err(topo::NotFinished::into_findings),
+            Ok(topo::Bar::Tier3),
+            "in band: arm {arm} ε at {deg}°"
+        );
     }
 }

@@ -7011,6 +7011,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// A non-empty vector of every failure found: tiers 1–2 verbatim if
@@ -7138,6 +7145,13 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// [`validate_geometric`]'s is — same rejections, same typed verdicts,
 /// same order.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// As [`validate_geometric`].
@@ -7207,6 +7221,13 @@ fn kept_via<C, T: geom_core::Real>(
 /// Check 7 is not made: the facts are the local checks', and a cavity is
 /// a void, whose volume no door of a solid's sign reads.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// The battery's findings, as [`validate_geometric_structural`] reports
@@ -7230,7 +7251,9 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
 /// each. Check 12 runs last and reads no entity's fact, so the facts the
 /// battery kept are whole. For a row that asks the embedding question
 /// of a body split by hand (a seam cut across one surface), which no
-/// door builds and tier 3 refuses at rest.
+/// door builds and tier 3 refuses at rest. It runs tier 3 alone and
+/// refuses no coincidence, which is the at-rest gate's
+/// ([`validate_geometric`]).
 #[cfg(any(test, feature = "test-support"))]
 pub trait ConstructionFacts: geom_core::Real {
     /// The facts, as above.
@@ -11730,10 +11753,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// ([`AtRestBody::bar`]; `[topology.tiers]`: a result "names the bar it
 /// paid (tier 3, or 3′) rather than letting one verdict mean both").
 ///
-/// No gate yet searches a body for a meeting its records do not state
+/// A deciding door's gate raises one kind of meeting its records do not
+/// state: the coincidences tier 3 finds, two edges leaving a vertex
+/// along one carrier, which it refuses unrecorded. It searches for no
+/// other
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and, at a `⊔`,
-/// between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds and those
+/// coincidences and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed

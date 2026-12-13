@@ -6,11 +6,10 @@
 //! opens a window `10ε/r_max ≤ δ < ε/R` where a `Partial(2π − δ)`
 //! revolve is admitted and the dimple's lune turns back on itself at
 //! the poles within the band: there its two rims leave each pole along
-//! one ray and curve alike to within the tolerance, so tier 3 refuses
-//! the tie typed (`TiedVertexUnread`, `CurveAlike`: two arcs that
-//! coincide, which no census lane reads), and the measure the finish
-//! would have read refuses the pair typed too (`props_sphere_loop_cusp`);
-//! the ambiguity band escalates; past it the arm reads `2π − δ`.
+//! one circle to within the tolerance, a coincidence tier 3 hands to the
+//! gate, which refuses the lune at check 7, its volume unread; the
+//! measure refuses the pair typed too (`props_sphere_loop_cusp`); the
+//! ambiguity band escalates; past it the arm reads `2π − δ`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};

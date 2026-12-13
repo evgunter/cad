@@ -160,11 +160,19 @@ fn a_hairline_revolve_of_a_dimpled_ring_refuses_typed_at_the_props_door() {
         "each meridian is its faces' corner: {meridians:?}"
     );
     let tier3 = topo::validate_geometric(&t.body, Tol::witness());
+    // The construction, read before its door's finish mints its rows,
+    // refuses for those rows alone: no tie, the poles' coincidence
+    // handed on.
     assert!(
-        !tier3.as_ref().is_err_and(|errors| errors
-            .iter()
-            .any(|e| matches!(e, topo::ValidationError::TiedVertexUnread { .. }))),
-        "the full tier-3 walk hands the hairline body's poles on, refusing no tie: {tier3:?}"
+        tier3.as_ref().is_err_and(|errors| !errors.is_empty()
+            && errors.iter().all(|e| matches!(
+                e,
+                topo::ValidationError::Pcurve {
+                    finding: topo::PcurveMintError::Unminted { .. }
+                }
+            ))),
+        "the full tier-3 walk refuses the unfinished construction for its unminted rows alone, \
+         the poles handed on: {tier3:?}"
     );
     println!("[bool5r2] tier 3 on the hairline ring: {tier3:?}");
     // Raw door: the measured body is a body tier 3 cannot measure (VolumeUncomputable), whose typed refusal is the subject.
