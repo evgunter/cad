@@ -67,7 +67,8 @@ use std::sync::Arc;
 
 pub use compose::{ComposeError, SeamSide, compose_chain};
 pub use conic::{
-    Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots, jet_product,
+    Centre, Circle, Conic, ConicPoly, Ellipse, MajorFrame, Position, arc_past, crest_roots,
+    jet_product,
 };
 pub use fit::{Collocation, FIT_REMOVAL_BUDGET, FitError, FitOutcome, RefitSkip};
 use geom_core::period::Period;

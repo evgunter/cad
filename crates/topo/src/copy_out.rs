@@ -31,11 +31,8 @@
 //! **What is shown, at which scalar.** At `Dual64` a copy is the plain
 //! build's body bit for bit (but for the certificate-kind fields below),
 //! on every node body of the corpus. At `Dual<Interval>` it is on the
-//! bodies `sweep`'s review rows name, but for a rod filleted on a crease:
-//! there the dual squares a frame by the plain formula where `Interval`
-//! encloses it (`work/scalar/a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it.md`),
-//! so its copy is held to finish only, by a row that goes red the day
-//! the two agree.
+//! bodies `sweep`'s review rows name, a rod filleted on a crease
+//! included.
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the
