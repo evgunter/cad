@@ -2,10 +2,12 @@
 id: a-profile-on-a-face-is-hard-to-start
 kind: issue
 title: starting a profile on a face takes a pick, then a button whose effect is a grey line, and the empty profile it makes fails
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-13
+pr: 8981
 ---
 ## Finding (Ev, in chat, 2026-12-10)
 

@@ -2,10 +2,12 @@
 id: a-datum-is-drawn-at-a-fixed-world-size
 kind: issue
 title: a datum is drawn as a 20 mm square whatever the zoom, where it should be a fixed size on screen
-status: open
+status: closed
 opened: 2026-12-10
 priority: P1
 cost: M
+closed: 2026-12-13
+pr: 8981
 ---
 ## Finding (Ev, in chat, 2026-12-10)
 
