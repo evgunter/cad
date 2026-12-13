@@ -606,3 +606,17 @@ Usage, per `get_session` at each phase's end:
 - (a) pushes its door commit first. I forward that sha to (b), which does not edit `geom_core::solved` until then.
 - **Sequencing call, mine:** two lanes, not one lane doing the whole row in order. The foot's search and its readers are the large part, and they need the door only at the end. Cost: the two lanes must agree on the door's shape through me.
 - **Shared ground, no duplicate found** (read the patches of the 13 open PRs that touch these files): BOXFINISH 9104 / 9112 / 9127, EMBED 8537, EMBEDSMOOTH 9132, CONIC 9159 / 9167 / 9139, ONEROUND 9004 / 9008. Each lane is told which of these edit its sites.
+
+**2026-12-13 09:45Z, PR 9136 (the edge join's iso reading): review in, fix pass sent.**
+- Tier SINGLE FULL. The review ran locally, as an Opus 5.5 subagent, on the frozen head `e710938b2b`: APPROVE-WITH-FIXES, no MAJOR. Its usage: 329,298 tokens, 174 tool uses, 100 min.
+- What it ran: an instrumented run, identical on both trees, of `topo` lib (1057 `join_all` completions) and 67 curved-boolean tests (12,647 completions). Every decision and body digest is byte-identical. No boolean reaches the iso arm.
+- Adjudication:
+  - **TAKEN, the main item:** the cylinder's cross-section family is read on no gate. `cylinder_rim_axial` is a plain `decide` where the cone, sphere and torus go through `class_gate`. The reviewer's probe reads a circle tilted 3e-5 (a height swing of 25,000 ε) as the V family with no Zero. The defect is older than this PR, but the PR wrote it into the ratified topo README as design ("records nothing"), which `[coincidence.door]` contradicts. The fix routes the reading through `class_gate`, so the sentence comes out. If that moves rows beyond the class-zero and cylinder rows, the change is reverted and the gap filed instead.
+  - **TAKEN, smaller items:**
+    - the stale comment and assertion message;
+    - the reviewer's row (red under a zero-margin mutant);
+    - the cross-section row asserts its iso route;
+    - one home for the "worst of two" fold, now spelled four times;
+    - editor-core's site words.
+  - **NOTED:** the one-sided `or` branch is unreachable; `square_search`'s red seed is main's own (filed under green).
+- Fix pass in the implementer's session, unarchived (Opus 5.5). Its usage before the fix: 39,866 output tokens, $4.16.
