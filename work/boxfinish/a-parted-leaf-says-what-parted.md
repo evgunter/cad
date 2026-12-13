@@ -2,10 +2,12 @@
 id: a-parted-leaf-says-what-parted
 kind: issue
 title: a parted leaf says what parted
-status: open
+status: review
 opened: 2026-12-13
 priority: P3
 cost: E
+branch: boxfinish/parted-at
+pr: 9198
 ---
 
 
