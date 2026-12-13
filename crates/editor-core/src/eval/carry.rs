@@ -332,7 +332,7 @@ impl<T: topo::AtRestPolicy + Decide> Carry<T> {
 
     /// **`node`'s door has closed with `record`**: every census at that
     /// door this carry holds, its own, those its pieces hold and each
-    /// member's, is handed the record its gather reads
+    /// side's of a split, is handed the record its gather reads
     /// ([`crate::product::Census::door_closed`]).
     pub(crate) fn door_closed(
         &self,

@@ -6749,17 +6749,14 @@ fn recorded<T: topo::AtRestPolicy + Decide>(
         return step;
     }
     // A door's census reads the record of the door's value, which the
-    // op that set it ran inside and so could not hold.
+    // op that set it ran inside and so could not hold. A family's
+    // members are values, each handed its own record as it closed.
     match &mut step.result {
         NodeResult::Ok(value) => {
             value.sym = Arc::new(record);
             value.carry.door_closed(id, &value.sym);
         }
-        NodeResult::Members(family) => {
-            let family = fresh(family);
-            family.sym = Arc::new(record);
-            family.carry.door_closed(id, &family.sym);
-        }
+        NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
         NodeResult::Poisoned { .. } => {}
     }
