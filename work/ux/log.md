@@ -1460,3 +1460,49 @@ round, the findings are scoped, and the reviewer's tests pin each one.
 Class finding: **a hold that corrects height cannot hold a sideways
 move.** Anything that can arrive goes on its own line, never inline
 ahead of a pointable.
+
+## 2026-12-13 — 9164 delta adjudicated; round 2
+
+The delta review of PR 9164 (Opus) at 3f2fd13fe7 found no MAJOR. The
+first-round fixes held:
+- the MAJOR: free drawing on a traced profile is refused at the door;
+- the frame doors;
+- the form's own words;
+- New plane on every plate face, now run, not assumed.
+
+No shipped document is refused: 329 editor-core corpus and golden
+tests pass. DrawOnDatum's undo and redo round-trip.
+
+The review's tests are on `ux/draw-on-datum-reviewer-tests-2`
+(4a3f3e15a1, two red).
+
+Should-fixes:
+1. A latched datum that is deleted stays latched, and the commit is
+   then refused with a raw tag (G4). The datum latch sits outside
+   `latches()`.
+2. `frame_reads_its_reader` runs at two named doors. SetParam at a
+   datum's Space slot builds the same state, and a no-op SetDrawnOn is
+   then refused.
+3. The README does not describe the datum path.
+
+Nits:
+- the NodeGone sentence hard-codes its tool;
+- Draw on holds a face of the profile's own extrude;
+- a later datum selection silently replaces a latched face.
+
+Round 2 was sent: all of these, with S1–S3 and S5.
+
+The placement editor's "Place: node <tag> is gone" was routed to PR
+9151, the G4 class door. Its round 3 now drives a delete under every
+holder.
+
+**Tier next:** decided on the diff. The orchestrator's read, or a
+narrow delta on items 1 and 2 if the apply-funnel change is large.
+
+Class findings:
+- **An invariant checked at named doors holds only at those doors.**
+  A document invariant is checked where the document changes: the
+  apply funnel and the load door.
+- **A holder that outlives its node speaks a tag.** Every holder (an
+  editor, an open tool, a form latch) keeps the label it last saw,
+  and drops on delete with a notice.
