@@ -23,8 +23,10 @@
 //! that holds at its point ([`geom::ConicPoly::jet_at`]), read in
 //! residual metres through the floor
 //! `2r(R² − r²)` on `|F|` per metre of residual. Its answers are
-//! `Certified` or `Miss`, or an [`Unsettled`](crate::roots::Unsettled) refusal, never an
-//! escalation.
+//! `Certified` or `Miss`, or a refusal: an [`Unsettled`](crate::roots::Unsettled) limit,
+//! or an escalation where a sign the walk reads is in the band's gap (at
+//! an enclosure scalar, the residual's sign at a root's bisection under
+//! `ellipse_torus_sub_side`, its enclosure wider than the zero band).
 //!
 //! **Every root's slack is charged from the computation's own running
 //! bound** (`ellipse_torus_root_slack`): the residual at the root,
