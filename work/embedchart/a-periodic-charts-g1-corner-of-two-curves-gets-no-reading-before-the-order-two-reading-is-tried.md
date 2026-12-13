@@ -43,3 +43,7 @@ dropped on that chart):
 So the guard stays: no body it holds back is presented by the order-two
 reading. Lifting it is this program's call, with those two pins restated,
 once a body needs it.
+
+It stays at P3, unlike the arc rim's second derivative (P4): bodies do
+reach this guard, tens of thousands of times in three body rows, so the
+first body that needs the corner read is one the program already builds.
