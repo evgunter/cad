@@ -1098,7 +1098,11 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// ([`Self::door_closed`]): the op that builds the census runs
     /// inside that scope, and by the time the scope closes the census
     /// is held by the value's carry and, nested, by its pieces, which
-    /// the census shares with that carry.
+    /// the census shares with that carry. A draft census there would
+    /// need a carry, pieces and piece of another type for a value still
+    /// inside its op, spelled by every op that builds or copies a carry;
+    /// so an ask before the write is refused at run time instead
+    /// ([`Self::verdict`]).
     record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     verdict: std::sync::OnceLock<Product<T>>,
 }

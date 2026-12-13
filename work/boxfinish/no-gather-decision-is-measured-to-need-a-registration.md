@@ -47,8 +47,29 @@ decided at the door, in the door node's scope, which reads its
 members' records already. A gather decision that needs a registration
 needs a margin built from one source's computed landing against the
 vertex that landing was registered equal to, and no measured document
-has one. Whether one can be built (an arc's landing resting flush on
-another copy's face) is this row's question: answered with a document,
-it is a row that goes red when the gather stops reading; answered no,
-ERROR-DESIGN E12's reading for the gather is a rule no decision
-exercises yet, and the unit's rows pin the reads by count alone.
+has one. **What would have to exist.** A gather decision whose margin's form
+is zero only modulo a registered identity, decided after the numeric
+channel left it open:
+
+- **the decision**: one of the gather's own, so not a census row a
+  `⊔` door decided in its scope: a flush pair between two arrivals
+  (`topo::AtRestPolicy::flush_at_rest`, two planar faces of different
+  arrivals coplanar and overlapping), or the finish of a graft no door
+  finished (the plain read of a split's two halves, or of a family's
+  members, read as arrivals);
+- **the registration**: an arc's landing (`geom_core::arc`: the
+  landing's x and y computed from centre, radius and turn, registered
+  equal to the vertex the arc was asked to end at), or a sweep's
+  (`sweep::swept`);
+- **the meeting**: an entity of one arrival built from the computed
+  landing (a planar face through an arc's end, or a vertex at it)
+  against an entity of another arrival built from the given vertex,
+  so that the margin is `landing − vertex` up to the arrivals'
+  motions.
+
+A document with all three is a row that goes red when the gather
+stops reading; an argument that no construction builds an entity from
+a computed landing where a given vertex exists (each entity carries
+the given vertex's expression) closes the row with no document, and
+then E12's reading for the gather is a rule no decision exercises
+yet, pinned by the unit's rows by count alone.
