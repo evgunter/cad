@@ -626,7 +626,7 @@ impl PlaneSeat {
     /// clicked on, or as the variable it is; `None` while none is held.
     fn said(&self, by: Speaker<'_>) -> Option<String> {
         self.plane.as_ref().map(|plane| match plane {
-            HeldPlane::Face(held) => Said(held, by).sentence().to_string(),
+            HeldPlane::Face(held) => crate::tree::said(&Said(held, by).sentence()),
             HeldPlane::Defined { var, .. } => crate::tree::spelled_var(var),
         })
     }
@@ -1291,7 +1291,7 @@ impl RepickTool {
             Repicking::Plane(plane) => plane.said(by),
             Repicking::Reference { face, body, .. } => face
                 .as_ref()
-                .map(|held| Said(held, by).sentence().to_string())
+                .map(|held| crate::tree::said(&Said(held, by).sentence()))
                 .or_else(|| body.said(by, 0)),
             Repicking::Edges(tool) => tool.target().map(|target| {
                 format!("{} edges on {}", tool.count(), Said(&target, by).sentence())
@@ -1782,7 +1782,7 @@ impl AssertionTool {
             Some(AssertedPick::Body(node)) => {
                 Some(pick_said(by, node, &Port::ALONE, asserted(i).0))
             }
-            Some(AssertedPick::Face(held)) => Some(Said(held, by).sentence().to_string()),
+            Some(AssertedPick::Face(held)) => Some(crate::tree::said(&Said(held, by).sentence())),
             Some(AssertedPick::Minted(reference)) => Some(minted_said(reference, by)),
             None => None,
         };
@@ -1854,7 +1854,7 @@ impl From<AssertedClaim> for Asserting {
 /// variable as `by` reads it.
 fn minted_said(reference: &pncad::document::QuietingRef, by: Speaker<'_>) -> String {
     match reference.name() {
-        Some(name) => pncad::document::sentence!(by.name(name)).to_string(),
+        Some(name) => crate::tree::said(&pncad::document::sentence!(by.name(name))),
         None => by.read(reference.read()).to_string(),
     }
 }

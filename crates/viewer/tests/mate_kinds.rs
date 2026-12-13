@@ -769,16 +769,16 @@ fn striking_a_point_or_a_direction_drops_nothing_silently() {
     std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// **Review 9155: a landed frame mate stands through reconcile and its
+/// **A landed frame mate stands through reconcile and its
 /// line says each seat as itself, and each side's copy apart**: the
 /// frame of `a_frame_mated_on_a_frame_coincides`, landed, loaded,
 /// reconciled, then read by `PlacementEditor::line`.
 #[test]
-fn review_9155_a_landed_frame_mate_says_each_seat_and_each_side() {
+fn a_landed_frame_mate_says_each_seat_and_each_side() {
     use viewer::placement::PlacementEditor;
     const INSIDE: f64 = 2.0e-4;
     let tol = Tol::witness();
-    let bench = asm::bench("review9155-frame", tol);
+    let bench = asm::bench("landed-frame-said", tol);
     let mut session = asm::open_bench(&bench, tol);
     let index = asm::index_of(&session);
     let top = asm::POST_HEIGHT;
@@ -827,11 +827,15 @@ fn review_9155_a_landed_frame_mate_says_each_seat_and_each_side() {
         session.name_run().expect("a landed run"),
     );
     assert!(events.is_empty(), "reconcile lost nothing: {events:?}");
-    assert_eq!(tool.rows(), loaded, "the loaded frame mate stands as written");
+    assert_eq!(
+        tool.rows(),
+        loaded,
+        "the loaded frame mate stands as written"
+    );
     let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
-    eprintln!("review 9155 frame, picked: {picked}");
-    eprintln!("review 9155 frame, landed: {line}");
-    eprintln!("review 9155 frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
+    eprintln!("frame, picked: {picked}");
+    eprintln!("frame, landed: {line}");
+    eprintln!("frame, written to: {:?}", tool.rows()[0].side(MateSide::To));
     let said: Vec<&str> = line.split("; ").collect();
     let seat = |role: &str| {
         said.iter()
@@ -843,21 +847,66 @@ fn review_9155_a_landed_frame_mate_says_each_seat_and_each_side() {
     if seat("on axis: ") == seat("on point: ") {
         wrong.push("the on axis seat says the point seat's entity");
     }
-    if seat("on axis: ") == seat("to axis: ") && seat("on point: ") == seat("to point: ") {
-        wrong.push("on and to read alike though they are two copies");
+    // Each side's seats are read on its own copy: `on` on post_b, `to` on
+    // post_a. (Two unlabelled copies are said alike in plain text, the
+    // pick line's words as well, so the copies are told apart here by
+    // what each seat holds.)
+    use viewer::placement::{MateSideDraft, SeatReads, WrittenReads};
+    let bodies = |side: MateSide| match tool.rows()[0].side(side) {
+        MateSideDraft::Written {
+            reads: WrittenReads::Seats(seats),
+            ..
+        } => seats
+            .iter()
+            .map(|(_, reads)| match reads {
+                SeatReads::Entities(_, on) => on.map(|on| on.node()),
+                other => panic!("{side:?}: a seat reads an entity: {other:?}"),
+            })
+            .collect::<Vec<_>>(),
+        other => panic!("{side:?}: as written, seat by seat: {other:?}"),
+    };
+    if bodies(MateSide::On) != [Some(bench.post_b); 2] {
+        wrong.push("on's seats are not read on post_b's copy");
     }
-    std::fs::remove_dir_all(&bench.dir).expect("removable");
+    if bodies(MateSide::To) != [Some(bench.post_a); 2] {
+        wrong.push("to's seats are not read on post_a's copy");
+    }
     assert!(wrong.is_empty(), "{wrong:?}: {line}");
+    assert_eq!(line, picked, "the landed frame reads as its picks did");
+
+    // One seat of the loaded `to` picked again: the other stays as
+    // written, and the mate still proposes.
+    use viewer::placement::{MateSeat, SeatHold};
+    tool.focus(0);
+    let viewer::session::Selection::Edge(edge) = picks[2].selection() else {
+        panic!("the third pick is an edge")
+    };
+    assert!(tool.pick(session.committed_doc(), edge).is_none());
+    let to = tool.rows()[0].side(MateSide::To);
+    assert!(
+        matches!(to.seat(MateSeat::Axis), Some(SeatHold::Picked(_)))
+            && matches!(to.seat(MateSeat::Point), Some(SeatHold::Written(..))),
+        "the axis seat re-seated, the point seat kept as written: {to:?}"
+    );
+    assert_eq!(
+        tool.line(0, pncad::document::Speaker::of(session.committed_doc())),
+        picked,
+        "the re-seated frame reads as before"
+    );
+    common::proposed(&session, &tool, choice(VarKind::Frame, false))
+        .expect("the re-seated frame proposes");
+    std::fs::remove_dir_all(&bench.dir).expect("removable");
 }
 
-/// **Review 9155: two landed mates, a direction and a point; mate 1
+/// **Two landed mates, a direction and a point; mate 1
 /// struck through the live loop (offer, landed, reconcile) leaves the
 /// point mate as mate 1, as written, reading as itself**.
 #[test]
-fn review_9155_a_struck_first_mate_renumbers_the_second_as_written() {
+#[allow(clippy::result_large_err)]
+fn a_struck_first_mate_renumbers_the_second_as_written() {
     use viewer::placement::PlacementEditor;
     let tol = Tol::witness();
-    let bench = asm::bench("review9155-renumber", tol);
+    let bench = asm::bench("struck-renumbers", tol);
     let mut session = asm::open_bench(&bench, tol);
     let index = asm::index_of(&session);
     let top = asm::POST_HEIGHT;
@@ -910,13 +959,20 @@ fn review_9155_a_struck_first_mate_renumbers_the_second_as_written() {
     );
     assert!(events.is_empty(), "{events:?}");
     let line = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
-    eprintln!("review 9155 renumber, point before: {point_line}");
-    eprintln!("review 9155 renumber, mate 1 after: {line}");
+    eprintln!("renumber, point before: {point_line}");
+    eprintln!("renumber, mate 1 after: {line}");
     std::fs::remove_dir_all(&bench.dir).expect("removable");
     assert_eq!(tool.rows().len(), 1, "one mate left");
-    assert_eq!(tool.rows()[0].kind(), VarKind::Point, "the point mate is mate 1");
+    assert_eq!(
+        tool.rows()[0].kind(),
+        VarKind::Point,
+        "the point mate is mate 1"
+    );
     for side in [MateSide::On, MateSide::To] {
-        assert!(tool.rows()[0].side(side).is_written(), "{side:?} as written");
+        assert!(
+            tool.rows()[0].side(side).is_written(),
+            "{side:?} as written"
+        );
     }
     assert_eq!(
         tool.rows()[0].side(MateSide::To),

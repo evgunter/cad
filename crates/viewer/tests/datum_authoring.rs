@@ -421,13 +421,15 @@ fn the_datum_doors_row_takes_every_pick_across_its_landings() {
     );
 }
 
-/// **Review 9155: a datum picked whole stands through the frame's
-/// reconcile, and the landed mate's line says the datum**.
+/// **A datum picked whole stands through the frame's reconcile, and so
+/// does the mate once landed and loaded, its line saying the datum as
+/// the picks did**: the default set's guard that no per-frame read
+/// rewrites a side.
 #[test]
-fn review_9155_a_datum_side_stands_through_reconcile_and_reads_landed() {
+fn a_datum_side_stands_through_reconcile_and_reads_landed() {
     use pncad::document::{MateSide, Speaker};
     let tol = Tol::witness();
-    let (doc, block, _) = viewer::test_support::boss_on_block("review9155-datum", tol);
+    let (doc, block, _) = viewer::test_support::boss_on_block("datum-side-reconciled", tol);
     let mut session = DocSession::inline(doc, tol);
     let datum = session
         .perform(SessionOp::AddDatum {
@@ -472,12 +474,27 @@ fn review_9155_a_datum_side_stands_through_reconcile_and_reads_landed() {
     let outcome = session.perform(proposal.op());
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     session.pump();
-    let loaded = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
-    let line = loaded.line(0, Speaker::of(session.committed_doc()));
-    eprintln!("review 9155 datum, picked: {picked}");
-    eprintln!("review 9155 datum, landed: {line}");
-    assert!(
-        !line.contains("as written"),
-        "the landed datum side says the datum: {line}"
+    let mut loaded = PlacementEditor::edit(session.committed_doc(), copy).expect("a placement");
+    let rows = loaded.rows().to_vec();
+    let events = loaded.reconcile(
+        session.committed_doc(),
+        session.name_run().expect("a landed run"),
     );
+    assert!(events.is_empty(), "{events:?}");
+    assert_eq!(
+        loaded.rows(),
+        rows,
+        "reconcile leaves a loaded mate as written"
+    );
+    for side in [MateSide::On, MateSide::To] {
+        assert!(
+            loaded.rows()[0].side(side).is_written(),
+            "{side:?} as written"
+        );
+    }
+    assert!(!loaded.differs_from_base() && loaded.pending().is_none());
+    let line = loaded.line(0, Speaker::of(session.committed_doc()));
+    eprintln!("datum, picked: {picked}");
+    eprintln!("datum, landed: {line}");
+    assert_eq!(line, picked, "the landed mate reads as its picks did");
 }

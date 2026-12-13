@@ -1133,6 +1133,9 @@ failure-output = "immediate-final"
 #    3.8 s  editor-core::all review_gather_records::a_doors_census_reads_one_record_whoever_asks_first
 #    2.4 s  editor-core::all review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources
 #    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
+# A landed mate through the frame's reconcile, three landings (a cold
+# mate, its strike), read alone in the test profile on the lane's box:
+#    1.46 s  viewer::all placement_editor::a_landed_mate_stands_through_reconcile_and_strikes_as_itself
 default-filter = """
 not (
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |

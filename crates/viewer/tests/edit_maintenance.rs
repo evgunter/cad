@@ -775,11 +775,10 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     let (doc, victim) = block(&doc, 4.0);
     let named = wall(&doc, victim, 0, 0);
     let (doc, _) = shell_on(&doc, kept, named.clone());
-    let tag = test_utils::refusal::tag(victim.0.digest());
 
     let one = DocSession::inline(doc.clone(), tol).delete_affordance(victim);
     assert_eq!(one.stranded, 1, "the shell's name");
-    assert_eq!(one.label, format!("Delete Extrude {tag}, stranding 1 name"));
+    assert_eq!(one.label, "Delete Extrude, stranding 1 name");
     assert_eq!(
         one.hover.as_deref(),
         Some("Strands 1 name that the document keeps and that resolves to nothing until rebound")
@@ -801,7 +800,7 @@ fn the_delete_button_counts_the_names_its_click_strands() {
     assert_eq!(two.stranded, 2, "the shell's name and the paint's key");
     assert_eq!(
         two.label,
-        format!("Delete Extrude {tag} and 1 dependent feature, stranding 2 names")
+        "Delete Extrude and 1 dependent feature, stranding 2 names"
     );
     assert_eq!(
         two.hover.as_deref(),
@@ -890,13 +889,7 @@ fn the_delete_button_does_not_count_a_strand_on_a_carrier_it_deletes() {
     );
     assert_eq!(affordance.stranded, 0, "the carrier went with it");
     assert_eq!(stranded_names(&outcome.maintenance), 0);
-    assert_eq!(
-        affordance.label,
-        format!(
-            "Delete Extrude {} and 2 dependent features",
-            test_utils::refusal::tag(target.0.digest())
-        )
-    );
+    assert_eq!(affordance.label, "Delete Extrude and 2 dependent features");
 }
 
 /// **A name handed back to the continued body is not counted, and a

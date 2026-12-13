@@ -7901,13 +7901,7 @@ mod tests {
             .expect("the op refuses a deleted instance")
             .to_string();
         assert_eq!(said, got);
-        assert_eq!(
-            said,
-            format!(
-                "node {} is not in the document",
-                test_utils::refusal::tag(instance.0.digest())
-            )
-        );
+        assert_eq!(said, "node is not in the document");
     }
 
     /// **No witness is named in a run its pair was not certified for**:

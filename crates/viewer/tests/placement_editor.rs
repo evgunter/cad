@@ -334,19 +334,17 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // The notice says the pick in the panel's words on the frame
     // before — the copy as the document spoke it when it was picked —
     // though the document that dropped it no longer holds it.
-    let tag = |node: RecipeNodeId| test_utils::refusal::tag(node.0.digest());
     // The shelf's underside is the start cap of the part's own extrude,
     // a node the assembly does not hold, picked on the shelf's instance.
     let said = format!(
-        "the start cap of node {}, on InstantiatePart {}",
-        tag(shelf_bottom.name.node),
-        tag(bench.shelf_i),
+        "the start cap of node {}, on InstantiatePart",
+        test_utils::refusal::tag(shelf_bottom.name.node.0.digest()),
     );
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
-        Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval))))
-            .sentence()
-            .to_string(),
+        viewer::tree::said(
+            &Said(&events[0], viewer::frame::landed_speaker(Some((doc, eval)))).sentence()
+        ),
         format!("the mate 1 to pick ({said}) no longer resolves; the tool dropped it")
     );
     let row = &tool.rows()[0];
@@ -1234,13 +1232,9 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let spoken = format!(
-        "InstantiatePart {}",
-        test_utils::refusal::tag(bench.post_b.0.digest())
-    );
     let panel = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
     assert!(
-        panel.contains(&spoken) && !panel.contains("\"post\""),
+        panel.contains("on InstantiatePart") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"
     );
 }
@@ -1960,6 +1954,7 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
     }
     let mut tool = tool.chosen(asm::seat_choice()).expect("a seat choice");
     common::into_to_space(&session, &mut tool);
+    let picked = tool.line(0, pncad::document::Speaker::of(session.committed_doc()));
     let land = |session: &mut DocSession, tool: &mut PlacementEditor, what: &str| {
         let (doc, ev) = session.landed_pair().expect("landed");
         let op = tool
@@ -2006,13 +2001,10 @@ fn a_landed_mate_stands_through_reconcile_and_strikes_as_itself() {
         tool.line(row, pncad::document::Speaker::of(session.committed_doc()))
     };
     let line = said(&tool, 0);
+    assert_eq!(line, picked, "mate 1 says the faces its picks were");
     assert!(
-        line.starts_with("on: ") && line.contains("; to: ") && !line.contains("none picked"),
-        "mate 1 says both sides: {line}"
-    );
-    assert!(
-        !line.contains("as written"),
-        "mate 1 names the faces it reads, not `as written`: {line}"
+        line.starts_with("on: ") && line.contains("; to: ") && !line.contains("as written"),
+        "mate 1 says each side's face: {line}"
     );
 
     // A second row begun (one pick), then mate 1 struck: the strike
