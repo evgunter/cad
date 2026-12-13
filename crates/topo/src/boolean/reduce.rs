@@ -5665,7 +5665,8 @@ fn spline_cross<T: crate::props::AtRestPolicy>(
 /// A meeting at an end is the end's, which the lane reads by its vertex.
 /// Each crossing inside the span is a proposal, stored through the
 /// storing door before it is placed (DUAL-DESIGN DL5.2): admitted where
-/// the scalar certifies, lifted at a dual. A window the face may hold,
+/// the scalar certifies, by its base's check on the value channel at a
+/// dual. A window the face may hold,
 /// and a crossing the door does not admit, are the lane's refusal:
 /// `escalated`'s where it was read in the band,
 /// [`BooleanError::SplineCrossingUnsettled`] otherwise. A composite

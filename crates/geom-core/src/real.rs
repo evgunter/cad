@@ -2531,6 +2531,11 @@ impl<C> Admission<C> {
 /// ```
 ///
 /// ```compile_fail,E0277
+/// use geom_core::{CertifiedEnclosure, Dual64x4};
+/// let _ = <Dual64x4 as CertifiedEnclosure>::admit(1_u32);
+/// ```
+///
+/// ```compile_fail,E0277
 /// use geom_core::{CertifiedEnclosure, Dual64, Sym};
 /// let _ = <Sym<Dual64> as CertifiedEnclosure>::admit(1_u32);
 /// ```
