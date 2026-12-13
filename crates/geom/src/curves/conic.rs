@@ -375,6 +375,26 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         self.statement().same_locus(&other.statement())
     }
 
+    /// **The conic's plane**: a point of it and its stored unit normal.
+    /// The point is the one the conic stores (its centre, or the anchor of
+    /// an ellipse held on its arc), which lies in the plane as stored; it
+    /// is a datum of the plane, not a reading of where the conic is.
+    fn plane(&self) -> (Point3<T>, Vec3<T>) {
+        let at = self.statement().at;
+        (at.origin(), at.axis())
+    }
+
+    /// **Whether `other` lies in this conic's plane, exactly**: the two
+    /// stored axes one or opposed, and `other`'s stored point at height
+    /// zero over this conic's plane in ℝ. `None` where a number either
+    /// reads is no plain `f64` constant.
+    fn same_plane(&self, other: &dyn Conic<T>) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        self.statement().same_plane(&other.statement())
+    }
+
     /// **How far a point of either conic can lie from the other**, a
     /// bound read for a band to decide one locus within it ([module
     /// docs](self), "Two conics compared"). Each conic is `c + L·x` over

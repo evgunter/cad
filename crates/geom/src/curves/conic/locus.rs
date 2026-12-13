@@ -167,6 +167,25 @@ impl<T: Real> Statement<T> {
         locus.is_finite().then_some(locus)
     }
 
+    /// **Whether `other` lies in this statement's plane, exactly**
+    /// ([`Conic::same_plane`]): the two stored axes one or opposed, and
+    /// `other`'s stored point at height zero over this one's plane,
+    /// `(s₂ − s₁)·n̂₁ = 0` in ℝ ([`Expansion::difference_dot`]). `None`
+    /// where a number either reads is no plain finite `f64` constant.
+    pub(super) fn same_plane(&self, other: &Self) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        let x = |t: T| t.plain_constant().filter(|v| v.is_finite());
+        let vec = |v: Vec3<T>| Some([x(v.x)?, x(v.y)?, x(v.z)?]);
+        let point = |p: Point3<T>| Some([x(p.x)?, x(p.y)?, x(p.z)?]);
+        let (n, m) = (vec(self.at.axis())?, vec(other.at.axis())?);
+        let (p, q) = (point(self.at.origin())?, point(other.at.origin())?);
+        let parallel = n == m || n.map(|c| -c) == m;
+        let height = Expansion::difference_dot(q, p, n);
+        Some(parallel && height.is_finite() && height.compressed().components().is_empty())
+    }
+
     /// **Whether this statement and `other` state one locus, in either
     /// sense, exactly** ([`Conic::same_locus`]).
     pub(super) fn same_locus(&self, other: &Self) -> Option<bool>
