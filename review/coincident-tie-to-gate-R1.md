@@ -114,7 +114,7 @@ My M4 and M8 mutate the caller's closure, not `settle`, and do not red
 
 **MINOR-1. `Settled::SubBand` is not only the sub-band pair, and the PR
 body says it is. DEMONSTRATED** (probe D, `sure`).
-`crates/topo/src/tied_vertex.rs:481-486`, `:599-606`.
+`crates/topo/src/tied_vertex.rs:481-487`, `:599-606`.
 A prism over `[(0,0), (2,0), (2,2), (1e-3, η)]`, described as
 intersections, finished bare:
 
@@ -149,7 +149,7 @@ written and is not now; the merge will meet it.
 
 **MINOR-3. Four test shapes that pin less than they read as pinning**
 (`likely`).
-- `crates/sweep/tests/review_4831_probes.rs:619-636`: `seams_unrecorded`
+- `crates/sweep/tests/review_4831_probes.rs:623-634`: `seams_unrecorded`
   admits the refusal for `A ∖ B` at any `h`, including 1e-2 and 1e-3
   where it builds today. A regression that refused every `h` this way
   passes.
@@ -182,7 +182,7 @@ face pair would then refuse at the gate where tier 3′ accepts it. No
 ci row does this.
 
 **NOTE-3** (`sure`). The standalone tier-3 doors drop the hand-off:
-`validate_geometric`, `geometric()` (`validate.rs:7205`, whose
+`validate_geometric`, `geometric()` (`validate.rs:7204`, whose
 `Geometric` keeps the untaken list) and pncad-py's `validate_geometric`.
 For a curved coincidence that is a new pass where main refused
 `CurveAlike`. The dimple rows in the table show it; the PR's sweep of
@@ -202,7 +202,7 @@ edges near the band's length as overlapping (claim 3). Its doc calls it
 word that the answer is meaningful only beside `same_way`.
 
 **NOTE-6** (`likely`). The two orderings of a pair are normalised three
-ways: `tied_vertex.rs:611-615` by hand, `census::ordered`, and
+ways: `tied_vertex.rs:612-616` by hand, `census::ordered`, and
 `unbacked` testing both orders of an already ordered pair.
 
 ## Spec deviations
@@ -233,14 +233,14 @@ Q7. **Q8 not done as written**: the largest touched files are
 the rest, not a whole file end to end. Q2's blame half not exercised.
 
 - **Q1, a third reader of "do these two lines overlap".**
-  `crates/topo/src/census.rs:5669-5683` (`line_overlap`) calls
+  `crates/topo/src/census.rs:5669-5683` (`line_overlap`, at `:5674`) calls
   `ee_meeting` and matches `Meeting::Overlap`; `parallel_overlap`
   already reads one pair that way for `collinear_overlaps` and
   `line_holds_another_edge`, and settles an in-band screen differently.
   The new doc calls itself "the line twin of `curved_overlap`", while
   `collinear_overlaps` calls itself "the curved twin" of the other
   family. Two twin claims over three readers. `likely`.
-- **Q4, the bar's doc.** `crates/topo/src/validate.rs` `Bar`: "No gate
+- **Q4, the bar's doc.** `crates/topo/src/validate.rs:11704` (`Bar`): "No gate
   yet searches a body for a meeting its records do not state". The gate
   now raises a tied coincidence no record states. The sentence rotted;
   the code is right. `likely`.
@@ -259,7 +259,7 @@ the rest, not a whole file end to end. Q2's blame half not exercised.
   hand, one with `drop(..)` and a comment. A return value beside the
   facts would not need the comment. `unsure`.
 - **Q7, a silent empty witness.**
-  `crates/topo/src/census/confirm_only.rs:141-143`: a vertex key that
+  `crates/topo/src/census/confirm_only.rs:119-121`: a vertex key that
   does not resolve yields `String::new()` for the witness. The key came
   from tier 3 a moment before, so it cannot dangle, and a fail-loud
   codebase would say so. `likely`.
@@ -269,7 +269,7 @@ the rest, not a whole file end to end. Q2's blame half not exercised.
   failure as if it were the expectation. `sure`.
 - **Q6, the M10 row.** The deviation is disclosed and filed as P3 with
   no unit named for it. It now has a fixture (MINOR-1). `likely`.
-- **Q2.** `tied_vertex.rs:481-486`: the `SubBand` doc spends five lines
+- **Q2.** `tied_vertex.rs:481-487`: the `SubBand` doc spends five lines
   saying what the variant is not and cites a work row by path; the
   variant itself is two words. Length of that kind is the mild evidence
   the brief asks to flag. `unsure`.
