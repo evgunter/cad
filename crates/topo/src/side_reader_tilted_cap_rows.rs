@@ -344,7 +344,7 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
                 .expect("the solid's faces select");
             let scope = geom_core::k_stats::Bracket::open();
             let read = side_at_infinity(body, &sel, band, || {
-                Err::<SolidContainment, _>("the volume")
+                Err::<SolidContainment, _>(VolumeUnasked)
             });
             (format!("{read:?}"), scope.finish())
         })
@@ -388,7 +388,7 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
     let read = side_at_infinity(body, &sel, band, || {
-        Err::<SolidContainment, _>("the volume")
+        Err::<SolidContainment, _>(VolumeUnasked)
     });
     let at = watch.finish().first().map(|a| a.at);
     (read.ok().and_then(Result::ok), at)
@@ -447,7 +447,7 @@ fn side_route_and_record<T: geom_brep::ScalarLanes>(
         .expect("the solid's faces select");
     let scope = geom_core::k_stats::Bracket::open();
     let read = side_at_infinity(body, &sel, band, || {
-        Err::<SolidContainment, _>("the volume")
+        Err::<SolidContainment, _>(VolumeUnasked)
     });
     let log = scope.finish();
     let at = watch.finish().first().map(|a| a.at);

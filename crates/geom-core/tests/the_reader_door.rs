@@ -233,7 +233,7 @@ fn a_question_no_attempt_reads_records_nothing() {
     let read = read_in_turn("door_row_question", [(), ()], |()| {
         claims(Err(AttemptEnd::Unread))
     });
-    assert!(matches!(read, Ok(Err(Unanswered::Unread { .. }))));
+    assert!(matches!(read, Ok(Err(Unanswered::Unrecorded { .. }))));
     assert_eq!(scope.finish(), Recorded::default());
 }
 

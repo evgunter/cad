@@ -7860,15 +7860,28 @@ pub(crate) enum PlusVVerdict {
 /// ([`crate::side_reader::side_at_infinity`]): its undecided sign is a
 /// reading a narrower box may decide (on its margin where it carries
 /// one), and a limit or no walk reads nothing.
-impl crate::side_reader::VolumeRefusal
-    for Option<Result<Option<Indeterminate>, crate::props::SignLimit>>
-{
+/// **Why check 7's walk gives the side reader no side**: the refusal of
+/// its fallback ([`plus_v_errors`]).
+#[derive(Debug, Clone, Copy)]
+enum WalkUnread {
+    /// The walk could not read the volume's sign, for a limit of how it
+    /// was measured ([`crate::props::SignLimit`]).
+    Limit(crate::props::SignLimit),
+    /// The volume's sign was not decided: on this margin, or on none
+    /// where its enclosure straddles by its own rounding.
+    Undecided(Option<Indeterminate>),
+    /// No verdict to read: the walk was uncomputable (check 7 reports
+    /// that itself) or was not taken.
+    Unwalked,
+}
+
+impl crate::side_reader::VolumeRefusal for WalkUnread {
     fn ending(&self) -> geom_core::k_stats::AttemptEnd {
         use geom_core::k_stats::AttemptEnd;
         match self {
-            Some(Ok(Some(source))) => AttemptEnd::Undecided(*source),
-            Some(Ok(None)) => AttemptEnd::Unsettled,
-            Some(Err(_)) | None => AttemptEnd::Unread,
+            Self::Undecided(Some(source)) => AttemptEnd::Undecided(*source),
+            Self::Undecided(None) => AttemptEnd::Unsettled,
+            Self::Limit(_) | Self::Unwalked => AttemptEnd::Unread,
         }
     }
 }
@@ -7961,21 +7974,25 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
     let volume = || match walked {
         Some(PlusVVerdict::Pass) => Ok(SolidContainment::Out),
         Some(PlusVVerdict::Refuse) => Ok(SolidContainment::In),
-        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(Some(Err(*limit))),
-        Some(PlusVVerdict::Undecided(reading)) => Err(Some(Ok(*reading))),
-        Some(PlusVVerdict::Uncomputable(_)) | None => Err(None),
+        Some(PlusVVerdict::Unresolved { limit, .. }) => Err(WalkUnread::Limit(*limit)),
+        Some(PlusVVerdict::Undecided(reading)) => Err(WalkUnread::Undecided(*reading)),
+        Some(PlusVVerdict::Uncomputable(_)) | None => Err(WalkUnread::Unwalked),
     };
     let read =
         SolidFaces::select(body, faces).and_then(|sel| side_at_infinity(body, &sel, band, volume));
     match read {
         Ok(Ok(SolidContainment::In)) => errors.push(ValidationError::NegativeVolume { solid }),
         // Uncomputable: reported above, the certificate's.
-        Ok(Ok(_)) | Ok(Err(SideUnread::Fallback { volume: None, .. })) => {}
+        Ok(Ok(_))
+        | Ok(Err(SideUnread::Fallback {
+            volume: WalkUnread::Unwalked,
+            ..
+        })) => {}
         Ok(Err(SideUnread::InBand(pair))) => {
             errors.push(undecided(OrientationUnread::Pair(Box::new(pair))));
         }
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Err(limit)),
+            volume: WalkUnread::Limit(limit),
             ..
         })) => {
             let volume = match walked {
@@ -7989,7 +8006,7 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
             });
         }
         Ok(Err(SideUnread::Fallback {
-            volume: Some(Ok(margin)),
+            volume: WalkUnread::Undecided(margin),
             aimed,
             set_aside,
         })) => errors.push(undecided(OrientationUnread::Volume {
