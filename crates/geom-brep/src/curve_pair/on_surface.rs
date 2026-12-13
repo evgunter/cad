@@ -40,6 +40,8 @@
 //! a caller hands [`Charted::record`] are one record's stays the
 //! caller's: each reads both off one face.
 
+use std::borrow::Cow;
+
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::decide;
@@ -1167,6 +1169,14 @@ pub enum MeetRefusal<T: Real> {
     Section(Indeterminate),
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
+    /// A searched crossing's candidates stand on different sides of a
+    /// section's bound, or along a stretch read at no few scalars: which
+    /// side the stored crossing is on is not decided
+    /// ([`crate::roots::Unsettled::Reach`]). The door that proposed it.
+    Reach {
+        /// The door.
+        door: crate::curve_face::Door,
+    },
     /// A leg's crossing of an edge's plane came back searched, not
     /// solved (a line's or a circle's crossing of a plane is closed form),
     /// or a meeting held an end of a span with none: a kernel fault.
@@ -1195,6 +1205,35 @@ pub enum CoSurface<T: Real> {
     /// section of the plane ([`SurfaceCurve::section_of`]), which the
     /// caller reads, after what it reads first (a pole, an end).
     Roots(Vec<Meeting<T>>),
+}
+
+/// A meeting's section side as every candidate of its place reads it
+/// ([`OnSurface::meet`]), or `None` where they share none.
+///
+/// A root in closed form has its one reading. A searched root read at
+/// every scalar of its bracket has the side they agree on; a refusal at
+/// any is the reading's own; two definite sides that differ are no
+/// answer, as is a root whose candidates lie along a stretch.
+fn every_candidates_side(
+    each: crate::curve_face::Each<Result<Sign, Indeterminate>>,
+) -> Option<Result<Sign, Indeterminate>> {
+    use crate::curve_face::Each;
+    match each {
+        Each::One(side) => Some(side),
+        Each::Every(sides) => {
+            let mut shared = None;
+            for side in sides {
+                match (side, shared) {
+                    (Ok(_), None) => shared = Some(side),
+                    (Ok(at), Some(Ok(held))) if at == held => {}
+                    (Ok(_), Some(_)) => return None,
+                    (refused @ Err(_), _) => return Some(refused),
+                }
+            }
+            shared
+        }
+        Each::Stretch => None,
+    }
 }
 
 impl<'a, T: Decide> OnSurface<'a, T> {
@@ -1377,12 +1416,13 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         let read = direction(curve.family(), self.carrier.kind());
         // The read span's ends: a meeting an end holds by its run is at
         // that end's point.
-        let (reading, ends) = match read {
+        let (reading, ends, read_carrier) = match read {
             Read::EdgeOverLeg => (
                 self.across(curve, band),
                 super::Span::new(self.carrier, self.span)
                     .ends()
                     .collect::<Vec<_>>(),
+                Cow::Borrowed(self.carrier),
             ),
             Read::LegOverEdge => {
                 let (span, endless) = span();
@@ -1392,15 +1432,20 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 } else {
                     super::Span::new(&carrier, span).ends().collect()
                 };
-                (self.under(curve, span, endless, band), ends)
+                (
+                    self.under(curve, span, endless, band),
+                    ends,
+                    Cow::Owned(carrier),
+                )
             }
         };
+        let read_carrier: &Curve3<T> = &read_carrier;
         // A region's reading decides on its meetings (which side a point
         // stands, how many crossings a leg holds) and stores none: a
-        // meeting's section is decided through the place's one door
-        // ([`crate::curve_face::Place::decide`]), and what it hands on is
-        // on the value channel. A spline edge's proposed crossing holds no
-        // `T`.
+        // meeting's section is decided through the place's door
+        // ([`crate::curve_face::Place::decide_each`]), and what it hands
+        // on is on the value channel. A spline edge's proposed crossing
+        // holds no `T`.
         let keep = |meetings: Vec<Meeting<T>>| -> Result<Vec<CoMeeting<T>>, MeetRefusal<T>> {
             let section = self.section();
             let mut out = Vec::new();
@@ -1410,13 +1455,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     Read::LegOverEdge => section.of_its_own(point, row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
-                // the span's; any other is at its place, decided through the
-                // door. The surface crossed is a plane, so the one searched
-                // door that proposes here is the ring composite's (a line's
-                // and a conic's roots of a plane are closed forms); its
-                // meeting's side is read at the candidate's point alone,
-                // with no reach: not shown every candidate's
-                // (`work/scalar/a-legs-section-side-of-a-searched-crossing-is-read-at-the-candidate-alone.md`).
+                // the span's; any other is read at every parameter the door
+                // could store it at, at the read carrier's point there, and
+                // kept or dropped on the side they share. The surface
+                // crossed is a plane, so the one searched door that proposes
+                // here is the ring composite's (a line's and a conic's roots
+                // of a plane are closed forms).
                 let joined_at = match m.on_span {
                     OnSpan::Joined { end, .. } => Some(
                         ends.get(usize::from(end == SpanEnd::Stop))
@@ -1427,7 +1471,17 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 };
                 let own = match joined_at {
                     Some(point) => section_at(point),
-                    None => m.place.decide(|_, point| section_at(point)),
+                    None => every_candidates_side(
+                        m.place.decide_each(|t| section_at(read_carrier.eval(t))),
+                    )
+                    .ok_or_else(|| MeetRefusal::Reach {
+                        door: match m.place {
+                            crate::curve_face::Place::Proposed(found) => found.door(),
+                            crate::curve_face::Place::Solved { .. } => unreachable!(
+                                "a root in closed form is read at its one parameter"
+                            ),
+                        },
+                    })?,
                 };
                 let sided = match own.map_err(MeetRefusal::Section)? {
                     Sign::Positive => true,

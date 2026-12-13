@@ -444,6 +444,16 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
         Err(MeetRefusal::Section(diag) | MeetRefusal::Place(diag)) => {
             return Err(in_band(diag));
         }
+        // A crossing whose candidates stand on different sides of a
+        // section's bound is the ring composite's limit, as its windows'
+        // are: it blocks the path on the edge.
+        Err(MeetRefusal::Reach {
+            door: geom_brep::curve_face::Door::SplineComposite,
+        }) => return Err(RayFault::Blocked(edge.uncrossable(SPLINE_ARC))),
+        Err(MeetRefusal::Reach { door }) => unreachable!(
+            "a crossing of a plane is closed form but the ring composite's, which proposed \
+             none here: {door:?}"
+        ),
         Err(MeetRefusal::Unsolved) => unreachable!(
             "a leg is a line or a circle, its crossing of an edge's plane is solved, and a \
              meeting an end holds is on a span with ends"
