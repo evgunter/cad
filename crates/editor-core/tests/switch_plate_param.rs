@@ -24,6 +24,7 @@ use editor_core::{
     RecipeNodeId, SlotId, StepArg, VarName, apply,
 };
 use geom_core::Tol;
+use editor_core::WrittenLoop;
 use profile::{ContactKind, PathError, ProfileError, ReplayErrorKind};
 
 /// The document, plus the ids the rows address.
@@ -248,6 +249,25 @@ fn a_zero_radius_refuses_at_replay_naming_the_loop_and_step() {
         "expected NonpositiveCircleRadius, got {:?}",
         error.kind
     );
+
+    // What the profile wrote is kept beside the refusal: the outline
+    // whole, both holes cut at their one step with nothing before it
+    // to draw. Red if a replay refusal keeps nothing, or if a loop
+    // after the refused one is not replayed.
+    let written = err.written.as_deref().expect("the loops are kept");
+    assert!(written.frame.is_none(), "a free profile has no frame");
+    let shapes: Vec<&str> = (written.loops.iter())
+        .map(|lp| match lp {
+            WrittenLoop::Closed(_) => "closed",
+            WrittenLoop::Cut { drawn: None, .. } => "cut, nothing drawn",
+            WrittenLoop::Cut { drawn: Some(_), .. } => "cut, a prefix drawn",
+        })
+        .collect();
+    assert_eq!(
+        shapes,
+        ["closed", "cut, nothing drawn", "cut, nothing drawn"],
+        "the outline and the two zero-radius holes"
+    );
 }
 
 // ------------------------------------------------------------------
@@ -300,6 +320,18 @@ fn an_overlapping_radius_refuses_at_validate() {
         "the two hole loops must be the offenders, not the outline (loop 0): \
          {first} × {second}"
     );
+
+    // The loops a failed validation refused are kept whole, indexed
+    // as its refusal counts them: the segments it names are there.
+    let written = err.written.as_deref().expect("the loops are kept");
+    let Some(WrittenLoop::Closed(hole)) = written.loops.get(first.loop_index) else {
+        panic!("the named loop is kept whole: {:?}", written.loops);
+    };
+    assert!(
+        first.segment_index < hole.segments().len(),
+        "{first} names a kept segment"
+    );
+    assert_eq!(written.loops.len(), 3, "every loop is kept");
 }
 
 // ------------------------------------------------------------------

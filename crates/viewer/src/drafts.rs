@@ -1685,19 +1685,23 @@ impl Drafts {
     /// **The committed profile the edit door is drawing in place of
     /// its committed loops** — the draft's node, whenever the edit
     /// door took a preview this frame (`edit_preview`, taken from
-    /// [`Self::door_loops`]'s `edit`). The committed-profile pass
-    /// leaves it out (`sketch::committed`'s `except`), so the node
-    /// shows only the edit: what its preview draws, which for a
-    /// refused step is the prefix before it and may be nothing, beside
-    /// the form's sentence. Whether the committed shape shows does not
-    /// turn on whether a prefix happened to replay.
+    /// [`Self::door_loops`]'s `edit`) and something in the draft waits
+    /// (a change the document does not hold yet, or a row with no verb).
+    /// The committed-profile pass leaves it out (`sketch::committed`'s
+    /// `except`), so the node shows only the edit: what its preview
+    /// draws, which for a refused step is the prefix before it and may
+    /// be nothing, beside the form's sentence. Whether the committed
+    /// shape shows does not turn on whether a prefix happened to
+    /// replay. Where nothing waits, the node is drawn as the document
+    /// has it: its evaluated loops, or the loops a failed profile
+    /// wrote, standing in for it.
     pub(crate) fn edited_in_place(
         &self,
         edit_preview: Option<&Result<sketch::ProfilePreview, sketch::PreviewError>>,
     ) -> Option<RecipeNodeId> {
         self.profile_edit
             .as_ref()
-            .filter(|_| edit_preview.is_some())
+            .filter(|edit| edit_preview.is_some() && (edit.holds_changes() || edit.has_blank()))
             .map(|edit| edit.node)
     }
 

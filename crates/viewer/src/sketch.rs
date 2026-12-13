@@ -1200,9 +1200,10 @@ pub struct ProfilePreview {
     /// one.** A profile that replays but does not validate (loops
     /// that cross, a hole that is not inside its outer) has geometry,
     /// and refusing to draw it would hide exactly the shape somebody
-    /// needs to look at to see what is wrong with it. The commit door
-    /// still refuses it; this only declines to make that refusal a
-    /// blank pane.
+    /// needs to look at to see what is wrong with it. The edit door
+    /// takes it all the same (DESIGN `[recipe.doors]`: values can make
+    /// it valid), and once it lands the document's evaluation is what
+    /// says it failed.
     ///
     /// Always `None` while any loop is unfinished or refused
     /// ([`LoopEnd::is_whole`]): validation is a verdict on a profile,
@@ -1221,10 +1222,13 @@ impl ProfilePreview {
         self.loops.iter().any(|drawn| drawn.end.is_unfinished())
     }
 
-    /// **What this drawn preview holds the commit for**, when it holds
-    /// it — the one partition of the value that both the sentence a
-    /// surface draws ([`PreviewHold`]'s `Display`) and its salience
-    /// ([`PreviewHold::tone`]) are read from.
+    /// **What is wrong with this drawn preview**, when something is —
+    /// the one partition of the value that both the sentence a surface
+    /// draws ([`PreviewHold`]'s `Display`) and its salience
+    /// ([`PreviewHold::tone`]) are read from. The edit door judges
+    /// only what no values make valid (DESIGN `[recipe.doors]`), so an
+    /// unfinished chain waits, and a change it takes lands whatever
+    /// this says and shows its failure in the document.
     ///
     /// A refused loop is asked FIRST, the first one in authoring
     /// order: a step somebody wrote does not work, which outranks a
@@ -1256,7 +1260,7 @@ impl ProfilePreview {
     }
 }
 
-/// **Why a drawn preview holds the commit** — [`ProfilePreview::hold`]'s
+/// **What is wrong with a drawn preview** — [`ProfilePreview::hold`]'s
 /// answer, carrying its own sentence (`Display`) and its own tone.
 #[derive(Clone, Copy, Debug)]
 pub enum PreviewHold<'a> {
@@ -1291,8 +1295,8 @@ impl PreviewHold<'_> {
     /// unfinished chain that could not be drawn. [`Self::Refusal`] is
     /// the refusal's own tone. [`Self::Invalid`] is
     /// [`Tone::Actionable`]: the loops cross, or a hole is not inside
-    /// its outer, and the commit door refuses the profile until the
-    /// reader moves a step they wrote.
+    /// its outer, and the profile fails until the reader moves a step
+    /// they wrote.
     #[must_use]
     pub fn tone(&self) -> Tone {
         match self {
@@ -2095,11 +2099,10 @@ pub struct CommittedProfiles {
 ///
 /// Walks the document's live nodes in order. The NODE says it is a
 /// profile and the EVALUATION says what it came to: a profile node
-/// whose evaluation refused, or
-/// one this evaluation never reached, has no value and draws nothing —
-/// the tree's badge is what says why, and drawing the program's replay
-/// in its place would put a shape on screen the document does not
-/// have.
+/// whose replay or validation refused is drawn as the loops the
+/// evaluation kept beside its refusal ([`StandIn`]), never a replay
+/// of the program here; one with no value and no loops kept (poisoned,
+/// or never reached) draws nothing, and the tree's badge says why.
 ///
 /// `except` is the profile the editor is EDITING, if any: the editor draws
 /// its own replay of the node in the preview lane, and a loop drawn
@@ -2600,7 +2603,7 @@ fn drawing(
             return None;
         };
         let written = failed.written.as_deref()?;
-        return Some(stand_in_drawing(doc, node, written, &failed.kind, chord));
+        return stand_in_drawing(doc, node, written, &failed.kind, chord);
     };
     let ValuePayload::Profile(profile) = &value.payload else {
         return None;
@@ -2666,21 +2669,51 @@ impl StandIn {
 /// **A failed profile drawn as the loops it wrote** (README, the
 /// stand-in paragraph): on the frame they were written on, each whole
 /// loop closed, each loop its replay refused as the prefix before the
-/// refused step, and the place `kind` names lit ([`StandIn`]). `Err`
-/// for loops that cannot be flattened, or a frame that does not
-/// compose.
+/// refused step, and the place `kind` names lit ([`StandIn`]). `None`
+/// where no loop has a leg to draw; `Err` for loops that cannot be
+/// flattened, or a frame that does not compose.
 fn stand_in_drawing(
     doc: &Doc<ProfileProgram>,
     node: RecipeNodeId,
     written: &WrittenLoops,
     kind: &NodeErrorKind,
     chord: f64,
-) -> Result<CommittedProfile, ()> {
+) -> Option<Result<CommittedProfile, ()>> {
+    let drawn = stand_in_loops(written, chord).map(|loops| {
+        let lit = lit_place(&loops, kind);
+        let loops: Vec<_> = (loops.into_iter())
+            .filter(|lp| !lp.points.is_empty())
+            .collect();
+        (loops, lit)
+    });
+    let (loops, lit) = match drawn {
+        Ok((loops, _)) if loops.is_empty() => return None,
+        Ok(drawn) => drawn,
+        Err(()) => return Some(Err(())),
+    };
     let xy = profile_plane();
     let plane = match &written.frame {
         None => xy,
-        Some(frame) => SketchPlane::from_frame(frame.compose(xy.frame()).map_err(|_| ())?),
+        Some(frame) => match frame.compose(xy.frame()) {
+            Ok(frame) => SketchPlane::from_frame(frame),
+            Err(_) => return Some(Err(())),
+        },
     };
+    Some(Ok(CommittedProfile {
+        node,
+        plane,
+        loops,
+        datum: false,
+        stand_in: Some(StandIn { lit }),
+        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
+        copy: None,
+    }))
+}
+
+/// The loops a failed profile wrote, flattened at `chord`, one per
+/// kernel loop: a cut loop's prefix open and ending refused, and empty
+/// where nothing before its refused step draws.
+fn stand_in_loops(written: &WrittenLoops, chord: f64) -> Result<Vec<PreviewLoop>, ()> {
     let mut loops = Vec::with_capacity(written.loops.len());
     for (index, lp) in written.loops.iter().enumerate() {
         let (points, vertices, end) = match lp {
@@ -2722,17 +2755,7 @@ fn stand_in_drawing(
             end,
         });
     }
-    let lit = lit_place(&loops, kind);
-    loops.retain(|lp| !lp.points.is_empty());
-    Ok(CommittedProfile {
-        node,
-        plane,
-        loops,
-        datum: false,
-        stand_in: Some(StandIn { lit }),
-        frame: crate::display::FrameKey::drawn(doc.node_space(node), node),
-        copy: None,
-    })
+    Ok(loops)
 }
 
 /// **The place a profile's refusal names, on the loops it wrote**
@@ -4301,7 +4324,7 @@ mod tests {
         );
         assert!(!only.end.closes(), "the provisional close is not drawn");
         assert!(drawn.invalid.is_none(), "a refused loop is not validated");
-        let hold = drawn.hold().expect("a refused loop holds the commit");
+        let hold = drawn.hold().expect("a refused loop says its refusal");
         assert!(matches!(hold, PreviewHold::Refusal(_)), "{hold:?}");
         assert_eq!(
             hold.to_string(),

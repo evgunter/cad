@@ -3,9 +3,10 @@
 //! run against a real document and a real evaluation with no renderer.
 //!
 //! What these rows hold is where the drawing comes from — the VALUE,
-//! on the profile's own plane — and the two ways a profile
-//! node draws nothing: its evaluation refused, or a form is editing it
-//! and draws it itself.
+//! on the profile's own plane, or for a profile that failed the loops
+//! its evaluation kept — and the ways a profile node draws nothing: no
+//! loop it wrote has a leg, or a form is editing it and draws it
+//! itself.
 
 // Panicking is a test's failure mechanism (workspace lint note).
 #![allow(clippy::expect_used)]
@@ -111,17 +112,17 @@ fn the_profile_being_edited_is_the_one_left_out() {
     assert_eq!(nodes(Some(second)), vec![first]);
 }
 
-/// **A profile whose evaluation refused draws nothing** — and is not
-/// counted as undrawn either, because that count is about a VALUE the
-/// viewport could not draw, and a refused node has none: the tree's
-/// badge says why it is missing.
+/// **A profile whose every loop refused at its first step draws
+/// nothing** — and is not counted as undrawn either, because that count
+/// is about loops the viewport could not draw, and this one wrote none
+/// with a leg: the tree's badge says why it is missing.
 ///
 /// The refused profile is a circle whose radius reads a variable,
 /// written negative once the profile is in the document, which the
 /// evaluator refuses, so the profile has no value. A healthy profile
 /// beside it is the control: the pass still draws what did evaluate.
 #[test]
-fn a_profile_whose_evaluation_refused_draws_nothing() {
+fn a_profile_refused_before_any_leg_draws_nothing() {
     use pncad::document::{
         Dimension, DocEdit, Formula, FreeValue, FreeVar, LoopProgram, Node, VarName,
     };
@@ -218,4 +219,78 @@ fn a_validated_sub_tolerance_arc_draws_as_its_line() {
         "the validated loop draws"
     );
     assert!(drawn.undrawn.is_empty(), "{:?}", drawn.undrawn);
+}
+
+/// **A profile that fails validation stands in as the loops it wrote,
+/// with the failing place lit** (README, the stand-in paragraph).
+///
+/// The driven case: a plate's outline and a circle typed across its
+/// edge, which replay and then cross. Both loops are drawn where the
+/// document puts them, the drawing wears the stand-in mark, and what
+/// is lit is the two crossing segments: the circle whole, and the
+/// outline's right side, the one it crosses. Red if a failed profile
+/// draws nothing, if it is drawn as a validated one, or if the lit
+/// place is not the crossing.
+#[test]
+fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
+    use pncad::document::{Node, NodeErrorKind, NodeResult};
+    use pncad::profile::ProfileError;
+
+    let tol = Tol::witness();
+    let doc = Doc::empty_derived("profile-draw-crossed", tol);
+    let (doc, profile) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::circle_at([0.04, 0.0], 0.0125),
+            ],
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let evaluation = evaluated(&doc, tol);
+    let Some(NodeResult::Failed(failed)) = evaluation.result(profile) else {
+        panic!("the fixture: the circle crosses the outline");
+    };
+    assert!(
+        matches!(failed.kind, NodeErrorKind::Profile(ProfileError::NonSimple { .. })),
+        "the fixture fails as a crossing: {:?}",
+        failed.kind
+    );
+
+    let drawn = sketch::committed(&doc, &evaluation, CHORD, None);
+    assert!(drawn.undrawn.is_empty(), "{:?}", drawn.undrawn);
+    let [stand_in] = &drawn.drawn[..] else {
+        panic!("the failed profile is drawn: {:?}", drawn.drawn);
+    };
+    assert_eq!(stand_in.node, profile);
+    assert_eq!(stand_in.loops.len(), 2, "the outline and the circle");
+    assert!(
+        stand_in.loops.iter().all(|lp| lp.end.closes()),
+        "both loops replayed whole"
+    );
+    let mark = stand_in
+        .stand_in
+        .as_ref()
+        .expect("drawn in the stand-in mark");
+    assert_eq!(mark.lit.len(), 2, "the two crossing segments: {:?}", mark.lit);
+    let on_right_side = |polyline: &Vec<[f64; 2]>| {
+        polyline.iter().all(|[x, _]| (x - 0.04).abs() < 1.0e-9)
+    };
+    let around_the_centre = |polyline: &Vec<[f64; 2]>| {
+        polyline.len() > 8
+            && (polyline.iter())
+                .all(|[x, y]| ((x - 0.04).hypot(*y) - 0.0125).abs() < 1.0e-6)
+    };
+    assert!(
+        mark.lit.iter().any(on_right_side) && mark.lit.iter().any(around_the_centre),
+        "the outline's right side and the circle are lit: {:?}",
+        mark.lit
+    );
+    let site = mark
+        .site_on(&stand_in.plane)
+        .expect("the callout has a place");
+    assert!(site.z.abs() < 1.0e-12, "on the profile's own plane: {site:?}");
 }

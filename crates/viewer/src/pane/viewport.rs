@@ -131,6 +131,11 @@ pub(crate) struct CameraFrame<'a> {
     pub(crate) datums: &'a [sketch::ShownDatum],
     /// The doors' previews.
     pub(crate) previews: &'a Previews,
+    /// Whether the edit door's preview is drawn in place of its node's
+    /// committed drawing ([`DisplayView::previewed_node`]). Where it is
+    /// not, nothing in the editor waits and the document's drawing is
+    /// the picture: the preview draws its step marks and no loop.
+    pub(crate) edit_in_place: bool,
     /// What the doors' fillet steps construct.
     pub(crate) constructions: &'a Constructions,
     /// Whether a fit is owed this frame.
@@ -177,6 +182,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         mut profiles,
         datums,
         previews,
+        edit_in_place,
         constructions,
         fit,
         input: map,
@@ -184,7 +190,13 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         events,
     } = frame;
     let mut preview = marks::LegLane::default();
-    push_previews(&mut preview, previews);
+    let loops = ProfileDoors {
+        create: previews.create.as_ref(),
+        edit: previews.edit.as_ref().filter(|_| edit_in_place),
+    };
+    for drawn in (loops.into_array().into_iter()).filter_map(|p| p?.as_ref().ok()) {
+        push_preview(&mut preview, drawn);
+    }
     let fit = viewport.aspect().filter(|_| fit).map(|aspect| {
         let op = CameraOp::Frame {
             extent: drawn_extent(scene, &profiles, &preview),
@@ -1390,6 +1402,7 @@ impl ViewerBehavior<'_> {
             profiles,
             datums: &datums,
             previews: self.profile_previews,
+            edit_in_place: self.display.previewed_node().is_some(),
             constructions: self.profile_constructions,
             fit: std::mem::take(self.pending_fit),
             input: &self.input,
@@ -3502,6 +3515,7 @@ mod tests {
             profiles: CommittedLanes::default(),
             datums: &[],
             previews: &previews,
+            edit_in_place: true,
             constructions: &super::Constructions::default(),
             fit: true,
             input: &map,
@@ -3926,6 +3940,7 @@ mod tests {
                 profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: false,
                 input: &map,
@@ -3977,6 +3992,7 @@ mod tests {
                 profiles: CommittedLanes::default(),
                 datums: &[],
                 previews: &previews,
+                edit_in_place: true,
                 constructions,
                 fit: true,
                 input: &map,
