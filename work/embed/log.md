@@ -1784,3 +1784,16 @@ still calls the bar less the ring untraced — the carrier moves it.
   - A panic, an `unwrap` on `Escalated SegmentStraightness`, is on the shallow arch row.
   - The lane now merges main into no-run-gate, re-runs the lost keys, and finds the cause per key. A budget is not raised to get green. If the clause itself makes a valid body refuse, the lane stops and it goes to the designers and Ev.
   - contact-depth does not take the merge until the stop clears.
+- 2026-12-13 10:35Z: **no-run-gate's stop has a cause, and it is not the clause.** Two defects in `part_distance.rs`:
+  - **(A)** The lower bound is an axis-aligned box separation. On a posed or same-carrier cell, the low end stays 0 until cells are about `d` wide, so its cost grows as (L/d)^k. The rod seam needs 27,737 cuts against a budget of 4096. Raising the budget would be a number that happens to pass, so it is not done.
+  - **(B)** The wholeness witnesses are a fixed 8×8 grid (`WITNESS_HALVINGS = 3`): a subdivision count that decides a verdict. The lens of two spheres refuses at every budget.
+
+  Ruled not a fork: `[topology.tiers]` asks for a distance enclosed over the faces and refined until it resolves against the band. The fixes:
+  - (A) A centred cell enclosure with a second-order remainder, read as an oriented slab's separation. A carrier reading may be added only if its doc proves a Euclidean lower bound, through a chord-arc constant enclosed over the reach.
+  - (B) A best-first witness search, stopped at the band's scale.
+
+  Other rows:
+  - Seven `Crosses → Sliver` rows are restated, each with a one-line reason.
+  - For the two carvetail "reads violated" rows, the crossing proof answers first if the ask order allows it cheaply. If not, they are filed P3.
+  - Two rows that newly certify are re-pinned only with an argument that the body is valid.
+  - The shallow arch was no kernel panic: its test helper unwrapped a typed sketch refusal.
