@@ -212,8 +212,8 @@
 //! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
 //!   through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
-//!   again through [`crate::AtRestPolicy::reattach_edge`], every check at
-//!   a certifying scalar (its locus read by its support) and the mint at
+//!   again through [`geom_brep::EdgeCurve::reattach`], every check at
+//!   a certifying scalar (its locus read by its support) and nothing at
 //!   a dual. Every door without it
 //!   has a twin with it. At tier 3 the twin also GATES check 7
 //!   differently: it runs the battery in one call, so check 7 waits on
@@ -7364,9 +7364,9 @@ construction_facts!(
 /// A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
-/// certified again through [`crate::AtRestPolicy::reattach_edge`], every
-/// check at a certifying scalar (its locus read by its support) and its
-/// mint at a dual.
+/// certified again through [`geom_brep::EdgeCurve::reattach`], every
+/// check at a certifying scalar (its locus read by its support) and
+/// nothing at a dual.
 /// Check 10 (shell winding) reads each shell's role off the same sums,
 /// and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
@@ -8436,9 +8436,9 @@ pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
 /// at all, which the vector then says.
 ///
 /// Check 2 certifies every edge again through the scalar's edge door
-/// ([`crate::AtRestPolicy::reattach_edge`]): every check at a certifying
-/// scalar (its locus read by its support), at every door alike, and the
-/// mint at a dual.
+/// ([`geom_brep::EdgeCurve::reattach`]): every check at a certifying
+/// scalar (its locus read by its support), at every door alike, and
+/// nothing at a dual.
 ///
 /// `offset_fit` is check 1's re-derivation door for an `Approx` face
 /// ([`geom_brep::OffsetFitLane`]), handed in for a THIRD reason: what
@@ -8632,8 +8632,8 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         // Re-certification runs through the scalar's edge door
-        // (`AtRestPolicy::reattach_edge`): every check at a certifying
-        // scalar, at every door alike, and the mint at a dual, the wedge
+        // (`EdgeCurve::reattach`): every check at a certifying scalar, at
+        // every door alike, and nothing at a dual, the wedge
         // levered at the edge's two faces' reach. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
@@ -8659,7 +8659,7 @@ pub(crate) fn tier3_local_checks_marked<
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
-        if let Err(error) = crate::policy_lane::recertify_stated(
+        if let Err(error) = crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
             p_start,

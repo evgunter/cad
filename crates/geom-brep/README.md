@@ -262,10 +262,16 @@ scalar's type, never an argument a door may omit. An edge door is two
 functions: minting the canonical description is construction, generic
 over any scalar that decides; certifying it (the sampled checks and
 limbs 1–3) is bounded on the certification trait and takes its lane as a
-plain argument. The scalar's policy names what its edges carry: a
-certifying scalar's door mints and certifies; a tangent-transport
-scalar's door (DUAL-DESIGN DL1, DL3) only mints, and no code path at that
-scalar can call a certifying function. A pcurve door is two functions
+plain argument. The edge door (`EdgeCurve::attach`) is the mint, then
+the edge's checks over the minted edge, a certify half run through the
+scalar (geom-core DL5.3): the minted edge is the one source of the spec
+the checks read, check 2's turn and the canonical description. A
+certifying scalar runs the checks and holds their certificate, check 6's
+locus certificate inside it; a tangent-transport scalar (DUAL-DESIGN
+DL1, DL3) runs nothing past the mint and holds no certificate, and no
+code path at that scalar can call a certifying function. At rest
+(`EdgeCurve::reattach`) a certifying scalar mints the edge's spec again
+and runs every check over it; a tangent-transport scalar runs nothing. A pcurve door is two functions
 in the same way: deriving the image (its class, its coefficients) is
 construction, and the four checks, the envelope, the certificate object
 and the incidence read that ends a door's refusal are certification

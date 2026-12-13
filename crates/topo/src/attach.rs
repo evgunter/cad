@@ -375,7 +375,7 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
-            let curve = crate::policy_lane::certify_stated(
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec.clone(),
                 p_start,
@@ -386,7 +386,7 @@ impl<T: Decide> Body<T> {
                 None,
                 edge_data
                     .certified()
-                    .and_then(geom_brep::EdgeCurve::locus_certificate)
+                    .map(geom_brep::EdgeCurve::certificate)
                     .as_slice(),
             )
             .map_err(|error| EulerOpError::DescriptionUncertified {
@@ -960,8 +960,8 @@ impl<T: Decide> Body<T> {
             let kept = self
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
-                .and_then(geom_brep::EdgeCurve::locus_certificate);
-            let curve = crate::policy_lane::certify_stated(
+                .map(geom_brep::EdgeCurve::certificate);
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec,
                 p_start,

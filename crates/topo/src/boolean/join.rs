@@ -1751,14 +1751,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             .or_else(|e| glued_slit_roles(e, red, Operand::B, (eb, rb), &b_loose))?;
         let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
         // B's chords are copies of A's first on the same section: the
-        // edge door reads its locus certificate where the support is a
+        // edge door reads its certificate's locus where the support is a
         // chord's of B's (`Body::certify_edge_spec`).
         let mut curve_b = curve_b;
         curve_b.keep(minted.first().and_then(|&chord| {
             red.a
                 .proven_edge(chord)
                 .certified()
-                .and_then(|curve| curve.locus_certificate().cloned())
+                .map(|curve| curve.certificate().clone())
         }));
         sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
         for (r, slot) in seg.ends {
