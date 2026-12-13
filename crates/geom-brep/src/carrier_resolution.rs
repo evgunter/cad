@@ -40,11 +40,24 @@ use geom::carrier_speed::speed_hi;
 ///   power of two that keeps that tenfold margin, not a derived count.
 const RESOLUTION_ROUNDINGS: f64 = 32.0;
 
+/// The roundings [`resolution`] charges a point's coordinates read back
+/// to its parameter, per unit of [`geom::Conic::readback_length`]: the
+/// vertex an end is pinned to stands off the carrier by its own
+/// construction's rounding, a few units of `u` at its coordinates, which
+/// the read back carries along the arc. Fitted as
+/// [`RESOLUTION_ROUNDINGS`] is: the near-axial cylinder sections of
+/// `sweep`'s `section_end_poses` miss their end vertices by up to `1.3`
+/// of `u·|P|·speed_hi/speed_lo`, and 8 is the smallest power of two that
+/// holds that four times over.
+const READBACK_ROUNDINGS: f64 = 8.0;
+
 /// **`carrier`'s resolution over `t0 ..= t1`** (metres): the
 /// [`RESOLUTION_ROUNDINGS`] roundings of the terms its points are
 /// summed from — a conic's semi-axes, twice its [`speed_hi`] at most,
 /// and an ellipse held on its arc its offsets from the anchor and the
-/// anchor's own ([`geom::Conic::summand_reach`]); a line's reach
+/// anchor's own ([`geom::Conic::summand_reach`]), with the rounding of a
+/// point's coordinates read back to its parameter
+/// ([`geom::Conic::readback_length`]); a line's reach
 /// `|dir|·τ` — and one of the parameter, `u·τ` times
 /// [`speed_hi`], `τ` the window's larger end in magnitude. `None` for a
 /// kind with no honest bound here: a spiric, whose radial root loses
@@ -54,11 +67,18 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     let speed = speed_hi(carrier)?;
     let tau = t0.abs().max(t1.abs());
     // `speed_hi` answers a line and the conics alone.
-    let reach = match carrier.conic() {
-        Some(conic) => conic.summand_reach((t0, t1)),
-        None => tau,
+    let (reach, readback) = match carrier.conic() {
+        Some(conic) => (
+            conic.summand_reach((t0, t1)),
+            conic.readback_length((t0, t1)),
+        ),
+        None => (tau, T::zero()),
     };
-    Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
+    let u = T::from_f64(UNIT_ROUNDOFF);
+    Some(
+        u * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau)
+            + u * T::from_f64(READBACK_ROUNDINGS) * readback,
+    )
 }
 
 #[cfg(test)]

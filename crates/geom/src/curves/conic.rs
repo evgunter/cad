@@ -503,6 +503,20 @@ pub trait Conic<T: Real>: core::fmt::Debug {
         cs
     }
 
+    /// **How far a point's coordinates' rounding moves the conic's point
+    /// at the parameter read back from it** (metres per unit roundoff),
+    /// over `(t0, t1)`: a point a rounding off the conic across its arc
+    /// is read ([`Self::azimuth`]) in the conic's unit coordinates, where
+    /// the smaller semi-axis's direction is the faster, and the point at
+    /// the parameter read stands up to `speed_hi / speed_lo` times that
+    /// rounding along the arc. About an anchor, `|P|·speed_hi / speed_lo`
+    /// at the window's middle. About a centre, zero: the semi-axes' term
+    /// of [`Self::summand_reach`] is charged instead, which holds it
+    /// wherever the point lies within `64·speed_lo` of the origin.
+    fn readback_length(&self, _window: (T, T)) -> T {
+        T::zero()
+    }
+
     /// **The length of the terms a point over `(t0, t1)` is summed
     /// from, per unit of [`Self::speed_hi`]**: about a centre the
     /// semi-axes, `2`; about an anchor the offsets from it, each at most
@@ -638,6 +652,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn summand_reach(&self, window: (T, T)) -> T {
         (**self).summand_reach(window)
+    }
+    fn readback_length(&self, window: (T, T)) -> T {
+        (**self).readback_length(window)
     }
     fn running_principal_anomaly(&self, t: T) -> (Rounded<T>, Rounded<T>) {
         (**self).running_principal_anomaly(t)
@@ -1652,6 +1669,16 @@ impl<T: Real> Conic<T> for Ellipse<T> {
 
     fn principal_anomaly(&self, t: T) -> (T, T) {
         self.basis(t).0
+    }
+
+    fn readback_length(&self, (t0, t1): (T, T)) -> T {
+        match self.held {
+            Held::Centre => T::zero(),
+            Held::Arc { .. } => {
+                let p = self.point_at(crate::mid_param(t0, t1)) - Point3::origin();
+                p.norm() * self.speed_hi() / self.speed_lo()
+            }
+        }
     }
 
     fn summand_reach(&self, (t0, t1): (T, T)) -> T {
