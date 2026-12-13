@@ -210,10 +210,22 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent breaks the claim for the build: one site does,
-//! `editor-core`'s `SolveScalar::zero_everywhere` at a dual, whose
-//! readers select a mate chart's construction by every slot (MSOLVE's
-//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`).
+//! on a tangent breaks the claim for the build, and two sites read the
+//! tangent into a selection: `editor-core`'s
+//! `SolveScalar::zero_everywhere`, whose readers pick a mate chart's
+//! construction (MSOLVE's
+//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`),
+//! and [`crate::spline::SpanLocate::plain_constant`] here, whose readers
+//! pick a basis or a branch (`Weights::constant`, `Curve3::same_content`,
+//! `topo`'s `link`, `region` and `edge_join`, `geom-brep`'s
+//! `pcurve_cache`; NURBS's
+//! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
+//! The sweep for a third read every production read of a dual's tangent
+//! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
+//! impls returning a `bool`, an option or a decision; the memo key is the
+//! only other reader, and it is a key, not a selection. It cannot see a
+//! tangent that reached a `T` through arithmetic and was then decided on:
+//! that is a value, decided by value (DL5.3).
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -388,14 +400,12 @@ pub struct SlotCount<const K: usize>;
 /// `D = T`, not a `Slots`).
 pub trait CompiledSlotCount: sealed::SealedCount {}
 
-// The counts are chosen by build time, measured 2026-12-06 over the
-// Band-4 corpus's documents with parameters (sum, median of 5): at
-// release, four slots cost 1.29× and eight 1.74× a one-slot build (two,
-// 1.16×, was dropped as no saving over four); a reviewer's run at
-// opt-level 1 read 1.18× and 1.61×. Nothing re-takes the figure: a
-// timing is box-dependent and this repo reports timings rather than
-// gating them, so the measurement is `editor-core`'s ignored
-// `dual_slots::timing`, run by hand when a count is reconsidered.
+// The counts are chosen by build time over the Band-4 corpus's
+// documents with parameters: four slots cost about 1.3× and eight about
+// 1.7× a one-slot build (two cost 1.16×, no saving over four). The figure
+// is re-measured by `editor-core`'s ignored `dual_slots::timing`, run by
+// hand when a count is reconsidered; nothing gates on it, as a timing is
+// box-dependent.
 impl sealed::SealedCount for SlotCount<4> {}
 impl CompiledSlotCount for SlotCount<4> {}
 impl sealed::SealedCount for SlotCount<8> {}

@@ -129,17 +129,28 @@ fn slot_i_of_an_eight_slot_build_is_its_one_slot_build_past_the_fourth_slot() {
 /// tie hull or a decoration cap reaching one slot only: no slot past the
 /// first meets an interval tie or a capped decision in these documents;
 /// `geom_core`'s `dual::tests::slots` Interval rows hold those.
+///
+/// It runs on a thread of its own with a 64 MiB stack: a four-slot
+/// interval build of any of these documents, each alone, overflows the
+/// default test thread's stack at opt-level 0.
 #[test]
 fn slot_i_of_a_four_slot_interval_build_is_its_one_slot_interval_build() {
-    let mut docs = small_documents();
-    docs.extend([
-        corpus::measured_web::document(),
-        corpus::loft_prism::document(),
-    ]);
-    for (doc, ps) in &with_params(docs, 2) {
-        let compared = slots_match::<I4, DualInterval>(doc, ps, 4);
-        assert!(compared > 0, "{}: nothing compared", doc.name);
-    }
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let mut docs = small_documents();
+            docs.extend([
+                corpus::measured_web::document(),
+                corpus::loft_prism::document(),
+            ]);
+            for (doc, ps) in &with_params(docs, 2) {
+                let compared = slots_match::<I4, DualInterval>(doc, ps, 4);
+                assert!(compared > 0, "{}: nothing compared", doc.name);
+            }
+        })
+        .expect("a thread with a large stack starts")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload));
 }
 
 /// **A prior under any other seeding serves only what agrees in every

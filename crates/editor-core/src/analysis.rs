@@ -566,15 +566,14 @@ where
 ///
 /// [`Self::seed`] answers the ALREADY-LIFTED parameter value with a
 /// unit tangent attached in the slot asked for — exactly `1.0` there
-/// on the seeded parameter's lift, zero in every other slot — or, where
-/// this scalar has no such slot, how many slots it has: zero for a
-/// scalar with no tangent channel. Taking the lifted value rather than
+/// on the seeded parameter's lift, zero in every other slot — or
+/// [`Unseedable`]: no tangent channel, or no such slot. Taking the lifted value rather than
 /// the raw `f64` is what makes seeding compose with the parameter box:
 /// at `Dual<Interval>` the value channel already carries the axis
 /// enclosure (`nominal + [lo, hi]`, outward-rounded), and the seed
 /// touches only the tangent channel beside it.
 ///
-/// A tangentless scalar answers zero slots, and that is the whole
+/// A tangentless scalar answers [`Unseedable::NoTangent`], and that is the whole
 /// content of the trait there: an `f64` (or `Interval`) evaluation
 /// asked to seed a parameter is not a degenerate sensitivity pass, it
 /// is a different question in the same shape, and the evaluation
@@ -586,15 +585,27 @@ pub trait SeedScalar: geom_core::Real {
     ///
     /// # Errors
     ///
-    /// How many slots this scalar's tangent has, where `slot` is not
-    /// one of them: zero for a scalar with no tangent channel.
-    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, usize>;
+    /// [`Unseedable`]: this scalar has no tangent channel, or no such slot.
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, Unseedable>;
+}
+
+/// Why a scalar cannot seed a slot ([`SeedScalar::seed`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unseedable {
+    /// The scalar carries no tangent channel.
+    NoTangent,
+    /// The scalar's tangent has this many slots, and the one asked for
+    /// is past them.
+    PastTheCount {
+        /// How many slots the scalar's tangent has.
+        slots: usize,
+    },
 }
 
 /// A point scalar carries no tangent channel: every seed refuses.
 impl SeedScalar for f64 {
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
-        Err(0)
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, Unseedable> {
+        Err(Unseedable::NoTangent)
     }
 }
 
@@ -602,8 +613,8 @@ impl SeedScalar for f64 {
 /// exactly what `f64` carries — no tangent channel.
 #[cfg(feature = "probe")]
 impl SeedScalar for geom_core::Probe {
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
-        Err(0)
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, Unseedable> {
+        Err(Unseedable::NoTangent)
     }
 }
 
@@ -612,8 +623,8 @@ impl SeedScalar for geom_core::Probe {
 /// separate acts on the same environment (the `AxisScalar` dual impl
 /// states the same boundary from the other side).
 impl SeedScalar for geom_core::Interval {
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
-        Err(0)
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, Unseedable> {
+        Err(Unseedable::NoTangent)
     }
 }
 
@@ -624,8 +635,8 @@ impl<T: SeedScalar> SeedScalar for geom_core::Sym<T>
 where
     geom_core::Sym<T>: geom_core::Real,
 {
-    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, usize> {
-        Err(0)
+    fn seed(_lifted: Self, _slot: geom_core::TangentSlot) -> Result<Self, Unseedable> {
+        Err(Unseedable::NoTangent)
     }
 }
 
@@ -637,8 +648,9 @@ impl<T: geom_core::Real, D: geom_core::Tangent<T>> SeedScalar for geom_core::Dua
 where
     geom_core::Dual<T, D>: geom_core::Real,
 {
-    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, usize> {
-        geom_core::Dual::seeded(lifted.value, slot).ok_or(D::SLOTS)
+    fn seed(lifted: Self, slot: geom_core::TangentSlot) -> Result<Self, Unseedable> {
+        geom_core::Dual::seeded(lifted.value, slot)
+            .ok_or(Unseedable::PastTheCount { slots: D::SLOTS })
     }
 }
 
@@ -887,11 +899,11 @@ pub fn seed_env<T: SeedScalar + geom_core::predicate::Decide, P>(
                 else {
                     return Err(SeedError::UnknownVar { var: spoken });
                 };
-                *value = T::seed(*value, slot).map_err(|slots| match slots {
-                    0 => SeedError::TangentUnrepresentable {
+                *value = T::seed(*value, slot).map_err(|why| match why {
+                    Unseedable::NoTangent => SeedError::TangentUnrepresentable {
                         var: spoken.clone(),
                     },
-                    slots => SeedError::SlotUnrepresentable {
+                    Unseedable::PastTheCount { slots } => SeedError::SlotUnrepresentable {
                         var: spoken.clone(),
                         slot: slot.0,
                         slots,
