@@ -18783,7 +18783,7 @@ const PLANE_LEAN: f64 = 1e-9;
 /// furthest off that run); any two off one line span the same plane.
 fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     use geom_core::exact::{Expansion, triple_product};
-    let value = |x: Interval| one_value(x, x, false).then(|| mid(x));
+    let value = |x: Interval| Some(mid(x));
     let points: Vec<[f64; 3]> = net
         .control()
         .iter()
