@@ -8695,6 +8695,20 @@ pub trait AtRestPolicy:
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished>;
 
+    /// **What a `⊔`'s gate decided over `leaf`**, where `leaf` is a
+    /// `⊔`'s replay at a box scalar: the gate's one run
+    /// ([`crate::Replay`]'s), read and not logged, for a reader of the
+    /// `⊔`'s census verdict. Each taker logs that run's record
+    /// ([`AtRestPolicy::take`]); a census verdict is no taker. `None`
+    /// for any other leaf, and at a scalar whose leaf is the finished
+    /// body ([`AtRestPolicy::leaf_as_finished`]).
+    fn leaf_census(
+        _leaf: &std::sync::Arc<Self::Leaf>,
+        _tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        None
+    }
+
     /// **The tier-3′ census over a finished body and its contact
     /// records**: [`crate::AtRestBody::validate_pseudomanifold`]'s
     /// findings, which pays the census alone, at the scalars with
@@ -9316,11 +9330,24 @@ impl AtRestPolicy for geom_core::interval::Interval {
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.assembled() {
-            Some(assembled) => Self::finish_assembled(assembled, tol).map(|censused| censused.body),
-            None => Self::finish(leaf.built(), tol),
+        match leaf.gate(|assembled| Self::finish_assembled(assembled, tol)) {
+            Some(run) => {
+                geom_core::k_stats::relog(&run.record);
+                run.outcome
+                    .as_ref()
+                    .map(|census| std::sync::Arc::clone(&census.body))
+                    .map_err(Clone::clone)
+            }
+            None => Self::finish(leaf.built(), tol).map(std::sync::Arc::new),
         }
-        .map(std::sync::Arc::new)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        leaf.gate(|assembled| Self::finish_assembled(assembled, tol))
+            .map(|run| run.outcome.clone())
     }
 
     fn census_at_rest(
@@ -9521,11 +9548,24 @@ where
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.assembled() {
-            Some(assembled) => Self::finish_assembled(assembled, tol).map(|censused| censused.body),
-            None => Self::finish(leaf.built(), tol),
+        match leaf.gate(|assembled| Self::finish_assembled(assembled, tol)) {
+            Some(run) => {
+                geom_core::k_stats::relog(&run.record);
+                run.outcome
+                    .as_ref()
+                    .map(|census| std::sync::Arc::clone(&census.body))
+                    .map_err(Clone::clone)
+            }
+            None => Self::finish(leaf.built(), tol).map(std::sync::Arc::new),
         }
-        .map(std::sync::Arc::new)
+    }
+
+    fn leaf_census(
+        leaf: &std::sync::Arc<Self::Leaf>,
+        tol: Tol,
+    ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
+        leaf.gate(|assembled| Self::finish_assembled(assembled, tol))
+            .map(|run| run.outcome.clone())
     }
 
     fn census_at_rest(

@@ -5940,6 +5940,15 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
     // Its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.
+    // Where no gate finished the graft here (a box scalar's leaf), its
+    // census is its taker's gate's, decided once for every reader of this
+    // value; the door names that gate's rows as it names its own.
+    let at_its_gate = T::leaf_as_finished(&fused).is_none().then(|| {
+        let (arrivals, table) = (arrivals.clone(), Arc::clone(&table));
+        let naming: crate::product::Naming<T> =
+            Arc::new(move |body, rows| arrivals.clone().named(body, &table, rows));
+        naming
+    });
     let (census, reads) = arrivals.named(&fused, &table, rows);
     let rows: Arc<[crate::coincide::NamedCoincidence]> =
         census.iter().map(|row| row.row.clone()).collect();
@@ -5960,11 +5969,16 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
         census: Some(Arc::new(crate::product::Census::new(
             id,
             Arc::clone(&pieces),
-            Some(crate::product::Decided::new(
-                super::Held::Leaf(fused),
-                (census, reads),
-                findings,
-            )),
+            Some(match at_its_gate {
+                Some(naming) => {
+                    crate::product::Decided::at_its_gate(super::Held::Leaf(fused), naming)
+                }
+                None => crate::product::Decided::new(
+                    super::Held::Leaf(fused),
+                    (census, reads),
+                    findings,
+                ),
+            }),
         ))),
         censused: true,
         pieces: Some(pieces),
@@ -5976,6 +5990,7 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
 /// **Which arrival of a `⊔`'s graft each solid came by, and the read
 /// each arrival entered through**: what names its census's rows
 /// ([`crate::checks::at_rest::arrival_rows`]).
+#[derive(Clone)]
 pub(super) struct Arrivals {
     of_solid: std::collections::BTreeMap<topo::SolidKey, u32>,
     reads: Vec<crate::VarId>,

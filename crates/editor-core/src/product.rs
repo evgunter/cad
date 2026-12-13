@@ -1102,7 +1102,6 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
 /// holds the records, the census's rows as the door's value lists them,
 /// each with the two arrivals it is between, the read each arrival
 /// entered through, and the census's findings.
-#[derive(Debug)]
 pub struct Decided<T: topo::AtRestPolicy + Decide> {
     /// The door's body.
     pub body: crate::eval::Held<T>,
@@ -1110,6 +1109,34 @@ pub struct Decided<T: topo::AtRestPolicy + Decide> {
     reads: Vec<crate::VarId>,
     /// What the census reports and does not record.
     pub findings: Vec<ValidationError>,
+    /// Where the body is a leaf no gate finished at the door (a box
+    /// scalar's `⊔`): how the door names the rows its gate's one run
+    /// decides ([`topo::AtRestPolicy::leaf_census`]).
+    naming: Option<Naming<T>>,
+}
+
+/// **How a `⊔` door names its census's rows** over its body: each row
+/// between the two arrivals it is between, each arrival the read it
+/// entered through ([`crate::checks::at_rest::arrival_rows`]).
+pub(crate) type Naming<T> = Arc<
+    dyn Fn(
+            &topo::Body<T>,
+            Vec<topo::OwnRow>,
+        ) -> (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>)
+        + Send
+        + Sync
+        + std::panic::RefUnwindSafe,
+>;
+
+impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Decided<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Decided")
+            .field("body", &self.body)
+            .field("rows", &self.rows.len())
+            .field("findings", &self.findings)
+            .field("named_at_its_gate", &self.naming.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 /// **A door's census as its gather reads it** ([`Decided`]), over the
@@ -1135,22 +1162,69 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
             rows,
             reads,
             findings,
+            naming: None,
         }
     }
 
-    /// This as its gather reads it; `None` where the body is a leaf no
-    /// gate has finished (a box scalar's).
-    fn censused(&self) -> Option<DoorCensus<T>> {
-        let body = match &self.body {
-            crate::eval::Held::Finished(body) => T::Finished::clone(body),
-            crate::eval::Held::Leaf(leaf) => T::leaf_as_finished(leaf)?.clone(),
+    /// What a `⊔` door whose body is a box scalar's leaf decides: the
+    /// rows its gate's one run decides, named by `naming`
+    /// ([`Self::censused`]).
+    pub(crate) fn at_its_gate(body: crate::eval::Held<T>, naming: Naming<T>) -> Self {
+        Self {
+            body,
+            rows: Vec::new(),
+            reads: Vec::new(),
+            findings: Vec::new(),
+            naming: Some(naming),
+        }
+    }
+
+    /// **This as its gather reads it**: what the door's finish decided,
+    /// or, where its body is a box scalar's `⊔` leaf, what that leaf's
+    /// one gate run decided, read and not logged
+    /// ([`topo::AtRestPolicy::leaf_census`]): a census verdict asks the
+    /// door's gate nothing of its own. `None` where no gate decides the
+    /// body (a leaf that is no `⊔`'s).
+    ///
+    /// # Errors
+    ///
+    /// [`ProductError::ProductInvalid`]: the gate's findings, where the
+    /// `⊔`'s gate refused.
+    fn censused(&self, tol: Tol) -> Result<Option<DoorCensus<T>>, ProductError> {
+        let leaf = match &self.body {
+            crate::eval::Held::Finished(body) => {
+                return Ok(Some(self.door(T::Finished::clone(body))));
+            }
+            crate::eval::Held::Leaf(leaf) => leaf,
         };
-        Some(DoorCensus {
+        if let Some(body) = T::leaf_as_finished(leaf) {
+            return Ok(Some(self.door(body.clone())));
+        }
+        let (Some(naming), Some(run)) = (&self.naming, T::leaf_census(leaf, tol)) else {
+            return Ok(None);
+        };
+        let topo::LeafCensus {
+            body,
+            rows,
+            findings,
+        } = run.map_err(|findings| ProductError::ProductInvalid { findings })?;
+        let (rows, reads) = naming(&body, rows);
+        Ok(Some(DoorCensus {
+            body: T::Finished::clone(&body),
+            rows,
+            reads,
+            findings,
+        }))
+    }
+
+    /// What the door's own finish decided, over `body`.
+    fn door(&self, body: T::Finished) -> DoorCensus<T> {
+        DoorCensus {
             body,
             rows: self.rows.clone(),
             reads: self.reads.clone(),
             findings: self.findings.clone(),
-        })
+        }
     }
 }
 
@@ -1255,7 +1329,10 @@ impl<T: Decide + AtRestPolicy> Census<T> {
                 self.node
             )
         };
-        let decided = self.decided.as_ref().and_then(Decided::censused);
+        let decided = match &self.decided {
+            Some(decided) => decided.censused(tol)?,
+            None => None,
+        };
         let verdict = census_of(doc, (self.node, record), &self.pieces, decided, tol)?;
         Ok(self.verdict.get_or_init(|| verdict))
     }

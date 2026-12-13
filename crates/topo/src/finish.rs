@@ -995,6 +995,48 @@ pub struct Replay<T: AtRestPolicy> {
     /// and the verdicts they brought for it to carry. The replay reads
     /// none of them; its move moves them with its body.
     assembled: Option<Arrivals<T>>,
+    /// **A `⊔`'s one gate run** ([`Self::gate`]): what its gate decided
+    /// and the record it left, kept for every reader of this value.
+    gate: std::sync::OnceLock<GateRun<T>>,
+}
+
+/// **What a `⊔`'s gate decided over its replay at a box scalar**
+/// ([`AtRestPolicy::leaf_census`]): the finished body, the census's rows
+/// and its findings ([`Censused`]).
+pub struct LeafCensus<T: AtRestPolicy> {
+    /// The finished body.
+    pub body: Arc<T::Finished>,
+    /// The census's rows ([`Censused::rows`]).
+    pub rows: Vec<crate::OwnRow>,
+    /// The census's findings ([`Censused::findings`]).
+    pub findings: Vec<ValidationError>,
+}
+
+impl<T: AtRestPolicy> Clone for LeafCensus<T> {
+    fn clone(&self) -> Self {
+        Self {
+            body: Arc::clone(&self.body),
+            rows: self.rows.clone(),
+            findings: self.findings.clone(),
+        }
+    }
+}
+
+/// **A `⊔`'s gate, run once over its replay**: what it decided, and the
+/// record its decisions left, which each taker relogs
+/// ([`Replay::gate`]).
+pub(crate) struct GateRun<T: AtRestPolicy> {
+    pub(crate) record: Arc<geom_core::k_stats::Recorded>,
+    pub(crate) outcome: Result<LeafCensus<T>, NotFinished>,
+}
+
+impl<T: AtRestPolicy> Clone for GateRun<T> {
+    fn clone(&self) -> Self {
+        Self {
+            record: Arc::clone(&self.record),
+            outcome: self.outcome.clone(),
+        }
+    }
 }
 
 impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
@@ -1003,11 +1045,13 @@ impl<T: AtRestPolicy> fmt::Debug for Replay<T> {
             body,
             records,
             assembled,
+            gate,
         } = self;
         f.debug_struct("Replay")
             .field("body", body)
             .field("records", records)
             .field("assembled", &assembled.is_some())
+            .field("gated", &gate.get().is_some())
             .finish()
     }
 }
@@ -1028,6 +1072,7 @@ impl<T: AtRestPolicy> Replay<T> {
             body,
             records,
             assembled: None,
+            gate: std::sync::OnceLock::new(),
         })
     }
 
@@ -1073,6 +1118,7 @@ impl<T: AtRestPolicy> Replay<T> {
             body,
             records: carried,
             assembled: Some(arrivals),
+            gate: std::sync::OnceLock::new(),
         })
     }
 
@@ -1086,6 +1132,34 @@ impl<T: AtRestPolicy> Replay<T> {
             carried: self.records.clone(),
             arrivals: self.assembled.clone()?,
         })
+    }
+
+    /// **A `⊔`'s gate, run once for every reader of this value**: its
+    /// census is part of its gate and is asked once per value, as the
+    /// `f64` leaf's finish is (`AtRestPolicy::leaf_assembled`). The first
+    /// reader runs `gate` over [`Self::assembled`], its decisions held off
+    /// that reader's log; each taker relogs them ([`AtRestPolicy::take`]),
+    /// and a reader of the census's verdict logs none
+    /// ([`AtRestPolicy::leaf_census`]). `None` for any other leaf.
+    pub(crate) fn gate(
+        &self,
+        gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,
+    ) -> Option<&GateRun<T>> {
+        let assembled = self.assembled()?;
+        Some(self.gate.get_or_init(|| {
+            #[cfg(debug_assertions)]
+            GATES.with(|n| n.set(n.get().saturating_add(1)));
+            let scope = geom_core::k_stats::Bracket::open();
+            let outcome = gate(assembled).map(|censused| LeafCensus {
+                body: Arc::new(censused.body),
+                rows: censused.rows,
+                findings: censused.findings,
+            });
+            GateRun {
+                record: Arc::new(scope.finish()),
+                outcome,
+            }
+        }))
     }
 }
 
@@ -1132,6 +1206,7 @@ impl<T: AtRestPolicy> Replay<T> {
             body: source,
             records,
             assembled,
+            gate: _,
         } = self;
         let body = moved_and_asked(source, iso, !T::TAKE_FINISHES, tol)?;
         // What a `⊔`'s replay keeps for its taker is about this body in
@@ -1141,10 +1216,12 @@ impl<T: AtRestPolicy> Replay<T> {
             .map(|assembled| assembled.moved(source, iso))
             .transpose()
             .map_err(MoveError::Map)?;
+        // The image is another value, and its gate is its own.
         Ok(Self {
             body,
             records: records.clone(),
             assembled,
+            gate: std::sync::OnceLock::new(),
         })
     }
 }
@@ -1477,6 +1554,17 @@ pub fn take<T: AtRestPolicy>(
 #[cfg(debug_assertions)]
 thread_local! {
     static FINISHES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    static GATES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// **The `⊔` gates run over a box scalar's replay on this thread so
+/// far** ([`Replay`]'s one gate run per value), as
+/// [`finishes_on_this_thread`] counts finishes. A caller reads a
+/// DIFFERENCE across the operation it asks about.
+#[cfg(debug_assertions)]
+#[must_use]
+pub fn gates_on_this_thread() -> u64 {
+    GATES.with(std::cell::Cell::get)
 }
 
 /// One tier-3 run of a certifying scalar's finish

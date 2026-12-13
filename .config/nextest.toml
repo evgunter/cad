@@ -825,6 +825,11 @@ failure-output = "immediate-final"
 # libraries and tests at opt-level 1, one test thread):
 #    0.52 s  editor-core::all a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars
 #    0.31 s  topo::all a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives
+# A gather taken by unions, at every lane, and its document range-driven
+# (this box, the test profile, alone):
+#    4.2 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once
+#    5.1 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane
+#   20.6 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves
 # A finished revolved body under random rigid motions, each finished
 # afresh and measured against its home volume (this box, debug opt 1,
 # alone; 0.48 s at 1e-6, 0.97 s at 1e-12):
@@ -1146,6 +1151,9 @@ not (
   (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::each_member_of_a_family_of_doors_reads_its_own_record)) |
   (binary_id(editor-core::all) & test(=a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars)) |
   (binary_id(topo::all) & test(=a_gather_carries_its_finished_members_verdicts::at_f64_a_carried_gather_is_what_a_finish_derives)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_takers_of_one_gather_hold_the_witness_record_at_every_lane)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::the_gather_under_a_union_driven_certifies_its_leaves)) |
   (binary_id(topo::all) & test(=a_thin_faces_middle_is_read_as_its_strip::the_corners_bodies_read_their_thin_faces_middles_just_under_its_offer)) |
   (binary_id(topo) & test(=clearance::pole_part_rows::no_face_point_of_a_read_cell_lies_off_its_slivers)) |
   (binary_id(topo::all) & (test(=a_class_across_members_is_read_in_no_order::every_member_order_of_each_scene_builds_or_refuses_alike) | test(=a_class_across_members_is_read_in_no_order::a_member_whose_top_is_worn_outside_the_class_builds_in_every_order) | test(=a_class_across_members_is_read_in_no_order::a_rest_and_a_continuation_in_one_class_fold_alike))) |
