@@ -164,21 +164,24 @@ fn read_door_cut_change() {
     println!("CHANGE between {lo:?} and {hi:?}");
 }
 
-/// The retrying pad's drive at three leaves over scales of `ε`: how many
-/// leaves and how many retried decisions.
+/// The retrying pad's drive at three leaves and 64 terms over scales of
+/// `ε`: how many leaves and how many retried decisions.
 #[test]
 #[ignore = "instrument: prints the retrying pad's leaves by scale"]
 fn read_door_retrying_scales() {
     let tol = Tol::witness();
     for scale in [1.0e4, 2.0e4, 3.0e4, 5.0e4, 7.0e4, 9.0e4] {
         let doc = crate::m10_8_r2_probes_interval::pad_first_leg_by_angle(scale * tol.eps(), tol).0;
+        let mut config = DriveConfig {
+            max_leaves: 3,
+            ..DriveConfig::default()
+        };
+        // The node-store rows read the pad at 64 terms, where it retries.
+        config.symbolic.max_terms = 64;
         let v = drive(
             &doc,
             &analyzed_box(&doc, &AnalysisPolicy::default()),
-            &DriveConfig {
-                max_leaves: 3,
-                ..DriveConfig::default()
-            },
+            &config,
             &editor_core::Stop::default(),
             tol,
         )
@@ -197,7 +200,7 @@ fn read_door_retrying_scales() {
 #[ignore = "instrument: prints the bracket's leaves by scale"]
 fn read_door_bracket_scales() {
     let tol = Tol::witness();
-    for scale in [1.0e3, 3.0e3, 1.0e4, 3.0e4, 1.0e5, 3.0e5] {
+    for scale in [1.0e3, 2.0e3, 3.0e3, 1.0e4, 2.0e4, 3.0e4, 1.0e5, 3.0e5] {
         let doc = crate::m10_7_r2_probes_interval::bracket(scale * tol.eps(), tol).0;
         let v = drive(
             &doc,
