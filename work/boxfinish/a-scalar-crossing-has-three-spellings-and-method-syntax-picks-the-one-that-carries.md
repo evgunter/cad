@@ -2,11 +2,12 @@
 id: a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries
 kind: issue
 title: A scalar crossing has three spellings (inherent map_scalar, OverScalar/value_view, MapScalar::crossed_to), and on Surface they disagree on an approximating surface's certificate
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: H
 branch: boxfinish/two-doors
+closed: 2026-12-13
 ---
 
 
@@ -57,3 +58,17 @@ the gather's handedness guard go.
 
 Cost H: the closure doors have callers across geom, geom-brep, topo,
 sweep and editor-core.
+
+## Built (2026-12-13, PR 9104)
+
+The two doors and nothing else:
+- the projection, `MapScalar::projected`, derived, over a sealed walk;
+- the inclusion, `Included::included::<U: Encloses>`, for `f64` geometry at `Interval`.
+
+The closure doors are gone on every family. `OverScalar`'s one method is the projection, and `crossed_to` is gone.
+
+No certificate crosses. An approximating surface projects to its spec, and a dual's view of one reads its fit.
+
+The same-scalar carries are named (the signed-zero fold, an interval net's bracket re-read, `map_approx`'s isometry carry). The narrowing reads are named (`point_values`, `certified_points`, `lower_ends`, `bracket_middles`, `stated_lower_ends`). The certifying lanes' generic bracket read is named too, `read_brackets`, and is owed to `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+
+Tests build fixtures through `fixture_at`, which is compiled in test builds only. The census, the measurement and the dispositions are in PR 9104's body.
