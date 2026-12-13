@@ -1,0 +1,57 @@
+## For Ev
+
+**Recommendation** (`likely`). ERROR-DESIGN E6's sentence stays: "an attempt, abandoned or answering, leaves no step and no escalation on the node". It is made true where the readings are taken, not by what the reader door keeps or drops. Each reading a ray's walk now "answers past" is asked as the question it is, so an answering attempt logs no escalation, and the door then panics if one does. Until the sites are repaired, PR 8457's head (keep the escalation, so the leaf bisects or is refused) is the interim. Both designers agree on this. Two points are left for you, both about text.
+
+**Terms.** A *leaf* is a box of parameter values a document is replayed over; a *member* is one value in it; a leaf certifies when every decision on its record is definite over the whole box. The *band*: a length below ε is Zero, above Kε definite, between them the *sliver* (K = 10). An *escalation* is the log entry written when a margin is neither; the driver bisects on it, or refuses the leaf for good when the enclosure lies wholly in the sliver. A *verdict* is a logged decided reading. A *walk* is one ray's reading of a body (its crossings in order; the side is the sign of the first nonzero running count). An *attempt* is one walk tried by a reader that may try several; the *reader door* (`read_in_turn`) runs them and records the answer once. The *witness* is the run at the nominal values, whose record a leaf's is compared with.
+
+**What the issue is.** The classifier logs an escalation the moment a margin comes back not definite, before the code that asked has said what that outcome is to it. In the walks it is one of three things, none a question that ended unanswered:
+
+1. **The band is the reading.** A ray within the band of an edge meets it, half a crossing per face (DESIGN `[verdicts]`). The walk's question has two values, within the band or past it; Zero and sliver are the same answer. Only a distance straddling Kε is undecided, and the walk already sets that ray aside.
+2. **A one-sided test inside a search.** "Is this piece proved clear?" Yes prunes; anything else halves the piece or takes the general reading, which holds either way.
+3. **A reading about a part of the ray the count never reaches.** An undecided vertex or edge end is marked at its place along the ray; the count turned definitely before it.
+
+**The final state.**
+
+- **Kind 1: a band reading**, returning *past*, *within* or *unplaced*. Past and within are verdicts; unplaced (a straddle of the cut) is the only undecided outcome and sets the ray aside. Within holds where the distance lies below Kε at every member. One site, `curved_edges::fold` (two near-approaches of one curved edge read as a single meeting unless decided apart), today reads an unplaced spread as "within"; neither designer could prove that sound, and as a band reading it needs no proof: unplaced sets the ray aside.
+- **Kind 2: a one-sided reading**, returning proved or not proved, recording nothing (`[verdicts.consumers]`: "A lane choice records nothing").
+- **Kind 3: the walk reads a vertex or an edge end only when the count reaches it.** (Point 1 below.)
+- **The door.** An answering attempt whose frame holds an escalation is `unreachable!`, in release (`[failure.taxonomy]`: a load-bearing check). A new site that catches a truly undecided reading and guesses compiles, and panics in the first test that reaches it. A site that misuses the new doors (reads "not proved" as "false") is silent, as a lane choice is today.
+
+A certified leaf's record then holds each reader's answer once, nothing of a route, and no escalation. A leaf whose ray is within the band of an edge at every member certifies; on the head it is predicted to be refused for good (being measured).
+
+**Point 1, kind 3: settled as fact, one final state.** The two forms weighed were: read on demand; or read every vertex up front and keep an undecided one as an unlogged value on its mark. Inside the reader door they leave the same record, because the door drops everything an attempt logged. They differ outside it, and the same walk runs outside it (the point-in-solid rays, `solid_contain::cast_ray`): read up front, a vertex decided clear is logged as a verdict even where the count never reaches it. A leaf that leaves that vertex undecided and a witness that decides it then hold records of different length with no decision turned. That is a route on the record in E6's sense, and the defect PR 7700 removed. So the final state is read on demand (`likely`); the value form is equal to it only if it also logs nothing for a decided reading the count does not reach, which is reading on demand by another name.
+
+**Point 2, the text.** As it stands, `[verdicts]` says: "where its reading would turn on a choice inside the band that its answer cannot depend on, it is posed so that the choice does not arise (a ray within the band of an edge meets the edge, half a crossing for each face the edge bounds; within the band of a vertex it reads nothing)." That says what such a ray reads. It does not say the reading is decided over a box, and the same clause goes on: "margins within K·ε escalate", and "an enclosure wholly inside (ε, Kε) never refines". Read together, a ray within the band at every member is today a leaf refused for good. So `[verdicts]` needs one sentence (`likely`).
+
+E6 says: "That is sound on two conditions, each held by the reader's door: an attempt answers only from signs definite over the leaf, so it is by itself a proof of the answer at every member; and the recorded answer is all the reader hands its caller, so what the build does next depends on nothing an attempt read." "Each held by the reader's door" is false of the first condition today and in the final state: the readings hold it, and the door can only check that the frame is empty. It is true of the second (the door returns a sign and nothing else). I accept the other designer's correction there, and with it "signs" becomes "readings".
+
+One text:
+
+- **`[verdicts]`, added after the parenthesis:** "Being within the band is then that instrument's reading and not an undecided margin: it is decided wherever the distance lies within the band, at a point value and at every member of a box alike."
+- **E6, old:** the sentence quoted above. **New:** "That is sound on two conditions: an attempt answers only from readings definite over the leaf, each asked as the question it is ([verdicts]), so it is by itself a proof of the answer at every member; and the recorded answer is all the reader hands its caller, so what the build does next depends on nothing an attempt read. The readings hold the first, and the door checks it: an answering attempt's frame holds no escalation, and one there is a kernel defect. The door's signature holds the second."
+
+**Decisions that are yours.**
+
+1. **The final state above** (three kinds, each its own door; panic once the sites are closed). Rejected: keeping the escalations for good (records a reading as an unanswered question, and refuses leaves `[verdicts]` calls decided); dropping them at the door (nothing then stops a real catch from certifying).
+2. **Whether `[verdicts]` gains the sentence.** The other designer holds that the ray sentence already states the rule and would instead put "(a band reading's 'within' is definite)" inside E6's condition. I hold that what a reading is belongs in `[verdicts]`, whose next lines say the opposite of a box. The E6 text is otherwise agreed.
+3. **When the panic lands.** Proposed gate, checkable: the census file holds no `nested` line; and the door's check, built as a counter, reads zero over the geom-core, topo, sweep and editor-core suites (slow set included) at the three ε. Until then the head's keep stands under an open P1 row. Rejected: a typed refusal in between (the kept escalation already stops the leaf certifying).
+
+## For the orchestrator
+
+- **Item 1**: fact checked. `EdgeMeets::vertex` logs through `decide_magnitude` (a verdict on `Positive`/`Zero`); `ray_crossings` → `edge_meets` is called from `side_reader.rs` (the door's attempts) and from `solid_contain::cast_ray` (`SCHEDULE_ROWS`, outside the door). B's "the same record" is true inside the door only. What would move me: a showing that on-demand reading cannot be built without changing an `f64` result. One thing for the builder: a vertex candidate that reads clear when reached must leave the cluster it joined, so clusters are formed after the reads of the candidates they hold, or re-formed.
+- **Item 2**: quotes are from the branch (`DESIGN.md` `[verdicts]` first two bullets and the Interval bullet; `ERROR-DESIGN.md` E6 leaf protocol). I moved to B on "each held by the reader's door" and on keeping "definite"; I hold on the `[verdicts]` sentence. If Ev declines it, B's parenthetical in E6 carries the content and nothing else changes.
+- **Item 3**: `edge_gap::shown` (one caller, `solid_contain.rs` `rows.reaches()`): Zero or Negative is shown; Positive or in band is not shown; any other escalation is `Err`. It is a band reading whose cut is the band's lower edge (ε), where the edge gap's cut is the upper (Kε): one door, the cut a parameter. It has the mirror of the straddle-ε loss: an enclosure straddling Kε is "not shown" at every member and is sorted unplaced. `edge_meets`' span reading: kind 2 where the far bound decides Negative, kind 3 where a graze is marked. I take both as agreed unless B objects.
+- **Item 4**: gate as in decision 3. "The P1 rows close" is the same thing once the row's acceptance names those two checks; the census alone is not enough, because by its own note it cannot see which logged catches run inside an attempt.
+- **Not checked**: `spline_face::isolate`'s body; `side_reader.rs` whole; that on-demand vertex reads leave every `f64` pin where it is; the needle and tilted-cut measurements.
+- **Units, in order**:
+  1. The band-reading door in `k_stats` (cut at ε or Kε), `edge_gap::Reach` and `shown` through it, `fold`'s spread through it, the gap asked after `edge_meets`' two filters; the `[verdicts]` sentence if ratified. Closes: `nested` `edge_meets` (gap), `fold`; the straddle-ε and straddle-Kε losses; the needle's refusal.
+  2. The one-sided door; `walk_kept`, `passes`, `line_patch::within`, `row_parity`, `isolate`, `first_count_as`'s `before`, the span reading's overtaken bound. Closes: the remaining `nested` lines but `vertex`; and, outside the door, the route verdicts those searches leave (part of the ladder row).
+  3. Vertex and edge-end reads on demand. Closes: `nested` `vertex`, the span's graze.
+  4. The counter build of the door's check over the suites; then `unreachable!` and the E6 text. Closes the row's design question.
+- **Defects to file whatever Ev decides**:
+  - `curved_edges::fold` reads a spread straddling Kε as one meeting (P2; safe while escalations are kept, unsound under mutant M6).
+  - `edge_meets` logs a gap it then discards for an edge behind the start or met past its end (P3).
+  - `first_count_as`'s `before` is a catch inside attempts that the `nested` pins do not list (P3, census).
+  - `Reach::escalated`: an enclosure straddling ε is unplaced though every member is within; `shown`: one straddling Kε is unplaced though no member shows (P3 each, closed by unit 1).
+  - The point-in-solid rays log decided readings of vertices beyond the count's turn, so a leaf and its witness can differ in length there (belongs on the existing row for readers outside the door).
+- Nothing built, run or pushed.
