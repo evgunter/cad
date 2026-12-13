@@ -1000,3 +1000,15 @@ Usage, per `get_session` at each phase's end:
   - Past that lever, the shallow tier does not place the root (`Stretch`, the brief's "slope not decided" case), with no new refusal kind.
   - Rows, a mutant, and the slope's `Stretch` answers counted apart in (a). F1 then continues.
 - **Class, logged:** an f64 verdict that a placement premise rests on (here "one meeting in the bracket") needs its own pose, not only the quotient it guards. An instance's quotient can be well posed while the premise's own verdict is not.
+
+### 2026-12-13 22:21Z — 9147's F1: the slope's lever is the composition's own term bound
+
+- **The lane's second stop** (head `7323dd190`, a subsection on the row):
+  - The slope row's own conditioning is 1.6–1.7 on every fixture, so it does not explain the ~1e7.
+  - The composed rows' rounding does. The verdict stops being provable exactly where 16·W ÷ m passes 1, on all 20 fixtures (W the numerator row's Interval width, fixed per surface and placement; m the least slope coefficient, which scales with the sine).
+  - An f64 walk has no such magnitude today.
+- **Ruled (mine): a term majorant computed in `geom_core::spline::compose`** beside the rows, in the same pass, rounded outward, and used as the slope's lever.
+- **Rejected:**
+  - Reading the rows' Interval width at f64: that is `[ev]` 9181's open question, not to be presumed.
+  - A geometric bound from the frame's origin: sound, but on a torus posed about its core it sends provable crossings to `Stretch` by orders of magnitude.
+- **Slip:** the 22:18Z log commit's and the 9148 state-sync commit's `Claude-Session` trailers name a lane's session instead of the orchestrator's. Both are pushed, and history is not rewritten.
