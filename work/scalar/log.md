@@ -782,3 +782,22 @@ Usage, per `get_session` at each phase's end:
 - 9147's R2 was not resumed. It had delivered its report and was running an optional demo addendum, which the fix pass's item 15 covers. It was archived after its usage was read.
 - Correction to the 10:58Z entry: the design-fork protocol's hash is `01b2fbcb3f`. The `5b24fb5b13` given there is a shallow clone's graft commit, and the protocol text is identical in both.
 - PR 9181 conflicted with main in `docs/DESIGN-FORK-LOG.md` (another program's row appended at the same place). Main was merged in, keeping both rows.
+
+### 2026-12-13 20:31Z — 9176 (legs) review adjudicated; fix pass sent in two halves
+- **Review:** SINGLE FULL, Fable 5.2 (served `claude-fable-5-2`), at frozen head `c6a70a1925`. Verdict **APPROVE-WITH-FIXES**, no MAJOR. Its rows are on `scalar/review-legs-section` @ `356873a92`.
+  - It checked the reader against an independent de Boor oracle (32 offsets, a knot, both ends, `[10⁹, 10⁹+1]`): every `f64` answer matched, a dual matched its base, and `Interval` never answered against the oracle.
+  - A differential probe moved exactly the 209 readings the body names, and nothing else (1,178 unchanged; the python suite does not reach the reader).
+  - The turn was stopped by the weekly limit and resumed. The reviewer reports that nothing was lost.
+- **Adjudicated, all taken:**
+  - F2, F3: unpinned guarantees; the review's rows are ported, and an `f64` stretch row comes after the base.
+  - F4: `Blocked` is the wrong class for a `Reach` holding a `Zero` side. The arm is split by the reading, and the user-facing `EdgeCarrierUnsupported` is renamed to its cause.
+  - F1, F7, F8: body and doc corrections. The gate's red is main's `offer_rows` row; the python suite was skipped by the filter, and the reviewer ran it.
+  - F6: the rows sit at sine `1e-3`, the shallow regime 9147's F1 build changes. They are re-cut on that base.
+  - Style:
+    - one spelling of a reach refusal (`MeetRefusal::Reach` folds into `Unsettled::Reach`, as briefed);
+    - one home for "decide for every candidate";
+    - comments and a row name;
+    - an on-surface fixture;
+    - stale citations.
+- **The class with no home yet** (F5, the sweep miss): `region.rs`'s `offer` / `short_of_end` / `off_leg` read a candidate's point alone against the leg's end and against other crossings. It is not demonstrated. The lane measures it after the base, files it P2, and fixes it in-unit if F1's wider bracket reaches it.
+- Fix brief `briefs/fix-a-legs-section-side-reads-every-candidate.md` @ `9286527905`. Items 1–9 now; items 10–12 after 9147's F1 head, which I will forward. The reviewer was archived (76,605 output tokens, $13.16).
