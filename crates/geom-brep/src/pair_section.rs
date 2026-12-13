@@ -3932,7 +3932,13 @@ impl<T: Decide> CarriedComponent<T> {
             // `1 / fall ≥ 1`. A length scaled by a dimensionless factor.
             let to_foot = decide_reported(
                 SITE_FOOT_ALONG,
-                Margin::of(along.abs() / fall).less(-reach),
+                Margin::of(along.abs() / fall).less(
+                    if geom::one_foot::mutant("foot-along-without-reach") {
+                        0.0
+                    } else {
+                        -reach
+                    },
+                ),
                 band,
             )?;
             if to_foot.sign == Sign::Zero {
@@ -4021,7 +4027,11 @@ impl<T: Decide> CarriedComponent<T> {
         let window = self.pad + band.escalate();
         match geom_core::k_stats::prove(
             SITE_FOOT_WINDOW,
-            Margin::of(-moved).less(along + reach - window),
+            Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
+                -window
+            } else {
+                along + reach - window
+            }),
         ) {
             Ok(Sign::Positive) => (at, along),
             _ => (t, reach),
@@ -4110,6 +4120,11 @@ impl<T: Decide> CarriedComponent<T> {
         // zero, at the inf (`Clear`); nearer than twice the zero, the
         // desync, at the sup (`Within`).
         let span = Span::new(&self.carrier, self.span);
+        let along = if geom::one_foot::mutant("within-span-without-along") {
+            0.0
+        } else {
+            along
+        };
         let inside = span.end_gap(t, SpanEnd::Stop, GapMeter::Clear).less(along);
         match decide_nonzero(SITE_IN_SPAN, inside, band) {
             Ok(NonzeroSign::Positive) => return Ok(Some(t)),

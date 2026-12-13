@@ -572,6 +572,11 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
             "a cell's own `seed()`, not a foot's",
         ),
         (
+            "geom/src/curves/one_foot/exact_rows.rs",
+            3,
+            "the one foot's exact rows, which read the foot a dual stores against its base's",
+        ),
+        (
             "geom/src/curves/one_foot/rows.rs",
             4,
             "the one foot's rows, which read the admitted foot a dual stores against its \

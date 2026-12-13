@@ -56,7 +56,8 @@ struct Case {
 
 fn cases() -> Vec<Case> {
     use core::f64::consts::FRAC_PI_4;
-    // Rounded to nearest, so π/4 lies between the constant's neighbours.
+    // π/4 = 0.785398163397448309…, above the constant and below its next
+    // float.
     vec![
         Case {
             what: "a line",
@@ -73,7 +74,7 @@ fn cases() -> Vec<Case> {
             carrier: unit_circle(),
             q: Point3::new(1.5, 1.5, 0.0),
             seed: 0.2,
-            exact: (FRAC_PI_4.next_down(), FRAC_PI_4.next_up()),
+            exact: (FRAC_PI_4, FRAC_PI_4.next_up()),
         },
         // The point stands 0.125 along the normal `(−0.75, 3)` from
         // `C(1/2) = (1.5, 0.125)`, so the residual is zero there exactly.
@@ -133,9 +134,10 @@ where
 /// **The admitted foot's enclosure holds the exact foot**, at `f64` and
 /// at `Interval`, on a line, a circle, a cubic and a shallow root, and
 /// the door admits its candidate with the enclosure's length along the
-/// carrier. Red with a bracket whose sign change is not read, or one
-/// narrowed off the root: the mutant, the same bracket narrowed by one
-/// band's zero along the carrier at each end, holds no exact foot.
+/// carrier. The exact-oracle rows on rational quadratics
+/// (`geom/tests/curves/one_foot_exact.rs`) and the shallow table
+/// (`exact_rows`) hold the search's mutants
+/// (`ONE_FOOT_MUTANT`, [`super::MUTANT_SITES`]).
 #[test]
 fn the_admitted_foots_enclosure_holds_the_exact_foot() {
     fn at<V: StoresFoot + geom_core::Decide<Value = V>>(case: &Case, scalar: &str)
@@ -162,12 +164,6 @@ fn the_admitted_foots_enclosure_holds_the_exact_foot() {
         assert!(
             found.reach() >= (hi - lo) * speed_hi,
             "{} at {scalar}: the reach is the bracket's length",
-            case.what
-        );
-        let narrowed = ZERO / speed_hi;
-        assert!(
-            !holds((lo + narrowed, hi - narrowed)),
-            "{} at {scalar}: the mutant narrowed by one band holds no exact foot",
             case.what
         );
         let carrier: Curve3<V> = case.carrier.map_scalar(geom_core::lift::Embed);

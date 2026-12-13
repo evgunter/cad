@@ -80,8 +80,6 @@ mod curves_compose;
 mod curves_cover_box_against_the_whole_span_eval;
 #[path = "curves/curve3_r1_probes.rs"]
 mod curves_curve3_r1_probes;
-#[path = "curves/review_one_foot_r1_probes.rs"]
-mod curves_review_one_foot_r1_probes;
 #[path = "curves/curvo_oracle.rs"]
 mod curves_curvo_oracle;
 #[path = "curves/decoration_certified_coords.rs"]
@@ -134,6 +132,8 @@ mod curves_n1r2_lift_probes_interval;
 mod curves_nurbs_differential;
 #[path = "curves/nurbs_interval.rs"]
 mod curves_nurbs_interval;
+#[path = "curves/one_foot_exact.rs"]
+mod curves_one_foot_exact;
 #[path = "curves/param_near.rs"]
 mod curves_param_near;
 #[path = "curves/param_near_interval.rs"]

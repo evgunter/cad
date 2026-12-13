@@ -41,6 +41,46 @@ use geom_core::k_stats::{detached, prove, splice, splice_superseded};
 use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
+/// The site `ONE_FOOT_MUTANT` names at compile time, which then takes
+/// the reading the foot's rows hold it against ([`mutant`]).
+/// `option_env!` because `scripts/gates/no-ambient-env.sh` forbids a
+/// runtime read in `crates/*/src`.
+const MUTANT: Option<&str> = option_env!("ONE_FOOT_MUTANT");
+
+/// **The foot's guarantees read wrong again, one site at a time**: each
+/// production site keeps a one-line hook that asks whether its site is
+/// named, and answers nothing unless it is. The rows that each one reds
+/// name it in their docs.
+pub const MUTANT_SITES: [&str; 8] = [
+    // `posed` reads every bracket and held end as steep: the bare
+    // rounded sign.
+    "unposed-sign",
+    // A held end is claimed where the search stops at it, with no sign
+    // read.
+    "held-end-unproved",
+    // `Foot::on_carrier` reads a seed no search admitted as admitted.
+    "seed-admitted",
+    // `Foot::on_carrier` decides the gap without its reach.
+    "on-without-reach",
+    // `pair_section`'s window without the admission's and the witness's
+    // reach.
+    "window-without-reach",
+    // `pair_section::foot_along` without the reach.
+    "foot-along-without-reach",
+    // `pair_section::within_span` without the reach.
+    "within-span-without-along",
+    // `replace_face`'s corner within ε read with no reach.
+    "gap-along-zero",
+];
+
+/// **Whether `site` is the mutant this build names** ([`MUTANT_SITES`]):
+/// always `false` in a build that names none.
+#[doc(hidden)]
+#[must_use]
+pub fn mutant(site: &str) -> bool {
+    MUTANT == Some(site)
+}
+
 /// The Gauss–Newton steps the search takes at most.
 const SEARCH_STEPS: usize = 32;
 
@@ -355,6 +395,9 @@ fn held_end_proved<V: Decide<Value = V>>(
     let (lo, hi) = hold?;
     let at = |end: f64, out: Sign, which: HeldEnd| {
         (t == end).then(|| {
+            if mutant("held-end-unproved") {
+                return Some(which);
+            }
             let (r, record) =
                 detached(|| prove("curve_foot_held_end", Margin::sign_of(residual(end))));
             if r == Ok(out) || r == Ok(Sign::Zero) {
@@ -430,7 +473,9 @@ fn posed<V: Decide<Value = V>>(
         let (gp, s2) = (mid(d2.dot(q - c) - d1.dot(d1)), mid(d1.dot(d1)));
         if gp < 0.0 { -gp / s2 } else { f64::NAN }
     };
-    let pose_at = |a: f64, b: f64| steep(lever, slope(a).min(slope(b)), rounding_reach);
+    let pose_at = |a: f64, b: f64| {
+        mutant("unposed-sign") || steep(lever, slope(a).min(slope(b)), rounding_reach)
+    };
     // A residual in metres decided past the band, under `row`.
     let decided = |x: f64, row| {
         let (c, d1, _) = (reads.jet)(x);
@@ -444,6 +489,9 @@ fn posed<V: Decide<Value = V>>(
         ] {
             if t != end {
                 continue;
+            }
+            if mutant("held-end-unproved") {
+                return FootSearch::End(which);
             }
             if pose_at(end, inward) {
                 let ge = g(end);
@@ -751,4 +799,13 @@ mod rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod review_rows;
+mod exact_rows;
+
+/// The variable names a site of [`MUTANT_SITES`].
+#[test]
+fn the_named_mutant_is_a_site() {
+    assert!(
+        MUTANT.is_none_or(|n| MUTANT_SITES.contains(&n)),
+        "ONE_FOOT_MUTANT names no site: {MUTANT:?}"
+    );
+}

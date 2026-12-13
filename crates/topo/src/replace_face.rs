@@ -4303,6 +4303,11 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                     let on = carrier.eval(t_new);
                     corner_beyond_range(vertex, [(on, point)])?;
                     let gap = on.distance(point);
+                    let along = if geom::one_foot::mutant("gap-along-zero") {
+                        0.0
+                    } else {
+                        along
+                    };
                     if !gap_within_eps_along(gap, along, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });

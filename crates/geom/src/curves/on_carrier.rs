@@ -272,10 +272,11 @@ impl<'c, T: Decide> Foot<'c, T> {
 impl Held {
     /// How far along another candidate's point could lie, `None` where
     /// nothing admitted the parameter.
-    const fn reach(self) -> Option<f64> {
+    fn reach(self) -> Option<f64> {
         match self {
             Self::Model => Some(0.0),
             Self::Admitted(reach) => Some(reach),
+            Self::Seed(_) if super::one_foot::mutant("seed-admitted") => Some(0.0),
             Self::Seed(_) => None,
         }
     }
@@ -300,6 +301,11 @@ impl<T: Decide> Foot<'_, T> {
                 band,
                 geom_core::SizedPass::NonZero,
             ));
+        };
+        let reach = if super::one_foot::mutant("on-without-reach") {
+            0.0
+        } else {
+            reach
         };
         decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
     }
