@@ -236,3 +236,85 @@
   - **`Rim::center` and `validate::arc_centre`** carry the decision wording. Their deciding callers are listed one per line on `a-circles-centre-is-read-as-a-datum-under-the-conic-gate`.
   - **The push.** The lane first reported 29301b0 before its push had gone through, then corrected itself. The `ls-remote` check caught nothing this time, because the correction came first.
   The delta read goes to the same reviewer, unarchived.
+- 2026-12-13, 09:06Z — (CONIC orchestrator) **Centre (PR 9143) fix pass redone at 92595fd98e; level-jet (PR 9141) delta read in.**
+  **Centre.** The lane redid the fix pass from its transcript and pushed after each step: 2db9aea9 merge, 6640e5aa code, b4fcec4e STEP row, 92595fd9 gates, pins and rows. `ls-remote` confirms the head. The reviewer, idle since 08:52Z, has the sha for its delta read. The census at `CARGO_INCREMENTAL=0` reads 52 frame-mint uses and 8 centre-door uses, each at its pin.
+  **Level-jet delta read** (same reviewer, at 5083a9664): APPROVE-WITH-FIXES. Every code item holds:
+  - the 200,000-pose sweep reads 0 below truth for `|x₀|`, the fourth bound and Interval;
+  - `rho_charge` is about 2.8× the cancellation it covers, and a ×1000 mutant moves no pinned verdict;
+  - the mutants kill as stated.
+  Left, in a text pass by the lane:
+  - **D1.** The PR body is stale: it still asserts M1's false analytic bound and the hand `6e-16` constant.
+  - **S2, ruled.** The touch-spread row stays as a coverage witness of the Spread arm, and its doc and the PR body say so. A sound change that answers the pose truly is an improvement, and it re-pins the row onto another pose that reaches the arm.
+  - **D3.** Use `geom_core::exact`'s or `ssi::compensated`'s compensated arithmetic if either serves; otherwise keep the row's copy, with a line saying why.
+  No further review follows; the orchestrator reads the result. The merge waits for hosted CI on the code head, which is queued.
+- 2026-12-13, 09:08Z — (CONIC orchestrator) **Friction: hosted runners queued 20+ minutes; quarter-turn told to report without them.**
+  Quarter-turn's `gate ok` on 8ab4a8083b sat with its change filter queued for 20 minutes (08:39–08:59Z) while the lane polled. Queue time counts against neither CI bar but is a finding of its own (orchestration-model, "Friction is a finding"). About ten CONIC branches push at once in this sitting, so the queue is likely self-inflicted. The lane is told to stop polling and report. Reviews run on local evidence, and the hosted run is read when it lands.
+- 2026-12-13, 09:12Z — (CONIC orchestrator) **Level-jet (PR 9141) final pass in at 29cfe5a5a; approved, merging on green.**
+  I read the diff 5083a966..29cfe5a5a myself:
+  - `touch_spread_rows`' doc names the row a coverage witness, as ruled.
+  - `level_rows.rs` reads its truth through `geom_core::exact::Expansion` instead of a local double-double. The charge mutant is still red.
+  - The length row (about 1.3 s) joins the `ci` slow filter.
+  - The PR body is current, and carries the review-fix section that an earlier PATCH had silently dropped.
+  `work.py territory` names 10 paths, all this unit's own seams, and the body says so. Hosted CI on 5083a966 was cancelled when 29cfe5a5a superseded it, and the new run is queued. The PR merges when `gate ok` is green.
+- 2026-12-13, 09:13Z — (CONIC orchestrator) **Centre (PR 9143) approved at 92595fd98e; merging on green.**
+  **Delta read** (same reviewer): APPROVE, conditional on hosted CI, which is queued.
+  - All nine items are answered. The deciding halves are back on the gated reads with the decision wording, at the same bits.
+  - The ratchet reds a raised or added datum pin (four mutants).
+  - The STEP row reds under a 1e-15 centre shift.
+  - The census at `CARGO_INCREMENTAL=0` reads 166 reads, 52 frame-mint uses and 8 centre-door uses.
+  - No decision reads a `Centre` door directly. `join.rs`'s three `SectionLoop.axis` uses are decided downstream, as PR 7523 lists for a mint, and the P3 row carries them.
+  NOTEs, none owed before merge:
+  - **A.** On this PR the ratchet compares with nothing, because the base has no `conic-centre-datum.counts`. Inherent to the change that introduces the file.
+  - **B.** `reauthor` reads one stored origin through two doors, as ruled.
+  - **C.** The STEP pins are main's bytes on the lane's word.
+  - **D.** `ellipses_resolved` iterates a `HashMap`. Fixed by the side loop today, but flaky if a side ever holds two ellipses.
+  **Class, written down here:** `conic-centre-reads.counts` (the reads pin) is not ratcheted. A raise passes the gate under `GATE_BASE`, and only the datum pins are held against the base. It is the same class as `ciw/the-bare-rounding-list-rises-in-the-diff-that-adds-its-site`: a pin list that can rise in the diff that adds its site.
+- 2026-12-13, 09:15Z — (CONIC orchestrator) **Maps (PR 9139) approved at 29301b0cd2; merging on green.**
+  **Delta read** (same reviewer): APPROVE, conditional on hosted CI, which is queued.
+  - All nine items are answered. Five mutants are killed, two of which survived at dcbf8cc: `concentric`'s 1e-15 centre move, and `started_toward` without its projection.
+  - Both argued items stand:
+    - no underflow row, because the door forms no radius;
+    - `latitude_circle`'s `centred_at(foot)` is a new datum, with the same question already filed on the `rim_trim_circles` row.
+  NOTEs, none owed:
+  - **A.** At an enclosure scalar, a `w.norm()` that straddles zero is still a `Size`. Disclosed: nearness is the caller's.
+  - **B.** `Circle::homothety` takes `ratio` and `radius` independently and nothing ties them, which is the price of item 7. It has one caller.
+  - **C.** The `cone_v_range` row mints through `ellipse_anchored`, not `plane_cone_section`. Sufficient, since it reds on the regression.
+- 2026-12-13, 09:20Z — (CONIC orchestrator) **Three-doors (PR 9157) fix pass in at faf8aea51d; delta read dispatched.**
+  Built as ruled at 08:58Z:
+  - `misses_in_plane` asks `same_locus` first.
+  - The banded door is renamed `pairing_gap` and stated uncharged. `pose.rs`'s `one_curve_gap` adds its listed `rounding_charge` again, and the derivation doc moved with it. The bare-rounding production counts are back at pose.rs 5 and conic.rs 12.
+  - The reviewer's rows are merged (`conic/review-9157` at 362a1555c), and `a_piece_on_an_arcs_own_circle…` is green at every radius.
+  - One home each for the restatements (`Statement::restatements`) and the derived constant (`Statement::weights`).
+  - `Statement`'s `Debug` is opaque, and it is reachable only as `geom::curves::conic::Statement`, because a public trait method returns it.
+  - The sphere's decision wording, the doc fixes, and the quarter-turn-vertex phase stated in four places.
+  - The verdict count is corrected: 3 moved in `one_conic`, 1 in the `planes_through` dedup, and none in `ring_path` at main's sizes.
+  The delta read, by the same reviewer, covers the fix and reads 37f48b3fe for the first time (C-a..C-c).
+- 2026-12-13, 09:27Z — (CONIC orchestrator) **Centre's hosted lint red on two pins; the orchestrator fixed them at e55035a7f9.**
+  Hosted lint on 92595fd98e went red on two gate pins the fix pass moved and did not re-set:
+  - `bare-rounding-sites.tsv`: `conic.rs` test is 10, listed 9. The reviewer's `Centre` row checks a round trip within 4ε, a test oracle.
+  - `system-libm-scopes.counts`: `offset_axial.rs` is 4, pinned at 3. `reauthor`'s one `#[expect]` became two statement-level scopes, as ruled.
+  Both are raised with their reasons, and both gates read OK locally. The commit touches only the gate tables, so it re-earns hosted CI. Every other gate in that lint run was green.
+  Class, a recurring one this sitting (three-doors' libm pin, level-jet's slow filter, this): a lane reports before running the fast `scripts/gates/*.sh` against its last commit. Each gate takes seconds, and each miss costs a hosted lint round in a queue of 40 minutes.
+- 2026-12-13, 09:30Z — (CONIC orchestrator) **Far-touch (PR 9160) adjudicated: the door reads the lever against R directly, per coordinate; the 08:29Z chain factor withdrawn.**
+  **Review 9160** (FULL, single, at c9142e7332): NOT-MERGEABLE-AS-IS.
+  - **What held.**
+    - 0 wrong in 53,075 definite readings at effort 200.
+    - A 60-digit hunt over 480k points: `running_point`'s bound is at most 12.57 u·L, and the actual error at most 4.51.
+    - The mutants max → min and chain 2 → 1 are killed by the deterministic rows.
+  - **MAJOR-1: bare-rounding red.** The door reads `SHORT_CHAIN_ULPS` in production and holds a site-local chain estimate `2·(POINT_CHAIN_ULPS+2)` against R.
+  - **MAJOR-2: refusals inside the box.** The readable reach is 444 m at EPS_MIN, against a box corner of 1732 m. Two in-box circles that main reads at 2 points refuse at EPS_MIN. `stacking.rs` reads the refusal as "no verified contact".
+  - **MAJOR-3: slow set red.** A new `.seed()` reader in a test trips the foot-seed census.
+  - **MINORs.**
+    - The 120-cell probe passes with the door removed at CI effort.
+    - The boundary row restates the door's formula.
+    - The caller table is incomplete, and `twin_edge` continues past the refusal.
+  **Ruled.** The chain factor was mine (08:29Z, from an arc-held "~19u" figure), and it is withdrawn. "Float rounding" defines R as "the longest lever over which a short chain's rounding still fits the run's headroom", and says no site states its own constant. The review measured a conic point's bound at most 12.57u·L < `SHORT_CHAIN_ULPS`, so a conic point is a short chain.
+  - The door reads the farther span's lever L < R directly.
+  - L is read per coordinate, because the box bounds each coordinate. In-box pairs then read at every admitted ε.
+  - `POINT_CHAIN_ULPS` leaves production. The guard becomes a geom test stating that a conic point is a short chain.
+  - A wrong answer with L < R would be the admission rule's premise failing, which goes to Ev. The lane stops and reports it rather than adding a factor.
+  - The callers that fold an unsettled pair into "no contact" must reach a typed refusal downstream, or propagate `KernelLimit`.
+  - The rows must see the door at CI effort.
+  - A P2 row is filed for the point-against-span readers, which read far conics ungated.
+  **Class, written down here:** a "never a site's own constant" rule broken by the orchestrator's own ruling. A door that re-derives the admission rule's chain arithmetic is a second statement of the rule, whatever its intent.
+  **Chart-image** ended its turn at 09:02Z waiting on a background test chain, and nothing woke it. It was nudged at 09:27Z to poll in the foreground and finish.
