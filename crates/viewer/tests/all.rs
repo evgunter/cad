@@ -175,6 +175,8 @@ mod panel_edits;
 mod part_product_carried;
 #[path = "path_authoring.rs"]
 mod path_authoring;
+#[path = "pattern_member_pick.rs"]
+mod pattern_member_pick;
 #[path = "pick3_acceptance.rs"]
 mod pick3_acceptance;
 #[path = "pick_windows.rs"]
@@ -223,8 +225,6 @@ mod review_gui4_r1;
 mod review_gui4_r2;
 #[path = "review_m10_1_r1.rs"]
 mod review_m10_1_r1;
-#[path = "review_pattern_member_pick.rs"]
-mod review_pattern_member_pick;
 #[path = "review_recheck_6300.rs"]
 mod review_recheck_6300;
 #[path = "review_subtract_tool_seat.rs"]

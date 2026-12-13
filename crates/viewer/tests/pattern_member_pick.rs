@@ -1,8 +1,12 @@
-//! Reviewer rows for PR 9212 (`ux/pattern-member-pick`): a viewport pick
-//! on a drawn pattern member reads the family whole at a list seat (a
-//! union's or an intersect's member, a subtract's tool) until the
-//! member row chooses one; re-seating on an operation change; nested
-//! families; a mirror of a pattern; the same-space cut.
+//! **A pick on a drawn pattern member at a list seat reads the family**
+//! (`work/ux/subtracting-a-pattern-takes-only-the-member-clicked.md`, PR
+//! 9212, first written as its reviewer's rows): a viewport click on one
+//! member reads the family whole at a union's member and a subtract's
+//! tool until the member row chooses one, and reads the member clicked
+//! at an intersect's member and the body kept; a re-seat decides a
+//! clicked read again for its new seat and keeps a row's choice; nested
+//! families; a mirror of a pattern; the same-space cut; the combine's
+//! space across operands.
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
@@ -126,9 +130,15 @@ fn a_fused_pattern_clicked_at_the_tool_seat_is_read_as_it_was() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick_at(&doc, face.node, Some(face.body));
-    assert!(tool.family_picks().is_empty(), "no member row on a fused body");
+    assert!(
+        tool.family_picks().is_empty(),
+        "no member row on a fused body"
+    );
     let line = tool.line(Speaker::of(&doc));
-    assert!(!line.contains("every member") && !line.contains('['), "{line}");
+    assert!(
+        !line.contains("every member") && !line.contains('['),
+        "{line}"
+    );
     let spec = tool.spec().expect("seated");
     assert_eq!(
         spec,
@@ -155,7 +165,9 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
         body: holes.into(),
         plane: viewer::session::ToolPlane::Face(top_cap(plate)),
     });
-    let refusal = out.refusal.expect("a family at the mirror's body is refused by kind");
+    let refusal = out
+        .refusal
+        .expect("a family at the mirror's body is refused by kind");
     let each = viewer::test_support::refusal_commits(&refusal)
         .into_iter()
         .next()
@@ -166,9 +178,16 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     let mirrored = out.made.expect("the mirror");
     session.pump();
     let doc = session.committed_doc().clone();
-    assert!(!viewer::world::is_seen(&doc, holes), "the mirror reads members, not the family");
+    assert!(
+        !viewer::world::is_seen(&doc, holes),
+        "the mirror reads members, not the family"
+    );
     let face = common::asm::pick_face(&session, &common::down_at(0.02, 0.0));
-    assert_eq!((face.node, face.body), (mirrored, 1), "the ray meets mirrored member 1");
+    assert_eq!(
+        (face.node, face.body),
+        (mirrored, 1),
+        "the ray meets mirrored member 1"
+    );
     for (node, body) in [(mirrored, face.body), (holes, 1)] {
         let mut tool = BooleanTool::new();
         tool.set_operation(BooleanOp::Subtract);
@@ -195,12 +214,12 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     );
 }
 
-/// **A family whole held at a list seat keeps its read through every
-/// operation pair, both ways**, and the line says it at each step:
-/// "every member" at a member or a tool, the node plainly at the body
-/// kept (where the door refuses it by kind and offers each member).
+/// **A family picked whole in the graph keeps its read through every
+/// operation pair, both ways**, and the line says "every member" at each
+/// step: a graph pick names the family, whatever the seat. (A click on a
+/// member is decided again at each seat: the rows below.)
 #[test]
-fn a_family_whole_keeps_its_read_through_every_operation_pair() {
+fn a_family_picked_in_the_graph_keeps_its_read_through_every_operation_pair() {
     let tol = Tol::witness();
     let (session, plate, holes) = plate_and_holes(tol);
     let doc = session.committed_doc().clone();
@@ -211,7 +230,7 @@ fn a_family_whole_keeps_its_read_through_every_operation_pair() {
             let mut tool = BooleanTool::new();
             tool.set_operation(start);
             tool.pick(&doc, plate);
-            tool.pick_at(&doc, holes, Some(1));
+            tool.pick(&doc, holes);
             for op in [next, start] {
                 tool.set_operation(op);
                 let line = tool.line(Speaker::of(&doc));
@@ -291,11 +310,10 @@ fn a_member_clicked_at_the_body_kept_reseated_as_a_union_member_reads_the_family
 }
 
 /// **An intersect of a plate with one clicked pin of a row is not
-/// silently empty.** The intersect's member seat is a list seat, so the
-/// click reads the row whole and the intersect spreads it: plate ∩ pin 0
-/// ∩ pin 1, which is empty for any row of disjoint members. Red at head:
-/// the commit lands `Boolean(Empty)` with no refusal, where before this
-/// PR the same click intersected the plate with the one pin.
+/// silently empty.** Read whole, the row would spread through the
+/// intersect: plate ∩ pin 0 ∩ pin 1, empty for any row of disjoint
+/// members. A click at an intersect's member reads the member clicked,
+/// so the commit is the plate ∩ that one pin.
 #[test]
 fn an_intersect_with_a_clicked_member_is_not_silently_empty() {
     let tol = Tol::witness();
@@ -320,3 +338,125 @@ fn an_intersect_with_a_clicked_member_is_not_silently_empty() {
     );
 }
 
+/// **A click at an intersect's member reads the member clicked, and a
+/// re-seat decides it again**: `holes[1]` at the intersect, the family
+/// whole once the operation is union, and `holes[1]` again back at the
+/// intersect.
+#[test]
+fn a_click_at_an_intersect_member_reads_that_member_and_reseats_by_seat() {
+    let tol = Tol::witness();
+    let (session, plate, holes) = plate_and_holes(tol);
+    let doc = session.committed_doc().clone();
+    let mut tool = BooleanTool::new();
+    tool.set_operation(BooleanOp::Intersect);
+    tool.pick(&doc, plate);
+    tool.pick_at(&doc, holes, Some(1));
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
+        "the intersect reads the member clicked"
+    );
+    tool.set_operation(BooleanOp::Union);
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Union(vec![plate.into(), holes.into()]),
+        "a union member reads the click's family whole"
+    );
+    tool.set_operation(BooleanOp::Intersect);
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Intersect(vec![plate.into(), member(holes, 1)]),
+        "and the intersect the member clicked again"
+    );
+}
+
+/// **The member row widens a narrowed read back to every member**, where
+/// the seat takes every member: offered only once the read is narrowed,
+/// and a re-seat keeps the row's choice.
+#[test]
+fn the_member_row_widens_a_narrowed_read_back_to_every_member() {
+    let tol = Tol::witness();
+    let (session, plate, holes) = plate_and_holes(tol);
+    let doc = session.committed_doc().clone();
+    let mut tool = BooleanTool::new();
+    tool.set_operation(BooleanOp::Subtract);
+    tool.pick(&doc, plate);
+    tool.pick_at(&doc, holes, Some(1));
+    assert!(!tool.widens(1), "the family whole has nothing to widen");
+    tool.choose_member(1, vec![1]);
+    assert!(tool.widens(1), "narrowed at a tool seat, it widens");
+    tool.choose_every_member(1);
+    assert!(!tool.widens(1));
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Subtract {
+            from: plate.into(),
+            tool: vec![holes.into()],
+        },
+        "every member again"
+    );
+    let line = tool.line(Speaker::of(&doc));
+    assert!(line.contains(", every member"), "{line}");
+    // The row chose every member: an intersect keeps it whole.
+    tool.set_operation(BooleanOp::Intersect);
+    assert_eq!(
+        tool.spec().expect("held"),
+        BooleanSpec::Intersect(vec![plate.into(), holes.into()]),
+        "the row's choice survives the re-seat"
+    );
+    // The body kept reads one member, and offers no widening there.
+    let mut kept = BooleanTool::new();
+    kept.set_operation(BooleanOp::Subtract);
+    kept.pick_at(&doc, holes, Some(1));
+    assert!(!kept.widens(0), "the body kept takes no family whole");
+}
+
+/// **A combine homes on its FIRST operand's space**
+/// (`session::in_one_space`): the plate and a pattern of a hole drawn in
+/// a space of its own. A union of [plate, a click on a member] reads the
+/// family whole in another space than the plate's and is refused; the
+/// same picks in the other order land, the plate placed into the
+/// pattern's space. Pinned as it is: the re-target that would move the
+/// pattern is `[ev]` PR 9153's decision 3.
+#[test]
+fn a_union_across_spaces_homes_on_its_first_operand() {
+    let tol = Tol::witness();
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("pattern-member-spaces", tol), tol);
+    let plate = common::xy_box_in(&mut session, PLATE);
+    let hole = common::xy_box_in(&mut session, HOLE);
+    let holes = common::session_insert(
+        &mut session,
+        linear(hole, pncad::document::TargetAxis::X, 0.04),
+    );
+    let doc = session.committed_doc().clone();
+    assert_ne!(
+        doc.node_space(plate),
+        doc.node_space(holes),
+        "the premise: two spaces"
+    );
+    let union = |first_is_plate: bool| {
+        let mut tool = BooleanTool::new();
+        if first_is_plate {
+            tool.pick(&doc, plate);
+            tool.pick_at(&doc, holes, Some(1));
+        } else {
+            tool.pick_at(&doc, holes, Some(1));
+            tool.pick(&doc, plate);
+        }
+        tool.spec().expect("held")
+    };
+    let mut first = common::inline_without_door(doc.clone(), tol);
+    let out = first.perform(SessionOp::AddBoolean { spec: union(true) });
+    assert!(
+        out.refusal.is_some(),
+        "the plate first: the family whole in another space is refused"
+    );
+    let mut second = common::inline_without_door(doc.clone(), tol);
+    let out = second.perform(SessionOp::AddBoolean { spec: union(false) });
+    assert!(
+        out.refusal.is_none(),
+        "the pattern first: the plate is placed into its space: {:?}",
+        out.refusal
+    );
+}
