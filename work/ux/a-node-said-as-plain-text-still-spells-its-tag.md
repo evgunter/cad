@@ -43,16 +43,31 @@ The sites the reviews counted are all through it now:
 - `relations.rs`;
 - `session/refuse.rs` (`Refusal`'s `Display`, `render`, `undeclared_wording`).
 
-**What is left:**
+**What the second fix pass closed.**
+- The kernel no longer writes a tag as plain words: a node the
+  speaker's document did not hold (`node <tag>`), a space with no name
+  and no definer (`the space <id>`) and the read a name came through
+  (`read <tag>`) are `Run::ByTag` runs, which `tree::said` and a drawn
+  sentence say in words, the tag on hover.
+- The held-picks lines (`seats::picks_line` and every tool's `line`)
+  are sentences, drawn with their mentions (`create::picks_line_ui`), so
+  two unlabelled nodes of one kind each hover their tag.
+- `tree::Plain` bounds every viewer helper that writes what it is handed
+  into plain text (`ToolKind::says`/`refuses`, `PanelRefusal`,
+  `seats::open_pick`/`picks_line`, `placement::pick_lost`,
+  `widgets::message_toned`/`message_link`, `app::toned`): a kernel
+  `Sentence` does not satisfy it, and neither does the kernel's
+  `impl From<Sentence> for String` reach them.
+- An unnamed variable reads as its reader where the document is at
+  hand (`props::variable_label`, VR2) and as "an unnamed variable"
+  where not, its id on hover.
+
+**What is left** (outside the inspector):
+- The status line still spells tags in some news: "Fillet 01de99fcd6c1
+  selects…", "free-moved in the space #18:…", "pick index: node
+  0000…".
 - **The scan's blind spot.** A sentence bound to a name and formatted by
   that name (`let s = Said(..).sentence(); format!("{s}")`) is not seen,
   and neither is a `Say` value whose own `Display` is the kernel's
-  outside this crate. A typed plain-text value (a newtype the formatting
-  macros cannot take a `Sentence` into) would close it.
-- **Plain lines cannot hover.** A seated tool's held-picks line
-  (`seats::seat_line`), the mirror's plane line and the placement
-  editor's row say two unlabelled nodes of one kind alike ("member 1:
-  Extrude; member 2: Extrude", two copies "on Place"). A node the
-  speaker cannot name reads `node`. Drawing those lines as sentences
-  (mentions, so each name's hover gives its tag) is the fix the ruling
-  points at.
+  outside this crate. `tree::Plain` closes the helper doors, not
+  `format!` itself.

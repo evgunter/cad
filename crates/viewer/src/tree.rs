@@ -761,10 +761,26 @@ pub fn node_label(doc: &Doc<ProfileProgram>, id: RecipeNodeId, files: &PartFiles
     named(&doc.spoken(id), which.as_deref())
 }
 
-/// **A spoken variable as text**: the kernel's own
-/// ([`pncad::document::var_text`]), under the name the chrome reads it
-/// by.
-pub use pncad::document::var_text as spelled_var;
+/// **A spoken variable as the viewer names it**: its name, or, with
+/// none, [`UNNAMED_VARIABLE`] — never its id, which its hover gives
+/// ([`var_hover`]) as a node's tag is (G4). Where the document is at
+/// hand, an unnamed variable reads as its reader
+/// ([`crate::props::variable_label`], VR2).
+pub fn spelled_var(var: &pncad::document::SpokenVar) -> String {
+    match var.name() {
+        Some(name) => name.to_string(),
+        None => UNNAMED_VARIABLE.to_owned(),
+    }
+}
+
+/// What a variable with no name is called where no reader says it.
+pub const UNNAMED_VARIABLE: &str = "an unnamed variable";
+
+/// **What a variable's name says on hover**: its id, which tells two
+/// variables apart.
+pub fn var_hover(var: &pncad::document::SpokenVar) -> String {
+    format!("variable {}", var.id())
+}
 
 /// **A node as the viewer names it** (GUI-DESIGN G4): its label alone,
 /// or its kind where it has none; never its tag, which its hover gives
@@ -804,9 +820,33 @@ pub fn display_said<T: pncad::document::Say + ?Sized>(
     f.write_str(&said(&pncad::document::Said(value, by).sentence()))
 }
 
+/// **Text the viewer writes as it is** (G4): a value whose `Display`
+/// spells no kernel sentence, so no node's tag. Words are plain; a
+/// viewer type is plain when its `Display` says its sentence through
+/// [`display_said`] or spells nothing of the kernel's. A kernel
+/// [`pncad::document::Sentence`] is not, and neither is a kernel value
+/// whose `Display` is the kernel's: a helper that writes what it is
+/// handed into plain text takes `impl Plain`, so a sentence reaches
+/// plain text only through [`said`]. `format_args!` is plain as the
+/// words it is written from; what it formats is `plain_text_tests`'
+/// to watch.
+pub trait Plain: core::fmt::Display {}
+
+impl Plain for str {}
+impl Plain for String {}
+impl Plain for core::fmt::Arguments<'_> {}
+impl<T: Plain + ?Sized> Plain for &T {}
+
+// The kernel's refusals whose `Display` is words and numbers alone: no
+// node, variable or space of a document is in them to spell.
+impl Plain for pncad::document::DimensionError {}
+impl Plain for pncad::document::RecordedProgramError {}
+impl Plain for pncad::document::LabelFault {}
+
 /// **A sentence as the viewer writes it as plain text**, where it
 /// cannot be drawn ([`crate::widgets::sentence`]): its words, each node
-/// it mentions by [`spelled`], each variable by [`spelled_var`].
+/// it mentions by [`spelled`], each variable by [`spelled_var`], and
+/// each thing it can say only by its tag in words ([`by_tag_text`]).
 pub fn said(sentence: &pncad::document::Sentence) -> String {
     use pncad::document::Run;
     sentence
@@ -815,8 +855,39 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
         .map(|run| match run {
             Run::Words(words) => words.clone(),
             Run::Mention(mention) => mention_text(mention),
+            Run::ByTag(tagged) => by_tag_text(tagged),
         })
         .collect()
+}
+
+/// **A thing the kernel can say only by its tag, in words** (G4): a
+/// node the speaking document did not hold is `a <noun> not in this
+/// document` — deleted, or another document's — a space with no name
+/// and no defining node `an unnamed space`, and the read a name came
+/// through `a read`. Its tag is [`by_tag_hover`]'s.
+pub fn by_tag_text(tagged: &pncad::document::ByTag) -> String {
+    match tagged {
+        pncad::document::ByTag::Absent(noun, _) => {
+            format!("{} {noun} not in this document", article(noun))
+        }
+        pncad::document::ByTag::Space(_) => "an unnamed space".to_owned(),
+        pncad::document::ByTag::Read(_) => "a read".to_owned(),
+    }
+}
+
+/// `a` or `an`, as `noun`'s first letter is said.
+fn article(noun: &str) -> &'static str {
+    if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    }
+}
+
+/// **What a thing said only by its tag says on hover**: which one it
+/// is, by its tag (the kernel's spelling of it).
+pub fn by_tag_hover(tagged: &pncad::document::ByTag) -> String {
+    tagged.to_string()
 }
 
 /// **A mention as the viewer writes it**: a node by [`spelled`], a
@@ -2158,13 +2229,13 @@ mod picked_name {
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(place));
         editor.pick(&doc, cap_on(second));
-        let plane = mirror.line(by);
+        let plane = crate::tree::said(&mirror.line(by));
         assert!(
             plane.ends_with(&format!("mirror plane: {}", cap(place))),
             "the mirror says the cap on the copy clicked: {plane}"
         );
         assert_eq!(
-            editor.line(editor.active().expect("the pick started a row"), by),
+            crate::tree::said(&editor.line(editor.active().expect("the pick started a row"), by)),
             format!("on: {}; to: {}", cap(place), cap(second)),
             "the placement editor says it alike"
         );
@@ -2256,51 +2327,67 @@ mod plain_text_tests {
     ];
 
     /// Each file's production code: comments and literals blanked, and
-    /// its trailing `#[cfg(test)] mod` cut off. A test module that is
-    /// not the file's last item is read as production, which errs on
-    /// the side of refusing.
+    /// every `#[cfg(test)] mod` cut out, wherever in the file it sits.
     fn production(text: &str) -> String {
-        let code = test_utils::source::code_only(text);
-        let cut = code
-            .match_indices("#[cfg(test)]")
-            .map(|(at, _)| at)
-            .find(|&at| {
-                code[at..]
-                    .trim_start_matches("#[cfg(test)]")
-                    .trim_start()
-                    .starts_with("mod ")
-            })
-            .unwrap_or(code.len());
-        code[..cut].to_owned()
+        let mut code = test_utils::source::code_only(text);
+        let mut from = 0;
+        while let Some(found) = code[from..].find("#[cfg(test)]") {
+            let at = from + found;
+            let after = code[at..].trim_start_matches("#[cfg(test)]").trim_start();
+            let Some(open) = after
+                .starts_with("mod ")
+                .then(|| after.find('{'))
+                .flatten()
+                .map(|open| code.len() - after.len() + open)
+            else {
+                from = at + "#[cfg(test)]".len();
+                continue;
+            };
+            let close = braced(&code, open).unwrap_or(code.len() - 1);
+            code.replace_range(at..=close, "");
+            from = at;
+        }
+        code
     }
 
-    /// `sentence!(…)` immediately followed by `.to_string()`, its
-    /// parentheses matched.
+    /// The closing brace matching the one at `open`.
+    fn braced(code: &str, open: usize) -> Option<usize> {
+        let mut depth = 0usize;
+        for (i, ch) in code[open..].char_indices() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(open + i);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// The kernel's calls that answer a sentence: `sentence!`, a
+    /// value spoken by a document, and a read said.
+    const SENTENCE_CALLS: [&str; 4] = ["sentence!(", "spoken_by(", "spoken_within(", ".read("];
+
+    /// A sentence-answering call ([`SENTENCE_CALLS`]) immediately
+    /// followed by `.to_string()`, its parentheses matched.
     fn sentence_to_string(code: &str) -> usize {
         let mut found = 0;
-        for (at, _) in code.match_indices("sentence!(") {
-            let mut depth = 0usize;
-            let mut end = None;
-            for (i, ch) in code[at + "sentence!".len()..].char_indices() {
-                match ch {
-                    '(' => depth += 1,
-                    ')' => {
-                        depth -= 1;
-                        if depth == 0 {
-                            end = Some(at + "sentence!".len() + i + 1);
-                            break;
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            if let Some(end) = end
-                && code[end..]
+        for call in SENTENCE_CALLS {
+            for (at, _) in code.match_indices(call) {
+                let Some(close) = matched(code, at + call.len() - 1) else {
+                    continue;
+                };
+                if code[close + 1..]
                     .split_whitespace()
                     .collect::<String>()
                     .starts_with(".to_string()")
-            {
-                found += 1;
+                {
+                    found += 1;
+                }
             }
         }
         found
@@ -2401,5 +2488,24 @@ mod plain_text_tests {
             1,
             "the bare one, not the said one"
         );
+        assert_eq!(
+            sentence_to_string(&production(
+                "fn h() { by.read(var).to_string(); spoken_by(&v, doc).to_string(); }"
+            )),
+            2,
+            "a read said and a value spoken by a document"
+        );
+    }
+
+    /// Production code after a test module is read; the test module is
+    /// not.
+    #[test]
+    fn the_scan_reads_past_every_test_module() {
+        let code = production(
+            "fn a() {}\n#[cfg(test)]\nmod tests { fn t() { by.read(v).to_string(); } }\n\
+             fn b() { by.read(v).to_string(); }\n#[cfg(test)]\nmod more { fn u() {} }\n",
+        );
+        assert_eq!(sentence_to_string(&code), 1, "{code}");
+        assert!(code.contains("fn b()") && !code.contains("fn t()") && !code.contains("fn u()"));
     }
 }

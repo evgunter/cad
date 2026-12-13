@@ -217,8 +217,12 @@ pub(crate) fn chrome(color: Rgba8) -> egui::Color32 {
 ///
 /// Everything wearing [`crate::theme::Theme::actionable`] says its own
 /// words, so this decides salience and never meaning.
-pub(crate) fn toned(text: impl Into<String>, theme: &Theme, tone: frame::Tone) -> egui::RichText {
-    voiced(egui::RichText::new(text), theme, tone)
+pub(crate) fn toned(
+    text: impl crate::tree::Plain,
+    theme: &Theme,
+    tone: frame::Tone,
+) -> egui::RichText {
+    voiced(egui::RichText::new(text.to_string()), theme, tone)
 }
 
 /// [`toned`]'s voice, on text already rich: a run of a sentence
@@ -7741,14 +7745,12 @@ mod properties_pane_tests {
             vec![said.clone()],
             "the hover is the op's own sentence"
         );
-        // Planted: the words a reader gets for this row.
+        // Planted: the words a reader gets for this row — the node the
+        // document no longer holds in words, its tag nowhere (G4).
         assert_eq!(
             said,
-            format!(
-                "the edit was refused: node {} is not live. \
-                 Recourse: aim the edit at a node the document holds",
-                test_utils::refusal::tag(body.0.digest())
-            )
+            "the edit was refused: a node not in this document is not live. \
+             Recourse: aim the edit at a node the document holds"
         );
         let before = status(&pane);
         pane.click(&label);
@@ -12893,7 +12895,10 @@ mod properties_pane_tests {
         assert!(
             !shown.iter().any(|t| t.contains(&tag)),
             "the placement's tag {tag} in plain view: {:?}",
-            shown.iter().filter(|t| t.contains(&tag)).collect::<Vec<_>>()
+            shown
+                .iter()
+                .filter(|t| t.contains(&tag))
+                .collect::<Vec<_>>()
         );
     }
 

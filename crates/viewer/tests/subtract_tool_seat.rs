@@ -74,7 +74,7 @@ fn a_plate_minus_a_pattern_picked_whole_is_one_plate_with_two_holes() {
     tool.set_operation(BooleanOp::Subtract);
     tool.pick(&doc, plate);
     tool.pick(&doc, holes);
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains(", every member"),
         "the tool seat takes the pattern whole: {line}"
@@ -121,7 +121,7 @@ fn a_viewport_pick_on_a_copy_is_that_member_and_a_further_pick_adds_a_tool() {
         },
         "the drawn copy's member, then the pattern whole"
     );
-    let line = tool.line(Speaker::of(&doc));
+    let line = viewer::tree::said(&tool.line(Speaker::of(&doc)));
     assert!(
         line.contains("body removed 1:") && line.contains("body removed 2:"),
         "two tools, each by its place: {line}"

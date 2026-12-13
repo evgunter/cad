@@ -310,7 +310,8 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), post_top.clone());
     tool.pick(session.doc(), shelf_bottom.clone());
-    let held_line = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let held_line =
+        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
 
     // The SECOND pick's instance is deleted out from under the tool.
     session.perform(SessionOp::DeleteNode {
@@ -1232,7 +1233,8 @@ fn a_mate_row_names_the_picked_node_as_the_panel_does() {
     let proposal = common::proposed(&session, &tool, asm::seat_choice())
         .expect("an incomplete row holds nothing back");
     assert!(proposal.mates.is_empty(), "the bundle leaves it out");
-    let panel = tool.line(0, viewer::frame::landed_speaker(session.landed_pair()));
+    let panel =
+        viewer::tree::said(&tool.line(0, viewer::frame::landed_speaker(session.landed_pair())));
     assert!(
         panel.contains("on InstantiatePart") && !panel.contains("post"),
         "the panel says the node by the landed label: {panel}"

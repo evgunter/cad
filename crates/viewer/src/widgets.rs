@@ -190,8 +190,8 @@ pub(crate) fn message(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>) -> e
 ///
 /// It wears the one link look ([`as_link`]), the look a mention in a
 /// [`sentence`] wears, and the same hover ground behind it.
-pub(crate) fn message_link(ui: &mut egui::Ui, text: impl Into<String>) -> egui::Response {
-    let text = as_link(ui, egui::RichText::new(text));
+pub(crate) fn message_link(ui: &mut egui::Ui, text: impl crate::tree::Plain) -> egui::Response {
+    let text = as_link(ui, egui::RichText::new(text.to_string()));
     let galley = wrapped_in_region(ui, text);
     let ground = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(egui::Label::new(galley).sense(egui::Sense::click()));
@@ -223,7 +223,7 @@ fn as_link(ui: &mut egui::Ui, text: egui::RichText) -> egui::RichText {
 /// [`frame::Tone`]: crate::frame::Tone
 pub(crate) fn message_toned(
     ui: &mut egui::Ui,
-    text: impl Into<String>,
+    text: impl crate::tree::Plain,
     theme: &Theme,
     tone: crate::frame::Tone,
 ) -> egui::Response {
@@ -281,15 +281,24 @@ pub(crate) fn sentence_drawn(
                 hovers.push(None);
                 (words.clone(), None)
             }
+            Run::ByTag(tagged) => {
+                hovers.push(None);
+                (crate::tree::by_tag_text(tagged), None)
+            }
             Run::Mention(mention) => {
-                hovers.push(match mention.mentioned() {
-                    Mentioned::Node(node) => Some(crate::tree::node_hover(node)),
-                    Mentioned::Var(_) => None,
-                });
-                (
-                    crate::tree::mention_text(mention),
-                    crate::relations::link(on_screen, mention),
-                )
+                hovers.push(Some(match mention.mentioned() {
+                    Mentioned::Node(node) => crate::tree::node_hover(node),
+                    Mentioned::Var(var) => crate::tree::var_hover(var),
+                }));
+                // An unnamed variable the document holds reads as its
+                // reader (VR2).
+                let text = match mention.var() {
+                    Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
+                        crate::props::variable_label(on_screen, var.id())
+                    }
+                    _ => crate::tree::mention_text(mention),
+                };
+                (text, crate::relations::link(on_screen, mention))
             }
         })
         .collect();
@@ -319,8 +328,25 @@ pub(crate) fn sentence_drawn(
             ui.text_valign(),
         );
     }
+    // What the things said only by their tags are, on a hover of the
+    // sentence anywhere off a link: they are no links, so no run of
+    // theirs is hovered alone.
+    let tagged: Vec<String> = said
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            Run::ByTag(tagged) => Some(crate::tree::by_tag_hover(tagged)),
+            Run::Words(_) | Run::Mention(_) => None,
+        })
+        .collect();
+    let tagged = (!tagged.is_empty()).then(|| tagged.join("\n"));
     if !linked {
-        return (ui.add(egui::Label::new(wrapped_in_region(ui, job))), None);
+        let response = ui.add(egui::Label::new(wrapped_in_region(ui, job)));
+        let response = match tagged {
+            Some(tagged) => response.on_hover_text(tagged),
+            None => response,
+        };
+        return (response, None);
     }
     let galley = wrapped_in_region(ui, job);
     let ground = ui.painter().add(egui::Shape::Noop);
@@ -368,6 +394,8 @@ pub(crate) fn sentence_drawn(
         if let Some(Some(hover)) = hovers.get(run) {
             response = response.on_hover_text(hover);
         }
+    } else if let Some(tagged) = tagged {
+        response = response.on_hover_text(tagged);
     }
     let followed = if response.clicked() {
         response

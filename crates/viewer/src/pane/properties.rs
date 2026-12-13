@@ -552,7 +552,7 @@ impl ViewerBehavior<'_> {
                 format!(
                     "{} = {} ({} cop{plural})",
                     crate::tree::spelled_var(&row.label),
-                    crate::tree::spelled_var(&row.body),
+                    crate::props::variable_label(self.session.committed_doc(), row.body.id()),
                     row.copies
                 ),
             )
@@ -4347,15 +4347,10 @@ mod verdict_tests {
             }))),
         };
         let (painted, voices) = drawn(&standing);
-        let failed = format!(
-            "this edge waits on node {}, which failed",
-            test_utils::refusal::tag(
-                RecipeNodeId::new(0, test_utils::refusal::tagged(1))
-                    .0
-                    .digest()
-            )
-        );
-        assert_eq!(find(&painted, &failed).ink, Some(voices.weak));
+        // The failed node is in no document here: words, never its tag
+        // (G4).
+        let failed = "this edge waits on a node not in this document, which failed";
+        assert_eq!(find(&painted, failed).ink, Some(voices.weak));
     }
 
     /// **No evaluation yet is not a verdict about the pick**: it is

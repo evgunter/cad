@@ -2599,6 +2599,9 @@ impl std::fmt::Display for CommitFault {
     }
 }
 
+/// Each fault's words; a refusal's through [`crate::tree::said`].
+impl crate::tree::Plain for CommitFault {}
+
 /// **A form's face latch takes `face`**: held as a pick is
 /// ([`HeldPick::new`]), its nodes as `doc` speaks them now. The face it already holds is kept as held, so its labels
 /// stay the ones it kept while the selection stays on it (a later edit

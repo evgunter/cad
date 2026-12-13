@@ -619,7 +619,11 @@ mod inspector_holds {
         d.screen()
             .iter()
             .filter_map(|l| Some((l.visible()?, l.text.clone())))
-            .filter(|(r, t)| (r.center().y - at.y).abs() < 6.0 && r.center().x > at.x + 5.0 && !t.trim().is_empty())
+            .filter(|(r, t)| {
+                (r.center().y - at.y).abs() < 6.0
+                    && r.center().x > at.x + 5.0
+                    && !t.trim().is_empty()
+            })
             .min_by(|(a, _), (b, _)| a.center().x.total_cmp(&b.center().x))
             .map(|(r, _)| r.center())
             .expect("a run right of the label")
@@ -646,16 +650,29 @@ mod inspector_holds {
         d.click("Extrude", 0).expect("extrude");
         d.settle().expect("settles");
         let field = right_of(&d, "distance");
-        d.click_at(field, egui::PointerButton::Primary, egui::Modifiers::default(), 1)
-            .expect("the distance field");
-        d.key(egui::Key::A, egui::Modifiers { ctrl: true, command: true, ..Default::default() })
-            .expect("select all");
+        d.click_at(
+            field,
+            egui::PointerButton::Primary,
+            egui::Modifiers::default(),
+            1,
+        )
+        .expect("the distance field");
+        d.key(
+            egui::Key::A,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        )
+        .expect("select all");
         let fold = d.find("Reads (Profile 1)", 0).expect("the Reads fold");
         d.move_to(fold);
         d.settle().expect("settles");
         let before = d.find("Reads (Profile 1)", 0).expect("still there");
         d.type_text("zz").expect("types");
-        d.key(egui::Key::Enter, egui::Modifiers::NONE).expect("commits");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE)
+            .expect("commits");
         let after = d.find("Reads (Profile 1)", 0).expect("the fold, after");
         assert!(
             (after.y - before.y).abs() <= 1.0,
@@ -693,7 +710,11 @@ mod inspector_holds {
     fn an_open_path_only_profile_greys_the_sweep_with_the_editors_reason() {
         let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
         profile_with(&mut d, "Add path loop");
-        assert!(d.dump().contains("loop 0 is not closed"), "premise: {}", d.dump());
+        assert!(
+            d.dump().contains("loop 0 is not closed"),
+            "premise: {}",
+            d.dump()
+        );
         d.hover("Extrude", 0).expect("the inspector's Extrude");
         let dump = d.dump();
         assert!(

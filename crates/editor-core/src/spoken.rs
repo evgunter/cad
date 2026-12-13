@@ -61,7 +61,9 @@ use core::fmt;
 pub mod sentence;
 
 use sentence::Readers;
-pub use sentence::{Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence};
+pub use sentence::{
+    ByTag, Lines, Mention, Mentioned, Put, Run, SaidName, SaidNode, SaidVar, Sentence,
+};
 
 use crate::DocumentId;
 use crate::doc::Doc;
@@ -273,7 +275,10 @@ impl Say for SpokenSpace {
                 f.write_str("the space of ")?;
                 f.node(by.mention(node))
             }
-            (None, None) => write!(f, "the space {}", self.id),
+            (None, None) => {
+                f.by_tag(sentence::ByTag::Space(self.id));
+                Ok(())
+            }
         }
     }
 }
@@ -1312,7 +1317,8 @@ impl<'a> Speaker<'a> {
     pub fn read(self, var: crate::var::VarId) -> Sentence {
         Sentence::written(|out| {
             let Some(doc) = self.doc else {
-                return write!(out, "{}", ReadTag(var));
+                out.by_tag(ByTag::Read(var));
+                return Ok(());
             };
             if let Some(name) = doc.speak_var(var) {
                 return out.var(self.var(&SpokenVar::new(var, Some(name))));
@@ -1326,7 +1332,7 @@ impl<'a> Speaker<'a> {
                     out.node(self.node(node))?;
                     write!(out, "'s {port}")
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
     }
@@ -1473,7 +1479,7 @@ impl<'a> Speaker<'a> {
                     write!(out, "the {port} of ")?;
                     out.node(self.node(node))
                 }
-                None => write!(out, "{var}"),
+                None => out.var(self.var(&SpokenVar::new(var, None))),
             }
         })
     }

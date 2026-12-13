@@ -135,8 +135,8 @@ use pncad::document::say;
 use pncad::document::{
     Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
     MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said,
-    Say, Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind,
-    member_of, pose,
+    Say, Sensed, Sentence, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId,
+    VarKind, member_of, pose, sentence,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1560,11 +1560,9 @@ impl core::fmt::Display for PlacementError {
                 "{node} is no placement",
                 node = crate::tree::spelled(node)
             ),
-            Self::NotAMate { mate } => write!(
-                f,
-                "constraint {} of node {} is no mate of its bundle",
-                mate.id, mate.placement
-            ),
+            Self::NotAMate { .. } => {
+                f.write_str("the constraint is no mate of its placement's bundle")
+            }
             Self::KindNotOffered { kind } => write!(
                 f,
                 "the editor reads a {}, not a {kind}",
@@ -1597,6 +1595,9 @@ impl core::fmt::Display for PlacementError {
         }
     }
 }
+
+/// Its nodes are said by [`crate::tree::spelled`].
+impl crate::tree::Plain for PlacementError {}
 
 impl core::error::Error for PlacementError {}
 
@@ -1649,7 +1650,7 @@ pub const NOTHING_OPEN: &str = "pick a body to place it, or a copy to edit its p
 /// mirror tool's (`crate::combine::PlaneEvent`).
 pub(crate) fn pick_lost<P: PickedEntity>(
     f: &mut pncad::document::Sentence,
-    role: impl core::fmt::Display,
+    role: impl crate::tree::Plain,
     pick: &HeldPick<P>,
     by: Speaker<'_>,
 ) -> core::fmt::Result {
@@ -2201,20 +2202,32 @@ fn quarter_turns(q: i32) -> Option<Result<Formula, pncad::document::DimensionErr
 /// on it, and every other formula, is its source as written.
 #[must_use]
 pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
+    let shown = |unit: pncad::quantity::UnitDef, value: f64| {
+        (unit.as_length().is_some() || unit.as_angle().is_some())
+            .then(|| crate::props::shown_value(Some(unit), value).ok())
+            .flatten()
+            .map(|number| format!("{} {}", number.seed(), unit.symbol()))
+    };
     let field = by
         .as_quantity()
         .filter(|quantity| quantity.distribution().is_none())
-        .filter(|quantity| {
-            let unit = quantity.unit();
-            unit.as_length().is_some() || unit.as_angle().is_some()
-        })
-        .and_then(|quantity| {
-            let unit = quantity.unit();
-            crate::props::shown_value(Some(unit), quantity.value())
-                .ok()
-                .map(|number| format!("{} {}", number.seed(), unit.symbol()))
-        });
-    field.unwrap_or_else(|| doc.unparse(by))
+        .and_then(|quantity| shown(quantity.unit(), quantity.value()));
+    // A value read from a variable of its own (VR2: one reader, no
+    // name) reads as that variable's value; its id is the formula
+    // text's, never a person's.
+    let anonymous = || {
+        let var = by.as_var().filter(|&var| doc.var_name(var).is_none())?;
+        match doc.var(var)?.def().free()? {
+            pncad::document::FreeVar::Continuous {
+                value,
+                display_unit,
+                distribution: None,
+                ..
+            } => shown(display_unit.def(), *value),
+            _ => None,
+        }
+    };
+    field.or_else(anonymous).unwrap_or_else(|| doc.unparse(by))
 }
 
 /// **What a person typed in `coord`'s field, as its value**: the text
@@ -2310,6 +2323,8 @@ impl core::fmt::Display for TypedValueError {
         }
     }
 }
+
+impl crate::tree::Plain for TypedValueError {}
 
 impl core::error::Error for TypedValueError {}
 
@@ -3533,27 +3548,30 @@ impl PlacementEditor {
     /// tools' line (`seats::picks_line`), each seat a role, a side as
     /// the bundle wrote it said so.
     #[must_use]
-    pub fn line(&self, row: usize, by: Speaker<'_>) -> String {
+    pub fn line(&self, row: usize, by: Speaker<'_>) -> Sentence {
         let Some(mate) = self.rows().get(row) else {
-            return crate::seats::picks_line(core::iter::empty::<(String, Option<String>)>());
+            return crate::seats::picks_line(core::iter::empty::<(String, Option<Sentence>)>());
         };
         let mut roles = Vec::new();
         for side in [MateSide::On, MateSide::To] {
             let drafted = mate.side(side);
             if let MateSideDraft::Datum(_, said) = drafted {
-                roles.push((side.name().to_owned(), Some(crate::tree::spelled(said))));
+                roles.push((side.name().to_owned(), Some(sentence!(by.mention(said)))));
                 continue;
             }
             if side == MateSide::On && self.draft.as_ref().is_some_and(|d| d.datum) {
-                roles.push((side.name().to_owned(), Some(datum_side_said(mate.kind))));
+                roles.push((
+                    side.name().to_owned(),
+                    Some(Sentence::from(datum_side_said(mate.kind))),
+                ));
                 continue;
             }
             for &seat in MateSeat::of(mate.kind) {
                 let role = seat_role(side, seat);
                 let said = drafted
                     .pick(seat)
-                    .map(|pick| crate::tree::said(&Said(pick, by).sentence()))
-                    .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
+                    .map(|pick| Said(pick, by).sentence())
+                    .or_else(|| drafted.is_written().then(|| Sentence::from("as written")));
                 roles.push((role, said));
             }
         }

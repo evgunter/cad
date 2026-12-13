@@ -862,7 +862,7 @@ impl MemberFault {
     }
 
     fn slot_fault(self, doc: &Doc<ProfileProgram>) -> SlotFault {
-        let said = spoken_by(&self.clone().node_error(), doc).to_string();
+        let said = crate::tree::said(&spoken_by(&self.clone().node_error(), doc));
         SlotFault::Members {
             fault: Box::new(self),
             said,
@@ -2188,7 +2188,8 @@ pub fn bit_equal(a: SlotValue, b: SlotValue) -> bool {
 
 /// **A variable as a person reads it**: its name, or, unnamed, the first
 /// slot in document order that reads it (VR2: "the depth of Extrude
-/// "base plate""), or its tag where no slot does.
+/// "base plate""), or, where no slot does, the operation defining it,
+/// else [`crate::tree::UNNAMED_VARIABLE`] — never its id.
 pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
     if let Some(name) = doc.var_name(var) {
         return name.to_string();
@@ -2207,7 +2208,7 @@ pub fn variable_label(doc: &Doc<ProfileProgram>, var: VarId) -> String {
                 crate::tree::spelled(&doc.spoken(node))
             ))
         })
-        .unwrap_or_else(|| crate::tree::spelled_var(&doc.spoken_var(var)))
+        .unwrap_or_else(|| crate::tree::said(&pncad::document::Speaker::of(doc).read(var)))
 }
 
 /// The `FreeVar` a dimension, a value and a NOTATION mint — the

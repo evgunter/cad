@@ -507,6 +507,7 @@ impl Message {
         for run in said.into().runs() {
             out.append(match run {
                 Run::Words(words) => unmarked(words),
+                Run::ByTag(tagged) => Sentence::from(tagged.clone()),
                 Run::Mention(mention) => {
                     let spelled = crate::tree::said(&Sentence::from(mention.clone()));
                     if spelled.contains(NOTICE_MARK) {
@@ -567,9 +568,9 @@ impl Message {
         &self.said
     }
 
-    /// The sentence shown on the line, as text.
+    /// The sentence shown on the line, as text ([`crate::tree::said`]).
     pub fn text(&self) -> String {
-        self.said.to_string()
+        crate::tree::said(&self.said)
     }
 
     /// Whether anything will say its news again.
@@ -2821,7 +2822,7 @@ pub fn check_rows(
                     let FindingSubject::Var(var) = finding.subject else {
                         unreachable!("only a variable's finding is about no node")
                     };
-                    (Selection::Variable(var), by.read(var).to_string())
+                    (Selection::Variable(var), crate::tree::said(&by.read(var)))
                 }
             };
             CheckRow {

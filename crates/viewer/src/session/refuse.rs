@@ -1318,9 +1318,10 @@ impl Refusal {
             ),
             Self::BundleStale { node: held } => say!(
                 out,
+                "the bundle of ",
                 node(held),
-                "'s bundle changed since the editor loaded it; the editor's draft was not \
-                 written — the editor now shows the bundle as it is"
+                " changed since the editor loaded it; the editor's draft was not written — \
+                 the editor now shows the bundle as it is"
             ),
             Self::PlaceOnACopy { copy } => say!(
                 out,

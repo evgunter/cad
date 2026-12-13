@@ -1780,8 +1780,8 @@ pub fn said_text<T: crate::Say + ?Sized>(value: &T) -> String {
 /// rather than the mention itself. A sentence that flattened a value
 /// with a sentence (`{value}` inside a `say` body) carries its mentions
 /// as such words, which the viewer cannot link; the law rows over the
-/// refusal corpora hold that none does. An absent node is words by
-/// design and is spelled lower-case (`node <tag>`), so it is not one.
+/// refusal corpora hold that none does. An absent node is a
+/// [`crate::ByTag`] run, not words, so it is not one.
 #[must_use]
 pub fn spelled_mention(said: &crate::Sentence) -> Option<String> {
     said.runs().iter().find_map(|run| match run {

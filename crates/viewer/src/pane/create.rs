@@ -5,7 +5,7 @@
 
 use eframe::egui;
 use pncad::document::{
-    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Speaker, TracePassage,
+    DimensionError, DocumentId, Formula, Node, RecipeNodeId, Said, Sentence, Speaker, TracePassage,
     TraceSense,
 };
 use pncad::quantity::WrittenLength;
@@ -101,8 +101,10 @@ pub(crate) fn seats_row(
     seats: &Seats,
     by: Speaker<'_>,
     theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
 ) -> Option<(usize, SplitHalf)> {
-    crate::widgets::message_toned(ui, seat_line(seats, by), theme, Tone::Advisory);
+    picks_line_ui(ui, &seat_line(seats, by), on_screen, theme, ops);
     half_rows(
         ui,
         (0..2)
@@ -242,8 +244,24 @@ pub(crate) fn mate_picks_row(
     row: usize,
     by: Speaker<'_>,
     theme: &Theme,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    ops: &mut Vec<SessionOp>,
 ) {
-    crate::widgets::message_toned(ui, tool.line(row, by), theme, Tone::Advisory);
+    picks_line_ui(ui, &tool.line(row, by), on_screen, theme, ops);
+}
+
+/// **A held-picks line, drawn**: a sentence in the advisory voice,
+/// each node it names a link, a node `on_screen` does not hold in
+/// words with its tag on hover (G4); a click on a link selects.
+pub(crate) fn picks_line_ui(
+    ui: &mut egui::Ui,
+    line: &Sentence,
+    on_screen: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    theme: &Theme,
+    ops: &mut Vec<SessionOp>,
+) {
+    let followed = crate::widgets::sentence(ui, line, on_screen, Some((theme, Tone::Advisory)));
+    ops.extend(followed.map(SessionOp::Follow));
 }
 
 /// **A text field that buffers what is typed until it loses focus**:
@@ -1161,11 +1179,12 @@ impl ViewerBehavior<'_> {
             }
         };
         crate::widgets::message(ui, ToolKind::Assertion.says(&prompt));
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         assertion_claim_rows(ui, self.drafts);
         let measure = self.drafts.assertion_measure;
@@ -1314,7 +1333,7 @@ impl ViewerBehavior<'_> {
                         .push(frame::tool_news(&ToolKind::Place.refuses(&error))),
                 }
             }
-            mate_picks_row(ui, &tool, at, by, &self.theme);
+            mate_picks_row(ui, &tool, at, by, &self.theme, self.session.doc(), self.ops);
             if tool.incomplete(at) {
                 crate::widgets::message_toned(ui, INCOMPLETE_MATE, &self.theme, Tone::Advisory);
             }
@@ -1471,29 +1490,40 @@ impl ViewerBehavior<'_> {
             },
             |op| self.session.bundle_judgement(op),
         );
+        // A sentence, drawn as one: a refusal's nodes are links, and a
+        // node the document no longer holds is words with its tag on
+        // hover (G4).
+        let pending = |rest: Sentence| {
+            let mut line = Sentence::from(format!("{} ", crate::pane::profile::PENDING));
+            line.append(rest);
+            line
+        };
         let said = match &held {
             crate::placement::HeldDraft::Quiet => None,
-            crate::placement::HeldDraft::Refused(refusal) => Some((
-                format!("{} {refusal}", crate::pane::profile::PENDING),
-                Tone::Actionable,
-            )),
+            crate::placement::HeldDraft::Refused(refusal) => {
+                Some((pending(refusal.said(Speaker::TAG, None)), Tone::Actionable))
+            }
             crate::placement::HeldDraft::WaitsUnwritten => Some((
-                format!(
-                    "{} the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
-                    crate::pane::profile::PENDING
-                ),
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document, and writes no bundle yet: the copy is drawn where the document stands it",
+                )),
                 Tone::Advisory,
             )),
             crate::placement::HeldDraft::Waits(_) => Some((
-                format!(
-                    "{} the change waits for the picture to answer the document: the copy is drawn where it would stand",
-                    crate::pane::profile::PENDING
-                ),
+                pending(Sentence::from(
+                    "the change waits for the picture to answer the document: the copy is drawn where it would stand",
+                )),
                 Tone::Advisory,
             )),
         };
         if let Some((sentence, tone)) = said {
-            crate::widgets::message_toned(ui, sentence, &self.theme, tone);
+            let followed = crate::widgets::sentence(
+                ui,
+                &sentence,
+                self.session.doc(),
+                Some((&self.theme, tone)),
+            );
+            self.ops.extend(followed.map(SessionOp::Follow));
         }
         // Cancel first on its line, so the discard arriving beside it
         // moves no control.
@@ -1534,14 +1564,12 @@ impl ViewerBehavior<'_> {
         match tool.asking() {
             None => {}
             Some(crate::placement::PlaceAsk::Name { source, .. }) => {
-                let read = doc
-                    .source(*source)
-                    .map_or_else(|| doc.spoken_var(*source), |body| doc.spoken_var(body.read));
+                let read = doc.source(*source).map_or(*source, |body| body.read);
                 crate::widgets::message_toned(
                     ui,
                     ToolKind::Place.says(&format_args!(
                         "placing {read} again shares its source: name it",
-                        read = crate::tree::spelled_var(&read)
+                        read = crate::props::variable_label(doc, read)
                     )),
                     &self.theme,
                     Tone::Actionable,
@@ -1592,7 +1620,7 @@ impl ViewerBehavior<'_> {
                 ui.horizontal_wrapped(|ui| {
                     for &source in sources {
                         if ui
-                            .button(crate::tree::spelled_var(&doc.spoken_var(source)))
+                            .button(crate::props::variable_label(doc, source))
                             .clicked()
                         {
                             chosen = Some(source);
@@ -2242,11 +2270,12 @@ impl ViewerBehavior<'_> {
             ui,
             ToolKind::Boolean.says(&boolean_prompt(tool.operation())),
         );
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         if let Some((pick, half)) = half_rows(ui, boolean_waiting(&tool), &self.theme) {
             self.tools.choose_half(pick, half);
@@ -2288,7 +2317,7 @@ impl ViewerBehavior<'_> {
                     })
                 });
         crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
-        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        picks_line_ui(ui, &line, self.session.doc(), &self.theme, self.ops);
         if self.tool_commit_row(ui, ToolKind::Loft, held, work)
             && let Some(open) = self.tools.loft_mut()
         {
@@ -2318,7 +2347,7 @@ impl ViewerBehavior<'_> {
             &self.theme,
             Tone::Advisory,
         );
-        crate::widgets::message_toned(ui, line, &self.theme, Tone::Advisory);
+        picks_line_ui(ui, &line, self.session.doc(), &self.theme, self.ops);
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work)
             && let Some(tool) = self.tools.shell_mut()
         {
@@ -2334,11 +2363,12 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::widgets::message(ui, ToolKind::Split.says(&SPLIT_PICKS));
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         let waiting = tool
             .seats()
@@ -2369,7 +2399,13 @@ impl ViewerBehavior<'_> {
                 crate::tree::said(&pncad::document::sentence!(by.node(tool.node()))),
             )),
         );
-        crate::widgets::message_toned(ui, tool.line(by), &self.theme, Tone::Advisory);
+        picks_line_ui(
+            ui,
+            &tool.line(by),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
         let waiting = tool.awaits_half().then(|| (0, tool.slot().label()));
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
@@ -2390,11 +2426,12 @@ impl ViewerBehavior<'_> {
                 &"pick a face: its body mirrors across it — pick another face to mirror across that one; the body becomes its symmetric part, the body and its image fused",
             ),
         );
-        crate::widgets::message_toned(
+        picks_line_ui(
             ui,
-            tool.line(frame::landed_speaker(self.session.landed_pair())),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
             &self.theme,
-            Tone::Advisory,
+            self.ops,
         );
         let waiting = tool
             .seats()
@@ -2426,6 +2463,8 @@ impl ViewerBehavior<'_> {
             tool.seats(),
             frame::landed_speaker(self.session.landed_pair()),
             &self.theme,
+            self.session.doc(),
+            self.ops,
         ) {
             self.tools.choose_half(seat, half);
         }
@@ -2489,6 +2528,8 @@ impl ViewerBehavior<'_> {
             tool.seats(),
             frame::landed_speaker(self.session.landed_pair()),
             &self.theme,
+            self.session.doc(),
+            self.ops,
         ) {
             self.tools.choose_half(seat, half);
         }
@@ -2907,7 +2948,9 @@ mod tests {
         // The speaker the panel is drawn with.
         let by = crate::frame::landed_speaker(Some((&doc, &evaluation)));
         let painted = |tool: &PlacementEditor| {
-            painted_text(|ui| mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT))
+            painted_text(|ui| {
+                mate_picks_row(ui, tool, 0, by, &Theme::DEFAULT, &doc, &mut Vec::new());
+            })
         };
         assert_eq!(painted(&PlacementEditor::new()), "none picked");
         // The editor on the copy: a pick on it is `on`, a pick on any
@@ -2951,7 +2994,7 @@ mod tests {
             painted_text(|ui| {
                 crate::widgets::message_toned(
                     ui,
-                    tool.line(Speaker::of(&doc)),
+                    crate::tree::said(&tool.line(Speaker::of(&doc))),
                     &Theme::DEFAULT,
                     Tone::Advisory,
                 );
@@ -3007,7 +3050,10 @@ mod tests {
         tool.pick(&doc, split);
         let mut chosen = None;
         let drawn = painted_after_clicking(crate::tree::split_half_label(SplitHalf::Below), |ui| {
-            if let Some(choice) = seats_row(ui, tool.seats(), Speaker::of(&doc), &Theme::DEFAULT) {
+            let by = Speaker::of(&doc);
+            if let Some(choice) =
+                seats_row(ui, tool.seats(), by, &Theme::DEFAULT, &doc, &mut Vec::new())
+            {
                 chosen = Some(choice);
             }
         });
@@ -3034,9 +3080,9 @@ mod tests {
             let mut tool = BooleanTool::new();
             tool.pick(&doc, row);
             assert!(
-                tool.line(Speaker::of(&doc)).contains("every member"),
+                crate::tree::said(&tool.line(Speaker::of(&doc))).contains("every member"),
                 "{}",
-                tool.line(Speaker::of(&doc))
+                crate::tree::said(&tool.line(Speaker::of(&doc)))
             );
             let mut chosen = None;
             let drawn = painted_after_clicking(target, |ui| {

@@ -696,7 +696,9 @@ fn join_words(Join { at, read }: Join, by: Speaker<'_>) -> Sentence {
         // came through is the name's own, and two carries through two
         // reads are two names.
         None => sentence!(
-            format_args!(", through {} at ", crate::spoken::ReadTag(read)),
+            ", through ",
+            Sentence::from(crate::ByTag::Read(read)),
+            " at ",
             by.node(at)
         ),
     }
