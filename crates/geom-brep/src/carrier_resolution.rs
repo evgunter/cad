@@ -44,7 +44,7 @@ const RESOLUTION_ROUNDINGS: f64 = 32.0;
 /// [`RESOLUTION_ROUNDINGS`] roundings of the terms its points are
 /// summed from — a conic's semi-axes, twice its [`speed_hi`] at most,
 /// and an ellipse held on its arc its offsets from the anchor and the
-/// anchor's own ([`geom::Conic::summand_length`]); a line's reach
+/// anchor's own ([`geom::Conic::summand_reach`]); a line's reach
 /// `|dir|·τ` — and one of the parameter, `u·τ` times
 /// [`speed_hi`], `τ` the window's larger end in magnitude. `None` for a
 /// kind with no honest bound here: a spiric, whose radial root loses
@@ -54,11 +54,11 @@ pub fn resolution<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Option<T>
     let speed = speed_hi(carrier)?;
     let tau = t0.abs().max(t1.abs());
     // `speed_hi` answers a line and the conics alone.
-    let summands = match carrier.conic() {
-        Some(conic) => conic.summand_length((t0, t1)),
-        None => speed * tau,
+    let reach = match carrier.conic() {
+        Some(conic) => conic.summand_reach((t0, t1)),
+        None => tau,
     };
-    Some(T::from_f64(UNIT_ROUNDOFF) * (T::from_f64(RESOLUTION_ROUNDINGS) * summands + speed * tau))
+    Some(T::from_f64(UNIT_ROUNDOFF) * speed * (T::from_f64(RESOLUTION_ROUNDINGS) * reach + tau))
 }
 
 #[cfg(test)]
