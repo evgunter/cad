@@ -341,3 +341,22 @@ For the last one the fix pass conforms to G4 as written (defaults are never offe
 **Part fork → `[ev]` PR 9149** (`ux/ev-part-product`, protocol 97a6ab3606). The three designers converged after two rounds. Fork-log row 9149 holds the recommendation half; labels and tokens are kept privately for the second commit. The row's file exists on both this branch and the PR branch, so expect a trivial add/add conflict when the second of them merges: take 9149's version.
 
 **Loft and holes forks.** Both are in round 2. Each crossed in round 1, so round 2 asks the question beneath each split.
+
+## 2026-12-13: the holes and loft forks go to Ev
+
+**The holes fork → `[ev]` PR 9153** (`ux/ev-holes-checks`). Two designers converged after four rounds:
+- connectedness reads each `⊔`'s arrivals and the product, with a derived count, as a caution; this edits CHECKS.md DS6;
+- "takes nothing" is reported at the operation, as a caution; a fused family whose copies all stand apart is exempt;
+- the combine re-targets the placement instead of stacking an identity copy;
+- a pick on a member in a list seat reads the whole family;
+- the bottom-plane cautions are a COINCIDE defect.
+
+The two designers swapped places on where to ask about the datum. That is a question of how to ask Ev, so I decided it: question 2 on the same PR, not blocking the merge. Fork-log row 9153 is in the two-designer table.
+
+**The loft fork → `[ev]` PR 9154** (`ux/ev-loft-circle`). Three designers converged after four rounds. The sweep README gains the circle clause: a whole circle is cut at the points facing its neighbour's vertices, and this waits on PR 7454. Unequal vertex counts refuse as a limitation that names match points. A circle between two sections with corners refuses, with a `circle_split` lead. Two notes:
+- **LATHE's by-run row.** It removes the station workaround for 5-to-4; the recommendation is to accept that. The skin cannot tell a written station from a fillet's run-in; all three designers checked this in code.
+- **Left to the build.** Two G6 wording details.
+
+Fork-log row 9154 is in the three-designer table, beside 9149. Expect an adjacent-insert conflict in DESIGN-FORK-LOG.md when the second of them merges; keep both rows.
+
+The relay row (a circle between two cornered sections, with its coincidence decision) is still to be filed. A side-rows lane (`ux/side-rows`) is filing the designers' off-question findings.
