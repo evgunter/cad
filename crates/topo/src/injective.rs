@@ -18825,7 +18825,7 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
     });
     let lift = |p: [f64; 3]| Point3::new(at(p[0]), at(p[1]), at(p[2]));
     let q = lift(o);
-    (spans || true).then(|| (q, (lift(a) - q).cross(lift(b) - q)))
+    spans.then(|| (q, (lift(a) - q).cross(lift(b) - q)))
 }
 
 /// **Whether two planar conics' lifted frames hold one plane, as one
