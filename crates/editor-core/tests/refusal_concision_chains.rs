@@ -759,7 +759,13 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `SeedError`'s arms, for the `Seed/` rows.
-    const SEED_ERROR: SeedError = [UnknownVar, CountVar, SeedOnNonFreeVar, TangentUnrepresentable];
+    const SEED_ERROR: SeedError = [
+        UnknownVar,
+        CountVar,
+        SeedOnNonFreeVar,
+        TangentUnrepresentable,
+        SlotUnrepresentable,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -5429,6 +5435,17 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                     editor_core::VarId::new(0, tagged(7)),
                     Some(VarName::from_static("width")),
                 ),
+            },
+        ),
+        (
+            "SlotUnrepresentable",
+            SeedError::SlotUnrepresentable {
+                var: editor_core::SpokenVar::new(
+                    editor_core::VarId::new(0, tagged(7)),
+                    Some(VarName::from_static("width")),
+                ),
+                slot: 2,
+                slots: 2,
             },
         ),
     ];

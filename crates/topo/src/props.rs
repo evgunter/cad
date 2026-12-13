@@ -9825,9 +9825,9 @@ where
 /// geometry beyond it (trait docs). The base-scalar evaluation
 /// of the same recipe is where these bits are validated — the DL3
 /// pairing obligation.
-impl<T: AtRestPolicy> AtRestPolicy for geom_core::Dual<T>
+impl<T: AtRestPolicy, D> AtRestPolicy for geom_core::Dual<T, D>
 where
-    geom_core::Dual<T>: Decide<Value = T>
+    geom_core::Dual<T, D>: Decide<Value = T>
         + geom_core::TangentTransport
         + geom_brep::ScalarLanes
         + geom_brep::curve_face::StoresCrossing,

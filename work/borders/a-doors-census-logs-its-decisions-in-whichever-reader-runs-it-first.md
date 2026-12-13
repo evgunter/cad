@@ -55,3 +55,5 @@ reader's log is a function of its inputs. Then the store's exclusion
 can go. A row: two readers of one door evaluated in both orders, and a
 reader rebuilt over a prior's door, each holding the log a fresh
 evaluation holds.
+
+- 2026-12-13 — the same holds for the symbolic record a census's gather leaves (BOXFINISH's gather-records review). Since that unit the census gathers over its door's own record whoever asks (`product::Census`'s `record`), so what it READS no longer follows the asker; what it LEAVES still does. One `⊔` of two cylinders (`the_gather_reads_the_records_of_what_it_gathers::two_cylinders`), asked first by a union reading a copy of the door (through `Carry::kept`, inside the union's scope) and, in another replay, first by the product's gather: the same registrations read and the same counts, and a `Product::sym` with 692 roots of different ids each way; the same with the gather's reads switched off, so it is the scope the census runs in, not what it reads. The reviewer's row `review_gather_records::a_doors_census_reads_one_record_whoever_asks_first` compares the read count only, and says why. (gather-records lane, from its review)
