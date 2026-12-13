@@ -1549,12 +1549,16 @@ impl<T: Real> SectionConic<T> {
         self.conic().derivative_at(theta)
     }
 
-    /// **The same conic seamed at the principal vertex nearest `theta`**,
-    /// in this frame's eccentric anomaly ([`geom::Curve3::seamed_near`]).
-    /// A circle is returned as it is: its parameter resolves to its
-    /// radius everywhere.
-    fn seamed_near(self, theta: T) -> Self {
-        match self.carrier.seamed_near(theta).and_then(section_conic) {
+    /// **The same conic seamed at the end nearer `theta` of one axis the
+    /// conic alone decides** ([`geom::Ellipse::seamed_across`]), so every
+    /// arc of one section is stated as an exact restatement of every
+    /// other. A circle is returned as it is: its parameter resolves to
+    /// its radius everywhere.
+    fn seamed_across(self, theta: T) -> Self
+    where
+        T: Decide,
+    {
+        match self.carrier.seamed_across(theta).and_then(section_conic) {
             Some(seamed) => Self {
                 square: self.square,
                 ..seamed
@@ -2108,12 +2112,11 @@ fn oriented_arc<T: Decide>(
 /// **A chord's arc of `curve`**, from `p1` to `p2` (to `p1` again, a
 /// whole turn, where `p2` is `None`), leaving `p1` counterclockwise
 /// about the section's normal or against it: [`oriented_arc`] on a
-/// conic seamed at the principal vertex nearest the arc's middle
-/// ([`SectionConic::seamed_near`]), so its window is a short signed span
-/// about the seam; a whole turn is seamed nearest its site. An ellipse
-/// held on its arc keeps its parameter's zero at its anchor, which no
-/// re-seam moves, and its window is read about that. An oval is taken
-/// as it stands, in the torus's minor angle.
+/// conic seamed at the end of its one seam axis nearer the arc's middle
+/// ([`SectionConic::seamed_across`]), a whole turn nearer its site; an
+/// ellipse held on its arc keeps its parameter's zero at its anchor,
+/// which no re-seam moves. An oval is taken as it stands, in the torus's
+/// minor angle.
 fn chord_arc<T: Decide>(
     curve: SectionCurve<T>,
     face: FaceKey,
@@ -2136,7 +2139,7 @@ fn chord_arc<T: Decide>(
                 Some(p2) if ccw => th1 + turn.run_from(th1, conic.param(p2)) * half,
                 Some(p2) => th1 - turn.run_from(conic.param(p2), th1) * half,
             };
-            SectionCurve::Conic(conic.seamed_near(middle))
+            SectionCurve::Conic(conic.seamed_across(middle))
         }
         oval @ SectionCurve::Oval(_) => oval,
     };
@@ -2187,7 +2190,7 @@ fn same_site<T: Decide>(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Leave<T: Real> {
     /// Each matched half and the direction at its site.
-    pub(crate) at: [(HalfEdgeKey, Vec3<T>); 2],
+    pub(crate) at: [(HalfEdgeKey, Vec3<T::Value>); 2],
     /// Which quantity the directions are.
     pub(crate) datum: Datum,
 }
@@ -2209,8 +2212,9 @@ pub(crate) enum Datum {
 /// One end's departure, as a chord reads it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Departure<T: Real> {
-    /// The section's direction at the chord's start.
-    pub(crate) dir: Vec3<T>,
+    /// The section's direction at the chord's start, on the value
+    /// channel: a chord decides its candidate by it.
+    pub(crate) dir: Vec3<T::Value>,
     /// What `dir` measures.
     pub(crate) datum: Datum,
 }
@@ -2271,15 +2275,20 @@ fn arc_leaving_as<T: Decide>(
         what: "the section's direction of departure handed to a chord end has no \
                component along the section there",
     };
-    let tangent = conic.tangent(conic.param(p1));
+    // Decided on the value channel, where the departure is.
+    let tangent = conic.tangent(conic.param(p1)).map(Real::without_tangent);
     let along = leave.dir.dot(tangent) / tangent.norm();
+    let conic_lever = conic.lever().without_tangent();
     const CHORD_LEAVE_GERM: &str = "chord_arc_leave_germ";
     const CHORD_LEAVE_SECTION: &str = "chord_arc_leave_section";
     let (name, margin) = match leave.datum {
-        Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic.lever())),
+        Datum::Germ => (CHORD_LEAVE_GERM, Margin::levered(along, conic_lever)),
         Datum::Section => (
             CHORD_LEAVE_SECTION,
-            Margin::levered(along, geom_brep::curvature_lever_arm(wall, p1)),
+            Margin::levered(
+                along,
+                geom_brep::curvature_lever_arm(wall, p1).without_tangent(),
+            ),
         ),
     };
     match decide(name, margin, band).map_err(escalated)? {
@@ -2290,7 +2299,7 @@ fn arc_leaving_as<T: Decide>(
                 let cosine = along / leave.dir.norm();
                 match decide(
                     "chord_arc_leave_section_aligned",
-                    Margin::levered(cosine, conic.lever()),
+                    Margin::levered(cosine, conic_lever),
                     band,
                 )
                 .map_err(escalated)?
@@ -3261,10 +3270,11 @@ fn carried_chord_spec<T: Decide>(
     let up = match at_end {
         Some(up) => up,
         None => {
+            let tangent = tangent.map(Real::without_tangent);
             let along = leave.dir.dot(tangent) / tangent.norm();
             match decide(
                 "chord_carried_leave",
-                Margin::levered(along, ctx.lever),
+                Margin::levered(along, ctx.lever.without_tangent()),
                 band,
             )
             .map_err(escalated)?
@@ -3425,7 +3435,7 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// The locus certificate of a chord the partner operand already
     /// minted on this curve ([`Self::keep`]), which the edge door reads
     /// where its support is a chord's here.
-    kept: Option<geom_brep::LocusCertificate<T>>,
+    kept: Option<geom_brep::HeldLocus<T>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
     /// an arc of two faces' carried section.
     carried: bool,
@@ -3462,7 +3472,7 @@ impl<T: Real> SegmentCurve<T> {
 
     /// Hands the curve the locus certificate of a chord the partner
     /// operand minted on the same section, for this operand's chords.
-    pub(crate) fn keep(&mut self, locus: Option<geom_brep::LocusCertificate<T>>) {
+    pub(crate) fn keep(&mut self, locus: Option<geom_brep::HeldLocus<T>>) {
         self.kept = locus;
     }
 }

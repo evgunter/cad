@@ -152,12 +152,17 @@
 //! - **Equal semi-axes are an ellipse.** Whether a configuration is a
 //!   circle or an ellipse is decided once by its pose (a section table's
 //!   tilt reading), never by comparing the semi-axes.
-//! - **The seam.** A caller seams an ellipse at the principal vertex
-//!   nearest the part of it in use ([`Ellipse::seamed_near`]), so the
-//!   parameter there is near zero. On an ellipse held at its centre the
-//!   parameter then resolves to the scale of that part. On one held on
-//!   its arc the parameter's zero is the anchor, which its construction
-//!   put on the arc it serves, and a re-seam leaves it there ("Where a
+//! - **The seam.** A section's arcs are seamed at an end of one axis
+//!   the ellipse decides ([`Ellipse::seamed_across`]), the end nearer the
+//!   arc, so every arc of one section is an exact restatement of the
+//!   others: a quarter turn rounds, and two arcs seamed a quarter apart
+//!   would state two curves. On an ellipse held at its centre an arc's
+//!   parameter then lies within a quarter turn of zero. Re-seaming one
+//!   at the principal vertex nearest a part of it
+//!   ([`Ellipse::seamed_near`]) puts the parameter there near zero, at
+//!   the cost of that rounding. On one held on its arc the parameter's
+//!   zero is the anchor, which its construction put on the arc it serves,
+//!   and no re-seam moves it ("Where a
 //!   conic is held").
 //! - **One branch rule.** A point's parameter is its direction
 //!   ([`Conic::azimuth`]) read within half a turn of a reference
@@ -1853,6 +1858,57 @@ impl<T: Real> Ellipse<T> {
         // The direction's cosine in the turned frame, `θ − π/2`, is `sin`.
         let back = T::zero() - turn.select_le_zero(cos, sin);
         self.quarter_turned_where(turn).half_turned_where(back)
+    }
+
+    /// **The same ellipse seamed at an end of one axis, the end picked
+    /// by the eccentric anomaly `theta`**, the axis read off this ellipse
+    /// alone and never off `theta`: the minor axis for one held at its
+    /// centre, so a quarter turn from the seam lies at a major vertex,
+    /// where the ellipse moves slowest. An ellipse held on its arc is
+    /// returned as it is: its parameter's zero is its anchor, which no
+    /// re-seam moves ([`Self::seamed_toward`]). The
+    /// end is the one `theta`'s direction has a positive component toward,
+    /// so `theta`'s parameter on the result lies within a quarter turn of
+    /// zero. On an ellipse held at its centre the parameter's own rounding
+    /// then moves a point by at most `|θ|·speed ≈ 0.56·u·a` on a thin
+    /// ellipse, rising to `π/2·u·a` on a near-circle, under the `π·u·r` a
+    /// circle's parameter carries.
+    ///
+    /// Either axis and either end state this ellipse's point set, so both
+    /// are choices between sound statements, not decisions: each is made
+    /// on its sign alone ([`choose`], under ledger row F52), a tie keeping
+    /// the stored seam, and never refuses or hulls. One ellipse's stored
+    /// numbers always pick one axis, by one rounding where it turns, so
+    /// any two ellipses this seams from one ellipse are each among the
+    /// other's [restatements](Self::restatements).
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Self
+    where
+        T: Decide,
+    {
+        if let Held::Arc { .. } = self.held {
+            return *self;
+        }
+        let (sin, cos) = theta.sin_cos();
+        let minor = matches!(
+            choose(
+                "conic_seam_axis",
+                Margin::of(self.semi_u.get() - self.semi_v.get()),
+                "F52"
+            ),
+            Pick::Positive
+        );
+        // `θ`'s cosine in the frame turned a quarter on, `θ − π/2`, is
+        // `sin θ`.
+        let (axis, along) = if minor {
+            (self.quarter_turned_where(T::one()), sin)
+        } else {
+            (*self, cos)
+        };
+        match choose("conic_seam_end", Margin::of(along), "F52") {
+            Pick::Negative => axis.half_turned_where(T::one()),
+            Pick::Positive | Pick::Tie => axis,
+        }
     }
 
     /// `(sin, cos)` of the eccentric anomaly at the parameter `theta`, and

@@ -8363,7 +8363,7 @@ pub trait AtRestPolicy:
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError>;
 
     /// **This scalar's edge door at rest**: what
@@ -8420,13 +8420,17 @@ pub trait AtRestPolicy:
     >;
 
     /// **This scalar's certification lane, or `None` where it does not
-    /// certify**: what a spline chart's certified arm is read through,
-    /// the lower end of the bracket the boolean's seam reading levers a
+    /// certify**: what the boolean's seam reading reads a spline chart's
+    /// certified arm through, the lower end of the bracket it levers a
     /// spline face's normal over ([`geom_brep::classify_seam`],
-    /// [`geom_brep::NurbsLane::chart_arm`]) and a spline pierced face's
-    /// lever. The bound is read from certified curvature bounds, at the
-    /// certifying scalars alone; a dual answers `None`, and the seam
-    /// reads smooth or escalates, never transverse.
+    /// [`geom_brep::NurbsLane::chart_arm`]). The bound is read from
+    /// certified curvature bounds, at the certifying scalars alone; a
+    /// dual answers `None`, and the seam reads smooth or escalates,
+    /// never transverse
+    /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
+    /// A pierced spline face's lever and a charge's are read on the
+    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
     /// What this scalar holds [`AtRestPolicy::nurbs_lane`]'s lane as: the
@@ -8828,7 +8832,7 @@ impl AtRestPolicy for f64 {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9047,7 +9051,7 @@ impl AtRestPolicy for geom_core::Probe {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9264,7 +9268,7 @@ impl AtRestPolicy for geom_core::interval::Interval {
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9471,7 +9475,7 @@ where
         reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         stated: Option<&geom_brep::StatedImage<Self>>,
-        locus: &[&geom_brep::LocusCertificate<Self>],
+        locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::certifying_attach(
             spec, start, end, surfaces, reach, band, stated, locus,
@@ -9695,7 +9699,7 @@ where
         _reach: geom_brep::ReachBounds<'_, Self>,
         band: Band,
         _stated: Option<&geom_brep::StatedImage<Self>>,
-        _locus: &[&geom_brep::LocusCertificate<Self>],
+        _locus: &[&geom_brep::HeldLocus<Self>],
     ) -> Result<geom_brep::EdgeCurve<Self>, geom_brep::CertifyError> {
         crate::policy_lane::minting_attach(spec, surfaces, band)
     }

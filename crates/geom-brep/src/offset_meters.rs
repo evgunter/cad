@@ -867,8 +867,6 @@ pub enum ChartArmRefusal {
     /// The point or the reach is poisoned, or wider than a point at the
     /// scalar.
     Poisoned,
-    /// The scalar has no certified lane to read the bound at.
-    NoLane,
 }
 
 /// The distance from `p` to `cell`'s spatial enclosure ([`chart_arm`]):
