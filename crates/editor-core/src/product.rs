@@ -1213,9 +1213,10 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// # Panics
     ///
     /// Where the census already holds another record: one census
-    /// reached from two values of one node that closed with different
-    /// records (a member of a family carrying an earlier member's
-    /// census, under the one node both close at), which no door builds.
+    /// shared by two values of one node that closed with different
+    /// records (two members of a family, which share a node), which no
+    /// op builds: each member's door builds its own census, and a node
+    /// reads no member of its own family.
     pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
         let held = self.record.get_or_init(|| Arc::clone(record));
         if **held != **record {
