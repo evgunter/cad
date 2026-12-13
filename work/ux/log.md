@@ -446,3 +446,20 @@ or name, not by the instance. Everything is accepted. 9155 now
 stacks on ux/inspector (9151) so its written arm goes through the
 same plain-text door. The reviewer's tests are on
 `ux/mate-picks-reviewer-tests`.
+
+## 2026-12-13: four reviews started while CI queues
+
+The lanes' gates sit queued behind the account's runs (profile-rows
+reported about 50 minutes queued). That wait is a runner-queue
+finding, not a CI-duration one. So the reviews start on each lane's
+PR head now rather than at `gate ok`:
+- 9163 (failed-profile-loops): FULL, Opus.
+- 9164 (draw-on-datum): FULL, Opus.
+- 9161 (profile-rows): FULL, Opus; it stacks on inspector, which is
+  mid fix pass.
+- 9168 (failure-at-site): FULL, Fable, as the user's cross-model
+  exception. It reshapes how a node's failure is carried from
+  editor-core to every viewer surface, an architectural change whose
+  impact is broad, so a second model's read is worth its cost.
+
+Each lane holds its head unless CI goes red on its own change.
