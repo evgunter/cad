@@ -126,3 +126,29 @@ The probe the row asked for, on main as PR 7543 left it.
   named is a long piece's Taylor bound: `F″` carries a relative rounding
   of `δY/s`, which could cancel against a large `F(m)` at a clear
   decision. Neither sweep met it.
+
+## Measured far (2026-12-13, `conic/level-jet`)
+
+`b` with semi-axes `(L, L/3)`, `L` 1e2 to 1e9, its major vertex at
+(123.4, −56.7, 0) in the box. It is held either at its far centre or on
+its arc at that vertex, and read at the vertex and 50 m along the arc.
+
+- **The jet**, against exact rationals over the stored numbers. Held on
+  its arc, `δF/|∇F|` is at most 1.6e-14 m at every `L`, and 3e-15 m from
+  `L` 1e4 up. Held at its centre it is 2·u·L: 2.3e-12 m at `L` 1e4
+  (2.3 bands at 1e-12), 2.4e-10 m at 1e6, 2.7e-7 m at 1e9. That is the
+  `−1` of the centre form.
+- **Definite verdicts.** `meet` in both orders against a circle (radius
+  1 or 30) set at the arc point, coplanar or tilted 0.3 rad, ±3 to
+  ±1e3 Kε off. Truth is the exact level along the circle's evaluated
+  points. A placement from `b`'s own evaluated point is not truth: held
+  at a centre 1e9 off, that point stands 2e-8 m off the stored curve.
+  - Arc-held: 576 reads at ε `EPS_MIN` and 1e-12, all right, none refused.
+  - Centre-held: 2 wrong, at `L` 1e6, ε `EPS_MIN`, 50 m along the arc.
+    The circle, radius 30 and coplanar, crosses the stored curve 9.4e-12 m
+    deep (4.8 Kε) and `meet` reads no meeting in both orders, through
+    `coplanar_ellipses`'s `Level`, whose rounding there is 2.4e-10 m.
+    Every other far centre-held read is right or refused.
+  - Such a carrier is past the edge certificate's size limit at that ε,
+    so no built body holds it. The curve-level door `curve_pair::meet`
+    answers it.
