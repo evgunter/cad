@@ -630,7 +630,7 @@ pub(crate) fn edit_door_ui(
                 .map(|(row, (view, held))| match view {
                     Ok(step) => StepRow::Step(step),
                     Err(_) => StepRow::Written(
-                        held.words(
+                        held.words_after_verb(
                             landed,
                             args.rows.get(row).map_or(&[], Vec::as_slice),
                             notation,
@@ -1221,8 +1221,10 @@ pub(crate) fn notation_row(
 pub(crate) enum StepRow {
     /// A step at plain numbers.
     Step(Step<f64>),
-    /// A step shown as written: its words, and the path verb it is
-    /// written with, which hovers as any row's verb does
+    /// A step shown as written: its words after its verb
+    /// ([`crate::sketch::HeldStep::words_after_verb`]), and the path
+    /// verb it is written with, which the row says by its phrase at the
+    /// row's tip and hovers as any row's verb does
     /// ([`sketch::verb_hover`]).
     Written(String, Option<Verb>),
     /// A row with no verb yet ([`crate::drafts::Row::Blank`]): its verb
@@ -1355,27 +1357,8 @@ pub(crate) fn step_rows_ui(
         .iter()
         .map(|&place| tips.get(place).copied().flatten())
         .collect();
-    // The first step a list of steps puts where it is not well-typed,
-    // with the tip it lands on: what the lattice refuses in it.
-    let refusal = |list: &[Step<f64>]| -> Option<(usize, Verb, TipState)> {
-        (0..list.len()).find_map(|at| {
-            let state = sketch::tip_state_at(list, at, tol);
-            sketch::admits_at(state, list[at].verb())
-                .err()
-                .map(|state| (at, list[at].verb(), state))
-        })
-    };
-    let refused_now = refusal(&viewed).map(|(_, verb, state)| (verb, state));
-    // Why moving row `from` to stand at row `to` is refused: the
-    // lattice's sentence for a step the moved list would put where it
-    // is not well-typed, which the list as it stands does not already
-    // — a move that repairs an order, or leaves an old refusal where it
-    // was, is live. A blank row is no step and moves through as
-    // nothing; past a row shown as written the tips are the
-    // evaluation's, so a move there is left to the draft's refusal.
-    let written = steps.iter().any(|row| matches!(row, StepRow::Written(..)));
     // The rows as the frame began: a step per step row, nothing for a
-    // blank one.
+    // blank one; and where the first row shown as written stands.
     let listed: Vec<Option<Step<f64>>> = steps
         .iter()
         .map(|row| match row {
@@ -1383,21 +1366,20 @@ pub(crate) fn step_rows_ui(
             StepRow::Written(..) | StepRow::Blank => None,
         })
         .collect();
+    let written_at = steps
+        .iter()
+        .position(|row| matches!(row, StepRow::Written(..)))
+        .unwrap_or(steps.len());
+    // The list's own replayable prefix, replayed once and only when a
+    // move is asked about (a menu open, a drag live).
+    let prefix_now = std::cell::OnceCell::new();
     let move_refusal = |from: usize, to: usize| -> Option<String> {
-        if written || listed[from].is_none() {
-            return None;
-        }
-        let mut rows = listed.clone();
-        let row = rows.remove(from);
-        rows.insert(to, row);
-        let moved: Vec<Step<f64>> = rows.into_iter().flatten().collect();
-        let (at, verb, state) = refusal(&moved)?;
-        (refused_now != Some((verb, state))).then(|| {
-            format!(
-                "there, step {at} would refuse: {}",
-                sketch::not_well_typed(sketch::step_phrase(verb, Some(state)), state)
-            )
-        })
+        let rows = &listed[..written_at];
+        let now = *prefix_now.get_or_init(|| {
+            let viewed: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+            sketch::replayable_prefix(&viewed, tol)
+        });
+        move_refused(rows, (from, to), now, tol)
     };
     let last = steps.len().saturating_sub(1);
     let list = egui::Id::new((salt, "step_rows"));
@@ -1430,7 +1412,7 @@ pub(crate) fn step_rows_ui(
         // handed to another row) moves no row under the pointer
         // (`pane::hold`).
         super::hold::block(ui, (salt, "row", index), |ui| {
-            let (mut first, mut verb_menu) = (None, None);
+            let (mut first, mut verb_menu, mut values) = (None, None, false);
             let row = ui.horizontal_wrapped(|ui| {
                 let handle = ui
                     .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
@@ -1457,15 +1439,10 @@ pub(crate) fn step_rows_ui(
                     StepRow::Step(step) => Some(step.verb()),
                     StepRow::Blank => None,
                     StepRow::Written(words, verb) => {
-                        // The words open on the verb's own phrase; at a
-                        // known tip, the phrase a viewed row of it says.
-                        let said = verb
-                            .and_then(|verb| {
-                                let rest = words.strip_prefix(sketch::verb_phrase(verb))?;
-                                Some(format!("{}{rest}", sketch::step_phrase(verb, state)))
-                            })
-                            .unwrap_or_else(|| words.clone());
-                        let label = ui.label(said);
+                        // The verb said as a viewed row of it says it at
+                        // this tip, then what is written after it.
+                        let phrase = verb.map_or("", |verb| sketch::step_phrase(verb, state));
+                        let label = ui.label(format!("{phrase}{words}"));
                         if let Some(verb) = verb {
                             label.on_hover_text(sketch::verb_hover(*verb));
                         }
@@ -1532,7 +1509,8 @@ pub(crate) fn step_rows_ui(
                 }
                 if let StepRow::Step(step) = &mut steps[index] {
                     let was = *step;
-                    first = path_step_fields_first(ui, &row_salt, (&mut *args, place), state, step);
+                    (first, values) =
+                        path_step_fields_first(ui, &row_salt, (&mut *args, place), state, step);
                     // A target or an arc switched to another form is placed
                     // where the row stands, as a picked verb is, rather than
                     // at the form's fixed starting numbers.
@@ -1601,9 +1579,11 @@ pub(crate) fn step_rows_ui(
                     if act(ui, MOVE_LATER, later.as_deref()) {
                         moved = Some((index, index + 1));
                     }
-                    // A step's values' doors; a step with no number has
-                    // none, and says nothing of them.
-                    if !blank && first.is_some() {
+                    // A step's values' doors, whether a value drew a field
+                    // or the marker of a value with no reading (whose
+                    // repair is its unit door); a step with no values
+                    // says nothing of doors.
+                    if values {
                         ui.separator();
                         if !args.doors(ui, place) {
                             ui.weak(NO_DOORS);
@@ -1693,6 +1673,49 @@ pub(crate) struct RowsFocus {
     pub(crate) held: Option<usize>,
     /// The held step, else the step whose row the pointer is over.
     pub(crate) lit: Option<usize>,
+}
+
+/// **Why moving row `from` to stand at row `to` of `rows` is refused**
+/// — `rows` a step per step row and `None` for a blank one, `now` how
+/// many of their steps replay before one is refused
+/// ([`sketch::replayable_prefix`]). A move is refused exactly when the
+/// moved list replays fewer steps than the list does: it breaks a step
+/// the list builds. A move that repairs an order lengthens the prefix,
+/// and one past the list's first refusal cannot be judged by it, so
+/// both are live. A blank row is no step and moves as nothing; a row
+/// past the end of `rows` (one shown as written, whose tip only the
+/// evaluation knows, and every row after it) is not judged here, and is
+/// left to the draft's own refusal.
+///
+/// Answers the sentence for the step the moved list stops at: the
+/// lattice's where the step order is what it refuses, else that its
+/// geometry does not build there.
+fn move_refused(
+    rows: &[Option<Step<f64>>],
+    (from, to): (usize, usize),
+    now: usize,
+    tol: Tol,
+) -> Option<String> {
+    if from >= rows.len() || to >= rows.len() || rows[from].is_none() {
+        return None;
+    }
+    let mut moved = rows.to_vec();
+    let row = moved.remove(from);
+    moved.insert(to, row);
+    let moved: Vec<Step<f64>> = moved.into_iter().flatten().collect();
+    let at = sketch::replayable_prefix(&moved, tol);
+    if at >= now {
+        return None;
+    }
+    let verb = moved[at].verb();
+    let why = match sketch::admits_at(sketch::tip_state_at(&moved, at, tol), verb) {
+        Err(state) => sketch::not_well_typed(sketch::step_phrase(verb, Some(state)), state),
+        Ok(()) => format!(
+            "{} does not build there",
+            sketch::step_phrase(verb, sketch::tip_state_at(&moved, at, tol))
+        ),
+    };
+    Some(format!("there, step {at} would refuse: {why}"))
 }
 
 /// What a dragged handle carries: which list, and which row in it.
@@ -2056,9 +2079,9 @@ mod tests {
         says_its_hover(&offered, Verb::Angle, "an offered choice");
         let mut rows = vec![
             super::StepRow::Step(fresh_row(0)),
-            super::StepRow::Written("line_to as written".to_owned(), Some(Verb::LineTo)),
+            super::StepRow::Written(" as written".to_owned(), Some(Verb::LineTo)),
         ];
-        let written = painted_while_hovering("line_to as written", 0, |ui| {
+        let written = painted_while_hovering("line to as written", 0, |ui| {
             let _hovered_only = super::step_rows_ui(
                 ui,
                 ("probe", None),
@@ -2196,11 +2219,9 @@ mod tests {
         }
     }
 
-    /// the move check runs only over a
-    /// list of plain steps. With a blank row in the list, row 1's
-    /// `line to` is still offered "Move earlier", in front of `start
-    /// at`, which the lattice refuses; the menu answers the move.
-    /// Red at head: the mixed list fails open.
+    /// **A blank row leaves the move check on**: over `start at, line
+    /// to, ·, line to`, "Move earlier" on the first `line to`, which would put
+    /// it in front of `start at`, is greyed and answers nothing.
     #[test]
     fn a_mixed_list_still_greys_a_move_the_lattice_refuses() {
         let mut rows = vec![
@@ -2229,11 +2250,10 @@ mod tests {
         );
     }
 
-    /// the check greys a move whose list
-    /// already refused before it. `start at` stands third, after two
-    /// `line to`s (step 0 refuses at the entry); "Move earlier" on it is
-    /// greyed for that same step 0, so the menu alone cannot walk it to
-    /// the front. Red at head.
+    /// **A move toward the repair is offered on a list already refused**:
+    /// over `line to, line to, start at, to(Start)`, step 0 refuses at the
+    /// entry, and "Move earlier" on `start at` builds no fewer steps, so it is
+    /// live: the menu alone can walk `start at` to the front.
     #[test]
     fn a_move_on_an_already_refused_list_is_not_greyed_for_the_old_refusal() {
         let mut steps: Vec<Step<f64>> = vec![
@@ -2252,7 +2272,6 @@ mod tests {
                     &mut steps,
                 );
             });
-        println!("{hovered}");
         assert!(
             !hovered.lines().any(|line| line.starts_with("there, step")),
             "greyed for a refusal the list already had: {hovered}"
@@ -2263,7 +2282,7 @@ mod tests {
     /// (the form the lattice takes a fillet in), then a fourth fillet
     /// straight after the third: `fillet` at `Open`, which the lattice
     /// refuses, at step 9.
-    fn reviewer3_filleted_chain() -> Vec<Step<f64>> {
+    fn filleted_chain() -> Vec<Step<f64>> {
         use core::f64::consts::{FRAC_PI_2, PI};
         let side = |x: f64, y: f64, theta: f64| {
             [
@@ -2282,15 +2301,16 @@ mod tests {
         steps
     }
 
-    /// REVIEWER 3 (9161 round 2, claim 1): row 5's fillet dragged onto
+    /// **A drag that breaks an earlier step is refused even where the
+    /// list already has a refusal of that kind**: row 5's fillet dragged onto
     /// row 3 stands straight after row 2's, so step 3 is refused
     /// (`fillet` at `Open`) while step 9's old refusal stays where it
     /// was. The move adds a refusal; it shares only its (verb, tip
     /// state) pair with the one the list had, so the check lets it
-    /// through. Red at 65ecdeeb52.
+    /// through.
     #[test]
-    fn reviewer3_a_move_adding_a_refusal_of_the_same_kind_is_refused() {
-        let mut steps = reviewer3_filleted_chain();
+    fn a_move_adding_a_refusal_of_the_same_kind_is_refused() {
+        let mut steps = filleted_chain();
         let mut edits = Vec::new();
         crate::pane::headless::dragged_between((GLYPH_HANDLE, 5), (GLYPH_HANDLE, 3), |ui| {
             edits.extend(path_steps_ui(
@@ -2307,18 +2327,16 @@ mod tests {
         );
     }
 
-    /// REVIEWER 3 (9161 round 2, claims 1 and 5): row 1's fillet
-    /// stands before its side's `angle` (`fillet` at a plain point,
+    /// **A repair is offered though the list refuses further on**: row
+    /// 1's fillet stands before its side's `angle` (`fillet` at a plain point,
     /// refused at step 1), and the chain ends on two fillets (a
     /// refusal at `Open` the replay never reaches, since it stops at
     /// step 1). Moving the `angle` earlier is the repair of step 1; the
     /// moved list's first refusal is the trailing one this list
-    /// already has, so the move should stay live. Red at 65ecdeeb52:
-    /// the check compares first refusals only, and the list's first
-    /// refusal masks the rest.
+    /// already has, so the move should stay live.
     #[test]
-    fn reviewer3_a_repair_is_not_greyed_for_a_refusal_the_list_already_had() {
-        let mut steps = reviewer3_filleted_chain();
+    fn a_repair_is_not_greyed_for_a_refusal_the_list_already_had() {
+        let mut steps = filleted_chain();
         steps.swap(1, 2);
         let hovered =
             painted_while_hovering_opened_nth((GLYPH_HANDLE, 2), super::MOVE_EARLIER, 0, |ui| {
@@ -2330,23 +2348,19 @@ mod tests {
                     &mut steps,
                 );
             });
-        println!("{hovered}");
         assert!(
             !hovered.lines().any(|line| line.starts_with("there, step")),
             "the repair is greyed for a refusal the list already had: {hovered}"
         );
     }
 
-    /// REVIEWER 3 (9161 round 2): a fillet whose radius has no reading
-    /// in millimetres draws the no-reading marker, not a field, so
-    /// `path_step_fields_first` answers `None` and the handle's menu
-    /// no longer asks the row's doors (`!blank && first.is_some()`):
-    /// the unit door, which `named_field`'s doc names as the repair,
-    /// is gone. (At 9ae2f4f2cc the marker, a selectable label, likely
-    /// sensed a drag and so asked them; not run there.) Red at
-    /// 65ecdeeb52; the control row is green.
+    /// **A row showing only a marker still offers its doors**: a fillet
+    /// whose radius has no reading in millimetres draws the no-reading marker,
+    /// not a field, and the handle's menu still asks the row's doors, among
+    /// them the unit door that is the marker's repair; a drawn field's row
+    /// asks them too.
     #[test]
-    fn reviewer3_a_row_showing_only_a_marker_still_offers_its_doors() {
+    fn a_row_showing_only_a_marker_still_offers_its_doors() {
         let mm = Notation {
             length: pncad::quantity::MM,
             angle: pncad::quantity::DEG,
@@ -2372,6 +2386,56 @@ mod tests {
         assert!(
             asked(1.0e308),
             "a row whose only number is the no-reading marker asks no doors"
+        );
+    }
+
+    /// **The move check, by itself** ([`super::move_refused`]): over
+    /// `start at, line to, line to`, putting a `line to` first breaks
+    /// step 0 and is refused; trading the two `line to`s is live; a blank
+    /// row moves as nothing; a row past the rows judged (one shown as
+    /// written, or after it) is not judged; and on a list already
+    /// refused at step 1, a move that repairs it is live while one that
+    /// breaks step 0 is refused.
+    #[test]
+    fn the_move_check_refuses_exactly_what_shortens_the_replayable_prefix() {
+        let tol = Tol::witness();
+        let rows: Vec<Option<Step<f64>>> = (0..3).map(|at| Some(fresh_row(at))).collect();
+        let steps: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+        let now = sketch::replayable_prefix(&steps, tol);
+        let refused = |rows: &[Option<Step<f64>>], from, to, now| {
+            super::move_refused(rows, (from, to), now, tol)
+        };
+        assert!(
+            refused(&rows, 1, 0, now).is_some_and(|why| why.starts_with("there, step 0")),
+            "a `line to` put first breaks step 0"
+        );
+        assert_eq!(refused(&rows, 1, 2, now), None, "two `line to`s trade");
+        let blank = vec![rows[0], None, rows[1], rows[2]];
+        assert_eq!(
+            refused(&blank, 1, 0, now),
+            None,
+            "a blank row moves as nothing"
+        );
+        assert_eq!(
+            refused(&rows[..2], 2, 0, now),
+            None,
+            "a row past those judged is left to the draft"
+        );
+        let broken = vec![rows[0], Some(Step::Fillet { radius: 0.001 }), rows[1]];
+        let steps: Vec<Step<f64>> = broken.iter().flatten().copied().collect();
+        let now = sketch::replayable_prefix(&steps, tol);
+        assert_eq!(
+            now, 1,
+            "premise: a fillet straight after `start at` is refused"
+        );
+        assert!(
+            refused(&broken, 2, 0, now).is_some(),
+            "breaking step 0 is refused"
+        );
+        assert_eq!(
+            refused(&broken, 1, 2, now),
+            None,
+            "moving the refused fillet later lengthens the prefix"
         );
     }
 
@@ -2728,6 +2792,7 @@ mod tests {
                 points: vec![[0.0, 0.0], [0.01, 0.0], [0.01, 0.01]],
                 vertices: vec![0, 1, 2],
                 end: LoopEnd::Unfinished(None),
+                legs: None,
             }],
             invalid: Some(ProfileError::PlaneNotFinite),
         });

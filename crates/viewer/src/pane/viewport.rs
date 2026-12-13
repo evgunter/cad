@@ -51,49 +51,9 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
-/// The edited profile's loops, as the editor holds them.
-type HeldLoops = Vec<Vec<pncad::profile::Step<f64>>>;
-
-/// Per loop, which step drew each leg ([`sketch::leg_steps`]).
-type LegMap = Vec<Option<Vec<usize>>>;
-
-/// How many legs `polyline` draws: one per vertex where it closes, one
-/// fewer where it does not. A map of which step drew each leg is read
-/// only where it maps that many.
-fn drawn_legs(polyline: &PreviewLoop) -> usize {
-    if polyline.end.closes() {
-        polyline.vertices.len()
-    } else {
-        polyline.vertices.len().saturating_sub(1)
-    }
-}
-
 /// How near two step numbers' places on the pane are, in points, to be
 /// said as one label.
 const LABEL_MERGE_PX: f32 = 4.0;
-
-/// **Which step drew each leg of `loops`** ([`sketch::leg_steps`]), kept
-/// in `ctx` beside the loops it was read off and read again only when
-/// they change: the overlay and a click read it on every frame the
-/// editor draws.
-fn cached_legs(ctx: &egui::Context, loops: HeldLoops, tol: pncad::geom_core::Tol) -> LegMap {
-    type Legs = (Vec<Vec<pncad::profile::Step<f64>>>, Vec<Option<Vec<usize>>>);
-    let id = egui::Id::new("profile_step_legs");
-    let same = |held: &[Vec<pncad::profile::Step<f64>>]| {
-        held.len() == loops.len()
-            && held.iter().zip(&loops).all(|(a, b)| {
-                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| sketch::same_step(a, b))
-            })
-    };
-    if let Some((held, legs)) = ctx.data(|data| data.get_temp::<Legs>(id))
-        && same(&held)
-    {
-        return legs;
-    }
-    let legs = sketch::leg_steps(&loops, tol);
-    ctx.data_mut(|data| data.insert_temp::<Legs>(id, (loops, legs.clone())));
-    legs
-}
 
 /// **One drawn loop, placed on its plane and appended to a lane.**
 ///
@@ -1488,14 +1448,12 @@ impl ViewerBehavior<'_> {
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
                     && let Some(node) = selection.node()
-                    && let Some((drawn, _, legs)) = self.edited_legs(ui.ctx(), node)
+                    && let Some((drawn, _)) = self.edited_drawing(node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
                     && pick.node == node
-                    && let (Some(polyline), Some(Some(owners))) =
-                        (drawn.loops.get(pick.loop_), legs.get(pick.loop_))
-                    && owners.len() == drawn_legs(polyline)
-                    && let Some(step) = sketch::step_of_segment(polyline, owners, pick.segment)
+                    && let Some(polyline) = drawn.loops.get(pick.loop_)
+                    && let Some(step) = sketch::step_of_segment(polyline, pick.segment)
                 {
                     self.drafts.step_focus = Some((pick.loop_, step));
                     ui.ctx().request_repaint();
@@ -1725,17 +1683,14 @@ impl ViewerBehavior<'_> {
         self.step_overlay(ui, rect, viewport, pixels_per_point);
     }
 
-    /// **The edited profile's drawing and which step drew each of its
-    /// legs** ([`sketch::leg_steps`]), with the loops they were read
-    /// off — one read of the held draft for the frame — where `node` is the profile the
-    /// editor holds and its preview is drawn. The legs are read once per
-    /// set of loops the editor holds and kept in `ctx`, not replayed on
-    /// every frame.
-    fn edited_legs(
+    /// **The edited profile's drawing, and the loops it draws**, where
+    /// `node` is the profile the editor holds and its preview is drawn:
+    /// one read of the held draft for the frame. The drawing carries
+    /// which step drew each of its legs ([`sketch::PreviewLoop::legs`]).
+    fn edited_drawing(
         &self,
-        ctx: &egui::Context,
         node: pncad::document::RecipeNodeId,
-    ) -> Option<(&sketch::ProfilePreview, HeldLoops, LegMap)> {
+    ) -> Option<(&sketch::ProfilePreview, Vec<Vec<pncad::profile::Step<f64>>>)> {
         if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
@@ -1744,10 +1699,11 @@ impl ViewerBehavior<'_> {
         let Some(Ok(drawn)) = &self.profile_previews.edit else {
             return None;
         };
-        let tol = self.session.tol();
-        let loops = self.drafts.door_loops(self.session.doc(), tol)?.loops;
-        let legs = cached_legs(ctx, loops.clone(), tol);
-        Some((drawn, loops, legs))
+        let loops = self
+            .drafts
+            .door_loops(self.session.doc(), self.session.tol())?
+            .loops;
+        Some((drawn, loops))
     }
 
     /// **The edited profile's steps, over the picture**: each step's
@@ -1772,7 +1728,7 @@ impl ViewerBehavior<'_> {
         let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
             return;
         };
-        let Some((drawn, loops, legs)) = self.edited_legs(ui.ctx(), node) else {
+        let Some((drawn, loops)) = self.edited_drawing(node) else {
             return;
         };
         let Some(aspect) = viewport.aspect() else {
@@ -1792,20 +1748,13 @@ impl ViewerBehavior<'_> {
         };
         let painter = ui.painter_at(rect);
         let lit = self.drafts.step_lit;
-        for (index, ((polyline, owners), steps)) in
-            drawn.loops.iter().zip(&legs).zip(&loops).enumerate()
-        {
-            // A map is read against the legs drawn, and a map of other
-            // legs is none.
-            let Some(owners) = owners
-                .as_ref()
-                .filter(|owners| owners.len() == drawn_legs(polyline))
-            else {
+        for (index, (polyline, steps)) in drawn.loops.iter().zip(&loops).enumerate() {
+            let Some(owners) = polyline.legs.as_deref() else {
                 continue;
             };
             // Numbers sharing a place on the pane are said once, together.
             let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
-            for (step, point) in sketch::step_points(steps, polyline, owners) {
+            for (step, point) in sketch::step_points(steps, polyline) {
                 let Some(at) = on_pane(point) else {
                     continue;
                 };
@@ -3560,6 +3509,7 @@ mod tests {
             points: vec![[0.0, 0.0], [1.0, 0.0], [7.0e307, 0.0], [0.0, 1.0]],
             vertices: vec![0, 1, 2, 3],
             end: sketch::LoopEnd::Closed,
+            legs: None,
         };
         let mut lane = marks::LegLane::default();
         push_loop(&mut lane, &plane, &polyline);
@@ -3624,6 +3574,7 @@ mod tests {
             points: vec![[0.02, -0.03]],
             vertices: vec![0],
             end: sketch::LoopEnd::Unfinished(None),
+            legs: None,
         };
         let mut point = marks::LegLane::default();
         push_loop(&mut point, &pncad::profile::SketchPlane::xy(), &lone);

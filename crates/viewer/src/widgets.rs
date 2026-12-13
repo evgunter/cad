@@ -2066,11 +2066,14 @@ pub(crate) fn arc_fields(
     }
 }
 
-/// **The first field a row draws**, recorded as the fields pass
-/// through to the doors that draw them.
+/// **The first field a row draws, and whether it has values at all**,
+/// recorded as the fields pass through to the doors that draw them: a
+/// value with no reading in the notation draws a marker, no field, and
+/// is a value all the same.
 struct FirstField<'a> {
     doors: &'a mut dyn ArgDoors,
     first: Option<egui::Id>,
+    values: bool,
 }
 
 impl ArgDoors for FirstField<'_> {
@@ -2084,6 +2087,7 @@ impl ArgDoors for FirstField<'_> {
     ) -> Option<egui::Id> {
         let id = self.doors.field(ui, row, arg, name, value);
         self.first = self.first.or(id);
+        self.values = true;
         id
     }
 
@@ -2096,21 +2100,23 @@ impl ArgDoors for FirstField<'_> {
     }
 }
 
-/// [`path_step_fields`], answering the id of the first field it drew:
-/// the one a step brought into view puts the keyboard in.
+/// [`path_step_fields`], answering the id of the first field it drew
+/// (the one a step brought into view puts the keyboard in) and whether
+/// the step has any value at all (a field or a no-reading marker).
 pub(crate) fn path_step_fields_first(
     ui: &mut egui::Ui,
     salt: &str,
     (args, row): (&mut dyn ArgDoors, usize),
     state: Option<TipState>,
     step: &mut Step<f64>,
-) -> Option<egui::Id> {
+) -> (Option<egui::Id>, bool) {
     let mut recording = FirstField {
         doors: args,
         first: None,
+        values: false,
     };
     path_step_fields(ui, salt, (&mut recording, row), state, step);
-    recording.first
+    (recording.first, recording.values)
 }
 
 /// **One authoring verb's own fields.**

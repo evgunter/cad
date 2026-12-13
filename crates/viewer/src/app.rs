@@ -17555,7 +17555,7 @@ mod properties_pane_tests {
                 .clone()
                 .expect("mapped");
             let painted = driven.quiet();
-            for (step, at) in crate::sketch::step_points(&steps, lp, &owners) {
+            for (step, at) in crate::sketch::step_points(&steps, lp) {
                 let at = window_pos_of(&driven, [at[0], at[1], 0.0]);
                 let near: Vec<&String> = painted
                     .iter()
@@ -17608,7 +17608,7 @@ mod properties_pane_tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// REVIEWER 3 (9161 round 2, claims 3 and 4): a click at the middle
+    /// a click at the middle
     /// of each drawn leg of a lone circle, a lone rectangle, a far-end
     /// row, an arc of each target and sweep form and a fillet holds the
     /// row of the step that drew it AND puts the keyboard in a number
@@ -17616,7 +17616,7 @@ mod properties_pane_tests {
     /// own id): not a selectable "centre" / "far end" label, not an
     /// arc's mode combo.
     #[test]
-    fn reviewer3_a_click_on_each_leg_puts_the_keyboard_in_a_field_of_its_row() {
+    fn a_click_on_each_leg_puts_the_keyboard_in_a_field_of_its_row() {
         use core::f64::consts::PI;
         use pncad::geom_core::{Point2, Tol};
         use pncad::profile::{ArcData, ArcSide, ArcSweep, SketchPlane, Step, Target};

@@ -146,9 +146,12 @@ viewer's phrase for it at that row's tip (one exhaustive match on
 `profile::Verb`; `at` reads "start at" only where it starts the chain),
 and the verb menu shows each verb's sentence beside it. The handle
 drags the step to another row, or opens a menu: insert a step after,
-remove it, move it a place earlier or later (a move the path's grammar
-refuses is greyed with why; past a row shown as written, a move is left
-to the draft's own refusal), and each field's doors. Each step's number
+remove it, move it a place earlier or later, and each field's doors.
+A move is greyed, with why, exactly when the moved path would build
+fewer of its steps than the path does: a move that repairs an order is
+offered, and one past the path's first refused step cannot be judged
+and is offered too. A move touching a row shown as written, or any row
+after one, is left to the draft's own refusal. Each step's number
 is drawn in the viewport at its own point; clicking a segment of the
 edited profile opens that step's row with the keyboard in its first
 field, and the step being edited, or the row under the pointer, is
