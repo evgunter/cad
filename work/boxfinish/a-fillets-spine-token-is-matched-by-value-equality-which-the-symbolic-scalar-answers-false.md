@@ -4,10 +4,11 @@ kind: issue
 title: A fillet's spine-regularity token was matched to its band by subtracting one node from itself through its enclosure, which the symbolic scalar cannot read as zero, so every fillet whose spine radius has rounding width failed SurgeryInvariant at Sym, with nothing logged
 status: closed
 opened: 2026-12-06
-closed: 2026-12-06
+closed: 2026-12-13
 priority: P1
 cost: M
 branch: boxfinish/spine-token
+pr: 8474
 ---
 
 
