@@ -2327,3 +2327,8 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - the orchestrator's merge of main for one `nextest.toml` line (`eb19af33f5`).
   - The lane is archived.
 - 2026-12-13 04:25Z — **EMBEDSMOOTH's evidence on `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`** (03:35Z, on main). Eight of the 20 Plane/Cylinder `Crosses` at `6v1` were the wedge-0 end vertex's asks, which PR 8900 now reads apart. The row stays parked on EMBED's near-run.
+- 2026-12-13 04:28Z — **The strip row's remainder is a design question, and a fork is dispatched.**
+  - PR 9056 left `a-strip-middle-is-read-by-no-presentation-so-two-thin-faces-along-one-edge-spend-the-pair-budget` open at P1, on the tight rim's strip. That strip is `1e-8` wide, Kε, so its cap's rise is never decided past the band. The body is admitted and refuses `Budget(Pairs)`.
+  - Whether a face within the band can be certified, and if not what answers the body, has several viable answers. The row is set `design: true`.
+  - **The fork:** brief `briefs/design-strip-in-the-band.md` (`f9d01e6a21`). Arm byte 205 gives two designers. The label byte is committed to `analysis/design-fork/a-strip-in-the-band` (`a747519a89`); protocol `01b2fbcb3f`.
+  - Dispatched concurrently, 04:27Z: designer A (session_013QoYWUNaJk9UVa1go7Y8ak) and designer B (session_013QoYWYPagE7BsKXGoFYu7d).
