@@ -3420,7 +3420,7 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// The locus certificate of a chord the partner operand already
     /// minted on this curve ([`Self::keep`]), which the edge door reads
     /// where its support is a chord's here.
-    kept: Option<geom_brep::LocusCertificate<T>>,
+    kept: Option<geom_brep::HeldLocus<T>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
     /// an arc of two faces' carried section.
     carried: bool,
@@ -3457,7 +3457,7 @@ impl<T: Real> SegmentCurve<T> {
 
     /// Hands the curve the locus certificate of a chord the partner
     /// operand minted on the same section, for this operand's chords.
-    pub(crate) fn keep(&mut self, locus: Option<geom_brep::LocusCertificate<T>>) {
+    pub(crate) fn keep(&mut self, locus: Option<geom_brep::HeldLocus<T>>) {
         self.kept = locus;
     }
 }

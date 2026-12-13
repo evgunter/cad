@@ -1661,6 +1661,44 @@ impl ViewerApp {
             .placing(self.placement_preview())
     }
 
+    /// **The plane the profile editor draws its preview of `node` on**:
+    /// the plane the profile's loops are drawn on in its space
+    /// ([`sketch::drawn_plane`]), carried as its committed drawing is
+    /// ([`DisplayView::outline_map`]), so opening the edit of a moved
+    /// profile leaves it where it was. `None` where that plane is not
+    /// known, and no preview is drawn.
+    fn edited_plane(
+        &self,
+        node: pncad::document::RecipeNodeId,
+        display: &DisplayView,
+    ) -> Option<pncad::profile::SketchPlane<f64>> {
+        let doc = self.session.committed_doc();
+        let plane = sketch::drawn_plane(doc, self.session.evaluation_arc().map(|e| &**e), node)?;
+        Some(sketch::carried_plane(
+            plane,
+            display.outline_map(sketch::edited_frame(doc, node), None),
+        ))
+    }
+
+    /// **The trace the profile-on-a-face form shows**, while the form
+    /// was drawn on the last frame: drawn on the plane its profile will
+    /// stand on ([`crate::session::SketchTrace::plane`]), carried as that
+    /// profile's drawing will be ([`DisplayView::outline_map`]). None
+    /// where the trace was refused or stands on no known plane.
+    fn traced_preview(&self, display: &DisplayView) -> Option<ProfilePreview> {
+        let shown = self
+            .drafts
+            .trace_shown
+            .as_ref()
+            .filter(|_| self.profile_drawn.create && self.drafts.traces())?;
+        let trace = shown.read.as_ref().ok()?;
+        let (plane, frame) = trace.plane?;
+        Some(sketch::trace_preview(
+            &trace.marks,
+            sketch::carried_plane(plane, display.outline_map(frame, None)),
+        ))
+    }
+
     /// Put the empty picture on screen, once: the scene under a pick
     /// index or a scene rebuild refused as a whole. No index minted its
     /// ids, so it carries no key.
@@ -3083,29 +3121,17 @@ impl eframe::App for ViewerApp {
         let held = self
             .drafts
             .door_loops(self.session.doc(), self.session.tol());
-        // The editor draws on the plane the profile is drawn on
-        // ([`sketch::drawn_plane`]), carried as the committed drawing
-        // of the node it edits is ([`DisplayView::outline_map`]), so
-        // opening the edit of a moved profile leaves it where it was.
         let (tol, delta) = (self.session.tol(), self.delta.get());
-        let edited_plane = sketch::carried_plane(
-            self.drafts
-                .profile_edit
-                .as_ref()
-                .map_or_else(sketch::profile_plane, |edit| {
-                    sketch::drawn_plane(self.session.evaluation_arc().map(|e| &**e), edit.node)
-                }),
-            self.drafts.profile_edit.as_ref().and_then(|edit| {
-                display.outline_map(
-                    sketch::edited_frame(self.session.committed_doc(), edit.node),
-                    None,
-                )
-            }),
-        );
         let (edit_preview, edit_built) = held
             .as_ref()
             .filter(|_| self.profile_drawn.edit)
-            .map(|held| sketch::drawn(edited_plane, &held.loops, tol, delta))
+            .zip(
+                self.drafts
+                    .profile_edit
+                    .as_ref()
+                    .and_then(|edit| self.edited_plane(edit.node, &display)),
+            )
+            .map(|(held, plane)| sketch::drawn(plane, &held.loops, tol, delta))
             .map_or((None, None), |(preview, built)| {
                 (Some(preview), Some(built))
             });
@@ -3119,15 +3145,8 @@ impl eframe::App for ViewerApp {
             let read = self.session.sketch_trace(&latches.0, &latches.1);
             self.drafts.show_trace(latches, landed.as_ref(), read);
         }
-        let traced = self
-            .drafts
-            .trace_shown
-            .as_ref()
-            .filter(|_| self.profile_drawn.create && self.drafts.traces())
-            .and_then(|shown| shown.read.as_ref().ok())
-            .map(|marks| Ok(sketch::trace_preview(marks)));
         let profile_previews = ProfileDoors {
-            create: traced,
+            create: self.traced_preview(&display).map(Ok),
             edit: edit_preview,
         };
         let profile_constructions = ProfileDoors {
@@ -3196,7 +3215,7 @@ impl eframe::App for ViewerApp {
                     theme: self.theme,
                     notation: &mut notation,
                     drafts: &mut self.drafts,
-                    display: &display,
+                    unseen_display: &display,
                     site: &self.site,
                     toggles: &toggles,
                     tools: &mut self.tools,
@@ -3388,8 +3407,15 @@ pub(crate) struct ViewerBehavior<'a> {
     /// and the preferences after the layout.
     pub(crate) notation: &'a mut crate::props::Notation,
     pub(crate) drafts: &'a mut Drafts,
-    /// The display snapshot this frame draws and picks under.
-    pub(crate) display: &'a DisplayView,
+    /// **The display snapshot this frame draws and picks under, before
+    /// any camera sees it**: its [`DisplayView::screen`] is `None`. The
+    /// viewport reads it as it stands only for what is drawn at its own
+    /// size ahead of the camera's fold (the committed outlines and the
+    /// datums' unit drawings), and every reader after the fold reads the
+    /// snapshot the viewport sees through the settled camera
+    /// ([`DisplayView::seen_through`]), a binding that exists only once
+    /// the camera does.
+    pub(crate) unseen_display: &'a DisplayView,
     /// Where every failure's site is lit this frame
     /// ([`ViewerApp::sync_scene`], `marks::site`).
     pub(crate) site: &'a marks::SiteMark,
@@ -10925,7 +10951,6 @@ mod properties_pane_tests {
             crate::pane::viewport::frame_marks(
                 Some(self.on_screen()),
                 &self.app.display_view(),
-                None,
                 &self.app.session,
                 &self.app.tools,
                 &self.app.drafts,
@@ -13336,7 +13361,11 @@ mod properties_pane_tests {
                 .trace_shown
                 .as_ref()
                 .expect("the trace is read");
-            let marks = shown.read.as_ref().expect("the cap's plane cuts the wall");
+            let marks = &shown
+                .read
+                .as_ref()
+                .expect("the cap's plane cuts the wall")
+                .marks;
             assert!(!marks.marks.is_empty(), "the trace draws points");
             for mark in &marks.marks {
                 let (p, t) = (mark.at, mark.tangent);
@@ -13815,7 +13844,9 @@ mod properties_pane_tests {
 
         /// **The wall picked to draw on is no plane**: it has no chart,
         /// which the trace's read refuses, so the form does not latch it,
-        /// by pick or by button, and says it is curved.
+        /// by pick or by button, and says it is curved. Latched then as
+        /// the face to trace, the wall is traced from no plane, so no
+        /// trace is read.
         #[test]
         fn a_wall_picked_to_draw_on_is_refused_as_no_plane() {
             let (session, _, cylinder) = cylinder(0.0);
@@ -13834,16 +13865,142 @@ mod properties_pane_tests {
                 "a wall has no chart to trace on: {:?}",
                 read.err()
             );
-            let mut pane = drive(session, wall.clone(), wall);
+            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
+            pane.app.drafts.on_face_open = true;
+            pane.settle();
+            pane.click(crate::pane::create::ADD_FEATURE);
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(wall.clone()))]);
+            let at = pane.each(USE_THE_PICKED_FACE);
+            assert_eq!(at.len(), 2, "one button per latch");
+            pane.click_at(at[0]);
             let said = pane.quiet();
             assert!(
-                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
-                "the wall is not latched, and no trace is read"
+                pane.app.drafts.on_face.is_none(),
+                "the wall is not latched to draw on"
             );
             assert!(
                 said.iter()
                     .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED),
                 "{said:?}"
+            );
+            let at = pane.each(USE_THE_PICKED_FACE);
+            pane.click_at(at[1]);
+            pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .trace_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&wall),
+                "the wall is latched to trace"
+            );
+            assert!(
+                pane.app.drafts.on_face.is_none() && pane.app.drafts.trace_shown.is_none(),
+                "with no face drawn on, no trace is read"
+            );
+        }
+
+        /// **A curved wall latched as the face to trace is no refused
+        /// pick**: selected, the form says it is curved; latched by the
+        /// trace's button while still selected, the notice goes.
+        #[test]
+        fn a_wall_latched_to_trace_no_longer_says_it_is_curved() {
+            let (session, _, cylinder) = cylinder(0.0);
+            let [wall, bottom] = wall_and_cap(&session, cylinder, 0.0);
+            let mut pane = Driven::with_seams(Vec::new(), |app| app.session = session);
+            pane.app.drafts.on_face_open = true;
+            pane.settle();
+            pane.click(crate::pane::create::ADD_FEATURE);
+            let curved = |said: &[(String, egui::Rect)]| {
+                said.iter()
+                    .any(|(run, _)| run == crate::pane::create::CURVED_FACE_PICKED)
+            };
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(bottom))]);
+            pane.quiet();
+            pane.app
+                .perform_batch(vec![SessionOp::Select(Selection::Face(wall.clone()))]);
+            let said = pane.quiet();
+            assert!(
+                curved(&said),
+                "the wall selected says it is curved: {said:?}"
+            );
+            let at = pane.each(USE_THE_PICKED_FACE);
+            assert_eq!(at.len(), 2, "one button per latch");
+            pane.click_at(at[1]);
+            let said = pane.quiet();
+            assert_eq!(
+                pane.app
+                    .drafts
+                    .trace_face
+                    .as_ref()
+                    .map(crate::tree::HeldPick::face),
+                Some(&wall),
+                "the wall is the face to trace"
+            );
+            assert!(
+                !curved(&said),
+                "and, latched, says no more it is curved: {said:?}"
+            );
+        }
+
+        /// **The trace is drawn on the face drawn on, and the editor's
+        /// preview of the profile the form adds stands there too**: on
+        /// the cylinder's top cap, off its space's `xy`, the trace's
+        /// points lie on the wall's rim at the cap's height, in the plane
+        /// the added profile's committed drawing stands on, which is the
+        /// plane the app draws the edit preview on.
+        #[test]
+        fn a_trace_and_the_edit_preview_stand_on_the_face_drawn_on() {
+            let (session, _, cylinder) = cylinder(0.0);
+            let [wall, _] = wall_and_cap(&session, cylinder, 0.0);
+            let top = face(&session, cylinder, SurfaceKind::Plane, HEIGHT);
+            let mut pane = drive(session, top, wall);
+            let display = pane.app.display_view();
+            let preview = pane
+                .app
+                .traced_preview(&display)
+                .expect("the trace is drawn");
+            assert!(!preview.loops.is_empty(), "the trace draws points");
+            for tick in preview.loops.iter().map(|lp| lp.drawn_on(&preview.plane)) {
+                let [a, b] = tick[..] else {
+                    panic!("a tick is one leg: {tick:?}")
+                };
+                // The tick's middle is its point.
+                let p = a + (b - a) * 0.5;
+                assert!(
+                    (p.z - HEIGHT).abs() < 1e-9
+                        && ((p.x * p.x + p.y * p.y).sqrt() - RADIUS).abs() < 1e-9,
+                    "a trace point on the top rim: {p:?}"
+                );
+            }
+            pane.click(NEW_PROFILE_ON_FACE);
+            pane.quiet();
+            let (profile, _) = added(&pane);
+            let edit = pane
+                .app
+                .drafts
+                .profile_edit
+                .as_ref()
+                .expect("the editor opened");
+            assert_eq!(edit.node, profile, "on the added profile");
+            let edited = pane
+                .app
+                .edited_plane(profile, &pane.app.display_view())
+                .expect("the profile's plane is known");
+            let (doc, ev) = pane.app.session.landed_pair().expect("landed");
+            let drawn = crate::sketch::committed(doc, ev, 1e-4, None)
+                .drawn
+                .into_iter()
+                .find(|drawing| drawing.node == profile)
+                .expect("the profile is drawn");
+            assert!(
+                (edited.origin().z - HEIGHT).abs() < 1e-9
+                    && (edited.origin() - drawn.plane.origin()).norm() < 1e-12
+                    && (edited.normal().get() - drawn.plane.normal().get()).norm() < 1e-12,
+                "the edit preview is drawn on the cap, where the profile is: {edited:?}"
             );
         }
 

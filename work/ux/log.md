@@ -258,3 +258,19 @@ are not recorded this sitting, designer rows are.
     reach (a datum-based part, a path sweep, loft, shell, patterns,
     assembly).
   Review tiers are set as each lane reports.
+## 2026-12-13: 8981 state-sync
+
+PR 8981 (`ux/viewport`) merges at 5468770b60 with `gate ok` green.
+Its reviews:
+- FULL on Opus, all findings accepted;
+- a delta review on Opus, nothing MAJOR, one should-fix;
+- a second round, read by the orchestrator.
+
+Rows closed: `a-datum-is-drawn-at-a-fixed-world-size`,
+`a-profile-on-a-face-is-hard-to-start`, and DOCTAIL's
+`an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part`,
+whose refusal this PR removes (note left on DOCTAIL's log).
+`the-revolve-axis-is-not-drawn` (display half done) and
+`the-viewport-has-no-scale-or-orientation` (partly done) stay open.
+The latent fuzz red on main is fixed here, and the skip is bounded to
+the documented tie.
