@@ -76,7 +76,7 @@ pub(super) fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
 }
 
-pub(super) fn dual(x: f64) -> Dual64 {
+fn dual(x: f64) -> Dual64 {
     Dual64::new(x, 0.0)
 }
 

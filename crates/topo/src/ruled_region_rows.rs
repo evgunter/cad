@@ -985,3 +985,66 @@ fn a_parallel_from_the_cones_apex_is_set_aside() {
             .is_ok()
     );
 }
+
+/// The straight spline over `[at, at + 1]` in the plane `z = 0.8` that
+/// crosses the plane `y = 0` at `at + 0.35`, at `x = x0`, at a sine of
+/// `10⁻³` (`geom-brep`'s `section_side_rows` fixture). At `at = 10⁹` a
+/// scalar of its parameter is `2.4e-7` along it.
+fn shallow_spline(k: u64, at: f64, x0: f64) -> Edge<f64> {
+    let s = 1e-3;
+    let kv = geom_core::spline::KnotVector::clamped(vec![at, at, at + 1.0, at + 1.0], 1).unwrap();
+    let ends = vec![
+        Point3::new(x0 - 0.7, -0.7 * s, 0.8),
+        Point3::new(x0 + 1.3, 1.3 * s, 0.8),
+    ];
+    let net = geom::NurbsCurve3::new(kv, ends, vec![1.0; 2]).unwrap();
+    edge(
+        k,
+        geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+        (at, at + 1.0),
+        true,
+    )
+}
+
+/// **A spline crossing whose candidates stand on the two halves of a
+/// ruling's plane blocks the path on that edge**, and one whose
+/// candidates agree lands or is no meeting. The ruling at azimuth 0 runs
+/// in the half-plane `x > 0` of `y = 0`, bounded by the axis. On
+/// `[10⁹, 10⁹ + 1]` the crossing's two adjacent scalars stand `−1.7e-7`
+/// and `+7e-8` from the axis: the reading is neither a landing nor none
+/// (`MeetRefusal::Reach`), and the path is blocked on the spline edge,
+/// not grazed and not read past. This row reaches the refusal by two
+/// definite sides, so it does not lean on a bracket the walk left wide.
+#[test]
+fn a_spline_crossing_on_two_halves_of_a_rulings_plane_blocks_the_path() {
+    use crate::splitting::containment::UncrossableCarrier;
+    let read = |at: f64, x0: f64| {
+        let spline = shallow_spline(7, at, x0);
+        let region = cylinder(vec![spline.clone()]);
+        let leg = region
+            .ruling(foot(&region, wall(0.0, 0.3)), true, true)
+            .expect("the leg builds");
+        crate::region::landings(&region, &spline, &leg, b())
+    };
+    let two = read(1e9, 2.5e-8);
+    assert!(
+        matches!(
+            &two,
+            Err(crate::ray_walk::RayFault::Blocked(RegionRefusal::Unreadable(u)))
+                if u.edge == key(7) && u.carrier == UncrossableCarrier::Spline
+        ),
+        "two halves block the path on the edge: {two:?}"
+    );
+    for at in [0.0, 1e9] {
+        let own = read(at, 3e-7);
+        assert!(
+            matches!(&own, Ok(l) if l.len() == 1 && !l[0].2 && (l[0].0.x - 3e-7).abs() < 3e-7),
+            "at {at}: on the ruling's half, one sided landing: {own:?}"
+        );
+        let mirror = read(at, -3e-7);
+        assert!(
+            matches!(&mirror, Ok(l) if l.is_empty()),
+            "at {at}: on the mirror half, no meeting: {mirror:?}"
+        );
+    }
+}

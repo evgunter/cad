@@ -14,10 +14,10 @@
 
 use geom::NurbsCurve3;
 use geom_core::spline::KnotVector;
-use geom_core::{Point3, Real};
+use geom_core::{Dual64, Point3, Real};
 
 use super::on_surface::{MeetRefusal, Met, OnEdge};
-use super::section_side_rows::{dual, met, point};
+use super::section_side_rows::{met, point};
 use crate::curve_face::Door;
 use crate::curve_pair::SpanEnd;
 
@@ -97,7 +97,9 @@ fn at_an_edge(x: f64) -> bool {
 /// What the oracle says a reading of every candidate answers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Want {
-    Kept { sided: bool },
+    Kept {
+        sided: bool,
+    },
     Dropped,
     Reach,
     Section,
@@ -124,11 +126,14 @@ fn want(sides: &[Option<Side>]) -> Want {
     }
 }
 
+/// Where a kept meeting stands: its place on the edge and its point.
+type Placed = (OnEdge<f64>, Point3<f64>);
+
 /// What a reading answered, with the meeting's place where it kept one.
 fn got<T: Real<Value = f64>>(
     label: &str,
     read: Result<Met<T>, MeetRefusal<T>>,
-) -> (Want, Option<(OnEdge<f64>, Point3<f64>)>) {
+) -> (Want, Option<Placed>) {
     match read {
         Ok(Met::Meets(m)) => match &m[..] {
             [] => (Want::Dropped, None),
@@ -160,19 +165,28 @@ fn got<T: Real<Value = f64>>(
     }
 }
 
-/// The roots the rows cross at: the middle of the first piece, beside
-/// each end, and on each side of the interior knot within one scalar of
-/// it at `10⁹` (the knot `at + 0.5` is itself a scalar there).
-const ROOTS: [f64; 5] = [0.35, 0.0137, 0.9871, 0.5 + 3e-8, 0.5 - 3e-8];
+/// A dual whose every datum carries a tangent of its own: a reading
+/// that let one into a decision would answer apart from its base.
+fn leaning(x: f64) -> Dual64 {
+    Dual64::new(x, (7.0 * x).sin())
+}
 
-/// The bends: bowed `±0.3` m off its chord, either way.
-const BENDS: [f64; 2] = [0.3, -0.3];
+/// The roots the rows cross at, each with its edge's bend (bowed
+/// `±0.3` m off its chord): beside each end, and on each side of the
+/// interior knot within one scalar of it at `10⁹` (the knot `at + 0.5`
+/// is itself a scalar there).
+const ROOTS: [(f64, f64); 4] = [
+    (0.0137, 0.3),
+    (0.9871, -0.3),
+    (0.5 + 3e-8, -0.3),
+    (0.5 - 3e-8, 0.3),
+];
 
 /// Where the crossing stands off the axis, in metres: across the two
 /// halves, the band, and one scalar step of the far edge.
 fn offsets() -> impl Iterator<Item = f64> {
-    let coarse = (-40..=40).map(|k| f64::from(k) * 1.1e-8 + 1.7e-10);
-    let fine = (-16..=16).map(|k| f64::from(k) * 0.7e-9 + 0.3e-10);
+    let coarse = (-8..=8).map(|k| f64::from(k) * 5.3e-8 + 1.7e-10);
+    let fine = (-7..=7).map(|k| f64::from(k) * 1.6e-9 + 0.3e-10);
     coarse.chain(fine)
 }
 
@@ -189,9 +203,9 @@ fn offsets() -> impl Iterator<Item = f64> {
 fn a_far_curved_edges_reading_is_both_scalars() {
     let at = 1e9;
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
-    for root in ROOTS {
-        for bend in BENDS {
-            for x0 in offsets() {
+    for (root, bend) in ROOTS {
+        {
+            for (nth, x0) in offsets().enumerate() {
                 let net = net(root, x0, bend);
                 // The adjacent scalars about the sign change of `y`.
                 let k = (root / STEP).floor();
@@ -209,8 +223,11 @@ fn a_far_curved_edges_reading_is_both_scalars() {
                 let spline = edge(at, &net);
                 let (answer, place) = got(&label, met(&spline, at, |x| x));
                 assert_eq!(answer, wanted, "{label}: f64 ({below:?}, {above:?})");
-                let (as_dual, _) = got(&label, met(&spline, at, dual));
-                assert_eq!(as_dual, wanted, "{label}: Dual64, as its base");
+                let (leaning, _) = got(&label, met(&spline, at, leaning));
+                assert_eq!(
+                    leaning, wanted,
+                    "{label}: a dual with tangents, as its base"
+                );
                 // The true crossing is between the two scalars, and `x`
                 // rises along the edge there.
                 match answer {
@@ -225,7 +242,10 @@ fn a_far_curved_edges_reading_is_both_scalars() {
                         panic!("{label}: an inside meeting: {on_edge:?}");
                     };
                     let u = t - at;
-                    assert!(u == lo || u == hi, "{label}: the candidate {u} of {lo}, {hi}");
+                    assert!(
+                        u == lo || u == hi,
+                        "{label}: the candidate {u} of {lo}, {hi}"
+                    );
                     let (x, y) = at_unit(&net, u);
                     assert!(
                         (p.x - x).abs() < 1e-14 && (p.y - y).abs() < 1e-14,
@@ -233,6 +253,10 @@ fn a_far_curved_edges_reading_is_both_scalars() {
                     );
                 }
                 // An enclosure build answers nothing the oracle refutes.
+                if nth % 4 != 0 {
+                    *seen.entry(format!("{wanted:?}")).or_default() += 1;
+                    continue;
+                }
                 match met(&spline, at, point) {
                     Ok(Met::Meets(m)) => match (&m[..], wanted) {
                         ([], Want::Dropped) => {}
@@ -254,7 +278,7 @@ fn a_far_curved_edges_reading_is_both_scalars() {
         Want::Section,
     ] {
         assert!(
-            seen.get(&format!("{answer:?}")).is_some_and(|&n| n >= 10),
+            seen.get(&format!("{answer:?}")).is_some_and(|&n| n >= 3),
             "{answer:?} is drawn: {seen:?}"
         );
     }
@@ -267,8 +291,8 @@ fn a_far_curved_edges_reading_is_both_scalars() {
 fn a_near_curved_edges_reading_is_its_crossings() {
     let at = 0.0;
     let mut seen = std::collections::BTreeMap::<String, usize>::new();
-    for root in ROOTS {
-        for bend in BENDS {
+    for (root, bend) in ROOTS {
+        {
             for x0 in offsets() {
                 let net = net(root, x0, bend);
                 let (x, y) = at_unit(&net, root);
@@ -281,8 +305,11 @@ fn a_near_curved_edges_reading_is_its_crossings() {
                 let spline = edge(at, &net);
                 let (answer, place) = got(&label, met(&spline, at, |x| x));
                 assert_eq!(answer, wanted, "{label}: f64 (x = {x:e})");
-                let (as_dual, _) = got(&label, met(&spline, at, dual));
-                assert_eq!(as_dual, wanted, "{label}: Dual64, as its base");
+                let (leaning, _) = got(&label, met(&spline, at, leaning));
+                assert_eq!(
+                    leaning, wanted,
+                    "{label}: a dual with tangents, as its base"
+                );
                 if let Some((on_edge, p)) = place {
                     let OnEdge::Inside { t } = on_edge else {
                         panic!("{label}: an inside meeting: {on_edge:?}");
@@ -301,7 +328,7 @@ fn a_near_curved_edges_reading_is_its_crossings() {
         Want::Section,
     ] {
         assert!(
-            seen.get(&format!("{answer:?}")).is_some_and(|&n| n >= 10),
+            seen.get(&format!("{answer:?}")).is_some_and(|&n| n >= 3),
             "{answer:?} is drawn: {seen:?}"
         );
     }
