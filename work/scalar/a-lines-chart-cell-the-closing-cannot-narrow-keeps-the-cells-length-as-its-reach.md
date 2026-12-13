@@ -4,7 +4,7 @@ kind: issue
 title: A line's chart cell the closing cannot narrow keeps the cell's length as its reach, and no row crosses a line through a chart's trim edge
 status: open
 opened: 2026-12-04
-priority: P1
+priority: P2
 ---
 
 Found by PR 8161's reviews.
@@ -79,3 +79,9 @@ and the trim-edge row
 `topo::boolean::face_reading_rows::a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge`
 (on a recharted face production cannot make: its trim reads only on its
 boundary).
+
+## Re-prioritised at PR 9145's merge (2026-12-13): P1 to P2
+
+This is the orchestrator's call. The row was P1 because a wide `Advance` could be admitted with the cell's length as its reach, so a reader might decide on a bracket it did not hold. PR 9145's rows and its review measured that and found every kept bracket sound. No bracket missed its root over the instrumented fast set at two ε, nor on the review's probes on knots up to 10¹³. What is left is a refusal (`Unstored`, a typed `CrossingNotStored` in the sweep) at large knot magnitude, not a wrong answer: a capability gap.
+
+The first step when this row is taken up: measure imported charts (STEP files whose knot vectors run far from `[0, 1]`). If everyday imports reach the refusal, it goes back to P1.
