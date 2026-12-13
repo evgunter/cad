@@ -102,4 +102,4 @@ Weighed by three designers in four rounds, and converged. The decision document 
 - `loft_geometry`'s doc in `skin.rs` ("The correspondence is the author's") gains the clause. The `SectionShapeMismatch` doc and display carry the refusal rewrite.
 - `check_shapes` labels a vertex count "segments" and always uses section 0 as the reference. `section_slab` reports a pole-count disagreement, which compatible strips rule out, as the user's `SectionShapeMismatch { section: 1 }`. Both are filed or appended by the side-rows lane.
 - Each strut is a crease at the corner that fades to tangent at the circle. Whether every reader of an edge's angle copes with a wedge that reaches 180° at an endpoint only is unchecked.
-- The relay row: a whole circle between two sections with vertices, with its coincidence decision under the band and the `pin_strips` pattern as the route.
+- The relay row, filed as `work/carverest/a-circle-between-two-cornered-sections-takes-cuts-from-both.md` (on `ux/orchestrator`): a whole circle between two sections with vertices, with its coincidence decision under the band and the `pin_strips` pattern as the route.
