@@ -572,7 +572,9 @@ impl<T: Real> ConicPoly<T> {
 
     /// **A bound on the distance of the computed `F` from the exact one
     /// at any angle**: the coefficients' bounds at their monomials' sups,
-    /// and the evaluation's rounding charged against [`Self::terms`].
+    /// and one rounding charged against [`Self::terms`], the evaluation's
+    /// for a value and the expansion's for a reading over the turn
+    /// ([`Self::range_over_turn`]), never both.
     #[must_use]
     pub fn noise(&self) -> T {
         let (ks, ss) = turn_sups(self.held);
@@ -630,13 +632,14 @@ impl<T: Real> ConicPoly<T> {
 
     /// **The `(lo, hi)` of the exact `F` over the whole turn**: the
     /// constant less and plus every harmonic's amplitude, widened by
-    /// [`Self::noise`] and by the expansion's own rounding, charged at the
-    /// coefficients' magnitudes.
+    /// [`Self::noise`]: the coefficients' bounds and the expansion's own
+    /// rounding, charged at the coefficients' magnitudes. No value is
+    /// evaluated, so no evaluation's rounding is charged beside it.
     #[must_use]
     pub fn range_over_turn(&self) -> (T, T) {
         let (c0, amp) = self.amplitudes();
         let swing = amp.iter().fold(T::zero(), |acc, &a| acc + a);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         (c0 - swing - slack, c0 + swing + slack)
     }
 
@@ -648,7 +651,7 @@ impl<T: Real> ConicPoly<T> {
     pub fn derivative_bound(&self, n: usize) -> T {
         let (c0, amp) = self.amplitudes();
         let order = i32::try_from(n.min(4)).unwrap_or(4);
-        let slack = self.noise() + rounding_charge(self.terms());
+        let slack = self.noise();
         let top = T::integer(self.degree).powi(order);
         let base = if n == 0 { c0.abs() } else { T::zero() };
         amp.iter()
