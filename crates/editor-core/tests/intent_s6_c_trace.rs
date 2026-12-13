@@ -1612,10 +1612,6 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
     }
 }
 
-// ------------------------------------------------------------------
-// Delta review rows (PR 9163, fix round 2 at 22b42b9428; uncommitted).
-// ------------------------------------------------------------------
-
 /// **(f) A traced loop past the failing one is re-resolved aside.** Two
 /// profiles on the cylinder's base, tracing its wall, each refused at
 /// resolve by loop 0 (a circle reading a variable the document then
@@ -1626,7 +1622,7 @@ fn a_traced_boss_that_never_closes_refuses_at_the_door() {
 /// same refusal: the two nodes' logs must be equal. Red if the traced
 /// loop's re-resolve logs its pen walk into the node's frame.
 #[test]
-fn review_a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
+fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     use editor_core::{NodeResult, WrittenLoop};
     let (doc, cylinder) = cylinder(RADIUS, None);
     let (doc, _) = fixture::step(
@@ -1667,7 +1663,9 @@ fn review_a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     };
     let (traced_err, twin_err) = (failed(traced), failed(twin));
     println!("traced kind: {:?}", traced_err.kind);
-    let written = ev.written(traced).expect("the traced profile's loops are kept");
+    let written = ev
+        .written(traced)
+        .expect("the traced profile's loops are kept");
     assert!(
         matches!(
             written.loops[..],
@@ -1680,7 +1678,10 @@ fn review_a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     assert!(
         matches!(
             twin_written.loops[..],
-            [WrittenLoop::Unresolved { .. }, WrittenLoop::Unresolved { .. }]
+            [
+                WrittenLoop::Unresolved { .. },
+                WrittenLoop::Unresolved { .. }
+            ]
         ),
         "the premise: the twin's chain resolves nothing: {:?}",
         twin_written.loops

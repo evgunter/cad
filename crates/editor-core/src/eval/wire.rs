@@ -1981,7 +1981,9 @@ pub(crate) fn prepare_profile(
 /// ([`super::WrittenLoops`]): each kernel loop of `loops` replayed, one
 /// whose replay refused as the prefix before its refused step that the
 /// preview draws too ([`profile::path::prefix::drawable_prefix`]), one
-/// that did not resolve (`None`) as nothing; on the frame `on` carried
+/// that did not resolve (`Err`) as no leg at the place it names as far
+/// as that resolves ([`super::WrittenLoop::Unresolved`]); on the frame
+/// `on` carried
 /// over the loops' reach, which `at_f64` gives at `f64`; and the places
 /// `kind` names on them ([`super::WrittenPlace`]). `None` where the
 /// frame does not carry the loops. Called on the first-pass lane only

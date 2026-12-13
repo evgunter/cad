@@ -787,10 +787,6 @@ fn a_selected_site_edge_is_in_the_site_band_and_the_selected_mark_both() {
     }
 }
 
-// ------------------------------------------------------------------
-// Delta review rows (PR 9163, fix round 2 at 22b42b9428; uncommitted).
-// ------------------------------------------------------------------
-
 /// **(i) Driven: a failed profile selected to fix it keeps its lit
 /// place on screen, with the selection beside it.** A box in the
 /// product (the app starts on a product) and, beside it, the crossed
@@ -805,7 +801,7 @@ fn a_selected_site_edge_is_in_the_site_band_and_the_selected_mark_both() {
 /// the headless driver's viewport picks wait on the GPU id pass.
 #[cfg(feature = "app")]
 #[test]
-fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
+fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
     use viewer::app::drive::{Driver, Picture};
     use viewer::session::Selection;
     use viewer::theme::Theme;
@@ -814,7 +810,10 @@ fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         common::inline_without_door(Doc::empty_derived("review-site-driven", tol), tol);
     let body = common::xy_box_in(&mut session, [SIDE; 3]);
     session.pump();
-    let added = session.perform(SessionOp::AddToProduct { node: body, body: None });
+    let added = session.perform(SessionOp::AddToProduct {
+        node: body,
+        body: None,
+    });
     assert!(added.refusal.is_none(), "{:?}", added.refusal);
     session.pump();
     let profile = common::session_insert(
@@ -828,7 +827,11 @@ fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
     );
     session.pump();
     assert!(
-        session.evaluation().expect("landed").node_error(profile).is_some(),
+        session
+            .evaluation()
+            .expect("landed")
+            .node_error(profile)
+            .is_some(),
         "the premise: the crossed profile refuses"
     );
     let doc = session.landed_pair().expect("landed").0.clone();
@@ -884,7 +887,9 @@ fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         }
         (sites, picks, flanked)
     };
-    driver.click("Zoom to fit", 0).expect("the fit is on screen");
+    driver
+        .click("Zoom to fit", 0)
+        .expect("the fit is on screen");
     driver.settle().expect("settles");
     let before = tally(&shot(&driver));
     println!("site {site:?} selected {selected:?}; before (sites, picks, flanked) {before:?}");
@@ -893,7 +898,9 @@ fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         .map(|row| viewer::tree::spelled(&row.spoken))
         .expect("the profile has a row");
     // The recipe graph's node for it, the one painting of its name alone.
-    driver.click(&label, 0).expect("the profile's node is on screen");
+    driver
+        .click(&label, 0)
+        .expect("the profile's node is on screen");
     driver.settle().expect("settles");
     println!("selection: {:?}", driver.session().selection());
     assert!(
@@ -926,9 +933,10 @@ fn review_driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
 /// alone (`pickindex::Outline::of`), so a stand-in with no loop has no
 /// outline to hover, click or mark as selected. Red at head.
 #[test]
-fn review_a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
+fn a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
     let tol = Tol::witness();
-    let mut session = common::inline_without_door(Doc::empty_derived("review-lone-point", tol), tol);
+    let mut session =
+        common::inline_without_door(Doc::empty_derived("review-lone-point", tol), tol);
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {

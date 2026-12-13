@@ -464,6 +464,15 @@ struct LaneStyle {
 /// slope. Three points is also roughly the weight of the chrome's own text,
 /// which is what makes a mark findable at a glance without becoming the
 /// loudest thing in the picture.
+///
+/// **One lane is past that bound on purpose: a failure's site**, six
+/// points ([`SITE_EDGE_HALF_WIDTH_POINTS`]). It is not a mark of an edge
+/// but a band around one, drawn under the marks so a picked site edge
+/// shows its pick down the middle; what it covers is the site's own
+/// legs, and of a short edge beside them at most the band's overhang.
+/// A failed profile's lit point is a cross in that lane, its arms
+/// [`TIP_MARK_PX`](crate::sketch::TIP_MARK_PX)·√2 long — about 28 points
+/// against the band's 6, so it reads as a cross at any device scale.
 const EDGE_MARK_HALF_WIDTH_POINTS: f32 = 1.5;
 
 /// **Half the width of a held edge, in POINTS** — the edge half of the
@@ -508,7 +517,9 @@ const _: () = assert!(
 /// Profiles, previews and marks are drawn at a mark's width and fully
 /// opaque: a translucent profile would take on the colour of whatever
 /// it crossed, and a profile's colour is what says which lane it is in.
-/// The held mark is wider and hollow (`crate::marks::Held`).
+/// The held mark is wider and hollow (`crate::marks::Held`); a
+/// failure's site is wider still, a solid band the picks are drawn
+/// inside ([`SITE_EDGE_HALF_WIDTH_POINTS`]).
 fn lane_style(lane: EdgeLane) -> LaneStyle {
     match lane {
         EdgeLane::Held => LaneStyle {

@@ -429,13 +429,18 @@ pub(super) fn eval_family<T: topo::AtRestPolicy + Decide>(
                         marks: marks.to_vec(),
                     });
                 }
-                return Ok(refuse(
-                    NodeErrorKind::MemberRefused {
-                        at,
-                        source: Box::new(e.kind),
-                    },
-                    log,
-                ));
+                // The loops the refusing member wrote are the family's
+                // to draw in its place (`Evaluation::written`).
+                return Ok(NodeStep {
+                    written: step.written,
+                    ..refuse(
+                        NodeErrorKind::MemberRefused {
+                            at,
+                            source: Box::new(e.kind),
+                        },
+                        log,
+                    )
+                });
             }
             poisoned @ NodeResult::Poisoned { .. } => {
                 return Ok(NodeStep {

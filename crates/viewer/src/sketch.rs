@@ -2447,8 +2447,17 @@ fn revolve_angle(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<f64
 fn on_its_frame(
     profile: &editor_core::eval::ProfileValue<f64>,
 ) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
-    let plane = *profile.validated.plane();
-    profile.drawn_frame().map_or(Ok(plane), |frame| {
+    framed(*profile.validated.plane(), profile.drawn_frame())
+}
+
+/// **`plane` carried by the frame a profile is drawn on**, where it is
+/// drawn on one: the one composition [`on_its_frame`] and
+/// [`written_plane`] read.
+fn framed(
+    plane: SketchPlane<f64>,
+    frame: Option<&pncad::geom_core::RigidMotion<f64>>,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    frame.map_or(Ok(plane), |frame| {
         frame.compose(plane.frame()).map(SketchPlane::from_frame)
     })
 }
@@ -2485,14 +2494,10 @@ pub fn drawn_plane(
 /// its own `xy` carried by the frame it was drawn on, where it was drawn
 /// on one ([`WrittenLoops::frame`]); `Err` for a frame that does not
 /// compose.
-fn written_plane(written: &WrittenLoops) -> Result<SketchPlane<f64>, ()> {
-    let xy = profile_plane();
-    match &written.frame {
-        None => Ok(xy),
-        Some(frame) => (frame.compose(xy.frame()))
-            .map(SketchPlane::from_frame)
-            .map_err(|_| ()),
-    }
+fn written_plane(
+    written: &WrittenLoops,
+) -> Result<SketchPlane<f64>, pncad::geom_core::RigidMotionError> {
+    framed(profile_plane(), written.frame.as_ref())
 }
 
 /// `node`'s drawing: its validated loops, or for a profile that failed
@@ -2554,9 +2559,10 @@ fn drawing(
 pub struct StandIn {
     /// The failing place, as polylines in the frame of the drawing's
     /// [`PreviewLoop::points`]: each segment the refusal names, each
-    /// whole loop it names, and where a refused loop stops (its last
-    /// leg drawn, or the one point it is at where it drew none). Empty
-    /// where the refusal names no place the loops draw.
+    /// whole loop it names, and where a loop refused by its replay or
+    /// its resolve stops, a point ([`PreviewLoop::cut_tip`] of what it
+    /// drew, or its anchor where it drew none: [`StandIn::points`]).
+    /// Empty where the refusal names no place the loops draw.
     pub lit: Vec<Vec<[f64; 2]>>,
     /// Every arc of the loops drawn, on the same frame: what bounds the
     /// drawing's reach from above beside its points
@@ -2565,6 +2571,19 @@ pub struct StandIn {
 }
 
 impl StandIn {
+    /// **The lit places that are a point** — a loop refused before any
+    /// leg, or one that did not resolve, lit where it is — on the frame
+    /// of the drawing's [`PreviewLoop::points`]. Part of what the stand-in
+    /// draws: every reader of its drawing (the pick, the fit, the
+    /// free-move box) reads these beside its loops, since a stand-in may
+    /// be nothing else.
+    pub fn points(&self) -> impl Iterator<Item = [f64; 2]> + '_ {
+        (self.lit.iter()).filter_map(|lit| match lit[..] {
+            [point] => Some(point),
+            _ => None,
+        })
+    }
+
     /// **Where the failure's callout stands**: the point halfway along
     /// the first lit polyline by length (its one point, where it is
     /// one), on `plane`; `None` where nothing is lit.
@@ -2705,8 +2724,6 @@ fn lit_place(
                 }
                 Some(out)
             }
-            // Where a refused loop stops: its last leg drawn, else the
-            // point it is at.
             // Where a refused loop stops, as its edit preview marks it
             // ([`PreviewLoop::cut_tip`]): the tip of what it drew, else
             // the place it is.

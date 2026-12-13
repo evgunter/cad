@@ -102,6 +102,12 @@ fn drawn_extent(
     )
 }
 
+/// **A failing place that is a point** ([`CommittedLanes::lit_points`]):
+/// the plane it is drawn on, the point, and the heading its cross is
+/// turned to — the chain's own where it is a cut loop's tip, as the edit
+/// preview's refused tip is, else `x`.
+pub(crate) type LitPoint = (pncad::profile::SketchPlane<f64>, [f64; 2], [f64; 2]);
+
 /// **The lanes the committed outlines are drawn in**
 /// ([`push_committed`]): the profiles that validated and the datums,
 /// the failed profiles standing in as the loops they wrote
@@ -115,10 +121,11 @@ pub(crate) struct CommittedLanes {
     pub(crate) stand_ins: marks::LegLane,
     /// Their failing places, in the site's lane ([`marks::EdgeOverlay::site`]).
     pub(crate) lit: marks::LegLane,
-    /// Their failing places that are a point (a loop refused before
-    /// any leg), each on the plane it is drawn on: marked once the
-    /// camera is settled, at [`sketch::TIP_MARK_PX`] on screen.
-    pub(crate) lit_points: Vec<(pncad::profile::SketchPlane<f64>, [f64; 2])>,
+    /// Their failing places that are a point (where a loop refused by
+    /// its replay or its resolve stops: `sketch::StandIn::points`), each
+    /// on the plane it is drawn on: marked by a cross once the camera is
+    /// settled, at [`sketch::TIP_MARK_PX`] on screen ([`LitPoint`]).
+    pub(crate) lit_points: Vec<LitPoint>,
 }
 
 /// What a frame's camera half takes: the camera it starts from, what
@@ -217,7 +224,12 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
     // what says why.
     let view = view_of(&events.camera, viewport).ok();
     let mut steps = marks::LegLane::default();
-    push_previews_marks(&mut steps, previews, view);
+    // A refused tip a failed profile's lit point already marks is marked
+    // once, by the lit cross: the preview's gives way to it.
+    let lit: Vec<_> = (profiles.lit_points.iter())
+        .map(|(plane, at, _)| plane.to_world(pncad::geom_core::Point2::from_array(*at)))
+        .collect();
+    push_previews_marks(&mut steps, previews, view, &lit);
     // Outside the fit, for the step marks' reason and one of its own:
     // a carrier is a whole circle, and one large enough to fillet
     // against would frame everything else as a speck.
@@ -274,6 +286,7 @@ fn push_step_marks(
     lane: &mut marks::LegLane,
     drawn: &sketch::ProfilePreview,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     let plane = drawn.plane;
     for polyline in &drawn.loops {
@@ -292,7 +305,12 @@ fn push_step_marks(
                 continue;
             };
             if refused_tip == Some(at) {
-                push_stop_cross(lane, &plane, here, [dx, dy], tick);
+                let marked = (lit.iter()).any(|p| {
+                    (p.x - world.x).abs() + (p.y - world.y).abs() + (p.z - world.z).abs() <= 1.0e-12
+                });
+                if !marked {
+                    push_stop_cross(lane, &plane, here, [dx, dy], tick);
+                }
                 continue;
             }
             push_heading_mark(lane, &plane, here, [dx, dy], tick);
@@ -383,7 +401,23 @@ pub(crate) fn push_committed(
                     match polyline[..] {
                         // A place with no leg is marked once the
                         // camera is settled, at its size on screen.
-                        [at] => lanes.lit_points.push((plane, at)),
+                        [at] => {
+                            // A point the fit frames now; its cross is
+                            // sized once the camera is settled.
+                            lanes
+                                .stand_ins
+                                .point(plane.to_world(pncad::geom_core::Point2::from_array(at)));
+                            // Turned to the chain's heading at the tip it
+                            // marks, as the preview's cross there is.
+                            let heading = (profile.loops.iter())
+                                .find_map(|lp| {
+                                    let tip = lp.cut_tip(lp.end.closes())?;
+                                    (lp.points[tip] == at)
+                                        .then(|| heading(&lp.points, tip, lp.end.closes()))?
+                                })
+                                .unwrap_or([1.0, 0.0]);
+                            lanes.lit_points.push((plane, at, heading));
+                        }
                         _ => {
                             let world: Vec<_> = (polyline.iter())
                                 .map(|&at| plane.to_world(pncad::geom_core::Point2::from_array(at)))
@@ -406,18 +440,14 @@ pub(crate) fn push_committed(
 /// **Each failing place that is a point, marked as a cross** at
 /// [`sketch::TIP_MARK_PX`] on screen, on the plane it is drawn on; none
 /// without a view.
-fn push_lit_points(
-    lane: &mut marks::LegLane,
-    points: &[(pncad::profile::SketchPlane<f64>, [f64; 2])],
-    view: Option<screen::View>,
-) {
-    for (plane, here) in points {
+fn push_lit_points(lane: &mut marks::LegLane, points: &[LitPoint], view: Option<screen::View>) {
+    for (plane, here, heading) in points {
         let world = plane.to_world(pncad::geom_core::Point2::from_array(*here));
         lane.point(world);
         let Some(tick) = view.and_then(|view| view.screen_metres_at(world, TIP_MARK_PX)) else {
             continue;
         };
-        push_stop_cross(lane, plane, *here, [1.0, 0.0], tick);
+        push_stop_cross(lane, plane, *here, *heading, tick);
     }
 }
 
@@ -775,9 +805,10 @@ pub(crate) fn push_previews_marks(
     lane: &mut marks::LegLane,
     previews: &Previews,
     view: Option<screen::View>,
+    lit: &[pncad::geom_core::Point3<f64>],
 ) {
     for drawn in drawn_previews(previews) {
-        push_step_marks(lane, drawn, view);
+        push_step_marks(lane, drawn, view, lit);
     }
 }
 
@@ -3643,7 +3674,7 @@ mod tests {
         let mut loops = marks::LegLane::default();
         push_preview(&mut loops, &drawn);
         let mut steps = marks::LegLane::default();
-        push_step_marks(&mut steps, &drawn, Some(a_view()));
+        push_step_marks(&mut steps, &drawn, Some(a_view()), &[]);
         let extent = drawn_extent(&[], &no_outline, &loops).expect("the chain draws");
         let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
         for [x, y] in drawn.loops.iter().flat_map(|l| l.points.iter().copied()) {
@@ -3769,6 +3800,7 @@ mod tests {
                 crate::screen::view_of(&fit.camera, viewport)
                     .expect("the fitted camera has a view"),
             ),
+            &[],
         );
         assert_eq!(
             framed.preview,
@@ -3818,7 +3850,7 @@ mod tests {
     fn painted_preview(drawn: &ProfilePreview) -> Vec<[[f64; 2]; 2]> {
         let mut lane = marks::LegLane::default();
         push_preview(&mut lane, drawn);
-        push_step_marks(&mut lane, drawn, Some(a_view()));
+        push_step_marks(&mut lane, drawn, Some(a_view()), &[]);
         lane.segments()
             .chunks_exact(2)
             .map(|pair| pair_2d([pair[0], pair[1]]))

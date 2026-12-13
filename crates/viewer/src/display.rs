@@ -1287,10 +1287,16 @@ fn outline_reach_points(
                 .collect()
         }
     };
-    let mut points: Vec<Point3<f64>> = drawing
-        .loops
-        .iter()
+    let lit = match &drawing.kind {
+        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
+    };
+    let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
+        .chain(
+            (lit.into_iter())
+                .map(|[x, y]| drawing.plane.to_world(pncad::geom_core::Point2::new(x, y))),
+        )
         .map(|p| map.transform_point(p))
         .collect();
     let plane = drawing.plane.frame();

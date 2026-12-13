@@ -1031,10 +1031,6 @@ fn a_profile_member_that_refuses_refuses_the_family() {
     );
 }
 
-// ------------------------------------------------------------------
-// Delta review rows (PR 9163, fix round 2 at 22b42b9428; uncommitted).
-// ------------------------------------------------------------------
-
 /// **(a) A failed profile that reads an index keeps what it wrote.** A
 /// circle whose radius shrinks by a member, `0.1 − 0.05·k` over three
 /// members, so member 2 is a zero-radius hole and refuses at replay.
@@ -1043,7 +1039,7 @@ fn a_profile_member_that_refuses_refuses_the_family() {
 /// profile passes through keeps them, families and members included.
 /// Red if the family's refusal drops its refusing member's loops.
 #[test]
-fn review_a_profile_family_refused_in_a_member_keeps_its_written_loops() {
+fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
     let doc = ProfileDoc::empty_derived("g-review-family-written", Tol::witness());
     let (doc, k) = fixture::index(doc, "k", 3);
     let radius = Formula::add(
@@ -1077,7 +1073,10 @@ fn review_a_profile_family_refused_in_a_member_keeps_its_written_loops() {
     println!("family: {:?}", kind(family));
     println!("alone: {:?}", kind(alone));
     assert!(
-        matches!(kind(family), Some(editor_core::NodeErrorKind::MemberRefused { .. })),
+        matches!(
+            kind(family),
+            Some(editor_core::NodeErrorKind::MemberRefused { .. })
+        ),
         "the premise: the family refuses at a member"
     );
     assert!(
