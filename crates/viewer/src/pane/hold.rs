@@ -286,4 +286,92 @@ mod tests {
         let was = [(key(1), (100.0, 20.0)), (key(2), (200.0, 0.0))];
         assert_eq!(moved_above(&was, &now, 190.0), -20.0);
     }
+
+    /// REV3: two blocks new this frame, inserted together after `P`
+    /// (old bottom 100) above a row at 100..140 the pointer is on (125):
+    /// the row moves down by both, 40.
+    #[test]
+    fn rev3_two_blocks_arriving_together_above_the_pointer_both_count() {
+        let was = [(key(1), (80.0, 20.0))];
+        let now = [
+            (key(1), (80.0, 20.0)),
+            (key(2), (100.0, 20.0)),
+            (key(3), (120.0, 20.0)),
+        ];
+        assert_eq!(moved_above(&was, &now, 125.0), 40.0);
+        // The pointer nearer the insertion (115): 3 is drawn at 120,
+        // under it this frame, but was inserted at 100 with 2.
+        assert_eq!(moved_above(&was, &now, 115.0), 40.0);
+    }
+
+    /// REV3 (item 5): the real hold over a real egui context with
+    /// `PASSES`. Block `a` (above) grows 40 on a frame's first pass;
+    /// block `b`, which ends 9 px above the pointer's row, grows 20 on
+    /// that frame's second pass (as a change performed at the end of
+    /// the first). `control`: both on the first pass.
+    fn rev3_row_tops(b_on_second_pass: bool) -> (f32, Vec<f32>, usize) {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        ctx.options_mut(|options| options.max_passes = PASSES);
+        let frame = Cell::new(0u32);
+        let row = Cell::new(0.0f32);
+        let run = |pointer: egui::Pos2| {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                events: vec![egui::Event::PointerMoved(pointer)],
+                ..Default::default()
+            };
+            let output = ctx.run_ui(input, |ui| {
+                let pass = ui.ctx().current_pass_index();
+                let n = frame.get();
+                let a = if n >= 6 { 40.0 } else { 0.0 };
+                let b_grown = n > 6 || (n == 6 && (pass >= 1 || !b_on_second_pass));
+                let b = if b_grown { 50.0 } else { 30.0 };
+                // As the Properties pane's (`app.rs`, `Pane::Properties`).
+                egui::ScrollArea::both()
+                    .auto_shrink([false, false])
+                    .animated(false)
+                    .show(ui, |ui| {
+                    reserved(ui);
+                    block(ui, "a", |ui| ui.add_space(a));
+                    block(ui, "b", |ui| ui.add_space(b));
+                    let said = ui.label("ROW ROW ROW ROW");
+                    row.set(said.rect.top());
+                    ui.add_space(600.0);
+                    settle(ui, &Selection::None);
+                });
+            });
+            frame.set(frame.get() + 1);
+            let mut output = output;
+            output.textures_delta.clear();
+            (row.get(), output.platform_output.num_completed_passes)
+        };
+        let (top, _) = run(egui::pos2(390.0, 290.0));
+        let pointer = egui::pos2(10.0, top + 5.0);
+        let mut tops = Vec::new();
+        let mut most = 0;
+        for _ in 0..10 {
+            let (now, passes) = run(pointer);
+            tops.push(now);
+            most = most.max(passes);
+        }
+        (top, tops, most)
+    }
+
+    #[test]
+    fn rev3_a_change_first_drawn_on_the_second_pass_is_held() {
+        let (top, tops, passes) = rev3_row_tops(false);
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "control: both changes on the first pass are held: {top} then {tops:?} ({passes} passes)"
+        );
+        let (top, tops, passes) = rev3_row_tops(true);
+        assert!(
+            tops.iter().all(|now| (now - top).abs() < 1.0),
+            "a change first drawn on the second pass is held: {top} then {tops:?} ({passes} passes)"
+        );
+    }
 }

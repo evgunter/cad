@@ -8026,6 +8026,63 @@ mod properties_pane_tests {
             assert!(inside, "inside the outline the rows hold: ({x}, {y}) r {r}");
         }
 
+        /// REV3 (item 4): the hole is a slot (a chain with two tangent
+        /// arcs, 20..40 x 15..25 mm, caps bulging to x = 15 and 45 mm),
+        /// landed and drawn by the preview; then an open path loop leaves
+        /// the preview drawing nothing, and `Add circle loop`. The rows'
+        /// chain reads the slot as its four ends (a 20 x 10 rectangle),
+        /// and the rows come before the remembered drawing: the circle is
+        /// placed against the rectangle. Red if it crosses the real slot.
+        #[test]
+        fn rev3_a_circle_added_beside_a_slot_hole_clears_its_arcs() {
+            // A tall window, so the add-loop row is on screen under five
+            // more rows.
+            let mut driven = Driven::in_window(Vec::new(), |_| {}, egui::vec2(1600.0, 3000.0));
+            driven.select(Selection::Node(startup_node(0)));
+            driven.settle();
+            let p = pncad::geom_core::Point2::new;
+            let pt = |x, y| pncad::profile::Target::Point(p(x, y));
+            {
+                let edit = driven
+                    .app
+                    .drafts
+                    .profile_edit
+                    .as_mut()
+                    .expect("the editor holds the profile");
+                edit.remove_loop(1);
+                edit.add_loop(
+                    vec![
+                        pncad::profile::Step::At(p(0.020, 0.015)),
+                        pncad::profile::Step::LineTo(pt(0.040, 0.015)),
+                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
+                        pncad::profile::Step::LineTo(pt(0.020, 0.025)),
+                        pncad::profile::Step::TangentArcTo(pncad::profile::Target::Start),
+                    ],
+                    None,
+                    crate::props::Notation::CANONICAL,
+                )
+                .expect("the slot is a loop");
+            }
+            driven.settle_draft();
+            driven.settle();
+            let drawn = driven.app.drafts.profile_edit.as_ref().map(|e| e.loops().len());
+            eprintln!("loops {drawn:?} status {:?}", driven.app.status.as_ref().map(|s| s.text().to_owned()));
+            driven.click(&add_loop_label(ShapeKind::Path));
+            driven.settle();
+            driven.click(&add_loop_label(ShapeKind::Circle));
+            driven.settle();
+            let (x, y, r) = last_circle(&driven);
+            // The slot is the points within 5 mm of the segment
+            // (20, 20)-(40, 20).
+            let along = x.clamp(0.020, 0.040);
+            let to_spine = ((x - along).powi(2) + (y - 0.020).powi(2)).sqrt();
+            let in_plate = x - r > 0.0 && x + r < 0.06 && y - r > 0.0 && y + r < 0.04;
+            assert!(
+                in_plate && to_spine > r + 0.005,
+                "clear of the slot's arcs: ({x}, {y}) r {r}, {to_spine} from its spine"
+            );
+        }
+
         /// **A field's commit and a click in one frame are two offers,
         /// in the order they were made.** The hole's radius typed, then
         /// `Add circle loop` clicked (the click takes the field's
@@ -15417,6 +15474,144 @@ mod properties_pane_tests {
                 crate::pane::hold::outstanding(&driven.ctx),
                 (0.0, 0.0),
                 "nothing reserved or scrolled is left once the pointer has gone"
+            );
+        }
+
+        /// REV3 (delta review 2): the ORIGINAL repro (ea83f90cef), run at
+        /// head with the rows' numbers dumped, to see what `nth(any_x, 1)`
+        /// named on each frame.
+        #[test]
+        fn rev3_original_handed_down_repro() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 0, "5 inches");
+            let painted = driven.quiet();
+            let at = nth(&painted, any_x, 1);
+            let dump = |painted: &[(String, egui::Rect)]| -> Vec<(String, f32)> {
+                painted
+                    .iter()
+                    .filter(|(run, r)| {
+                        r.left() > 1000.0
+                            && (run.starts_with("x =") || run.contains("inches") || ["0", "1", "2", "3", "4"].contains(&run.as_str()))
+                    })
+                    .map(|(run, r)| (run.chars().take(30).collect::<String>(), r.center().y))
+                    .collect()
+            };
+            eprintln!("QUIET at {at:?}\n{:?}", dump(&painted));
+            let key = |key, modifiers| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            let press = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(at)]);
+            driven.frame(vec![press(true), press(false)]);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("6 inches".to_owned())]);
+            let painted = driven.hovered(at);
+            let before = nth(&painted, any_x, 1);
+            eprintln!("TYPED before {before:?}\n{:?}", dump(&painted));
+            let mut ys = Vec::new();
+            let painted = driven.frame(vec![
+                egui::Event::PointerMoved(at),
+                key(egui::Key::Enter, egui::Modifiers::default()),
+            ]);
+            eprintln!("ENTER\n{:?}", dump(&painted));
+            ys.push(nth(&painted, any_x, 1).y);
+            for _ in 0..12 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(at)]);
+                ys.push(nth(&painted, any_x, 1).y);
+            }
+            let painted = driven.hovered(at);
+            eprintln!("AFTER\n{:?}\nys {ys:?}", dump(&painted));
+            assert!(
+                ys.iter().all(|y| (y - before.y).abs() < 1.0),
+                "the row under the pointer stays put: {before:?} then {ys:?}"
+            );
+        }
+
+        /// REV3 (M3 for profile rows): the pointer rests on row 0's
+        /// `range` line (the committed slot's doors, drawn under the
+        /// row's fields) while `5 inches`, typed into row 0's `x`, is
+        /// entered: the refused sentence arrives under the fields, ABOVE
+        /// the pointer. Red if the doors line moves under the pointer.
+        #[test]
+        fn rev3_a_refusal_arriving_above_the_rows_doors_moves_no_door() {
+            let mut driven = with_w();
+            let painted = driven.quiet();
+            let field = nth(&painted, any_x, 0);
+            let door_under = |painted: &[(String, egui::Rect)]| -> egui::Pos2 {
+                painted
+                    .iter()
+                    .filter(|(run, r)| run == "range" && r.center().y > field.y)
+                    .map(|(_, r)| r.center())
+                    .min_by(|a, b| a.y.total_cmp(&b.y))
+                    .unwrap_or_else(|| panic!("row 0's range line: {painted:?}"))
+            };
+            let door = door_under(&painted);
+            let key = |key, modifiers| egui::Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            };
+            let press = |pressed| egui::Event::PointerButton {
+                pos: field,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::default(),
+            };
+            driven.frame(vec![egui::Event::PointerMoved(field)]);
+            driven.frame(vec![press(true), press(false)]);
+            driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
+            driven.frame(vec![egui::Event::Text("5 inches".to_owned())]);
+            let painted = driven.hovered(door);
+            let before = door_under(&painted);
+            let mut ys = Vec::new();
+            let painted = driven.frame(vec![
+                egui::Event::PointerMoved(door),
+                key(egui::Key::Enter, egui::Modifiers::default()),
+            ]);
+            ys.push(door_under(&painted).y);
+            let mut said = false;
+            for _ in 0..10 {
+                let painted = driven.frame(vec![egui::Event::PointerMoved(door)]);
+                said |= painted.iter().any(|(run, _)| run.contains("is not a unit"));
+                ys.push(door_under(&painted).y);
+            }
+            assert!(said, "premise: the refusal is said");
+            assert!(
+                ys.iter().all(|y| (y - before.y).abs() < 1.0),
+                "the doors line under the pointer stays put: {before:?} then {ys:?}"
+            );
+        }
+
+        /// REV3 (item 3): a lone `0` typed into a landed profile row's
+        /// `x` (row 1, a `LineTo`) beside the plate's typed `0 m`
+        /// corners. G4: a lone `0` is the constant, and typing it draws
+        /// no offer. Red if the profile's field writes a literal / offers.
+        #[test]
+        fn rev3_a_profile_field_typed_zero_is_the_constant_and_draws_no_offer() {
+            let mut driven = with_w();
+            type_into_x(&mut driven, 1, "0");
+            let painted = driven.quiet();
+            let offered = painted
+                .iter()
+                .any(|(run, _)| run == crate::pane::properties::OFFERED);
+            let doc = driven.app.session.committed_doc();
+            let slot = doc.slot(profile(), outline(1, StepArg::TargetX));
+            let constant = slot.map(|var| doc.lowers_to_constant(var));
+            eprintln!("offered {offered} constant {constant:?} target {:?}", driven.app.drafts.expr_target);
+            assert!(
+                !offered && constant == Some(true),
+                "a lone 0 at a profile field: offered {offered}, reads the constant {constant:?}"
             );
         }
 
