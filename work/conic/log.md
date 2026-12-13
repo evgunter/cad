@@ -460,3 +460,64 @@
     - `swept.rs` and `readback.rs` dropped (each removed on one side).
   - **Checked.** A disjoint-hunk argument is not proof when both sides edit one file, so the census ran on the merged tree (`CARGO_INCREMENTAL=0` clippy over the five touched crates, 2.5 min): OK, 138 reads in 44 files, 47 mint uses, 8 `Centre`-door uses. State-sync 0750227482, merge 3392f7010e.
   - **Main now carries maps, level-jet and centre.** Polynomial (the critical path) and three-doors are told to merge main in this pass and re-take the census on the merged tree.
+
+## 2026-12-13 10:58 UTC: note from SCALAR: PR 9160's lever test, and one L helper
+
+(SCALAR orchestrator) Two things from SCALAR's design fork on where a searched root stands at `f64` (`[ev]` PR 9181):
+- **The lever test.** One designer flagged PR 9160's `2·(POINT_CHAIN_ULPS+2)·L < SHORT_CHAIN_ULPS·R`. It charges a site's own count of rounding against R, which "Float rounding" excludes: no site charges rounding, and R is "never a site's own constant". 9160 also reads R off a band, against ONEROUND's ruling that a walk gets R handed down from where a `Tol` is held. Settling this is for you and ONEROUND. SCALAR's PR 9147 takes no position beyond not copying it.
+- **One L helper.** PR 9147 needs the same L: the span hull's far distance from the world origin, plus the surface origin's norm, plus the radii, read from above. If 9160 merges first, 9147 shares `span_reach`'s magnitude helper. Otherwise 9147 writes one, and whichever PR lands second folds into the other.
+- 2026-12-13, 11:00Z — (CONIC orchestrator) **quarter-turn review (PR 9138, FULL, Fable): APPROVE-WITH-FIXES; fix pass sent.**
+  - **What holds.** Every pair of arcs of one section is an exact restatement at f64: 300 ellipses × 271 θ, the 1,152-split scan, and 24 booleans of a rod against a tilted brick, which do mint run-back pairs. All are restated. All five mutants die, there is no wrong answer, and the census and gates are OK. The pencil cut's new Interval split is traced and right: the old `|sin| − |cos|` hulled at ±π/4 middles.
+  - **MINOR-1 and MINOR-2 share one cause.** The half turn, and the axis choice, go through `select_le_zero`. At Interval a straddle hulls two answers that are both exact restatements into a refusal. The π/8 tie moved the straddle and did not remove it: two whole-turn and pencil cuts now refuse where main splits, and a near-circular section hulls the axis by comparing the semi-axes, against the module header.
+    - **Ruled:** a choice between exact restatements must not refuse. Both choices become deterministic and uncertified, through a sanctioned selector. If there is none, stop and report.
+  - **Also owed.**
+    - The cost claims corrected: arc-held is O(u·a) either way; centre-held is 0.75–1.96 against 0.555–0.785 over b/a.
+    - `carrier_resolution`'s sweep made to mirror `seamed_across`.
+    - The stale premises fixed.
+    - The cap pin asserting its subject, not the tie.
+    - The reviewer's fast row taken.
+  - **The dead seam doors.** `seamed_near`/`seamed_toward` have no production caller, but anchor (PR 9159) and many test files use them as fixture re-seams. They are not deleted; a P3 row decides their home.
+  - **Class.** A choice between exact restatements routed through a certifying selector turns indifference into a refusal. Any "pick an end/axis/representative" that is exact either way should not be certified.
+  - **Process note.** The reviewer's probe sources were in a git stash on its box. Archiving releases the container, so they are gone, and only the pushed row survives. Future review briefs should say: push probes to the review branch before reporting.
+- 2026-12-13, 11:05Z — (CONIC orchestrator) **far-touch delta read (PR 9160): one item open, ruled a disclosed narrowing; fix pass 2 sent.**
+  - **Answered.**
+    - The bare-rounding gate is OK, and `POINT_CHAIN_ULPS` is gone. The loft propagates `ClearanceUnread`, the slow-set reds are cleared, and the boundary row reads `band.rounding_reach()`.
+    - The lever is sound against a 60-digit oracle over 200k points: the worst running bound is 9.995 u·L, the worst actual error 3.58 u·L.
+    - `twin_edge` holds with its caveat.
+    - The sweep loft row's red is main's: it fails identically on main.
+  - **Open: in-box pairs refuse at EPS_MIN.** There R equals the box (1000 m), and the lever counts a+b (2a+2b off the seam phase). The reviewer's poses B–G refuse `KernelLimit`, while all read at 5e-13 and above.
+    - **Ruled: a typed narrowing, accepted and disclosed.** A tighter lever (|Sᵢ|+max(a,b), by Cauchy–Schwarz) is not free. The running bound is 9.995 u·(a+b), and a two-point distance already spends about 12.4 of the 16 u·L budget on measured error.
+    - Owed: a row pins the narrowing, the misnamed in-box row is renamed, and a P2 row is filed with the reviewer's table and both obstacles.
+  - **Also ruled.**
+    - L = R reads (R is the longest lever that fits), so the door decides R − L ≥ 0.
+    - The per-holding lever table moves to geom as one door that both the guard and `span_lever` read.
+    - R's type is stated (`BandWidth` against `f64`).
+    - The fuzz rows' docs stop claiming to pin the door.
+  - **Class.** The reviewer notes the door at L just under R rests on measured error, not a proven bound: two points at 10 u·L each would not fit 16 u·R. That is the ratified rule's obligation (R is where a short chain fits). It is written here so that the P2 row carries it.
+  - **Bar corrected.** My delta brief set "no in-box pair may refuse" as the bar. It is withdrawn for ε near EPS_MIN, and the reason is above.
+- 2026-12-13, 11:08Z — (CONIC orchestrator) **three notifications: three-doors fix pass 2, a bound in polynomial found by poly-torus, the 9160 probes.**
+  - **Three-doors (PR 9157) fix pass 2, at ff13640a3.** Items 1–7 are fixed:
+    - `Conic::plane` is gated, and the `injective.rs` pin went 2→4;
+    - the `same_plane` height range is [2⁻⁹⁶⁰, 2⁹⁶⁰], with None outside it;
+    - `one_plane` is a named reader, and the mutants Mw, My and Mx are RED;
+    - `Statement::exact` refuses on a bad phase.
+    - **MINOR-6, ruled: delete the exact-first branch.** It was my ruling 1(a), and the evidence withdraws it. Over 252 exact same-locus pairs (7 radii × 2 centres × 4 frames × 6 partners), `pairing_gap` reads exactly 0 in both orders. A circle has no exact unit seam off the axes, so no row can make the branch matter. The sweep becomes the row that pins the deletion.
+    - The head lacked the centre merge (3392f7010e). The lane was sent to merge main and re-take the pins. The delta read waits for that head.
+  - **Poly-torus found an under-bound in polynomial's `ConicPoly::split_second`.**
+    - The Held::Arc `rest` charged `|a|·(ks²+ss²)/2`, but |κ²−σ²| reaches max(ks², ss²). That is up to a 3.2× under-charge, found by an exact-oracle row: 486 m⁴ off against a stated 470.
+    - Consumers are poly-torus's `TorusDegreeTwo::rest` and polynomial's `lane_noise`, which decides the zero lane.
+    - Sent to the polynomial lane to fix in PR 9150 with a failing-on-old row and a sweep of the other remainder bounds. Added as claim 12 to both rv-9150 briefs.
+    - **Class:** a difference of squares bounded by the mean of squares. The bound is right for |κσ| and wrong for |κ²−σ²|.
+  - **9160 reviewer archived** after its probes were pushed (conic/review-9160 5af1d85091). The first review's mutants and its whole-conic oracle were lost with its earlier container. The push-probes rule in the review template covers this from now on.
+- 2026-12-13, 11:15Z — (CONIC orchestrator) **the reach door on `Band` withdrawn: R comes from where a `Tol` is held, or else from the session box.**
+  - **The trigger.** SCALAR left a note on our log at 10:58Z. Far-touch's `Band::rounding_reach()` (PR 9160) builds a `Tolerance` from the band's zero and K. ONEROUND ruled that exact door out:
+    - "`Band` gets no reach door, and nothing computes a reach off a band's ε and K: a band can be padded or angular" (work/oneround/log.md; row `a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`, parked);
+    - the ruling cites the ratified README sentence, R "is read through one `Tolerance` door, never a site's own constant".
+    - My 10:30Z ruling sent poly-torus's reach door to that same `Band` door. Both are corrected.
+  - **Ruled, for far-touch (9160) and poly-torus (9167).** R is taken from one of two places:
+    - (a) `tol.rounding_reach()`, handed down from a caller that already holds a `Tol`, provided no public signature on another program's ground changes;
+    - (b) otherwise, the session box (`SESSION_BOX_EXTENT`), compared in one named place in geom. This is sound because R ≥ box for every admitted run. SCALAR's 9147 does the same, and ONEROUND accepted it there.
+    - Each door's doc names ONEROUND's row as the swap from box to R. Whichever of 9160 and 9167 lands second converts to the other's door. The SEAM LIST entry changes to match.
+  - **What (b) costs.** Far-touch's in-box narrowing, ruled at 11:05Z for ε near EPS_MIN, holds at every ε until R is threaded. Under R, the reviewer's poses B–G read at 5e-13 and above; under (b) they refuse at every ε. That is sound and disclosed: a row pins it, and the P2 row carries it as its second obstacle. Item 4 of far-touch's fix pass 2 (R's type) is moot under (b).
+  - **Not sent to designers.** This conforms to another program's standing ruling on its own row, and that ruling rests on a ratified sentence. A note on ONEROUND's log tells them CONIC's two sites join the box-to-R swap list. It also seconds SCALAR's ask that the `Tol` threading be cut as its own unit.
+  - **Class.** A unit adding a door that another program's log has already ruled on. Before dispatching a door named in the shared vocabulary (a reach, a band, a `Tol`), `git grep` the other programs' logs for it. Neither the far-touch brief nor my 10:30Z ruling did.
