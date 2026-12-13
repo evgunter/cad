@@ -1548,7 +1548,7 @@ mod tests {
                 let mut code = test_utils::source::code_only(&text);
                 // Blanked in place: the extents nest, so their offsets
                 // must survive one another.
-                for extent in test_utils::source::cfg_test_extents(&code) {
+                for extent in test_utils::source::test_only_extents(&text) {
                     let blank = " ".repeat(extent.len());
                     code.replace_range(extent, &blank);
                 }
