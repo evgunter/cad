@@ -7,7 +7,9 @@ opened: 2026-12-13
 ---
 
 
-Found by the review of PR 9192 (gather-taker-census, MINOR item 4). That PR folded the box-scalar leaf arms (`leaf_completed`, `leaf_assembled_completed`, `take`, `leaf_census`) into one home, `topo::finish::box_leaf`, which the `Interval` and `Sym` arms of `AtRestPolicy` (`crates/topo/src/props.rs`) both call. What is left copied, method by method:
+Found by the review of PR 9192 (gather-taker-census, MINOR item 4). That PR folded three of the box-scalar leaf arms (`leaf_assembled_completed`, `take`, `leaf_census`) into `topo::finish::box_leaf`, which the `Interval` and `Sym` arms of `AtRestPolicy` (`crates/topo/src/props.rs`) both call. What is left copied, method by method:
+
+- `leaf_completed`: the same body (`Replay::of(Built::completed(..))`) in the `Interval` and `Sym` arms. It was not folded because the shared home would name the boolean engine's `ContactRecords` from `finish.rs`, which `engine-leaves` counts.
 
 - `finish_completed`: the same body (`AtRestBody::validate(Built::completed(..))`) in the `f64`, `Probe`, `Interval` and `Sym` arms.
 - `finish_assembled_completed`: the same body (`AtRestBody::validate_assembled(..)`) in the same four arms.

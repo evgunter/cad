@@ -39,7 +39,7 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
-pub(crate) use wire::Arrivals as GraftArrivals;
+pub(crate) use wire::Arrivals;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;

@@ -542,19 +542,49 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     }
 }
 
-/// **A `⊔` graft's leaf and what its census decided**
-/// ([`AtRestPolicy::leaf_assembled`]): [`Censused`] where the leaf is
-/// the finished body; where it is a replay (the box scalars), no census
-/// has run, and its taker's decides.
-#[derive(Debug)]
-pub struct CensusedLeaf<T: AtRestPolicy> {
-    /// The leaf.
-    pub leaf: T::Leaf,
-    /// The census's rows ([`Censused::rows`]); none where none ran.
-    pub rows: Vec<crate::OwnRow>,
-    /// The census's findings ([`Censused::findings`]); none where none
-    /// ran.
-    pub findings: Vec<ValidationError>,
+/// **A `⊔` graft's leaf and what decides its census**
+/// ([`AtRestPolicy::leaf_assembled`]).
+pub enum CensusedLeaf<T: AtRestPolicy> {
+    /// Where the scalar's leaf is the finished body (`f64`, `Probe`, a
+    /// dual): the gate ran at the door ([`Censused`]). `leaf` and `body`
+    /// are one allocation, the leaf as its value holds it and as the
+    /// census reads it.
+    Finished {
+        /// The leaf.
+        leaf: Arc<T::Leaf>,
+        /// The same body, finished.
+        body: Arc<T::Finished>,
+        /// The census's rows ([`Censused::rows`]).
+        rows: Vec<crate::OwnRow>,
+        /// The census's findings ([`Censused::findings`]).
+        findings: Vec<ValidationError>,
+    },
+    /// A box scalar's replay: no census has run, and its gate runs once
+    /// for every reader of the value ([`Replay::gate`]).
+    AtItsGate(Arc<T::Leaf>),
+}
+
+impl<T: AtRestPolicy> CensusedLeaf<T> {
+    /// The leaf, either way.
+    #[must_use]
+    pub fn into_leaf(self) -> Arc<T::Leaf> {
+        match self {
+            Self::Finished { leaf, .. } | Self::AtItsGate(leaf) => leaf,
+        }
+    }
+}
+
+impl<T: AtRestPolicy> fmt::Debug for CensusedLeaf<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Finished { rows, findings, .. } => f
+                .debug_struct("CensusedLeaf::Finished")
+                .field("rows", &rows.len())
+                .field("findings", findings)
+                .finish_non_exhaustive(),
+            Self::AtItsGate(_) => f.write_str("CensusedLeaf::AtItsGate"),
+        }
+    }
 }
 
 /// **A `⊔`'s finished body and what its census decided**
@@ -1000,9 +1030,12 @@ pub struct Replay<T: AtRestPolicy> {
     gate: std::sync::OnceLock<GateRun<T>>,
 }
 
-/// **The box scalars' leaf, in one home** for the `Interval` and `Sym`
-/// arms of [`AtRestPolicy`] (the switch's box-scalar arm,
-/// [`AtRestPolicy::leaf`]): a [`Replay`], tier 2 alone.
+/// **A `⊔`'s leaf at the box scalars**: the graft's replay
+/// ([`AtRestPolicy::leaf_assembled_completed`]), its taker
+/// ([`AtRestPolicy::take`]) and its census read
+/// ([`AtRestPolicy::leaf_census`]), which the `Interval` and `Sym` arms of
+/// [`AtRestPolicy`] both call. Their `leaf_completed` stays in each arm
+/// (`work/boxfinish/the-certifying-scalar-arms-of-at-rest-policy-copy-their-finish-and-census-bodies.md`).
 pub(crate) mod box_leaf {
     use super::{
         AtRestPolicy, CensusedLeaf, CompletedAssembled, LeafCensus, NotFinished, Replay, Tol,
@@ -1014,11 +1047,9 @@ pub(crate) mod box_leaf {
     pub(crate) fn assembled<T: AtRestPolicy<Leaf = Replay<T>>>(
         assembled: CompletedAssembled<T>,
     ) -> Result<CensusedLeaf<T>, NotFinished> {
-        Ok(CensusedLeaf {
-            leaf: Replay::of_assembled(assembled.into_assembled())?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        Ok(CensusedLeaf::AtItsGate(Arc::new(Replay::of_assembled(
+            assembled.into_assembled(),
+        )?)))
     }
 
     /// [`AtRestPolicy::take`]: a `⊔`'s leaf through its gate's one run,
@@ -1192,12 +1223,16 @@ impl<T: AtRestPolicy> Replay<T> {
     /// and a reader of the census's verdict logs none
     /// ([`AtRestPolicy::leaf_census`]). `None` for any other leaf.
     ///
-    /// The run is keyed by the value alone, and that is the whole key: the
-    /// gate reads the replay, its scalar's lanes (`CertifiedLanes::held`, a
-    /// function of the scalar) and the run's tolerance, and [`Tol`] has one
-    /// inhabitant in a process, so no reader can ask at another. A drive's
-    /// node store serves no value that carries a census, so no two leaves
-    /// read one replay's run.
+    /// The run is keyed by the value alone. The gate reads the replay, its
+    /// scalar's lanes (`CertifiedLanes::held`, a function of the scalar),
+    /// the run's tolerance ([`Tol`] has one inhabitant in a process, so no
+    /// reader can ask at another), and at `Sym<T>` the symbolic session
+    /// installed on the thread (its budget, rules and registrations). A
+    /// `⊔`'s replay stays inside one session: a drive replays each leaf in
+    /// a session of its own, and its node store serves no value that
+    /// carries a census (`editor_core`'s `eval/store.rs`, "What is not
+    /// served"), so no two leaves, and no two sessions, read one replay's
+    /// run.
     ///
     /// `gate` nests no parallel work. A reader that arrives while another
     /// is running it waits on this `OnceLock`, so `gate` must not wait on

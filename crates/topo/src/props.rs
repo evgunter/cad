@@ -8918,11 +8918,15 @@ impl AtRestPolicy for f64 {
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
-            Ok(censused) => Ok(crate::CensusedLeaf {
-                leaf: censused.body.holding(record),
-                rows: censused.rows,
-                findings: censused.findings,
-            }),
+            Ok(censused) => {
+                let body = std::sync::Arc::new(censused.body.holding(record));
+                Ok(crate::CensusedLeaf::Finished {
+                    leaf: std::sync::Arc::clone(&body),
+                    body,
+                    rows: censused.rows,
+                    findings: censused.findings,
+                })
+            }
             Err(refused) => {
                 geom_core::k_stats::relog(&record);
                 Err(refused)
@@ -9130,11 +9134,15 @@ impl AtRestPolicy for geom_core::Probe {
         let finished = Self::finish_assembled_completed(assembled, tol);
         let record = scope.finish();
         match finished {
-            Ok(censused) => Ok(crate::CensusedLeaf {
-                leaf: censused.body.holding(record),
-                rows: censused.rows,
-                findings: censused.findings,
-            }),
+            Ok(censused) => {
+                let body = std::sync::Arc::new(censused.body.holding(record));
+                Ok(crate::CensusedLeaf::Finished {
+                    leaf: std::sync::Arc::clone(&body),
+                    body,
+                    rows: censused.rows,
+                    findings: censused.findings,
+                })
+            }
             Err(refused) => {
                 geom_core::k_stats::relog(&record);
                 Err(refused)
@@ -9748,10 +9756,14 @@ where
         assembled: crate::CompletedAssembled<Self>,
         tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Self::finish_assembled_completed(assembled, tol).map(|censused| crate::CensusedLeaf {
-            leaf: censused.body,
-            rows: censused.rows,
-            findings: censused.findings,
+        Self::finish_assembled_completed(assembled, tol).map(|censused| {
+            let body = std::sync::Arc::new(censused.body);
+            crate::CensusedLeaf::Finished {
+                leaf: std::sync::Arc::clone(&body),
+                body,
+                rows: censused.rows,
+                findings: censused.findings,
+            }
         })
     }
 

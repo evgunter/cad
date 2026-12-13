@@ -1106,8 +1106,8 @@ pub(crate) enum Decided<T: topo::AtRestPolicy + Decide> {
     /// lists them, each with the two arrivals it is between, the read
     /// each arrival entered through, and the census's findings.
     Finished {
-        /// The door's body.
-        body: crate::eval::Held<T>,
+        /// The door's body, finished.
+        body: Arc<T::Finished>,
         rows: Vec<crate::checks::at_rest::ArrivalRow>,
         reads: Vec<crate::VarId>,
         /// What the census reports and does not record.
@@ -1119,7 +1119,7 @@ pub(crate) enum Decided<T: topo::AtRestPolicy + Decide> {
     /// between its two arrivals, each arrival the read it entered through.
     AtItsGate {
         leaf: Arc<T::Leaf>,
-        arrivals: crate::eval::GraftArrivals,
+        arrivals: crate::eval::Arrivals,
         table: Arc<crate::names::NameTable>,
     },
 }
@@ -1127,10 +1127,16 @@ pub(crate) enum Decided<T: topo::AtRestPolicy + Decide> {
 impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Decided<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Finished { body, rows, .. } => f
+            Self::Finished {
+                body,
+                rows,
+                reads: _,
+                findings,
+            } => f
                 .debug_struct("Decided::Finished")
                 .field("body", body)
                 .field("rows", &rows.len())
+                .field("findings", findings)
                 .finish_non_exhaustive(),
             Self::AtItsGate { .. } => f.debug_struct("Decided::AtItsGate").finish_non_exhaustive(),
         }
@@ -1151,7 +1157,7 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
     /// named as the value lists them, between arrivals each of which
     /// entered through its read in `reads`; and `findings`.
     pub(crate) fn new(
-        body: crate::eval::Held<T>,
+        body: Arc<T::Finished>,
         (rows, reads): (Vec<crate::checks::at_rest::ArrivalRow>, Vec<crate::VarId>),
         findings: Vec<ValidationError>,
     ) -> Self {
@@ -1180,25 +1186,12 @@ impl<T: topo::AtRestPolicy + Decide> Decided<T> {
                 rows,
                 reads,
                 findings,
-            } => {
-                let body = match body {
-                    crate::eval::Held::Finished(body) => T::Finished::clone(body),
-                    crate::eval::Held::Leaf(leaf) => T::leaf_as_finished(leaf)
-                        .unwrap_or_else(|| {
-                            unreachable!(
-                                "a door whose finish decided its graft holds it finished; a box \
-                                 scalar's `⊔` leaf is decided at its gate"
-                            )
-                        })
-                        .clone(),
-                };
-                Ok(DoorCensus {
-                    body,
-                    rows: rows.clone(),
-                    reads: reads.clone(),
-                    findings: findings.clone(),
-                })
-            }
+            } => Ok(DoorCensus {
+                body: T::Finished::clone(body),
+                rows: rows.clone(),
+                reads: reads.clone(),
+                findings: findings.clone(),
+            }),
             Self::AtItsGate {
                 leaf,
                 arrivals,

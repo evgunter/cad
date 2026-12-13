@@ -5932,44 +5932,35 @@ fn wire_assemble<T: Decide + topo::AtRestPolicy>(
     // (`topo::AtRestPolicy::leaf_assembled`), as they are: finished at
     // `f64`, its census recording each touch between two members; tier
     // 2 at the box scalars, where a taker finishes it.
-    let topo::CensusedLeaf {
-        leaf: fused,
-        rows,
-        findings,
-    } = T::leaf_assembled(fused, tol)
+    let leaf = T::leaf_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
-    let fused = Arc::new(fused);
     // Where the door's finish decided its graft (`f64`, `Probe`, a dual),
     // its census's rows are the value's coincidences, numbered as the
     // census numbered them, so a record it minted cites its row there.
     // Where it did not (a box scalar's leaf), the `⊔`'s gate decides its
     // census, once for every reader of this value, and the door names
     // that run's rows where they are read.
-    let (decided, rows) = if T::leaf_as_finished(&fused).is_some() {
-        let (census, reads) = arrivals.named(&fused, &table, rows);
-        let coincidences: Arc<[crate::coincide::NamedCoincidence]> =
-            census.iter().map(|row| row.row.clone()).collect();
-        let decided = crate::product::Decided::new(
-            super::Held::Leaf(Arc::clone(&fused)),
-            (census, reads),
+    let (fused, decided, rows) = match leaf {
+        topo::CensusedLeaf::Finished {
+            leaf,
+            body,
+            rows,
             findings,
-        );
-        (decided, coincidences)
-    } else {
-        if !rows.is_empty() || !findings.is_empty() {
-            unreachable!(
-                "a box scalar's `⊔` leaf decides no census at its door ({} rows, {} findings): \
-                 its gate decides it",
-                rows.len(),
-                findings.len()
-            )
+        } => {
+            let (census, reads) = arrivals.named(&body, &table, rows);
+            let coincidences: Arc<[crate::coincide::NamedCoincidence]> =
+                census.iter().map(|row| row.row.clone()).collect();
+            let decided = crate::product::Decided::new(body, (census, reads), findings);
+            (leaf, decided, coincidences)
         }
-        let decided = crate::product::Decided::AtItsGate {
-            leaf: Arc::clone(&fused),
-            arrivals,
-            table: Arc::clone(&table),
-        };
-        (decided, Arc::from([]))
+        topo::CensusedLeaf::AtItsGate(leaf) => {
+            let decided = crate::product::Decided::AtItsGate {
+                leaf: Arc::clone(&leaf),
+                arrivals,
+                table: Arc::clone(&table),
+            };
+            (leaf, decided, Arc::from([]))
+        }
     };
     let pieces = Arc::new(super::Pieces { by: id, pieces });
     Ok(OpOut::plain(
