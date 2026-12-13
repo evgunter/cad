@@ -18856,6 +18856,216 @@ mod properties_pane_tests {
     }
 
     /// Review probes for PR 9164 (uncommitted).
+    /// **The profile-on-a-face form's datum latch** (second review of
+    /// `SessionOp::DrawOnDatum`): its round trip through undo and redo, its
+    /// life across a rename, a new document and the datum's delete, what a
+    /// selection that is no datum latches, and its words in plain view.
+    mod draw_on_datum_form {
+        use super::*;
+        use pncad::document::{ProfileProgram, VarId};
+
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> Option<RecipeNodeId> {
+            let doc = driven.app.session.doc();
+            doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .copied()
+        }
+
+        fn profiles(driven: &Driven) -> usize {
+            let doc = driven.app.session.doc();
+            doc.ids()
+                .iter()
+                .filter(|&&id| matches!(doc.node(id), Some(Node::Profile(_))))
+                .count()
+        }
+
+        /// A world datum, selected, and the form opened on it.
+        fn form_on_a_datum() -> (Driven, RecipeNodeId) {
+            let mut driven = Driven::with(vec![SessionOp::AddDatum {
+                space: VarId::WORLD,
+            }]);
+            driven.app.tools.close();
+            let datum = last(&driven, Node::is_datum).expect("a datum");
+            driven.select(Selection::Node(datum));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            assert_eq!(
+                driven.app.drafts.on_datum.as_ref().map(SpokenNode::id),
+                Some(datum),
+                "the selected datum is latched"
+            );
+            (driven, datum)
+        }
+
+        fn has_tag(text: &str) -> bool {
+            let chars: Vec<char> = text.chars().collect();
+            chars.windows(12).any(|w| {
+                w.iter()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                    && w.iter().any(|c| c.is_ascii_alphabetic())
+            })
+        }
+
+        use pncad::document::SpokenNode;
+
+        #[test]
+        fn a_profile_started_on_a_datum_undoes_and_redoes() {
+            let (mut driven, datum) = form_on_a_datum();
+            let before = driven.app.session.doc().clone();
+            let count = profiles(&driven);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            assert_eq!(profiles(&driven), count + 1, "a profile is made");
+            let made = driven.app.session.doc().clone();
+            driven.perform(SessionOp::Undo);
+            assert!(*driven.app.session.doc() == before, "undo removes it");
+            driven.perform(SessionOp::Redo);
+            assert!(*driven.app.session.doc() == made, "redo makes it again");
+            let profile = last(&driven, |n| matches!(n, Node::Profile(_))).expect("the profile");
+            let frame = driven.app.session.doc().output(datum, 0);
+            let on = match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(p)) => p.on.clone(),
+                _ => None,
+            };
+            assert_eq!(on.map(|on| on.frame), frame, "on the datum after redo");
+        }
+
+        /// Draw free and Draw on again, on the profile the form made.
+        #[test]
+        fn a_profile_started_on_a_datum_draws_free_and_back() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+            driven.settle();
+            driven.app.tools.close();
+            let profile = last(&driven, |n| matches!(n, Node::Profile(_))).expect("the profile");
+            let on = |driven: &Driven| match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(p)) => p.on.clone(),
+                _ => None,
+            };
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(on(&driven), None, "free");
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            assert_eq!(
+                on(&driven).map(|on| on.frame),
+                driven.app.session.doc().output(datum, 0),
+                "on the datum again"
+            );
+        }
+
+        #[test]
+        fn the_datum_latch_follows_a_rename() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::SetLabel {
+                node: datum,
+                label: pncad::document::Label::new("deck").ok(),
+            });
+            assert_eq!(
+                driven
+                    .app
+                    .drafts
+                    .on_datum
+                    .as_ref()
+                    .and_then(SpokenNode::label)
+                    .map(ToString::to_string)
+                    .as_deref(),
+                Some("deck"),
+                "the latch is spoken again"
+            );
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            assert!(
+                painted.iter().any(|r| r.contains("deck")),
+                "the form says the new name: {painted:?}"
+            );
+        }
+
+        #[test]
+        fn the_datum_latch_drops_on_a_new_document() {
+            let (mut driven, _datum) = form_on_a_datum();
+            driven.perform(SessionOp::NewDocument {
+                name: "review-draw-on-datum-replace".to_owned(),
+            });
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "a new document lets the datum go"
+            );
+        }
+
+        /// The latched datum deleted while the form is open: the latch
+        /// goes (or at least the commit makes no profile on a node that
+        /// is gone).
+        #[test]
+        fn deleting_the_latched_datum_lets_the_latch_go() {
+            let (mut driven, datum) = form_on_a_datum();
+            driven.perform(SessionOp::DeleteNode { node: datum });
+            assert!(
+                driven.app.session.doc().node(datum).is_none(),
+                "the datum is deleted"
+            );
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let held = driven.app.drafts.on_datum.clone();
+            let count = profiles(&driven);
+            if driven.app.drafts.on_face_open
+                && painted
+                    .iter()
+                    .any(|r| r == crate::pane::create::NEW_PROFILE_ON_FACE)
+            {
+                driven.click(crate::pane::create::NEW_PROFILE_ON_FACE);
+                driven.settle();
+            }
+            let after: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            assert_eq!(profiles(&driven), count, "no profile on a gone datum");
+            assert!(
+                held.is_none(),
+                "the latch on a deleted datum is let go: {held:?}; painted {painted:?}; \
+                 after its commit {after:?}"
+            );
+        }
+
+        #[test]
+        fn a_selected_profile_latches_nothing() {
+            let profile = startup_node(0);
+            let mut driven = Driven::with(Vec::new());
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click(crate::pane::create::NEW_PROFILE_ON_FACE_DOOR);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            assert!(
+                driven.app.drafts.on_datum.is_none(),
+                "a profile is no datum"
+            );
+            assert!(
+                driven
+                    .app
+                    .drafts
+                    .on_face_op(crate::props::Notation::CANONICAL)
+                    .is_err()
+            );
+        }
+
+        #[test]
+        fn the_form_on_a_datum_shows_no_tag() {
+            let (mut driven, _datum) = form_on_a_datum();
+            let painted: Vec<String> = driven.quiet().into_iter().map(|(t, _)| t).collect();
+            let leaks: Vec<&String> = painted.iter().filter(|r| has_tag(r)).collect();
+            assert!(leaks.is_empty(), "tags in plain view: {leaks:?}");
+            assert!(
+                painted.iter().any(|r| r.contains("Datum")),
+                "the form names the datum: {painted:?}"
+            );
+        }
+    }
+
     mod draw_on_rows {
         use super::*;
         use pncad::document::{DrawnOn, ProfileProgram, VarId};

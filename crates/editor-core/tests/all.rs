@@ -205,6 +205,8 @@ mod docm8_flat_merged;
 mod docm9_range;
 #[path = "door_step_order.rs"]
 mod door_step_order;
+#[path = "draw_on_datum_doors.rs"]
+mod draw_on_datum_doors;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
 #[path = "dual_slots.rs"]
