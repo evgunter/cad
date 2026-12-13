@@ -1546,12 +1546,13 @@ impl<T: Real> SectionConic<T> {
         self.conic().derivative_at(theta)
     }
 
-    /// **The same conic seamed at the principal vertex nearest `theta`**,
-    /// in this frame's eccentric anomaly ([`geom::Curve3::seamed_near`]).
-    /// A circle is returned as it is: its parameter resolves to its
-    /// radius everywhere.
-    fn seamed_near(self, theta: T) -> Self {
-        match self.carrier.seamed_near(theta).and_then(section_conic) {
+    /// **The same conic seamed at the end nearer `theta` of one axis the
+    /// conic alone decides** ([`geom::Ellipse::seamed_across`]), so every
+    /// arc of one section is stated as an exact restatement of every
+    /// other. A circle is returned as it is: its parameter resolves to
+    /// its radius everywhere.
+    fn seamed_across(self, theta: T) -> Self {
+        match self.carrier.seamed_across(theta).and_then(section_conic) {
             Some(seamed) => Self {
                 square: self.square,
                 ..seamed
@@ -2105,10 +2106,9 @@ fn oriented_arc<T: Decide>(
 /// **A chord's arc of `curve`**, from `p1` to `p2` (to `p1` again, a
 /// whole turn, where `p2` is `None`), leaving `p1` counterclockwise
 /// about the section's normal or against it: [`oriented_arc`] on a
-/// conic seamed at the principal vertex nearest the arc's middle
-/// ([`SectionConic::seamed_near`]), so its window is a short signed span
-/// about the seam; a whole turn is seamed nearest its site. An oval is
-/// taken as it stands, in the torus's minor angle.
+/// conic seamed at the end of its one seam axis nearer the arc's middle
+/// ([`SectionConic::seamed_across`]), a whole turn nearer its site. An
+/// oval is taken as it stands, in the torus's minor angle.
 fn chord_arc<T: Decide>(
     curve: SectionCurve<T>,
     face: FaceKey,
@@ -2131,7 +2131,7 @@ fn chord_arc<T: Decide>(
                 Some(p2) if ccw => th1 + turn.run_from(th1, conic.param(p2)) * half,
                 Some(p2) => th1 - turn.run_from(conic.param(p2), th1) * half,
             };
-            SectionCurve::Conic(conic.seamed_near(middle))
+            SectionCurve::Conic(conic.seamed_across(middle))
         }
         oval @ SectionCurve::Oval(_) => oval,
     };

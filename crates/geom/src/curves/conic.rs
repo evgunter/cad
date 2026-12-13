@@ -1628,6 +1628,33 @@ impl<T: Real> Ellipse<T> {
         self.quarter_turned_where(turn).half_turned_where(back)
     }
 
+    /// **The same ellipse seamed at whichever end of one axis lies nearer
+    /// the eccentric anomaly `theta`**, the axis read off this ellipse
+    /// alone and never off `theta`: the stored seam's for an ellipse held
+    /// on its arc, so parameter zero stays at its anchor or a half turn
+    /// from it; the minor axis for one held at its centre (a tie keeping
+    /// the seam's own), so the parameter runs to `±π/2` only toward a
+    /// major vertex, where the ellipse moves slowest.
+    ///
+    /// Any two ellipses this seams from one ellipse are each among the
+    /// other's [restatements](Self::restatements): `theta` picks only a
+    /// half turn, and the axis is turned, where it is, by one rounding
+    /// both share.
+    #[must_use]
+    pub fn seamed_across(&self, theta: T) -> Self {
+        let (sin, cos) = theta.sin_cos();
+        match self.held {
+            Held::Arc { .. } => self.half_turned_where(T::zero() - cos),
+            Held::Centre => {
+                let turn = self.semi_u.get() - self.semi_v.get();
+                // The direction's cosine in the turned frame, `θ − π/2`,
+                // is `sin`.
+                let back = T::zero() - turn.select_le_zero(cos, sin);
+                self.quarter_turned_where(turn).half_turned_where(back)
+            }
+        }
+    }
+
     fn basis(&self, theta: T) -> ((T, T), Vec3<T>) {
         azimuth::basis(&self.at, theta)
     }
