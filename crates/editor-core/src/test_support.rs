@@ -1929,11 +1929,23 @@ pub struct MeasuredSlab {
 // --- the two lanes at the nominal ------------------------------------
 
 /// **A drive's witness, as each lane records it at the nominal**: the
-/// `f64` witness build's certifying vector and its replay's on the
-/// zero-width box at the nominal, at the scalar the drive's leaves run
-/// at under `config` (`crate::drive::replay`), the witness's first.
-/// E6's kernel rule is that the two are equal; a test over the driven
-/// witnesses holds it.
+/// `f64` witness build and its replay on the zero-width box at the
+/// nominal, at the scalar the drive's leaves run at under `config`
+/// (`crate::drive::replay`). E6's kernel rule is that the two record
+/// alike; a test over the driven witnesses holds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Lanes {
+    /// The two certifying vectors, the witness's first: what a leaf's
+    /// certificate compares.
+    pub vectors: [crate::VerdictVector; 2],
+    /// The first node, in evaluation order, whose rows differ, and the
+    /// one comparison of its two records there
+    /// ([`crate::resolve::compare_at`], the witness's first): what names
+    /// the difference. `None` where the vectors are equal.
+    pub first: Option<(crate::RecipeNodeId, crate::resolve::NodeComparison)>,
+}
+
+/// The two lanes at the nominal ([`Lanes`]).
 ///
 /// # Errors
 ///
@@ -1947,22 +1959,38 @@ pub fn lanes_at_the_nominal(
     analyzed: &crate::AnalyzedBox,
     config: &crate::DriveConfig,
     tol: geom_core::Tol,
-) -> Result<[crate::VerdictVector; 2], crate::DriveRefusal> {
-    struct Vector<'a>(&'a ProfileDoc);
-    impl crate::drive::LeafRead for Vector<'_> {
-        type Out = crate::VerdictVector;
+) -> Result<Lanes, crate::DriveRefusal> {
+    struct Read<'a> {
+        doc: &'a ProfileDoc,
+        witness: &'a crate::Evaluation<f64>,
+        vector: &'a crate::VerdictVector,
+    }
+    impl crate::drive::LeafRead for Read<'_> {
+        type Out = Lanes;
         fn read<T: topo::AtRestPolicy + geom_core::Decide>(
             self,
             _: &crate::ParamBox,
             leaf: &crate::Evaluation<T>,
             _: geom_core::SymCounts,
         ) -> Self::Out {
-            crate::drive::certifying_vector(self.0, leaf)
+            let ours = crate::drive::certifying_vector(self.doc, leaf);
+            let theirs = self.vector;
+            let rows = theirs.rows.len().max(ours.rows.len());
+            let first = (0..rows)
+                .find(|&k| theirs.rows.get(k) != ours.rows.get(k))
+                .map(|k| {
+                    let node = theirs.rows.get(k).map_or_else(|| ours.rows[k].node, |r| r.node);
+                    (node, crate::resolve::compare_at(self.witness, leaf, node))
+                });
+            Lanes {
+                vectors: [theirs.clone(), ours],
+                first,
+            }
         }
     }
     let stop = crate::Stop::default();
     let opening = crate::drive::open(doc, analyzed, config, &stop, tol)?;
-    let (lane, _, _) = crate::drive::replay(
+    let lanes = crate::drive::replay(
         doc,
         &std::sync::Arc::new(opening.root.at_nominal()),
         config.symbolic,
@@ -1970,10 +1998,15 @@ pub fn lanes_at_the_nominal(
         &crate::drive::leaf_options(None, &stop),
         &stop,
         tol,
-        Vector(doc),
+        Read {
+            doc,
+            witness: &opening.witness,
+            vector: &opening.witness_vector,
+        },
     )
-    .expect("an unstopped replay runs to its end");
-    Ok([opening.witness_vector, lane])
+    .expect("an unstopped replay runs to its end")
+    .0;
+    Ok(lanes)
 }
 
 #[cfg(test)]
