@@ -749,28 +749,21 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// On a line: a line's origin is a point of its locus, so it does not
     /// move, and asking is a caller's defect. In debug builds, where `p`
-    /// lies farther from the circle, off its plane or off its radius, than
+    /// lies farther from the circle's point nearest it than
     /// `1e-6·max(r, 1)`: `1e-6` of the radius `r`, and an absolute `1e-6`
     /// below a radius of 1 (point values only; an enclosure is not checked).
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/oneround/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
-    )]
     pub fn starting_at(self, p: Point3<T>) -> Self {
         let Shape::Circle(c) = self.shape else {
             unreachable!("only a circle's start moves: a line's origin is its locus")
         };
-        let held = c.frame();
-        let (centre, axis) = (held.origin(), c.axis());
-        let w = p - centre;
-        let w = w - axis * w.dot(axis);
+        // `p` is on the circle (the caller's, asserted below), so the
+        // circle seamed toward it starts there: its own frame turned
+        // about its axis, nothing decided.
+        let seamed = c.seamed_at(p);
         debug_assert!(
             {
-                let off = (p - centre)
-                    .dot(axis)
-                    .abs()
-                    .max((w.norm() - c.radius()).abs());
+                let off = geom::Conic::point_at(&seamed, T::zero()).distance(p);
                 match (off.point_value(), c.radius().point_value()) {
                     (Some(off), Some(r)) => off <= ON_CIRCLE * r.max(1.0),
                     _ => true,
@@ -778,14 +771,8 @@ impl<T: Decide> SurfaceCurve<T> {
             },
             "a circle's start is a point the caller holds on it"
         );
-        // `p` is on the circle (the caller's, asserted above), so `w` is
-        // the radius, square to the axis: the circle's own frame turned
-        // about its axis onto it, nothing decided.
         Self {
-            shape: Shape::Circle(Circle::new(
-                turned_to(&held, w.normalize()),
-                c.radius_size(),
-            )),
+            shape: Shape::Circle(seamed),
             ..self
         }
     }

@@ -57,88 +57,79 @@ use geom_core::ladder::{
     Answering, Differing, IdentityLadder, Rung, climb, climb_differing, read_identity,
 };
 
-/// A rim circle, in the data the curve carries: its frame, held as the
-/// circle stores it ([`Rim::on_frame`]), and its radius. The centre,
-/// axis and seam are read off the frame.
+/// A rim circle: the circle itself, as the curve carries it
+/// ([`Rim::of_circle`]), so its every reading is the circle's own.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Rim<T: Real> {
-    frame: geom::Frame<T>,
-    size: geom_core::Size<T>,
+    circle: geom::Circle<T>,
 }
 
 impl<T: Real> Rim<T> {
     /// **The rim its data name**: centre, unit axis, radius and a seam
-    /// square to the axis by the caller's reading (a circle's own), its
-    /// frame the axis held and the seam squared about it, stated inputs
-    /// read as the frame door reads them
+    /// square to the axis by the caller's reading, its frame the axis
+    /// held and the seam squared about it, stated inputs read as the
+    /// frame door reads them
     /// ([`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
+    #[cfg(test)]
     pub(crate) fn about(
         center: Point3<T>,
         axis: UnitVec3<T>,
         radius: geom_core::Size<T>,
         u_ref: Vec3<T>,
     ) -> Self {
-        Self::on_frame(
+        Self::of_circle(&geom::Circle::new(
             geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 center, axis, u_ref,
             )),
             radius,
-        )
+        ))
     }
 
-    /// **The rim a circle is**, read through the circle's readings, not
-    /// its centre frame: the rim's circle ([`Locus::curve`]) is another
-    /// circle, the same up to the rounding of its centre
-    /// (`work/conic/a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame.md`).
+    /// **The rim a circle is**: the circle itself, its placement kept.
     pub(crate) fn of_circle(circle: &geom::Circle<T>) -> Self {
-        let (axis, u_ref, radius) = (circle.axis_unit(), circle.u_ref(), circle.radius_size());
-        let center = geom::Conic::point_at(circle, T::zero()) - u_ref * radius.get();
-        Self::about(center, axis, radius, u_ref)
+        Self { circle: *circle }
     }
 
-    /// **The rim a circle's frame and radius name**: its centre, axis and
-    /// seam read off the frame, which is held, so the rim's frame is the
-    /// circle's own and nothing re-mints it.
+    /// **The rim on a frame held at its centre**, a fixture's.
+    #[cfg(test)]
     pub(crate) fn on_frame(frame: geom::Frame<T>, radius: geom_core::Size<T>) -> Self {
-        Self {
-            frame,
-            size: radius,
-        }
+        Self::of_circle(&geom::Circle::new(frame, radius))
     }
 
     /// The circle's centre.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a circle's centre, a datum the circle stores (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    )]
     pub(crate) fn center(&self) -> Point3<T> {
-        self.frame.origin()
+        self.circle.frame().origin()
     }
 
     /// The unit axis.
     pub(crate) fn axis(&self) -> UnitVec3<T> {
-        self.frame.axis_unit()
+        self.circle.axis_unit()
     }
 
     /// The radius.
     pub(crate) fn radius(&self) -> T {
-        self.size.get()
+        self.circle.radius()
     }
 
     /// The unit reference direction where the parameter is zero.
     pub(crate) fn u_ref(&self) -> Vec3<T> {
-        self.frame.u_ref()
+        self.circle.u_ref()
+    }
+
+    /// The circle's point at its parameter `s`.
+    fn point_at(&self, s: T) -> Point3<T> {
+        geom::Conic::point_at(&self.circle, s)
     }
 }
 
 impl<T: Decide> Rim<T> {
-    /// The rim's frame, as its circle holds it.
-    fn frame(&self) -> geom::Frame<T> {
-        self.frame
-    }
-
-    /// **The rim's circle**, on the frame the rim holds: a circle's own
-    /// ([`Rim::on_frame`]), or the one frame [`Rim::about`] minted from
-    /// its stated centre, axis and seam. Nothing is squared again here,
-    /// so a rim's every reading of its circle is of one frame.
+    /// **The rim's circle**, the one the rim holds.
     pub(crate) fn circle(&self) -> geom::Curve3<T> {
-        geom::Curve3::Circle(geom::Circle::new(self.frame(), self.size))
+        geom::Curve3::Circle(self.circle)
     }
 
     /// **The farthest the whole circle stands from `pivot`**: its cover's
@@ -840,7 +831,7 @@ impl<T: Decide> FaceOnLocus<T> {
 fn locus_point<T: Decide>(locus: Locus<T>, s: T) -> Point3<T> {
     match locus {
         Locus::Line(line) => line.at(s),
-        Locus::Rim(rim) => rim.center() + rim.frame().radial(s) * rim.radius(),
+        Locus::Rim(rim) => rim.point_at(s),
     }
 }
 
@@ -1258,22 +1249,15 @@ fn crossings<T: Decide>(
 
 /// Whether a boundary curve rides `locus`: a circle decided the rim's
 /// own, or a line segment whose two ends lie on the locus line.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub(crate) fn rides<T: Decide>(
     curve: &geom_brep::EdgeCurve<T>,
     locus: Locus<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
     match (locus, curve.carrier()) {
-        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => same_circle(
-            Rim::on_frame(circle.frame(), circle.radius_size()),
-            rim,
-            band,
-        )
-        .map(|one| one.is_some()),
+        (Locus::Rim(rim), geom::Curve3::Circle(circle)) => {
+            same_circle(Rim::of_circle(circle), rim, band).map(|one| one.is_some())
+        }
         // Both ends on the line, an identity: either end decided off it
         // answers "not riding", whatever the other read
         // ([`read_identity`]).
@@ -1330,22 +1314,10 @@ fn face_boundary_circles<T: geom_core::SpanLocate>(body: &Body<T>, face: FaceKey
         .collect()
 }
 
-/// A circle carrier as a [`Rim`]; none for any other carrier. The
-/// centre is read through the circle's own readings: its point at the
-/// parameter's zero lies `radius` along `u_ref` from it.
-fn rim_of<T: geom_core::SpanLocate>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
-    match *carrier {
-        geom::Curve3::Circle(circle) => {
-            let (radius, u_ref) = (circle.radius_size(), circle.u_ref());
-            Some(Rim::about(
-                carrier.eval(T::zero()) - u_ref * radius.get(),
-                circle.axis_unit(),
-                radius,
-                u_ref,
-            ))
-        }
-        _ => None,
-    }
+/// A circle carrier as a [`Rim`], the circle itself; none for any
+/// other carrier.
+fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
+    carrier.as_circle().map(Rim::of_circle)
 }
 
 /// **Whether every edge `face` has on `rim` is a convex crease of

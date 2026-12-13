@@ -155,7 +155,9 @@
 
 use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
-use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
+use geom_core::{
+    Decide, Margin, Point3, Real, Rounded, Size, SizeRefusal, StoredHarmonic, UnitVec3, Vec3,
+};
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
@@ -857,6 +859,52 @@ impl<T: Real> Circle<T> {
     #[must_use]
     pub fn centred_at(&self, center: Point3<T>) -> Self {
         self.placed(|at| at.with_origin(center))
+    }
+
+    /// **The concentric circle of `radius`**: this circle's placement,
+    /// its centre, axis and seam, with another radius, so a parameter
+    /// names the point at the same azimuth on both.
+    #[must_use]
+    pub fn concentric(&self, radius: Size<T>) -> Self {
+        Self { radius, ..*self }
+    }
+
+    /// **This circle's image under the homothety of `ratio` about
+    /// `about`**: its centre carried to `about + (centre − about)·ratio`,
+    /// its axis and seam kept (a positive ratio turns no direction), its
+    /// radius times `ratio`.
+    ///
+    /// # Errors
+    ///
+    /// [`SizeRefusal`] where the scaled radius is no size: it underflows
+    /// to zero or runs past the range.
+    pub fn homothety(&self, about: Point3<T>, ratio: Size<T>) -> Result<Self, SizeRefusal> {
+        let k = ratio.get();
+        Ok(Self {
+            at: self.at.with_origin(about + (self.at.origin() - about) * k),
+            radius: Size::new(self.radius.get() * k)?,
+        })
+    }
+
+    /// **The same circle seamed toward `p`**: its frame turned about its
+    /// axis so that `u_ref` points from the centre toward `p`'s foot on
+    /// the circle's plane, and parameter zero names the circle's point
+    /// nearest `p`. The centre, axis and radius are kept; every other
+    /// parameter moves by the turn. `p` standing on the axis has no
+    /// direction, and its seam is the frame door's squaring of a zero
+    /// vector ([`RigidMotion::squared_about_stated`](geom_core::RigidMotion::squared_about_stated)).
+    #[must_use]
+    pub fn seamed_at(&self, p: Point3<T>) -> Self {
+        let (centre, axis) = (self.at.origin(), self.at.axis_unit());
+        let w = p - centre;
+        let w = w - axis.get() * w.dot(axis.get());
+        self.placed(|_| {
+            Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
+                centre,
+                axis,
+                w.normalize(),
+            ))
+        })
     }
 
     /// The principal frame at the centre ([`Conic::frame`]).
@@ -2970,6 +3018,83 @@ mod tests {
             geom_core::Size::fixture(0.4),
         )
         .seamed_near(f64::NAN);
+    }
+
+    /// A tilted circle about a centre off the origin, for the maps' rows.
+    fn tilted_circle() -> super::Circle<f64> {
+        let (c, n) = (Point3::new(0.5, -1.0, 2.0), Vec3::new(2.0, 2.0, 1.0) / 3.0);
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        super::Circle::new(super::Frame::new(c, n, u), geom_core::Size::fixture(0.7))
+    }
+
+    /// **The maps keep the placement**: the concentric circle and the
+    /// homothety's image name, at each parameter, the point the map takes
+    /// the original's point there to, so the seam and the sense are the
+    /// original's. Red if either map re-seams, flips the axis, or moves
+    /// the centre of a concentric circle; and the homothety's radius past
+    /// the range refuses rather than storing a non-size.
+    #[test]
+    fn a_concentric_circle_and_a_homothetys_image_keep_the_parameter() {
+        use super::Conic;
+        let k = tilted_circle();
+        let centre = k.point_at(0.0) - k.u_ref() * k.radius();
+        let wider = k.concentric(geom_core::Size::fixture(1.9));
+        let about = Point3::new(-3.0, 0.25, 1.5);
+        let image = k.homothety(about, geom_core::Size::fixture(2.5)).unwrap();
+        for i in 0..12 {
+            let t = f64::from(i) * 0.53 - 2.0;
+            let radial = (k.point_at(t) - centre) / k.radius();
+            let want = centre + radial * 1.9;
+            assert!(
+                (wider.point_at(t) - want).norm() < 1e-14,
+                "concentric: the point at {t} is the original's radial scaled"
+            );
+            let want = about + (k.point_at(t) - about) * 2.5;
+            assert!(
+                (image.point_at(t) - want).norm() < 1e-13,
+                "homothety: the point at {t} is the image of the original's"
+            );
+        }
+        assert_eq!(image.radius(), 0.7 * 2.5, "homothety: the radius scales");
+        assert!(
+            k.homothety(about, geom_core::Size::fixture(f64::MAX))
+                .is_err(),
+            "homothety: a radius past the range is no size"
+        );
+    }
+
+    /// **A circle seamed at a point starts at the point's foot on it**:
+    /// its parameter zero is the circle's point toward `p` (off the plane
+    /// and off the radius both), its axis, centre and radius are kept bit
+    /// for bit, and every point of it lies on the original circle. Red if
+    /// the seam turns away from `p`, or the turn tilts the plane.
+    #[test]
+    fn a_circle_seamed_at_a_point_starts_at_its_foot() {
+        use super::Conic;
+        let k = tilted_circle();
+        let (u, v, n) = (k.u_ref(), k.v_ref(), k.axis());
+        let centre = k.point_at(0.0) - u * k.radius();
+        let toward = u * (-0.6) + v * 0.8;
+        let p = centre + toward * 3.1 + n * 0.4;
+        let seamed = k.seamed_at(p);
+        assert!(
+            (seamed.point_at(0.0) - (centre + toward * 0.7)).norm() < 1e-14,
+            "the seam stands toward p"
+        );
+        let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+        assert_eq!(bits(seamed.axis()), bits(n), "the axis is kept");
+        assert_eq!(seamed.radius(), k.radius(), "the radius is kept");
+        let origin = |k: super::Circle<f64>| k.frame().origin() - Point3::origin();
+        assert_eq!(bits(origin(seamed)), bits(origin(k)), "the centre is kept");
+        for i in 0..12 {
+            let q = seamed.point_at(f64::from(i) * 0.53);
+            let w = q - centre;
+            assert!(w.dot(n).abs() < 1e-14, "a seamed point is on the plane");
+            assert!(
+                (w.norm() - 0.7).abs() < 1e-14,
+                "a seamed point is at the radius"
+            );
+        }
     }
 }
 
