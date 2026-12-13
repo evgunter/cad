@@ -1777,3 +1777,10 @@ still calls the bar less the ring untraced — the carrier moves it.
   - a zero chart speed refused.
 - **Class, the second time this sitting: a fix whose class sweep keys on named sites mints reads at no named site.** widths-as-signs' item 7 routes seven older hand spellings through `enclosure_sign_as`. corner-order-up added four more beside the sites its own sweep reads. Reviewer briefs for a unit that reads a sign now ask for a grep of raw `lo() > 0.0` / `hi() < 0.0` ladders in the touched readers, not only of the named sites.
 - corner-order-up works items 1–11 on its head and merges widths' fix-pass head when that freezes.
+- 2026-12-13 09:45Z: **no-run-gate (part one, PR 8537) is stopped.** It refuses valid bodies that main certifies. The contact-depth lane measured verdict identity against main (main `8d5e9679d4`, contact-depth `b474d3294a`; sweep, topo and editor-core at default ε).
+  - On 15 (row, scalar, solid) keys, a verdict that is `Embedded` on main is `Refused(Budget { RunCuts 4096 })` on contact-depth. The keys include a band across a rod's seam, the lens of two spheres, the thin tube turned, `review_curved`, `split_tangent_edge_curved` and the thin bar turned.
+  - Eight of those rows tabulate identically on no-run-gate `59ec0745ca`, so the cause is part one's asks (`part_distance::ask`), not the depth readings.
+  - In the other direction, 215 Budget or Crosses verdicts become `Embedded` and about 180 Crosses become Sliver.
+  - A panic, an `unwrap` on `Escalated SegmentStraightness`, is on the shallow arch row.
+  - The lane now merges main into no-run-gate, re-runs the lost keys, and finds the cause per key. A budget is not raised to get green. If the clause itself makes a valid body refuse, the lane stops and it goes to the designers and Ev.
+  - contact-depth does not take the merge until the stop clears.
