@@ -166,7 +166,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a boundary conic's axis line proposed as a depth site, read rightly up to the size limit: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
+    reason = "a boundary conic's axis line proposed as a depth site: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);
@@ -952,73 +952,99 @@ mod tests {
         );
     }
 
-    /// **A far conic's axis clears no gap it should not, up to the size
-    /// limit**: the axis a conic proposes, through a centre `far` from its
-    /// arc, read on two short segments parallel to it beside the arc,
-    /// `pad + m·ε` apart radially, for `far` up to the edge certificate's
-    /// size limit for a conic (about `ε/6e-16` of semi-axis), past which
-    /// no built body holds one. The oracle is the radial gap factored as
+    /// **A far circle's proposed axis clears no gap it should not, within
+    /// the rounding reach**: a planar cap on a short arc of a circle whose
+    /// centre stands `far` from the arc ([`crate::test_support_fixtures::arc_cap`]),
+    /// read by [`face_read`], proposes the circle's axis; two short
+    /// segments parallel to it beside the arc, `pad + m·ε` apart radially,
+    /// are read about that site, for `far` up to the run's rounding reach
+    /// ([`Tol::rounding_reach`]), the longest lever a short chain's rounding
+    /// fits the headroom over, or up to where the edge certificate refuses
+    /// the arc (no built body holds it), whichever is less. The oracle is the radial gap factored as
     /// `(p₂ − p₁)·(p₁ + p₂ − 2c)/(d₁ + d₂)`, right to a few ulps of the
     /// gap itself, so its margin's sign holds wherever it is past
-    /// `1e-20` m. Past the limit the depths, of the axis's size, round
-    /// past the band: at `ε = 1e-12` a gap is cleared inside the band's
-    /// gap from `far = 1e4` and with none from `1e5`.
+    /// `1e-20` m. Past the reach the depths, of the axis's size, round past
+    /// the band: at `ε = 1e-12` a gap is cleared inside the band's gap from
+    /// `far = 1e4` and with none from `1e5`.
     #[test]
-    fn a_far_axis_clears_rightly_up_to_the_size_limit() {
-        for eps in [1e-9, 1e-12] {
-            let band = Band::new(eps, 10.0 * eps).unwrap();
-            let pad = 2.0 * sweep_pad_width(band).get();
-            let limit = eps / 6e-16;
-            let fars = [1e3, 1e4, 1e5, 1e6, limit];
-            for far in fars.into_iter().filter(|&far| far <= limit) {
-                let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
-                for k in 0..400 {
-                    let phi = 0.1 + 0.031 * f64::from(k);
-                    let u = v(phi.cos(), phi.sin(), 0.0);
-                    let vertex = p(40.0 + 0.37 * f64::from(k), 7.0 - 0.11 * f64::from(k), 3.0);
-                    let c = vertex - u * far;
-                    let axis = Around::Line(geom::Line {
-                        origin: c,
-                        dir: geom_core::UnitVec3::squared(v(0.0, 0.0, 1.0)),
-                    });
-                    for m in [-5.0, -1.0, 0.0, 0.5, 2.0, 5.0, 9.0, 50.0] {
-                        let p1 = vertex + v(0.3, -0.2, 0.0);
-                        let p2 = p1 + u * (pad + m * eps);
-                        let (d1, d2) = ((p1 - c).norm(), (p2 - c).norm());
-                        let sum = v(
-                            (p1.x - c.x) + (p2.x - c.x),
-                            (p1.y - c.y) + (p2.y - c.y),
-                            0.0,
-                        );
-                        let margin = (p2 - p1).dot(sum) / (d1 + d2) - pad;
-                        if margin.abs() < 1e-20 {
-                            continue;
-                        }
-                        let up = v(0.0, 0.0, 1.0);
-                        let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
-                        let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
-                        let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
-                        if clears(gap(hi, lo, band), band) {
-                            cleared += 1;
-                            if margin <= 0.0 {
-                                wrong += 1;
-                            } else if margin < band.escalate() {
-                                in_gap += 1;
-                            }
+    fn a_far_circles_axis_clears_rightly_within_the_rounding_reach() {
+        let tol = Tol::witness();
+        let (band, eps) = (band(), tol.eps());
+        let pad = 2.0 * sweep_pad_width(band).get();
+        let reach = tol.rounding_reach();
+        for far in [1e2, 3e2, 1e3, 3e3, 1e4, 3e4, 1e5, 3e5, 1e6, 3e6, reach]
+            .into_iter()
+            .filter(|&far| far <= reach)
+        {
+            let (mut wrong, mut in_gap, mut cleared) = (0, 0, 0);
+            let mut refused = false;
+            for k in 0..12 {
+                let phi = 0.1 + 0.53 * f64::from(k);
+                let u = v(phi.cos(), phi.sin(), 0.0);
+                let vertex = p(40.0 + 3.7 * f64::from(k), 7.0 - 1.1 * f64::from(k), 3.0);
+                let c = vertex - u * far;
+                let carrier =
+                    geom::Curve3::circle(c, v(0.0, 0.0, 1.0), geom_core::Size::fixture(far), u);
+                let w = 1.0 / far;
+                // The certificate refuses a body on an arc past the kernel's
+                // size limit, which no built body then holds.
+                let Ok((body, cap)) =
+                    crate::test_support_fixtures::try_arc_cap(carrier, (-w, w), Vec3::zero(), tol)
+                else {
+                    refused = true;
+                    break;
+                };
+                let read = face_read(&body, cap, band).expect("a cap is read");
+                let axis = read
+                    .depths
+                    .iter()
+                    .find(|d| matches!(d.source, Source::Arc(..)))
+                    .expect("the arc proposes its circle's axis")
+                    .depth;
+                for m in [-5.0, -1.0, 0.0, 0.5, 2.0, 5.0, 9.0, 50.0] {
+                    let p1 = vertex + v(0.3, -0.2, 0.0);
+                    let p2 = p1 + u * (pad + m * eps);
+                    let (d1, d2) = ((p1 - c).norm(), (p2 - c).norm());
+                    let sum = v(
+                        (p1.x - c.x) + (p2.x - c.x),
+                        (p1.y - c.y) + (p2.y - c.y),
+                        0.0,
+                    );
+                    let margin = (p2 - p1).dot(sum) / (d1 + d2) - pad;
+                    if margin.abs() < 1e-20 {
+                        continue;
+                    }
+                    let up = v(0.0, 0.0, 1.0);
+                    let s1 = Cover::segment(p1 - up, p1 + up).unwrap();
+                    let s2 = Cover::segment(p2 - up, p2 + up).unwrap();
+                    let (hi, lo) = (s1.range_about(&axis).1, s2.range_about(&axis).0);
+                    if clears(gap(hi, lo, band), band) {
+                        cleared += 1;
+                        if margin <= 0.0 {
+                            wrong += 1;
+                        } else if margin < band.escalate() {
+                            in_gap += 1;
                         }
                     }
                 }
-                assert_eq!(
-                    (wrong, in_gap),
-                    (0, 0),
-                    "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} with no gap \
-                     and {in_gap} inside the band's gap"
-                );
-                assert!(
-                    cleared > 0,
-                    "eps {eps:e}, far {far:e}: a gap of 50ε cleared nowhere"
-                );
             }
+            assert!(
+                !refused || far > 1e2,
+                "eps {eps:e}: no cap on a circle of radius 100 builds"
+            );
+            assert_eq!(
+                (wrong, in_gap),
+                (0, 0),
+                "eps {eps:e}, far {far:e}: cleared {cleared}, of which {wrong} with no gap \
+                 and {in_gap} inside the band's gap"
+            );
+            if refused {
+                break;
+            }
+            assert!(
+                cleared > 0,
+                "eps {eps:e}, far {far:e}: a gap of 50ε cleared nowhere"
+            );
         }
     }
 }
