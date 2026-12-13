@@ -3739,3 +3739,30 @@ PR 9192 (head `c98edfc7c6`, hosted green) closes the cause of `a-gather-under-a-
 - A census verdict read logs nothing.
 - Tier: a single FULL review on Opus 5.5 (`session_013QoYWYBqzRMuVj8hGr5fzr`, brief `probe/briefs/review-gather-taker-census.md` @ `d5c404dae80`). The claims centre on the memo's staleness and concurrency, and on lane agreement under shapes the rows do not try.
 - It touches BORDERS' `product.rs`; the lane left a note on their log.
+
+## 2026-12-13 17:28 UTC: bare-fields' review adjudicated
+
+The single FULL review of PR 9108 (frozen head 44bf3aeddc) returned
+NOT-MERGEABLE-AS-IS on one MAJOR, DEMONSTRATED by three rows on
+`boxfinish/review-bare-fields` 750fcdbf07. At a dual, the closed-form
+door and `restated` ran none of their checks: incidence, closed form and
+the wrong-door refusal all sat inside `T::certified`, which a dual
+short-circuits. So a dual built rows its base refuses, and no finish
+repeats those checks (`copied_out` has test callers only).
+
+Ruled from DL3's own text: a finding no finish repeats is made at the
+door in the dual build too, by the base scalar's side on the value
+channel, and where that cannot run, the door refuses at a dual. So
+every row door runs its checks at a dual, refuses where its base does,
+and discards the record. The mechanism is the lane's. The fitted guard
+and the wrong-door check get one home ahead of `T::certified` (it was
+copied four times, and `certify` lacked it).
+
+Taken: m2–m5, n2 (recertify's held read restored, or disclosed), n4 (the
+locus compared by numbers) and n5 (the allowlist entry's prose).
+
+Class line: a door whose checks live inside a certify half stops
+checking at a dual once the half short-circuits. The fix pass sweeps
+every `T::certified(` site whose half carries a refusal, in geom-brep and
+topo, and the hit list goes in the PR body. A delta read follows by the
+same reviewer.
