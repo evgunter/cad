@@ -505,3 +505,29 @@ plain-text lines keep spelling tags while the inspector fix is in
 flight. Both lanes now stack on it; the class door itself is in the
 9151 fix pass. The reviewer's tests are on
 `ux/draw-on-datum-reviewer-tests`.
+
+## 2026-12-13: 9163 reviewed; fix pass sent
+
+PR 9163 (failed-profile-loops) FULL review on Opus at 358ee1403d
+found two MAJOR. One is CI red on the lane's own code (a failure read
+outside the one drawer). The other: a failed profile on a body now
+refuses free-moving that body's space, because the box check reads
+`committed`, which now holds stand-ins with no value.
+
+The second is the class: a stand-in is a third kind of committed
+profile, encoded as a bool plus an Option, so a reader can forget it.
+The fix is an enum that makes every reader say.
+
+Six should-fix:
+- a resolve fault keeps no loops, so `DeleteVar` makes the part vanish
+  again;
+- a one-step refusal lights nothing;
+- the callout sits on a corner;
+- a stale window shows before a run lands;
+- the promised callout is unbuilt;
+- the stale-premise sweep is half done.
+
+`NodeError::written` on every literal is also a silent break hazard
+with open PR 9101 (`boxfinish/turn-engine`). A typed payload on the
+profile kinds removes it. Everything is accepted. The reviewer's
+tests are on `ux/failed-profile-loops-reviewer-tests`.
