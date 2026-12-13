@@ -418,6 +418,7 @@ macro_rules! each_cited {
             | BooleanError::Merge(_)
             | BooleanError::ResultInvalid { .. }
             | BooleanError::GraftRecertify(_)
+            | BooleanError::KnownRowUncertified { .. }
             | BooleanError::Pieces(_)
             | BooleanError::EdgeInFace { .. }
             | BooleanError::CurvedFaceClosesAcrossSlit { .. }

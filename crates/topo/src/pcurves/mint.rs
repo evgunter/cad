@@ -544,8 +544,9 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
 /// **A transverse seam's `Intersection`, its selector chosen by D2's
 /// question: is the curve known in advance?** Where both faces are spline
 /// walls and the edge's image on each ([`pcurve_of`]) is a row on its
-/// chart's domain side that certifies there, the curve is that shared row
-/// ([`geom_brep::IntersectionDraft::shared_row`]); otherwise the draft's
+/// chart's domain side, the curve is that shared row
+/// ([`geom_brep::IntersectionDraft::shared_row`]), whose certificate then
+/// checks it where the description is written; otherwise the draft's
 /// witness. Built for boundary rows (the reader's scope, not D2's rule).
 /// `sides` are the seam's two half-edges, each with its face's surface
 /// key and surface.
@@ -727,23 +728,31 @@ pub(crate) fn half_edge_curve<T: Real>(
 }
 
 /// **The image on `wall`'s chart of a carrier that runs along a side of
-/// it**, over `[t0, t1]`, admitted by a shared row's one test
-/// ([`geom_brep::side_row_certifies`]): a circle's arc rim over the whole
-/// side or part of it ([`geom_brep::pick_arc_rim`]), any other carrier's
-/// boundary row or column traversing the chart's whole domain along its
-/// moving axis, in either direction ([`probe_pick`]). `None` where no candidate
-/// certifies. The image is on the carrier's own parameter, so a second
+/// it**, over `[t0, t1]`: a circle's arc rim over the whole side or part
+/// of it ([`geom_brep::pick_arc_rim`]), any other carrier's boundary row
+/// or column traversing the chart's whole domain along its moving axis,
+/// in either direction ([`probe_pick`]), kept where it is a row on a
+/// domain side ([`geom_brep::is_side_row`]). `Ok(None)` where the pick
+/// shows none. The image is on the carrier's own parameter, so a second
 /// wall's image of one edge's carrier is stated over that edge.
+///
+/// # Errors
+///
+/// The picked image's certificate's refusal
+/// ([`geom_brep::certify_side_row`]): a finding about the picked row
+/// (DL5.3).
 pub(crate) fn side_image_of<T: Decide>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     wall: &Surface<T>,
     band: Band,
-) -> Option<Pcurve<T>> {
-    let chart = wall.spline_chart()?;
+) -> Result<Option<Pcurve<T>>, PcurveCertifyError> {
+    let Some(chart) = wall.spline_chart() else {
+        return Ok(None);
+    };
     let span = t1 - t0;
     let picked = if matches!(carrier, geom::Curve3::Circle(..)) {
-        geom_brep::pick_arc_rim(carrier, (t0, span), wall, band).ok()?
+        geom_brep::pick_arc_rim(carrier, (t0, span), wall, band)
     } else {
         let ((u0, u1), (v0, v1)) = (
             chart.knot_values_u().domain(),
@@ -763,15 +772,21 @@ pub(crate) fn side_image_of<T: Decide>(
             band,
             rows.chain(columns),
         )
-        .ok()?
-    }?;
+    };
+    let Some(picked) = picked
+        .ok()
+        .flatten()
+        .filter(|image| geom_brep::is_side_row(wall, image))
+    else {
+        return Ok(None);
+    };
     let picked = ChartImage::Image {
         pcurve: picked,
         t0,
         t1,
     };
-    geom_brep::side_row_certifies(wall, &picked, (carrier, (t0, t1)), band)
-        .then(|| picked.into_pcurve())
+    geom_brep::certify_side_row(wall, &picked, (carrier, (t0, t1)), band)?;
+    Ok(Some(picked.into_pcurve()))
 }
 
 /// The certified carrier and parameter interval of `half_edge`'s edge.
@@ -889,8 +904,10 @@ impl RowSpace {
 ///   row over the edge's interval, then the row over the arc it
 ///   measures, which a rim covering part of the row (a sub-edge) takes. Every
 ///   description form of a circle but a tangency reaches it (an image this
-///   chart already states is kept as stated) — see the arm's own note — and
-///   a circle no row holds takes the general lane below in each of them.
+///   chart already states is kept as stated) — see the arm's own note. A
+///   circle the pick shows on no row takes the general lane below in each
+///   of them; a picked row whose arc-rim certificate refuses is refused
+///   with that certificate's finding.
 ///   A tangency circle takes the tangency's refusal below.
 /// - A spline or line carrier in any form but a tangency that lies on a
 ///   boundary column maps as that column: the same iso line the
@@ -978,27 +995,17 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // chart's own rational-quadratic parameter (`Pcurve::IsoArc`). The
     // row and the `u` direction are one pick, and the arc the closed
     // form or the row measures, the incidence lane's too
-    // ([`geom_brep::pick_arc_rim`]); the row's arc-rim certificate is
-    // the pick's second reading. Both are a lane choice (D3): a circle
-    // the pick does not show on a row, or whose row the certificate
-    // refuses or reads in band, takes the general lane. Any other
-    // certificate refusal is about the chart or the run, not the
-    // candidate, and leaves with its own words.
+    // ([`geom_brep::pick_arc_rim`]). The pick is the lane choice (D3): a
+    // circle it does not show on a row takes the general lane. The
+    // row's arc-rim certificate then checks the picked image, and its
+    // refusal is the mint's finding (DL5.3).
     let arc_rim = || -> Result<ChartImage<T>, PcurveMintError> {
         let Ok(Some(rim)) = geom_brep::pick_arc_rim(&carrier, (t0, span), surface, band) else {
             return general();
         };
-        match PcurveCache::certify(rim, t0, t1, &carrier, surface, band) {
-            Ok(cache) => Ok(ChartImage::Certified(cache)),
-            Err(
-                PcurveCertifyError::Incidence(_)
-                | PcurveCertifyError::Escalated { .. }
-                | PcurveCertifyError::FittedEscalated { .. }
-                | PcurveCertifyError::ResidualExceeded { .. }
-                | PcurveCertifyError::IsoUnsupported { .. },
-            ) => general(),
-            Err(error) => Err(PcurveMintError::Certify { half_edge, error }),
-        }
+        PcurveCache::certify(rim, t0, t1, &carrier, surface, band)
+            .map(ChartImage::Certified)
+            .map_err(|error| PcurveMintError::Certify { half_edge, error })
     };
 
     // The boundary-iso schedule (the arms' own note, below), named by

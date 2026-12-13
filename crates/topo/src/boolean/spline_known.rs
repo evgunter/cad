@@ -2,14 +2,15 @@
 //! and corners two spline faces share, read off their edges.
 //!
 //! - **A shared row** is an edge of `F` whose image on its wall
-//!   ([`crate::pcurves::pcurve_of`]) is an iso row, whose carrier also
-//!   runs along a side of `G`'s chart, whole or in part: `G`'s image of it, stated
-//!   on the same carrier parameter, certifies on `G`'s wall
-//!   ([`crate::pcurves::side_image_of`]). Both images pass the one test a
-//!   seam's shared row passes at the result
-//!   ([`geom_brep::side_row_certifies`], which
-//!   `IntersectionDraft::shared_row` reads each wall by), so they trace
-//!   one curve, each on its own wall. The reading admits only a row on a side of each chart
+//!   ([`crate::pcurves::pcurve_of`]) is an iso row on a side of its chart
+//!   ([`geom_brep::is_side_row`]), whose carrier the side pick also shows
+//!   along a side of `G`'s chart, whole or in part: `G`'s image of it,
+//!   stated on the same carrier parameter
+//!   ([`crate::pcurves::side_image_of`]). That is the pick. Each image is
+//!   then certified on its own wall ([`geom_brep::certify_side_row`]), so
+//!   the two trace one curve, each on its own wall; a refusal is the
+//!   boolean's finding ([`BooleanError::KnownRowUncertified`]), never a
+//!   row left out. The reading admits only a row on a side of each chart
 //!   ([`geom_brep::ssi::PairRow`]).
 //! - **A shared corner** is a vertex of `F` at a corner of its wall's
 //!   rectangle (a joint of its loop's lift whose chart point is exactly
@@ -28,6 +29,7 @@ use geom_brep::KnownPair;
 use geom_core::k_stats::{Magnitude, decide_magnitude};
 use geom_core::{Band, Decide, Margin};
 
+use crate::BooleanError;
 use crate::body::Body;
 use crate::entity::{FaceKey, HalfEdgeKey};
 use crate::live::BoundaryMember;
@@ -36,14 +38,19 @@ use crate::props::AtRestPolicy;
 /// **The rows and corners `F` of `a` and `G` of `b` share** (module
 /// docs), in the order `[F, G]`. Empty unless both faces lie on spline
 /// walls.
+///
+/// # Errors
+///
+/// [`BooleanError::KnownRowUncertified`] where a picked row's image does
+/// not certify on its wall.
 pub(crate) fn shared<T: Decide + AtRestPolicy>(
     (a, f, sf): (&Body<T>, FaceKey, &Surface<T>),
     (b, g, sg): (&Body<T>, FaceKey, &Surface<T>),
     band: Band,
-) -> KnownPair<T> {
+) -> Result<KnownPair<T>, BooleanError> {
     let mut known = KnownPair::default();
     let (Some(na), Some(nb)) = (sf.spline_chart(), sg.spline_chart()) else {
-        return known;
+        return Ok(known);
     };
     let rows_f = images(a, f, band);
 
@@ -51,16 +58,25 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
         let Ok((carrier, t0, t1)) = crate::pcurves::half_edge_carrier(a, *ha) else {
             continue;
         };
-        // `F`'s image passes the shared row's test on its own wall too.
-        if !geom_brep::side_row_certifies(sf, ia, (&carrier, (t0, t1)), band) {
+        if !geom_brep::is_side_row(sf, ia.pcurve()) {
             continue;
         }
-        if let Some(ib) = crate::pcurves::side_image_of(&carrier, (t0, t1), sg, band) {
-            known.rows.push(geom_brep::KnownRow {
-                images: [ia.pcurve().clone(), ib],
-                span: (t0, t1),
-            });
-        }
+        let uncertified = |error| BooleanError::KnownRowUncertified {
+            face: f,
+            half_edge: *ha,
+            error,
+        };
+        let over = (&carrier, (t0, t1));
+        let Some(ib) =
+            crate::pcurves::side_image_of(&carrier, (t0, t1), sg, band).map_err(uncertified)?
+        else {
+            continue;
+        };
+        geom_brep::certify_side_row(sf, ia, over, band).map_err(uncertified)?;
+        known.rows.push(geom_brep::KnownRow {
+            images: [ia.pcurve().clone(), ib],
+            span: (t0, t1),
+        });
     }
     let (corners_f, corners_g) = (corners(a, f, na), corners(b, g, nb));
     for &(cf, pf) in &corners_f {
@@ -81,7 +97,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
             }
         }
     }
-    known
+    Ok(known)
 }
 
 /// Each half-edge of `face` whose image on its wall is an iso row, with
