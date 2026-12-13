@@ -539,6 +539,19 @@ fn a_construction_reading_the_index_is_built_per_member() {
         }
         other => panic!("the zero-depth member refuses the family: {other:?}"),
     }
+    // The refusal carries the refusing member's record, ending at the
+    // decision it refused on: the drive reads it there.
+    let record = ev
+        .result(flat)
+        .and_then(|r| r.error())
+        .map(|e| e.verdicts.to_vec())
+        .unwrap_or_default();
+    let last = record.last().map(|v| (v.predicate, v.sign));
+    assert_eq!(
+        last,
+        Some(("extrusion_normal_component", geom_core::Sign::Zero)),
+        "the family's refusal holds the member's record: {record:?}"
+    );
 }
 
 /// **Neighbours in a ring are two reads through `mod`**: `ring[k]` and
