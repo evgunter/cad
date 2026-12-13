@@ -34,9 +34,9 @@ use geom::carrier_speed::speed_hi;
 ///   it. `the_resolution_bounds_each_section_tables_carrier` holds the
 ///   whole allowance (this bound plus the coordinates' `4ε·|p|`) at ten
 ///   times the exact miss on every kind the tables mint a conic or a line
-///   for. At 32 the worst miss is `0.093` of it (a cylinder's ellipse,
-///   held on its arc, beside its anchor; a sphere's circle `0.080`); at
-///   16 those reach past `0.1` and the row reds, so 32 is the smallest
+///   for. At 32 the worst miss is `0.081` of it (a cylinder's ellipse,
+///   held on its arc; a sphere's circle `0.080`); at 16 those reach past
+///   `0.1` and the row reds, so 32 is the smallest
 ///   power of two that keeps that tenfold margin, not a derived count.
 const RESOLUTION_ROUNDINGS: f64 = 32.0;
 

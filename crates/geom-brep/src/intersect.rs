@@ -1188,31 +1188,28 @@ pub(crate) fn plane_cylinder_classified<T: Decide>(
 }
 
 /// **Where a cylinder's tilted section is held on its arc**: its point
-/// on the ruling level with the reach's pivot on the axis
-/// ([`Reach::foot_on`]), and that point's eccentric anomaly from the
-/// major direction `u_major` as its `(cos θ₀, sin θ₀)`.
+/// on the ruling level with the reach's pivot `f` on the axis
+/// ([`Reach::foot_on`]), held off its major vertices, and that point's
+/// eccentric anomaly from the major direction `u_major` as its
+/// `(cos θ₀, sin θ₀)`.
 ///
-/// The section is `C + û·(r/|c|)·cos θ + v̂·r·sin θ` about the far centre
-/// `C` where the plane meets the axis, `v̂` the minor direction across
-/// the axis and `û = v̂ × n`; its point at `θ` stands on the ruling
-/// through the axis's offset `r·(cos θ·ŵ + sin θ·v̂)`, `ŵ = sign(c)·v̂ × a`
-/// the unit across both, and `(r/|c|)·cos θ·(û·a)` along the axis from
-/// `C`. So the anomaly whose point stands level with the pivot `f` has
-/// `cos θ₀ = (f − q)·n·|c| / (c·r·(û·a))` (the pivot's height over the
-/// plane read at its own scale, never `C`), held to `[−1, 1]` where the
-/// pivot lies past the section's own axial reach, and the anchor is the
-/// plane's point on that ruling, `f + r·ρ + a·s`,
-/// `ρ = cos θ₀·ŵ + sin θ₀·v̂`, `s` its axial step from the pivot. Of the
-/// two points level with the pivot the one at `sin θ₀ ≥ 0` is taken:
-/// the other stands within `2r` of it.
-///
-/// The anchor is on the wall to the rounding of `f + r·ρ` and on the
-/// plane to that of its height over it, each at the pivot's own scale,
-/// and the pair is its anomaly on the frame minted from `u_major`: its
-/// lateral offset is `r·sin θ₀` along `v̂` by construction. A rounding
-/// in `s`, which a shallow plane levers by `1/|c|`, moves the anchor along
-/// the ruling it stands on; the section it states is then the plane
-/// through it, off the cut by the anchor's height, at the pivot's scale.
+/// The section's point at the anomaly `θ` stands on the wall at
+/// `r·(cos θ·ŵ + sin θ·v̂)` across the axis, `v̂ = n × û` the minor
+/// direction and `ŵ = sign(c)·v̂ × a` the unit across both, and its height
+/// over the plane at `f`'s level is `(f − q)·n + r·cos θ·(ŵ·n)`: level
+/// with `f` where `cos θ = ξ = −(f − q)·n / (r·(ŵ·n))`, read at the
+/// pivot's own scale with no division by the tilt. `cos θ₀` is `ξ` held to
+/// `±(1 − |c|/2)`: near a major vertex `sin θ₀` is the root of a
+/// difference with one, whose enclosure would widen to its square root,
+/// and held so it is at least `√(|c|/2)`. Of the two points the one at
+/// `sin θ₀ ≥ 0` is taken (the other stands within `2r`). Where `ξ` is held,
+/// the anchor steps along its ruling to the plane by `r·(ŵ·n)·(ξ − cos θ₀)/c`,
+/// at most `r/2` where the pivot is level with the section, and zero
+/// where `ξ` is not held. So the anchor stands on the wall and on the
+/// plane to the rounding of `f`, `r` and the pivot's height, its pair is
+/// its anomaly on the frame minted from `u_major` by construction, and
+/// it stands within half a radius of the pivot's level wherever the
+/// section reaches that level.
 fn tilted_section_anchor<T: Decide>(
     pc: &PlaneCylinder<T>,
     reach: &Reach<T>,
@@ -1227,14 +1224,16 @@ fn tilted_section_anchor<T: Decide>(
     });
     let v = n.cross(u_major);
     let w = v.cross(a) * c.unit_sign();
-    let rise = geom::plane_offset(q, n, f);
+    let wn = w.dot(n);
     let one = T::one();
-    let c0 = (rise * c.abs() / (c * r * u_major.dot(a)))
-        .max(T::zero() - one)
-        .min(one);
+    let xi = T::zero() - geom::plane_offset(q, n, f) / (r * wn);
+    let held = one - c.abs() * T::from_f64(0.5);
+    // `ξ − cos θ₀`: zero, exactly, where `ξ` is not held.
+    let excess = xi.unit_sign() * (xi.abs() - held).max(T::zero());
+    let c0 = xi - excess;
     let s0 = ((one - c0) * (one + c0)).max(T::zero()).sqrt();
     let rho = w * c0 + v * s0;
-    let s = (T::zero() - rise - r * rho.dot(n)) / c;
+    let s = r * wn * excess / c;
     (f + rho * r + a * s, (c0, s0))
 }
 

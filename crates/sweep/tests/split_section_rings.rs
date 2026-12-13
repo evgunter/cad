@@ -1024,7 +1024,11 @@ fn plane_section_area_of_the_steep_cut_reads_segments_and_arcs() {
 /// **At `Interval` the section's area encloses the closed form**: the
 /// bored cylinder of `plane_section_areas_read_the_arcs`, built and cut
 /// in the certified lane. The fixture's data are the `f64` roundings of
-/// its closed form, so the enclosure is asked to a few ulps.
+/// its closed form, so the enclosure is asked to a few thousand ulps: a
+/// wall's section is held on its arc, and its anchor and the parameters
+/// read from it carry its principal frame's enclosure (measured 1.3e-12
+/// on the outline, against 1.7e-13 where the section was held at its
+/// centre).
 #[test]
 fn plane_section_areas_enclose_the_closed_form_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
@@ -1070,7 +1074,7 @@ fn plane_section_areas_enclose_the_closed_form_at_interval() {
             got.hi()
         );
         assert!(
-            got.hi() - got.lo() < 1e-12,
+            got.hi() - got.lo() < 4e-12,
             "{what}: [{}, {}] is too wide to be useful",
             got.lo(),
             got.hi()

@@ -55,11 +55,10 @@ fn cylinder(tol: Tol) -> AtRestBody<f64> {
 /// with normal `(t, 0, 1)` refuses at its row: its seam vertex at the
 /// zero band's edge (`OnPlane`), or the plane read square, `t·r = ε`,
 /// far from any vertex (`SquareToAxis`).
-const SPLITS: [(f64, f64, f64, SectionEndReading); 14] = {
+const SPLITS: [(f64, f64, f64, SectionEndReading); 13] = {
     use SectionEndReading::{OnPlane as V, SquareToAxis as S};
     [
         (1e-9, 1e-3, 1e-9, V),
-        (1e-9, 1e-3, -1e-9, V),
         (1e-9, 1e-9, 5e-8, S),
         (1e-9, 1e-9, 1e-6, S),
         (1e-9, 1e-9, 1e-4, S),
@@ -74,6 +73,14 @@ const SPLITS: [(f64, f64, f64, SectionEndReading); 14] = {
         (1e-12, 1e-12, 1e-9, S),
     ]
 };
+
+/// `(ε, t, d)`: splits at the zero band's edge whose end pin reads the
+/// section to its arc's own rounding and builds. At `t = 1e-3` the seam
+/// vertex stands `|d|/√(1 + t²) = ε·(1 − 5e-7)` off the plane, inside the
+/// zero band by `5e-16`, which the section held on its arc beside the
+/// vertex resolves (its points hold to a few roundings of their own
+/// size), and so its end is on the plane.
+const BUILDS: [(f64, f64, f64); 1] = [(1e-9, 1e-3, -1e-9)];
 
 const ON_PLANE: &str = "whether an edge along the cut lies on both faces it bounds is undecided";
 
@@ -167,6 +174,13 @@ fn a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lev
                 Ok(_) => {}
                 Err(e) => wrong.push(format!("{tag} moved to t{t:e} d{d:e}: {e:?}")),
             }
+        }
+    }
+    for (_, t, d) in BUILDS.iter().filter(|r| (r.0 - eps).abs() <= 1e-3 * eps) {
+        if let Err(e) = cut(*t, *d) {
+            wrong.push(format!(
+                "t{t:e} d{d:e}: inside the band, want a build, got {e:?}"
+            ));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

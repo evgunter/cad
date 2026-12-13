@@ -14,6 +14,8 @@
 //! unit roundoff times the point's own size and its chord from the
 //! anchor, `u·(|p| + |p − A|)`.
 
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use crate::exact_q::Q;
 use geom::{CurveDatum, DatumValue};
 use geom_core::{Point3, Size, Vec3};
