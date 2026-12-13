@@ -5,7 +5,7 @@ title: OnSurface::plane states an ellipse edge's plane at the arc's rounded span
 status: open
 opened: 2026-12-13
 priority: P2
-cost: S
+cost: E
 ---
 
 
