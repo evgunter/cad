@@ -785,7 +785,6 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
     vec![
         A::PastReach {
             operand: geom::SurfaceKind::Cylinder,
-            margin: MarginDiag::value(-9.99999e8),
             reach: 1e3,
         },
         A::KernelLimit {

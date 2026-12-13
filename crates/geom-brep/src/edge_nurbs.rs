@@ -2850,8 +2850,8 @@ pub enum AnalyticRung3Refusal {
     /// the same fact).
     CarrierEnclosure(crate::CarrierEnclosureRefusal),
     /// **The operand's stored frame read past the rounding's reach**: the
-    /// carrier lies `lever` metres from the point the surface stores, in
-    /// the largest coordinate, past the `reach` within which the stored
+    /// carrier's lever from the point the surface stores, in the largest
+    /// coordinate, is not decided within the `reach` inside which the stored
     /// frame's own rounding fits the band
     /// ([`crate::curve_face::pose::within_reach`]). There a reading of the
     /// carrier on or off the surface reads the frame's rounding, not the
@@ -2859,9 +2859,6 @@ pub enum AnalyticRung3Refusal {
     PastReach {
         /// The operand whose frame is read.
         operand: geom::SurfaceKind,
-        /// The reach less the carrier's lever from the surface's stored
-        /// point, as the decision saw it (metres).
-        margin: MarginDiag,
         /// The reach, metres.
         reach: f64,
     },
@@ -3139,16 +3136,11 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 "the carrier's distance from the {} has no certified bound: {why}",
                 operand.name()
             ),
-            Self::PastReach {
-                operand,
-                margin,
-                reach,
-            } => write!(
+            Self::PastReach { operand, reach } => write!(
                 f,
                 "the carrier's lever from the point the {} stores is not decided within the \
                  {reach:e} m inside which that surface's stored frame rounds within the run \
-                 tolerance (the reach less the lever reads {margin:e} m), so whether the \
-                 carrier lies on that surface is not read",
+                 tolerance, so whether the carrier lies on that surface is not read",
                 operand.name()
             ),
             Self::NoTubeEnclosure { operand } => write!(

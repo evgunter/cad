@@ -638,22 +638,15 @@ pub(crate) fn within_reach<T: ScalarLanes>(
     let arc = crate::extent::edge_arc_sup(carrier, t0, t1).length();
     let lever = p.x.abs().max(p.y.abs()).max(p.z.abs()) + arc * T::from_f64(0.5);
     let reach = T::from_f64(STORED_FRAME_REACH);
-    let margin = match geom_core::k_stats::decide_reported(
-        "curve_face_stored_frame_reach",
-        Margin::of(reach - lever),
-        Band::least(),
-    ) {
-        Ok(read) if matches!(read.sign, Sign::Positive | Sign::Zero) => return Ok(()),
-        Ok(read) => read.margin,
-        Err(undecided) => undecided.margin,
-    };
-    Err(PoseRefusal::KernelLimit(
-        crate::AnalyticRung3Refusal::PastReach {
-            operand: surface.kind(),
-            margin,
-            reach: STORED_FRAME_REACH,
-        },
-    ))
+    match geom_core::k_stats::prove("curve_face_stored_frame_reach", Margin::of(reach - lever)) {
+        Ok(Sign::Positive | Sign::Zero) => Ok(()),
+        Ok(Sign::Negative) | Err(_) => Err(PoseRefusal::KernelLimit(
+            crate::AnalyticRung3Refusal::PastReach {
+                operand: surface.kind(),
+                reach: STORED_FRAME_REACH,
+            },
+        )),
+    }
 }
 
 /// **A rung read the span on the surface**: `Lies` where the reader
