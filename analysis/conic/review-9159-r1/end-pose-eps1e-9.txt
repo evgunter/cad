@@ -1,0 +1,102 @@
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 52.69s
+────────────
+ Nextest run ID 1ec09c70-2839-49eb-b239-be828aeef6eb with nextest profile: default
+    Starting 1 test across 1 binary (4409 tests skipped)
+       START [         ] (1/1) sweep::all review_9159_r1_end_pose::review_9159_r1_end_pose_probe
+
+running 1 test
+eps 1e-9 t 1e-3 d0 -1e-9
+-- d = -1e-9
+  d ulps -4: BUILDS
+  d ulps -2: BUILDS
+  d ulps -1: BUILDS
+  d ulps +0: BUILDS
+  d ulps +1: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000000000000
+  d ulps +2: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000000000000
+  d ulps +4: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000000000000
+  d ulps +1048576: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000000021684
+  d ulps -1048576: BUILDS
+  d ulps +1073741824: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000022204460
+  d ulps -1073741824: BUILDS
+  d*0.999999999: BUILDS
+  d*0.999999: BUILDS
+  d*0.9999: BUILDS
+  d*0.99: BUILDS
+  d*0.9: BUILDS
+  d*0.5: BUILDS
+  d*1.000000001: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000000100000
+  d*1.000001: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.000000499999875
+  d*1.0001: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.000099499950375
+  d*1.01: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.009999495000378
+  x0 0: BUILDS
+  x0 1: BUILDS
+  x0 3: BUILDS
+  x0 7.5: BUILDS
+  x0 30: BUILDS
+  x0 123.456: BUILDS
+  x0 900: BUILDS
+  x0 -900: BUILDS
+  x0 0.1: BUILDS
+  x0 0.001: BUILDS
+  z0 0.5: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000002722921
+  z0 3: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000008274037
+  z0 -7.25: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.00000008274037
+  z0 900: BUILDS
+  t 1.000001e-3: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001242147e-9, None, ZeroWord(0)))
+  t 9.99999e-4: BUILDS
+  t 1.1e-3: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001249112e-9, None, ZeroWord(0)))
+  t 9.000000000000001e-4: BUILDS
+  t 2e-3: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000016422458e-9, None, ZeroWord(0)))
+  t 5e-4: BUILDS
+  t 1e-4: BUILDS
+-- d = 1e-9
+  d ulps -4: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  d ulps -2: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  d ulps -1: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  d ulps +0: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  d ulps +1: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000000000
+  d ulps +2: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000000000
+  d ulps +4: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000000000
+  d ulps +1048576: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000002168
+  d ulps -1048576: BUILDS
+  d ulps +1073741824: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000002220446
+  d ulps -1073741824: BUILDS
+  d*0.999999999: BUILDS
+  d*0.999999: BUILDS
+  d*0.9999: BUILDS
+  d*0.99: BUILDS
+  d*0.9: BUILDS
+  d*0.5: BUILDS
+  d*1.000000001: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000010000
+  d*1.000001: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.00000049999987
+  d*1.0001: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.00009949995037
+  d*1.01: ERR Reduce(SliverVertex { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.00999949500037
+  x0 0: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  x0 1: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 3: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 7.5: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 30: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 123.456: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 900: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 -900: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 0.1: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  x0 0.001: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241655e-9, None, ZeroWord(0)))
+  z0 0.5: BUILDS
+  z0 3: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000827403
+  z0 -7.25: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(-1.0000000827403
+  z0 900: BUILDS
+  t 1.000001e-3: BUILDS
+  t 9.99999e-4: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000003414249e-9, None, ZeroWord(0)))
+  t 1.1e-3: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001246152e-9, None, ZeroWord(0)))
+  t 9.000000000000001e-4: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241963e-9, None, ZeroWord(0)))
+  t 2e-3: BUILDS
+  t 5e-4: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000001241717e-9, None, ZeroWord(0)))
+  t 1e-4: ESC OnPlane Some("carrier_endpoint_end") margin MarginDiag(Value(1.0000000000158685e-9, None, ZeroWord(0)))
+test review_9159_r1_end_pose::review_9159_r1_end_pose_probe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 3.98s
+
+        PASS [   3.997s] (1/1) sweep::all review_9159_r1_end_pose::review_9159_r1_end_pose_probe
+────────────
+     Summary [   4.003s] 1 test run: 1 passed, 4409 skipped

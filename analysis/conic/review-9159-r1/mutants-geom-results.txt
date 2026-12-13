@@ -1,0 +1,63 @@
+offsets_first_sign: KILLED (3 failing) Summary [  18.330s] 243 tests run: 240 passed, 3 failed, 482 skipped
+    ( 84/243) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    (187/243) geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+offsets_second_sign: KILLED (2 failing) Summary [  18.835s] 243 tests run: 241 passed, 2 failed, 482 skipped
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    (208/243) geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+offsets_cancelling_form: KILLED (10 failing) Summary [  17.763s] 243 tests run: 233 passed, 10 failed, 482 skipped
+    ( 20/243) geom cover::tests::a_crest_beside_a_far_anchor_reads_at_the_arcs_scale
+    ( 24/243) geom cover::tests::a_far_sections_cover_holds_its_stored_arc
+    ( 58/243) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_over_a_long_window_reads_its_arc_at_its_offset_from_the_middle
+    ( 59/243) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_reads_a_point_of_its_arc_at_its_rounding
+    ( 61/243) geom cover::tests::held_arc_sweep::an_arc_held_cover_holds_its_stored_arc_over_every_window
+    ( 63/243) geom cover::tests::held_arc_sweep::the_nearest_distance_from_a_point_of_a_short_far_arc_is_zero_to_its_rounding
+    ( 77/243) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+    ( 84/243) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+anomaly_sign: SURVIVED (0 failing) Summary [  17.973s] 243 tests run: 243 passed, 482 skipped
+position_turn_sign: SURVIVED (0 failing) Summary [  24.199s] 243 tests run: 243 passed, 482 skipped
+position_turn_identity: SURVIVED (0 failing) Summary [  39.189s] 243 tests run: 243 passed, 482 skipped
+turned_magnitudes_identity: SURVIVED (0 failing) Summary [  43.156s] 243 tests run: 243 passed, 482 skipped
+turned_magnitudes_zero: SURVIVED (0 failing) Summary [  24.194s] 243 tests run: 243 passed, 482 skipped
+sqdist_turn_identity: SURVIVED (0 failing) Summary [  16.222s] 243 tests run: 243 passed, 482 skipped
+sqdist_turn_uncharged: SURVIVED (0 failing) Summary [  16.763s] 243 tests run: 243 passed, 482 skipped
+form_keeps_phase: SURVIVED (0 failing) Summary [  16.984s] 243 tests run: 243 passed, 482 skipped
+reseam_not_identity: KILLED (4 failing) Summary [  16.648s] 243 tests run: 239 passed, 4 failed, 482 skipped
+    ( 72/243) geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point
+    ( 77/243) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    ( 87/243) geom curves::conic::tests::a_re_seam_stores_what_a_half_turn_written_out_stores
+quarter_phase_no_negation: KILLED (2 failing) Summary [  17.067s] 243 tests run: 241 passed, 2 failed, 482 skipped
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    ( 93/243) geom curves::conic::tests::running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal
+quarter_moves_anchor: KILLED (2 failing) Summary [  16.901s] 243 tests run: 241 passed, 2 failed, 482 skipped
+    ( 84/243) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+half_phase_cos_kept: KILLED (2 failing) Summary [  18.464s] 243 tests run: 241 passed, 2 failed, 482 skipped
+    ( 87/243) geom curves::conic::tests::a_re_seam_stores_what_a_half_turn_written_out_stores
+    ( 91/243) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+major_phase_sign: SURVIVED (0 failing) Summary [  16.960s] 243 tests run: 243 passed, 482 skipped
+azimuth_y_sign: SURVIVED (0 failing) Summary [  17.373s] 243 tests run: 243 passed, 482 skipped
+azimuth_y_from_full_coords: SURVIVED (0 failing) Summary [  16.443s] 243 tests run: 243 passed, 482 skipped
+semi_diameters_identity: SURVIVED (0 failing) Summary [  17.656s] 243 tests run: 243 passed, 482 skipped
+harmonic_single_step: SURVIVED (0 failing) Summary [  16.504s] 243 tests run: 243 passed, 482 skipped
+harmonic_wrong_way: SURVIVED (0 failing) Summary [  16.449s] 243 tests run: 243 passed, 482 skipped
+principal_anomaly_identity: SURVIVED (0 failing) Summary [  17.195s] 243 tests run: 243 passed, 482 skipped
+running_anomaly_identity: SURVIVED (0 failing) Summary [  16.775s] 243 tests run: 243 passed, 482 skipped
+summand_reach_no_offsets: SURVIVED (0 failing) Summary [  16.340s] 243 tests run: 243 passed, 482 skipped
+summand_reach_no_anchor_term: SURVIVED (0 failing) Summary [  16.392s] 243 tests run: 243 passed, 482 skipped
+summand_reach_centre_value: SURVIVED (0 failing) Summary [  16.561s] 243 tests run: 243 passed, 482 skipped
+readback_zero: SURVIVED (0 failing) Summary [  15.922s] 243 tests run: 243 passed, 482 skipped
+readback_no_ratio: SURVIVED (0 failing) Summary [  15.961s] 243 tests run: 243 passed, 482 skipped
+speed_at_no_phase: SURVIVED (0 failing) Summary [  16.757s] 243 tests run: 243 passed, 482 skipped
+speed_over_no_phase: SURVIVED (0 failing) Summary [  16.379s] 243 tests run: 243 passed, 482 skipped
+gauge_no_phase: SURVIVED (0 failing) Summary [  16.206s] 243 tests run: 243 passed, 482 skipped
+derivative_no_phase: KILLED (2 failing) Summary [  16.234s] 243 tests run: 241 passed, 2 failed, 482 skipped
+    ( 84/243) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+    ( 91/243) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+second_derivative_no_phase: KILLED (1 failing) Summary [  15.999s] 243 tests run: 242 passed, 1 failed, 482 skipped
+    ( 91/243) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+reversed_keeps_sine: KILLED (3 failing) Summary [  16.458s] 243 tests run: 240 passed, 3 failed, 482 skipped
+    ( 86/243) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+    ( 91/243) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+    ( 93/243) geom curves::conic::tests::running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal

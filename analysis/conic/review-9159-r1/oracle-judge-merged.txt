@@ -1,0 +1,100 @@
+     2.637 ('D1 miss / u*speed_hi', 'general', 'far')  @ E649 |A|=2.3e+03 a=1e+04 b/a=1 th0=1e-08 t=-6.0
+     2.399 ('D1 miss / u*speed_hi', 'general', 'near')  @ E949 |A|=1.1e+06 a=1e+02 b/a=1 th0=0.927295218 t=-0.9
+     2.228 ('D1 miss / u*speed_hi', 'th0=0', 'far')  @ E342 |A|=4.2e+00 a=1e+06 b/a=2.5 th0=0 t=-6.3
+     2.043 ('D1 miss / u*speed_hi', 'th0=0', 'near')  @ E639 |A|=2.3e+03 a=1e+04 b/a=1 th0=0 t=3e-07
+      10.5 ('D1 miss / u|D1|', 'general', 'far')  @ E762 |A|=1.1e+06 a=1e+02 b/a=0.001 th0=0.927295218 t=-4.0
+     23.24 ('D1 miss / u|D1|', 'general', 'near')  @ E102 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0.927295218 t=-0.9
+     2.228 ('D1 miss / u|D1|', 'th0=0', 'far')  @ E342 |A|=4.2e+00 a=1e+06 b/a=2.5 th0=0 t=-6.3
+     2.067 ('D1 miss / u|D1|', 'th0=0', 'near')  @ E925 |A|=1.1e+06 a=1e+02 b/a=0.37 th0=0 t=1e-05
+     2.635 ('D2 miss / u*speed_hi', 'general', 'far')  @ E66 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=1e-08 t=-6.0
+     2.589 ('D2 miss / u*speed_hi', 'general', 'near')  @ E399 |A|=2.3e+03 a=1e+02 b/a=0.37 th0=0.927295218 t=-0.9
+     1.948 ('D2 miss / u*speed_hi', 'th0=0', 'far')  @ E507 |A|=2.3e+03 a=1e+06 b/a=1 th0=0 t=6.0
+     1.822 ('D2 miss / u*speed_hi', 'th0=0', 'near')  @ E397 |A|=2.3e+03 a=1e+02 b/a=0.37 th0=0 t=-3e-07
+    0.1055 ('H extremes_rounded err/bound', 'general')  @ E623 |A|=2.3e+03 a=1e+04 b/a=0.37 th0=3.14159255 H 0 1
+   0.07694 ('H extremes_rounded err/bound', 'th0=0')  @ E716 |A|=1.1e+06 a=1e+00 b/a=0.001 th0=0 H 1 1
+    0.1558 ('H half_angle err / noise()', 'general', 'anchor!=0')  @ E103 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=1.57079533 H 1 0 t0=6.0 s=1.0
+    0.1217 ('H half_angle err / noise()', 'general', 'anchor0')  @ E807 |A|=1.1e+06 a=1e+04 b/a=0.001 th0=1.57079533 H 1 1 t0=0.0 s=1.0
+    0.1176 ('H half_angle err / noise()', 'th0=0', 'anchor!=0')  @ E12 |A|=4.2e+00 a=1e+00 b/a=0.001 th0=0 H 1 1 t0=2.5 s=1.0
+   0.07425 ('H half_angle err / noise()', 'th0=0', 'anchor0')  @ E430 |A|=2.3e+03 a=1e+02 b/a=2.5 th0=0 H 1 2 t0=0.0 s=1.0
+    0.1497 ('H jet[0] err/bound', 'general')  @ E675 |A|=2.3e+03 a=1e+06 b/a=0.001 th0=1.57079533 H 0 1 t=2.5
+    0.1154 ('H jet[0] err/bound', 'th0=0')  @ E804 |A|=1.1e+06 a=1e+04 b/a=0.001 th0=0 H 1 1 t=6.0
+    0.1132 ('H jet[1] err/bound', 'general')  @ E63 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=3.14159265 H 1 0 t=2.5
+    0.1152 ('H jet[1] err/bound', 'th0=0')  @ E408 |A|=2.3e+03 a=1e+02 b/a=0.001 th0=0 H 1 0 t=2.5
+    0.1616 ('H jet[2] err/bound', 'general')  @ E102 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0.927295218 H 1 0 t=0.001
+    0.1038 ('H jet[2] err/bound', 'th0=0')  @ E408 |A|=2.3e+03 a=1e+02 b/a=0.001 th0=0 H 1 0 t=0.9
+    0.1051 ('H jet[3] err/bound', 'general')  @ E63 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=3.14159265 H 1 0 t=2.5
+     0.107 ('H jet[3] err/bound', 'th0=0')  @ E408 |A|=2.3e+03 a=1e+02 b/a=0.001 th0=0 H 1 0 t=2.5
+    0.1131 ('H pair p err / (16u*mag)', 'general', 'n0')  @ E975 |A|=1.1e+06 a=1e+04 b/a=0.37 th0=3.14159255 H 0 0
+    0.1792 ('H pair p err / (16u*mag)', 'general', 'n1')  @ E102 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0.927295218 H 1 0
+   0.01235 ('H pair p err / (16u*mag)', 'general', 'n2')  @ E582 |A|=2.3e+03 a=1e+02 b/a=0.37 th0=-1.57079633 H 2 0
+   0.05307 ('H pair p err / (16u*mag)', 'general', 'n3')  @ E234 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0.927295218 H 3 0
+   0.03195 ('H pair p err / (16u*mag)', 'th0=0', 'n0')  @ E342 |A|=4.2e+00 a=1e+06 b/a=2.5 th0=0 H 0 0
+   0.08375 ('H pair p err / (16u*mag)', 'th0=0', 'n1')  @ E474 |A|=2.3e+03 a=1e+04 b/a=2.5 th0=0 H 1 0
+  0.004268 ('H pair p err / (16u*mag)', 'th0=0', 'n2')  @ E606 |A|=2.3e+03 a=1e+02 b/a=2.5 th0=0 H 2 0
+   0.04407 ('H pair p err / (16u*mag)', 'th0=0', 'n3')  @ E342 |A|=4.2e+00 a=1e+06 b/a=2.5 th0=0 H 3 0
+   0.09089 ('H pair q err / (16u*mag)', 'general', 'n0')  @ E675 |A|=2.3e+03 a=1e+06 b/a=0.001 th0=1.57079533 H 0 0
+    0.1241 ('H pair q err / (16u*mag)', 'general', 'n1')  @ E13 |A|=4.2e+00 a=1e+00 b/a=0.001 th0=0.45 H 1 0
+   0.01235 ('H pair q err / (16u*mag)', 'general', 'n2')  @ E690 |A|=2.3e+03 a=1e+06 b/a=1 th0=3.14159265 H 2 0
+   0.05358 ('H pair q err / (16u*mag)', 'general', 'n3')  @ E1026 |A|=1.1e+06 a=1e+06 b/a=0.001 th0=0.927295218 H 3 0
+   0.03378 ('H pair q err / (16u*mag)', 'th0=0', 'n0')  @ E474 |A|=2.3e+03 a=1e+04 b/a=2.5 th0=0 H 0 0
+   0.07701 ('H pair q err / (16u*mag)', 'th0=0', 'n1')  @ E793 |A|=1.1e+06 a=1e+04 b/a=0.37 th0=0 H 1 0
+   0.01235 ('H pair q err / (16u*mag)', 'th0=0', 'n2')  @ E342 |A|=4.2e+00 a=1e+06 b/a=2.5 th0=0 H 2 0
+   0.01995 ('H pair q err / (16u*mag)', 'th0=0', 'n3')  @ E78 |A|=4.2e+00 a=1e+02 b/a=2.5 th0=0 H 3 0
+         1 ('H range_over checked', 'general')  @ 
+         1 ('H range_over checked', 'th0=0')  @ 
+ 2.802e-16 ('MajorFrame.phase off (-th0 mod quarter)', 'general')  @ E42 |A|=4.2e+00 a=1e+00 b/a=2.5 th0=-2.6
+ 6.123e-17 ('MajorFrame.phase off (-th0 mod quarter)', 'th0=0')  @ E78 |A|=4.2e+00 a=1e+02 b/a=2.5 th0=0
+    0.9931 ('P comp miss / running bound', 'general', 'far')  @ E253 |A|=4.2e+00 a=1e+02 b/a=1 th0=1e-08 t=6.283185307179586
+    0.9992 ('P comp miss / running bound', 'general', 'near')  @ E217 |A|=4.2e+00 a=1e+00 b/a=2.5 th0=3.14159265 t=3e-07
+    0.9931 ('P comp miss / running bound', 'th0=0', 'far')  @ E243 |A|=4.2e+00 a=1e+02 b/a=1 th0=0 t=6.283185307179586
+    0.9921 ('P comp miss / running bound', 'th0=0', 'near')  @ E67 |A|=4.2e+00 a=1e+02 b/a=1 th0=0 t=-1e-09
+     1.618 ('P miss / u(|p|+|p-A|)', 'general', 'fat', 'far')  @ E1019 |A|=1.1e+06 a=1e+06 b/a=0.37 th0=3.14159255 t=-4.0
+     1.484 ('P miss / u(|p|+|p-A|)', 'general', 'fat', 'near')  @ E138 |A|=4.2e+00 a=1e+06 b/a=0.37 th0=1.85 t=1e-05
+     2.855 ('P miss / u(|p|+|p-A|)', 'general', 'thin', 'far')  @ E677 |A|=2.3e+03 a=1e+06 b/a=0.001 th0=1.85 t=-4.0
+     117.1 ('P miss / u(|p|+|p-A|)', 'general', 'thin', 'near')  @ E101 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0.45 t=-0.9
+      1.21 ('P miss / u(|p|+|p-A|)', 'th0=0', 'fat', 'far')  @ E617 |A|=2.3e+03 a=1e+04 b/a=0.37 th0=0 t=-1.5
+    0.9298 ('P miss / u(|p|+|p-A|)', 'th0=0', 'fat', 'near')  @ E287 |A|=4.2e+00 a=1e+04 b/a=1 th0=0 t=-0.001
+     1.558 ('P miss / u(|p|+|p-A|)', 'th0=0', 'thin', 'far')  @ E628 |A|=2.3e+03 a=1e+04 b/a=0.001 th0=0 t=-1.5
+      1.45 ('P miss / u(|p|+|p-A|)', 'th0=0', 'thin', 'near')  @ E276 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0 t=-0.03
+      0.96 ('SQ half_angle err / noise()', 'general', 'anchor!=0')  @ E499 |A|=2.3e+03 a=1e+06 b/a=0.001 th0=1.57079533 SQ 0 1 t0=6.0 s=1.0
+    0.5026 ('SQ half_angle err / noise()', 'general', 'anchor0')  @ E147 |A|=4.2e+00 a=1e+06 b/a=0.001 th0=1.57079533 SQ 0 1 t0=0.0 s=1.0
+    0.4006 ('SQ half_angle err / noise()', 'th0=0', 'anchor!=0')  @ E1178 |A|=3.7e+09 a=1e+04 b/a=2.5 th0=0 SQ 0 1 t0=6.0 s=1.0
+    0.2625 ('SQ half_angle err / noise()', 'th0=0', 'anchor0')  @ E826 |A|=1.1e+06 a=1e+04 b/a=2.5 th0=0 SQ 0 2 t0=0.0 s=1.0
+    0.3002 ('SQ jet[0] err/bound', 'general')  @ E190 |A|=4.2e+00 a=1e+00 b/a=0.001 th0=0.927295218 SQ 0 2 t=0.001
+    0.2717 ('SQ jet[0] err/bound', 'th0=0')  @ E386 |A|=2.3e+03 a=1e+00 b/a=2.5 th0=0 SQ 1 1 t=0.001
+    0.3513 ('SQ jet[1] err/bound', 'general')  @ E898 |A|=1.1e+06 a=1e+00 b/a=0.001 th0=3.14159255 SQ 0 2 t=0.0
+    0.1911 ('SQ jet[1] err/bound', 'th0=0')  @ E100 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=0 SQ 0 2 t=-0.2
+    0.2742 ('SQ jet[2] err/bound', 'general')  @ E433 |A|=2.3e+03 a=1e+02 b/a=2.5 th0=1.57079533 SQ 0 1 t=-1e-05
+    0.2246 ('SQ jet[2] err/bound', 'th0=0')  @ E408 |A|=2.3e+03 a=1e+02 b/a=0.001 th0=0 SQ 0 1 t=0.001
+    0.2658 ('SQ jet[3] err/bound', 'general')  @ E898 |A|=1.1e+06 a=1e+00 b/a=0.001 th0=3.14159255 SQ 0 2 t=0.0
+    0.1624 ('SQ jet[3] err/bound', 'th0=0')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 SQ 0 2 t=-3.141592653589793
+         1 ('SQ range_over checked', 'general')  @ 
+         1 ('SQ range_over checked', 'th0=0')  @ 
+       1.6 ('SQ split_second |F-first| / (rest+first.err)', 'general')  @ E258 |A|=4.2e+00 a=1e+02 b/a=2.5 th0=1.57079633 SQ 0 1 t=-3.141592653589793
+       1.6 ('SQ split_second |F-first| / (rest+first.err)', 'th0=0')  @ E1266 |A|=3.7e+09 a=1e+00 b/a=2.5 th0=0 SQ 0 1 t=-3.141592653589793
+     3.879 ('az own err * speed / u(|p|+|p-A|)', 'general', 'fat', 'far')  @ E493 |A|=2.3e+03 a=1e+06 b/a=0.37 th0=-2.6 t=-1.5
+     2.147 ('az own err * speed / u(|p|+|p-A|)', 'general', 'fat', 'near')  @ E667 |A|=2.3e+03 a=1e+06 b/a=0.37 th0=3.14159255 t=0.5
+     246.2 ('az own err * speed / u(|p|+|p-A|)', 'general', 'thin', 'far')  @ E108 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=-2.6 t=-6.3
+     379.4 ('az own err * speed / u(|p|+|p-A|)', 'general', 'thin', 'near')  @ E145 |A|=4.2e+00 a=1e+06 b/a=0.001 th0=0.45 t=-0.9
+     3.447 ('az own err * speed / u(|p|+|p-A|)', 'th0=0', 'fat', 'far')  @ E837 |A|=1.1e+06 a=1e+06 b/a=0.37 th0=0 t=-1.5
+     1.844 ('az own err * speed / u(|p|+|p-A|)', 'th0=0', 'fat', 'near')  @ E133 |A|=4.2e+00 a=1e+06 b/a=0.37 th0=0 t=-0.5
+     171.9 ('az own err * speed / u(|p|+|p-A|)', 'th0=0', 'thin', 'far')  @ E56 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=2.5
+     122.3 ('az own err * speed / u(|p|+|p-A|)', 'th0=0', 'thin', 'near')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=0.5
+     1.809 ('semi_diameters miss / u*hi', 'general')  @ E975 |A|=1.1e+06 a=1e+04 b/a=0.37 th0=3.14159255
+    0.8107 ('semi_diameters miss / u*hi', 'th0=0')  @ E474 |A|=2.3e+03 a=1e+04 b/a=2.5 th0=0
+     10.92 ('|az(P(t))-t|*speed / (u*readback_length)', 'general', 'fat', 'far')  @ E121 |A|=4.2e+00 a=1e+04 b/a=1 th0=1e-08 t=-1.5
+      16.2 ('|az(P(t))-t|*speed / (u*readback_length)', 'general', 'fat', 'near')  @ E333 |A|=4.2e+00 a=1e+06 b/a=1 th0=0.927295218 t=1e-05
+     2.355 ('|az(P(t))-t|*speed / (u*readback_length)', 'general', 'thin', 'far')  @ E328 |A|=4.2e+00 a=1e+06 b/a=0.001 th0=-2.6 t=-2.5
+     1.819 ('|az(P(t))-t|*speed / (u*readback_length)', 'general', 'thin', 'near')  @ E282 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=3.14159255 t=-0.9
+     8.028 ('|az(P(t))-t|*speed / (u*readback_length)', 'th0=0', 'fat', 'far')  @ E89 |A|=4.2e+00 a=1e+04 b/a=0.37 th0=0 t=-1.5
+     9.992 ('|az(P(t))-t|*speed / (u*readback_length)', 'th0=0', 'fat', 'near')  @ E111 |A|=4.2e+00 a=1e+04 b/a=1 th0=0 t=0.2
+     1.004 ('|az(P(t))-t|*speed / (u*readback_length)', 'th0=0', 'thin', 'far')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=-2.5
+     2.109 ('|az(P(t))-t|*speed / (u*readback_length)', 'th0=0', 'thin', 'near')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=0.9
+   0.08026 ('|az(P(t))-t|*speed / resolution(0,t)', 'general', 'fat', 'far')  @ E1350 |A|=3.7e+09 a=1e+04 b/a=1 th0=3.14159265 t=1.5
+   0.07505 ('|az(P(t))-t|*speed / resolution(0,t)', 'general', 'fat', 'near')  @ E1347 |A|=3.7e+09 a=1e+04 b/a=1 th0=1.57079633 t=0.03
+    0.2522 ('|az(P(t))-t|*speed / resolution(0,t)', 'general', 'thin', 'far')  @ E328 |A|=4.2e+00 a=1e+06 b/a=0.001 th0=-2.6 t=-2.5
+    0.2118 ('|az(P(t))-t|*speed / resolution(0,t)', 'general', 'thin', 'near')  @ E282 |A|=4.2e+00 a=1e+04 b/a=0.001 th0=3.14159255 t=-0.9
+   0.08026 ('|az(P(t))-t|*speed / resolution(0,t)', 'th0=0', 'fat', 'far')  @ E1343 |A|=3.7e+09 a=1e+04 b/a=1 th0=0 t=1.5
+   0.06043 ('|az(P(t))-t|*speed / resolution(0,t)', 'th0=0', 'fat', 'near')  @ E1343 |A|=3.7e+09 a=1e+04 b/a=1 th0=0 t=-0.9
+    0.1224 ('|az(P(t))-t|*speed / resolution(0,t)', 'th0=0', 'thin', 'far')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=-2.5
+    0.2375 ('|az(P(t))-t|*speed / resolution(0,t)', 'th0=0', 'thin', 'near')  @ E232 |A|=4.2e+00 a=1e+02 b/a=0.001 th0=0 t=0.9

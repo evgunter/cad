@@ -1,0 +1,73 @@
+       5e+08  ('anchor axial distance from pivot level / r', 'held')  @ S4545 r=1e+06 tilt=1e-09 cs=1 off=0 xi=1.5
+     4.9e+10  ('anchor axial distance from pivot level / r', 'past')  @ S3665 r=1000 tilt=1e-09 cs=1 off=0.93 xi=50
+    5.29e-07  ('anchor axial distance from pivot level / r', 'unheld')  @ S3725 r=1000 tilt=1e-09 cs=-1 off=0.93 xi=0.9
+       7.213  ('anchor plane residual / u(|A|+|o|+|q|+r)', 'held')  @ S4131 r=1e+06 tilt=0.001 cs=1 off=0.93 xi=-1.5
+       52.79  ('anchor plane residual / u(|A|+|o|+|q|+r)', 'past')  @ S1273 r=1 tilt=0.001 cs=1 off=0 xi=50
+      0.6565  ('anchor plane residual / u(|A|+|o|+|q|+r)', 'unheld')  @ S3387 r=1000 tilt=1e-05 cs=-1 off=0.4 xi=0.9
+       5.765  ('anchor wall residual / u(|A|+|o|+|q|+r)', 'held')  @ S3585 r=1000 tilt=1e-07 cs=-1 off=0.93 xi=-1.5
+       57.25  ('anchor wall residual / u(|A|+|o|+|q|+r)', 'past')  @ S1351 r=1 tilt=0.001 cs=-1 off=0 xi=50
+        1.99  ('anchor wall residual / u(|A|+|o|+|q|+r)', 'unheld')  @ S4369 r=1e+06 tilt=1e-07 cs=1 off=0 xi=0
+       6.916  ('implied centre off the axis / u*semi_major', 'held')  @ S15 r=0.01 tilt=0.1 cs=1 off=0 xi=0.950248
+       63.14  ('implied centre off the axis / u*semi_major', 'past')  @ S1351 r=1 tilt=0.001 cs=-1 off=0 xi=50
+       4.345  ('implied centre off the axis / u*semi_major', 'unheld')  @ S133 r=0.01 tilt=0.1 cs=-1 off=0.93 xi=0.3
+       9.691  ('implied centre off the plane / u(|A|+|o|+|q|+r)', 'held')  @ S4599 r=1e+06 tilt=1e-09 cs=1 off=0.93 xi=-1.5
+       52.62  ('implied centre off the plane / u(|A|+|o|+|q|+r)', 'past')  @ S1273 r=1 tilt=0.001 cs=1 off=0 xi=50
+       16.69  ('implied centre off the plane / u(|A|+|o|+|q|+r)', 'unheld')  @ S4585 r=1e+06 tilt=1e-09 cs=1 off=0.93 xi=-0.9
+       3.003  ('point miss vs stored locus at t / (u*semi_major)', 'mirror branch')  @ S103 r=0.01 tilt=0.1 cs=-1 off=0 xi=50 t=-0.63453
+       3.417  ('point miss vs stored locus at t / (u*semi_major)', 'near anchor')  @ S85 r=0.01 tilt=0.1 cs=-1 off=0 xi=0.9 t=1e-09
+       24.93  ('point miss vs stored locus at t / u(|p|+|p-A|)', 'mirror branch')  @ S4507 r=1e+06 tilt=1e-07 cs=-1 off=0.93 xi=-0.9 t=-5.38113
+        2.03  ('point miss vs stored locus at t / u(|p|+|p-A|)', 'near anchor')  @ S3697 r=1000 tilt=1e-09 cs=-1 off=0.4 xi=-0.3 t=0.1
+       52.46  ('point plane residual / u(|p|+|o|+|q|+r)', 'mirror branch')  @ S1273 r=1 tilt=0.001 cs=1 off=0 xi=50 t=-6.21994
+       53.39  ('point plane residual / u(|p|+|o|+|q|+r)', 'near anchor')  @ S1273 r=1 tilt=0.001 cs=1 off=0 xi=50 t=-0.1
+       55.12  ('point wall residual / u(|p|+|o|+|q|+r)', 'mirror branch')  @ S1273 r=1 tilt=0.001 cs=1 off=0 xi=50 t=-6.22094
+       60.25  ('point wall residual / u(|p|+|o|+|q|+r)', 'near anchor')  @ S1351 r=1 tilt=0.001 cs=-1 off=0 xi=50 t=0.1
+           0  ('s0 minimum check: sqrt(|c|/2) - s0 (positive = under)', 'held')  @ 
+           0  ('s0 minimum check: sqrt(|c|/2) - s0 (positive = under)', 'past')  @ 
+           0  ('s0 minimum check: sqrt(|c|/2) - s0 (positive = under)', 'unheld')  @ 
+      0.2663  ('|c0^2+s0^2-1| / u', 'held')  @ S35 r=0.01 tilt=0.1 cs=1 off=0.4 xi=-0.9
+     0.01995  ('|c0^2+s0^2-1| / u', 'past')  @ S25 r=0.01 tilt=0.1 cs=1 off=0 xi=50
+       2.459  ('|c0^2+s0^2-1| / u', 'unheld')  @ S3719 r=1000 tilt=1e-09 cs=-1 off=0.93 xi=0
+resolution over ±10 m of arc: at the anchor vs at the mirror point (t=-2θ0), in units of u*semi_major; centre-held would be 64+
+  semi_major       0.1: anchor       533..      572   mirror       531..      576  (mirror t -5.65..-0.634)
+  semi_major         1: anchor       440.. 1.73e+03   mirror       438.. 1.74e+03  (mirror t -6.08..-0.2)
+  semi_major        10: anchor      77.3..      218   mirror       143..      273  (mirror t -5.65..-0.634)
+  semi_major       100: anchor      16.3.. 1.55e+03   mirror       139.. 1.56e+03  (mirror t -6.08..-0.2)
+  semi_major       170: anchor      12.9.. 1.54e+03   mirror      69.9.. 1.67e+03  (mirror t -6.08..-0.2)
+  semi_major     1e+03: anchor      10.1.. 1.54e+04   mirror       139.. 1.56e+04  (mirror t -6.22..-0.0632)
+  semi_major     1e+04: anchor      11.2..      154   mirror       121..      232  (mirror t -5.65..-0.634)
+  semi_major     1e+05: anchor      8.33.. 1.54e+03   mirror       139.. 1.55e+03  (mirror t -6.08..-0.2)
+  semi_major   1.7e+05: anchor      8.76.. 1.54e+06   mirror       139.. 1.54e+06  (mirror t -6.28..-0.00632)
+  semi_major     1e+07: anchor      9.44.. 1.54e+08   mirror       139.. 1.54e+08  (mirror t -6.28..-0.000632)
+  semi_major   1.7e+07: anchor      8.75.. 1.54e+08   mirror       139.. 1.54e+08  (mirror t -6.28..-0.000632)
+  semi_major     1e+08: anchor         8.. 1.54e+06   mirror       139.. 1.54e+06  (mirror t -6.28..-0.00632)
+  semi_major     1e+09: anchor      8.03.. 1.54e+04   mirror       139.. 1.56e+04  (mirror t -6.22..-0.0632)
+  semi_major     1e+11: anchor         8.. 1.54e+06   mirror       139.. 1.54e+06  (mirror t -6.28..-0.00632)
+  semi_major     1e+12: anchor         8.. 1.54e+10   mirror       139.. 1.54e+10  (mirror t -6.28..-6.32e-05)
+  semi_major     1e+15: anchor         8.. 1.54e+10   mirror       139.. 1.54e+10  (mirror t -6.28..-6.32e-05)
+Interval anchor width (max coord) by (r, tilt):
+  r=0.01 tilt=1e-05: 2.13e-05  (9.69e+10 ulp of max(1,r))  xi=50 phase width 1.7e-05
+  r=0.01 tilt=0.001: 2.06e-09  (9.38e+06 ulp of max(1,r))  xi=50 phase width 1.55e-08
+  r=0.01 tilt=0.01: 2.65e-11  (1.2e+05 ulp of max(1,r))  xi=50 phase width 5.76e-10
+  r=0.01 tilt=0.1: 5.13e-13  (2.33e+03 ulp of max(1,r))  xi=50 phase width 2.29e-11
+  r=1 tilt=1e-07: 20.2  (9.16e+16 ulp of max(1,r))  xi=50 phase width 0.00227
+  r=1 tilt=1e-05: 0.00206  (9.36e+12 ulp of max(1,r))  xi=50 phase width 1.63e-05
+  r=1 tilt=0.001: 2.15e-07  (9.76e+08 ulp of max(1,r))  xi=50 phase width 1.63e-08
+  r=1 tilt=0.01: 2.28e-09  (1.03e+07 ulp of max(1,r))  xi=50 phase width 4.79e-10
+  r=1 tilt=0.1: 4.79e-11  (2.18e+05 ulp of max(1,r))  xi=50 phase width 2.11e-11
+  r=1.7 tilt=1e-07: 37.1  (9.93e+16 ulp of max(1,r))  xi=50 phase width 0.00238
+  r=1.7 tilt=1e-05: 0.00371  (9.92e+12 ulp of max(1,r))  xi=50 phase width 1.75e-05
+  r=1.7 tilt=0.001: 3.47e-07  (9.28e+08 ulp of max(1,r))  xi=50 phase width 1.55e-08
+  r=1.7 tilt=0.01: 4.43e-09  (1.19e+07 ulp of max(1,r))  xi=50 phase width 5.61e-10
+  r=1.7 tilt=0.1: 8.4e-11  (2.25e+05 ulp of max(1,r))  xi=50 phase width 2.18e-11
+  r=1000 tilt=1e-09: 1.75e+08  (7.97e+20 ulp of max(1,r))  xi=50 phase width 0.0208
+  r=1000 tilt=1e-07: 1.89e+04  (8.61e+16 ulp of max(1,r))  xi=50 phase width 0.00219
+  r=1000 tilt=1e-05: 2.12  (9.62e+12 ulp of max(1,r))  xi=50 phase width 1.69e-05
+  r=1000 tilt=0.001: 0.000227  (1.03e+09 ulp of max(1,r))  xi=50 phase width 1.74e-08
+  r=1000 tilt=0.01: 2.36e-06  (1.07e+07 ulp of max(1,r))  xi=50 phase width 4.99e-10
+  r=1000 tilt=0.1: 4.76e-08  (2.16e+05 ulp of max(1,r))  xi=50 phase width 2.08e-11
+  r=1e+06 tilt=1e-09: 1.87e+11  (8.49e+20 ulp of max(1,r))  xi=50 phase width 0.0216
+  r=1e+06 tilt=1e-07: 1.91e+07  (8.68e+16 ulp of max(1,r))  xi=50 phase width 0.0022
+  r=1e+06 tilt=1e-05: 2e+03  (9.07e+12 ulp of max(1,r))  xi=50 phase width 1.58e-05
+  r=1e+06 tilt=0.001: 0.193  (8.75e+08 ulp of max(1,r))  xi=50 phase width 1.43e-08
+  r=1e+06 tilt=0.01: 0.0024  (1.09e+07 ulp of max(1,r))  xi=50 phase width 5.16e-10
+  r=1e+06 tilt=0.1: 4.86e-05  (2.21e+05 ulp of max(1,r))  xi=50 phase width 2.14e-11
