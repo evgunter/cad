@@ -1900,6 +1900,11 @@ impl SymRules {
     /// one out makes this constructor a differential against a tier
     /// that never existed, silently, while its own doc still claims
     /// M10-9's.
+    ///
+    /// **The read door stays open** ([`Self::read_door`]): it is no
+    /// form-level algebra but a read of the box beside the tier, and
+    /// M10-9's tier had none, so a row that reproduces that tier shuts it
+    /// too (`m10_10_pins_interval`'s `m10_10_the_plate_needs_no_door`).
     #[must_use]
     pub const fn without_the_algebra() -> Self {
         Self {

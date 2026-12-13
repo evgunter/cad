@@ -274,9 +274,18 @@ impl<T: Copy> Sym<T> {
         self.value
     }
 
-    /// The number, read by the symbolic module itself to compute and
-    /// decide on it. Outside the module it is [`Sym::value`], a use the
-    /// read door's census holds (`scripts/read_door_census.py`).
+    /// **The number, for the symbolic module's own arithmetic**: every
+    /// operation makes its number from its operands' ([`number`]), and
+    /// every trait the scalar implements (`Real`, `Bounds`, `SpanLocate`,
+    /// `Decide`) reads it, so `sym` reads it everywhere. It is
+    /// [`Sym::value`] under a module-private name because the lint that
+    /// holds `Sym::value` outside the module (`clippy.toml`, a class and a
+    /// reason at each use) would otherwise stand on every line of the
+    /// scalar's own arithmetic. What that leaves unguarded inside `sym` is
+    /// a sign taken from the number by hand; the read door's gate
+    /// (`scripts/gates/read-door.sh`) states it as its blind spot, and
+    /// holds every `sign_within` in the module to a class marked at its
+    /// site.
     pub(super) fn own_number(self) -> T {
         self.value
     }
@@ -604,6 +613,12 @@ impl<T: Real> Sym<T> {
 /// over the box, the tier is asked nothing, and the numeric reading is
 /// the answer (ERROR-DESIGN E12). A reading that holds 0, or declines,
 /// leaves the ask as it was.
+///
+/// **Where the value leaves the margin undecided or reads it invalid,
+/// over a box, the read door reads it** ([`read`](super::read); its lane's
+/// side is [`LaneBox`](super::LaneBox)): on the value's enclosure met
+/// with its expression's, after the identity test and never in place of
+/// a definite sign or an in-band `Zero` of the value.
 ///
 /// Everything else is `T::sign_within` verbatim.
 impl<T: Decide> Decide for Sym<T> {

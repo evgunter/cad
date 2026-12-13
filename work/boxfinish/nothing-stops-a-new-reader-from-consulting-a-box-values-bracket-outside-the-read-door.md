@@ -86,4 +86,7 @@ They are trait methods, so the lint fires at plain `Interval` too
 (interval internals, chart boxes, iteration enclosures): every one of
 the ~120 files gets an `#[expect]` whose reason names its kind, a
 unit of its own (cost H), best taken with the bracket unit that routes
-those reads through `Sym::enclosure_over_the_box`.
+those reads through the door. (The read door's PR first offered
+`Sym::enclosure_over_the_box` for that; it had no caller and the
+review's fix pass removed it, so the bracket unit builds its reader
+with its first caller.)

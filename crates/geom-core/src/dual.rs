@@ -971,7 +971,9 @@ where
 
 /// **A dual's value part is not asked** by the read door
 /// (`crate::sym::LaneBox`): a decision of `Sym<Dual<_>>` reads its value
-/// and the identity test.
+/// and the identity test. So `Sym<Dual<Interval>>` over a box decides a
+/// margin its value leaves undecided without the door, where
+/// `Sym<Interval>` would read the margin's expression.
 impl<T: Copy> crate::sym::LaneBox for Dual<T> {
     fn over_a_box(self) -> Option<crate::Interval> {
         None

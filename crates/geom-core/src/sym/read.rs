@@ -27,10 +27,13 @@
 //!    graph read op by op as an affine form in the moving parameters,
 //!    `c + Σ kᵢ·εᵢ + r·δ` with each `εᵢ`, `δ` in `[-1, 1]`, every
 //!    coefficient rounded outward. Memoized per node for the leaf.
-//! 2. **The normal form's enclosure**, read only where the identity test
-//!    built the margin's plain form for this ask: the form enclosed over
-//!    the brackets through its atoms (`signed`'s deep enclosure, the
-//!    decision read's own instrument). It builds no form.
+//! 2. **The normal form's enclosure**, where the first-order read leaves
+//!    a valid value's margin unsettled: the margin's plain form, built
+//!    within the session's budget or read from the memo where the
+//!    identity test built it, enclosed over the brackets through its
+//!    atoms (`signed`'s deep enclosure, the decision read's own
+//!    instrument). Not for an invalid value: the form is an exact rewrite
+//!    only where the expression is defined.
 //!
 //! # Soundness
 //!
@@ -44,14 +47,22 @@
 //!   expression wherever the expression is defined.
 //! - **The intersection is taken only of two enclosures of one real.**
 //!   The value channel encloses its node's real at every member (the
-//!   interval contract). Over a box a value is its expression, with one
-//!   exception the door declines: [`crate::Decide::free_identity`]'s
-//!   margin, whose number is a measured bound and not its expression's
-//!   value, carries a [`SymOp::Free`] variable, which has no enclosure.
-//!   An opaque value (a proposal admitted within the band of its point,
-//!   an iterate) and a hull (a function of its operands' enclosures)
-//!   are no expression of their reals: the first declines, the second
-//!   reads the hull of its operands' enclosures and nothing more.
+//!   interval contract). Over a box a value is its expression, but for
+//!   the named exceptions `sym::scalar` lists, each read as follows:
+//!   [`Sym::meeting`](super::Sym)'s number is the meet of two readings of
+//!   its first reading's real and its node is that reading's, so it is an
+//!   enclosure of the node's real and the door meets it as any value
+//!   (`review_probe`'s `a_met_reading_is_read_on_its_first_readings_expression`);
+//!   [`crate::Decide::free_identity`]'s margin, whose number is a
+//!   measured bound, carries a [`SymOp::Free`] variable, which has no
+//!   enclosure, so the door declines on it; a hull's number is the hull
+//!   of its operands' enclosures and the door reads that and nothing
+//!   more; a lifted number ([`Sym::lifted`](super::Sym),
+//!   `Sym::tangentless`) is its lift's reading of the same real, an
+//!   enclosure where the lift is one (`Bracket`, `Certified`, a dual's
+//!   value part). An opaque value (a proposal admitted within the band of
+//!   its point, an iterate) is no expression of its real: the door
+//!   declines on it.
 //!   Where the value is invalid, there is no value enclosure to meet,
 //!   and the expression's own reading is required to stay inside every
 //!   operation's domain at every member ([`Domain::Checked`]); where the
@@ -526,10 +537,6 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
 /// first, without recursion. A `select` reads its decision first and
 /// then only the arm the decision takes over the box (both where it
 /// straddles).
-#[expect(
-    clippy::too_many_lines,
-    reason = "one stack walk whose `select` arm reads the decision before the arms"
-)]
 fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
@@ -883,11 +890,17 @@ mod tests {
     /// tour's pin 1 `dihedral_sign` at four links (BOXFINISH M31b).
     #[test]
     fn a_cap_at_the_largest_float_is_read_through() {
-        let (out, _) = shipped(|| {
+        let ((out, counts), _) = shipped(|| {
             let x = param("x", 0.0, 1.0);
-            decided(Real::min((x + lit(0.5)) - x - lit(0.25), lit(f64::MAX)))
+            let m = Real::min((x + lit(0.5)) - x - lit(0.25), lit(f64::MAX));
+            (decided(m), read_counts().expect("a session"))
         });
         assert_eq!(out.map(|d| d.sign), Ok(Sign::Positive), "{out:?}");
+        assert_eq!(
+            (counts.decided, counts.by_form),
+            (1, 0),
+            "the first-order read settles it: {counts:?}"
+        );
     }
 
     /// **A zero read through the door is measured, never proven.**

@@ -243,7 +243,10 @@ fn run(seed: u64, n: u64, hulls: bool) -> Counts {
         // (empty or ill-formed). One that does not certify but holds reals
         // (a cancellation rounding to `[-ulp, ulp]` under a root, an
         // argument exactly at `asin`'s edge) is no evidence either way.
-        let undefined: Vec<bool> = pts.iter().map(|p| !(p.lo() <= p.hi())).collect();
+        let undefined: Vec<bool> = pts
+            .iter()
+            .map(|p| p.lo().partial_cmp(&p.hi()).is_none_or(|o| o.is_gt()))
+            .collect();
         k.programs += 1;
         let ((value, held, checked, door), _) =
             with_session_rules(budget, SymRules::shipped(), || {
