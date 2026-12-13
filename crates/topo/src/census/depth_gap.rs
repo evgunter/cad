@@ -618,18 +618,18 @@ mod tests {
         );
     }
 
-    /// **A segment along the axis over a wide box is read over its whole
-    /// run, and `toward` reads and logs its offset**: the segment's
-    /// projection off the axis only contains zero, so the quotient that
-    /// places the nearest point is unbounded. The offset over `s ∈ [0, 1]`
-    /// holds every member's own nearest-offset depth, and its direction
+    /// **A segment along the axis over a wide box gives an offset that
+    /// `toward` reads and logs**: the segment's projection off the axis
+    /// only contains zero, so the quotient that places the nearest point
+    /// is unbounded, and the offset holds every member's own depth and
     /// decides Positive under `census_backstop_depth_toward`. Red where
-    /// the unbounded quotient is clamped as if it were a number (the
+    /// the unbounded quotient is clamped as if it were a number: the
     /// offset then carries a decoration no margin reads, and `toward`
-    /// logs nothing at the box lane where `f64` logs Positive), or where
-    /// an end is chosen for a box whose members slide along the segment.
+    /// logs nothing at the box lane where `f64` logs Positive. The two
+    /// ends' boxes coincide in projection here, so it does not tell the
+    /// whole run from the end `p`; the row below does.
     #[test]
-    fn a_segment_along_the_axis_over_a_wide_box_is_read_over_its_run() {
+    fn a_segment_along_the_axis_over_a_wide_box_logs_its_toward() {
         use geom_core::interval::Interval;
         use geom_core::{Bounds, Sign};
         let iv = Interval::from_bounds;

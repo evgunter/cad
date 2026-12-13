@@ -13,7 +13,8 @@
 //!
 //! - a line: in closed form;
 //! - a circle: the angle of the point about the centre, exact, the
-//!   radius's sign read into it;
+//!   radius's sign read into it. A point on the axis, whose angle is
+//!   undefined, takes a chosen parameter (below);
 //! - an ellipse: the angle of the point's unit-coordinate image, then
 //!   Gauss–Newton. The unit-coordinate angle alone is not a foot: its
 //!   point lies up to `(1 + a/b)·d` from a point `d` off the ellipse;
@@ -42,7 +43,10 @@
 //! later step and compound it.
 //!
 //! **Nearest.** On a line and a circle the foot is the point's nearest
-//! point of the whole carrier ([`Foot::nearest`]). On an ellipse, a
+//! point of the whole carrier ([`Foot::nearest`]), except a point on a
+//! circle's axis: every point of the circle is nearest, the parameter is
+//! chosen (an enclosure's middle, the seed at a point scalar), the gap is
+//! read there, and `Foot::nearest` is `None`. On an ellipse, a
 //! spiric oval and a spline it is a polished stationary point, which may
 //! be a far branch's (a spline's hairpin, or a seed on the wrong side): a
 //! reading that rests on the foot being nearest — that the point lies off
@@ -504,8 +508,12 @@ impl<T: Decide> Curve3<T> {
 
     /// **The parameter of `q`'s nearest point of the whole carrier**,
     /// where the kind makes the foot that point: [`Self::param_near`] on
-    /// the kinds it is nearest on (a line, a circle), the same parameter
-    /// as [`Foot::nearest`]. `None` on every other kind.
+    /// the kinds it is nearest on (a line, a circle), `None` on every
+    /// other kind. For a point on a circle's axis it is not
+    /// [`Foot::nearest`] (which is `None` there): every parameter is
+    /// nearest, and this reads `near` at a point scalar and a whole turn
+    /// about it at an enclosure, so its readers see the two lanes apart
+    /// there.
     pub fn nearest(&self, q: Point3<T>, near: T) -> Option<T> {
         if !self.foot_is_nearest() {
             return None;
@@ -635,11 +643,9 @@ impl<T: Decide> Curve3<T> {
         let mut best = from;
         for _ in 0..POLISH_STEPS {
             let (p, d) = self.ders1(best.t);
-            let mut t = best.t - (p - q).dot(d) / d.dot(d);
-            if let Some((lo, hi)) = domain {
-                t = t.max(lo).min(hi);
-            }
-            let next = self.foot_at(q, at_a_point(t));
+            let t = at_a_point(best.t - (p - q).dot(d) / d.dot(d));
+            let t = domain.map_or(t, |run| held_in(t, run));
+            let next = self.foot_at(q, t);
             if !smaller(next.gap, best.gap) {
                 break;
             }
@@ -920,6 +926,40 @@ pub fn level_clearance<T: Decide>((f, (gx, gy)): (T, (T, T)), small: T) -> T {
     let two = T::from_f64(2.0);
     let g2 = gx.powi(2) + gy.powi(2);
     two * f / (g2.sqrt() + (g2 + T::from_f64(4.0) * f.abs() / small.powi(2)).sqrt())
+}
+
+/// **`x` held to the run `(lo, hi)`, its ends in either order**: the
+/// run's end itself, bit for bit, where `x`'s bracket reaches it (onto
+/// the end's own bracket or past it), and `x` otherwise. At a point
+/// scalar this is `x.max(lo).min(hi)`. At an enclosure, `min` against an
+/// end returns neither operand, so `walk::held`'s exact read of the end
+/// (`geom-brep`'s `curve_pair::walk::held`) would not see it held. So an `x` that straddles an end returns the
+/// end, which does not enclose what `max`/`min` would have given: sound,
+/// since an iterate held this way certifies nothing (a pair polish's, a foot polish's). An `x` reaching both ends
+/// returns the higher one. A bracket that is poison falls back to that
+/// `max`/`min`, as do two ends whose brackets overlap.
+pub fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
+    let (Some(xb), Some(lb), Some(hb)) = (
+        x.structure_bracket(),
+        lo.structure_bracket(),
+        hi.structure_bracket(),
+    ) else {
+        return x.max(lo.min(hi)).min(lo.max(hi));
+    };
+    let ((low, low_b), (high, high_b)) = if lb.1 <= hb.0 {
+        ((lo, lb), (hi, hb))
+    } else if hb.1 <= lb.0 {
+        ((hi, hb), (lo, lb))
+    } else {
+        return x.max(lo.min(hi)).min(lo.max(hi));
+    };
+    if xb.1 >= high_b.0 {
+        high
+    } else if xb.0 <= low_b.1 {
+        low
+    } else {
+        x
+    }
 }
 
 /// **`t` at a point**: its bracket's middle where the scalar holds a

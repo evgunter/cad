@@ -277,3 +277,20 @@ The probes are on the never-merged branch
 | `path_sweeps` | `geom-brep`'s `cylinder_rim_axial` skipped its decision on exact zeros, which only `f64` sees | one lane skipping a same-named decision | built here |
 | `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
 | `die_composed`, `die_composed_tour`, behind the foot | `sweep`'s `Link::minted`: the box lane's Fillet fails at the mint (`Unminted::Unregulated`, "no spine-regularity token") where `f64` builds | a build the box lane refuses | `work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md` (PR 8474). With that branch merged, both documents build, and `die_composed_tour` records alike |
+
+## Closed (PR 9112, 2026-12-13)
+
+Every pin left in the parity test names its cause's own row:
+- `vessel` and `cup`: embedgate's cavity gate;
+- `die_composed`: ovoid's in-span row, whose cause is conic's
+  `curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure`;
+- `axis_projection`: the boxes axis-key row, with cpair's pose-clear
+  row behind it.
+
+M13's population (2,311 of 8,673 builds) was **not measured again**.
+Its two pair groups that had no row now have one:
+- `path_leg_length` against `trace_plane_*` (21):
+  `work/borders/a-profile-resolved-again-at-the-box-lane-logs-traces-f64s-first-pass-does-not.md`;
+- `ssi_hull_sup` against `pcurve_projected_lever` (51): ISOTAIL's
+  `limb-2-logs-other-decisions-at-an-enclosure-scalar-than-at-the-witness`,
+  which already held it, now with M13's figure.

@@ -9,26 +9,34 @@ cost: E
 ---
 
 
-Found by BOXFINISH's lane-partings unit (PR 9112, 2026-12-13). The run:
-`boxfinish/spine-token` (`02c71e1250`, PR 8474) merged with the unit's
-probes. On main the box lane's Fillet fails at the mint first, so this
-difference is not reached there.
+Found by BOXFINISH's lane-partings unit (PR 9112, 2026-12-13); the
+cause was traced by that PR's review with a probe at `nearest_on_edge`.
 
-With the box lane's Fillet building, `die_composed`'s witness and its
-replay on the zero-width box at the nominal part in the Fillet's row,
-at entry 16964. `f64` logs `chart_singularity_in_span` Zero (Check);
-the box lane logs it Positive.
-
-**The site, read and not traced further.** `geom-brep`'s
-`chart_singularity.rs`, `strictly_inside`:
-`k_stats::prove("chart_singularity_in_span", gap)` on
-`Span::end_gap(t, end, GapMeter::Clear)`. This is
-`nearest_on_edge`'s test that a foot lies strictly inside the edge's
-interval. A Zero at `f64` means the foot's parameter sits exactly at an
-end, which the box lane reads apart from it.
-
-This is not the order the unit repaired (`below`, ledger row F52). That
-order chooses what to read, while this is a reading. Which lane reads
-the end right is not established. When PR 8474 lands, the parity test
+`die_composed`'s witness and its replay on the zero-width box at the
+nominal part in the Fillet's row. `f64` logs `chart_singularity_in_span`
+Zero (Check), and the box lane logs it Positive. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
-pins `die_composed` here (PR 8474 has landed).
+pins `die_composed` here.
+
+**The cause.** `chart_singularity::nearest_on_edge` reads its foot
+through `chart_singularity::foot`, which is `Curve3::nearest` (`geom`'s
+`curves/on_carrier.rs`, conic and onecopy ground). In this row, 11
+points lie on a circle edge's axis, where the angle is undefined:
+
+- at `f64`, `Curve3::nearest` reads the seed, `t = t0` exactly
+  (`Azimuth::near` reads the zero direction as `from`). The
+  `strictly_inside` read of that edge's start gap (`prove` on
+  `Span::end_gap`) is then Zero;
+- at the box lane it reads the whole turn, `[π, 3π]`, so the gap is
+  Positive.
+
+Both lanes then answer Off. So the parting comes from a parameter one
+lane reads exactly at the edge's end and the other as a whole turn.
+`strictly_inside` itself reads each answer correctly. This is the class
+PR 9112 repaired at `Foot::nearest`, at a sibling reader that the PR
+left as it was:
+`work/conic/curve3-nearest-reads-an-axis-points-parameter-as-its-seed-at-f64-and-a-whole-turn-at-an-enclosure.md`.
+
+**What this row owes once that one lands:** none of the reading here is
+wrong. The row closes when `die_composed` records alike, or it carries
+whatever difference stands next.

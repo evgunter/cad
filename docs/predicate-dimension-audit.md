@@ -2282,24 +2282,35 @@ Flagged, NOT fixed here (dispositions):
   `a_glued_class_is_read_whole`, and the curved Booleans of `sweep` and
   `editor-core` whose glue keeps one record.
 
-- **F52** (added by BOXFINISH's lane-partings unit)
+- **F52** (added by BOXFINISH's lane-partings unit, PR 9112)
   `chart_singularity_nearer` — `geom-brep/src/chart_singularity.rs`
   `below`, an exact order of two distances (metres) that chooses what
-  to read: the stored corner nearest the point in `place_on_boundary`,
-  the sample kept for a refusal in `sampled_near`, whether a span there
-  is fine enough to stop halving, and which steps of a winding-free loop
-  walk are bisected. What keeps it off the log is that **no answer
-  rests on the order**: each candidate is decided on its own logged
-  reading (`chart_singularity_at_vertex`, `on_boundary`,
-  `chart_singularity_sampled_clear`, `chart_singularity_loop_side`), so
-  another order changes which candidate is read, which refusal is
-  reported or how far a walk refines, never what a reading decides.
-  Logged, the lanes parted on it: `f64` decides an exact tie of two
-  corners' distances Zero, which an enclosure straddles, so `die_fillet`
-  and `die_composed_tour` logged a row at `f64` that the box lane could
-  not have. **Carried as `k_stats::choose(.., "F52")`**, a tie not
-  below. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
-  move.
+  to read:
+  - the stored corner nearest the point in `place_on_boundary`;
+  - the sample kept for a refusal in `sampled_near`;
+  - whether a span there is fine enough to stop halving;
+  - which steps of a winding-free loop walk are bisected.
+
+  What keeps it off the log is that **no reading's verdict rests on the
+  order**. Each candidate is decided on its own logged reading
+  (`chart_singularity_at_vertex`, `on_boundary`,
+  `chart_singularity_sampled_clear`, `chart_singularity_loop_side`).
+  Another order can change which candidate is read, how far a walk
+  refines, and whether the site answers or refuses, but never what a
+  reading decides. Two uses can turn an answer into a refusal:
+  - the nearest corner: a farther corner, tested where the order is
+    undecided, refuses `Unread::Boundary` in band where the nearer one
+    would answer `AtVertex`;
+  - the stopping rule (`below(reach, resolved)`): it can settle a span
+    `unclear`, ending `Unsettled`, where halving it again might clear it.
+
+  Both cost a refusal and never a wrong answer. Logged, the lanes
+  parted on it: `f64` decides an exact tie of two corners' distances
+  Zero, which an enclosure straddles, so `die_fillet` and
+  `die_composed_tour` logged a row at `f64` that the box lane could not
+  have. **Carried as `k_stats::unlogged("F52", ..)`** around the decision
+  it always made, at `Band::enclosure_sign()`, a tie not below. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a

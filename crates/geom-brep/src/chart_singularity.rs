@@ -720,19 +720,28 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
     }
 }
 
-/// Whether `a` is definitely below `b`, an exact order read outside the
-/// log (ledger row F52): it only orders candidates to read (the vertex
-/// tested, the sample kept, a span halved or a step bisected), and each
-/// answer is decided and logged on the candidate's own reading
-/// (`chart_singularity_at_vertex`, `on_boundary`,
-/// `chart_singularity_sampled_clear`, `chart_singularity_loop_side`), so
-/// another order changes what is read and how far a walk refines, never
+/// Whether `a` is definitely below `b`, an exact order on the
+/// enclosure's sign read outside the log (ledger row F52). It only orders
+/// candidates to read (the vertex tested, the sample kept, a span halved
+/// or a step bisected), and each answer is decided and logged on the
+/// candidate's own reading (`chart_singularity_at_vertex`,
+/// `on_boundary`, `chart_singularity_sampled_clear`,
+/// `chart_singularity_loop_side`). So another order can change what is
+/// read, how far a walk refines, and whether the site answers or refuses
+/// (a farther corner refused in band where a nearer one is at the point,
+/// a span settled unclear where halving it again might clear it), never
 /// what a reading decides. A tie is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
-    matches!(
-        geom_core::k_stats::choose("chart_singularity_nearer", Margin::sign_of(a - b), "F52"),
-        geom_core::k_stats::Pick::Negative
-    )
+    geom_core::k_stats::unlogged("F52", || {
+        matches!(
+            decide(
+                "chart_singularity_nearer",
+                Margin::sign_of(a - b),
+                Band::enclosure_sign()
+            ),
+            Ok(Sign::Negative)
+        )
+    })
 }
 
 /// The spans a sampled carrier starts from, and the refinement's

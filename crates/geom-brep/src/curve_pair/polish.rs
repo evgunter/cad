@@ -74,7 +74,7 @@ pub(super) fn pair_held<T: Decide>(
     keep: impl Fn(T) -> bool,
     (hold_a, hold_b): (Hold<T>, Hold<T>),
 ) -> (T, T) {
-    let clamp = |x: T, hold: Hold<T>| hold.map_or(x, |run| held_in(x, run));
+    let clamp = |x: T, hold: Hold<T>| hold.map_or(x, |run| geom::held_in(x, run));
     let mut structure = false;
     for _ in 0..STEPS {
         let ((pa, da), (pb, db)) = (a(s), b(t));
@@ -123,37 +123,6 @@ pub(super) fn pair_held<T: Decide>(
         (s, t) = (clamp(s, hold_a), clamp(t, hold_b));
     }
     (s, t)
-}
-
-/// **`x` held to the run `(lo, hi)`, its ends in either order**: the
-/// run's end itself, bit for bit, where `x`'s bracket reaches it (onto
-/// the end's own bracket or past it), and `x` otherwise. At a point
-/// scalar this is `x.max(lo).min(hi)`. At an enclosure, `min` against an
-/// end returns neither operand, so `walk::held`'s exact read of the end
-/// would not see it held. A bracket that is poison falls back to that
-/// `max`/`min`, as do two ends whose brackets overlap.
-fn held_in<T: Decide>(x: T, (lo, hi): (T, T)) -> T {
-    let (Some(xb), Some(lb), Some(hb)) = (
-        x.structure_bracket(),
-        lo.structure_bracket(),
-        hi.structure_bracket(),
-    ) else {
-        return x.max(lo.min(hi)).min(lo.max(hi));
-    };
-    let ((low, low_b), (high, high_b)) = if lb.1 <= hb.0 {
-        ((lo, lb), (hi, hb))
-    } else if hb.1 <= lb.0 {
-        ((hi, hb), (lo, lb))
-    } else {
-        return x.max(lo.min(hi)).min(lo.max(hi));
-    };
-    if xb.1 >= high_b.0 {
-        high
-    } else if xb.0 <= low_b.1 {
-        low
-    } else {
-        x
-    }
 }
 
 /// Whether `x` reaches past the run `hold` holds it to, read on
@@ -351,7 +320,8 @@ pub(super) fn undecided<T: Decide>() -> WindowBound<T> {
 mod tests {
     use geom_core::{Point3, Vec3};
 
-    use super::{held_in, least_norm, pair_held};
+    use super::{least_norm, pair_held};
+    use geom::held_in;
 
     /// **A parameter held at a run's end is the end itself, at every
     /// scalar** (`held_in`): an iterate whose bracket reaches the end's

@@ -109,6 +109,14 @@ fn holds(d: &CorpusDoc, listed: Listed) {
         lanes_at_the_nominal(&doc, &analyzed, &DriveConfig::default(), Tol::witness())
             .unwrap_or_else(|e| panic!("{}: the witness builds: {e:?}", d.name));
     let found = first_difference(&theirs, &ours);
+    if let Some((_, _, row)) = listed {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        assert!(
+            root.join(row).is_file(),
+            "{}: the listed difference cites {row}, which is no row",
+            d.name
+        );
+    }
     let listed = listed.map(|(a, b, _)| (a.to_owned(), b.to_owned()));
     assert_eq!(
         found, listed,
