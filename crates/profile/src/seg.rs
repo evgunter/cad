@@ -890,7 +890,8 @@ pub(crate) fn mint_radial<T: Decide>(
 /// at a point scalar. A stride is its segment's by how it reaches the
 /// chain (`path::held::HeadStride`), so a miss is that construction's
 /// defect. An exact scalar's stride is its mint's form, which reaches
-/// its end over the reals, so nothing is read there, as for an arc.
+/// its end over the reals, so nothing is read there, as for an arc; nor
+/// is a miss that leaves the format, a chord validation refuses typed.
 ///
 /// # Errors
 ///
@@ -906,6 +907,12 @@ pub(crate) fn read_back_line<T: Decide>(
         return Ok(());
     }
     let miss = (stride.end_from(a) - b).norm();
+    // A miss that leaves the format is a chord past it, which validation
+    // refuses typed (`vertex_separation`, a length out of format): not
+    // this read's to refuse.
+    if !miss.is_bounded() {
+        return Ok(());
+    }
     match check_unlogged(Gate::PathLineReach, miss, band, "F24") {
         Ok(Sign::Zero) => Ok(()),
         Ok(Sign::Positive | Sign::Negative) => Err(None),
