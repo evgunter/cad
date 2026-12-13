@@ -390,11 +390,10 @@ fn an_l_shaped_face_holds_where_it_has_no_material() {
          station's frame: the stored cap's chart is anchored at the sketch origin carried \
          by the sweep, not at its corners' centroid, so the window is cut from another \
          origin; the sweep reaches the same verdict in 643 splits and proves 244 cells \
-         outside. RE-BASELINED from (1, 644, 643, 244) when every door read a line's \
-         recorded director and length: the line walls are turned onto their sides' \
-         recorded directors, the exact axes, rather than their chords' quotients, so the \
-         stored charts move and the window is cut along them; the sweep reaches the same \
-         verdict in 609 splits and proves 228 cells outside: {}",
+         outside. RE-BASELINED from (1, 644, 643, 244) when a line's edge carrier read \
+         its recorded stride (with that carrier alone spelled from one chord read the \
+         receipt is the earlier one): the sweep reaches the same verdict in 609 splits \
+         and proves 228 cells outside: {}",
         tight.serialize()
     );
 }

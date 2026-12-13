@@ -404,8 +404,7 @@ fn sym_9_what_each_retry_recovers() {
 /// ladder retries.
 const LADDER_TERMS: usize = 64;
 
-/// What the shipped ladder's leaf proves at [`LADDER_TERMS`] (2 of
-/// them retried).
+/// What the shipped ladder's leaf proves at [`LADDER_TERMS`].
 const LADDER_THEOREMS: u64 = 1490;
 
 #[test]
@@ -488,14 +487,9 @@ fn sym_9_the_drive_writes_the_ladders_receipt() {
     // through the ladder (`retried` 0: the leaf no longer needs one), so
     // the row reads the leaf at [`LADDER_TERMS`], where it proves 1510,
     // 11 of them through the ladder (hosted run 48722099660).
-    // 1510 -> 1490 (numeric 1843 -> 1863, retried 11 -> 2) when every
-    // door read a line's recorded director and length: the pad's sides
-    // carry the exact axis and the signed other component, and their
-    // fillet arcs' radials are still their chords' quotients
-    // (`work/boxfinish/fillet-side-and-centre-arcs-and-off-axis-hops-record-no-direction.md`),
-    // so twenty identities between the two need a sign the tier cannot
-    // use. With the line carrier spelled from one chord read instead,
-    // the leaf proves 1510 again.
+    // 1510 -> 1490 when a line's edge carrier read its recorded stride:
+    // with that carrier alone spelled from one chord read the leaf
+    // proves 1510 again.
     // Once that row closes, this pin narrows to the general form above.
     assert_eq!(
         d.symbolic, LADDER_THEOREMS,
