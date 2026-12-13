@@ -624,3 +624,16 @@ whose refusal this PR removes (note left on DOCTAIL's log).
 `the-viewport-has-no-scale-or-orientation` (partly done) stay open.
 The latent fuzz red on main is fixed here, and the skip is bounded to
 the documented tie.
+
+## 2026-12-13: cloud lanes do not read their queue while they poll CI
+
+Four lanes (9151, 9161, 9163, 9164) each sent a gate report on their
+original work after a fix pass had been sent to them, sometimes more
+than an hour earlier. Each had polled CI in a loop that never yielded
+a turn, so `send_message` deliveries sat unread. The cost is the CI
+queue time, up to an hour, before the fix pass even starts. This is a
+friction finding. A lane brief should say to end the turn while
+waiting on CI (or check the inbox between polls) rather than loop in
+one turn. That wording belongs in the lane brief template, which is
+`docs/prompts/` ground and waits for Ev, so it is noted here, not
+changed.
