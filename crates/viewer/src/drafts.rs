@@ -2141,9 +2141,12 @@ impl Drafts {
         if !self.on_face_open {
             return;
         }
-        let face = match op {
-            SessionOp::Select(crate::session::Selection::Face(face)) => face,
-            SessionOp::Select(crate::session::Selection::Node(node)) => {
+        let SessionOp::Select(selection) = op else {
+            return;
+        };
+        let face = match selection {
+            crate::session::Selection::Face(face) => face,
+            crate::session::Selection::Node(node) => {
                 self.latch_on_datum(*node, doc);
                 return;
             }

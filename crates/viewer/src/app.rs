@@ -19031,18 +19031,25 @@ mod properties_pane_tests {
         /// Each face of the plate's extrude, as a pick on its drawn copy,
         /// with its carrier's kind.
         fn plate_faces(driven: &Driven) -> Vec<(crate::session::FaceSelection, String)> {
+            faces_of(driven, extrude(), placement())
+        }
+
+        /// Each face `of` builds, read there, as a pick on `drawn`, with
+        /// its carrier's kind.
+        fn faces_of(
+            driven: &Driven,
+            of: RecipeNodeId,
+            drawn: RecipeNodeId,
+        ) -> Vec<(crate::session::FaceSelection, String)> {
             let (_, ev) = driven.app.session.landed_pair().expect("landed");
-            pncad::select::all_faces(ev, extrude())
+            pncad::select::all_faces(ev, of)
                 .into_iter()
                 .map(|name| {
-                    let kind = format!(
-                        "{:?}",
-                        pncad::select::face_carrier_kind(ev, extrude(), &name)
-                    );
+                    let kind = format!("{:?}", pncad::select::face_carrier_kind(ev, of, &name));
                     (
                         crate::session::FaceSelection {
                             name,
-                            node: placement(),
+                            node: drawn,
                             body: 0,
                         },
                         kind,
@@ -19103,26 +19110,7 @@ mod properties_pane_tests {
             driven.settle();
             driven.app.tools.close();
             let instance = the_instance(driven.app.session.committed_doc());
-            let faces: Vec<(crate::session::FaceSelection, String)> = {
-                let (_, ev) = driven.app.session.landed_pair().expect("landed");
-                pncad::select::all_faces(ev, instance)
-                    .into_iter()
-                    .map(|name| {
-                        let kind = format!(
-                            "{:?}",
-                            pncad::select::face_carrier_kind(ev, instance, &name)
-                        );
-                        (
-                            crate::session::FaceSelection {
-                                name,
-                                node: instance,
-                                body: 0,
-                            },
-                            kind,
-                        )
-                    })
-                    .collect()
-            };
+            let faces = faces_of(&driven, instance, instance);
             let (face, kind) = faces
                 .iter()
                 .find(|(_, k)| k.contains("Plane"))
