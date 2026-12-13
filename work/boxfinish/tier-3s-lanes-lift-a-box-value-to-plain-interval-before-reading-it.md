@@ -94,3 +94,36 @@ The text is on `[ev]` PR 8421 for Ev to see: E12's Decision (the condition, "any
 Ev: "the concept is good, and i'm glad that the early numbers look alright!", with a request to reword E12's passage, which read badly as a sentence updated in place. The passage that landed is two paragraphs: a value that moves (its expression contains a parameter whose bracket in the box is wider than a point, even where the parameter cancels) is read through its expression, at one door; a value that does not move is read on its interval alone, and is one real except where it contains a value found by iteration in a box of real width (E12's frontier). All three designers signed the rewording; the iterated-value exception is a correction all three made to a defect the earlier text shared (`probe/briefs/fork-wide-support/reword-for-ev.md`, `reword-final.md`, `{A,B,C}-reword.md` on `boxfinish/briefs`).
 
 The design question on this row is closed. What it waits on is the bracket unit (`bracket-reads-decide-outside-the-decision-door-with-the-expression-in-hand`), which brings the lanes' lifts to the door's bracket as a named interim; the lanes computing at the pair is `param-box-certification-of-implicit-quantities` and this row together.
+
+## Built census of the lanes' bracket reads (2026-12-13, two-doors)
+
+Built, not read or swept: `boxfinish/two-doors` sealed the bound of the 22 generic sites that read stored geometry's brackets as `Interval` (then `lift::Certified` and `Interval::from_certified` through `map_scalar`) to `f64` and `Interval` only, and propagated it up through every generic caller, one `cargo check --workspace --all-targets --all-features` per round, until it stopped at concrete trait impls. It stops at `Sym` and at the probe, through these impls:
+
+- geom-brep `within_band.rs`: `ScalarLanes for Sym<T>` (`edge_operand`, then `stages`, then `read`).
+- geom-brep `certify.rs`: `NurbsLane<Sym<T>>::admit_stored`; `curve_face/store.rs`: `NurbsLane<Probe>::admit_stored`.
+- topo `props.rs`: `AtRestPolicy for Sym<T>` and `for Probe` (`quad_lane()`, `QuadLane::certified()`); `FinishedBody::Scalar` into the clearance engine; `validate.rs` `CertifiedLanes::held` (seven sites).
+
+The functions the bound reached (42 functions and impls: 33 in geom-brep, 9 in topo), by file:
+
+  - `geom-brep/src/carrier_net.rs`: `carrier_net`, `enclosing_net`, `framed_carrier_net`, `framed_span_net`
+  - `geom-brep/src/certify.rs`: `at`, `impl NurbsLane<T>`, `run_checks`
+  - `geom-brep/src/curve_face/spline_face.rs`: `isolate`
+  - `geom-brep/src/edge_nurbs.rs`: `analytic_edge_limbs`, `analytic_rung3`, `curved_nurbs_limbs`, `nurbs_pair_limbs`, `plane_nurbs_incidence`, `plane_nurbs_limbs`, `residual_nurbs_limbs`, `tangent_touch_limb`, `tangent_witness_limb`
+  - `geom-brep/src/fitted_lane.rs`: `impl FittedLane<T>`
+  - `geom-brep/src/intersect/section_bounds.rs`: `tube_bounds`
+  - `geom-brep/src/pcurve_cache.rs`: `impl Limb2Net<'c, T>`, `impl geom_core::CertifyHalf<T> for RowAtRest<'_, T>`, `limb2_offset_sup`, `read`, `touch_enclosure`
+  - `geom-brep/src/ssi.rs`: `certify_rung3`
+  - `geom-brep/src/ssi/certify.rs`: `analytic_limbs`, `carrier_chart_round`, `certify_branch`, `incidence_limbs`, `nurbs_limbs`
+  - `geom-brep/src/within_band.rs`: `edge_operand`, `read`, `stages`
+  - `topo/src/clearance.rs`: `ask`, `impl Question<T> for Bracket`, `lifted_rows`, `run`, `window_of`
+  - `topo/src/props.rs`: `classify_body`, `impl QuadLane<T>`
+  - `topo/src/props/quad_lane.rs`: `cut_face_lane`, `material_sign`
+
+The 22 sites, which now read through one named read, `geom_core::scalar_map::Reads::read_brackets` (`CertifiedEnclosure::bracket_read`: the inclusion's point at `f64`, itself at `Interval`, the probe's `f64` point, and at `Sym` the value's own enclosure, marked owed to this row at its definition):
+
+- topo `clearance.rs`: `carrier_lifted`, `posed_extents_holding`, `boundary_of`, `row_of`, `row_at_interval`, `iso_of` (through `certified_lift`'s `Lift::brackets`).
+- topo `cell_region.rs`: `cell_region`, `lift_boundary`.
+- topo `props/quad_lane.rs`: `closed_form` (2), `rotational_face` (2), `rim_face`, `lift_carrier`.
+- geom-brep `carrier_net.rs`: `harmonic` (3); `pcurve_cache.rs`: `projected_hull_lane`, `fitted_lane`; `intersect/section_bounds.rs`: `witness`; `curve_face/spline_face.rs`: `Path::of`; `props/quad/projected_edge.rs`: `of_image`.
+
+Nothing moved: this unit names the read and leaves every lane where it was; the lanes reading at the pair is this row and `param-box-certification-of-implicit-quantities`.
