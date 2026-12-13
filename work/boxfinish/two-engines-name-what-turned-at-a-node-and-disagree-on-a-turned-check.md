@@ -2,12 +2,13 @@
 id: two-engines-name-what-turned-at-a-node-and-disagree-on-a-turned-check
 kind: issue
 title: Two engines answer what turned at a node, the drive's turn_at and vdiff's diff_verdicts, and they disagree on a turned check; the parity test reads a third way
-status: review
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 branch: boxfinish/turn-engine
 pr: 9101
+closed: 2026-12-13
 ---
 
 
@@ -63,3 +64,16 @@ Measured 0 times over editor-core's suite (all 18 real check turns are
 `dihedral_sign`). What closes it is PR 8457 (the reader door): an
 abandoned attempt leaves nothing on a node's record, pinned there by
 `an_attempt_leaves_no_step…`. (BOXFINISH turn-engine lane)
+
+## Closed (2026-12-13, PR 9101)
+
+One engine answers what turned at a node: `resolve::compare` reads the
+branch and the checks apart, and the drive reads its answer
+(`drive::difference`, `FlipEvidence`). A check's first difference is a
+turn only where both runs' whole-record indices equal the branch's first
+difference; otherwise the checks part (`Parting::Step`). The parity test
+reads the same engine. The single FULL review is taken, and its delta
+read (Opus 5.5) returned APPROVE-WITH-FIXES on sentences. Those fixes I
+read at 7b77b9a33f, with the hosted run green. The rows pin the
+condition and its failure arm, and assert the premise they stand on
+(`same_checks_between`).
