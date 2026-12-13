@@ -47,3 +47,19 @@ Reports verbatim: `probe/briefs/fork-turn/round-0/{A,B,C}.md` on `boxfinish/brie
 ## Round 1 (dispatched 2026-12-13 ~01:03Z)
 
 Each designer is shown the other two first reports (by file, labelled) and `probe/briefs/fork-turn/round-1.md`, which lists the five points where the orchestrator reads them as differing: what the drive names when a check and a later choice both turn; the extent of the checks' part; marks in the certificate; what `Parted` carries; whether ratified text changes.
+
+## Round 1 replies (all in by 2026-12-13T01:02Z)
+
+Verbatim: `probe/briefs/fork-turn/round-1/{A,B,C}.md` on `boxfinish/briefs` at `5fb27b3e228`.
+
+What moved:
+
+- **A** moved on all five points: names the choice FIRST and then the check(s) (was: the choice alone); reads checks over the stretch before the branch's first difference (was: only where every choice agrees); WITHDREW marks in the certificate after checking `sweep/src/blend/reach.rs` (`sure`, `sure_below`, `fine` depend on box width by construction); adopted "`Parted` says what parted" (`Parted { node, standing, at }`); dropped its proposed order sentence in E6. Ratified text now: the `Parted` signature line only.
+- **B** moved on one: where a check and a later choice both turn, the choice first and then the FIRST check difference only (was: both in record order, every turned check), giving as its reason that a turn carries no subject, so several turned checks of one predicate are indistinguishable entries. Otherwise unchanged.
+- **C** moved on three: every turned check on the shared stretch, until the check sequences fall out of step (was: the first only); `Parted { node, at }` (was: `step` stays); ratified text: the `Parted` signature line (was: none). Withdrew its false "failed after no turn is Parted".
+
+After round 1 the three agree on everything except one point, where positions crossed: the checks' part holds every turned check on the shared stretch (A, C) or the first check difference only (B). A smaller difference: whether `Parted` also carries the standing (A) or not (B, C).
+
+## Round 2 (dispatched 2026-12-13T01:14Z)
+
+Each designer is shown the other two round-1 replies (by file, labelled) and `probe/briefs/fork-turn/round-2.md` (same commit), which states the one point and asks each for its `For Ev` section as it stands now.
