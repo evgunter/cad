@@ -150,3 +150,57 @@ fn an_arc_near_a_minor_vertex_resolves_at_its_own_scale() {
         }
     }
 }
+
+/// **Two chords of one section are one ellipse's restatements**, on a
+/// frame off the grid, where a quarter turn rounds, their middles in all
+/// four quadrants and either way round, held at the centre and on the
+/// arc: red if [`chord_arc`] seams each arc near its own middle, which
+/// states arcs in adjacent quadrants a rounded quarter turn apart.
+#[test]
+fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
+    let (at, n, toward) = (
+        Point3::new(0.3, -1.1, 2.0),
+        Vec3::new(0.2, 0.9, -0.3),
+        Vec3::new(1.0, 0.1, 0.4),
+    );
+    let (a, b) = (geom_core::Size::fixture(1.7), geom_core::Size::fixture(0.6));
+    let on_arc = geom::Ellipse::anchored(at, n, toward, a, b);
+    let at_centre = geom::Ellipse::new(on_arc.frame(), a, b);
+    for (what, e) in [("at its centre", at_centre), ("on its arc", on_arc)] {
+        let conic = section_conic(geom::Curve3::Ellipse(e)).unwrap();
+        let cuts = [-0.3, 0.5, 2.3, 3.6, 5.98];
+        let arcs: Vec<geom::Ellipse<f64>> = cuts
+            .windows(2)
+            .flat_map(|w| [(w[0], w[1], true), (w[1], w[0], false)])
+            .map(|(from, to, ccw)| {
+                let (carrier, _, _) = chord_arc(
+                    SectionCurve::Conic(conic.clone()),
+                    FaceKey::default(),
+                    conic.carrier.eval(from),
+                    Some(conic.carrier.eval(to)),
+                    ccw,
+                )
+                .unwrap();
+                let geom::Curve3::Ellipse(arc) = carrier else {
+                    panic!("{what}: an ellipse stays one");
+                };
+                arc
+            })
+            .collect();
+        for x in &arcs {
+            for y in &arcs {
+                assert!(
+                    x.restatements().iter().any(|r| {
+                        geom::Curve3::Ellipse(*r).same_content(&geom::Curve3::Ellipse(*y))
+                            && r.frame()
+                                .motion()
+                                .v()
+                                .get()
+                                .equals_exactly(y.frame().motion().v().get())
+                    }),
+                    "{what}: {y:?} is no restatement of {x:?}"
+                );
+            }
+        }
+    }
+}
