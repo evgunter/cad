@@ -44,3 +44,16 @@ aside.
   fixture whose answering ray meets an edge in band at every member
   certifies (on PR 8457's head it is predicted refused
   `SliverTerminal`; the measurement is with that unit's lane).
+
+## The needle prediction is untested (2026-12-13)
+
+The reader door's lane tried two fixtures and neither reaches the side
+reader over a box. A profile rectangle whose length is toleranced,
+1.5e-8 wide: every one of 127 replays bisects on the profile's
+`chord_side` before any side read, and the drive refuses
+`Budget(Leaves{64})`. A square extruded by the toleranced length: the
+witness does not build (the winding margin is in band). A fixture that
+reaches the reading needs the length toleranced with no profile node
+reading it, for example a Boolean cut at a toleranced station. This
+unit builds that fixture first and reports what PR 8457's head returns
+on it before changing anything.

@@ -34,3 +34,19 @@ vertex or an edge end only when the count reaches it.
 - Acceptance: the `nested` `vertex` line is gone; a row over a leaf
   whose ray has an undecided vertex beyond the count's turn, read
   through the point-in-solid rays, has the witness's record length.
+
+## Measured on the tilted cut (2026-12-13, the reader door's lane, head `546ce4252a6`)
+
+Serial drive, a trace at each `read_in_turn` answer. At ±0.025 the two
+half leaves, and at ±0.05 the four leaves of width 0.025, each hold one
+answering side read on aim 0 with four kept escalations, all straddling,
+all from ONE edge of the cut that the ray passes: `side_at_infinity_edge`
+(its gap, about [0, 0.67]), `side_at_infinity_advance` twice (is the
+edge behind the ray's start) and `side_at_infinity_edge_span` (is the
+closest point inside the edge). Every one is this row's kind: a reading
+the answer never uses. The driver read the node's first and bisected;
+the leaves of width 0.0125 certify with nothing kept. Dropping the
+four certifies at width 0.025: 2 and 4 leaves against today's 4 and 8.
+No answer kept a terminal escalation, and none was of another kind.
+So this unit is the one that moves the tilted cut's leaf counts; its
+acceptance adds those two counts.
