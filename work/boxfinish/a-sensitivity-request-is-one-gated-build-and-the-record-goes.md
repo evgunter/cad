@@ -7,7 +7,7 @@ opened: 2026-12-06
 priority: P1
 cost: H
 parent: a-replay-finish-admits-a-body-the-builds-own-finish-refuses
-blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses, a-duals-tangent-holds-a-compiled-count-of-slots]
+blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
 
