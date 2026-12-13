@@ -1175,3 +1175,46 @@ Boolean tool's operand reading, but it can be checked by driving it.
 `a-profile-edit-that-fails-lands-anyway` is marked dispatched to
 `ux/failed-profile-loops`, which is building it as PR 9163. The board
 still showed it as open.
+
+## 2026-12-13: 9168 delta review (Fable 5.2) adjudicated; round 2
+
+The delta review ran at cb979d5e51. Within one screen the fix held:
+no size under a bound failed the clearance screen again on any probe.
+Three MAJORs:
+1. The pairwise screen's bound does not clear the strip meter. The two
+   screens run one after the other, so a pairwise failure hides the
+   strip's pairs.
+2. The bound ignores rings the pairwise screen stands down on and
+   leaves to the surgery. On a holed plate the message says "under
+   50 mm", but 20 mm is the largest size that builds.
+3. Callouts overlap at the default window, because the layout uses
+   guessed heights and a single unsorted pass.
+
+There is also a second rounding home beside `told.rs`, which reads
+noise in inches. The review's tests are on
+`ux/failure-at-site-reviewer-tests-2` (ba0eb20efd, four red).
+
+Round 2 was sent, with this rule: a stated bound is a size the whole
+clearance decision takes (both screens and the surgery's
+face-clearance checks), or no number is stated. It also asks for a
+measured callout layout with an overflow line, one rounding home in
+`told.rs`, and the bound passed as data rather than through egui
+memory.
+
+**Filed instead of fixed here:** in 167 of 602 probes, another
+decision refused a size under the stated bound. Per the ratified
+design the bound is the decision's own, so how to word it is a design
+question. Row
+`a-blends-stated-bound-is-one-checks-and-another-refuses-under-it`
+(P2, design).
+
+**Tier:** the next delta review runs on Fable 5.2, as before.
+
+Class findings:
+- **A least taken per screen is not a least over the decision.** When
+  the first screen to fail short-circuits the rest, it hides their
+  pairs. Collect the whole decision before stating a bound.
+- **A screen that stands down on a case cannot bound that case.**
+  State no number, or meter it.
+- **A second rounding helper, minted to dodge the first one's grid,
+  reads noise in every other unit.** Extend the home instead.
