@@ -281,6 +281,28 @@ faces), reported on its key bundle: the axis edges lie inside that cap,
 and a meridian that meets its twin at a pole is joined to it.
 Loft builds one wall per corresponding segment pair: across sections
 nothing declares two walls one surface, and the station pins the ruling.
+Which segments correspond is read from the sections and never guessed.
+Two loops with vertices pair segment by segment from each loop's written
+start (Ev, PR 3102), so a written roll twists the body. A loop with no
+written cut, a whole circle (one full-turn segment), has no start that
+could carry a twist, so it takes its correspondence from the loop it is
+lofted against: it is cut at the points facing that loop's vertices
+(each vertex's nearest point on the circle, which is its direction from
+the centre in the circle's plane), and the two then pair segment for
+segment. The circle's own seam is never read. A 20 × 10 rectangle lofted
+to a centred circle of radius 5 cuts the circle at ±26.6° and ±153.4°;
+each long side pairs with a 126.9° arc, which the sub-arc ceiling cuts
+again, so the loft has six walls, mirror-symmetric about both axes, and
+each strut is a crease at the corner that fades to tangent at the
+circle. Two whole circles pair as before. The clause refuses, typed and
+decided under the band, where the facing points do not go round the
+circle once and in order, or where a vertex faces the centre. What the
+sections do not say is refused rather than picked by a rule: loops with
+different vertex counts (a pentagon to a square), since nothing says
+which side splits and the loft takes no match points; and a whole circle
+between two sections with vertices, whose cuts would come from both
+neighbours. Each refusal is one failure value in the profile pane's
+words (GUI-DESIGN G6).
 The skin writes an arc wider than the sub-arc ceiling (about 95.6°) as
 rational-quadratic sub-arcs joined at a double knot, and the compatible
 net carries every section's joints in every row, so a segment's skinned
