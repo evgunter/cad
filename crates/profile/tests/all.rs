@@ -63,6 +63,8 @@ mod a_lifted_direction_encloses_a_unit;
 mod a_line_records_its_stride;
 #[path = "a_radius_is_decided_before_it_is_read.rs"]
 mod a_radius_is_decided_before_it_is_read;
+#[path = "a_stored_line_reaches_its_end.rs"]
+mod a_stored_line_reaches_its_end;
 #[path = "arc_fillet.rs"]
 mod arc_fillet;
 #[path = "arc_leg_full_turn.rs"]
