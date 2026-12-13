@@ -99,7 +99,7 @@ use geom_core::{
 use crate::krawczyk::{
     det3, image, inverse3, mag, meet3, midpoint, midpoints, norm, solution_reach,
 };
-use crate::roots::Unsettled;
+use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
 
 /// Why [`isolate`] or [`settle`] gave no answer.
@@ -1138,12 +1138,23 @@ const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold 
 /// **The enclosure a meeting's stored parameter is admitted inside**
 /// (`geom_core::solved::Encloses`): the carrier's parameters of the box
 /// [`isolate`] proved holds the meeting as the one solution, and an upper
-/// bound on the carrier's speed wherever the walk read it. Only
-/// [`settle`] makes one, from the walk's own [`Isolated`].
+/// bound on the carrier's speed wherever the walk read it. The walk's own
+/// result: only [`Isolated::meeting_box`] makes one.
 #[derive(Clone, Copy, Debug)]
-struct MeetingBox {
+pub(crate) struct MeetingBox {
     within: (f64, f64),
     speed: f64,
+}
+
+impl Isolated {
+    /// The enclosure of the meeting whose box is `root`, one of
+    /// [`Isolated::roots`].
+    fn meeting_box(&self, root: Cell) -> MeetingBox {
+        MeetingBox {
+            within: root.0[0],
+            speed: self.speed,
+        }
+    }
 }
 
 impl geom_core::solved::Encloses for MeetingBox {
@@ -1151,37 +1162,41 @@ impl geom_core::solved::Encloses for MeetingBox {
         self.within
     }
 
-    /// The span's length over the box: its speed times its width.
+    /// The span's length over the box: its speed times its width, rounded
+    /// outward.
     fn length(&self) -> f64 {
         (exact(self.speed) * (exact(self.within.1) - exact(self.within.0))).hi()
     }
 }
 
-/// What [`admit_in_box`] admits: the parameter with its reach, and the
-/// carrier's point there.
-type InBox<T> = (Admitted<T>, Point3<T>);
+impl MeetingBox {
+    /// A box a row states, as the walk would have isolated it.
+    #[cfg(test)]
+    pub(super) const fn stated(within: (f64, f64), speed: f64) -> Self {
+        Self { within, speed }
+    }
 
-/// **The check a meeting's stored parameter is admitted by**
-/// ([`settle`]): `candidate` lies in the meeting's box, and the carrier's
-/// point there is within the band's zero of `foot`, the chart's point at
-/// the box's middle (`spline_face_root_on`). The reach is the box's
-/// length along the span.
-fn admit_in_box<T: geom_core::Certifies>(
-    carrier: &Curve3<T>,
-    foot: Point3<T>,
-    held: MeetingBox,
-    candidate: f64,
-    band: Band,
-) -> Result<InBox<T>, Unadmitted> {
-    // Definitely off at the located meeting: the enclosure's point is not
-    // resolved to the band.
-    decide_admit("spline_face_root_on", candidate, &held, band, |t| {
-        let point = carrier.eval(t);
-        Checked {
-            residual: Margin::of((point - foot).norm()),
-            witness: point,
-        }
-    })
+    /// **The check a meeting's stored parameter is admitted by**
+    /// ([`settle`]): `candidate` lies in the box, and the carrier's point
+    /// there is within the band's zero of `foot`, the chart's point at the
+    /// box's middle (`spline_face_root_on`). The admitted parameter leaves
+    /// with the box's length along the span for its reach, beside the
+    /// carrier's point there.
+    pub(super) fn admit<T: geom_core::Certifies>(
+        self,
+        carrier: &Curve3<T>,
+        foot: Point3<T>,
+        candidate: f64,
+        band: Band,
+    ) -> Result<(Admitted<T>, Point3<T>), Unadmitted> {
+        decide_admit("spline_face_root_on", candidate, &self, band, |t| {
+            let point = carrier.eval(t);
+            Checked {
+                residual: Margin::of((point - foot).norm()),
+                witness: point,
+            }
+        })
+    }
 }
 
 /// **The meetings strictly inside the span**, ascending, from what
@@ -1223,16 +1238,13 @@ pub fn settle<T: geom_core::Certifies>(
         }
         let [tm, um, vm] = root.mid();
         let foot = chart.eval_at(um, vm);
-        let held = MeetingBox {
-            within: root.0[0],
-            speed: isolated.speed,
-        };
-        let (t, point) =
-            admit_in_box(carrier, foot, held, tm, band).map_err(|refused| match refused {
-                Unadmitted::Outside { .. } => SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE),
-                Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
-                Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
-                Unadmitted::Undecided(diag) => SplineFaceRefusal::Escalated(diag),
+        let (t, point) = isolated
+            .meeting_box(root)
+            .admit(carrier, foot, tm, band)
+            .map_err(|refused| {
+                unadmitted(refused, SplineFaceRefusal::Escalated, || {
+                    SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE)
+                })
             })?;
         let (t, reach) = t.into_parts();
         let along = reach.along();

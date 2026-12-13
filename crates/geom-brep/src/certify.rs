@@ -3011,7 +3011,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         band: Band,
     ) -> Result<(T, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
         use crate::curve_face::{Candidates, Door, Held, StoreRefusal};
-        use geom_core::solved::{Checked, Encloses, decide_admit};
+        use geom_core::solved::{Checked, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
         let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
@@ -3032,7 +3032,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 (Err(diag), _) | (_, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
-        let on_residual = |row, held: &dyn Encloses| {
+        let held = found.held();
+        let on_residual = |row| {
             decide_admit(row, candidate, held, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
                 witness: (),
@@ -3051,17 +3052,17 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
                 if let crate::curve_face::composite::Bracket::Crossing(_) = bracket {
                     changes_sign("spline_composite_stored_root_bracket")?;
                 }
-                on_residual("spline_composite_root_on", bracket)
+                on_residual("spline_composite_root_on")
             }
-            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(bracket)) => {
+            (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(_)) => {
                 changes_sign("conic_stored_root_bracket")?;
-                on_residual("conic_stored_root_on", bracket)
+                on_residual("conic_stored_root_on")
             }
-            (Door::SplineFace, Held::Advance(advance)) => {
+            (Door::SplineFace, Held::Advance(_)) => {
                 let chart = surface.spline_chart().ok_or(StoreRefusal::Desync)?;
                 let lane = Self::certified();
                 let row = "spline_face_stored_root_on";
-                let (t, foot) = decide_admit(row, candidate, advance, band, |at: T| {
+                let (t, foot) = decide_admit(row, candidate, held, band, |at: T| {
                     let (residual, witness) = match lane.surface_foot(chart, carrier.eval(at)) {
                         Ok(foot) => (geom_core::Margin::of(foot.distance), true),
                         Err(_) => (geom_core::Margin::of(T::zero()), false),

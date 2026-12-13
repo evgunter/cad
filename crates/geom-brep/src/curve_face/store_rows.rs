@@ -455,7 +455,9 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             panic!("{lean:?}: a searched crossing is stored with its reach: {bounded:?}");
         };
         assert!(
-            reach.along().to_bits() == (hi - lo).to_bits() && reach.along() < 1e-3 * band().zero(),
+            hi - lo <= reach.along()
+                && reach.along() <= (hi - lo).next_up()
+                && reach.along() < 1e-3 * band().zero(),
             "{lean:?}: the reach is the bracket's length, far inside the zero: {} over [{lo}, {hi}]",
             reach.along()
         );

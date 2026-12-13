@@ -2298,6 +2298,14 @@ fn build_vertices(
             let fixed = match rooted(solid, sides, chosen, (edges, faces), printed, eps_band) {
                 Ok(Rooted::At(point)) => Some(point),
                 Ok(Rooted::Unfixed) => singular_point(solid, faces, printed, file)?,
+                Ok(Rooted::Fault(what)) => {
+                    return Err(not_yet(
+                        file,
+                        (BuiltEntity::Vertex, v),
+                        format!("a vertex its description fixes: {what}"),
+                        ROOT_LANE,
+                    ));
+                }
                 Ok(Rooted::Unsupported(what)) => {
                     match singular_point(solid, faces, printed, file)? {
                         Some(point) => Some(point),
@@ -2478,6 +2486,8 @@ enum Rooted {
     /// root (a surface with no normal where it is sought among them): the
     /// vertex is fixed by a construction the kernel does not have.
     Unsupported(String),
+    /// A construction met a kernel fault: nothing decided reads past it.
+    Fault(String),
 }
 
 /// The first root, in edge then face order, of a face's surface along a
@@ -2538,6 +2548,12 @@ fn rooted(
             let edge = span_on(carrier, printed_edge).map_or(printed_edge, |span| (carrier, span));
             match root_on(surface, carrier, printed, edge, band) {
                 Ok(Ok(point)) => return Ok(Rooted::At(point)),
+                Ok(Err(topo::CornerVerdict::Fault { what })) => {
+                    return Ok(Rooted::Fault(format!(
+                        "face #{}'s surface along edge #{e}: a kernel fault: {what}",
+                        solid.faces[f].id
+                    )));
+                }
                 Ok(Err(topo::CornerVerdict::Unsupported { what })) => {
                     unsupported.get_or_insert_with(|| {
                         format!(
@@ -2546,12 +2562,22 @@ fn rooted(
                         )
                     });
                 }
+                // A reading that did not run to an answer, or a crossing the
+                // door could not keep, fixes nothing and decides nothing.
                 Ok(Err(
-                    topo::CornerVerdict::NoRoot
-                    | topo::CornerVerdict::Graze { .. }
-                    | topo::CornerVerdict::Unread { .. }
-                    | topo::CornerVerdict::Unstored { .. },
-                )) => decided = true,
+                    verdict @ (topo::CornerVerdict::Unread { .. }
+                    | topo::CornerVerdict::Unstored { .. }),
+                )) => {
+                    unsupported.get_or_insert_with(|| {
+                        format!(
+                            "face #{}'s surface along edge #{e}: {verdict}",
+                            solid.faces[f].id
+                        )
+                    });
+                }
+                Ok(Err(topo::CornerVerdict::NoRoot | topo::CornerVerdict::Graze { .. })) => {
+                    decided = true;
+                }
                 Err(source) => {
                     unsettled.get_or_insert(source);
                 }

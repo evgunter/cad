@@ -310,6 +310,28 @@ pub fn touch_or_tangency<R: From<Unsettled>>(
     gap.map_or_else(|| Unsettled::Tangency.into(), touch)
 }
 
+/// **A stored root the solved-value door refused**, told as the walk's
+/// refusal: a residual read definitely off is [`Unsettled::Meter`] under
+/// the door's row, one in the band's escalation the caller's
+/// `escalated`, an enclosure that bounded no reach [`Unsettled::Reach`],
+/// and a candidate outside the enclosure its own search proved the
+/// caller's `fault`, a kernel fault. The one spelling of that mapping
+/// for the walks that admit their own roots
+/// ([`crate::curve_face::spline_face`]).
+pub fn unadmitted<R: From<Unsettled>>(
+    refused: geom_core::solved::Unadmitted,
+    escalated: impl FnOnce(Indeterminate) -> R,
+    fault: impl FnOnce() -> R,
+) -> R {
+    use geom_core::solved::Unadmitted;
+    match refused {
+        Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+        Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+        Unadmitted::Undecided(diag) => escalated(diag),
+        Unadmitted::Outside { .. } => fault(),
+    }
+}
+
 impl From<RootFault> for RootRefusal {
     fn from(fault: RootFault) -> Self {
         Self::Fault(fault)
