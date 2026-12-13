@@ -396,11 +396,8 @@ impl core::fmt::Display for SeatError {
                 return write!(f, "one {} picked: pick a second", seat.name());
             }
             Self::NoFace {
-                role: FaceRole::DrawnOn,
-            } => (FaceRole::DrawnOn.name(), ": click one in the viewport"),
-            Self::NoFace {
-                role: FaceRole::Frame,
-            } => (FaceRole::Frame.name(), ": click one in the viewport"),
+                role: role @ (FaceRole::DrawnOn | FaceRole::Frame),
+            } => (role.name(), ": click one in the viewport"),
             Self::NoFace { role } => (role.name(), ""),
             Self::NoPlane { role } => (role.name(), ": pick a face or a datum"),
             Self::NoEdges { role } => (role.name(), ""),

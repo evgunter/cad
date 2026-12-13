@@ -33,3 +33,9 @@ driving; each is a place to check:
 
 The likely repair is one predicate ("a lone literal, the zero
 included") beside `literal_value`, asked by all of them.
+The same predicate is spelled by hand three times today: the
+re-measure in `Recording` (`was.is_zero()` then `literal_value()`,
+`crates/editor-core/src/edit.rs`), `mate::seat::keeps_as_written`
+(`written.is_zero() || written.literal_value().is_some()`,
+`crates/editor-core/src/mate/seat.rs`), and `props::slot_literal`
+(`crates/viewer/src/props.rs`, from PR 9164).
