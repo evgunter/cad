@@ -857,6 +857,7 @@ impl<P: crate::ProfilePayload> DocEdit<P> {
             Self::DeleteNode { .. }
             | Self::SetMembers { .. }
             | Self::SetLoftSections { .. }
+            | Self::SetDrawnOn { .. }
             | Self::Rebind { .. }
             | Self::RemoveConstraint { .. }
             | Self::RemoveConstraints { .. }

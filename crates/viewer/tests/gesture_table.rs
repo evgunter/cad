@@ -114,7 +114,7 @@ use viewer::session::{
 /// `the_table_answers_for_every_op` checks the samples land on each
 /// exactly once — so a variant added without a sample fails, and one
 /// added without an answer does not compile.
-const OP_COUNT: usize = 79;
+const OP_COUNT: usize = 80;
 
 /// A document with a literal-driven extrude — a slot a gesture can
 /// actually open on, which the expression-driven fixture is not.
@@ -367,6 +367,7 @@ pub(crate) fn every_op(node: RecipeNodeId, save_to: &std::path::Path) -> Vec<Ses
             node,
             shape: pncad::document::BoundShape::AtMost,
         },
+        SessionOp::DrawFree { node },
         SessionOp::Repick {
             node,
             slot: pncad::document::OperandSlot::Target,
@@ -606,6 +607,7 @@ fn expected(op: &SessionOp) -> (usize, bool) {
         // A display operation, as `SetBodyOn` is: the picture the
         // re-pick tool picks on.
         SessionOp::ShowBefore { .. } => (78, true),
+        SessionOp::DrawFree { .. } => (79, false),
         SessionOp::CreateLabelled { .. } => (48, false),
         // A variable's rename and delete are document edits, fenced
         // for `SetVariable`'s reason.
@@ -1196,6 +1198,7 @@ fn cancels_a_gesture(op: &SessionOp) -> bool {
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
+        | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
         | SessionOp::AddToProduct { .. }

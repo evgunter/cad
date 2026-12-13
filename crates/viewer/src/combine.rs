@@ -1025,8 +1025,11 @@ pub enum Repicking {
 pub enum HeldFrame {
     /// A face, read as its chart.
     Face(HeldPick),
-    /// A frame variable the document defines, by the name it last gave
-    /// it: a datum's.
+    /// A datum, read as its frame: the node as the document last spoke
+    /// it, and its frame.
+    Datum(SpokenNode, VarId),
+    /// A frame variable picked as itself, by the name the document last
+    /// gave it.
     Defined(SpokenVar),
 }
 
@@ -1233,14 +1236,14 @@ impl RepickTool {
                         *held = Some(HeldFrame::Face(HeldPick::new(doc, face.clone())));
                         return None;
                     }
-                    Selection::Node(node) => match crate::tools::datum_frame(doc, *node) {
-                        Some(frame) => frame,
-                        None => {
-                            return Some(RepickEvent::NotAFrame(Mentioned::Node(
-                                doc.spoken(*node),
-                            )));
-                        }
-                    },
+                    Selection::Node(node) => {
+                        let spoken = doc.spoken(*node);
+                        let Some(frame) = crate::tools::datum_frame(doc, *node) else {
+                            return Some(RepickEvent::NotAFrame(Mentioned::Node(spoken)));
+                        };
+                        *held = Some(HeldFrame::Datum(spoken, frame));
+                        return None;
+                    }
                     Selection::Variable(var) => *var,
                     Selection::None | Selection::Edge(_) | Selection::Vertex(_) => return None,
                 };
@@ -1340,8 +1343,11 @@ impl RepickTool {
                         }
                     }
                 }
+                Some(HeldFrame::Datum(node, _)) if doc.node(node.id()).is_none() => {
+                    vec![RepickEvent::FrameGone(Mentioned::Node(node))]
+                }
                 Some(HeldFrame::Defined(var)) if doc.var(var.id()).is_none() => {
-                    vec![RepickEvent::FrameGone(var)]
+                    vec![RepickEvent::FrameGone(Mentioned::Var(var))]
                 }
                 kept => {
                     *held = kept;
@@ -1375,6 +1381,7 @@ impl RepickTool {
                 }
             }
             Repicking::Frame(Some(HeldFrame::Face(held))) => *held = held.respoken(doc),
+            Repicking::Frame(Some(HeldFrame::Datum(node, _))) => *node = node.respoken(doc),
             Repicking::Frame(Some(HeldFrame::Defined(var))) => *var = var.respoken(doc),
             Repicking::Frame(None) => {}
             Repicking::Edges(tool) => tool.respeak(doc),
@@ -1413,6 +1420,7 @@ impl RepickTool {
                 .or_else(|| body.said(by, 0)),
             Repicking::Frame(held) => held.as_ref().map(|held| match held {
                 HeldFrame::Face(face) => Said(face, by).sentence().to_string(),
+                HeldFrame::Datum(node, _) => crate::tree::spelled(node),
                 HeldFrame::Defined(var) => crate::tree::spelled_var(var),
             }),
             Repicking::Edges(tool) => tool.target().map(|target| {
@@ -1448,6 +1456,7 @@ impl RepickTool {
                 Some(HeldFrame::Face(face)) => {
                     Repicked::Seat(AssertedSeat::Face(face.face().clone()))
                 }
+                Some(HeldFrame::Datum(_, frame)) => Repicked::Frame(*frame),
                 Some(HeldFrame::Defined(var)) => Repicked::Frame(var.id()),
                 None => {
                     return Err(SeatError::NoFace {
@@ -1514,7 +1523,7 @@ pub enum RepickEvent {
     NotAFrame(Mentioned),
     /// The held datum's frame is no longer in the document; the tool
     /// dropped it.
-    FrameGone(SpokenVar),
+    FrameGone(Mentioned),
     /// The held edges' event.
     Blend(crate::blend::BlendEvent),
     /// The held faces' event.
@@ -1528,6 +1537,15 @@ pub enum Mentioned {
     Node(SpokenNode),
     /// A variable.
     Var(SpokenVar),
+}
+
+impl Say for Mentioned {
+    fn say(&self, f: &mut editor_core::Sentence, by: Speaker<'_>) -> core::fmt::Result {
+        match self {
+            Self::Node(node) => say!(f, by.mention(node)),
+            Self::Var(var) => say!(f, by.var(var)),
+        }
+    }
 }
 
 /// Each holder's own sentence.
@@ -1549,13 +1567,15 @@ impl Say for RepickEvent {
                 crate::placement::pick_lost(f, role.name(), face, by)
             }
             Self::NotAFrame(picked) => {
-                match picked {
-                    Mentioned::Node(node) => say!(f, by.mention(node))?,
-                    Mentioned::Var(var) => say!(f, by.var(var))?,
-                }
+                picked.say(f, by)?;
                 f.write_str(" is no face or datum, so the profile is not drawn on it")
             }
-            Self::FrameGone(var) => crate::seats::pick_gone(f, FaceRole::Frame.name(), by.var(var)),
+            Self::FrameGone(Mentioned::Node(node)) => {
+                crate::seats::pick_gone(f, FaceRole::Frame.name(), by.mention(node))
+            }
+            Self::FrameGone(Mentioned::Var(var)) => {
+                crate::seats::pick_gone(f, FaceRole::Frame.name(), by.var(var))
+            }
             Self::Blend(event) => event.say(f, by),
             Self::Shell(event) => event.say(f, by),
         }

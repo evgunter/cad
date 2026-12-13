@@ -17808,6 +17808,107 @@ mod properties_pane_tests {
             );
         }
     }
+
+    /// **A profile put on a datum and taken off it**, from Properties:
+    /// a free profile's **Draw on…** opens the re-pick tool at its frame,
+    /// a datum picked in the graph is held as its frame, and the commit
+    /// writes the profile on it (`DocEdit::SetDrawnOn`); **Draw free**
+    /// takes it off again. **New plane** with a cap selected seats the
+    /// datum on that cap.
+    mod draw_on {
+        use super::*;
+        use pncad::document::{DrawnOn, ProfileProgram, VarId};
+
+        /// The last node of `doc` that `is` holds of.
+        fn last(driven: &Driven, is: fn(&Node<ProfileProgram>) -> bool) -> RecipeNodeId {
+            let doc = driven.app.session.doc();
+            *doc.ids()
+                .iter()
+                .rfind(|&&id| doc.node(id).is_some_and(is))
+                .expect("the node")
+        }
+
+        /// What `profile` is drawn on.
+        fn drawn_on(driven: &Driven, profile: RecipeNodeId) -> Option<DrawnOn> {
+            match driven.app.session.doc().node(profile) {
+                Some(Node::Profile(program)) => program.on.clone(),
+                other => panic!("a profile: {other:?}"),
+            }
+        }
+
+        #[test]
+        fn a_free_profile_is_drawn_on_a_datum_and_free_again() {
+            let mut driven = Driven::with(vec![
+                SessionOp::AddProfile {
+                    loops: vec![
+                        pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                            .expect("a finite circle"),
+                    ],
+                },
+                SessionOp::AddDatum {
+                    space: VarId::WORLD,
+                },
+            ]);
+            driven.app.tools.close();
+            let profile = last(&driven, |node| matches!(node, Node::Profile(_)));
+            let datum = last(&driven, Node::is_datum);
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(&format!("{}…", crate::combine::DRAW_ON));
+            assert_eq!(
+                driven.app.tools.open_kind(),
+                Some(crate::tools::ToolKind::Repick),
+                "Draw on… opens the re-pick tool"
+            );
+            driven.select(Selection::Node(datum));
+            driven.click(crate::combine::DRAW_ON);
+            driven.settle();
+            let frame = driven.app.session.doc().output(datum, 0);
+            assert_eq!(
+                drawn_on(&driven, profile),
+                frame.map(|frame| DrawnOn {
+                    frame,
+                    faces: Vec::new(),
+                }),
+                "the profile is drawn on the datum's frame"
+            );
+            assert_eq!(driven.app.tools.open_kind(), None, "the commit closes it");
+            driven.select(Selection::Node(profile));
+            driven.settle();
+            driven.click(crate::pane::properties::DRAW_FREE);
+            driven.settle();
+            assert_eq!(drawn_on(&driven, profile), None, "free again");
+        }
+
+        #[test]
+        fn new_plane_with_a_cap_selected_seats_the_datum_on_it() {
+            let mut driven = Driven::with(Vec::new());
+            driven.select(Selection::Face(cap_of(pncad::prelude::CapEnd::End)));
+            driven.settle();
+            driven.click(crate::pane::create::ADD_FEATURE);
+            driven.click("New plane");
+            driven.settle();
+            let datum = last(&driven, Node::is_datum);
+            let Some(Node::Datum { constraints, .. }) = driven.app.session.doc().node(datum) else {
+                panic!("a datum");
+            };
+            assert!(
+                constraints.iter().any(|c| c.mate().is_some()),
+                "the datum's bundle holds the mate onto the cap: {constraints:?}"
+            );
+            assert!(
+                crate::props::slot_rows(driven.app.session.doc(), datum)
+                    .iter()
+                    .all(|row| crate::props::slot_literal(
+                        driven.app.session.doc(),
+                        datum,
+                        row.slot
+                    )
+                    .is_ok()),
+                "a value the gesture wrote as zero is a literal, whose unit can be picked"
+            );
+        }
+    }
 }
 
 /// **A click in the viewport while the index seam is busy**, driven

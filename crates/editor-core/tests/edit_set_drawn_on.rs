@@ -1,6 +1,6 @@
 //! **`DocEdit::SetDrawnOn` writes a live profile's frame whole**: a free
-//! profile put on a datum is the profile inserted on it, and every
-//! reader builds there; taken off again it is the free profile it was.
+//! profile put on a datum reads the datum's frame, and every reader
+//! builds there; taken off again it is the free profile it was.
 //! The door refuses what the insert door refuses of a profile's frame.
 
 #![allow(clippy::expect_used, clippy::panic, clippy::result_large_err)]
@@ -13,15 +13,15 @@ use editor_core::{
 };
 use geom_core::Tol;
 
-/// A unit square, free or drawn on `on`.
-fn square(on: Option<DrawnOn<Operand>>) -> Node<ProfileProgram<editor_core::Formula>> {
+/// A free unit square.
+fn square() -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
                 .expect("finite corners"),
         ],
         ids: Vec::new(),
-        on,
+        on: None,
     })
 }
 
@@ -72,7 +72,7 @@ fn scene() -> (
         }),
     };
     let (doc, _) = fixture::mated(doc, datum, mate, &[]);
-    let (doc, profile) = fixture::insert(doc, square(None));
+    let (doc, profile) = fixture::insert(doc, square());
     let (doc, boss) = fixture::insert(
         doc,
         Node::Extrude {
@@ -95,8 +95,8 @@ fn on_datum(datum: VarId) -> Option<DrawnOn<Operand>> {
 }
 
 /// **Free, then on the datum, then free again**: on the datum the
-/// profile is the node an insert drawn on the datum writes, and it and
-/// its extrude build; taken off, it is the free profile it was.
+/// profile reads the datum's frame, its loops and step ids kept, and it
+/// and its extrude build; taken off, it is the free profile it was.
 #[test]
 fn a_free_profile_is_put_on_a_datum_and_taken_off_again() {
     let (doc, _, datum, profile, boss) = scene();
@@ -110,11 +110,17 @@ fn a_free_profile_is_put_on_a_datum_and_taken_off_again() {
         },
     )
     .expect("the door puts the profile on the datum");
-    let (inserted, twin) = fixture::insert(doc.clone(), square(on_datum(frame)));
+    let Node::Profile(mut expected) = free.clone() else {
+        panic!("a profile: {free:?}");
+    };
+    expected.on = Some(DrawnOn {
+        frame,
+        faces: Vec::new(),
+    });
     assert_eq!(
         drawn.node(profile),
-        inserted.node(twin),
-        "the profile is the one an insert on the datum writes"
+        Some(&Node::Profile(expected)),
+        "the profile is drawn on the datum's frame, its loops and step ids kept"
     );
     let ev = fixture::run(&drawn, &editor_core::EvalOptions::default());
     for (what, node) in [("profile", profile), ("extrude", boss)] {
