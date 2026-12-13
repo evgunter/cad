@@ -2,10 +2,12 @@
 id: a-new-circle-loop-lands-on-the-last-one
 kind: issue
 title: Add circle loop puts every new circle at the box centre with r = 12.5 mm, so the second overlaps the first and fails the profile
-status: open
+status: review
 opened: 2026-12-11
 priority: P1
 cost: M
+pr: 9033
+branch: ux/editing
 ---
 
 ## Finding
