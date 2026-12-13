@@ -67,11 +67,12 @@ fn seamed(name: &str, bb: pncad::topo::BooleanBody<Probe>) -> ProbeBody {
     (name.to_string(), bb.body.into_body(), Some(contacts))
 }
 
-/// `run_body`'s validation ladder, export lanes omitted: tiers 1 and
-/// 2, then the gate a body that is not at rest passes, continued to
-/// the number through [`gated`] — the tour's gates, so a
-/// body whose volume has only a bracket at this ε comes back as that
-/// bracket here exactly as it does there.
+/// Tiers 1 and 2, then the gate a body that is not at rest passes,
+/// continued to the number through [`gated`] at `Probe`. This is not
+/// `run_body`'s path: the tour measures the certificate its finish
+/// already holds (`AtRestBody::measure`), while the K sweep measures
+/// through [`gated`] so that every sample the gate and the measurement
+/// take lands in the sweep's counts.
 fn validate_probe(
     label: &str,
     body: &Body<Probe>,

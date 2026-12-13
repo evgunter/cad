@@ -508,24 +508,26 @@ fn run_body(
     // verdict at the assembly door, so the tour narrates it and carries
     // on. Where the at-rest body does not finish with its census's
     // records, it is finished as its solids alone, as the measurement
-    // door reads it.
+    // door reads it, and that refusal is the one 3′ line it prints.
     let built = pncad::topo::Built::of(sb.body.clone());
     let built = match &sb.contacts {
         Some(contacts) => built.recording(contacts.clone()),
         None => built,
     };
-    let finished = match pncad::topo::finish(built, tol) {
-        Ok(finished) => finished,
+    let (finished, solids_alone) = match pncad::topo::finish(built, tol) {
+        Ok(finished) => (finished, false),
         Err(e) if sb.at_rest => {
             println!(
                 "   [{label}] tier-3' at rest: the body does not finish with its records ({e}); \
                  finished as its solids alone"
             );
-            crate::booleans::at_rest(&sb.body, tol)
+            (crate::booleans::at_rest(&sb.body, tol), true)
         }
         Err(e) => panic!("{label}: tier-3 validation failed: {e}"),
     };
     match &sb.contacts {
+        // The refusal above is the at-rest verdict, narrated once.
+        Some(_) if solids_alone => {}
         Some(contacts) if sb.at_rest => match finished.validate_pseudomanifold(contacts, tol) {
             Ok(()) => println!("   [{label}] tier-3' at rest: every declaration certified"),
             Err(e) => println!(
