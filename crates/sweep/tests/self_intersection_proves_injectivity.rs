@@ -11793,17 +11793,11 @@ fn pencil_cut<T: Scalar>(
 /// units off, moved off the dyadic grid and mirrored across a generic
 /// plane: red if a cylinder's corner of two shared arcs is read by no
 /// run, as each body below the cut then refuses `Departure` at once on
-/// the wall and the cap. The cut tilted toward `+x` does not split at
-/// `Interval`, a build limit matched by its variant
-/// (`work/select/an-interval-pencil-cut-toward-a-ruling-escalates-a-minted-edges-parameter-span.md`),
-/// so the day it builds this row is red and takes its leg.
+/// the wall and the cap.
 #[test]
 fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
-    use geom_brep::certify::{CertCheck, CertifyError};
     use geom_core::{Affine3, Vec3};
     use topo::clearance::Embedding;
-    use topo::splitting::SplitError;
-    use topo::{EulerOpError, JoinError};
     /// The five poses of `b`: as built, turned, far, off the grid,
     /// mirrored.
     fn poses<T: Scalar>(b: &topo::AtRestBody<T>) -> Vec<(&'static str, Body<T>)> {
@@ -11836,11 +11830,11 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
             );
         }
     }
-    for (cut, splits_at_interval) in [
-        ((1.0, 0.4, 0.0), false),
-        ((1.0, 0.4, 0.7), true),
-        ((1.02, 0.5, 0.7), true),
-        ((0.97, 0.3, 1.3), true),
+    for cut in [
+        (1.0, 0.4, 0.0),
+        (1.0, 0.4, 0.7),
+        (1.02, 0.5, 0.7),
+        (0.97, 0.3, 1.3),
     ] {
         for above in [true, false] {
             let what = format!("the pencil cut {cut:?}, above {above}");
@@ -11858,24 +11852,9 @@ fn a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose() {
             );
             holds(&what, &body);
             let what = format!("{what} at Interval");
-            match (splits_at_interval, pencil_cut::<Interval>(cut, above)) {
-                (true, Ok(twin)) => holds(&what, &twin),
-                (
-                    false,
-                    Err(SplitError::Join(JoinError::Euler(EulerOpError::DescriptionUncertified {
-                        error:
-                            CertifyError::Escalated {
-                                check: CertCheck::ParamSpan,
-                                ..
-                            },
-                        ..
-                    }))),
-                ) => {}
-                (_, twin) => panic!(
-                    "{what}: split {:?}",
-                    twin.map(|_| ()).map_err(|e| format!("{e:?}"))
-                ),
-            }
+            let twin =
+                pencil_cut::<Interval>(cut, above).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            holds(&what, &twin);
         }
     }
 }
