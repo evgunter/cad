@@ -123,7 +123,7 @@ pub enum Place<T: Real> {
 ///
 /// Each term is computed at the scalar: real numbers at `f64` (DESIGN
 /// `[simple.conditioned]`), enclosures at `Interval`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Along<T> {
     arc: T,
     lever: Option<T>,
@@ -159,7 +159,7 @@ impl<T: Real> Along<T> {
 /// search minted it. The storing door ([`super::StoresCrossing`]) reads
 /// the variant its searched door mints and no other, and the reach a
 /// reader is handed is this one's ([`Proposal::along`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) enum Held<T> {
     /// The ring composite's bracket, with the reach its walk states: the
     /// stretch on which a point reads ON about the crossing.
@@ -169,24 +169,6 @@ pub(crate) enum Held<T> {
     /// The line's parameters a crossing's region on a spline chart spans.
     /// A line's parameter is its length, its direction being a unit.
     Advance(super::line_patch::Advance<T>),
-}
-
-/// **A dual's proof on its value channel**, for the storing door's dual
-/// side alone ([`Proposal::on_value_channel`]).
-impl<B: Real, D> Held<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    fn on_value_channel(&self) -> Held<B> {
-        let v = |x: geom_core::Dual<B, D>| x.without_tangent();
-        match self {
-            Self::Stretch((lo, hi), along) => {
-                Held::Stretch((v(*lo), v(*hi)), along.on_value_channel())
-            }
-            Self::Bisected(bracket) => Held::Bisected(bracket.on_value_channel()),
-            Self::Advance(region) => Held::Advance(region.on_value_channel()),
-        }
-    }
 }
 
 impl<T: Real> Held<T> {
@@ -208,21 +190,6 @@ impl<T: Real> Held<T> {
                 let (lo, hi) = advance.ends();
                 Along::whole(hi - lo, (lo, hi))
             }
-        }
-    }
-}
-
-/// A dual's reach on its value channel ([`Proposal::on_value_channel`]).
-impl<B: Real, D> Along<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    fn on_value_channel(&self) -> Along<B> {
-        let Self { arc, lever, over } = self;
-        Along {
-            arc: arc.without_tangent(),
-            lever: lever.map(|l| l.without_tangent()),
-            over: (over.0.without_tangent(), over.1.without_tangent()),
         }
     }
 }
@@ -415,50 +382,33 @@ where
     }
 }
 
-/// A point without its tangent.
-fn value_point<T: Real>(p: Point3<T>) -> Point3<T::Value> {
-    Point3::new(
-        p.x.without_tangent(),
-        p.y.without_tangent(),
-        p.z.without_tangent(),
-    )
-}
-
-/// **A dual's proposal on its value channel**: the storing door's dual
-/// side hands it to the base's side (`curve_face::store`). It holds what
-/// the base's own search proposes, bit for bit: the dual's search decides
-/// on the value channel, whose arithmetic is the base's, so it closes on
-/// the base search's candidate, bracket and point, and the proof its
-/// bracket carries is the one the base search earns. It is private to this
-/// crate and exists from a dual to its base alone: no other scalar's
-/// proposal crosses, by a map or otherwise, so a proposal at a scalar is
-/// that scalar's search's or this view's.
+/// **A proposal's record map**: its iterate, proof and point walked,
+/// its door and the region's rectangle (structure the search stated)
+/// kept. Its projection is what the storing door's dual side hands to
+/// the base's side (`curve_face::store`): what the base's own search
+/// proposes, bit for bit, since the dual's search decides on the value
+/// channel, whose arithmetic is the base's. It has no inclusion: a
+/// proposal is no stored geometry, so no other scalar's proposal reaches
+/// one ([`geom_core::scalar_map::Included`]).
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0599
 /// use geom_brep::curve_face::Proposal;
-/// fn bracketed(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
-///     geom_core::scalar_map::mapped(p, &geom_core::lift::Bracket)
+/// use geom_core::scalar_map::Included;
+/// fn enclosed(p: &Proposal<f64>) {
+///     let _ = p.included::<geom_core::Interval>();
 /// }
 /// ```
 ///
-/// ```compile_fail,E0277
+/// ```compile_fail,E0308
 /// use geom_brep::curve_face::Proposal;
-/// fn embedded(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
-///     geom_core::scalar_map::mapped(p, &geom_core::lift::Embed)
+/// use geom_core::scalar_map::MapScalar;
+/// fn widened(p: &Proposal<f64>) -> Proposal<geom_core::Interval> {
+///     p.projected()
 /// }
 /// ```
-///
-/// ```compile_fail,E0624
-/// use geom_brep::curve_face::Proposal;
-/// fn viewed(p: &Proposal<geom_core::Dual64>) -> Proposal<f64> {
-///     p.on_value_channel()
-/// }
-/// ```
-impl<B: Real, D> Proposal<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Proposal<B> {
+impl<T: Real> geom_core::scalar_map::MapScalar<T> for Proposal<T> {
+    type At<U: Real> = Proposal<U>;
+    fn walked<W: geom_core::lift::Walk<T>>(&self, walk: &W) -> Proposal<W::To> {
         let Self {
             t,
             held,
@@ -467,9 +417,9 @@ where
             rect,
         } = self;
         Proposal {
-            t: t.without_tangent(),
-            held: held.on_value_channel(),
-            point: value_point(*point),
+            t: walk.of(*t),
+            held: held.walked(walk),
+            point: point.walked(walk),
             door: *door,
             rect: *rect,
         }
@@ -495,7 +445,7 @@ impl<T: Real> Proposal<T> {
     /// The carrier's point at the candidate, on the value channel.
     #[must_use]
     pub fn point(&self) -> Point3<T::Value> {
-        value_point(self.point)
+        geom_core::scalar_map::MapScalar::projected(&self.point)
     }
 
     /// The door whose search found it.
@@ -657,7 +607,7 @@ impl<T: Real> Place<T> {
     #[must_use]
     pub fn point(&self) -> Point3<T::Value> {
         match self {
-            Self::Solved { point, .. } => value_point(*point),
+            Self::Solved { point, .. } => geom_core::scalar_map::MapScalar::projected(point),
             Self::Proposed(found) => found.point(),
         }
     }

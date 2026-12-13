@@ -219,25 +219,10 @@ pub struct PatchCrossing<T> {
 /// other, is the walk's own proof (its cone and its winding), which a
 /// reader cannot make again from two parameters, so it is never a pair
 /// of numbers a caller states.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Advance<T> {
     lo: T,
     hi: T,
-}
-
-/// **A dual's region on its value channel**, as
-/// [`crate::half_angle::Bisected`]'s.
-impl<B: Real, D> Advance<geom_core::Dual<B, D>>
-where
-    geom_core::Dual<B, D>: Real<Value = B>,
-{
-    pub(crate) fn on_value_channel(&self) -> Advance<B> {
-        let Self { lo, hi } = self;
-        Advance {
-            lo: lo.without_tangent(),
-            hi: hi.without_tangent(),
-        }
-    }
 }
 
 impl<T: Real> Advance<T> {
