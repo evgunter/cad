@@ -1655,10 +1655,7 @@ impl<T: Real> Ellipse<T> {
         let (sin, cos) = theta.sin_cos();
         // A direction's component along the one an eighth turn on from
         // the seam, whose zero line is the tie.
-        let (tilt_c, tilt_s) = (
-            T::from_f64(core::f64::consts::FRAC_PI_8.cos()),
-            T::from_f64(core::f64::consts::FRAC_PI_8.sin()),
-        );
+        let (tilt_s, tilt_c) = (T::pi() / T::integer(8)).sin_cos();
         let along = |c: T, s: T| c * tilt_c + s * tilt_s;
         match self.held {
             Held::Arc { .. } => self.half_turned_where(T::zero() - along(cos, sin)),
