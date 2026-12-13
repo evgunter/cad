@@ -1,0 +1,163 @@
+diff --git a/crates/geom-brep/src/curve_pair.rs b/crates/geom-brep/src/curve_pair.rs
+index 65c007ce..5ab8f3fc 100644
+--- a/crates/geom-brep/src/curve_pair.rs
++++ b/crates/geom-brep/src/curve_pair.rs
+@@ -449,6 +449,8 @@ pub fn read_within_rounding_reach<T: Decide>(
+     band: Band,
+ ) -> Result<(), MeetFault> {
+     use geom::Curve3::Line;
++    let review_mut = std::env::var("REVIEW_MUT").unwrap_or_default();
++    if review_mut == "nodoor" { return Ok(()); }
+     if matches!((a.carrier(), b.carrier()), (Line(_), Line(_))) {
+         return Ok(());
+     }
+diff --git a/crates/geom-brep/src/curve_pair/far_graze_rows.rs b/crates/geom-brep/src/curve_pair/far_graze_rows.rs
+index fc5b440e..9d327c9a 100644
+--- a/crates/geom-brep/src/curve_pair/far_graze_rows.rs
++++ b/crates/geom-brep/src/curve_pair/far_graze_rows.rs
+@@ -613,3 +613,28 @@ fn the_door_reads_nothing_wrong_at_any_size_or_holding() {
+         test_utils::fuzz::replay()
+     );
+ }
++
++#[test]
++fn review_in_box() {
++    for eps in [geom_core::tolerance::EPS_MIN, 5e-13, 1e-12, 1e-9] {
++        let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
++        println!("eps {eps:e}: R {} m", band.rounding_reach().get());
++        let circ = |c: Point3<f64>, r: f64| Curve3::circle(c, Vec3::unit_z(), geom_core::Size::fixture(r), Vec3::unit_x());
++        let lin = |o: Point3<f64>| Curve3::line(o, geom::stated_direction(Vec3::unit_y()));
++        let show = |name: &str, a: &Curve3<f64>, sa: (f64, f64), b: &Curve3<f64>, sb: (f64, f64)| {
++            match super::meet(&Span::new(a, sa), &Span::new(b, sb), band) {
++                Ok(m) => println!("  {name}: Ok, {} points", m.points.len()),
++                Err(r) => println!("  {name}: Err {:?}, found {}", r.fault, r.found.len()),
++            }
++        };
++        let t = (0.0, TAU);
++        show("A circles r100 @(600,0,0),(600,150,0)", &circ(Point3::new(600.0, 0.0, 0.0), 100.0), t, &circ(Point3::new(600.0, 150.0, 0.0), 100.0), t);
++        show("B circles r200 @(700,0,0),(700,300,0) [coords<=900]", &circ(Point3::new(700.0, 0.0, 0.0), 200.0), t, &circ(Point3::new(700.0, 300.0, 0.0), 200.0), t);
++        show("C circle r600 @origin x line x=0 [coords<=600]", &lin(Point3::origin()), (-700.0, 700.0), &circ(Point3::origin(), 600.0), t);
++        show("D circles r90 @(900,900,0),(900,800,0) [coords<=990]", &circ(Point3::new(900.0, 900.0, 0.0), 90.0), t, &circ(Point3::new(900.0, 800.0, 0.0), 90.0), t);
++        let e = |turn: f64| Curve3::Ellipse(geom::Ellipse::anchored(Point3::new(300.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x(), geom_core::Size::fixture(300.0), geom_core::Size::fixture(100.0)).seamed_toward(turn.cos(), turn.sin()));
++        show("E arc-held ellipse a300 b100 seam phase, whole turn x line [coords<=300]", &lin(Point3::origin()), (-200.0, 200.0), &e(0.0), t);
++        show("F same ellipse seam turned quarter, whole turn x line", &lin(Point3::origin()), (-200.0, 200.0), &e(1.6), t);
++        show("G same turned ellipse, short span at anchor x line through anchor", &lin(Point3::new(300.0, 0.0, 0.0)), (-1.0, 1.0), &e(1.6), (-1.7, -1.4));
++    }
++}
+diff --git a/crates/geom/src/curves/conic/door_rows.rs b/crates/geom/src/curves/conic/door_rows.rs
+index 3cb3ef92..33e56039 100644
+--- a/crates/geom/src/curves/conic/door_rows.rs
++++ b/crates/geom/src/curves/conic/door_rows.rs
+@@ -555,3 +555,112 @@ fn a_conic_point_is_a_short_chain() {
+         geom_core::running::SHORT_CHAIN_ULPS
+     );
+ }
++
++// REVIEW PROBE (uncommitted)
++#[test]
++fn review_probe_dump_points() {
++    use std::io::Write;
++    let path = std::env::var("REVIEW_DUMP").expect("REVIEW_DUMP");
++    let mut out = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
++    let mut state: u64 = std::env::var("REVIEW_SEED").map_or(0x9e37_79b9_7f4a_7c15, |s| s.parse().unwrap());
++    let mut rnd = move || {
++        state ^= state << 13;
++        state ^= state >> 7;
++        state ^= state << 17;
++        (state >> 11) as f64 / (1u64 << 53) as f64
++    };
++    let n_cases: usize = std::env::var("REVIEW_N").map_or(6000, |s| s.parse().unwrap());
++    let axes = [Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)];
++    for case in 0..n_cases {
++        let unit = |r: &mut dyn FnMut() -> f64| {
++            Vec3::new(2.0 * r() - 1.0, 2.0 * r() - 1.0, 2.0 * r() - 1.0).normalize()
++        };
++        // frames: axis-aligned (zero components), axis-aligned axis with turned u, nearly aligned, general
++        let (axis, u) = match case % 5 {
++            0 => (axes[case / 5 % 3], axes[(case / 5 + 1) % 3]),
++            1 => {
++                let (ax, e, f) = (axes[case / 5 % 3], axes[(case / 5 + 1) % 3], axes[(case / 5 + 2) % 3]);
++                let t = rnd() * 6.283;
++                (ax, e * t.cos() + f * t.sin())
++            }
++            2 => {
++                let ax = (axes[case / 5 % 3] + unit(&mut rnd) * (1e-9 * rnd())).normalize();
++                (ax, unit(&mut rnd).cross(ax).normalize())
++            }
++            _ => {
++                let ax = unit(&mut rnd);
++                (ax, unit(&mut rnd).cross(ax).normalize())
++            }
++        };
++        let a = 10f64.powf(rnd() * 9.0);
++        let ratio = [1.0, 0.999, 1.0 / 3.0, 1e-3, 3.0, 1e3][case % 6];
++        let b = a * ratio;
++        let offs = [0.0, 0.0, 1e-3, 1.0, 1e-9, 3.0][(case / 6) % 6];
++        let stored = if offs == 0.0 {
++            Point3::origin()
++        } else if case % 7 == 0 {
++            Point3::origin() + axes[case % 3] * (a * offs * rnd())
++        } else {
++            Point3::origin() + unit(&mut rnd) * (a * offs * rnd())
++        };
++        let (sa, sb) = (geom_core::Size::fixture(a), geom_core::Size::fixture(b));
++        let kind = (case / 36) % 4;
++        let conic: Curve3<f64> = match kind {
++            0 => Curve3::Ellipse(Ellipse::new(Frame::new(stored, axis, u), sa, sb)),
++            1 => Curve3::circle(stored, axis, sa, u),
++            2 => Curve3::Ellipse(Ellipse::anchored(stored, axis, u, sa, sb)),
++            _ => {
++                let t = rnd() * 6.283;
++                Curve3::Ellipse(Ellipse::anchored(stored, axis, u, sa, sb).seamed_toward(t.cos(), t.sin()))
++            }
++        };
++        use crate::{CurveDatum as D, DatumValue as V};
++        let v3 = |d| match conic.data().named(d) {
++            Some(V::Point(p)) => Some([p.x, p.y, p.z]),
++            Some(V::Direction(v)) => Some([v.x, v.y, v.z]),
++            _ => None,
++        };
++        let sc = |d| match conic.data().named(d) {
++            Some(V::Scalar(x) | V::Held(x)) => Some(x),
++            _ => None,
++        };
++        let (at, held, phase) = match (v3(D::Center), v3(D::Anchor), v3(D::Phase)) {
++            (Some(c), None, None) => (c, 0, [0.0, 0.0, 0.0]),
++            (None, Some(x), Some(p)) => (x, 1, p),
++            other => panic!("{other:?}"),
++        };
++        let (su, sv) = match (sc(D::SemiU), sc(D::SemiV), sc(D::Radius)) {
++            (Some(x), Some(y), _) => (x, y),
++            (_, _, Some(r)) => (r, r),
++            other => panic!("{other:?}"),
++        };
++        let ax = v3(D::Axis).unwrap();
++        let ur = v3(D::URef).unwrap();
++        let k: &dyn Conic<f64> = match &conic {
++            Curve3::Circle(c) => c,
++            Curve3::Ellipse(e) => e,
++            _ => unreachable!(),
++        };
++        for j in 0..40 {
++            let theta = match j % 8 {
++                0 => (rnd() * 2.0 - 1.0) * 6.3,
++                1 => f64::from(j / 8) * FRAC_PI_2 / 2.0 + (rnd() - 0.5) * 1e-7,
++                2 => (rnd() - 0.5) * 10f64.powf(-rnd() * 9.0),
++                3 => f64::from(j / 8) * FRAC_PI_2 + (rnd() - 0.5) * 1e-3,
++                4 => core::f64::consts::PI + (rnd() - 0.5) * 10f64.powf(-rnd() * 8.0),
++                5 => (rnd() - 0.5) * 10f64.powf(-rnd() * 4.0),
++                6 => (rnd() * 2.0 - 1.0) * 60.0,
++                _ => (rnd() * 2.0 - 1.0) * 1.6,
++            };
++            let p = k.point_at(theta);
++            let rp = k.running_point(theta);
++            let mut line = format!("{kind} {held}");
++            for x in at.iter().chain(&ax).chain(&ur).chain(&[su, sv, phase[0], phase[1], theta])
++                .chain(&[p.x, p.y, p.z]).chain(&[rp[0].error, rp[1].error, rp[2].error])
++            {
++                line.push_str(&format!(" {:016x}", x.to_bits()));
++            }
++            writeln!(out, "{line}").unwrap();
++        }
++    }
++}
