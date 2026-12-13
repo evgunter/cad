@@ -2965,6 +2965,23 @@ also leaves them, both are asked alike.
   01:55Z (written 01:57Z). The analysis branches carry the corrected
   times.
 
+## 2026-12-13 03:30 UTC: gather-records lands (PR 9099)
+
+The delta read came back APPROVE, no MAJOR and no MINOR, on head
+`28e1259bf8`: every disposition checked against the tree, both mutants
+red on their rows, hosted run 49058417411 read at step level (`gate
+ok` green; the slow-set job ran the six gather rows). Item 1 was fixed
+differently from the review's suggestion and the reviewer accepts the
+author's reason: a constructor per value shape could name the receiver
+but could not prove the sources were read off it, so the mint is at
+the pick, which now returns the piece and its holder's record
+together. The unit row closes; what it leaves is three rows (the
+refused gather's dropped record, the measurement that found no
+decision needing a registration, and the class on ATREST's slate).
+Notes left on ATREST's and BORDERS' logs. Two style lines from the
+delta (a design argument in `Census::record`'s field doc, a causal
+account in `Census::door_closed`'s `# Panics`) are not taken up: both
+`unsure`, and neither is wrong.
 ## 2026-12-13 02:37 UTC: the E6 question is agreed and at Ev (PR 9097); four reviews in and their fix lists out; the map waits on one gate line
 
 **The E6 question (an attempt that answers over a reading its walk
@@ -3307,3 +3324,135 @@ That leaves one dispatchable P1,
 `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`,
 which waits on the lane-partings lane's word on whether it is that
 lane's ground. The track reads 27 of 30.
+
+## 2026-12-13 03:23 UTC: two rulings inside the two-doors unit; the line pair's local items
+
+**Two-doors (draft PR 9104).** The lane's second sweep (any function
+taking a closure across scalars, whatever its name) found closure maps
+the brief did not name, and asked what the two debts
+(`rigid_motion::squared_as_stated`, `sweep::skin::minted`) call once
+their door is gone. Ruled inside what the designers agreed:
+
+- The closure maps are sorted by what the type holds. A type that
+  holds no witness (`Point2/3`, `Vec2/3`, `Mat3`, `Affine3`) keeps its
+  `map`: it says nothing the type's constructor does not, and which
+  numbers may enter a scalar is `Real::from_f64`'s question, held by
+  the `f64-data-left-lifted` row. The PR body owes the count of sites
+  whose target scalar differs from the source, and names each one that
+  can target a dual on that row.
+- A type that holds a witness and takes an unchecked closure
+  (`Knots::lift`, `Weights::lift`, and whichever of `Arc2::map`,
+  `StoredHarmonic::map`, `SsiTube::map` can produce a value their
+  constructor would refuse) is the class the designers agreed goes:
+  private to the doors' walk if the callers fit the unit, one P1 row
+  with the hit list if not.
+- `skin::minted` is rebuilt at `T` through the validating constructors
+  with its owed marker kept, its knots included; nothing unchecked
+  stays public for a debt's sake.
+
+The alternative, folding every leaf `map` into the two doors, was not
+taken: the leaf maps are used as same-scalar arithmetic throughout,
+and sealing a map on a type with no invariant closes nothing while
+`Real::from_f64` is open.
+
+**Line pair (PR 9083).** The lane's five local items are built and
+held unpushed behind the review pair's frozen head. Its blind-spot
+pass found two line readers the unit had missed
+(`Core::first_leg_arm`, and the tangent-arc verbs where the leg is a
+line) and moved them; neither has a row that isolates it, so each was
+asked for one, or for the reason no input separates the stride from
+the re-rooted chord. Mint calls per arm, by temporary counter: the
+axis arm is 291 of 1,183 at the symbolic scalar over the editor
+corpus and unreachable at a numeric scalar by construction.
+
+## 2026-12-13 03:45 UTC: two-doors, the inclusion's generic sites are bracket reads, not crossings
+
+The two-doors lane sealed the inclusion's source list to `f64` and
+`Interval` and compiled, as asked. The 22 generic sites do not stop
+there: the bound propagates through 33 functions in `geom-brep` and 9
+in `topo` and ends at the certifying lanes' own trait impls for `Sym`
+and for the probe scalar (`ScalarLanes for Sym<T>`,
+`NurbsLane<Sym<T>>::admit_stored`, `NurbsLane<Probe>::admit_stored`,
+`AtRestPolicy` for both, `FinishedBody::Scalar`,
+`CertifiedLanes::held`). Each site takes the stored geometry's own
+interval and computes an enclosure at plain `Interval`. The
+designers' agreed state had said the inclusion "is used only by
+certifying code written at concrete scalars"; that premise is false
+as measured.
+
+Decided without a further designer round, because ratified text and
+the tracker already say what these are. At `Sym` over a box a site
+like this is E12's "any bracket taken of the value", which goes
+through the read door; that tier 3's lanes take the value's own
+interval instead is the filed debt
+`tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`.
+So the generic sites keep their bound and get one named read that
+says it reads brackets, with a sentence per scalar and an owed marker
+naming that row; the eleven concrete `f64` sites keep the inclusion;
+the read's `f64` and `Interval` instances are defined through the
+inclusion unless some reader depends on the decoration; and the
+lane's built census goes on the tier-3 row, whose list until now was
+read and swept only. The alternatives the lane offered and I did not
+take: one bound covering three things with no door name; and deleting
+the inclusion in favour of the read everywhere, which leaves no door
+whose type says "stored `f64` geometry".
+
+PR 9095's text is unaffected: its sentence on the inclusion (stored
+`f64` geometry read at a lane scalar, geometry only) still holds.
+
+## 2026-12-13 03:59 UTC: fillet-radials reviewed and its fix list out; anchor-place at review; piece-sort's second delta
+
+**Fillet-radials.** The single full review (frozen head `77ccf97e79b`)
+came back APPROVE-WITH-FIXES with no MAJOR: every recorded radial it
+could probe points at its own vertex on both handednesses, geometry is
+bit-identical to base, every moved pin reproduces, and no mutant
+survived every row. Its rows are on `boxfinish/review-fillet-radials`
+at `252ad6a6e0`. Every finding is taken; the ONE fix list went at
+03:58Z. What it found that matters:
+
+- A fillet's start tangent point is spelled from the corner and the
+  chord over a root, a second spelling of the leg's direction, while
+  the radial recorded is the held director turned. So the start
+  radial is zero against its point only through its registration,
+  where the end radial is the zero form. I had ruled "the unit each
+  end was built from"; the fix builds the start point from the held
+  director.
+- A site that holds one unit (the straight leg of a mixed line and
+  arc fillet) records nothing, because the record takes the pair or
+  nothing.
+- The unit's rows run counterclockwise right angles only: the turn
+  sense dropped at the line×line fillet leaves all of them green. The
+  class (rows on one handedness) is to be swept through the
+  tangent-arc and bulge rows of the same file.
+- One exemption with no pin behind it, one pad pin left loose where
+  the bracket's was re-cut, and tracker text on GREEN's and SYM's
+  slates that describes what this unit removes.
+
+Added to the same pass, as decided when the row was banded:
+`Leg::tangent_point`'s `copysign(rho)`, the remaining site of
+`the-fillet-reads-two-signs-off-numbers-into-what-it-stores`.
+
+**Anchor-place (PR 9047).** The addendum arrived on a green gate
+(head `5d503e3cb0`): the gate is re-shaped to the census rule of
+`scripts/gates/README.md` (a `disallowed-methods` entry with a reason
+at each site, no checked-in list); `rounding_bound` is named as the
+one reader of the slid origin as a point, not admitted by the
+sentence's letter, and filed
+(`the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`);
+the tour's certified run is line for line its merge base's with 20
+places read at the symbolic scalar. The head is frozen and its first
+review dispatched, on a brief whose claims on the gate, the rounding
+bound and the measurement were re-written to the addendum first.
+
+**Piece-sort.** The second fix pass is in (`cecf1d298b`): the sort
+refuses typed where a dual cannot read a role, bodies are checked
+before any copy or walk, one classification of a refused copy, and a
+new point-in-solid arm for it. The reviewer has the one remaining
+delta read. The branch still has no PR: it is stacked on ONEROUND's
+PR 9016, open and quiet since 2026-12-12 02:27Z.
+
+**Line pair.** The red slow row on its run
+(`each_arc_verbs_slab_over_a_box_reaches_its_pinned_stage`) is main's:
+red on a clean `origin/main`, all three pinned stages moved between
+the 12-11 and 12-12 nightlies, none to a worse stage. The lane filed
+it on GREEN at P3.

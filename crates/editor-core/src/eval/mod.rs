@@ -970,6 +970,16 @@ impl<T: topo::AtRestPolicy + Decide> NodeResult<T> {
         }
     }
 
+    /// **What the node's scope left in the symbolic session**, if it
+    /// evaluated: its value's record, or a family's ([`NodeValue::sym`]).
+    pub(crate) fn sym(&self) -> Option<&Arc<geom_core::sym::NodeRecord>> {
+        match self {
+            Self::Ok(v) => Some(&v.sym),
+            Self::Members(family) => Some(&family.sym),
+            Self::Failed(_) | Self::Poisoned { .. } => None,
+        }
+    }
+
     /// **The node's content key**, if it evaluated: its value's, or a
     /// family's, over its members' ([`NodeValue::content_key`]).
     pub fn content_key(&self) -> Option<ContentKey> {
@@ -6660,7 +6670,7 @@ where
         Some(part) => geom_core::sym::NodeRecord::gather([&**part, &record]),
         None => record,
     };
-    let step = recorded(step, record);
+    let step = recorded(id, step, record);
     // A result this leaf computed for the drive's store goes there with
     // its record (`store::Pending::settle`).
     if let Some(pending) = claim {
@@ -6682,14 +6692,21 @@ fn fresh<T: topo::AtRestPolicy + Decide>(
 /// the result it made. A served result keeps the record of the run that
 /// made it, which is what its scope closed with (`geom_core::sym::serve`).
 fn recorded<T: topo::AtRestPolicy + Decide>(
+    id: RecipeNodeId,
     mut step: NodeStep<T>,
     record: geom_core::sym::NodeRecord,
 ) -> NodeStep<T> {
     if step.reused {
         return step;
     }
+    // A door's census reads the record of the door's value, which the
+    // op that set it ran inside and so could not hold. A family's
+    // members are values, each handed its own record as it closed.
     match &mut step.result {
-        NodeResult::Ok(value) => value.sym = Arc::new(record),
+        NodeResult::Ok(value) => {
+            value.sym = Arc::new(record);
+            value.carry.door_closed(id, &value.sym);
+        }
         NodeResult::Members(family) => fresh(family).sym = Arc::new(record),
         NodeResult::Failed(error) => error.sym = Arc::new(record),
         NodeResult::Poisoned { .. } => {}
