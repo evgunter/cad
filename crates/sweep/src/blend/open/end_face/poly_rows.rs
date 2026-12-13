@@ -461,6 +461,13 @@ fn a_poisoned_window_or_point_reads_as_poison() {
         near.is_nan() && far.is_nan(),
         "a poisoned point: ({near}, {far})"
     );
+    let k = curve.conic().expect("an ellipse");
+    let line = Curve3::Line(geom::Line {
+        origin: Point3::new(3.0, 0.0, 0.0),
+        dir: UnitVec3::exact_y(),
+    });
+    let got = conic_off_segment(k, (f64::NAN, 1.0), (&line, (0.0, 1.0))).expect("a segment");
+    assert!(got.is_nan(), "a segment against a poisoned window: {got}");
 }
 
 /// One case of the review's fuzz (PR 9165): the conic as the fuzz made
@@ -749,5 +756,30 @@ fn a_sample_of_the_reviews_fuzz_reads_soundly_to_its_rounding() {
                 "{label}: {got:e} short of {truth:e} by more than its rounding"
             );
         }
+    }
+}
+
+/// **A circle about the section's centre reads its depth exactly**: its
+/// scaled radius is the same at every parameter, so every piece's bound
+/// from above loses alike, and the whole turn's bound
+/// ([`geom::ConicPoly::range_over_turn`] of the norm's square) reads it.
+/// A circle of radius `0.95` about the centre of a section of radius
+/// `1` stands `0.05` inside it, over the whole turn and over any window,
+/// to the turn bound's rounding (`1e-14`).
+#[test]
+fn a_circle_about_the_sections_centre_reads_its_depth_exactly() {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let section = SectionFrame {
+        shape: SectionShape::Circle(geom::Circle::new(frame, Size::fixture(1.0))),
+    };
+    let tau = core::f64::consts::TAU;
+    for window in [(0.0, tau), (0.3, 2.0), (-1.0, 0.25)] {
+        let got = section
+            .depth(&circle(0.95), window, Point3::origin())
+            .expect("a circle");
+        assert!(
+            (got - 0.05).abs() <= 1.0e-14,
+            "over {window:?}: depth {got:e} of 0.05"
+        );
     }
 }

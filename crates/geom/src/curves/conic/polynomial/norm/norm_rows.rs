@@ -14,8 +14,8 @@
     reason = "the fixture is a stated ellipse, which builds"
 )]
 
-use crate::curves::boxes::ArcWindow;
 use crate::Curve3;
+use crate::curves::boxes::ArcWindow;
 use geom_core::{Point3, Size, Vec3};
 
 #[test]

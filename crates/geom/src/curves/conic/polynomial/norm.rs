@@ -93,8 +93,8 @@ impl<T: Bounds> Position<T> {
         );
         let read = Norm::new(self, o, rows);
         (
-            least_of(refine(window, &|span| read.least_piece(span))),
-            most_of(refine(window, &|span| read.most_piece(span))),
+            least_of(refine(window, &|span| read.least_piece(span), None)),
+            read.most(window),
         )
     }
 
@@ -131,7 +131,7 @@ impl<T: Bounds> Position<T> {
             along: self.height(origin, d),
             span,
         };
-        least_of(refine(window, &|piece| segment.read(piece)))
+        least_of(refine(window, &|piece| segment.read(piece), None))
     }
 
     /// The conic's own frame, as rows.
@@ -186,8 +186,14 @@ impl<T: Bounds> Segment<'_, T> {
                 point: a.point.min(b.point),
                 rounding: a.rounding.max(b.rounding),
             })
-            .unwrap_or_else(|| {
-                unreachable!("a reach along the line meets the span, or runs before or past it")
+            // A reach that is not a number falls in no regime: zero from
+            // below, carrying its poison.
+            .unwrap_or(Reading {
+                span,
+                at: span.0,
+                bound: lo * T::zero(),
+                point: lo * T::zero(),
+                rounding: T::zero(),
             })
     }
 }
@@ -335,6 +341,26 @@ impl<'a, T: Bounds, const K: usize> Norm<'a, T, K> {
         }
     }
 
+    /// **The greatest `‖h‖` over `window`**: the least of the pieces'
+    /// bounds from above ([`Self::most_piece`]) and the whole turn's
+    /// bound on `‖h‖²` ([`ConicPoly::range_over_turn`] of `Σ hᵢ²`). The
+    /// second is exact where `‖h‖` is constant (a circle about the norm's
+    /// centre), where every piece's component bound loses `‖h‖·w²/2`
+    /// alike; it is a square, but only ever replaces a greater bound from
+    /// above, so it decides no small distance.
+    fn most(&self, window: (T, T)) -> T {
+        let squares = self.heights[1..]
+            .iter()
+            .fold(self.heights[0].square(), |acc, h| acc.sum(&h.square()));
+        let turn = squares.range_over_turn().1.max(T::zero()).sqrt();
+        let pieces = most_of(refine(
+            window,
+            &|span| self.most_piece(span),
+            Some(T::zero() - turn),
+        ));
+        pieces.min(turn)
+    }
+
     /// **`‖h‖` over one piece from below**: the component along the
     /// direction at the located least.
     fn least_piece(&self, span: (T, T)) -> Reading<T> {
@@ -411,9 +437,14 @@ fn most_of<T: Real>(readings: Vec<Reading<T>>) -> T {
 /// **The window cut into [`pieces`], each read by `read` from below;
 /// then the piece holding the least bound halved until that bound stands
 /// within its rounding of the piece's value at its located parameter**,
-/// at most [`MOST_HALVINGS`] times. A bound from above is read from
+/// at most [`MOST_HALVINGS`] times, or until it stands at `enough`, a
+/// bound another reading already holds. A bound from above is read from
 /// below as its negation (`Norm::most_piece`).
-fn refine<T: Bounds>(window: (T, T), read: &dyn Fn((T, T)) -> Reading<T>) -> Vec<Reading<T>> {
+fn refine<T: Bounds>(
+    window: (T, T),
+    read: &dyn Fn((T, T)) -> Reading<T>,
+    enough: Option<T>,
+) -> Vec<Reading<T>> {
     let mut readings: Vec<Reading<T>> = pieces(window).map(read).collect();
     for _ in 0..MOST_HALVINGS {
         let Some((at, reading)) = readings
@@ -423,7 +454,9 @@ fn refine<T: Bounds>(window: (T, T), read: &dyn Fn((T, T)) -> Reading<T>) -> Vec
         else {
             break;
         };
-        if reading.point.hi() - reading.bound.lo() <= reading.rounding.hi() {
+        // The rest of the window cannot beat a bound already held.
+        let beaten = enough.is_some_and(|e| reading.bound.hi() <= e.lo());
+        if beaten || reading.point.hi() - reading.bound.lo() <= reading.rounding.hi() {
             break;
         }
         let (t0, t1) = reading.span;
