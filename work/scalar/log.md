@@ -809,7 +809,7 @@ Usage, per `get_session` at each phase's end:
 - Review: SINGLE FULL, Fable, as logged at dispatch, in `session_013mPGJ3uKq5g5yQrPQfoLuq`, at the frozen head. Brief `briefs/review-the-door-takes-the-enclosure.md` (`scalar/briefs` `99a6b708be`).
 - The lane is merging 9147's fix head `af68623529` now (the `certify.rs` composite-arm conflict), in a commit of that resolution alone.
 
-### 2026-12-13 20:55Z — 9148 (a dual pierces on the value channel): review adjudicated, fix pass sent
+### 2026-12-13 20:52Z — 9148 (a dual pierces on the value channel): review adjudicated, fix pass sent
 - **Review:** SINGLE FULL, Fable 5.2, at frozen head `b26789d8ba`: APPROVE-WITH-FIXES, no MAJOR. Usage at archive: 69,247 output tokens, $15.73. Probes on `scalar/review-a-dual-pierces-on-the-value-channel-probes` @ `017740a1b`.
   - Nothing that builds at base refuses at head in anything it ran; a dual answers as its base in every row and probe.
   - topo lib in full: 7 red, all 7 red at base too (main's).
