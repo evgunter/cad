@@ -3572,17 +3572,17 @@ fn the_seat_line_names_the_roles() {
         "none picked"
     );
     boolean.pick(&doc, RecipeNodeId::new(0, tagged(3)));
-    // The empty document holds neither pick, so each is spoken by its
-    // tag alone.
+    // The empty document holds neither pick, so each is said in words,
+    // its tag on the line's hover (G4).
     assert_eq!(
         viewer::tree::said(&boolean.line(Speaker::of(&doc))),
-        "body kept: node 000000000003; body removed: none picked"
+        "body kept: a node not in this document; body removed: none picked"
     );
     let mut pattern = PatternTool::new();
     pattern.pick(&doc, RecipeNodeId::new(0, tagged(7)));
     assert_eq!(
         viewer::tree::said(&seat_line(pattern.seats(), Speaker::of(&doc))),
-        "patterned body: node 000000000007"
+        "patterned body: a node not in this document"
     );
 }
 
@@ -3590,8 +3590,8 @@ fn the_seat_line_names_the_roles() {
 /// notice names the seat and the pick in the words the seat line said
 /// them in on the frame before — read off [`seat_line`]'s own output,
 /// so a panel and a notice that came to call one held node two things
-/// go red here — and a node the document does not hold is spoken by
-/// its tag, `node 000000000004`.
+/// go red here — and a node the document does not hold is said in
+/// words, `a node not in this document`, its tag on hover.
 #[test]
 fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
     let doc = Doc::empty_derived("seat-drop", Tol::witness());
@@ -3622,7 +3622,7 @@ fn a_lost_picks_notice_names_the_node_as_the_seat_line_does() {
             node: viewer::test_support::spoken(RecipeNodeId::new(0, tagged(4)), None),
         }
         .to_string(),
-        "the body removed pick (node 000000000004) is no longer in the document; the tool \
+        "the body removed pick (a node not in this document) is no longer in the document; the tool \
          dropped it"
     );
 }

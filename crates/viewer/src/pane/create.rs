@@ -3008,22 +3008,34 @@ mod tests {
         for n in [3, 5, 7] {
             tool.pick(&doc, node(n));
         }
+        // The empty document holds none of them: each is words, its tag
+        // on the line's hover (G4), the three told apart there.
         assert_eq!(
             painted(&tool),
-            "member 1: node 000000000003; member 2: node 000000000005; \
-             member 3: node 000000000007"
+            "member 1: a node not in this document; member 2: a node not in this document; \
+             member 3: a node not in this document"
         );
+        let hovered: Vec<RecipeNodeId> = tool
+            .line(Speaker::of(&doc))
+            .runs()
+            .iter()
+            .filter_map(|run| match run {
+                pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(hovered, [node(3), node(5), node(7)]);
         let mut subtract = BooleanTool::new();
         subtract.set_operation(BooleanOp::Subtract);
         subtract.pick(&doc, node(3));
         assert_eq!(
             painted(&subtract),
-            "body kept: node 000000000003; body removed: none picked"
+            "body kept: a node not in this document; body removed: none picked"
         );
         subtract.pick(&doc, node(5));
         assert_eq!(
             painted(&subtract),
-            "body kept: node 000000000003; body removed: node 000000000005"
+            "body kept: a node not in this document; body removed: a node not in this document"
         );
     }
 

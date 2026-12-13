@@ -4039,8 +4039,8 @@ mod verdict_tests {
     /// **A picked entity's verdict says its nodes as the landed
     /// document holds them**: the failed arm's name and the
     /// indeterminate arm's standing each say the block by its label
-    /// over the document they were asked of, and by its tag with none;
-    /// a minting node that document no longer holds, by its tag when
+    /// over the document they were asked of, and in words with none;
+    /// a minting node that document no longer holds, in words when
     /// the selection kept nothing.
     #[test]
     fn a_pick_verdict_says_its_nodes_from_the_landed_document() {
@@ -4061,7 +4061,9 @@ mod verdict_tests {
             &pncad::document::EvalOptions::default(),
             tol,
         );
-        let by_tag = format!("node {}", test_utils::refusal::tag(block.0.digest()));
+        // With nothing landed, no document speaks the block: it is words,
+        // its tag on hover (G4).
+        let by_tag = "a node not in this document".to_owned();
         let name = StableName {
             kind: EntityKind::Face,
             node: block,
@@ -4108,12 +4110,13 @@ mod verdict_tests {
             let said = &find_opening(&untied, opening).text;
             assert!(
                 said.contains(&by_tag) && !said.contains("base block"),
-                "the {arm} verdict says the block by its tag with nothing landed: {said}"
+                "the {arm} verdict says the block in words with nothing landed: {said}"
             );
         }
 
         // A node the landed document no longer holds has no label to
-        // say: it is said by its tag over that document too.
+        // say: it is said in words over that document too, its tag on
+        // hover.
         let deleted = RecipeNodeId::new(0, test_utils::refusal::tagged(1));
         assert!(doc.node(deleted).is_none(), "the fixture's id is absent");
         let stranded = StableName {
@@ -4136,10 +4139,10 @@ mod verdict_tests {
             !said.contains("end cap"),
             "the verdict is about this face, and does not say its name again: {said}"
         );
-        let deleted_by_tag = format!("node {}", test_utils::refusal::tag(deleted.0.digest()));
         assert!(
-            said.contains(&deleted_by_tag),
-            "a deleted minting node is said by its tag over the landed document: {said}"
+            said.contains("a node not in this document")
+                && !said.contains(&test_utils::refusal::tag(deleted.0.digest())),
+            "a deleted minting node is said in words over the landed document: {said}"
         );
     }
 

@@ -1090,7 +1090,14 @@ impl Refusal {
     /// mention said by `by`.
     #[must_use]
     pub fn undeclared_said(var: &SpokenVar, by: Speaker<'_>) -> Sentence {
-        pncad::document::sentence!("variable ", by.var(var), " is not in this document")
+        // A named variable is called a variable before its name; an
+        // unnamed one's mention says what it is itself.
+        let noun = if var.name().is_some() {
+            "variable "
+        } else {
+            ""
+        };
+        pncad::document::sentence!(noun, by.var(var), " is not in this document")
     }
 
     /// The create-offer sentence, and its one home — shown over the

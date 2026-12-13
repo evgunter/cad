@@ -2182,15 +2182,18 @@ mod picked_name {
         let on_copy = PickedName::new(&end, DrawnBody::new(place, 0));
         assert_eq!(
             on_copy.to_string(),
-            Said(&on_copy, Speaker::TAG).sentence().to_string(),
-            "with no document at hand, each node by its tag"
+            crate::tree::said(&Said(&on_copy, Speaker::TAG).sentence()),
+            "with no document at hand, each node in words, its tag on hover"
         );
         assert_eq!(
             [
                 DrawnBody::new(place, 0).to_string(),
                 DrawnBody::new(place, 2).to_string(),
             ],
-            [format!("node {p}"), format!("body 2 of node {p}")],
+            [
+                "a node not in this document",
+                "body 2 of a node not in this document"
+            ],
             "a drawn body names its node, and its index past the first"
         );
     }

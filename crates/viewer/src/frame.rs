@@ -4070,7 +4070,7 @@ mod tests {
         let badge = product_badge(Some(&lineage), &empty_doc()).expect("a lineage fault badges");
         assert_eq!(
             badge.label(),
-            lineage.spoken(&empty_doc()),
+            crate::tree::said(&lineage.spoken(&empty_doc())),
             "the fault renders itself"
         );
         assert_eq!(

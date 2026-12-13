@@ -3566,8 +3566,8 @@ mod tests {
             assert_eq!(
                 copy.to_string(),
                 format!(
-                    "node 000000000007 is not drawn: {}",
-                    Said(&error, Speaker::TAG.about(node)).sentence()
+                    "a node not in this document is not drawn: {}",
+                    crate::tree::said(&Said(&error, Speaker::TAG.about(node)).sentence())
                 ),
                 "the copy's sentence for {error:?}"
             );
@@ -3656,7 +3656,10 @@ mod tests {
         );
         assert_eq!(
             PatchNameFault::Unnamed { id: 9, error }.to_string(),
-            format!("id 9, a drawn patch: {error}")
+            format!(
+                "id 9, a drawn patch: {}",
+                crate::tree::said(&Said(&error, Speaker::TAG).sentence())
+            )
         );
     }
 

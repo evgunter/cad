@@ -6392,6 +6392,19 @@ mod properties_pane_tests {
         }
 
         /// Where the ONE text run reading exactly `text` was painted.
+        /// **The selection's name field**: the run reading `name`
+        /// nearest above the selection's Delete, which stands under the
+        /// name and its status.
+        fn name_above(painted: &[(String, egui::Rect)], name: &str, delete: &str) -> egui::Pos2 {
+            let delete = Self::only(painted, delete);
+            painted
+                .iter()
+                .filter(|(run, rect)| run == name && rect.center().y < delete.y)
+                .max_by(|(_, a), (_, b)| a.center().y.total_cmp(&b.center().y))
+                .map(|(_, rect)| rect.center())
+                .unwrap_or_else(|| panic!("{name:?} above {delete:?}: {painted:?}"))
+        }
+
         fn only(painted: &[(String, egui::Rect)], text: &str) -> egui::Pos2 {
             let hits: Vec<egui::Rect> = painted
                 .iter()
@@ -7813,10 +7826,10 @@ mod properties_pane_tests {
             time: 0.0,
             window: WINDOW,
         };
-        // The space's name is its label field, left of its Delete.
+        // The space's name is its label field, above its Delete.
         let painted = pane.quiet();
         let delete = pane.app.session.delete_affordance(space).beside;
-        let field = Driven::only(&painted, &delete) - egui::vec2(100.0, 0.0);
+        let field = Driven::name_above(&painted, "Space", &delete);
         pane.click_at(field);
         pane.frame(vec![egui::Event::Text("room".to_owned())]);
         pane.frame(vec![egui::Event::Key {
@@ -9256,17 +9269,17 @@ mod properties_pane_tests {
             !quiet.iter().any(|(run, _)| run.contains(&tag)),
             "no run spells the tag: {quiet:?}"
         );
-        // The name is the label field left of the selection's Delete.
+        // The name is the label field above the selection's Delete.
         let delete = driven.app.session.delete_affordance(extrude()).beside;
         assert!(
             delete.starts_with("Delete") && !delete.contains("Extrude"),
-            "Delete beside the name does not name it again: {delete}"
+            "Delete under the name does not name it again: {delete}"
         );
-        let name = quiet
-            .iter()
-            .find(|(run, _)| *run == delete)
-            .map(|(_, rect)| rect.left_center() - egui::vec2(60.0, 0.0))
-            .expect("the selection's Delete is drawn");
+        let name = Driven::name_above(
+            &quiet,
+            &crate::tree::spelled(&driven.app.session.doc().spoken(extrude())),
+            &delete,
+        );
         let hovered = Driven::gained(&quiet, driven.hovered(name));
         assert!(
             hovered.iter().any(|run| run.contains(&tag)),

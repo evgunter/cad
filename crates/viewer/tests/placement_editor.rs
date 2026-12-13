@@ -336,11 +336,9 @@ fn a_vanished_pick_degrades_the_tool_one_step_typed() {
     // before — the copy as the document spoke it when it was picked —
     // though the document that dropped it no longer holds it.
     // The shelf's underside is the start cap of the part's own extrude,
-    // a node the assembly does not hold, picked on the shelf's instance.
-    let said = format!(
-        "the start cap of node {}, on InstantiatePart",
-        test_utils::refusal::tag(shelf_bottom.name.node.0.digest()),
-    );
+    // a node the assembly does not hold, picked on the shelf's instance:
+    // words, its tag on hover (G4).
+    let said = "the start cap of a node not in this document, on InstantiatePart";
     assert!(held_line.ends_with(&format!("to: {said}")), "{held_line:?}");
     assert_eq!(
         viewer::tree::said(

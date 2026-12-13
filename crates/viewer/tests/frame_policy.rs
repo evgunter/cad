@@ -2215,11 +2215,11 @@ fn the_status_line_renders_two_tied_faces_as_two_different_phrases() {
         .text()
         .to_owned();
     let rendered = |name: &StableName| {
-        editor_core::test_support::text(
+        viewer::tree::said(&pncad::document::sentence!(
             pncad::document::Speaker::of(landed)
                 .within(evaluation)
-                .name(name),
-        )
+                .name(name)
+        ))
     };
     assert!(
         text.contains("of Extrude"),
@@ -2400,7 +2400,10 @@ fn an_unnamed_patch_is_said_as_its_id_and_its_own_refusal() {
     assert_eq!(
         sentence,
         format!(
-            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {error}, ray nothing"
+            "picking paths disagree at the cursor: id buffer id 9, a drawn patch: {}, ray nothing",
+            viewer::tree::said(
+                &pncad::document::Said(&error, pncad::document::Speaker::TAG).sentence()
+            )
         )
     );
     assert!(!sentence.contains("hit test"), "{sentence}");
@@ -2570,16 +2573,24 @@ fn a_twin_copys_face_wears_the_same_name_and_the_cross_check_tells_the_copies_ap
     ) else {
         panic!("an id on the other copy is a disagreement");
     };
+    let (left_node, right_node) = (on_left.node, on_right.node);
     assert_eq!(report.from_gpu, idpass::IdAnswer::Named(on_left));
     assert_eq!(report.from_ray, vec![on_right]);
-    let sentence = report.to_string();
-    let (gpu, ray) = sentence
-        .split_once(", ray ")
-        .expect("the sentence says both sides");
-    assert_ne!(
-        gpu.trim_start_matches("picking paths disagree at the cursor: id buffer "),
-        ray,
-        "the two sides are said apart, by their copies: {sentence}"
+    // Said with no document, each copy is words, the two told apart
+    // by the tag each carries to its hover (G4).
+    let sentence = pncad::document::Said(&report, pncad::document::Speaker::TAG).sentence();
+    let copies: Vec<RecipeNodeId> = sentence
+        .runs()
+        .iter()
+        .filter_map(|run| match run {
+            pncad::document::Run::ByTag(pncad::document::ByTag::Absent(_, id)) => Some(*id),
+            _ => None,
+        })
+        .collect();
+    assert_ne!(left_node, right_node, "premise: two copies");
+    assert!(
+        copies.contains(&left_node) && copies.contains(&right_node),
+        "the two sides are said apart, by their copies: {sentence:?}"
     );
 }
 
@@ -3869,10 +3880,10 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
     };
     assert_eq!(
         all.text(),
-        "blend tool: the held edges are on node 000000000003, so the edge of node 000000000005 \
-         was not taken; cancel to start on another body \u{2022} split tool: the split target \
-         pick (node 000000000004) is no longer in the document; the tool dropped it \u{2022} Place: \
-         no landed evaluation to derive frames from"
+        "blend tool: the held edges are on a node not in this document, so the edge of a node \
+         not in this document was not taken; cancel to start on another body \u{2022} split \
+         tool: the split target pick (a node not in this document) is no longer in the document; \
+         the tool dropped it \u{2022} Place: no landed evaluation to derive frames from"
     );
 
     // A refusal: it, then the drop, and neither of the other two.
@@ -3886,8 +3897,8 @@ fn a_survival_drop_rides_beside_a_refusal_and_a_declined_pick_does_not() {
     };
     assert_eq!(
         line.text(),
-        "nothing to undo \u{2022} split tool: the split target pick (node 000000000004) is no longer \
-         in the document; the tool dropped it"
+        "nothing to undo \u{2022} split tool: the split target pick (a node not in this document) \
+         is no longer in the document; the tool dropped it"
     );
 }
 

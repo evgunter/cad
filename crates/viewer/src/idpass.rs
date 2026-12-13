@@ -691,7 +691,12 @@ mod tests {
             .to_string()
         });
         assert!(!shown.contains("From"), "no role path: {shown}");
-        assert_eq!(shown.matches("the end cap of node 000000000001").count(), 2);
+        assert_eq!(
+            shown
+                .matches("the end cap of a node not in this document")
+                .count(),
+            2
+        );
     }
 
     /// **An unnamed patch beside a refused ray is no verdict**, and an
