@@ -1058,3 +1058,9 @@ Usage, per `get_session` at each phase's end:
   - (2) accepted: the fixture moves and `cross.rs` is left alone. The PR body owes the production argument for its `unreachable!`.
   - (5) held: an `Interval` bracket widened from under 1e-8 m to 2.0e-5 m. The pose is for rounded signs (`f64`, a dual's value channel); `Interval` keeps its proved bracket unless the lane shows a soundness reason.
 - The lane is asked to acknowledge the ruling (the 23:02Z friction).
+
+### 2026-12-13 23:20Z — 9203 fix pass: the pose's box against R
+
+- The 9203 fix pass stopped at item 1's condition. The F1 pose was built at `f64`: `L` is the carrier's far point plus `|q|`; `s` is the lesser `|g′|/|C′|²`; steep gets adjacent floats; shallow ends are decided past the band; the held end is read the same way; `Interval` is unchanged. Also in: the `Farthest` refusal, and one `Curve3::settle_foot`. But the thin-ellipse row is red at the default ε too: `L/s` of 1268–1622 exceeds the box (1e3), so an in-box-scale carrier poses shallow, and a shallow foot can never read On.
+- **Ruling, mine:** pose against the run's rounding reach R through its one door (`Tol::rounding_reach`), not the bare box. The box was F1's conservative stand-in, and R ≥ box in every admitted run (about 5e6 m at default, 5,070 m at 1e-12). The helper takes R as an argument. Callers holding a `Tol` pass it; callers holding only a band pass the box, documented. 9147's composite keeps the box: ONEROUND owns threading `Tol` into the walk. A 1e-12 case whose gap plus honest adjacent-float reach passes the zero may move, stating its numbers.
+- **Class, logged:** the box stand-in over-poses any lever summed from two in-box magnitudes (`L` up to about 2·box). Where 9147's composite poses shallow (13–19 crossings), some may be steep under R. That gain is ONEROUND's to take when `Tol` reaches the walk; noted for its row.
