@@ -5140,6 +5140,10 @@ fn closed_form_of<U: Decide>(
 /// at its mean vertex ([`geom_brep::props::loops_anchor`]): the face's
 /// measure reads no datum its kind forgets at a lever beyond the face
 /// (`[tolerance.epsilon]`). Unmoved where the face has no loop point.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "anchor_place: a plane's origin or an axis point slid along the orbit its kind forgets is the same carrier at every place"
+)]
 fn face_anchored<U: Decide>(
     surface: &Surface<U>,
     loops: &[Vec<LoopEdge<U>>],
@@ -8489,8 +8493,8 @@ pub trait AtRestPolicy:
     /// and at a dual, which carries a tangent and has no value of the
     /// door's type: there the anchor is the value itself. The face
     /// measure's anchor is its one reader; the `Bounds` ledger's
-    /// `anchor_place` entry and `scripts/gates/bounds-allowlist.sh` hold it
-    /// there.
+    /// `anchor_place` entry and `clippy.toml`'s `disallowed-methods` hold
+    /// it there.
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>>;
 
     /// **This scalar's finished body** (`[topology.tiers]`): what
@@ -9271,6 +9275,10 @@ impl AtRestPolicy for geom_core::interval::Interval {
     }
 
     /// The door: an enclosure's anchor is read at a place of itself.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the scalar's at-rest policy is where the slide's door is minted"
+    )]
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         Some(geom_brep::AnchorPlace::new())
     }
@@ -9481,6 +9489,10 @@ where
     }
 
     /// The door, reading the value channel's bracket.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "anchor_place: the scalar's at-rest policy is where the slide's door is minted"
+    )]
     fn anchor_place() -> Option<geom_brep::AnchorPlace<Self>> {
         Some(geom_brep::AnchorPlace::new())
     }

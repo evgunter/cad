@@ -137,16 +137,17 @@ pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>
 /// at-rest policy says whether it supplies one (`topo::AtRestPolicy::
 /// anchor_place`); the `Bounds` ledger's `anchor_place` entry
 /// (`geom_core::real::bounds_allowlist`) says why the read is needed and
-/// what holds it to this one use, and `scripts/gates/bounds-allowlist.sh`
-/// pins its sites.
+/// what holds it to this one use. The constructor and the slide are
+/// `clippy.toml` `disallowed-methods`, so each production site says why
+/// at the site.
 #[derive(Clone, Copy)]
 pub struct AnchorPlace<T> {
     bracket: fn(T) -> Option<(f64, f64)>,
     step: fn(f64) -> T,
 }
 
-// No `Default`: it would be a second spelling of the one constructor
-// `scripts/gates/bounds-allowlist.sh` pins.
+// No `Default`: it would be a second spelling of the one constructor,
+// which `clippy.toml` lists by this name.
 #[allow(clippy::new_without_default)]
 impl<T: CertifiedBounds> AnchorPlace<T> {
     /// The door at a scalar that certifies its enclosures.

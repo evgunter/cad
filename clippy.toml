@@ -46,6 +46,12 @@ disallowed-methods = [
     # RigidMotion::squared_about_stated about an axis the caller holds.
     { path = "geom_core::RigidMotion::squared", reason = "a frame squared from raw directions with no decision: decide it (RigidMotion::from_axis_and_reference, from_aim_and_reference), or state it about an axis held as a UnitVec3 (RigidMotion::squared_about_stated)" },
     { path = "geom_core::RigidMotion::squared_about", reason = "the interval squaring, which drops the stated-point read at an enclosure scalar: RigidMotion::squared_about_stated, or a decided mint (from_aim_and_reference)" },
+    # A place read off a value (geom-core's README, DL5.2's place row; the
+    # `Bounds` ledger's `anchor_place` entry in geom-core's real.rs): the slide
+    # that reads one and its door's constructor. A production site says why
+    # what it builds is the same set at every place it could have been.
+    { path = "geom_brep::surface_anchored_at", reason = "reads a place off a value: admitted only where the result is the same set at every place it could have been (DL5.2's place row)" },
+    { path = "geom_brep::AnchorPlace::new", reason = "the door through which the slide reads a place off a value: minted only by a scalar's at-rest policy (the Bounds ledger's anchor_place entry)" },
     # THE SYSTEM LIBM (D9). std's inexact float functions call the
     # platform's libm, whose last ulp differs between platforms and glibc
     # versions; the kernel's transcendentals are the pure-Rust `libm`

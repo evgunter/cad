@@ -2356,9 +2356,10 @@ pub mod bounds_allowlist {
     //! `topo::AtRestPolicy::anchor_place` and handed down the face
     //! measure's `Decide` chain as a value, so no bracket bound climbs it.
     //! The compound matcher does not see a sole bound or a read through a
-    //! door's fields, so `scripts/gates/bounds-allowlist.sh` pins this
-    //! entry's sites by name (`ANCHOR_PLACE_SITES`): the constructor's
-    //! callers and the slide's.
+    //! door's fields, so the door's constructor and the slide are listed in
+    //! `clippy.toml` `disallowed-methods`: production code reaches either
+    //! only under an `#[expect(…, reason = "anchor_place: …")]` that says
+    //! why at the site, and clippy reds a site that has none.
     //!
     //! *Necessary*: the anchor is a face's mean vertex, read off lifted
     //! carriers, so at the box scalar it is an enclosure, and anchoring
@@ -2383,7 +2384,13 @@ pub mod bounds_allowlist {
     //! them as a lever, a bound on what the measure rounds, not as the
     //! anchor). They are not a stand-in for the anchor, and no type stops
     //! code reading them back as one: this entry and the one call site are
-    //! what hold the line, and Ev was told so on PR 7835.
+    //! what hold the line, and Ev was told so on PR 7835. The rounding bound
+    //! is the one reader today. Its lever is sound at every place (it bounds
+    //! the rounding of the closed form actually computed about that datum),
+    //! but its number differs with the place, so it is not admitted by the
+    //! sentence's letter. BOXFINISH's
+    //! `the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point` row
+    //! holds it until ONEROUND retires the stated bound.
 }
 
 /// **"May this value enter certified code?"** — the other half of what
