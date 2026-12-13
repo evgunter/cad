@@ -154,9 +154,11 @@ fn shared_edge(built: &Built, a: &str, b: &str) -> EdgeKey {
 /// refuses it at the edge they share; the body is refused, and never
 /// told `Crosses`. Red if distance reads that pair again: the verifier
 /// then names a station `8.9e-10` off `G`'s trim as a crossing of a valid
-/// body. The body's own refusal is the pair `B`, `F` at their edge, the
-/// same without the routing. The body is valid, so that refusal is a
-/// known wrong one: `work/embedcorner/the-control-tongues-needle-face-is-never-presented-beside-its-corners.md`.
+/// body. The body is valid, so its refusal is a known wrong one:
+/// `work/embedcorner/the-control-tongues-needle-face-is-never-presented-beside-its-corners.md`.
+/// `B` against the wall `F` is `Embedded`: the cells distance does not
+/// clear by their boxes are cleared on the distance path by `F`'s part of
+/// its cell, before any is routed.
 #[test]
 fn the_control_tongue_is_never_told_it_crosses() {
     let built = the_tongue(5.0 * band(), 1e-2, 0.2, 1.5);
@@ -166,27 +168,32 @@ fn the_control_tongue_is_never_told_it_crosses() {
         crate::clearance::embedded(&geometric, faces, band, budgets()).verdict
     };
     let whole = ask(built.body.faces().map(|(k, _)| k).collect());
+    println!("the control tongue at {SCALAR}, whole: {whole:?}");
     assert!(
         !matches!(whole, Embedding::Crosses(_) | Embedding::Embedded),
         "the control tongue at {SCALAR} is refused, never told it crosses: {whole:?}"
     );
-    for (a, b) in [("B", "G"), ("B", "F")] {
-        let (fa, fb) = (built.faces[a], built.faces[b]);
-        let at = shared_edge(&built, a, b);
-        let verdict = ask(vec![fa, fb]);
-        assert!(
-            matches!(
-                verdict,
-                Embedding::Refused(EngineRefusal::Uncertified {
-                    a: x,
-                    b: y,
-                    shared: SharedCell::Edge(e),
-                    arm: CertificateArm::Departure,
-                }) if ((x, y) == (fa, fb) || (x, y) == (fb, fa)) && e == at
-            ),
-            "{a}, {b} at {SCALAR}: refused at Departure at their edge {at:?}: {verdict:?}"
-        );
-    }
+    let (fb, ff) = (built.faces["B"], built.faces["F"]);
+    let verdict = ask(vec![fb, ff]);
+    assert!(
+        matches!(verdict, Embedding::Embedded),
+        "B, F at {SCALAR}: {verdict:?}"
+    );
+    let fg = built.faces["G"];
+    let at = shared_edge(&built, "B", "G");
+    let verdict = ask(vec![fb, fg]);
+    assert!(
+        matches!(
+            verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                a: x,
+                b: y,
+                shared: SharedCell::Edge(e),
+                arm: CertificateArm::Departure,
+            }) if ((x, y) == (fb, fg) || (x, y) == (fg, fb)) && e == at
+        ),
+        "B, G at {SCALAR}: refused at Departure at their edge {at:?}: {verdict:?}"
+    );
 }
 
 /// **The clear tongue's pair `A`, `B` is certified once distance only

@@ -29,7 +29,7 @@ against the unit's head; run ids in PR 8930's body):
   21 refused asks either way; 18 of them `Budget(Pairs)` after, where
   before 12 were `Uncertified { Departure }` at a vertex and 6
   `Budget(Depth)`; splits 295,656 → 1,189,176.
-- `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded`:
+- `sweep` `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_is_refused_at_its_apex_and_a_hundred_thousandth_is_embedded`:
   every `10⁻⁶` pose spends the pair budget (65,530 splits) where it
   refused at the apex in 1,404 to 1,840.
 - `review_5956_r1_probes::r1_other_half_angles` and `r1_apex_down`: 4
@@ -71,3 +71,17 @@ ask reads 16 `Local` exits in all. `mesh`'s `a_cone_face_met_on_its_axis…`
 ask. At ε 1e-6 the r1 rows refuse this way 56 and 38 times (run
 48753470869). At 1e-12 they hold. Measurement table:
 `the-apex-census-rows-…`, dated section of 2026-12-11.
+
+
+## 2026-12-12: routed pairs stop at their own pair depth (EMBED's `embed/wedge-clears`)
+
+On `embed/wedge-clears`, a pair of two faces that share an edge which
+distance does not clear goes to the certificate. Such a pair now refuses
+at its pair depth (forty halvings of the two cells together) with the
+certificate's reading, while every other pair keeps the per-cell floor.
+The sweep witness above, renamed
+`…a_cone_cut_a_millionth_past_a_graze_is_refused_at_its_apex_and_a_hundred_thousandth_is_embedded`,
+now reads `Uncertified { Departure }` between the cone and the plane in
+every `10⁻⁶` pose, at about 15,000 to 21,000 splits (gate profile,
+default ε), not `Budget(Pairs)` at 65,530. This row's class, a stuck
+pair typed at the reading, is unchanged for pairs that are not routed.

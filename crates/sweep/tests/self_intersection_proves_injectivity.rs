@@ -8306,7 +8306,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze runs out of pairs, and a
+/// **A cone cut a millionth past a graze is refused at its apex, and a
 /// hundred-thousandth past one is embedded in every pose**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
 /// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
@@ -8315,19 +8315,19 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
 /// the axis between them, and the walk halves that axis
 /// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
-/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
-/// cone and the plane, the walk spending the whole pair budget (65,530
-/// splits). The depth floor is each cell's own
-/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
-/// no halving signs is split until the pair budget stops it rather than
-/// refused `Uncertified` on the departure arm when the two cells'
-/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
-/// typing such a pair early is
+/// `Embedded`; at `10⁻⁶` every pose refuses `Uncertified { Departure }`
+/// between the cone and the plane, at about 15,000 to 21,000 splits. The
+/// cone and the plane share an edge, so a pair of theirs that distance
+/// does not clear is the certificate's, and it stops at the pair's own
+/// depth, refused once the two cells' halvings together reach forty,
+/// though each cell's own floor (`topo::clearance`'s `at_floor`) is
+/// deeper. Typing such a pair earlier still is
 /// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
 /// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
 /// moves: re-pin it.
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
+fn a_cone_cut_a_millionth_past_a_graze_is_refused_at_its_apex_and_a_hundred_thousandth_is_embedded()
+{
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8343,10 +8343,11 @@ fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandt
                 );
                 let read = match report.verdict {
                     Embedding::Embedded => delta == 1e-5,
-                    Embedding::Refused(EngineRefusal::Budget {
-                        stop: CellBudget::Pairs { .. },
+                    Embedding::Refused(EngineRefusal::Uncertified {
                         a,
                         b,
+                        arm: CertificateArm::Departure,
+                        ..
                     }) => {
                         let kinds = [a, b].map(|f| surface(&float, f));
                         delta == 1e-6
