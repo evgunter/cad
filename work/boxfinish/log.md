@@ -3790,3 +3790,33 @@ recorded director and those rows must read the held directors another
 way. Also: family.rs is mechanical, and sym_9's `LADDER_THEOREMS` must
 be re-measured on the merged tree. This note goes into line-pair's fix
 list at the reset.
+
+## 2026-12-13 17:48 UTC: gather-taker-census's review adjudicated
+
+The single FULL review (Opus 5.5) of PR 9192 at c98edfc7c6 is
+APPROVE-WITH-FIXES, with no MAJOR. Every taker shape agrees with f64 at
+both box lanes: four verbs, taken twice, nested and moved. No drive
+parted. The reviewer's row (622e401ffa) reds under the first-take-only
+relog mutant.
+
+One fix list went to the implementer:
+- five sentences the memo made false;
+- `Decided` as an enum;
+- `Naming` as data;
+- one home for the Interval and Sym arms' take and leaf_census, with a
+  class sweep;
+- the gate's memo records its tol and fails loud on a mismatch;
+- a non-vacuous gate count;
+- `LeafCensus` made pub(crate);
+- a rayon sentence at the gate.
+
+Filed by the fix pass: `Census::verdict`'s own tol-blind `OnceLock` (the
+older instance of the class); NOTE-1's parallel-evaluation figures on
+borders' census row (293 entries at each of four concurrent takers,
+against [293, 292, 292, 292] sequential, contradicting `schedule.rs`'s
+"same Evaluation"); and the change filter skipping `interval` and `sym
+instrument` on a taker-path diff, on GREEN.
+
+Class line: a memo keyed by value that ignores a run parameter rests on
+prose. Both instances get a row or a fix. A delta read by the same
+reviewer follows.
