@@ -41,10 +41,11 @@ trim that function performs feeds nothing past the form's op.
 The UX orchestrator decided **keep**: it is an easy-to-reverse GUI
 choice, which Ev's PR 8205 rule says to pick and build rather than ask
 (`work/ux/log.md`, the entry on 9146's report). PR 9146 builds it:
-`DocSession::typed_name` holds the trimmed name New… was given while
-the document has no file, and a save or an open clears it. The toolbar
-shows it (`app::document_name`), and Save As… offers it as the file
-name (`app::save_as_file_name`). A name that is not one file name (it
-holds a `/` or `\`) is refused at the form with
+`DocSession::backing` is `Backing::Named` with the trimmed name New…
+was given (a `FileName`) while the document has no file, and a save or
+an open makes it `Backing::File`. The toolbar shows it
+(`app::document_name`), and Save As… offers it as the file name
+(`app::save_as_file_name`). A name that is not one file's name on every
+system (`FileNameFault`) is refused at the form with
 `Refusal::NotAFileName`, as a blank one is with `EmptyName`. The UX row
 `work/ux/a-new-documents-name-is-not-shown` asked for the same.

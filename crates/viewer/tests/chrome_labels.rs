@@ -26,6 +26,11 @@ mod chrome {
     use viewer::app::{Pane, document_name, initial_layout, model_stack, save_as_file_name};
     use viewer::session::{Backing, FileNameFault, Refusal};
 
+    /// The name New… gives a document, through its one door.
+    fn named(typed: &str) -> Backing {
+        Backing::Named(Refusal::new_document_name(typed).expect("one file's name"))
+    }
+
     #[test]
     fn the_toolbar_names_the_open_document_not_the_program() {
         assert_eq!(
@@ -36,12 +41,12 @@ mod chrome {
             "the file stem, without the directory or the extension"
         );
         assert_eq!(
-            document_name(&Backing::Named("plate".to_owned())),
+            document_name(&named("plate")),
             "plate",
             "an unsaved document New… named shows that name"
         );
         assert_eq!(
-            document_name(&Backing::Named("bracket.pncad".to_owned())),
+            document_name(&named("bracket.pncad")),
             "bracket",
             "a name typed with the extension reads as it will once saved"
         );
@@ -62,7 +67,7 @@ mod chrome {
     fn save_as_offers_the_saved_file_or_the_name_typed_at_new() {
         let extension = pncad::workspace::DOC_EXTENSION;
         assert_eq!(
-            save_as_file_name(&Backing::Named("plate".to_owned())),
+            save_as_file_name(&named("plate")),
             Some(format!("plate.{extension}")),
             "an unsaved document New… named offers that name"
         );
@@ -77,7 +82,7 @@ mod chrome {
             "nothing to offer"
         );
         assert_eq!(
-            save_as_file_name(&Backing::Named(format!("bracket.{extension}"))),
+            save_as_file_name(&named(&format!("bracket.{extension}"))),
             Some(format!("bracket.{extension}")),
             "a name typed with the extension is offered as itself"
         );
@@ -102,6 +107,12 @@ mod chrome {
             ("a:b", FileNameFault::Character(':')),
             ("tab\there", FileNameFault::Character('\t')),
             ("plate.", FileNameFault::TrailingDot),
+            ("..pncad", FileNameFault::Dots),
+            (".pncad", FileNameFault::Dots),
+            (".hidden", FileNameFault::LeadingDot),
+            ("COM\u{b9}", FileNameFault::Reserved),
+            ("lpt\u{b3}.txt", FileNameFault::Reserved),
+            ("COM0", FileNameFault::Reserved),
         ];
         for (typed, fault) in faults {
             match Refusal::new_document_name(typed) {
@@ -115,7 +126,24 @@ mod chrome {
                 other => panic!("{typed:?} is refused as {fault:?}, not {other:?}"),
             }
         }
-        for typed in [" plate ", "console", "com10", "a.b", "bracket.pncad"] {
+        let longest = "a".repeat(255 - 1 - pncad::workspace::DOC_EXTENSION.len());
+        let too_long = format!("{longest}a");
+        assert!(
+            matches!(
+                Refusal::new_document_name(&too_long),
+                Err(Refusal::NotAFileName(FileNameFault::TooLong))
+            ),
+            "255 bytes once Save As… adds the extension, and one more"
+        );
+        for typed in [
+            " plate ",
+            "console",
+            "com10",
+            "COM0x",
+            "a.b",
+            "bracket.pncad",
+            longest.as_str(),
+        ] {
             assert!(
                 Refusal::new_document_name(typed).is_ok(),
                 "{typed:?} is one file's name"
@@ -123,20 +151,18 @@ mod chrome {
         }
     }
 
-    /// REVIEW (9146 delta 2), claims 3 and 4: as the lane states them.
+    /// The naming rules as the lane states them: a doubled extension,
+    /// a device name with an extension or a space before it.
     #[test]
     fn names_as_the_lane_states_them() {
-        assert_eq!(
-            document_name(&Backing::Named("a.pncad.pncad".to_owned())),
-            "a.pncad"
-        );
+        assert_eq!(document_name(&named("a.pncad.pncad")), "a.pncad");
         assert_eq!(
             document_name(&Backing::File(PathBuf::from("/d/a.pncad.pncad"))),
             "a.pncad",
             "and the same once saved at what Save As offers"
         );
         assert_eq!(
-            save_as_file_name(&Backing::Named("a.pncad.pncad".to_owned())),
+            save_as_file_name(&named("a.pncad.pncad")),
             Some("a.pncad.pncad".to_owned())
         );
         assert!(matches!(
@@ -147,15 +173,19 @@ mod chrome {
             Refusal::new_document_name("CON .txt"),
             Err(Refusal::NotAFileName(FileNameFault::Reserved))
         ));
-        for passes in ["console", ".x", "..pncad", "COM0x"] {
+        for passes in ["console", "COM0x"] {
             assert!(Refusal::new_document_name(passes).is_ok(), "{passes:?}");
         }
-        // `..pncad` passes, and reads as `.` before and after a save.
-        assert_eq!(document_name(&Backing::Named("..pncad".to_owned())), ".");
+        // Round 3 refuses what round 2 let through here: a leading dot
+        // (a hidden file) and a name that is only dots once the
+        // extension is off (`..pncad` read as `.`).
+        for refused in [".x", "..pncad"] {
+            assert!(Refusal::new_document_name(refused).is_err(), "{refused:?}");
+        }
     }
 
-    /// REVIEW (9146 delta 2): names that are not one file's name on
-    /// every system, which pass at head (each a nit).
+    /// Names that are not one file's name on every system: the
+    /// superscript device names and an overlong name.
     #[test]
     fn names_that_pass_and_are_not_one_files_on_every_system() {
         let long = "a".repeat(300);

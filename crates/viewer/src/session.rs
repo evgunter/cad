@@ -105,8 +105,9 @@ pub use op::{
 };
 pub use range::{RangeReading, RangeTarget};
 pub use refuse::{
-    AnywayChoice, BundleRefusal, FileNameFault, GestureFrameFault, HeadChoice, NodeKindWanted,
-    ParseRefusal, Refusal, SaveChoice, Step, admits, admits_read,
+    AnywayChoice, BundleRefusal, FILE_NAME_BYTES, FileName, FileNameFault, GestureFrameFault,
+    HeadChoice, NodeKindWanted, ParseRefusal, RESERVED_FILE_NAMES, Refusal, SaveChoice, Step,
+    admits, admits_read,
 };
 pub use select::{
     EdgeSelection, FaceSelection, Holds, HoldsNothing, Hovered, Selection, Standing,
@@ -4057,7 +4058,7 @@ impl DocSession {
     /// was given ([`Backing::Named`]) until then.
     fn new_document(&mut self, name: &str) -> OpOutcome {
         let name = match Refusal::new_document_name(name) {
-            Ok(name) => name.to_owned(),
+            Ok(name) => name,
             Err(refusal) => return OpOutcome::refused(refusal),
         };
         // The `Err` arm is UNTESTED, and labelled as such: `getrandom`
@@ -7725,9 +7726,8 @@ fn puts_an_instance(node: &Node<ProfileProgram>) -> bool {
 pub enum Backing {
     /// No file and no name: the document the viewer starts on.
     Untitled,
-    /// No file yet, and the name **New…** was given, trimmed and one
-    /// file's name ([`Refusal::new_document_name`]).
-    Named(String),
+    /// No file yet, and the name **New…** was given.
+    Named(FileName),
     /// The file it was opened from or last saved to.
     File(PathBuf),
 }

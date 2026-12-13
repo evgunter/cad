@@ -271,33 +271,63 @@ fn parse_said(f: &mut core::fmt::Formatter<'_>, error: &ParseError) -> core::fmt
     write!(f, "the expression did not parse: {error}")
 }
 
+/// **The names Windows keeps for devices**: no file may have one, with
+/// or without an extension. The one list the refusal checks and says.
+pub const RESERVED_FILE_NAMES: [&str; 30] = [
+    "CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
+    "COM8", "COM9", "COM¹", "COM²", "COM³", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6",
+    "LPT7", "LPT8", "LPT9", "LPT¹", "LPT²", "LPT³",
+];
+
+/// The most bytes a file's name may hold on the systems a document
+/// travels to.
+pub const FILE_NAME_BYTES: usize = 255;
+
 /// **Why a name is not one file's name** on every system a document
 /// may travel to — what [`Refusal::NotAFileName`] says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileNameFault {
     /// It holds a `/` or a `\`, which name folders.
     Separator,
-    /// It is `.` or `..`, which name folders.
+    /// It is only dots once the document extension is off (`.`, `..`,
+    /// `..pncad`), which name folders.
     Dots,
-    /// It is a name Windows keeps for a device (`CON`, `NUL`, `COM1`…),
-    /// with or without an extension.
+    /// It starts with a dot, which hides the file on macOS and Linux.
+    LeadingDot,
+    /// It is one of [`RESERVED_FILE_NAMES`], with or without an
+    /// extension.
     Reserved,
     /// It holds a character no Windows file name may hold.
     Character(char),
     /// It ends in a dot, which Windows drops.
     TrailingDot,
+    /// The file it names, with the document extension Save As… adds,
+    /// is longer than [`FILE_NAME_BYTES`].
+    TooLong,
 }
 
 impl FileNameFault {
     /// The fault in `name` (already trimmed), if it has one.
     #[must_use]
     pub fn of(name: &str) -> Option<Self> {
-        const DEVICES: [&str; 4] = ["CON", "PRN", "AUX", "NUL"];
+        let extension = pncad::workspace::DOC_EXTENSION;
+        let stem = name
+            .strip_suffix(extension)
+            .and_then(|rest| rest.strip_suffix('.'))
+            .unwrap_or(name);
+        let file_bytes = if stem.len() == name.len() {
+            name.len() + 1 + extension.len()
+        } else {
+            name.len()
+        };
         if name.contains(['/', '\\']) {
             return Some(Self::Separator);
         }
-        if name == "." || name == ".." {
+        if stem.chars().all(|c| c == '.') {
             return Some(Self::Dots);
+        }
+        if name.starts_with('.') {
+            return Some(Self::LeadingDot);
         }
         if let Some(bad) = name
             .chars()
@@ -308,14 +338,13 @@ impl FileNameFault {
         if name.ends_with('.') {
             return Some(Self::TrailingDot);
         }
-        let stem = name.split('.').next().unwrap_or(name).trim_end();
-        let upper = stem.to_ascii_uppercase();
-        let numbered = |prefix: &str| {
-            upper
-                .strip_prefix(prefix)
-                .is_some_and(|digit| digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()))
-        };
-        (DEVICES.contains(&upper.as_str()) || numbered("COM") || numbered("LPT"))
+        if file_bytes > FILE_NAME_BYTES {
+            return Some(Self::TooLong);
+        }
+        let device = name.split('.').next().unwrap_or(name).trim_end();
+        RESERVED_FILE_NAMES
+            .iter()
+            .any(|reserved| reserved.eq_ignore_ascii_case(device))
             .then_some(Self::Reserved)
     }
 }
@@ -325,11 +354,15 @@ impl core::fmt::Display for FileNameFault {
         const LEAD: &str = "a document's name is the name of one file on every system";
         match self {
             Self::Separator => write!(f, "{LEAD}, so it cannot hold a / or a \\"),
-            Self::Dots => write!(f, "{LEAD}, so it cannot be . or .., which name folders"),
+            Self::Dots => write!(f, "{LEAD}, so it cannot be only dots, which name folders"),
+            Self::LeadingDot => write!(
+                f,
+                "{LEAD}, so it cannot start with a dot: macOS and Linux hide such a file"
+            ),
             Self::Reserved => write!(
                 f,
-                "{LEAD}, and Windows keeps that one for a device (CON, PRN, AUX, NUL, COM1 to \
-                 COM9, LPT1 to LPT9)"
+                "{LEAD}, and Windows keeps that one for a device ({})",
+                RESERVED_FILE_NAMES.join(", ")
             ),
             Self::Character(c) if c.is_control() => {
                 write!(f, "{LEAD}, so it cannot hold a control character")
@@ -338,7 +371,33 @@ impl core::fmt::Display for FileNameFault {
             Self::TrailingDot => {
                 write!(f, "{LEAD}, so it cannot end in a dot, which Windows drops")
             }
+            Self::TooLong => write!(
+                f,
+                "{LEAD}, so with the .{} Save As… adds it can be at most {FILE_NAME_BYTES} bytes",
+                pncad::workspace::DOC_EXTENSION
+            ),
         }
+    }
+}
+
+/// **A document's name that is one file's name** on every system it
+/// may travel to, trimmed: what New… gave a document
+/// ([`crate::session::Backing::Named`]). Its only maker is
+/// [`Refusal::new_document_name`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileName(String);
+
+impl FileName {
+    /// The name as typed, trimmed.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl core::fmt::Display for FileName {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
@@ -1046,14 +1105,14 @@ impl Refusal {
     /// answer — no door refuses one at all
     /// (`work/edit/no-door-refuses-a-blank-parameter-name`) — and a
     /// general name here would be an inviting wrong door for it.
-    pub fn new_document_name(typed: &str) -> Result<&str, Self> {
+    pub fn new_document_name(typed: &str) -> Result<FileName, Self> {
         let name = typed.trim();
         if name.is_empty() {
             Err(Self::EmptyName)
         } else if let Some(fault) = FileNameFault::of(name) {
             Err(Self::NotAFileName(fault))
         } else {
-            Ok(name)
+            Ok(FileName(name.to_owned()))
         }
     }
 
