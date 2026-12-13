@@ -18519,7 +18519,7 @@ fn planes_through(
             let frame = conic.frame()?;
             Some((frame.origin(), frame.axis()))
         }
-        (Curve3::Nurbs(net), _) => spline_plane(net).filter(|_| false),
+        (Curve3::Nurbs(net), _) => spline_plane(net),
         _ => None,
     };
     // The one edge a side through the shared vertex names
