@@ -18809,7 +18809,7 @@ fn spline_plane(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, 
         }
         det.is_finite() && det.compressed() == Expansion::default()
     };
-    if !rest.iter().all(|&k| on(k) || true) {
+    if !rest.iter().all(|&k| on(k)) {
         return None;
     }
     // `(a − o) × (b − o) = a × b − a × o − o × b`, each component an
