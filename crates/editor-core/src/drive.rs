@@ -3571,6 +3571,67 @@ mod tests {
         );
     }
 
+    /// **A failed node is not settled by a check behind an earlier
+    /// difference**: the block fails holding the review's pair, its first
+    /// check moved past the next choice with the other sign. Its choices
+    /// agree, and the check is not where the records first differ, so
+    /// nothing turned: the failure stays unsettled and the leaf bisects
+    /// at the block, as it did before the checks were read.
+    ///
+    /// Red with a check's turn named wherever the checks first differ
+    /// (the failure settles and the leaf is refused a flip).
+    #[test]
+    fn a_failure_behind_a_check_that_changed_sides_bisects() {
+        let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
+        let theirs = block_record(&mut leaf, slab.block).clone();
+        let mut ours = theirs.verdicts.to_vec();
+        let Some(c) = ours.iter().position(|v| v.role == Role::Check) else {
+            panic!("the block decides a check");
+        };
+        let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
+            panic!("the block decides a choice after its first check");
+        };
+        let mut moved = ours.remove(c);
+        moved.sign = if moved.sign == geom_core::Sign::Positive {
+            geom_core::Sign::Negative
+        } else {
+            geom_core::Sign::Positive
+        };
+        ours.insert(d, moved);
+        let marks: Vec<_> = theirs
+            .marks
+            .iter()
+            .map(|m| geom_core::k_stats::Mark {
+                before: if (c + 1..=d).contains(&m.before) {
+                    m.before - 1
+                } else {
+                    m.before
+                },
+                ..*m
+            })
+            .collect();
+        leaf.nodes.insert(
+            slab.block,
+            NodeResult::Failed(crate::eval::NodeError {
+                node: slab.block,
+                kind: NodeErrorKind::EmptyOperand {
+                    input: slab.profile,
+                },
+                escalations: Arc::new(Vec::new()),
+                keys: None,
+                verdicts: Arc::new(ours[..=d].to_vec()),
+                marks: Arc::new(marks),
+                sym: Arc::default(),
+            }),
+        );
+        let verdict = verdict_on(&slab, &analyzed, &witness, &leaf);
+        assert!(
+            matches!(verdict, LeafVerdict::Bisect { deciding, .. } if deciding == slab.block),
+            "an unsettled failure bisects at the block: {}",
+            printed(&verdict)
+        );
+    }
+
     /// **A failed assertion is not settled by a turn**: the certifying
     /// vector holds no assertion row, so the slab's assertion failing
     /// after answering its bound otherwise leaves the leaf unsettled at
