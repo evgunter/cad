@@ -3014,20 +3014,24 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
         use geom_core::solved::{Checked, Encloses, decide_admit};
         let iterate = found.iterate();
         let candidate = geom::bracket_mid((iterate.lo(), iterate.hi()));
+        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         // The sign change the search closed on, read again at the
-        // enclosure's two ends: the residual it bisected, at the carrier's
-        // point, on the sign alone. The proof is the enclosure's mint's,
-        // and so is its re-reading: the door reads only the ends.
-        let changes_sign = |row, held: &dyn Encloses| {
-            let (lo, hi) = held.over();
-            let side = |at: f64| crate::implicit_residual(surface, carrier.eval_at(at));
-            match geom_core::k_stats::prove(row, geom_core::Margin::sign_of(side(lo) * side(hi))) {
-                Ok(geom_core::Sign::Negative | geom_core::Sign::Zero) => Ok(()),
-                Ok(geom_core::Sign::Positive) => Err(StoreRefusal::Unbracketed(None)),
-                Err(diag) => Err(StoreRefusal::Unbracketed(Some(diag))),
+        // bracket's two ends, each at the scalar the search proved its
+        // side at: the residual it bisected, at the carrier's point, each
+        // end's sign read alone (a product of two small residuals can
+        // underflow to zero).
+        let changes_sign = |row| {
+            use geom_core::Sign;
+            let (lo, hi) = found.held().ends();
+            let side =
+                |at: T| geom_core::k_stats::prove(row, geom_core::Margin::sign_of(residual(at)));
+            match (side(lo), side(hi)) {
+                (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => Ok(()),
+                (Ok(a), Ok(b)) if a != b => Ok(()),
+                (Ok(_), Ok(_)) => Err(StoreRefusal::Unbracketed(None)),
+                (Err(diag), _) | (_, Err(diag)) => Err(StoreRefusal::Unbracketed(Some(diag))),
             }
         };
-        let residual = |at: T| crate::implicit_residual(surface, carrier.eval(at));
         let on_residual = |row, held: &dyn Encloses| {
             decide_admit(row, candidate, held, band, |at: T| Checked {
                 residual: geom_core::Margin::of(residual(at)),
@@ -3044,13 +3048,13 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             // its search's; a bisected conic's and a line's on a spline
             // face are the stored check's, named for the door.
             (Door::SplineComposite, Held::Composite(bracket)) => {
-                if bracket.crosses() {
-                    changes_sign("spline_composite_stored_root_bracket", bracket)?;
+                if let crate::curve_face::composite::Bracket::Crossing(_) = bracket {
+                    changes_sign("spline_composite_stored_root_bracket")?;
                 }
                 on_residual("spline_composite_root_on", bracket)
             }
             (Door::ConicQuadric | Door::ConicTorus, Held::Bisected(bracket)) => {
-                changes_sign("conic_stored_root_bracket", bracket)?;
+                changes_sign("conic_stored_root_bracket")?;
                 on_residual("conic_stored_root_on", bracket)
             }
             (Door::SplineFace, Held::Advance(advance)) => {

@@ -181,8 +181,8 @@ pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_secon
 #[cfg(any(test, feature = "test-support"))]
 pub use curves::stated_direction;
 pub use curves::{
-    CarrierEscalation, CarrierRefusal, Circle, Clearance, Collocation, ComposeError, Conic, Curve3,
-    CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
+    CarrierEscalation, CarrierRefusal, Centre, Circle, Clearance, Collocation, ComposeError, Conic,
+    Curve3, CurveData, CurveDatum, CurveKind, CurveWindow2, CurveWindow3, Ellipse, EllipseInvalid,
     FIT_REMOVAL_BUDGET, FitError, FitOutcome, Foot, Height, Line, LinePair, MajorFrame,
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,

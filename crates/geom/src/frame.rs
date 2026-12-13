@@ -235,6 +235,20 @@ impl<T: Real> Frame<T> {
         self.with_origin(self.origin() + by)
     }
 
+    /// **The same origin and axis, turned about the axis onto the seam
+    /// `u_ref`**: `u_ref` a direction square to the axis, read as the
+    /// frame door reads stated inputs
+    /// ([`RigidMotion::squared_about_stated`]). The one spelling of a turn
+    /// of a frame about its own axis.
+    #[must_use]
+    pub fn turned_onto(&self, u_ref: Vec3<T>) -> Self {
+        Self::of_motion(&RigidMotion::squared_about_stated(
+            self.origin(),
+            self.axis_unit(),
+            u_ref,
+        ))
+    }
+
     /// **The image under an improper isometry `map`**, kept right-handed
     /// by reversing its `negated` axis ([`RigidMotion::reflected_by`]):
     /// which one is the carrier kind's rule for its image (module docs),

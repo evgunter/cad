@@ -176,7 +176,7 @@ where
 
 impl<T: Real> Held<T> {
     /// The parameters that hold every candidate, in the search's order.
-    const fn ends(&self) -> (T, T) {
+    pub(crate) fn ends(&self) -> (T, T) {
         match self {
             Self::Composite(bracket) => bracket.ends(),
             Self::Bisected(bracket) => bracket.ends(),
@@ -511,7 +511,7 @@ impl<T: Decide> Proposal<T> {
 
     /// As [`Self::stated_within`], a span end that is its own meeting.
     pub(crate) fn stated_at(carrier: &geom::Curve3<T>, t: T) -> Self {
-        Self::stated_within(carrier, t, super::composite::Bracket::stated_end(t))
+        Self::stated_within(carrier, t, super::composite::Bracket::End(t))
     }
 
     /// This proposal with another candidate, its bracket kept: the
@@ -667,8 +667,9 @@ pub enum Each<R> {
     /// the root could be stored at.
     Every(Vec<R>),
     /// A searched root whose candidates lie along a stretch its scalars
-    /// do not cover by a few readings (a line's cell the search could not
-    /// close on; an enclosure's bracket whose ends stand apart): not read.
+    /// do not cover by a few readings: not read. At an enclosure scalar
+    /// this is a crossing's usual reading (its bracket's ends are proved
+    /// apart); at `f64`, a line's cell the search could not close on.
     Stretch,
 }
 
@@ -735,10 +736,13 @@ impl<T: Decide> Place<T> {
     /// ([`super::line_patch::Advance`]): at `f64` a few scalars. Each is
     /// read at every scalar it holds ([`every_scalar`]), asked of the
     /// scalar by exact order alone, which reads no bracket. At an
-    /// enclosure scalar a bracket whose two ends overlap is read at
-    /// both, and one whose ends stand apart is a stretch. A reader whose answers agree
-    /// has every candidate's; one whose answers differ has none, and
-    /// refuses.
+    /// enclosure scalar a bracket whose two ends overlap is read at both,
+    /// and one whose ends stand apart is a stretch: a ring composite's or
+    /// a conic's crossing is closed on two ends each proved on its own
+    /// side, which never overlap, so at `Interval` its reading is
+    /// [`Each::Stretch`], and a reader decides it for every candidate by
+    /// its reach ([`Along`]) or refuses. A reader whose answers agree has
+    /// every candidate's; one whose answers differ has none, and refuses.
     pub fn decide_each<R: Selection>(&self, read: impl Fn(T) -> R + Copy) -> Each<R> {
         match self {
             Self::Solved { t, .. } => Each::One(read(*t)),

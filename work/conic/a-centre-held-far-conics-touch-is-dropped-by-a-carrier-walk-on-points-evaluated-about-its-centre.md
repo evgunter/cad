@@ -2,11 +2,12 @@
 id: a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre
 kind: issue
 title: A centre-held far conic's touch is dropped: the carrier walk's clear_by reads the conic clear of its own point at u·far, and line_conic answers Apart
-status: open
+status: dispatched
 opened: 2026-11-23
 priority: P1
 cost: M
 refs: [7553, 7258]
+branch: conic/far-touch
 ---
 
 

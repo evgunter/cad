@@ -10958,11 +10958,8 @@ enum MeetSegment<T: Real> {
     },
     /// An arc of a circle, over `[t0, t1]` of its carrier.
     Arc {
-        /// The circle's frame, as its carrier holds it: its centre, its
-        /// axis and its seam.
-        frame: geom::Frame<T>,
-        /// Its radius, the size the circle holds.
-        radius: geom_core::Size<T>,
+        /// The circle, as its carrier holds it.
+        circle: geom::Circle<T>,
         /// The window's start.
         t0: T,
         /// The window's end.
@@ -10973,10 +10970,6 @@ enum MeetSegment<T: Real> {
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
 /// arm 5 has no meeting point for (`Ellipse`, `Spiric`, `Nurbs`) or an
 /// edge it cannot resolve.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
     let geom = certified_carrier(body, edge)?;
@@ -10986,14 +10979,8 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
             MeetSegment::Line { a, b }
         }
         geom::Curve3::Circle(circle) => {
-            let radius = circle.radius_size();
             let (t0, t1) = geom.params();
-            MeetSegment::Arc {
-                frame: circle.frame(),
-                radius,
-                t0,
-                t1,
-            }
+            MeetSegment::Arc { circle, t0, t1 }
         }
         _ => return None,
     };
@@ -11021,6 +11008,16 @@ enum Window {
     Unsure(Indeterminate),
 }
 
+/// A meeting arc's stored centre, which arm 5 decides on: the line's
+/// and the other circle's meeting are posed about it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the circle's stored centre, read by arm 5's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
+    circle.frame().origin()
+}
+
 /// Arm 5 for one pair of edges lying in the plane whose unit normal is
 /// `normal`. Two lines are decided by orientation, with no meeting
 /// point computed; a pair with an arc computes its candidate meeting
@@ -11035,9 +11032,9 @@ fn segments_meet<T: geom::StoresFoot>(
         (MeetSegment::Line { a: a0, b: a1 }, MeetSegment::Line { a: b0, b: b1 }) => {
             lines_meet(a0, a1, b0, b1, normal, band)
         }
-        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { frame, radius, .. })
-        | (arc @ MeetSegment::Arc { frame, radius, .. }, MeetSegment::Line { a, b }) => {
-            let center = frame.origin();
+        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { circle, .. })
+        | (arc @ MeetSegment::Arc { circle, .. }, MeetSegment::Line { a, b }) => {
+            let (center, radius) = (arc_centre(&circle), circle.radius_size());
             let e = UnitVec3::squared(b - a);
             // The foot of the centre on the line, and the half-chord
             // either side of it.
@@ -11083,19 +11080,11 @@ fn segments_meet<T: geom::StoresFoot>(
             )
         }
         (
-            first @ MeetSegment::Arc {
-                frame: f1,
-                radius: r1,
-                ..
-            },
-            second @ MeetSegment::Arc {
-                frame: f2,
-                radius: r2,
-                ..
-            },
+            first @ MeetSegment::Arc { circle: k1, .. },
+            second @ MeetSegment::Arc { circle: k2, .. },
         ) => {
-            let (c1, c2) = (f1.origin(), f2.origin());
-            let circles = circles_of(c1, r1.get(), c2, r2.get());
+            let (c1, c2) = (arc_centre(&k1), arc_centre(&k2));
+            let circles = circles_of(c1, k1.radius(), c2, k2.radius());
             let (existence, tangent) = match circle_pair(circles, band) {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
                 Ok(CirclePair::Crossing) => (None, false),
@@ -11352,13 +11341,8 @@ fn window<T: geom::StoresFoot>(
                 None => Window::In,
             }
         }
-        MeetSegment::Arc {
-            frame,
-            radius,
-            t0,
-            t1,
-        } => {
-            let carrier = geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        MeetSegment::Arc { circle, t0, t1 } => {
+            let carrier = geom::Curve3::Circle(circle);
             let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
             match span.place(p, geom::mid_param(t0, t1), band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
@@ -11916,8 +11900,9 @@ impl Bar {
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2
-/// alone and its taker runs tier 3 there, logged, so both lanes log the
-/// finish at the taker (`docs/predicate-dimension-audit.md` F34).
+/// alone and its taker finishes it there, logged (a `⊔`'s gate once per
+/// value, relogged at each take), so both lanes log the finish at the
+/// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: Body<T>,
@@ -18848,12 +18833,14 @@ mod tests {
     /// `to` degrees, counter-clockwise, as arm 5 reads it.
     fn arc_segment(center: Point3<f64>, radius: f64, from: f64, to: f64) -> MeetSegment<f64> {
         MeetSegment::Arc {
-            frame: geom::Frame::new(
-                center,
-                geom_core::Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            circle: geom::Circle::new(
+                geom::Frame::new(
+                    center,
+                    geom_core::Vec3::new(0.0, 0.0, 1.0),
+                    geom_core::Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::fixture(radius),
             ),
-            radius: geom_core::Size::fixture(radius),
             t0: from.to_radians(),
             t1: to.to_radians(),
         }
@@ -19076,12 +19063,14 @@ mod tests {
         type Arc = (f64, f64, f64, f64, f64);
         fn seg<T: Real>((x, y, r, t0, t1): Arc) -> MeetSegment<T> {
             MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
-                    geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
+                        geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::fixture(T::from_f64(r)),
                 ),
-                radius: geom_core::Size::fixture(T::from_f64(r)),
                 t0: T::from_f64(t0),
                 t1: T::from_f64(t1),
             }
@@ -19187,12 +19176,14 @@ mod tests {
             );
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             let arc = |center, from: f64, to: f64| MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    center,
-                    n,
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        center,
+                        n,
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::one(),
                 ),
-                radius: geom_core::Size::one(),
                 t0: T::from_f64(from.to_radians()),
                 t1: T::from_f64(to.to_radians()),
             };

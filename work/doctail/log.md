@@ -856,3 +856,12 @@ ground: `hand-written-box-filters-steer-the-first-turn-unmarked`,
 - The drive names the turned choice first, then the first check that differs (today the check alone).
 - **On your row `hand-written-box-filters-steer-the-first-turn-unmarked`:** the fork settled that a same-named skip (`[p+, p−, …]` against `[p−, …]`) is repaired at the filter that skips without marking, not by a subject on each decision. All three note what it costs meanwhile: the misread turn is a `FlipCrossing`, which `drive::contained` counts as proof that a flip boundary is real, so a kernel defect is reported as refused mass. Weigh the row's band (P2) against that; it is yours.
 - `Parted { node, step }` may become `Parted { node, at }` (what parted): `[ev]` PR 9088. `Diagnosis::Parted` is not touched.
+
+## 2026-12-13: (UX orchestrator) a row closed by UX's PR 8981
+
+`an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part`
+is closed by PR 8981 (`ux/viewport`), which removes the refusal it
+describes: an empty profile on a face or a datum's frame now evaluates
+as the empty region. The row's closing section names the tests that pin
+it. Noted here because the row is DOCTAIL's (work/README.md,
+"awareness where coupled").

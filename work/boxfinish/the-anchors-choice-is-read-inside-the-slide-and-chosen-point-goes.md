@@ -2,12 +2,14 @@
 id: the-anchors-choice-is-read-inside-the-slide-and-chosen-point-goes
 kind: unit
 title: The anchor's choice is read inside the slide, and Real::chosen_point goes
-status: dispatched
+status: closed
 opened: 2026-12-12
 priority: P1
 cost: M
 branch: boxfinish/anchor-place
+pr: 9047
 refs: [7835]
+closed: 2026-12-13
 ---
 
 
@@ -37,5 +39,18 @@ line Ev held on PR 7155 (no number read off a value), under a sentence Ev
 ratified here, so what a reviewer must believe is more than a read.
 
 The anchor is ONEHOME's work (PR 7659); its log carries a note.
+
+At `Dual<Interval>` no place is read (the dual's policy supplies no door),
+so the anchor is read whole there and PR 7659's 1e-12 widths stand at that
+scalar, as on main, where `chosen_point` was the identity at a dual.
 `points-are-chosen-out-of-a-box-values-enclosure` (the kin of
 `chosen_point`) waits on this unit: the same sentence decides each of them.
+
+## Closed (2026-12-13): PR 9047
+
+The slide reads the anchor's place through `AnchorPlace`, a door only an at-rest policy mints, and `Real::chosen_point` is gone.
+- Its two production readers, `props::closed_form_of` and `props::rounding_bound`, each carry their own statement-scoped `#[expect]`.
+- The lint step's gating clippy runs unforced. It reds an unannotated site in a scope with no expect of its own.
+- Its blind spots are filed on CIW's slate (`a-disallowed-methods-expect-covers-its-whole-scope-and-all-features-never-compiles-a-not-feature-arm`).
+- The rounding-bound leak is its own row (`the-stated-rounding-bound-reads-the-slid-origin-back-as-a-point`).
+- Reviews: a dual review, sequential. The first review raised a MAJOR, so the second ran; three fix passes followed. The record is `docs/second-reviewer-log/rows/PR-9047.md`.
