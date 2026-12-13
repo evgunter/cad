@@ -222,6 +222,34 @@ pub enum FootRefusal {
     FlatSlope(Option<Indeterminate>),
 }
 
+/// **Why no foot was found** where a caller needs one: the search proved
+/// no enclosure, or the door refused its candidate.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum FootUnsettled {
+    /// [`FootSearch::Unproved`]: the search's last iterate, a place.
+    Unproved {
+        /// The last iterate.
+        last: f64,
+    },
+    /// The admission's refusal.
+    Refused(FootRefusal),
+}
+
+impl core::fmt::Display for FootUnsettled {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Unproved { last } => write!(
+                f,
+                "no enclosure of the foot was proved about t = {}",
+                geom_core::Readable(*last)
+            ),
+            Self::Refused(why) => write!(f, "the foot's candidate was not admitted: {why:?}"),
+        }
+    }
+}
+
+impl core::error::Error for FootUnsettled {}
+
 mod sealed {
     pub trait Sealed {}
 }
@@ -246,8 +274,17 @@ pub trait StoresFoot: Decide + sealed::Sealed {
     ) -> Result<(Self, Reach), FootRefusal>;
 }
 
-/// The admitting door at a scalar that certifies.
-fn admit<T: geom_core::Certifies>(
+/// **The admitting door at a scalar that certifies** (module docs): the
+/// candidate `found` holds, entered at `T` through
+/// [`decide_admit`] on the along-residual in metres (`curve_foot_on`),
+/// with the bracket's length along the carrier as its reach. A caller
+/// bounded on [`geom_core::Certifies`] reaches it directly; generic code
+/// reaches it through [`StoresFoot`].
+///
+/// # Errors
+///
+/// [`FootRefusal::Unadmitted`].
+pub fn admit<T: geom_core::Certifies>(
     found: &Enclosed,
     q: Point3<T>,
     jet: Jet<'_, T>,

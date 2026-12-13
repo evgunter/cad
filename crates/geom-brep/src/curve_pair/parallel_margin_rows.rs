@@ -12,7 +12,7 @@
 use geom::Curve3;
 use geom_core::k_stats::{Bracket, margin_watch};
 use geom_core::sym::with_session;
-use geom_core::{Decide, Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVec3, Vec3};
+use geom_core::{Dual, Interval, Point3, Real, Sign, Size, Sym, SymBudget, UnitVec3, Vec3};
 
 use super::meet_rows::{ZERO, band, u_for};
 use super::pose::{Pose, pose};
@@ -87,7 +87,7 @@ fn kind<T: Real>(p: &Pose<T>) -> &'static str {
 type Side = (Carrier, (f64, f64));
 
 /// `pose` of the two spans lifted to `T`, with what the recorder logged.
-fn read_at<T: Decide>((a, sa): &Side, (b, sb): &Side) -> Read {
+fn read_at<T: geom::StoresFoot>((a, sa): &Side, (b, sb): &Side) -> Read {
     let i = T::from_f64;
     let (ca, cb) = (a.at::<T>(), b.at::<T>());
     let bracket = Bracket::open();
