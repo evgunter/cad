@@ -25,7 +25,7 @@ use crate::theme::Theme;
 use crate::tools::FormKind;
 use crate::widgets::{
     ArgDoors, FieldRoom, FieldShowing, FieldVocabulary, GestureVocabulary, WrittenIn, angle_picker,
-    length_picker, path_step_fields, value_field_ops,
+    length_picker, path_step_fields_first, value_field_ops,
 };
 
 impl ViewerBehavior<'_> {
@@ -339,7 +339,14 @@ struct HeldArgs<'d, 'o> {
 }
 
 impl ArgDoors for HeldArgs<'_, '_> {
-    fn field(&mut self, ui: &mut egui::Ui, row: usize, arg: StepArg, name: &str, value: &mut f64) {
+    fn field(
+        &mut self,
+        ui: &mut egui::Ui,
+        row: usize,
+        arg: StepArg,
+        name: &str,
+        value: &mut f64,
+    ) -> Option<egui::Id> {
         let of = |rows: &[Vec<(StepArg, SlotRow)>]| {
             rows.get(row)
                 .and_then(|args| args.iter().find(|(each, _)| *each == arg))
@@ -347,8 +354,7 @@ impl ArgDoors for HeldArgs<'_, '_> {
         };
         let Some(held) = of(&self.rows) else {
             // A row the list made this frame, before the draft holds it.
-            WrittenIn(self.notation).field(ui, row, arg, name, value);
-            return;
+            return WrittenIn(self.notation).field(ui, row, arg, name, value);
         };
         let refused = self
             .standing
@@ -372,6 +378,7 @@ impl ArgDoors for HeldArgs<'_, '_> {
             }
             self.drawn.push((row, committed, name.to_owned()));
         }
+        field.map(|field| field.id)
     }
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
@@ -1348,31 +1355,48 @@ pub(crate) fn step_rows_ui(
         .iter()
         .map(|&place| tips.get(place).copied().flatten())
         .collect();
+    // The first step a list of steps puts where it is not well-typed,
+    // with the tip it lands on: what the lattice refuses in it.
+    let refusal = |list: &[Step<f64>]| -> Option<(usize, Verb, TipState)> {
+        (0..list.len()).find_map(|at| {
+            let state = sketch::tip_state_at(list, at, tol);
+            sketch::admits_at(state, list[at].verb())
+                .err()
+                .map(|state| (at, list[at].verb(), state))
+        })
+    };
+    let refused_now = refusal(&viewed).map(|(_, verb, state)| (verb, state));
     // Why moving row `from` to stand at row `to` is refused: the
-    // lattice's sentence for the first step the moved list would put
-    // where it is not well-typed. Only over a list of viewed steps with
-    // no blank row, the list the replay can answer for.
-    let whole = steps.iter().all(|row| matches!(row, StepRow::Step(_)));
+    // lattice's sentence for a step the moved list would put where it
+    // is not well-typed, which the list as it stands does not already
+    // — a move that repairs an order, or leaves an old refusal where it
+    // was, is live. A blank row is no step and moves through as
+    // nothing; past a row shown as written the tips are the
+    // evaluation's, so a move there is left to the draft's refusal.
+    let written = steps.iter().any(|row| matches!(row, StepRow::Written(..)));
+    // The rows as the frame began: a step per step row, nothing for a
+    // blank one.
+    let listed: Vec<Option<Step<f64>>> = steps
+        .iter()
+        .map(|row| match row {
+            StepRow::Step(step) => Some(*step),
+            StepRow::Written(..) | StepRow::Blank => None,
+        })
+        .collect();
     let move_refusal = |from: usize, to: usize| -> Option<String> {
-        if !whole {
+        if written || listed[from].is_none() {
             return None;
         }
-        let mut moved = viewed.clone();
-        let step = moved.remove(from);
-        moved.insert(to, step);
-        (0..moved.len()).find_map(|at| {
-            let state = sketch::tip_state_at(&moved, at, tol);
-            sketch::admits_at(state, moved[at].verb())
-                .err()
-                .map(|state| {
-                    format!(
-                        "there, step {at} would refuse: {}",
-                        sketch::not_well_typed(
-                            sketch::step_phrase(moved[at].verb(), Some(state)),
-                            state
-                        )
-                    )
-                })
+        let mut rows = listed.clone();
+        let row = rows.remove(from);
+        rows.insert(to, row);
+        let moved: Vec<Step<f64>> = rows.into_iter().flatten().collect();
+        let (at, verb, state) = refusal(&moved)?;
+        (refused_now != Some((verb, state))).then(|| {
+            format!(
+                "there, step {at} would refuse: {}",
+                sketch::not_well_typed(sketch::step_phrase(verb, Some(state)), state)
+            )
         })
     };
     let last = steps.len().saturating_sub(1);
@@ -1433,7 +1457,15 @@ pub(crate) fn step_rows_ui(
                     StepRow::Step(step) => Some(step.verb()),
                     StepRow::Blank => None,
                     StepRow::Written(words, verb) => {
-                        let label = ui.label(words.as_str());
+                        // The words open on the verb's own phrase; at a
+                        // known tip, the phrase a viewed row of it says.
+                        let said = verb
+                            .and_then(|verb| {
+                                let rest = words.strip_prefix(sketch::verb_phrase(verb))?;
+                                Some(format!("{}{rest}", sketch::step_phrase(verb, state)))
+                            })
+                            .unwrap_or_else(|| words.clone());
+                        let label = ui.label(said);
                         if let Some(verb) = verb {
                             label.on_hover_text(sketch::verb_hover(*verb));
                         }
@@ -1500,9 +1532,7 @@ pub(crate) fn step_rows_ui(
                 }
                 if let StepRow::Step(step) = &mut steps[index] {
                     let was = *step;
-                    let before = widgets_so_far(ui);
-                    path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
-                    first = first_field_after(ui, before);
+                    first = path_step_fields_first(ui, &row_salt, (&mut *args, place), state, step);
                     // A target or an arc switched to another form is placed
                     // where the row stands, as a picked verb is, rather than
                     // at the form's fixed starting numbers.
@@ -1670,28 +1700,6 @@ pub(crate) struct RowsFocus {
 struct RowDrag {
     list: egui::Id,
     index: usize,
-}
-
-/// How many widgets `ui`'s layer holds so far this pass.
-fn widgets_so_far(ui: &egui::Ui) -> usize {
-    let layer = ui.layer_id();
-    ui.ctx()
-        .viewport(|vp| vp.this_pass.widgets.get_layer(layer).count())
-}
-
-/// **The first field `ui`'s layer drew after its first `from`
-/// widgets**: the first that takes a drag, which a number or text
-/// field does and a button or menu does not.
-fn first_field_after(ui: &egui::Ui, from: usize) -> Option<egui::Id> {
-    let layer = ui.layer_id();
-    ui.ctx().viewport(|vp| {
-        vp.this_pass
-            .widgets
-            .get_layer(layer)
-            .skip(from)
-            .find(|widget| widget.sense.senses_drag())
-            .map(|widget| widget.id)
-    })
 }
 
 /// What a row with no verb yet shows in its verb menu.
@@ -2188,7 +2196,7 @@ mod tests {
         }
     }
 
-    /// REVIEW (9161 delta, claim 4): the move check runs only over a
+    /// the move check runs only over a
     /// list of plain steps. With a blank row in the list, row 1's
     /// `line to` is still offered "Move earlier", in front of `start
     /// at`, which the lattice refuses; the menu answers the move.
@@ -2221,7 +2229,7 @@ mod tests {
         );
     }
 
-    /// REVIEW (9161 delta, claim 4): the check greys a move whose list
+    /// the check greys a move whose list
     /// already refused before it. `start at` stands third, after two
     /// `line to`s (step 0 refuses at the entry); "Move earlier" on it is
     /// greyed for that same step 0, so the menu alone cannot walk it to
@@ -2234,11 +2242,8 @@ mod tests {
             fresh_row(0),
             Step::LineTo(Target::Start),
         ];
-        let hovered = painted_while_hovering_opened_nth(
-            (GLYPH_HANDLE, 2),
-            super::MOVE_EARLIER,
-            0,
-            |ui| {
+        let hovered =
+            painted_while_hovering_opened_nth((GLYPH_HANDLE, 2), super::MOVE_EARLIER, 0, |ui| {
                 let _hovered_only = path_steps_ui(
                     ui,
                     "probe",
@@ -2246,8 +2251,7 @@ mod tests {
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut steps,
                 );
-            },
-        );
+            });
         println!("{hovered}");
         assert!(
             !hovered.lines().any(|line| line.starts_with("there, step")),
@@ -4142,8 +4146,9 @@ mod tests {
             arg: pncad::document::StepArg,
             _: &str,
             _: &mut f64,
-        ) {
+        ) -> Option<egui::Id> {
             self.0.push(arg);
+            None
         }
 
         fn under(&mut self, _: &mut egui::Ui, _: usize) {}

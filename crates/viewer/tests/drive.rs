@@ -501,6 +501,7 @@ mod missed_pick_bounds {
 
 /// **The inspector's surfaces, driven at 1400 × 900**: what the Place
 /// tool says of the selection, and what selecting a variable moves.
+#[cfg(feature = "app")]
 mod inspector_surfaces {
     use crate::common;
     use viewer::app::drive::Driver;

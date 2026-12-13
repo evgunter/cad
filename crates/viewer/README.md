@@ -147,14 +147,16 @@ viewer's phrase for it at that row's tip (one exhaustive match on
 and the verb menu shows each verb's sentence beside it. The handle
 drags the step to another row, or opens a menu: insert a step after,
 remove it, move it a place earlier or later (a move the path's grammar
-refuses is greyed with why), and each field's doors. Each step's number
+refuses is greyed with why; past a row shown as written, a move is left
+to the draft's own refusal), and each field's doors. Each step's number
 is drawn in the viewport at its own point; clicking a segment of the
 edited profile opens that step's row with the keyboard in its first
 field, and the step being edited, or the row under the pointer, is
-lit over its segments. A loop the editor cannot map to its steps — a
-chain refused part-way, or one with a step that runs against a trace
-or a written coordinate — is not numbered, and a click on it opens no
-row. One `written in` row heads the editor and says what a bare number
+lit over its segments. A chain refused part-way is numbered only where
+the steps it draws can be mapped, and a click elsewhere on it opens no
+row. A profile with a step that runs against a trace or a written
+coordinate is drawn by its evaluation, not by the editor, so none of
+its loops is numbered or opens a row from a click. One `written in` row heads the editor and says what a bare number
 typed there is read as.
 
 **Extrude** and **Revolve** each insert their node at default values,

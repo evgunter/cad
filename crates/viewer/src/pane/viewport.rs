@@ -51,6 +51,23 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
+/// The edited profile's loops, as the editor holds them.
+type HeldLoops = Vec<Vec<pncad::profile::Step<f64>>>;
+
+/// Per loop, which step drew each leg ([`sketch::leg_steps`]).
+type LegMap = Vec<Option<Vec<usize>>>;
+
+/// How many legs `polyline` draws: one per vertex where it closes, one
+/// fewer where it does not. A map of which step drew each leg is read
+/// only where it maps that many.
+fn drawn_legs(polyline: &PreviewLoop) -> usize {
+    if polyline.end.closes() {
+        polyline.vertices.len()
+    } else {
+        polyline.vertices.len().saturating_sub(1)
+    }
+}
+
 /// How near two step numbers' places on the pane are, in points, to be
 /// said as one label.
 const LABEL_MERGE_PX: f32 = 4.0;
@@ -59,11 +76,7 @@ const LABEL_MERGE_PX: f32 = 4.0;
 /// in `ctx` beside the loops it was read off and read again only when
 /// they change: the overlay and a click read it on every frame the
 /// editor draws.
-fn cached_legs(
-    ctx: &egui::Context,
-    loops: Vec<Vec<pncad::profile::Step<f64>>>,
-    tol: pncad::geom_core::Tol,
-) -> Vec<Option<Vec<usize>>> {
+fn cached_legs(ctx: &egui::Context, loops: HeldLoops, tol: pncad::geom_core::Tol) -> LegMap {
     type Legs = (Vec<Vec<pncad::profile::Step<f64>>>, Vec<Option<Vec<usize>>>);
     let id = egui::Id::new("profile_step_legs");
     let same = |held: &[Vec<pncad::profile::Step<f64>>]| {
@@ -1475,12 +1488,13 @@ impl ViewerBehavior<'_> {
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
                     && let Some(node) = selection.node()
-                    && let Some((drawn, legs)) = self.edited_legs(ui.ctx(), node)
+                    && let Some((drawn, _, legs)) = self.edited_legs(ui.ctx(), node)
                     && let Ok(Some(pick)) =
                         index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
                     && pick.node == node
                     && let (Some(polyline), Some(Some(owners))) =
                         (drawn.loops.get(pick.loop_), legs.get(pick.loop_))
+                    && owners.len() == drawn_legs(polyline)
                     && let Some(step) = sketch::step_of_segment(polyline, owners, pick.segment)
                 {
                     self.drafts.step_focus = Some((pick.loop_, step));
@@ -1712,7 +1726,8 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The edited profile's drawing and which step drew each of its
-    /// legs** ([`sketch::leg_steps`]), where `node` is the profile the
+    /// legs** ([`sketch::leg_steps`]), with the loops they were read
+    /// off — one read of the held draft for the frame — where `node` is the profile the
     /// editor holds and its preview is drawn. The legs are read once per
     /// set of loops the editor holds and kept in `ctx`, not replayed on
     /// every frame.
@@ -1720,7 +1735,7 @@ impl ViewerBehavior<'_> {
         &self,
         ctx: &egui::Context,
         node: pncad::document::RecipeNodeId,
-    ) -> Option<(&sketch::ProfilePreview, Vec<Option<Vec<usize>>>)> {
+    ) -> Option<(&sketch::ProfilePreview, HeldLoops, LegMap)> {
         if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
             || !self.profile_was_drawn.edit
         {
@@ -1730,8 +1745,9 @@ impl ViewerBehavior<'_> {
             return None;
         };
         let tol = self.session.tol();
-        let held = self.drafts.door_loops(self.session.doc(), tol)?;
-        Some((drawn, cached_legs(ctx, held.loops, tol)))
+        let loops = self.drafts.door_loops(self.session.doc(), tol)?.loops;
+        let legs = cached_legs(ctx, loops.clone(), tol);
+        Some((drawn, loops, legs))
     }
 
     /// **The edited profile's steps, over the picture**: each step's
@@ -1756,11 +1772,7 @@ impl ViewerBehavior<'_> {
         let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
             return;
         };
-        let Some((drawn, legs)) = self.edited_legs(ui.ctx(), node) else {
-            return;
-        };
-        let tol = self.session.tol();
-        let Some(held) = self.drafts.door_loops(self.session.doc(), tol) else {
+        let Some((drawn, loops, legs)) = self.edited_legs(ui.ctx(), node) else {
             return;
         };
         let Some(aspect) = viewport.aspect() else {
@@ -1781,9 +1793,14 @@ impl ViewerBehavior<'_> {
         let painter = ui.painter_at(rect);
         let lit = self.drafts.step_lit;
         for (index, ((polyline, owners), steps)) in
-            drawn.loops.iter().zip(&legs).zip(&held.loops).enumerate()
+            drawn.loops.iter().zip(&legs).zip(&loops).enumerate()
         {
-            let Some(owners) = owners else {
+            // A map is read against the legs drawn, and a map of other
+            // legs is none.
+            let Some(owners) = owners
+                .as_ref()
+                .filter(|owners| owners.len() == drawn_legs(polyline))
+            else {
                 continue;
             };
             // Numbers sharing a place on the pane are said once, together.

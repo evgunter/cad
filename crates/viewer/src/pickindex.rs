@@ -2832,10 +2832,6 @@ impl PickIndex {
 /// answer on either side of it is the same segment endpoint.
 const PARALLEL_REL: f64 = 1.0e-12;
 
-/// A successful edge pick: the stable name, where it was drawn, and
-/// how near the cursor came. No arena key — the name IS the reference
-/// selection state holds (G1).
-///
 /// **A cursor on a profile's drawn outline** ([`PickIndex::profile_pick_for`]):
 /// the profile, the loop of its drawing, and the segment of that loop's
 /// polyline the cursor was nearest (its index in
@@ -2850,6 +2846,10 @@ pub struct ProfilePick {
     pub segment: usize,
 }
 
+/// A successful edge pick: the stable name, where it was drawn, and
+/// how near the cursor came. No arena key — the name IS the reference
+/// selection state holds (G1).
+///
 /// No `PartialEq`: the hit point is float geometry, and `PickHit` — the
 /// face pick this is the twin of — states the same by carrying none.
 #[derive(Clone, Debug)]

@@ -17395,7 +17395,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// REVIEW (9161 delta, claim 3): a 2 mm square drawn on the plate's
+    /// a 2 mm square drawn on the plate's
     /// top cap; a click at the middle of each side holds that side's
     /// step, on the face's own plane.
     #[test]
@@ -17408,9 +17408,9 @@ mod properties_pane_tests {
         };
         driven.app.perform_batch(vec![draw_op(&top)]);
         driven.settle();
-        let profile = driven.the_one(|node| {
-            matches!(node, pncad::document::Node::Profile(program) if program.on.is_some())
-        });
+        let profile = driven.the_one(
+            |node| matches!(node, pncad::document::Node::Profile(program) if program.on.is_some()),
+        );
         driven
             .app
             .perform_batch(vec![SessionOp::Select(Selection::Node(profile))]);
@@ -17454,7 +17454,10 @@ mod properties_pane_tests {
                 driven.click_at(window_pos_of(&driven, [world.x, world.y, world.z]));
                 driven.quiet();
                 let lit = driven.app.drafts.step_lit;
-                println!("face: leg {leg} owner {owner} at {world:?}: lit {lit:?}, selection {:?}", driven.app.session.selection());
+                println!(
+                    "face: leg {leg} owner {owner} at {world:?}: lit {lit:?}, selection {:?}",
+                    driven.app.session.selection()
+                );
                 if lit != Some((index, owner)) {
                     bad.push(format!("leg {leg} drawn by step {owner}, held {lit:?}"));
                 }
@@ -17463,7 +17466,7 @@ mod properties_pane_tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// REVIEW (9161 delta, claims 3 and 5): over a rounded square (its
+    /// over a rounded square (its
     /// fillets and seam close), a far-end fillet, a lone circle and a
     /// lone rectangle, a click at the middle of each drawn leg holds the
     /// row of the step that drew it, and each step's number is painted
@@ -17475,7 +17478,11 @@ mod properties_pane_tests {
         use pncad::profile::{SketchPlane, Step, Target};
         let p = |x: f64, y: f64| Point2::new(x, y);
         let side = |x: f64, y: f64, theta: f64| {
-            [Step::At(p(x, y)), Step::Angle(theta), Step::Fillet { radius: 0.006 }]
+            [
+                Step::At(p(x, y)),
+                Step::Angle(theta),
+                Step::Fillet { radius: 0.006 },
+            ]
         };
         let mut rounded: Vec<Step<f64>> = [
             side(0.03, 0.0, 0.0),
@@ -17569,8 +17576,15 @@ mod properties_pane_tests {
                 let mut mid = points[0];
                 for (w, len) in points.windows(2).zip(&lengths) {
                     if run + len >= total / 2.0 {
-                        let t = if *len > 0.0 { (total / 2.0 - run) / len } else { 0.0 };
-                        mid = [w[0][0] + t * (w[1][0] - w[0][0]), w[0][1] + t * (w[1][1] - w[0][1])];
+                        let t = if *len > 0.0 {
+                            (total / 2.0 - run) / len
+                        } else {
+                            0.0
+                        };
+                        mid = [
+                            w[0][0] + t * (w[1][0] - w[0][0]),
+                            w[0][1] + t * (w[1][1] - w[0][1]),
+                        ];
                         break;
                     }
                     run += len;
@@ -17588,7 +17602,6 @@ mod properties_pane_tests {
         }
         assert!(bad.is_empty(), "{bad:#?}");
     }
-
 
     /// **A lone profile is picked by its drawn outline**, by a real
     /// pointer click — and only there: a click off the line, outside

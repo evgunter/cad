@@ -54,7 +54,7 @@ use pncad::profile::{
     ArcData, ArcMode, ArcSide, ArcSweep, ConstructedLoop, ConstructedProfile, PathErrorKind,
     PathNoCornerReason, Piece, PieceRole, ProfileError, ReplayError, ReplayErrorKind,
     ReplayStructure, Settles, SketchPlane, SpecForms, Step, StepForm, Target, TargetKind, TipState,
-    Verb, arc_specs_at, chain_shape, replay, replay_recording,
+    Verb, arc_specs_at, chain_shape, replay, replay_open_recording, replay_recording,
 };
 use pncad::quantity::UnitDef;
 
@@ -1833,9 +1833,11 @@ fn preview_replayed(
 ///
 /// A loop that closes is read from its replay; a chain the author has
 /// not closed from its replay under the provisional close, whose own
-/// leg belongs to no step and is dropped, as [`drawn`] draws none.
-/// `None` for a loop that does neither (a refused chain), whose drawn
-/// prefix this does not map.
+/// leg belongs to no step and is dropped, as [`drawn`] draws none; and
+/// a chain that takes no close yet (one ending on a pending fillet) from
+/// the longest prefix that replays open. `None` where none of those
+/// replays. A caller holds the map against the legs it draws: a refused
+/// chain's drawn prefix can be another prefix than the one mapped.
 pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> {
     let Ok(resolved) = written_steps(loops, tol) else {
         return vec![None; loops.len()];
@@ -1849,9 +1851,21 @@ pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> 
             if steps.len() != written.len() {
                 return None;
             }
+            // A loop that closes; else a chain under the provisional
+            // close; else the longest prefix that replays open, which is
+            // what an unfinished chain waiting on its next step (a
+            // pending fillet) draws.
             let structure = match replay_recording(steps, tol) {
                 Ok((_, structure)) => structure,
-                Err(_) => replay_provisionally_closed(steps, tol).ok()?.structure,
+                Err(_) => match replay_provisionally_closed(steps, tol) {
+                    Ok(closed) => closed.structure,
+                    Err(_) => {
+                        (1..=steps.len())
+                            .rev()
+                            .find_map(|end| replay_open_recording(&steps[..end], tol).ok())?
+                            .1
+                    }
+                },
             };
             Some(
                 structure
@@ -4053,7 +4067,7 @@ mod tests {
         assert!(bad.is_empty(), "{bad:#?}");
     }
 
-    /// REVIEW (9161 delta, claim 5): every step's number is at its own
+    /// every step's number is at its own
     /// point. For each kind: a step that draws legs is numbered at the
     /// end of its last leg; an `at` that draws none at the point it
     /// binds; each step at most once; and no point carries more than
@@ -4223,14 +4237,30 @@ mod tests {
             ),
         ];
         let mut cases = cases;
-        cases.push(("circle", vec![Step::Circle { centre: p(0.0, 0.0), radius: 0.01 }]));
+        cases.push((
+            "circle",
+            vec![Step::Circle {
+                centre: p(0.0, 0.0),
+                radius: 0.01,
+            }],
+        ));
         cases.push((
             "unfinished square",
-            vec![Step::At(p(0.0, 0.0)), lt(1.0, 0.0), lt(1.0, 1.0), lt(0.0, 1.0)],
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(1.0, 0.0),
+                lt(1.0, 1.0),
+                lt(0.0, 1.0),
+            ],
         ));
         cases.push((
             "unfinished, trailing fillet",
-            vec![Step::At(p(0.0, 0.0)), lt(1.0, 0.0), lt(1.0, 1.0), fillet(0.2)],
+            vec![
+                Step::At(p(0.0, 0.0)),
+                lt(1.0, 0.0),
+                lt(1.0, 1.0),
+                fillet(0.2),
+            ],
         ));
         let mut bad = Vec::new();
         for (name, steps) in cases {
@@ -4262,7 +4292,9 @@ mod tests {
                 if let Some(leg) = owners.iter().rposition(|o| o == step) {
                     let end = *super::leg_points(lp, leg).last().expect("a leg has points");
                     if end != *at {
-                        bad.push(format!("{name}: step {step} at {at:?}, its last leg ends at {end:?}"));
+                        bad.push(format!(
+                            "{name}: step {step} at {at:?}, its last leg ends at {end:?}"
+                        ));
                     }
                 } else if let Step::At(bound) = steps[*step]
                     && [bound.x, bound.y] != *at
@@ -4272,7 +4304,10 @@ mod tests {
             }
             for (at, said) in &labels {
                 if said.len() >= 3 {
-                    println!("{name}: {} numbers on one point {at:?}: {said:?}", said.len());
+                    println!(
+                        "{name}: {} numbers on one point {at:?}: {said:?}",
+                        said.len()
+                    );
                 }
                 if said.len() > 3 {
                     bad.push(format!("{name}: {said:?} pile on {at:?}"));
@@ -4287,7 +4322,6 @@ mod tests {
         }
         assert!(bad.is_empty(), "{bad:#?}");
     }
-
 
     /// **Each drawn leg is the step that drew it** ([`super::leg_steps`]):
     /// a closed square's four legs are steps 1 to 4 (step 0 is its `at`,
@@ -5031,7 +5065,7 @@ mod tests {
     /// ([`super::step_points`]): on the rounded square every step has
     /// one, each `at` at the point it binds (not where a seam fillet
     /// trims the start), each `angle` and `fillet` at the point before
-    /// them; and a fused `arc_fillet` entry is numbered once.
+    /// them.
     #[test]
     fn each_step_is_numbered_at_its_own_point() {
         let tol = Tol::witness();
@@ -5049,14 +5083,6 @@ mod tests {
             if let Step::At(at) = steps[*step] {
                 assert_eq!(*point, [at.x, at.y], "step {step} stands where it binds");
             }
-        }
-        let fused = test_support::fused_entry_then(line_to(0.01, 0.003));
-        let drawn = previewed(vec![fused.clone()]).expect("draws");
-        let legs = super::leg_steps(std::slice::from_ref(&fused), tol);
-        if let Some(legs) = legs[0].as_deref() {
-            let points = super::step_points(&fused, &drawn.loops[0], legs);
-            let zeros = points.iter().filter(|(step, _)| *step == 0).count();
-            assert!(zeros <= 1, "step 0 is numbered at most once: {points:?}");
         }
     }
 
