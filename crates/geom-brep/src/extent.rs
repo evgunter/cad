@@ -198,9 +198,9 @@ pub fn surface_anchored_at<T: Real>(
 ) -> geom::Surface<T> {
     let at = match place {
         None => at,
-        Some(AnchorPlace { bracket, step }) => at.map(|x| match bracket(x) {
+        Some(place) => at.map(|x| match (place.bracket)(x) {
             Some((lo, hi)) if lo.is_finite() && hi.is_finite() && lo.to_bits() != hi.to_bits() => {
-                step(geom_core::mid_param(lo, hi).clamp(lo, hi))
+                (place.step)(geom_core::mid_param(lo, hi).clamp(lo, hi))
             }
             _ => x,
         }),
@@ -4242,6 +4242,70 @@ mod anchor_rows {
             [wide.x, wide.y, wide.z].map(ends),
             [middle.x, middle.y, middle.z].map(ends),
             "slid from the anchor's middle"
+        );
+    }
+}
+
+#[cfg(test)]
+mod wiring_rows {
+    //! The anchor place's door, pinned by pointer identity at each
+    //! certifying scalar (`topo/tests/certified_enclosure_impl_census.rs`,
+    //! "Why a wiring row compares pointers").
+    use super::{AnchorPlace, anchor_step};
+    use geom_core::{CertifiedBounds, CertifiedEnclosure};
+
+    /// `Ok(())` when every field holds its shared body; otherwise the
+    /// name of the first field that does not.
+    fn holds_the_anchor_place<T: CertifiedBounds>() -> Result<(), &'static str> {
+        let place = AnchorPlace::<T>::new();
+        if !std::ptr::fn_addr_eq(
+            place.bracket,
+            <T as CertifiedEnclosure>::certified_bracket as fn(_) -> _,
+        ) {
+            return Err("bracket is not `CertifiedEnclosure::certified_bracket`");
+        }
+        if !std::ptr::fn_addr_eq(place.step, anchor_step::<T> as fn(_) -> _) {
+            return Err("step is not `extent::anchor_step`");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f64_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<f64>(),
+            Ok(()),
+            "`AnchorPlace::<f64>::new()`"
+        );
+    }
+
+    /// The symbolic tier holds the base scalar's door, instantiated at
+    /// `Sym<f64>`.
+    #[test]
+    fn sym_over_f64_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::Sym<f64>>(),
+            Ok(()),
+            "`AnchorPlace::<Sym<f64>>::new()`"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::Probe>(),
+            Ok(()),
+            "`AnchorPlace::<Probe>::new()`"
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_anchor_place() {
+        assert_eq!(
+            holds_the_anchor_place::<geom_core::interval::Interval>(),
+            Ok(()),
+            "`AnchorPlace::<Interval>::new()`"
         );
     }
 }
