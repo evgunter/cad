@@ -1241,3 +1241,14 @@ What remains: the hosted gate on 1d1de88357, and 9168's final head.
 9168 is in round 2, and 9163 merges it once it is final, then
 re-gates. The lane was asked whether it closes 9168's deferral row
 `a-profile-failure-cites-no-site`.
+
+9163's lane answered: it closes only part of
+`a-profile-failure-cites-no-site`, a row 9168 files.
+- Covered by 9163: a junction-cusp refusal's place is lit at the
+  stand-in's cut tip, and the callout anchors there instead of
+  docking. No test pins a cusp specifically.
+- Not covered: `NodeErrorKind::site` still answers `&[]` for
+  `ProfileReplay`, so Properties has no "where:" line.
+
+**At 9163's state-sync:** narrow the row to "the site entry and its
+where-line", and cite 9163 for the callout half.
