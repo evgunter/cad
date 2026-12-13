@@ -201,3 +201,45 @@ fn a_stride_reaches_its_end_as_a_form() {
         }
     });
 }
+
+/// **A stride handed to validation is kept, not minted again**: a hop's
+/// (`line_to` between a leg end and a point carrying a parameter, so its
+/// chord is the quotient over a box) and a stated leg's reach the
+/// validated loop as the same nodes, director and length; and every
+/// validated line holds one (the type's: `SegmentKind::Line`'s stride
+/// is no `Option`). Red when validation mints every line again from its
+/// chord (`seg::validated_kind` ignoring what was stored): the hop's
+/// length would be a second read of the same chord, a new node.
+#[test]
+fn a_stride_handed_to_validation_is_kept() {
+    in_session(|| {
+        let t = param("t", 1.5);
+        let lp = Open
+            .at(Point2::new(lit(0.0), lit(0.0)))
+            .toward(lit(1.0), lit(0.0), tol())
+            .unwrap()
+            .line(lit(2.0), tol())
+            .unwrap()
+            .line_to(Point2::new(t, lit(1.0)), tol())
+            .unwrap()
+            .line_to(Start, tol())
+            .unwrap()
+            .loop_;
+        let handed: Vec<Stride<Lane>> = lp.segments().iter().map(|&s| recorded(s)).collect();
+        let vp = validated(vec![lp]);
+        let kept: Vec<Stride<Lane>> = vp.loops()[0]
+            .segments()
+            .iter()
+            .map(|s| stride(s.kind))
+            .collect();
+        for (k, h) in handed.iter().enumerate() {
+            assert!(
+                kept.iter().any(|v| v.length().node() == h.length().node()
+                    && v.director().get().x.node() == h.director().get().x.node()
+                    && v.director().get().y.node() == h.director().get().y.node()),
+                "segment {k}: validation keeps the stride it was handed, node for node: \
+                 {h:?} among {kept:?}"
+            );
+        }
+    });
+}
