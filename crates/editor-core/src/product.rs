@@ -1204,19 +1204,26 @@ impl<T: Decide + AtRestPolicy> Census<T> {
     /// **The door has closed with `record`**: its node's record, which
     /// the census's gather reads as the record of the value its pieces
     /// are pieces of. Written once, by the evaluator, on every census
-    /// at the door ([`crate::eval::Carry::door_closed`]).
+    /// at the door ([`crate::eval::Carry::door_closed`]), when the node
+    /// is evaluated; a node served from a store or a prior is not
+    /// written again, and its census holds the record of the run that
+    /// made it, which is the record its serving scope closes with
+    /// (`geom_core::sym::serve`).
     ///
     /// # Panics
     ///
-    /// Where the census already holds another record: one door closes
-    /// with one record.
+    /// Where the census already holds another record: one census
+    /// reached from two values of one node that closed with different
+    /// records (a member of a family carrying an earlier member's
+    /// census, under the one node both close at), which no door builds.
     pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
         let held = self.record.get_or_init(|| Arc::clone(record));
-        assert!(
-            **held == **record,
-            "{:?}'s census was handed two records of its door",
-            self.node
-        );
+        if **held != **record {
+            unreachable!(
+                "{:?}'s census was handed two records of its door",
+                self.node
+            )
+        }
     }
 
     /// **Every census at this door held inside its pieces**, at any
