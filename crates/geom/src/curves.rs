@@ -769,6 +769,16 @@ pub struct LinePair<T> {
 }
 
 impl<T: Real> Line<T> {
+    /// This line on the value channel ([`Real::without_tangent`] of its
+    /// origin and direction), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> Line<T::Value> {
+        Line {
+            origin: self.origin.map(Real::without_tangent),
+            dir: self.dir.map_scalar(Real::without_tangent),
+        }
+    }
+
     /// **The closest approach of this line and `other`**, in closed form
     /// ([`LinePair`]): `s` on this line and `t` on `other`, from the
     /// lines' Gram system, and the squared sine between them. It decides
