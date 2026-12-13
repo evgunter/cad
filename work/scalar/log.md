@@ -801,3 +801,25 @@ Usage, per `get_session` at each phase's end:
     - stale citations.
 - **The class with no home yet** (F5, the sweep miss): `region.rs`'s `offer` / `short_of_end` / `off_leg` read a candidate's point alone against the leg's end and against other crossings. It is not demonstrated. The lane measures it after the base, files it P2, and fixes it in-unit if F1's wider bracket reaches it.
 - Fix brief `briefs/fix-a-legs-section-side-reads-every-candidate.md` @ `9286527905`. Items 1–9 now; items 10–12 after 9147's F1 head, which I will forward. The reviewer was archived (76,605 output tokens, $13.16).
+
+### 2026-12-13 20:51Z — 9200 (the door takes the enclosure): delivered, review dispatched
+- The lane delivered at head `d46e362660` (its own commits `1864c316c8`, `331a833e0f`, `d5362883ec` on 9147's `4c9c76dfdd`, then main). `decide_admit` takes `&impl Encloses`, refuses `Outside` and `Unbounded`, and hands on the enclosure's length as `Reach::along`. The mints are the composite's `Bracket`, the conic's `Bisected`, the line × chart `Advance` and a private `spline_face::MeetingBox`, held by the roster `geom-core/tests/enclosure_mints.rs`. A corner's root is asked of `curve_face::cross` and stored through `Place::stored`; six rows reach it and no answer moved.
+- **Refusal order moved:** a bracket with no sign change is now `Unbracketed` before containment is read; `StoreRefusal::OutsideBracket` retired for `Unadmitted(Outside)`.
+- **Deviations accepted for review, not ruled:** `plane_spline_root` concrete at `f64`; `corner_apart` carries no stored-reach allowance ("a few float steps"). The second may not survive 9147's shallow band bracket (about `2Kε/s` long); the reviewer is asked to build the case.
+- Review: SINGLE FULL, Fable, as logged at dispatch, in `session_013mPGJ3uKq5g5yQrPQfoLuq`, at the frozen head. Brief `briefs/review-the-door-takes-the-enclosure.md` (`scalar/briefs` `99a6b708be`).
+- The lane is merging 9147's fix head `af68623529` now (the `certify.rs` composite-arm conflict), in a commit of that resolution alone.
+
+### 2026-12-13 20:55Z — 9148 (a dual pierces on the value channel): review adjudicated, fix pass sent
+- **Review:** SINGLE FULL, Fable 5.2, at frozen head `b26789d8ba`: APPROVE-WITH-FIXES, no MAJOR. Usage at archive: 69,247 output tokens, $15.73. Probes on `scalar/review-a-dual-pierces-on-the-value-channel-probes` @ `017740a1b`.
+  - Nothing that builds at base refuses at head in anything it ran; a dual answers as its base in every row and probe.
+  - topo lib in full: 7 red, all 7 red at base too (main's).
+- **Adjudicated, all taken** (`briefs/fix-a-dual-pierces-on-the-value-channel.md`, `scalar/briefs` `b2fc6059f3`):
+  - F1: `cone_apex_plane`'s undecided nappe at `Interval` refuses `JoinDesync` (a kernel-bug abort) where base escalated. A precision limit refuses as one; the body's "`a·g` is never near zero on a valid cone" is false.
+  - F2: the value arm's `Interval` and `Probe` sites are owed like `Sym`'s, and counted.
+  - F3: the moved row reads `[Out, Out, Out]`, so it builds no germ at a dual; a fixture with a transition, compared on what is built.
+  - F4: a stale `nurbs_lane` doc; prose in `geom-brep/README.md` and `DUAL-DESIGN.md` checked.
+  - F5–F8: the pierce lever's value unpinned (a row or a P2 row); the refusal order a spline pierced face reaches, said; the charge row ported.
+  - Style: one `geom::Line` conversion; `within_band.rs`'s false docs; `BoundSupport::Extent`'s dead-code lint restored; four spellings of an aggregate on the value channel, measured against `scalar-map-derive`, else one P3 row.
+- **The class (F1):** the third instance this program has met of a refusal kind moving under "it was refused either way" (after 7190 and 9200's order): a reader may match on the kind, and an undecided reading is never a kernel fault.
+- Brief correction (the reviewer's F9): `scripts/gates/from-computed-sites.tsv` does not exist; the markers are inline.
+- Fix pass sent to the unarchived implementer `session_013mPGJ4TiUho5jgsGL1CBnc`. No second review (SINGLE); the fix head gets my read.
