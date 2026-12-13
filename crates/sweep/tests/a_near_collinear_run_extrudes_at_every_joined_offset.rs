@@ -45,7 +45,7 @@ fn a_near_collinear_run_extrudes_at_every_offset_the_cosurface_verdict_joins() {
         let built = extrude(&vp, depth, tol())
             .unwrap_or_else(|e| panic!("{what}: the extrude builds: {e:?}"));
         let body = sweep::test_support::finished(&what, built.body.into_body(), tol());
-        let _ = topo::test_support::volume_at(&what, &body, tol(), 1e-9).volume;
+        let _ = topo::test_support::volume_at(&what, &body, tol(), tol().eps()).volume;
         built_rows.push(k);
     }
     assert!(
