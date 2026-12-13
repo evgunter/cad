@@ -227,6 +227,10 @@ fn a_dual_stores_a_searched_crossing_with_its_records_bits_tangent_and_admission
         "the dual stores other numbers than its record: {differ:?}"
     );
 
+    // Each dual vertex is matched to the `f64` builds' nearest vertex at
+    // `r ± δ`: a vertex moves by about `δ` times its derivative there, a
+    // micrometre, and the extrusion's vertices lie a tenth of a metre and
+    // more apart, so the nearest is its own.
     let delta = 1e-6;
     let (up, down) = (of_record(R + delta), of_record(R - delta));
     let (up, down) = (points(&up.2, up.1), points(&down.2, down.1));
@@ -237,21 +241,38 @@ fn a_dual_stores_a_searched_crossing_with_its_records_bits_tangent_and_admission
             .min_by(|a, b| d(a).total_cmp(&d(b)))
             .expect("a vertex")
     };
-    let mut moved = 0;
-    for p in points(&dual, extrusion) {
-        let at = p.map(|x| x.value);
-        let (hi, lo) = (nearest(at, &up), nearest(at, &down));
+    let read: Vec<_> = points(&dual, extrusion)
+        .into_iter()
+        .map(|p| {
+            let at = p.map(|x| x.value);
+            let (hi, lo) = (nearest(at, &up), nearest(at, &down));
+            let difference: [f64; 3] = core::array::from_fn(|i| (hi[i] - lo[i]) / (2.0 * delta));
+            (at, p.map(|x| x.deriv), difference)
+        })
+        .collect();
+    // Held relative to the largest rate the row compares: the central
+    // difference is off by `O(δ²)` in its third derivative and by the
+    // builds' rounding over `δ`, both far below a millionth of it.
+    let scale = read
+        .iter()
+        .flat_map(|(_, _, d)| d.iter().map(|x| x.abs()))
+        .fold(0.0_f64, f64::max);
+    assert!(scale > 0.1, "the crossing moves with r: {scale}");
+    for (at, derivative, difference) in &read {
         for i in 0..3 {
-            let difference = (hi[i] - lo[i]) / (2.0 * delta);
             assert!(
-                (p[i].deriv - difference).abs() <= 1e-5,
+                (derivative[i] - difference[i]).abs() <= 1e-6 * scale,
                 "the vertex at {at:?}, coordinate {i}: its derivative by r {} against the \
-                 central difference {difference}",
-                p[i].deriv
+                 central difference {}, the row's largest rate {scale}",
+                derivative[i],
+                difference[i]
             );
         }
-        moved += usize::from(p.iter().any(|x| x.deriv.abs() > 0.05));
     }
+    let moved = read
+        .iter()
+        .filter(|(_, d, _)| d.iter().any(|x| x.abs() > 0.1 * scale))
+        .count();
     assert!(
         moved >= 2,
         "the crossing's vertices move with r: {moved} vertices move"
