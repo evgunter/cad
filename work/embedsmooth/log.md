@@ -275,3 +275,7 @@ The dome's tangent quarters needed no second-order reading: tier 3 classes no ed
 ## 2026-12-13 — 9133 merges (iso-arc)
 
 The trace found no production rim reaching `iso_params` with a curveless iso arc (the parameters are read only on a whole analytic side, whose coordinate-line uses carry harmonic rows), though the two-point fit would have fallen short unsoundly had one reached it. `affine_line` now refuses a use with no row; harmonic rows are admitted as before. Narrowing only; the orchestrator read the diff and ran the five torus-corner sweep rows locally (tie bar included, all pass) before merging. Row closed.
+
+## 2026-12-13 — native-iso: PR 9132 to dual review
+
+The offset door now states a plane × spline-wall level-row section as the wall's iso (`plane_wall_section` → `IsoLine`; `derive_edge` → `Chart(wall)`; `plan_edge` re-derives a wall iso beside a moved plane, retiring 8898's Witness restatement). Witness: a lofted wall with a moved top cap now finishes (it refused on main). Re-pins: `placed_m7_8` outward `OnLocus` → `NoBranch`, `encl_curved_loft_shell` finishes, `r1_lane0`'s red pin gone. The lane states the iso for straight level rows too, where the importer uses a line; whether Ev's 2026-10-16 ruling settles that is put to reviewer B. Filed P2 boolean (ImageMiss on the witness), P3 offset-door sites, P3 to EXCH.
