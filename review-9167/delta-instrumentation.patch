@@ -1,0 +1,51 @@
+diff --git a/crates/geom-brep/src/curve_face/pose.rs b/crates/geom-brep/src/curve_face/pose.rs
+index ccb1fb2a..d0503c71 100644
+--- a/crates/geom-brep/src/curve_face/pose.rs
++++ b/crates/geom-brep/src/curve_face/pose.rs
+@@ -629,6 +629,7 @@ pub(crate) fn within_reach<T: ScalarLanes>(
+     span: &Span<'_, T>,
+     surface: &geom::Surface<T>,
+ ) -> Result<(), PoseRefusal> {
++    if std::env::var("REVIEW_NO_REACH").is_ok() { return Ok(()); }
+     let Some(frame) = surface.frame() else {
+         return Ok(());
+     };
+diff --git a/crates/geom-brep/src/implicit.rs b/crates/geom-brep/src/implicit.rs
+index e8fb0cf5..4466710a 100644
+--- a/crates/geom-brep/src/implicit.rs
++++ b/crates/geom-brep/src/implicit.rs
+@@ -976,7 +976,7 @@ impl<T: Real> ConicTorusForm<T> {
+         let rest = e * (two * p1.sup() + e + self.four_rr.magnitude());
+         TorusDegreeTwo {
+             f: self.of(&first),
+-            rest: rest + rounding_charge(rest),
++            rest: match std::env::var("REVIEW_MUT").as_deref() { Ok("rest-zero") => T::zero() * rest, Ok("rest-drops-4rr") => e * e, _ => rest + rounding_charge(rest) },
+         }
+     }
+ }
+@@ -998,6 +998,7 @@ impl<T: Real> TorusDegreeTwo<T> {
+     /// rest. The ladder's noise meter reads it.
+     #[must_use]
+     pub fn noise(&self) -> T {
++        if std::env::var("REVIEW_MUT").as_deref() == Ok("noise-drops-rest") { return self.f.noise(); }
+         self.f.noise() + self.rest
+     }
+ 
+@@ -1006,6 +1007,7 @@ impl<T: Real> TorusDegreeTwo<T> {
+     /// (Bernstein's inequality at degree four, the rest's degree).
+     #[must_use]
+     pub fn fourth(&self) -> T {
++        match std::env::var("REVIEW_MUT").as_deref() { Ok("fourth-halved") => return (self.f.fourth_bound() + T::from_f64(256.0) * self.rest) * T::from_f64(0.5), Ok("fourth-drops-rest") => return self.f.fourth_bound(), _ => {} }
+         self.f.fourth_bound() + T::from_f64(256.0) * self.rest
+     }
+ }
+@@ -1171,7 +1173,8 @@ pub fn conic_torus_jet<T: Real>(
+         dir: t_axis,
+     } = torus;
+     let position = conic.position();
+-    let jet = |n: Vec3<T>| Jet(position.height(t_center, n).jet_at(theta));
++    let scale = T::from_f64(std::env::var("REVIEW_JET_SCALE").ok().and_then(|s| s.parse().ok()).unwrap_or(1.0));
++    let jet = |n: Vec3<T>| Jet(position.height(t_center, n).jet_at(theta).map(|x| Rounded { value: x.value, error: x.error * scale }));
+     let zero = Jet([Rounded::exact(T::zero()); 4]);
+     let s = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()]
+         .map(jet)
