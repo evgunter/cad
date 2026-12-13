@@ -62,3 +62,4 @@ They differ only in points that are not the recommendation, carried to the PR as
 - **Cost on valid bodies.** A measured its prototype's iterative cost as large, and expects a closed form to remove it. B measured +33% on the control tongue. C did not measure.
 
 So no reconciliation round is run (rule 5: rounds run when the designers disagree).
+- **Closing round**, dispatched 2026-12-13T13:22Z. One assembled draft and two marked choices (scope; what the witness carries) went to all three, each shown the other two first reports verbatim (`embed/w3-briefs` `briefs/design-routed-crossing-closing/to-{A,B,C}.md` at `be3e378591`; the common text is `embed-routed-crossing-closing-round.md` beside this file).
