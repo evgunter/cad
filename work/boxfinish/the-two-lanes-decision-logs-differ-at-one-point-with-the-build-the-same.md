@@ -2,11 +2,13 @@
 id: the-two-lanes-decision-logs-differ-at-one-point-with-the-build-the-same
 kind: issue
 title: The f64 lane's and the box lane's decision logs differ at one point in a quarter of fully decided builds while the build is the same
-status: dispatched
+status: closed
 opened: 2026-11-24
 priority: P1
 cost: M
 branch: boxfinish/lane-partings
+closed: 2026-12-13
+pr: 9112
 ---
 
 
