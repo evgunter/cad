@@ -671,10 +671,13 @@ pub enum RefusalReason {
     Parted {
         /// The first node, in evaluation order, whose record differs.
         node: RecipeNodeId,
-        /// Where its records first differ, along every decision and
-        /// every candidate handed on ([`crate::resolve::FirstDifference`]); the
+        /// Where its records first differ, counted along the whole record,
+        /// every decision and every candidate handed on
+        /// ([`crate::resolve::FirstDifference`]), not along the branch the
+        /// resolver's `Diagnosis::Parted` counts its step on; the
         /// record's length where the records are equal and the node's
         /// standing is not; 0 where one run holds no record of it.
+        /// `difference` is the one construction site.
         step: usize,
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery

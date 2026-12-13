@@ -318,7 +318,8 @@ fn members_of_the_plates_certified_leaf_build_as_the_witness_did() {
 /// whose evidence names a predicate.
 ///
 /// Red with the lifted pass logged (`unlogged` taken out of `topo`'s
-/// `lifted_closed_form`): no leaf certifies.
+/// `lifted_closed_form`): no leaf certifies. Red with the drive naming a
+/// node's turned check ahead of its turned choice.
 #[test]
 fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     use crate::fixture::{Recorder, len};
@@ -394,7 +395,29 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
-            RefusalReason::FlipCrossing { .. } => flips += 1,
+            RefusalReason::FlipCrossing { flipped } => {
+                flips += 1;
+                // Where a check turns before a choice at one node
+                // (`dihedral_sign` before `bool_point_in_solid_denom`), the
+                // choice is named first: the checks are read beside the
+                // branch, never ahead of it.
+                for node in flipped.turns().map(editor_core::Turn::node) {
+                    let roles: Vec<_> = flipped
+                        .turns()
+                        .filter_map(|t| match t {
+                            editor_core::Turn::Verdict { node: n, role, .. } if *n == node => {
+                                Some(*role)
+                            }
+                            _ => None,
+                        })
+                        .collect();
+                    assert!(
+                        !roles.contains(&geom_core::k_stats::Role::Choice)
+                            || roles[0] == geom_core::k_stats::Role::Choice,
+                        "a node that turned a choice names it first: {roles:?}"
+                    );
+                }
+            }
             RefusalReason::Parted { .. } => parted += 1,
             _ => {}
         }
