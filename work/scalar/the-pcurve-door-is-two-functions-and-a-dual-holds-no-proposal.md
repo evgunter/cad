@@ -114,3 +114,11 @@ Ev ruled the question above on `[ev]` PR 8100 (DL5.3's paragraphs after "holds n
 `PcurveCache::recertify` itself is still `T: Decide` with an `Option` lane: `restated` (reached from `carry_rows`) calls it, and it closes with item 1.
 
 6. **`docs/DUAL-DESIGN.md` DL3's "the tier-3 pcurve pass has no dual caller"** is false by type and by run (the dual corpus calls the pass through `validate_geometric_structural`). What is true today: a dual may run the pass; it re-certifies no stored row; it still derives and certifies a face's missing rows until items 1–3 land. The unit's last slice makes the sentence true or proposes its re-wording; DL3 is not edited here.
+
+## Item 1, from `boxfinish/bare-fields` (2026-12-13)
+
+Measured before it, on the dual corpus (35 documents, 311 node bodies at `Dual64`): 1861 rows, every one holding a `PcurveCertificate<Dual64>` with its schedule run; 1316 mint events, all through `PcurveCache::certify` (`certify_walked` from `derive_face`/`fill_face` and `site_rows`, `site::split_cache`, `tier3::read_loop`, and `row_certifies` from `sweep`'s `rest_shared_row`).
+
+Landed there: `Real::Carries` takes `Clone` records; `PcurveCache` holds `T::Carries<RowCertificate<T>>` (certificate and support); `certify`, `certify_fitted`, `certify_general`, `certify_projected`, `certify_stated_image` and `restated` run their checks in one certify half (`RowAtRest`, generalised, whose run clause is the one PR 8100 ratified) handed to the scalar, so a dual runs none of them; an image that needs the fitted door still draws that door's refusal at every scalar when none is held; `certificate()` is read at `CertifiedEnclosure`; `cover`'s allowance is handed its envelope reader by `window_of`.
+
+Left of item 1: `PcurveCache::recertify` and `door_checks` are still public `T: Decide` readers that derive a certificate in the caller's arithmetic (they no longer read the row's own record; the half does). Their production callers are the half alone.
