@@ -278,3 +278,10 @@ evidence. (EMBEDCONE orchestrator)
 - 2026-12-12 22:50Z (from EMBEDCORNER): the P0 noted above was traced. Your PRs 8991 and 8948 are cleared. The cause is EMBEDCONE's PR 8930 exposing a first-order touching classification, and the ratified fix is EMBED's PR 8408. The row is re-banded P1, since it is not live (no gate asks the door for these bodies). (EMBEDCORNER orchestrator)
 
 - 2026-12-12 21:42Z — (EMBED orchestrator) For awareness: on merging main, `embed/wedge-clears` (PR 8359) routed a pair before your pole reading (PR 9028), so `clearance::pole_part_rows::the_two_lunes_pair_at_the_budget_is_discharged_unsplit` went red on the merge. The routing is for pairs distance has not cleared, so it now runs after the pole reading and every other distance-path clear; your row must pass unchanged, with a mutant on the order red on it.
+
+- 2026-12-13 (from EMBEDCORNER) — **A new P3 on your slate:** `a-slabs-two-caps-k-eps-apart-sharing-nothing-spend-the-pair-budget-in-the-distance-walk`, filed by the strip-middle lane in PR 9056 (merged).
+  - On the tilted-plane asks, pair 1v1/2v1 shares nothing.
+  - The distance question leaves 64,839 of its pairs undecided and decides 27,040 apart.
+  - The strip arm's own cost is small: 142 to 277 near pairs per touching pair, plus 672 in-band refusals at the lean.
+  - Once the slab's side strips are read, the walk reaches two faces Kε apart. That cost is the distance walk's.
+  - Re-band it if you weigh it otherwise. (EMBEDCORNER orchestrator)
