@@ -60,7 +60,7 @@ receipt moves. On the filleted box corner the pair plane `2v1` ×
 cylinder `9v1` certifies; the body still refuses at the straight-angle
 corner, which is not this unit's.
 
-## Measured on main and landed (2026-12-06/07, `embed/widths-as-signs`)
+## Measured on main `baf615aee` (2026-12-06/07, `embed/widths-as-signs`)
 
 **Measured on main `baf615aee`**, a runtime switch over every site
 below, default ε, test profile at opt 1 (tour at release). Every site
@@ -89,64 +89,61 @@ reads as a sign on main; none needed `no-run-gate`'s change under it.
   from its own extra sites (`curves_lean`, the tie's readings) and its
   base, not this unit's.
 
-**What landed.** Each site reads its rate's sign off its enclosure
+## What the certificate reads
+
+Each site is one of
+`[topology.tiers]`' two kinds. A sign is read off its enclosure
 (`enclosure_sign_as`: `Margin::sign_of` under `Band::enclosure_sign`),
 multiplied by no length:
 
-- a corner's other edge leaving a curve (`leaving`, for `leaves_graph`
-  and the fold-back) and a curved other edge's rise and advance in the
-  corner walk (`leaves_curve`); the other edge leaving a line
-  (`leaves_line`). `walk_from_vertex` no longer hands a piece's width.
-- the column advance (`column_advance`, `line_advances`, `advance`, so
-  `monotone_run`, `wedge_advances` and `curve_onward`'s run).
-- the monotone arm (`monotone`).
-- the plane corner's sides (`present_plane`: the strip end's two far
-  ends, `ray_inside`) and the line-and-curve corner's second axis
-  (`present_vertex_corner`). The cap's base lean, read by sign on the
-  first head, is a distance again after review (below).
+- a side, at order one, of a piece leaving the vertex it shares:
+  - a corner's other edge leaving a curve (`leaving`, for `leaves_graph`
+    and the fold-back);
+  - a curved other edge's rise in the corner walk (`leaves_curve`);
+  - the other edge leaving a line (`leaves_line`);
+  - the strip end's two far ends against the other edge's line;
+  - each edge against the line through the vertex along `ray_inside`'s
+    ray, and the line-and-curve corner's edge against the line along
+    its second axis (`present_vertex_corner`).
+- the sign of an advance: a chart curve's rate along a chart axis
+  (`column_advance`, `line_advances`, `advance`, so `monotone_run`,
+  `wedge_advances` and `curve_onward`'s run); a chart's least eigenvalue
+  over a cell (`monotone`); a graph's slope (`graph_slope`).
 
-The body's geometry ε off is conceded where the certificate names it:
-the edge's end within the band of the vertex (`on_vertex`) at the
-corner sites; nothing else was being tolerated at these sites but small
-rates.
+A distance is decided past the band where a piece stands clear of a
+separator: the cap's base lean over the reach (`capped`) and the strip
+middle's cap height times the base's length, in metres.
 
-**A face narrower than the band is not refused at the leans any more.**
-No body that could be built puts one on their path: a spike or strip
-end with an edge across it within the band is refused by the prism and
-pyramid builders (`DescriptionUncertified`, `IntervalNotForward`); a
-needle triangle by the prism builder (`WedgeEscalation`,
-`dihedral_wedge`); a planar lune by the profile validator
-(`PathJunctionTurn`); a spike opening into a box by tier 3
-(`LaminaWedge`); a cap half a band off its base at the door by the
-distance between the base's wall and the dip's (`Crosses`).
-`narrow_faces_rows` pins the last two by kind at both scalars.
+The body's geometry ε is conceded where the certificate names it: the
+edge's end within the band of the vertex (`on_vertex`) at the corner
+sites.
+
+**A face narrower than the band is refused by what does not read its
+sides.** A narrow strip end is refused by its cap's distance from the
+base. A spike or strip end with an edge across it within the band is
+refused by the prism and pyramid builders (`DescriptionUncertified`,
+`IntervalNotForward`); a needle triangle by the prism builder
+(`WedgeEscalation`, `dihedral_wedge`); a planar lune by the profile
+validator (`PathJunctionTurn`). A spike opening into a box `ε/2` wide is
+refused by tier 3 (`LaminaWedge`); `3ε` and `0.7Kε` wide, by the prism
+builder (`WedgeEscalation`). A dip to the base `ε/2` deep is refused by
+the door's distance (`Crosses`); `3ε` and `0.7Kε` deep, by the pair
+budget (`Budget { Pairs }`). `narrow_faces_rows` pins the tier-3,
+distance and budget legs at both scalars, built, turned and mirrored.
 
 **Of the five-more row's sites**, `leaves_graph`, `leaves_line`,
-`monotone_run`'s column and `monotone` are signs now. The cusp is
-`embed/contact-depth`'s; `curves_lean`'s four sites and
-`straight_through` decide a straight angle, a G1 joint or a cusp and are
-the designers' and that lane's, still at the band.
+`monotone_run`'s column and `monotone` are signs. The cusp is
+`embed/contact-depth`'s. `curves_lean`'s four sites and
+`straight_through` decide a straight angle, a G1 joint or a cusp, and
+are the designers' and that lane's, at the band.
 
-**Left, after the merge of main (2026-12-07).** wedge-clears' acute
-corner (`present_plane`'s `in_quadrant`, which of two presentations a
-two-line corner takes) decides its far ends' leans in metres at the
-band. It landed after this unit's measurement and was not measured
-here; its ray (`ray_inside`) reads the sign. It stays levered in this
-unit (orchestrator, 2026-12-12): filed as
+**Left at the band:** wedge-clears' acute corner (`present_plane`'s
+`in_quadrant`, whether a two-line corner is decided acute, refused or
+cut) decides its far ends' leans in metres at the band. Its ray
+(`ray_inside`) reads the sign. Filed as
 `a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band`.
 
-## Fix pass (2026-12-13)
-
-**Each site is one of the clause's two kinds.** A side is a sign:
-`leaving`, `leaves_curve`'s rise and `leaves_line` (the corner's other
-edge against the read curve or line continued, sharing the vertex); the
-strip end's two leans (the end edge against the other edge's line);
-`ray_inside` and `present_vertex_corner`'s side (the edge against the
-line through the vertex along the ray or `B`, touching it there alone,
-at order one). The column advance, `monotone` and `graph_slope` are
-signs that are not sides. The cap's base lean is a distance again,
-decided past the band (`positive`), as is main's strip-middle cap
-height. `in_quadrant` stays at the band, filed.
+## Measured against main `312fad6da9` (2026-12-13)
 
 **Nothing newly certifies.** On the merged head `fd9ebc138a` against
 main `312fad6da9` (default ε, both scalars, slow set): topo whole, no
@@ -157,11 +154,11 @@ same five reds, 27 receipts move; the fillet model's pair
 10 splits), and its body refuses at `2v1` × `12v1` on both (505 → 490
 discharged).
 
-**Faces narrower than the band, by what refuses them** (both scalars,
-built, turned 0.7 rad and mirrored): a spike `ε/2` wide, tier 3
-(`LaminaWedge`); `3ε` and `0.7Kε`, the prism builder
-(`WedgeEscalation`); a dip `ε/2` deep, the door's distance
-(`Crosses`); `3ε` and `0.7Kε`, the pair budget (`Budget { Pairs }`);
-both read `Embedded` at `2Kε`. `narrow_faces_rows` pins the tier-3,
-distance and budget legs.
-
+These counts were not re-measured on main `3373a6ba31`, which the head
+merged after them. That main changes 24 files under `topo`,
+`geom-brep`, `geom-core`, `geom` and `sweep` (among them
+`validate.rs`, `conic.rs` and `rim_wedge.rs`), but no site this unit
+turns, and every measured comparison is head against main on one
+base. Main's changes land on both sides of each comparison. The
+delta reviewers spot-checked `3373a6ba31` and found no verdict move:
+the fillet pair, the sweep rows, 54+ narrow bodies and 48 tour bodies.

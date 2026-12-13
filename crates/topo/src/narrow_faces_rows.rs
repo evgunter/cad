@@ -1,9 +1,11 @@
 //! **What refuses a face narrower than the band.** The certificate reads
 //! a plane corner's sides by their signs alone (`injective`'s
-//! `SELF_INTERSECTION_CORNER`), so these rows pin, by kind and at both
-//! scalars, what refuses such a face instead: tier 3, the door's
-//! distance between pieces that do not meet, or the pair budget. Red if
-//! that reading stops refusing it.
+//! `SELF_INTERSECTION_CORNER`). It refuses a narrow strip's end itself
+//! by a distance, its cap within the band of its base
+//! (`an_end_narrower_than_the_band_is_not_read`). These rows pin, by kind
+//! and at both scalars, what refuses the faces that end does not reach:
+//! tier 3, the door's distance between pieces that do not meet, or the
+//! pair budget. Red if that reading stops refusing it.
 #![allow(clippy::expect_used)]
 
 use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded};
@@ -74,16 +76,14 @@ impl Pose {
     fn place(self, p: [f64; 3]) -> [f64; 3] {
         match self {
             Self::Turned => {
-                let n = 14.0_f64.sqrt();
-                let k = [1.0 / n, 2.0 / n, 3.0 / n];
-                let (s, c) = 0.7_f64.sin_cos();
-                let d = k[0] * p[0] + k[1] * p[1] + k[2] * p[2];
-                let x = [
-                    k[1] * p[2] - k[2] * p[1],
-                    k[2] * p[0] - k[0] * p[2],
-                    k[0] * p[1] - k[1] * p[0],
-                ];
-                [0, 1, 2].map(|i| p[i] * c + x[i] * s + k[i] * d * (1.0 - c))
+                let q = crate::test_support_meeting::Pose::turn(
+                    "turned",
+                    [1.0, 2.0, 3.0],
+                    0.7,
+                    [0.0, 0.0, 0.0],
+                )
+                .at(p);
+                [q.x, q.y, q.z]
             }
             Self::Built | Self::Mirrored => p,
         }
@@ -177,8 +177,13 @@ macro_rules! narrow_faces_at {
 ///   the door reads the base's wall and the dip's within the band, and
 ///   says they cross;
 /// - the same dip to `3ε` and to `0.7Kε`, in the band: no reading decides
-///   the pair, which runs on to the pair budget (asked at 4096 pairs; at
-///   the door's 65 536 it refuses the same way in every pose).
+///   the pair, which runs on to the pair budget (asked at 4096 pairs).
+///   At the door's 65 536 pairs it refuses the same way: measured, not
+///   pinned, because the row takes about three minutes there. That was
+///   once for both dips in these three poses at both scalars (2026-12-13),
+///   and again for dips `3ε` and `0.5Kε` deep, built, turned `0.3` rad in
+///   plane and moved, and mirrored, turned `−1.1` rad and moved (the
+///   review's probe, 2026-12-13).
 ///
 /// A spike `3ε` or `0.7Kε` wide is not built at all: the prism builder
 /// refuses its dihedral wedge (`WedgeEscalation`).

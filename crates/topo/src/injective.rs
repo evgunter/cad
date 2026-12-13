@@ -303,8 +303,8 @@ pub(crate) const SELF_INTERSECTION_SPAN: &str = "self_intersection_span";
 /// Its distances, in metres, are decided past the band (the second
 /// kind), each a piece clear of a separator: the base's points off a
 /// cap's line, and a strip middle's cap height over its base. Also at
-/// the band: which of two presentations a two-line corner takes
-/// (`pieces`' `in_quadrant`), two curves' lean ([`curves_lean`]), two
+/// the band: whether a two-line corner is decided acute, so refused or
+/// cut (`pieces`' `in_quadrant`), two curves' lean ([`curves_lean`]), two
 /// lines' turn ([`straight_through`]) and a closed edge's join
 /// ([`join_smooth`]).
 pub(crate) const SELF_INTERSECTION_CORNER: &str = "self_intersection_corner";
@@ -10382,9 +10382,10 @@ fn wedge_advances(piece: &Piece<'_>, c: Corner, band: Band) -> Option<bool> {
 /// vertex toward that edge's face side, off the line or off the curve's
 /// graph, read off its enclosure: a side, the other edge touching that
 /// line or graph at the vertex alone and read at order one. Only a
-/// definite `Positive` reads the corner convex, by the read edge alone; a definite `Negative` is a
-/// reflex corner; anything else, or a reflex corner, is read only as one
-/// run of the two edges ([`present_corner`]), or by nothing.
+/// definite `Positive` reads the corner convex, by the read edge alone;
+/// a definite `Negative` is a reflex corner; anything else, or a reflex
+/// corner, is read only as one run of the two edges ([`present_corner`]),
+/// or by nothing.
 pub(crate) const SELF_INTERSECTION_CORNER_DEPARTS: &str = "self_intersection_corner_departs";
 
 /// The funnel site of a corner's vertex: the chart distance between the
@@ -24471,7 +24472,8 @@ mod presentation_rows {
     /// that sum cancels to a rounding and the spike test refuses at the
     /// vertex, `Structural`; at `1e-7` it is signed, the spike test
     /// passes, and the pieces' placement does not resolve the needle in
-    /// the cell, `Local`.
+    /// the cell, `Local`. The split at `1e-8` is read off the rows'
+    /// sampled `θ` (`1e-7`, `1e-8`); it is not a rule about angles.
     fn acute_in_band(theta: f64) -> Read {
         if theta <= 1e-8 {
             Read::Structural
@@ -25072,36 +25074,39 @@ mod presentation_rows {
         assert!(certified(0.36 * escalate), "above it");
     }
 
-    /// A spike's angle far under the one at which the normals' sum, the
-    /// ray where `in_quadrant` does not decide the corner acute, cancels
-    /// to a rounding: at a rim of `1e-2` a spike reads `Structural` up to
-    /// about `1e-7` rad and `Pair` from about `3.2e-7`; the threshold moves
-    /// with the rim and with ε, as `in_quadrant`'s band does
+    /// A spike's angle far inside `in_quadrant`'s band, so the corner is
+    /// not decided acute and its ray is the normals' sum. At a rim of
+    /// `1e-2` a spike reads `Structural` up to about `1e-7` rad and `Pair`
+    /// from about `3.2e-7`; the threshold moves with the rim and with ε,
+    /// as `in_quadrant`'s band does
     /// (`work/embed/a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band.md`).
-    const SPIKE_AT_A_ROUNDING: f64 = 1e-17;
+    const SPIKE_NOT_DECIDED_ACUTE: f64 = 1e-17;
 
-    /// **A spike or a slit is cut by its sides' sign, and not at a
-    /// rounding.** At a spike (the two edges an angle `θ` apart, the face
-    /// between them) and at a slit (the face everything but that) the
-    /// ray into the face is `sin(θ/2)` off each edge, read for its sign
-    /// alone. A spike `1e-6` rad wide on a rim of `1e-2` (its far ends
-    /// `1e-8` apart, inside the default band) is cut (`Pair`), either
-    /// way, at every ε: the ray stands strictly off each edge. A spike or
-    /// slit [`SPIKE_AT_A_ROUNDING`] wide is not. That rests on
-    /// `in_quadrant` not deciding it acute, so the ray is the normals' sum,
-    /// whose lean is a rounding and holds zero: in a cell holding the
-    /// vertex it is `Structural`,
-    /// whatever the pair shares, the same in every smaller cell holding
-    /// it ([`a_spike_is_structural_only_in_a_cell_holding_its_vertex`]
-    /// pins the other leg). A face narrower than the band is refused by
-    /// the distances between what does not meet, not here. A corner
-    /// kinked off straight by less than the band, either way, is cut as
-    /// any other. Red if the lean is held against the band (the `1e-6`
-    /// legs, at the default ε and at 1e-6), if a lean holding zero is
-    /// read as a side (the rounding legs), or if the ray's decision is
-    /// not asked.
+    /// **A spike or a slit is cut by its sides' sign, and refused where
+    /// `in_quadrant` does not decide it acute.** At a spike (the two edges
+    /// an angle `θ` apart, the face between them) and at a slit (the face
+    /// everything but that) the ray into the face is `sin(θ/2)` off each
+    /// edge, read for its sign alone. A spike `1e-6` rad wide on a rim of
+    /// `1e-2` (its far ends `1e-8` apart, inside the default band) is cut
+    /// (`Pair`), either way, at every ε: the ray stands strictly off each
+    /// edge. A spike or slit [`SPIKE_NOT_DECIDED_ACUTE`] wide is not:
+    /// `in_quadrant` does not decide it acute, so the ray is the normals'
+    /// sum, which cancels and leaves each lean's enclosure holding zero.
+    /// In a cell holding the vertex it is `Structural`, whatever the pair
+    /// shares, the same in every smaller cell holding it
+    /// ([`a_spike_is_structural_only_in_a_cell_holding_its_vertex`] pins
+    /// the other leg). A slit `3e-8` rad wide on that rim is not decided
+    /// acute at any of the three ε; its leans' enclosures hold zero while
+    /// their midpoints do not, so it is `Structural`. A face narrower than
+    /// the band is refused by the distances between what does not meet,
+    /// not here. A corner kinked off straight by less than the band,
+    /// either way, is cut as any other. Red if the lean is held against
+    /// the band (the `1e-6` legs, at the default ε and at 1e-6), if a lean
+    /// holding zero is read as a side (the legs not decided acute), if it
+    /// is read at its enclosure's midpoint (the `3e-8` slit, `Local`), or
+    /// if the ray's decision is not asked.
     #[test]
-    fn a_spike_or_a_slit_is_cut_by_its_sides_sign_and_not_at_a_rounding() {
+    fn a_spike_or_a_slit_is_cut_by_its_sides_sign_and_refused_where_not_decided_acute() {
         let local = both_rims_and_vertex_1();
         let about = (-0.5, 0.5);
         let read_of = |d2: [f64; 3]| {
@@ -25133,11 +25138,18 @@ mod presentation_rows {
                     "1e-6 rad, {sign}, near {near:?}: cut by its sign, not {cut:?}"
                 );
                 assert_eq!(
-                    short(1e-2, sign * SPIKE_AT_A_ROUNDING, near),
+                    short(1e-2, sign * SPIKE_NOT_DECIDED_ACUTE, near),
                     Read::Structural,
-                    "1e-17 rad, {sign}, near {near:?}: a lean at a rounding is no side"
+                    "1e-17 rad, {sign}, near {near:?}: not decided acute (`in_quadrant`), refused"
                 );
             }
+        }
+        for near in [&[vertex(1)][..], &[]] {
+            assert_eq!(
+                short(1e-2, -3e-8, near),
+                Read::Structural,
+                "a 3e-8 rad slit, near {near:?}: not decided acute, its leans holding zero"
+            );
         }
         for (d2, what) in [
             ([-1.0, -0.225e-9, 0.0], "convex by 0.9 ε at the far end"),
@@ -25150,7 +25162,7 @@ mod presentation_rows {
     }
 
     /// **A spike's refusal is `Structural` exactly where the cell holds
-    /// its vertex.** A spike [`SPIKE_AT_A_ROUNDING`] wide on a rim of
+    /// its vertex.** A spike [`SPIKE_NOT_DECIDED_ACUTE`] wide on a rim of
     /// 1e-2: not decided acute (`in_quadrant`), its ray is the normals'
     /// sum, whose lean off its edges is a rounding and holds zero.
     /// - A cell off the vertex that holds both rims, rim 1 shared: `Local`.
@@ -25164,7 +25176,7 @@ mod presentation_rows {
     #[test]
     fn a_spike_is_structural_only_in_a_cell_holding_its_vertex() {
         let reach = 1e-2;
-        let angle = SPIKE_AT_A_ROUNDING;
+        let angle = SPIKE_NOT_DECIDED_ACUTE;
         let f = sector_of_reach(PZ, PX, [angle.cos(), angle.sin(), 0.0], (1, 2), reach);
         let both = Local {
             edges: vec![0, 1],
@@ -25207,7 +25219,7 @@ mod presentation_rows {
     }
 
     /// **Two spikes at one vertex are refused at once.** Two faces, each
-    /// a spike [`SPIKE_AT_A_ROUNDING`] wide at vertex 1 (not decided
+    /// a spike [`SPIKE_NOT_DECIDED_ACUTE`] wide at vertex 1 (not decided
     /// acute, its ray the normals' sum, a rounding), sharing the vertex
     /// alone: each is
     /// `Structural` in a cell holding the vertex, so the pair is refused
@@ -25217,7 +25229,7 @@ mod presentation_rows {
     #[test]
     fn two_spikes_at_one_vertex_are_refused_without_a_split() {
         let reach = 1e-2;
-        let angle = SPIKE_AT_A_ROUNDING;
+        let angle = SPIKE_NOT_DECIDED_ACUTE;
         let f = sector_of_reach(PZ, PX, [angle.cos(), angle.sin(), 0.0], (1, 2), reach);
         let g = sector_of_reach(MY, PZ, [-angle.sin(), 0.0, angle.cos()], (5, 6), reach);
         let local = both_rims_and_vertex_1();
@@ -26274,11 +26286,11 @@ mod presentation_rows {
     /// the base's line and its cap past the band from the base, is read;
     /// the same end turned to the base's other side (a reflex corner) is
     /// not, nor an end whose edge runs on along the base's line (a
-    /// straight angle, its lean exactly zero). Red if the cap's distance
-    /// is read by its sign (the narrow end), the corner's lean is held
-    /// against the band (the short end), its sign flipped or any decided
-    /// sign read as positive (the reflex end), or a lean holding zero read
-    /// as a side (the straight one).
+    /// straight angle). Red if the cap's distance is read by its sign or
+    /// undecided and read as clear (the narrow end), flipped (the `2Kε`
+    /// end) or read at its midpoint (the reflex end); or if the corner's
+    /// lean is held against the band (the short end), flipped (the `2Kε`
+    /// end) or any decided sign read as positive (the reflex end).
     #[test]
     fn an_end_narrower_than_the_band_is_not_read() {
         let k = band().escalate();
@@ -26343,9 +26355,13 @@ mod presentation_rows {
     /// the band (`[topology.tiers]`' second kind): read at `50Kε`, not at
     /// `0.05Kε`; a cell reaching past where the cap meets the base, the
     /// base on the cap's far side by `0.05Kε` or by `50Kε` there, is not
-    /// read. Red if the lean is read by its sign (`0.05Kε`), if a lean
-    /// decided `Zero` is read as clear, or if a decided sign is read as
-    /// positive whatever it is (`−50Kε`).
+    /// read (each of those leans holds zero over the reach). A reflex cap,
+    /// running on up and away from the end so the base near the corner
+    /// stands on its far side, decided negative over the reach, is not
+    /// read. Red if the lean is read by its sign, read at its enclosure's
+    /// midpoint, or undecided and read as clear (the `0.05Kε` leg), if it
+    /// is flipped (the `50Kε` leg), or if a decided sign is read as
+    /// positive whatever it is (the reflex cap).
     #[test]
     fn a_cap_lean_inside_the_band_is_not_read() {
         let (l, w) = (10.0, 1e-3);
@@ -26370,6 +26386,25 @@ mod presentation_rows {
                 "a cap standing {gap:e} off its base at the cell's far reach: presented = {presented}"
             );
         }
+        // A reflex cap: the end's far corner turns out, the cap running on
+        // up and away from the end, so the base near the corner stands on
+        // the cap's far side, about `w` off its line at the corner and
+        // decided negative over a reach of half that.
+        let (plane, reflex) = segments(&[
+            (1, (0.0, 0.0), (l, 0.0), [1, 2]),
+            (2, (l, 0.0), (l, w), [2, 3]),
+            (3, (l, w), (l + 1.0, 1.0), [3, 4]),
+            (4, (l + 1.0, 1.0), (0.0, 1.0), [4, 5]),
+            (5, (0.0, 1.0), (0.0, 0.0), [5, 1]),
+        ]);
+        let cell = ((l - 0.5 * w, l + 0.5 * w), (-0.5 * w, 1.5 * w));
+        assert!(
+            !matches!(
+                present_in(&plane, &reflex, cell, &end, &[1]),
+                Ok(Presentation::Of(_))
+            ),
+            "a base on its reflex cap's far side: not presented"
+        );
     }
 
     /// **A cap's lean is read over a reach from the corner**: an end whose
