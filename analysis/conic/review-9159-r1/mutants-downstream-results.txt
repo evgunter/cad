@@ -1,0 +1,69 @@
+BASELINE: 1 failing ['Summary [ 232.885s] 487 tests run: 486 passed, 1 failed, 13036 skipped']
+    (487/487) sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds
+position_turn_sign: KILLED (7 failing) Summary [ 224.705s] 487 tests run: 480 passed, 7 failed, 13036 skipped
+    ( 20/487) sweep::all reach_split_gate_per_face::a_spline_edge_whose_belly_crosses_the_plane_refuses
+    ( 21/487) sweep::all reach_split_gate_per_face::a_spline_rim_moved_between_its_quarters_keeps_no_row
+    ( 25/487) sweep::all section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds
+    ( 31/487) sweep::all split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
+    ( 40/487) sweep::all split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island
+    (243/487) sweep::all split_section_rings::a_seam_corners_section_faces_are_embedded_beside_their_arcs_in_every_pose
+    (487/487) sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds
+azimuth_y_sign: KILLED (28 failing) Summary [ 221.354s] 487 tests run: 459 passed, 28 failed, 13036 skipped
+    ( 19/487) sweep::all reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body
+    ( 22/487) sweep::all section_ellipse_seam_poses::a_near_axial_sections_readback_u_ref_is_its_major_direction
+    ( 25/487) sweep::all section_ellipse_seam_poses::planes_through_the_axis_nearly_along_it_split
+    ( 26/487) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+    ( 27/487) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+    ( 29/487) sweep::all section_ellipse_seam_poses::planes_nearly_along_the_axis_through_a_seam_vertex_split
+    ( 30/487) sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset
+    ( 31/487) sweep::all split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
+    ( 32/487) sweep::all split_section_rings::a_bore_cut_out_through_both_caps_pairs_its_crossings_along_its_ellipse
+    ( 33/487) sweep::all split_section_rings::a_bored_brick_splits_at_every_tilt_and_offset
+    ( 35/487) sweep::all split_section_rings::a_cap_line_a_hair_off_the_sweeps_v_axis_never_refuses_at_the_join
+    ( 40/487) sweep::all split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island
+anchor_step_removed: KILLED (23 failing) Summary [ 231.144s] 487 tests run: 464 passed, 23 failed, 13036 skipped
+    (  5/487) geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+    (  9/487) geom-brep::all intersect_table::plane_cylinder_axis_angle_trios
+    ( 12/487) geom-brep::all intersect_table::plane_cylinder_tilted_is_the_exact_ellipse
+    ( 17/487) sweep::all reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body
+    ( 25/487) sweep::all section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds
+    ( 26/487) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+    ( 27/487) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+    ( 30/487) sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset
+    ( 31/487) sweep::all split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
+    ( 33/487) sweep::all split_section_rings::a_bored_brick_splits_at_every_tilt_and_offset
+    ( 40/487) sweep::all split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island
+    ( 42/487) sweep::all split_section_rings::a_plane_through_a_seam_corner_is_one_section_face_per_half
+anomaly_sign: KILLED (20 failing) Summary [ 222.077s] 487 tests run: 467 passed, 20 failed, 13036 skipped
+    ( 16/487) sweep::all reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body
+    ( 19/487) sweep::all reach_split_gate_per_face::a_spline_edge_whose_belly_crosses_the_plane_refuses
+    ( 21/487) sweep::all reach_split_gate_per_face::a_spline_rim_moved_between_its_quarters_keeps_no_row
+    ( 25/487) sweep::all section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds
+    ( 26/487) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+    ( 27/487) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+    ( 30/487) sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset
+    ( 33/487) sweep::all split_section_rings::a_bored_brick_splits_at_every_tilt_and_offset
+    ( 34/487) sweep::all split_section_rings::a_cap_line_a_hair_off_the_sweeps_v_axis_never_refuses_at_the_join
+    ( 41/487) sweep::all split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island
+    ( 44/487) sweep::all split_section_rings::a_split_across_a_ringed_wall_mints_each_segment_on_one_curve
+    ( 45/487) sweep::all split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half
+anchor_hold_removed: KILLED (3 failing) Summary [ 224.980s] 487 tests run: 484 passed, 3 failed, 13036 skipped
+    ( 26/487) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+    ( 55/487) sweep::all split_section_rings::plane_section_areas_enclose_the_closed_form_at_interval
+    (487/487) sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds
+semi_diameters_identity: KILLED (24 failing) Summary [ 227.406s] 487 tests run: 463 passed, 24 failed, 13036 skipped
+    ( 16/487) sweep::all reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body
+    ( 20/487) sweep::all reach_split_gate_per_face::a_spline_edge_whose_belly_crosses_the_plane_refuses
+    ( 22/487) sweep::all reach_split_gate_per_face::a_spline_rim_moved_between_its_quarters_keeps_no_row
+    ( 23/487) sweep::all section_ellipse_seam_poses::a_near_axial_sections_readback_u_ref_is_its_major_direction
+    ( 25/487) sweep::all section_ellipse_seam_poses::a_slab_face_nearly_along_a_ruling_builds
+    ( 26/487) sweep::all section_ellipse_seam_poses::planes_nearly_along_the_axis_through_a_seam_vertex_split
+    ( 27/487) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+    ( 28/487) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+    ( 30/487) sweep::all section_end_poses::along_the_miss_the_vertex_and_its_section_end_read_one_offset
+    ( 31/487) sweep::all split_section_rings::a_block_through_a_seam_corners_section_face_beside_its_arc_reads_its_crossing
+    ( 32/487) sweep::all split_section_rings::a_bore_cut_out_through_both_caps_pairs_its_crossings_along_its_ellipse
+    ( 33/487) sweep::all split_section_rings::a_bored_brick_splits_at_every_tilt_and_offset
+readback_zero: KILLED (1 failing) Summary [ 233.362s] 487 tests run: 486 passed, 1 failed, 13036 skipped
+    (487/487) sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds
+note: readback_zero's one failing row is the baseline's torus row; it survives.
