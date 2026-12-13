@@ -1,0 +1,181 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 99bd1ceb99..10f55975fc 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -30890,6 +30890,82 @@ mod presentation_rows {
+         }
+     }
+ 
++    /// REVIEW PROBE P1..P5.
++    #[test]
++    fn review_probe_unshared_corner_cells() {
++        let b = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
++        let s = floor();
++        let local = both_arcs();
++        let show = |tag: &str, got: Result<Presentation<'_>, Unpresented>| {
++            match &got {
++                Ok(Presentation::Of(q)) => eprintln!("PROBE {tag}: Of x={:?} y={:?} zero={:?}", q.x, q.y, q.zero),
++                Err(e) => eprintln!("PROBE {tag}: Err {e:?}"),
++                _ => eprintln!("PROBE {tag}: other {:?}", read(got)),
++            }
++        };
++        // P1: a cell past the vertex along the line's continuation, vertex alone.
++        let past = Piece { v: (0.001, 0.02), ..piece_on(&s, &b, &local, 1) };
++        let got = present_plane(&past, &[], &[vertex(1)], band());
++        let p1 = matches!(&got, Ok(Presentation::Of(q)) if matches!(q.zero, Zero::Point(Side::XLo, Side::YLo, v) if v == vertex(1)));
++        show("P1 past-vertex alone", got);
++        // P1b: touching exactly.
++        let touch = Piece { v: (0.0, 0.02), ..piece_on(&s, &b, &local, 1) };
++        show("P1b touch alone", present_plane(&touch, &[], &[vertex(1)], band()));
++        // P3: nothing shared, vertex outside the cell (short / past).
++        let short = Piece { v: (-0.02, -0.001), ..piece_on(&s, &b, &local, 1) };
++        show("P3 short nothing", present_plane(&short, &[], &[], band()));
++        show("P3 past nothing", present_plane(&past, &[], &[], band()));
++        // P2: reflex / bend-away refusal types.
++        let mut away = quarter(segment(20, [3, 1], (1.0, -1.0), (1.0, 0.0)), Vec::new());
++        away.sense = false;
++        let pa = piece_on(&s, &away, &local, 1);
++        show("P2 away alone", present_plane(&pa, &[], &[vertex(1)], band()));
++        show("P2 away nothing", present_plane(&pa, &[], &[], band()));
++        let c = corner_of(&away, &[0, 1], &[], &[], &local.vertices).unwrap();
++        show("P2 away nothing, line direct", present_corner(&pa, c, [Sheet::Free; 2], &[], &[], band()).unwrap());
++        // transverse reflex at nothing: the line leaves the other way.
++        let reflex = quarter(segment(20, [3, 1], (2.0, 0.0), (1.0, 0.0)), Vec::new());
++        let pr = piece_on(&s, &reflex, &local, 1);
++        show("P2 reflex alone", present_plane(&pr, &[], &[vertex(1)], band()));
++        let p11 = read(present_plane(&pr, &[], &[], band())) == Read::Local;
++        eprintln!("PROBE P11 reflex-nothing is Local: {p11}");
++        show("P2 reflex nothing", present_plane(&pr, &[], &[], band()));
++        let c = corner_of(&reflex, &[0, 1], &[], &[], &local.vertices).unwrap();
++        show("P2 reflex nothing, line direct", present_corner(&pr, c, [Sheet::Free; 2], &[], &[], band()).unwrap());
++        // P4: transverse convex corner.
++        let convex = quarter(segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0)), Vec::new());
++        let pc = piece_on(&s, &convex, &local, 1);
++        show("P4 convex alone", present_plane(&pc, &[], &[vertex(1)], band()));
++        show("P4 convex nothing", present_plane(&pc, &[], &[], band()));
++        let c = corner_of(&convex, &[0, 1], &[], &[vertex(1)], &local.vertices).unwrap();
++        show("P4 convex alone, line direct", present_corner(&pc, c, [Sheet::Free; 2], &[], &[vertex(1)], band()).unwrap());
++        // P5: another shared vertex near (not the corner's): no corner.
++        show("P5 other vertex near", present_plane(&piece_on(&s, &b, &local, 1), &[], &[vertex(2)], band()));
++        show("P5 two vertices near", present_plane(&piece_on(&s, &b, &local, 1), &[], &[vertex(1), vertex(2)], band()));
++        // P7: the witness-shaped cells of the closed row, over scales.
++        for k in 1..=12 {
++            let w = 10f64.powi(-k);
++            for (tag, u, v) in [
++                ("about", (1.0 - w, 1.0 + w), (-w, w)),
++                ("face-side, vertex on side", (1.0 - w, 1.0), (-w, w)),
++                ("witness-like", (1.0 - w, 1.0), (-0.75 * w, 0.25 * w)),
++                ("off-centre", (1.0 - 0.3 * w, 1.0 + 0.7 * w), (-0.2 * w, 0.8 * w)),
++            ] {
++                let cell = Piece { u, v, ..piece_on(&s, &b, &local, 1) };
++                let nothing = present_plane(&cell, &[], &[], band());
++                let alone = present_plane(&cell, &[], &[vertex(1)], band());
++                let part = plane_part_corners(&cell, band()).map(|p| p.len());
++                eprintln!(
++                    "PROBE P7 w=1e-{k} {tag}: nothing={} alone={} part={part:?}",
++                    match &nothing { Ok(Presentation::Of(q)) => format!("Ok({:?})", std::mem::discriminant(&q.zero)), Ok(_) => "Ok(other)".into(), Err(e) => format!("{e:?}") },
++                    match &alone { Ok(Presentation::Of(q)) => (match q.zero { Zero::Through(..) => "Through", Zero::Point(..) => "Point", _ => "other" }).to_string(), Ok(_) => "Ok(other)".into(), Err(e) => format!("{e:?}") },
++                );
++            }
++        }
++        eprintln!("PROBE P1 holds: {p1}");
++        assert!(p1 && p11, "P1 (Point XLo): {p1}; P11 (reflex nothing Local): {p11}");
++    }
++
+     /// An arc of the circle about `(cx, 0)` of radius `r` on [`floor`],
+     /// over the angles `span` from `+x`, between `ends`.
+     fn circle_arc(n: u64, ends: [u64; 2], (cx, r): (f64, f64), span: (f64, f64)) -> Rim {
+@@ -56055,6 +56131,93 @@ mod lens_reading_rows {
+         chord_on(&piece, corner, (e, o), plane, frame, band())
+     }
+ 
++    /// REVIEW PROBE P6: the plane lens presented at each share.
++    fn review_lens_zero(on: OnShared) -> String {
++        use super::margin_rows::key;
++        let surface = Surface::Plane {
++            frame: geom::Frame::new(
++                Point3::new(iv0(0.0), iv0(0.0), iv0(0.0)),
++                v3(0.0, 0.0, 1.0),
++                v3(1.0, 0.0, 0.0),
++            ),
++        };
++        let p = |(x, y): (f64, f64)| Point3::new(iv0(x), iv0(y), iv0(0.0));
++        let rim = |k: u64, ends: [u64; 2], arc| Rim {
++            key: key(k),
++            arc: Some(arc),
++            stated: None,
++            ends: ends.map(key),
++            uses: vec![Use { plus: true, image: None, iso: None, curve: None }],
++        };
++        let segment = |a: (f64, f64), b: (f64, f64)| {
++            let (dir, len) = geom_core::UnitVec3::chord(p(b) - p(a));
++            (Curve3::line(p(a), dir), (iv0(0.0), len))
++        };
++        let edges = vec![
++            rim(1, [10, 11], segment((-1.0, 0.0), (0.0, 0.0))),
++            rim(2, [11, 12], (circle(0.5), (iv0(-FRAC_PI_2), iv0(1.5 * TURN / 2.0)))),
++            rim(3, [12, 13], segment((0.0, 0.0), (1.0, 0.0))),
++        ];
++        let tie = |edges: [u64; 2], ray: f64, parting: f64| Tie {
++            edges: edges.map(key),
++            ray: v3(ray, 0.0, 0.0),
++            parting_dir: v3(0.0, parting, 0.0),
++            arm: fixture_lever(iv0(0.5)),
++        };
++        let boundary = Boundary {
++            sense: true,
++            edges,
++            vertices: [(10, (-1.0, 0.0)), (11, (0.0, 0.0)), (12, (0.0, 0.0)), (13, (1.0, 0.0))]
++                .into_iter()
++                .map(|(k, x)| (key(k), p(x)))
++                .collect(),
++            extent: None,
++            unmet: None,
++            corners: Vec::new(),
++            loops: [None; 2],
++            closes: false,
++            outer: None,
++            facts: Some(Facts {
++                ties: [
++                    (key(11), vec![tie([1, 2], 1.0, 1.0)]),
++                    (key(12), vec![tie([2, 3], -1.0, -1.0)]),
++                ]
++                .into_iter()
++                .collect(),
++                ..Facts::default()
++            }),
++        };
++        let local = Local { edges: vec![0, 1, 2], vertices: vec![key(11), key(12)] };
++        let piece = Piece {
++            face: FaceKey::default(),
++            surface: &surface,
++            whole: false,
++            boundary: &boundary,
++            u: (-0.1, 0.1),
++            v: (-0.05, 0.1),
++            local: &local,
++            ball: Ball::holding(p((0.0, 0.0)), p((0.0, 0.0))),
++        };
++        let corner = Corner { vertex: key(11), read: 0, other: 1, on, lens: false };
++        let h = plane_curve(&surface, &boundary.edges[1], band()).unwrap();
++        match present_plane_corner(&piece, corner, h, band()) {
++            Ok(Presentation::Of(q)) => format!("Of x={:?} y={:?} zero={:?}", q.x, q.y, q.zero),
++            Ok(_) => "other".into(),
++            Err(e) => format!("Err {e:?}"),
++        }
++    }
++
++    #[test]
++    fn review_probe_plane_lens_at_each_share() {
++        let read = review_lens_zero(OnShared::Read);
++        let alone = review_lens_zero(OnShared::Alone);
++        let nothing = review_lens_zero(OnShared::Nothing);
++        eprintln!("PROBE P6 read: {read}\nPROBE P6 alone: {alone}\nPROBE P6 nothing: {nothing}");
++        assert!(read.contains("Side(YLo") && read.contains("EdgeKey"), "control: {read}");
++        assert!(!alone.contains("Side(YLo"), "alone names no side: {alone}");
++        assert!(!nothing.contains("Side(YLo"), "nothing names no side: {nothing}");
++    }
++
+     /// **A plane's lens runs its chord on along `E`'s line**: `W` on the
+     /// line, past `V` away from `E`, is read (the control); tilted off it
+     /// at a tenth, or running back over `E`, it is not. Red if `W`'s ends

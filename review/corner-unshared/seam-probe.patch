@@ -1,0 +1,56 @@
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index dbd41bdb62..7596d2b66f 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -56202,10 +56202,27 @@ mod lens_reading_rows {
+             vertex: key(11),
+             read: 0,
+             other: 1,
+-            on: OnShared::Read,
++            on: SEAM_ON.with(std::cell::Cell::get),
+             lens: false,
+         };
+         let h = plane_curve(surface, &boundary.edges[1], band()).unwrap();
++        if SEAM_ON.with(std::cell::Cell::get) != OnShared::Read {
++            let near: Vec<VertexKey> = if SEAM_ON.with(std::cell::Cell::get) == OnShared::Alone { vec![key(11)] } else { vec![] };
++            let l2: &'static Local = Box::leak(Box::new(Local { edges: vec![0, 1], vertices: vec![key(11)] }));
++            let p2 = Piece { local: l2, face: piece.face, surface, whole: false, boundary, u: piece.u, v: piece.v, ball: Ball::holding(p((0.0, 0.0)), p((0.0, 0.0))) };
++            match present_plane(&p2, &[], &near, band()) {
++                Ok(Presentation::Of(q)) => eprintln!("SEAM via present_plane {:?}: Of x={:?} y={:?} zero={:?}", SEAM_ON.with(std::cell::Cell::get), q.x, q.y, q.zero),
++                Ok(_) => eprintln!("SEAM via present_plane: other"),
++                Err(e) => eprintln!("SEAM via present_plane {:?}: Err {e:?}", SEAM_ON.with(std::cell::Cell::get)),
++            }
++            let q = vertex_corner(&p2, &[0, 1], &[], &near, band()).map(|(w, l, o, h)| present_vertex_corner(&p2, w, l, o, h, band()).map(|_| ()));
++            eprintln!("SEAM quadrant alone-shaped: {q:?}");
++            match present_plane_corner(&piece, corner, plane_curve(surface, &boundary.edges[1], band()).unwrap(), band()) {
++                Ok(Presentation::Of(q)) => eprintln!("SEAM direct {:?}: Of x={:?} y={:?} zero={:?}", corner.on, q.x, q.y, q.zero),
++                Ok(_) => eprintln!("SEAM direct: other"),
++                Err(e) => eprintln!("SEAM direct {:?}: Err {e:?}", corner.on),
++            }
++        }
+         match present_plane_corner(&piece, corner, h, band())? {
+             Presentation::Of(r) => Ok((r.y, matches!(r.zero, Zero::Side(Side::YLo, _)))),
+             _ => Err(Unpresented::Local(None)),
+@@ -56221,6 +56238,22 @@ mod lens_reading_rows {
+     /// from `V` with `V′` as its second corner. Tier 3's tie at `V′`
+     /// where `tied`. Read by [`present_plane_corner`] from `E` at `V`, as
+     /// [`plane_horn`] reads.
++    thread_local! { static SEAM_ON: std::cell::Cell<OnShared> = const { std::cell::Cell::new(OnShared::Read) }; }
++
++    #[test]
++    fn review_probe_seam_horn_at_each_share() {
++        for on in [OnShared::Alone, OnShared::Nothing] {
++            SEAM_ON.with(|c| c.set(on));
++            let tied = plane_horn([1, 2], 1.0);
++            eprintln!("SEAM {on:?} tied toward: {tied:?}");
++            let away = plane_horn([1, 2], -1.0);
++            eprintln!("SEAM {on:?} tied away: {away:?}");
++            let none = plane_horn([1, 2], 0.0);
++            eprintln!("SEAM {on:?} no tie: {none:?}");
++        }
++        SEAM_ON.with(|c| c.set(OnShared::Read));
++    }
++
+     fn plane_horn_far(tied: bool) -> Result<((f64, f64), bool), Unpresented> {
+         use super::margin_rows::key;
+         let surface: &'static Surface<Interval> = Box::leak(Box::new(Surface::Plane {

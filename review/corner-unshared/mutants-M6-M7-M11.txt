@@ -1,0 +1,10 @@
+        FAIL [   0.017s] ( 72/589) topo injective::lens_reading_rows::review_probe_plane_lens_at_each_share
+        FAIL [   0.058s] (485/589) topo injective::presentation_rows::review_probe_unshared_corner_cells
+     Summary [  68.831s] 589 tests run: 587 passed, 2 failed, 3664 skipped
+P1 (Point XLo): false; P11 (reflex nothing Local): false
+PROBE P1 holds: false
+PROBE P1 past-vertex alone: Of x=(1.0, 1.0200000000000002) y=(0.0, 0.020000000000000018) zero=Through(YLo, Along { edges: [EdgeKey(20v1)], vertex: None, whole: true, params: None, on_edges: false, stops: [], open: false }, VertexKey(1v1))
+PROBE P11 reflex-nothing is Local: false
+PROBE P6 alone: Of x=(0.8999999999999999, 1.1000000000000003) y=(0.0, 0.1) zero=Side(YLo, Along { edges: [EdgeKey(1v1), EdgeKey(3v1)], vertex: None, whole: false, params: None, on_edges: false, stops: [], open: false })
+PROBE P6 nothing: Of x=(0.8999999999999999, 1.1000000000000003) y=(0.0, 0.1) zero=Side(YLo, Along { edges: [EdgeKey(1v1), EdgeKey(3v1)], vertex: None, whole: false, params: None, on_edges: false, stops: [], open: false })
+PROBE P6 read: Of x=(0.8999999999999999, 1.1000000000000003) y=(0.0, 0.1) zero=Side(YLo, Along { edges: [EdgeKey(1v1), EdgeKey(3v1)], vertex: None, whole: false, params: None, on_edges: false, stops: [], open: false })

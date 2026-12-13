@@ -1,0 +1,438 @@
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.321	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.317	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.256	Refused Uncertified Departure at vertex	FaceKey(2v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.319	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.007	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.253	Refused Uncertified Departure at vertex	FaceKey(2v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.327	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.339	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.007	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.446	Refused Uncertified Departure at vertex	FaceKey(1v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.325	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.450	Refused Uncertified Departure at vertex	FaceKey(1v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.332	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.347	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.502	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.330	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.486	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.321	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.337	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.448	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.321	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.442	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.473	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.490	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.358	Refused Uncertified Departure at vertex	FaceKey(2v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.503	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.367	Refused Uncertified Departure at vertex	FaceKey(2v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.485	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.478	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.545	Refused Uncertified Departure at vertex	FaceKey(1v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.477	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.533	Refused Uncertified Departure at vertex	FaceKey(1v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.482	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.007	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.483	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	17.160	Refused Uncertified Departure at edge	FaceKey(2v1)/FaceKey(6v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.477	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	17.343	Refused Uncertified Departure at edge	FaceKey(2v1)/FaceKey(6v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.007	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.496	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.484	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	17.232	Crosses d=1.1568545226037552e-13	FaceKey(9v1)/FaceKey(10v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.487	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	17.260	Crosses d=1.1568545226037552e-13	FaceKey(9v1)/FaceKey(10v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.490	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.486	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.636	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.477	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.603	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.478	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.482	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	13.589	Refused Uncertified Departure at edge	FaceKey(5v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.470	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	13.852	Refused Uncertified Departure at edge	FaceKey(5v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.483	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.479	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	16.105	Refused Uncertified Departure at edge	FaceKey(7v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.483	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	16.334	Refused Uncertified Departure at edge	FaceKey(7v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.484	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.483	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	13.873	Refused Uncertified Departure at edge	FaceKey(3v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.479	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	13.906	Refused Uncertified Departure at edge	FaceKey(3v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.481	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.482	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	16.441	Refused Uncertified Departure at edge	FaceKey(3v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.479	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	15	16.445	Refused Uncertified Departure at edge	FaceKey(3v1)/FaceKey(17v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.495	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.486	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.609	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	10	0.488	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	16	1.607	Refused Uncertified Departure at vertex	FaceKey(7v3)/FaceKey(8v3)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.882	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.888	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	16.973	Refused Uncertified Departure at edge	FaceKey(5v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.854	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	16.694	Refused Uncertified Departure at edge	FaceKey(5v1)/FaceKey(8v5)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.859	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.860	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	16.620	Refused Uncertified Departure at edge	FaceKey(1v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	14	0.876	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	18	16.773	Refused Uncertified Departure at edge	FaceKey(1v1)/FaceKey(7v1)	Plane/Plane	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.135	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.140	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.138	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.007	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.136	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.135	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.295	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.015	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.015	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.302	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.018	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.312	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.309	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.015	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.294	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.016	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.297	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	11.352	Refused Uncertified Departure at edge	FaceKey(2v3)/FaceKey(10v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.303	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	11.317	Refused Uncertified Departure at edge	FaceKey(2v3)/FaceKey(10v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.304	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	11.272	Refused Uncertified Departure at edge	FaceKey(1v3)/FaceKey(4v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.304	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	11.140	Refused Uncertified Departure at edge	FaceKey(1v3)/FaceKey(4v1)	Plane/Cylinder	0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.006	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.125	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.124	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.013	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.125	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.123	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.012	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	11	0.123	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	8	0.012	Embedded			0
+START	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0
+GATE	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	6	0.005	Embedded			0
+RECORDS	all	join2_r1_probes::unions_through_ring_vertices_and_like_far_ends_build_sound	f64	1

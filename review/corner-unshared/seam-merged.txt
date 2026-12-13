@@ -1,0 +1,17 @@
+     Summary [  70.110s] 682 tests run: 682 passed, 3572 skipped
+SEAM Alone no tie: Err(Local(None))
+SEAM Alone tied away: Err(Local(None))
+SEAM Alone tied toward: Ok(((0.0, 0.01), false))
+SEAM Nothing no tie: Err(Local(None))
+SEAM Nothing tied away: Err(Local(None))
+SEAM Nothing tied toward: Ok(((0.0, 0.01), false))
+SEAM direct Alone: Err Local(None)
+SEAM direct Alone: Of x=(-0.01, 0.05) y=(0.0, 0.01) zero=Through(YLo, Along { edges: [EdgeKey(1v1)], vertex: None, whole: true, params: None, on_edges: false, stops: [], open: false }, VertexKey(11v1))
+SEAM direct Nothing: Err Local(None)
+SEAM direct Nothing: Of x=(-0.01, 0.05) y=(0.0, 0.01) zero=None
+SEAM quadrant alone-shaped: None
+SEAM quadrant alone-shaped: Some(Err(Local(None)))
+SEAM via present_plane Alone: Err Local(None)
+SEAM via present_plane Alone: Of x=(-0.01, 0.05) y=(0.0, 0.01) zero=Through(YLo, Along { edges: [EdgeKey(1v1)], vertex: None, whole: true, params: None, on_edges: false, stops: [], open: false }, VertexKey(11v1))
+SEAM via present_plane Nothing: Err Local(None)
+SEAM via present_plane Nothing: Of x=(-0.01, 0.05) y=(0.0, 0.01) zero=None
