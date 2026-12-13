@@ -775,3 +775,10 @@ Usage, per `get_session` at each phase's end:
   - whether `spline_composite_slope` can be misread past R.
   A moved row comes to me before it is re-baselined.
 - **Notes left** on ONEROUND's log (cut the threading out of its WIP branch as its own unit) and on CONIC's log (PR 9160's lever test, and one L helper).
+
+### 2026-12-13 20:20Z — the account's weekly limit stopped every SCALAR session from about 11:13Z to 20:15Z
+- Every session in flight failed at 11:13–11:48Z with "You've hit your weekly limit": the 9147 fix pass (its head still `4c9c76dfdd`, nothing pushed), the 9136 closure fix, the door and foot lanes, and the 9142, 9148, 9170 and 9176 reviews.
+- All of them were resumed at 20:16Z, in their own sessions and on the same models, and asked to check what survived the stop before continuing.
+- 9147's R2 was not resumed. It had delivered its report and was running an optional demo addendum, which the fix pass's item 15 covers. It was archived after its usage was read.
+- Correction to the 10:58Z entry: the design-fork protocol's hash is `01b2fbcb3f`. The `5b24fb5b13` given there is a shallow clone's graft commit, and the protocol text is identical in both.
+- PR 9181 conflicted with main in `docs/DESIGN-FORK-LOG.md` (another program's row appended at the same place). Main was merged in, keeping both rows.
