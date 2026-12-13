@@ -7305,7 +7305,9 @@ mod from_computed_rows {
 
     /// A carrier foot enters as a computed value: the lane's foot of a
     /// point the parameter moves along a spline segment at `Sym<f64>`
-    /// does not re-value to the parameter `p0` measured.
+    /// does not re-value to the parameter `p0` measured, and neither do
+    /// the two decisions its admission reads at its search's places (the
+    /// bracket's sign change and the residual at the candidate).
     #[test]
     fn a_carrier_foot_enters_as_computed() {
         let found = revalued([-0.25, -0.25 + 1.0e-3], |_, x| {
@@ -7332,7 +7334,7 @@ mod from_computed_rows {
             found,
             Revalued {
                 kept: 0,
-                opaque: 1,
+                opaque: 3,
                 laundered: 0,
             }
         );
@@ -7341,7 +7343,8 @@ mod from_computed_rows {
     /// A foot the domain clamp stops at an end is the carrier's held end
     /// knot: with the segment's upper end knot a variable and the point
     /// past that end, the foot re-values with the knot (`kept`) rather
-    /// than entering as the lane's computed `f64` (`opaque`).
+    /// than entering as the lane's computed `f64`; the one opaque reading
+    /// is the residual's sign at the end, read at a place.
     #[test]
     fn a_clamped_carrier_foot_is_the_held_end_knot() {
         let found = revalued([1.0, 1.0 + 1.0e-3], |_, end_knot| {
@@ -7371,7 +7374,7 @@ mod from_computed_rows {
             found,
             Revalued {
                 kept: 1,
-                opaque: 0,
+                opaque: 1,
                 laundered: 0,
             }
         );

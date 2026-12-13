@@ -271,8 +271,23 @@ impl Held {
 impl<T: Decide> Foot<'_, T> {
     /// The gap read for every candidate the foot's check admits: the
     /// gap at the foot lengthened by its reach (`curve_carrier_gap`).
+    ///
+    /// At a foot nothing admitted, a gap read in the zero certifies no
+    /// parameter: it is refused under `curve_carrier_unadmitted`, so the
+    /// point's reading escalates where nothing else decides it.
     fn gap_reading(&self, band: Band) -> Result<Decided, Indeterminate> {
-        let reach = self.held.reach().unwrap_or(0.0);
+        let Some(reach) = self.held.reach() else {
+            let gap = decide_reported("curve_carrier_gap", Margin::of(self.gap), band)?;
+            if gap.sign != Sign::Zero {
+                return Ok(gap);
+            }
+            return Err(geom_core::k_stats::gate_rejection(
+                "curve_carrier_unadmitted",
+                gap,
+                band,
+                geom_core::SizedPass::NonZero,
+            ));
+        };
         decide_reported("curve_carrier_gap", Margin::of(self.gap).less(-reach), band)
     }
 
@@ -704,11 +719,11 @@ impl<T: Decide> Curve3<T> {
                 .structure_bracket()
                 .map_or(f64::NAN, geom_core::bracket_mid)
         };
-        let speed_hi = crate::carrier_speed::speed_range(&*view)
-            .1
-            .get()
-            .structure_bracket()
-            .map_or(f64::NAN, |(_, hi)| hi);
+        let speed_hi = |a: f64, b: f64| {
+            view.speed_hi_between_at(a, b)
+                .structure_bracket()
+                .map_or(f64::NAN, |(_, hi)| hi)
+        };
         let found = search(
             |s| view.ders1_at(s),
             qv,

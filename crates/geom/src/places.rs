@@ -207,6 +207,15 @@ impl<T: SpanLocate<Value = T>> Curve3<T> {
     pub fn ders1_at(&self, t: f64) -> (Point3<T>, Vec3<T>) {
         self.ders1(at_place(t))
     }
+
+    /// The sup of the speed over every parameter between the places `a`
+    /// and `b` ([`crate::carrier_speed::speed_between`]).
+    #[must_use]
+    pub fn speed_hi_between_at(&self, a: f64, b: f64) -> T {
+        crate::carrier_speed::speed_between(self, at_place(a), at_place(b))
+            .1
+            .get()
+    }
 }
 
 impl<T: SpanLocate<Value = T>> NurbsSurface<T> {

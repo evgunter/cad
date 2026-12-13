@@ -9,13 +9,13 @@
 //! spline, so it is proposed:
 //!
 //! - **the search** ([`search`]) runs on `f64` places read off the
-//!   value channel: Gauss–Newton from the caller's seed, each step kept
-//!   only where the gap does not grow, held to an interval where the
+//!   value channel: Gauss–Newton from the caller's seed, each step halved
+//!   until the gap does not grow, held to an interval where the
 //!   caller holds one. It then proves an enclosure of the residual's
 //!   root about its last iterate: a bracket across which `g` is proved
 //!   to change sign ([`geom_core::k_stats::prove`], `curve_foot_bracket`),
-//!   widened from a few units in the last place until a proof holds.
-//!   A held end the residual is proved to point out of is the foot's
+//!   widened from a unit in the last place until a proof holds.
+//!   A held end the residual is proved not to point into is the foot's
 //!   end ([`FootSearch::End`]): the interval's own end, held at `T`,
 //!   with nothing to admit;
 //! - **the admission** ([`StoresFoot::store_foot`]) enters the candidate
@@ -41,13 +41,17 @@ use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, V
 /// The Gauss–Newton steps the search takes at most.
 const SEARCH_STEPS: usize = 32;
 
-/// The widenings of the bracket the search tries, each eight times the
-/// last, from [`BRACKET_FIRST`] of `1 + |t|`.
-const BRACKET_TRIES: usize = 14;
+/// The halvings a Gauss–Newton step is tried at before the search stops.
+const STEP_HALVINGS: usize = 16;
 
-/// The first bracket's half width, in units of `1 + |t|`: 64 units in
-/// the last place.
-const BRACKET_FIRST: f64 = 64.0 * f64::EPSILON;
+/// The widenings of the bracket the search tries, each twice the last,
+/// from [`BRACKET_FIRST`] of `1 + |t|` to about a sixteenth of it.
+const BRACKET_TRIES: usize = 48;
+
+/// The first bracket's half width, in units of `1 + |t|`: a unit in the
+/// last place. The bracket's length along the carrier is its reach, so
+/// it is widened only as far as the residual's reading needs.
+const BRACKET_FIRST: f64 = f64::EPSILON;
 
 /// **A root of the along-residual and the enclosure its search proved**:
 /// only [`search`] makes one, so a candidate stands beside a bracket a
@@ -74,7 +78,7 @@ impl Enclosed {
     }
 
     /// The bracket's length along the carrier, in metres: its width
-    /// times the caller's bound on the carrier's speed.
+    /// times the caller's bound on the carrier's speed over it.
     #[must_use]
     pub const fn reach(&self) -> f64 {
         self.reach
@@ -95,9 +99,9 @@ pub enum HeldEnd {
 pub enum FootSearch {
     /// A root, with the enclosure the search proved.
     Root(Enclosed),
-    /// An end of the held interval, where the residual was proved to
-    /// point out of it: the distance falls past the end, so the end is
-    /// the interval's nearest point near the seed.
+    /// An end of the held interval, where the residual was proved not
+    /// to point into it: the distance does not fall into the interval
+    /// there, so the end is the interval's nearest point near the seed.
     End(HeldEnd),
     /// No enclosure was proved: the search's last iterate, a place.
     Unproved {
@@ -120,16 +124,16 @@ fn mid<V: Decide>(x: V) -> f64 {
 
 /// **The one search of a foot** (module docs): from `seed`, held to
 /// `hold` where there is one, on the carrier `jet` reads at a place
-/// (its point and first derivative, on the value channel), `speed_hi` a
-/// bound on the carrier's speed over every parameter the bracket can
-/// reach.
+/// (its point and first derivative, on the value channel), `speed_hi`
+/// a bound on the carrier's speed over every parameter between two
+/// places, NaN where there is none.
 #[must_use]
 pub fn search<V: Decide<Value = V>>(
     jet: impl Fn(f64) -> (Point3<V>, Vec3<V>),
     q: Point3<V>,
     seed: f64,
     hold: Option<(f64, f64)>,
-    speed_hi: f64,
+    speed_hi: impl Fn(f64, f64) -> f64,
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let read = |t: f64| {
@@ -140,35 +144,45 @@ pub fn search<V: Decide<Value = V>>(
     let mut t = clamp(seed);
     let (mut g, mut speed2, mut gap) = read(t);
     for _ in 0..SEARCH_STEPS {
-        let next = clamp(t + g / speed2);
-        if !next.is_finite() || next == t {
-            break;
+        // The Gauss–Newton step, halved until it does not grow the gap: a
+        // step that overshoots a far point's foot is shortened, not
+        // dropped.
+        let mut step = g / speed2;
+        let mut taken = None;
+        for _ in 0..STEP_HALVINGS {
+            let next = clamp(t + step);
+            if !next.is_finite() || next == t {
+                break;
+            }
+            let (g1, s1, gap1) = read(next);
+            // A step that grows the gap, or reads no number, is not taken.
+            if gap1.partial_cmp(&gap).is_some_and(|o| o.is_le()) {
+                taken = Some((next, g1, s1, gap1));
+                break;
+            }
+            step *= 0.5;
         }
-        let (g1, s1, gap1) = read(next);
-        // A step that grows the gap, or reads no number, is not taken.
-        if gap1
-            .partial_cmp(&gap)
-            .is_none_or(core::cmp::Ordering::is_gt)
-        {
+        let Some(next) = taken else {
             break;
-        }
-        (t, g, speed2, gap) = (next, g1, s1, gap1);
+        };
+        (t, g, speed2, gap) = next;
     }
     if !t.is_finite() {
         return FootSearch::Unproved { last: t };
     }
     let residual = |t: f64| along(q, jet(t)).0;
-    // A held end the residual points out of: `g < 0` at the lower end and
-    // `g > 0` at the upper is a gap growing into the interval.
+    // A held end the residual does not point into: `g ≤ 0` at the lower
+    // end and `g ≥ 0` at the upper is a gap that does not fall into the
+    // interval, zero where the point stands at the end.
     if let Some((lo, hi)) = hold {
         let out = |end: f64, row| {
             let (r, record) = detached(|| prove(row, Margin::sign_of(residual(end))));
-            let sign = if end == lo {
+            let out = if end == lo {
                 Sign::Negative
             } else {
                 Sign::Positive
             };
-            if r == Ok(sign) {
+            if r == Ok(out) || r == Ok(Sign::Zero) {
                 splice(record);
                 true
             } else {
@@ -201,12 +215,12 @@ pub fn search<V: Decide<Value = V>>(
                 return FootSearch::Root(Enclosed {
                     candidate: t,
                     bracket: (a, b),
-                    reach: width * speed_hi * (1.0 + 2.0 * f64::EPSILON),
+                    reach: width * speed_hi(a, b) * (1.0 + 2.0 * f64::EPSILON),
                 });
             }
             splice_superseded(record);
         }
-        half *= 8.0;
+        half *= 2.0;
     }
     FootSearch::Unproved { last: t }
 }
@@ -380,3 +394,7 @@ where
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rows;

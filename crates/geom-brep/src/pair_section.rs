@@ -3977,7 +3977,7 @@ impl<T: Decide> CarriedComponent<T> {
     where
         T: geom::StoresFoot,
     {
-        use geom::one_foot::{FootSearch, search};
+        use geom::one_foot::{FootSearch, HeldEnd, search};
         use geom_core::SpanLocate as _;
         if self.pad <= 0.0 {
             return (t, reach);
@@ -3994,33 +3994,44 @@ impl<T: Decide> CarriedComponent<T> {
             let (a, b) = (place(self.span.0), place(self.span.1));
             (a.min(b), a.max(b))
         });
-        let speed_hi = geom::carrier_speed::speed_range(&*view)
-            .1
-            .get()
-            .structure_bracket()
-            .map_or(f64::NAN, |(_, hi)| hi);
-        let FootSearch::Root(found) = search(|s| view.ders1_at(s), pv, place(t), hold, speed_hi)
-        else {
-            return (t, reach);
+        let speed_hi = |a: f64, b: f64| {
+            view.speed_hi_between_at(a, b)
+                .structure_bracket()
+                .map_or(f64::NAN, |(_, hi)| hi)
         };
-        let jet = |s: T| {
-            let (c, d1) = self.carrier.ders1(s);
-            (c, d1, self.carrier.deriv2(s))
-        };
-        let base = |s: T::Value| {
-            let (c, d1) = view.ders1(s);
-            (c, d1, view.deriv2(s))
-        };
-        let Ok((at, admitted)) = T::store_foot(&found, p, &jet, &base, band) else {
-            return (t, reach);
+        let (at, along) = match search(|s| view.ders1_at(s), pv, place(t), hold, speed_hi) {
+            FootSearch::Root(found) => {
+                let jet = |s: T| {
+                    let (c, d1) = self.carrier.ders1(s);
+                    (c, d1, self.carrier.deriv2(s))
+                };
+                let base = |s: T::Value| {
+                    let (c, d1) = view.ders1(s);
+                    (c, d1, view.deriv2(s))
+                };
+                let Ok((at, admitted)) = T::store_foot(&found, p, &jet, &base, band) else {
+                    return (t, reach);
+                };
+                (at, admitted.along())
+            }
+            // The span's own end, held at `T`.
+            FootSearch::End(end) => {
+                let ascending = place(self.span.0) <= place(self.span.1);
+                let at = match (end, ascending) {
+                    (HeldEnd::Lo, true) | (HeldEnd::Hi, false) => self.span.0,
+                    (HeldEnd::Hi, true) | (HeldEnd::Lo, false) => self.span.1,
+                };
+                (at, 0.0)
+            }
+            FootSearch::Unproved { .. } => return (t, reach),
         };
         let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
         let window = self.pad + band.escalate();
         match geom_core::k_stats::prove(
             SITE_FOOT_WINDOW,
-            Margin::of(-moved).less(admitted.along() + reach - window),
+            Margin::of(-moved).less(along + reach - window),
         ) {
-            Ok(Sign::Positive) => (at, admitted.along()),
+            Ok(Sign::Positive) => (at, along),
             _ => (t, reach),
         }
     }

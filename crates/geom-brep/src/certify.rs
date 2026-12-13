@@ -3153,7 +3153,7 @@ pub struct SplineFoot<T: geom_core::Certifies> {
 
 /// **Where [`SplineFoot`] places a point on a spline**: an admitted
 /// parameter with what its check bounded, or an end of the carrier's
-/// domain the residual was proved to point out of.
+/// domain the residual was proved not to point into.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum SplineFootAt<T> {
     /// The admitted foot ([`geom::one_foot::admit`]).
@@ -3191,6 +3191,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
         let place = |x: T| geom::bracket_mid((x.lo(), x.hi()));
         let (lo, hi) = carrier.domain();
         let speed_hi = carrier.speed_upper_bound().get().hi();
+        let speed_hi = |_: f64, _: f64| speed_hi;
         match search(
             |s| carrier.ders1_at(s),
             point,
