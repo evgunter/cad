@@ -2347,35 +2347,6 @@ struct Offer<'s, 'b, T: Real> {
 }
 
 impl<W, F> Bound<'_, W, F> {
-    /// Whether one of the distance path's clears past the box and the
-    /// support clears the pair of `task` against `c`: the two faces'
-    /// depths at the root ([`parted_in_depth`]), the injectivity
-    /// question's part of each cell ([`parted_on_faces`]), and the
-    /// cells' depths about a curved carrier's locus
-    /// ([`parted_about_loci`]). `search` is the walk's floor, as there.
-    fn distance_clears<T: geom_brep::ScalarLanes + CertifiedBounds>(
-        &mut self,
-        task: &Task,
-        (x, y): (&Window<'_, T>, &Window<'_, T>),
-        c: Interval,
-        band: Band,
-        search: bool,
-    ) -> bool {
-        if task.pair.depth == 0 && parted_in_depth(x, y, c, band, Interval::from_certified) {
-            return true;
-        }
-        let region = &mut self.region;
-        let mut off = |side_b: bool, p: (f64, f64)| {
-            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
-            matches!(
-                region.station(side_b, index, w, p),
-                Some(FaceContainment::Out)
-            )
-        };
-        parted_on_faces(&mut self.locals, task, (x, y), c, band, search, &mut off)
-            || parted_about_loci(&mut self.locals, task, (x, y), c, band, true, &mut off)
-    }
-
     /// The pair's separation `d` read against each bound it is still
     /// examined for, each at its own funnel site.
     fn read(&self, open: Open, d: Interval) -> Readings {
@@ -2674,7 +2645,25 @@ where
                     Some((near, la, lb, false))
                 } else if !same
                     && sh.shares_edge()
-                    && !self.distance_clears(&task, (x, y), c, band, floor)
+                    && !{
+                        let region = &mut self.region;
+                        let mut off = |side_b: bool, p: (f64, f64)| {
+                            let (index, w) = if side_b { (task.j, y) } else { (task.i, x) };
+                            matches!(
+                                region.station(side_b, index, w, p),
+                                Some(FaceContainment::Out)
+                            )
+                        };
+                        distance_clears(
+                            &mut self.locals,
+                            &task,
+                            (x, y),
+                            (c, band),
+                            floor,
+                            Interval::from_certified,
+                            &mut off,
+                        )
+                    }
                 {
                     Some((sh.as_near(), la, lb, true))
                 } else {
@@ -5573,6 +5562,26 @@ fn apart_by_support(
     support_separation((x, a, ha), (y, b, hb)).is_some_and(|five| {
         apart(five.1) || (search && apart(searched_separation(ha, hb, five, apart)))
     })
+}
+
+/// Whether one of the distance path's clears past the box and the
+/// support clears the pair of `task` against `c`: the two faces' depths at
+/// the root ([`parted_in_depth`]), the injectivity question's part of each
+/// cell ([`parted_on_faces`]), and the cells' depths about a curved
+/// carrier's locus ([`parted_about_loci`]). `search` is the walk's floor,
+/// `lift` the scalar's enclosure and `off` the station test, as there.
+fn distance_clears<T: geom_brep::ScalarLanes>(
+    locals: &mut LocalMemo,
+    task: &Task,
+    (x, y): (&Window<'_, T>, &Window<'_, T>),
+    (c, band): (Interval, Band),
+    search: bool,
+    lift: impl Fn(T) -> Interval,
+    off: Off<'_>,
+) -> bool {
+    (task.pair.depth == 0 && parted_in_depth(x, y, c, band, lift))
+        || parted_on_faces(locals, task, (x, y), c, band, search, off)
+        || parted_about_loci(locals, task, (x, y), c, band, true, off)
 }
 
 /// **Whether two cells are apart by more than `c` along a direction,
