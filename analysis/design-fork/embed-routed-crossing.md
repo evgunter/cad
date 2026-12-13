@@ -16,3 +16,4 @@ All three are fresh cloud sessions with no context of earlier forks. They get on
   - C `session_018u3gVHKEkomGZhmbrvGjbY`, configured `claude-opus-5-5`.
 
   Each gets the same prompt text, pointing to the brief at `fa237002ce`.
+- 2026-12-13T11:26Z: one addendum, sent identically to A, B and C at priority "now": the wedge lane's measurement of the mitre row as a fourth crossing row of the class (707 s to `Budget{Pairs}` against a 9.85 s pin of `Uncertified{.., Departure}`).
