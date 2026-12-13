@@ -169,16 +169,6 @@ const ROSTER: &[Site] = &[
         ),
     },
     Site {
-        path: "crates/geom-brep/src/curve_face/store.rs",
-        subject: "impl<T: geom_core::Bounds> Bounded<T>",
-        why: Payload(
-            "`candidates` hands a stored crossing's reach to the reader that decides its place \
-             (`contain::placed_within_reach`): the door's own where a check admitted it, and at \
-             a dual, which runs no check, `Along::metres` beside the band's zero \
-             (`solved::Reach::restated`): the same payload, branched on nowhere here",
-        ),
-    },
-    Site {
         path: "crates/geom-brep/src/edge_nurbs.rs",
         subject: "impl<T: Bounds> FeetRefusal<T>",
         why: Payload(

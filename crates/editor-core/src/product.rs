@@ -707,8 +707,9 @@ pub fn product<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 pub struct Product<T: topo::AtRestPolicy + Decide> {
     /// What the gather left in the symbolic session
     /// ([`geom_core::sym::NodeRecord`]): the decisions it took after
-    /// the nodes, in a scope of its own. Empty at every scalar but a
-    /// symbolic one.
+    /// the nodes, in a scope of its own, and the records it read, those
+    /// of the values it gathered (its `over`). Empty at every scalar but
+    /// a symbolic one.
     pub sym: Arc<geom_core::sym::NodeRecord>,
     /// The document this product is OF (DI3).
     ///
@@ -1083,6 +1084,16 @@ pub struct Census<T: topo::AtRestPolicy + Decide> {
     /// What the door's finish decided, where it finished its graft: the
     /// verdict reads it, and runs no census of its own.
     decided: Option<Decided<T>>,
+    /// **The door's record** ([`crate::eval::NodeValue::sym`]), the one
+    /// record its gather reads, whoever asks for its verdict: its askers
+    /// hold different values (the door's, or a copy's through
+    /// [`crate::eval::Carry::kept`]). Written once when the door's scope
+    /// closes ([`Self::door_closed`]); a draft census of another type
+    /// would need a second carry type for a value inside its op. The
+    /// record the verdict's gather LEAVES (its roots) still follows the
+    /// scope of its first asker
+    /// (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+    record: std::sync::OnceLock<Arc<geom_core::sym::NodeRecord>>,
     verdict: std::sync::OnceLock<Product<T>>,
 }
 
@@ -1149,6 +1160,7 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
             node,
             pieces: _,
             decided: _,
+            record: _,
             verdict,
         } = self;
         f.debug_struct("Census")
@@ -1161,9 +1173,11 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
 impl<T: Decide + AtRestPolicy> Census<T> {
     /// The census of `node`'s door over `pieces`, holding what the
     /// door's finish decided where it finished its graft; its report is
-    /// not yet read.
+    /// not yet read. Its gather reads its door's record, which the
+    /// evaluator hands it when the door's scope closes
+    /// ([`Self::door_closed`]).
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         node: RecipeNodeId,
         pieces: Arc<crate::eval::Pieces<T>>,
         decided: Option<Decided<T>>,
@@ -1172,7 +1186,34 @@ impl<T: Decide + AtRestPolicy> Census<T> {
             node,
             pieces,
             decided,
+            record: std::sync::OnceLock::new(),
             verdict: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// **The door has closed with `record`**: its node's record, which
+    /// the census's gather reads as the record of the value its pieces
+    /// are pieces of. Written once, by the evaluator, on every census
+    /// at the door ([`crate::eval::Carry::door_closed`]), when the node
+    /// is evaluated; a node served from a store or a prior is not
+    /// written again, and its census holds the record of the run that
+    /// made it, which is the record its serving scope closes with
+    /// (`geom_core::sym::serve`).
+    ///
+    /// # Panics
+    ///
+    /// Where the census already holds another record: one census
+    /// shared by two values of one node that closed with different
+    /// records (two members of a family, which share a node), which no
+    /// op builds: each member's door builds its own census, and a node
+    /// reads no member of its own family.
+    pub(crate) fn door_closed(&self, record: &Arc<geom_core::sym::NodeRecord>) {
+        let held = self.record.get_or_init(|| Arc::clone(record));
+        if **held != **record {
+            unreachable!(
+                "{:?}'s census was handed two records of its door",
+                self.node
+            )
         }
     }
 
@@ -1208,8 +1249,14 @@ impl<T: Decide + AtRestPolicy> Census<T> {
         if let Some(verdict) = self.verdict.get() {
             return Ok(verdict);
         }
+        let Some(record) = self.record.get() else {
+            unreachable!(
+                "{:?}'s census was asked for its verdict before its door closed",
+                self.node
+            )
+        };
         let decided = self.decided.as_ref().and_then(Decided::censused);
-        let verdict = census_of(doc, self.node, &self.pieces, decided, tol)?;
+        let verdict = census_of(doc, (self.node, record), &self.pieces, decided, tol)?;
         Ok(self.verdict.get_or_init(|| verdict))
     }
 }
@@ -1220,7 +1267,7 @@ impl<T: Decide + AtRestPolicy> Census<T> {
 /// where one did.
 fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
-    node: RecipeNodeId,
+    (node, record): (RecipeNodeId, &Arc<geom_core::sym::NodeRecord>),
     pieces: &Arc<crate::eval::Pieces<T>>,
     decided: Option<DoorCensus<T>>,
     tol: Tol,
@@ -1277,7 +1324,7 @@ fn census_of<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             });
         }
     }
-    let mut product = gather_sources(doc, tol, sources, decided)?;
+    let mut product = gather_sources(doc, tol, (sources, record), decided)?;
     product.pieces = Some(Arc::clone(pieces));
     product.parts = pieces.pieces.iter().map(|piece| piece.carry.parts).sum();
     Ok(product)
@@ -1379,20 +1426,21 @@ fn gather_value<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
                     }
                 })
                 .collect();
-            sourced(doc, tol, sources, carry)?
+            sourced(doc, tol, (sources, &value.sym), carry)?
         }
     })
 }
 
-/// **A product gathered from its sources**, carrying the pieces and the
-/// part count of what it was read from.
+/// **A product gathered from its sources**, all of one value whose
+/// record is `read`, carrying the pieces and the part count of what it
+/// was read from.
 fn sourced<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
-    sources: Vec<Source<T>>,
+    (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
     carry: &crate::Carry<T>,
 ) -> Result<Product<T>, ProductError> {
-    let mut product = gather_sources(doc, tol, sources, None)?;
+    let mut product = gather_sources(doc, tol, (sources, read), None)?;
     product.pieces = carry.pieces.clone();
     product.parts = carry.parts;
     Ok(product)
@@ -1439,7 +1487,7 @@ fn gather_family<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             }
         })
         .collect();
-    sourced(doc, tol, sources, &bodies.carry)
+    sourced(doc, tol, (sources, &family.sym), &bodies.carry)
 }
 
 /// **The product a pick reads** ([`crate::VarDef::Pick`]): the piece its
@@ -1457,7 +1505,7 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     if doc.space_of(var).is_none() {
         return Err(ProductError::StrandedProduct { read: var });
     }
-    let piece = picked(doc, evaluation, var)?;
+    let (piece, holder) = picked(doc, evaluation, var)?;
     let carry = &piece.carry;
     let node = doc
         .operation_of(var)
@@ -1483,7 +1531,7 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             }
         })
         .collect();
-    let mut product = gather_sources(doc, tol, sources, None)?;
+    let mut product = gather_sources(doc, tol, (sources, holder), None)?;
     product.pieces = carry.pieces.clone();
     product.parts = carry.parts;
     product.document = doc.id();
@@ -1500,12 +1548,19 @@ fn gather_pick<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
 
 /// **The piece the pick `var` reads**, walked from its copy's value by
 /// the path it reaches ([`Doc::pick_path`], a pick of a pick's composed)
-/// ([`crate::eval::Pieces::piece`]).
+/// ([`crate::eval::Pieces::piece`]), and the record of that copy's
+/// value, which the pick's gather reads.
 fn picked<'e, P, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     evaluation: &'e Evaluation<T>,
     var: crate::VarId,
-) -> Result<&'e crate::eval::Piece<T>, ProductError> {
+) -> Result<
+    (
+        &'e crate::eval::Piece<T>,
+        &'e Arc<geom_core::sym::NodeRecord>,
+    ),
+    ProductError,
+> {
     let stranded = || ProductError::StrandedProduct { read: var };
     let Some((copy, path)) = doc.pick_path(var) else {
         unreachable!("asked of a pick")
@@ -1517,10 +1572,13 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         .ok_or_else(stranded)?;
     // A value's pieces, or a family's (its members' together).
     evaluation.built(node).map_err(ProductError::Read)?;
-    let mut pieces = evaluation
+    let holder = evaluation
         .result(node)
-        .and_then(crate::eval::NodeResult::carry)
-        .and_then(|carry| carry.pieces.as_deref());
+        .unwrap_or_else(|| unreachable!("{node:?} is built, so it has a result"));
+    let (Some(carry), Some(record)) = (holder.carry(), holder.sym()) else {
+        unreachable!("{node:?} is built, so it carries and holds a record")
+    };
+    let mut pieces = carry.pieces.as_deref();
     let mut reached = None;
     for &step in &path {
         let piece = pieces
@@ -1529,7 +1587,7 @@ fn picked<'e, P, T: Decide + AtRestPolicy>(
         pieces = piece.carry.pieces.as_deref();
         reached = Some(piece);
     }
-    reached.ok_or_else(stranded)
+    Ok((reached.ok_or_else(stranded)?, record))
 }
 
 /// One grafted source: the source, and its graft's key bridge.
@@ -1542,24 +1600,33 @@ pub(crate) const GRAFTED_WITHIN_U32: &str = "a product's grafted source: each gr
                                              one solid into the product's body, whose arena \
                                              numbers its solids within u32";
 
-/// [`gather`] over its sources: grafted, gated, carried and
-/// censused, each source its own group.
 /// [`gather_into`] as a scope of its own in the symbolic session: the
 /// gather runs after the nodes, in no node's scope, and what it
 /// decides is the product's, on the product ([`Product::sym`]).
+///
+/// Every door hands it the sources of ONE value (the read value, a
+/// family read whole, the copy a pick walks, a door's pieces), so the
+/// scope reads that value's record, `read`, and nothing else
+/// (ERROR-DESIGN E12: the value it gathers feeds it). With one record
+/// there is no order to keep.
 fn gather_sources<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
-    sources: Vec<Source<T>>,
+    (sources, read): (Vec<Source<T>>, &Arc<geom_core::sym::NodeRecord>),
     decided: Option<DoorCensus<T>>,
 ) -> Result<Product<T>, ProductError> {
-    let (product, record) = geom_core::sym::apart(|| gather_into(doc, tol, sources, decided));
+    let (product, record) = geom_core::sym::apart(|| {
+        geom_core::sym::reads([read]);
+        gather_into(doc, tol, sources, decided)
+    });
     product.map(|mut product| {
         product.sym = Arc::new(record);
         product
     })
 }
 
+/// [`gather`] over its sources: grafted, gated, carried and
+/// censused, each source its own group.
 fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
     doc: &Doc<P>,
     tol: Tol,
@@ -1632,12 +1699,13 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
             reads,
             findings,
         }) => {
-            assert!(
-                same_keys(aggregate.body(), &body),
-                "a product's graft and the graft its `⊔` door finished mint the same keys: \
-                 every name, record and census row below is keyed through the first \
-                 onto the second"
-            );
+            if !same_keys(aggregate.body(), &body) {
+                unreachable!(
+                    "a product's graft and the graft its `⊔` door finished mint the same keys: \
+                     every name, record and census row below is keyed through the first \
+                     onto the second"
+                )
+            }
             (body, Recorded::Named(rows, reads), findings)
         }
         // Each source's records rode the aggregate across the key bridge
@@ -1761,17 +1829,19 @@ fn gather_into<P: crate::ProfilePayload, T: Decide + AtRestPolicy>(
         Recorded::Named(rows, reads) => {
             // The door's arrival `k` is the gather's copy `k`: one graft
             // of one source list, in its order.
-            assert!(
-                copies.len() == reads.len()
-                    && copies
-                        .iter()
-                        .zip(&reads)
-                        .all(|(copy, &read)| copy.var == read),
-                "a door's census names {} arrivals, entered through {reads:?}, and its gather \
-                 grafts {} copies",
-                reads.len(),
-                copies.len()
-            );
+            if copies.len() != reads.len()
+                || copies
+                    .iter()
+                    .zip(&reads)
+                    .any(|(copy, &read)| copy.var != read)
+            {
+                unreachable!(
+                    "a door's census names {} arrivals, entered through {reads:?}, and its \
+                     gather grafts {} copies",
+                    reads.len(),
+                    copies.len()
+                )
+            }
             crate::checks::at_rest::of_copies(&copies, rows)
         }
         Recorded::Kernel(rows) => {
