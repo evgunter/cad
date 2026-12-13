@@ -313,7 +313,7 @@ pub fn solidify<S: Scalar>(
     let Some(Some(body)) = value.payload.one_body() else {
         panic!("fillet payload: {:?}", value.payload);
     };
-    let body = &crate::world::in_its_space(body, tol);
+    let body = &pncad::topo::Body::clone(&crate::world::in_its_space(body, tol));
     let want = volume(n);
     let got =
         pncad::topo::mass_properties(&crate::booleans::at_rest(body, tol), tol, crate::printed())
