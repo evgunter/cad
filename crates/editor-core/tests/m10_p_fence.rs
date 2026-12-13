@@ -425,10 +425,15 @@ fn the_interval_corpus_holds_sectcones_move_unjudged() {
         // its `Instances` value's was `instances` (every per-member node is
         // `NodeResult::Members`); seen as `instances`, main's pin
         // (0x5658_15cd_2062_3a69, 0xd7d9_e083_61a1_f5b5) holds.
-        // Main's value, unjudged: `path_sweeps` joined the corpus and a
-        // second move with f64 unmoved came in beside it
-        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`).
-        (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544),
+        // Main's value before it, unjudged: `path_sweeps` joined the
+        // corpus and a second move with f64 unmoved came in beside it
+        // (`work/green/main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved.md`):
+        // (0x22ec_f6e0_b1fd_24c8, 0x7bf3_bc5a_a290_b544). Moved again,
+        // f64 unmoved, when every door read a line's recorded director
+        // and length in place of its chord's quotient and norm: an axis
+        // side's edge and wall carry the exact axis and the other
+        // component signed, not the quotient and `√(x²)`.
+        (0x62e4_51b6_adec_f164, 0x9bff_69d8_10ac_6870),
         "the corpus's Interval geometry moved"
     );
 }

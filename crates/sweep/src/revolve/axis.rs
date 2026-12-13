@@ -673,7 +673,7 @@ pub(super) fn classify_segment<T: Decide>(
     // chord deltas and flipped turns, so `reverse` undoes it exactly.
     let canonical = |sign: Sign| if reverse { sign.flip() } else { sign };
     match s.kind.get() {
-        SegmentKind::Line { .. } => {
+        SegmentKind::Line { stride } => {
             if va.pinned && vb.pinned {
                 return Ok(WallClass::OnAxis);
             }
@@ -716,9 +716,10 @@ pub(super) fn classify_segment<T: Decide>(
                 });
             }
             // Oblique: the generator crosses the axis at the affine
-            // zero of r along the chord (r is linear on a line).
+            // zero of r along the line (r is linear on a line), that
+            // fraction of its recorded length along its director.
             let sstar = (T::zero() - va.r) / dr;
-            let apex_sk = s.a + (s.b - s.a) * sstar;
+            let apex_sk = stride.part(sstar).end_from(s.a);
             let half_angle =
                 geom::HalfAngle::new((dr.abs() / dz.abs()).atan()).map_err(|refusal| {
                     RevolveError::WallHalfAngle {
