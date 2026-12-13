@@ -3,7 +3,7 @@
 **What to read:**
 - the fix brief;
 - the PR body as it now stands (`gh api repos/evgunter/cad/pulls/9120 --jq .body`);
-- the unit's diff since your head, without main's merges: `git diff 3b6b60477e 25e019de00 -- crates/topo crates/geom-core/tests work/embed work/embedcorner work/green work/germ`, checked against `git diff 3b6b60477e^2 ...` where a hunk came from main. The PR body's "Merges of main" names each merge and its conflicts.
+- the unit's diff since your head, without main's merges: `git diff 3b6b60477e 25e019de00 -- crates/topo crates/geom-core/tests work/embed work/embedcorner work/green work/germ` Some hunks there are main's, brought in by its merges; the PR body's "Merges of main" names each merge and its conflicts.
 
 ## Claims to falsify
 
