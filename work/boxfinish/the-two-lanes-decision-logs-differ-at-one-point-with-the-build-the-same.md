@@ -254,3 +254,24 @@ evidence of a leaf already refused; with the gate's failure arm a
 failed node's record is read too, and there a misread turn settles the
 leaf as a flip where main bisected it. A lane difference of that shape
 is one this row's repairs remove. (BOXFINISH parted-gate lane)
+
+## Traced by running (lane-partings, 2026-12-13)
+
+Each pinned parting was traced at main `6de718b296` by a probe that
+dumps both lanes' records around the first difference, with prints and
+backtraces at the sites. Each cause was then demonstrated by switching
+on a candidate repair at the site and watching the pin go away or move.
+The probes are on the never-merged branch
+`boxfinish/lane-partings-probes`.
+
+| documents | site | class | where it went |
+|---|---|---|---|
+| `boss_union`, `die_pips`, `die_tool`, `die_composed`, then `die_composed_tour` | `geom`'s `Curve3::foot_held`: a circle's foot for a point on its axis. `f64` reads `atan2(0,0)` and logs `curve_carrier_gap`; the box lane's angle covers the whole turn, so its gap `[0, 0.495]` is undecided and unlogged | a reading one scalar takes from an arbitrary point value | built here |
+| `die_fillet`, `die_composed_tour` | `geom-brep`'s `chart_singularity::below`, a heuristic order that was logged (`chart_singularity_nearer`): `f64` decides an exact tie Zero, the enclosure straddles it | a heuristic logged as a decision | built here (ledger row F52) |
+| `axis_projection` (1) | `topo`'s census `nearest_offset` on a segment along the axis: at the box lane the unbounded quotient passed `is_finite_length`, and its decoration made `toward`'s margin invalid | one lane skipping a decision through a guard only a point scalar meets | built here |
+| `axis_projection` (2) | `topo`'s `separating::face_axes`, which drops duplicate axes by exact bracket key: rounding decides how many axes there are | a candidate set that rounding moves | see the unit's PR |
+| `axis_projection` (3) | `geom-brep`'s `pose::Polish::closest`: a margin built onto the band's edge | — | filed: `work/cpair/the-pose-screens-clear-margin-sits-on-the-band-edge-so-the-lanes-log-it-differently.md` |
+| `revolves_on_one_axis` | `geom-brep`'s `polish::pair_held` clamp: at an enclosure it did not return the run's end itself, so `walk::held` read no end and the pose took another path | one fact, read by an exact identity the box lane loses | built here |
+| `path_sweeps` | `geom-brep`'s `cylinder_rim_axial` skipped its decision on exact zeros, which only `f64` sees | one lane skipping a same-named decision | built here |
+| `vessel`, `cup` | `topo`'s `shell::CavityGate::at`: `cavity_embedded` runs at the box lane alone | a pass one scalar runs alone | `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md` |
+| `die_composed`, `die_composed_tour`, behind the foot | `sweep`'s `Link::minted`: the box lane's Fillet fails at the mint (`Unminted::Unregulated`, "no spine-regularity token") where `f64` builds | a build the box lane refuses | `work/boxfinish/a-fillets-spine-token-is-matched-by-value-equality-which-the-symbolic-scalar-answers-false.md` (PR 8474). With that branch merged, both documents build, and `die_composed_tour` records alike |
