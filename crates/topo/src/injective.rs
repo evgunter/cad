@@ -18626,7 +18626,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a conic's centre frame, derived where an ellipse is held on its arc, for the plane of a conic edge: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md); and a mint of a new entity's datum, the separating sphere centred on a circle's axis line"
 )]
 fn planes_through(
     x: &Piece<'_>,
@@ -18709,8 +18709,9 @@ fn planes_through(
         let vertex = anchor(x, near).map(pmid);
         if let Some((r, side, other)) = about
             && let Some((Curve3::Circle(circle), _)) = r.arc.as_ref()
-            && let [(q, n)] = frames[..]
         {
+            let geom::Line { origin: q, dir } = circle.centre().axis_line();
+            let n = dir.get();
             let lean = || {
                 let at_v = vertex?;
                 let across = vmid(side.leaving(side.zero.leaving()?));

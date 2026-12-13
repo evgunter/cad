@@ -22,7 +22,10 @@
 # `scripts/conic_centre_census.py` reads those diagnostics and holds the
 # production reads per file at THE PINS (`conic-centre-reads.counts`).
 # No attribute's text is read anywhere, so no spelling of one hides a
-# read. Run it by hand as the census script's header gives it; with the
+# read. The doors of the centre as a datum (`Centre::axis_line`,
+# `Centre::coordinates`), whose callers are a closed list (a reporter
+# into a centre-form format, a mint of a new entity's datum), are held
+# the same way at their own pins (`conic-centre-datum.counts`). Run it by hand as the census script's header gives it; with the
 # lint job's arguments it is a replay of clippy's cache.
 #
 # Beside the census, for a reader at the site and for a plain
@@ -63,17 +66,18 @@ set -euo pipefail
 
 PINS=scripts/gates/conic-centre-reads.counts
 MINT_PINS=scripts/gates/frame-mint-doors.counts
+CENTRE_PINS=scripts/gates/conic-centre-datum.counts
 CENSUS=scripts/conic_centre_census.py
 WORKFLOW=.github/workflows/ci.yml
 ARMING='#![cfg_attr(not(test), deny(clippy::disallowed_methods))]'
 FORCE='--force-warn clippy::disallowed_methods'
-DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc)
+DOORS=(geom::Conic::frame geom::Conic::center geom::Circle::frame geom::Ellipse::frame geom::Curve3::frame geom::Conic::unit_in_plane geom::Curve3::circle_at geom::cover::Cover::arc geom::Centre::axis_line geom::Centre::coordinates)
 # The frame mints, whose library uses the census holds at $MINT_PINS.
 MINTS=(geom::Frame::new geom::Curve3::circle geom::Ellipse::anchored geom_core::RigidMotion::squared geom_core::RigidMotion::squared_about)
 
 gate() {
   local f
-  for f in "$PINS" "$MINT_PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
+  for f in "$PINS" "$MINT_PINS" "$CENTRE_PINS" "$CENSUS" "$WORKFLOW" clippy.toml Cargo.toml; do gate_require_file "$f"; done
   local bad=0 door root
   for door in "${DOORS[@]}" "${MINTS[@]}"; do
     if ! grep -qF "path = \"$door\"" clippy.toml; then
@@ -110,10 +114,13 @@ gate() {
       bad=1
     fi
   done
-  if grep -vE '^(#.*|crates/[^ ]+\.rs [1-9][0-9]*)$' "$PINS" | grep -q .; then
-    printf '%s: a line that is neither a comment nor "<file> <count>"\n' "$PINS"
-    bad=1
-  fi
+  local pins
+  for pins in "$PINS" "$CENTRE_PINS"; do
+    if grep -vE '^(#.*|crates/[^ ]+\.rs [1-9][0-9]*)$' "$pins" | grep -q .; then
+      printf '%s: a line that is neither a comment nor "<file> <count>"\n' "$pins"
+      bad=1
+    fi
+  done
   if grep -vE '^(#.*|crates/[^ ]+\.rs [a-z_:]+::[A-Za-z0-9_:]+ [1-9][0-9]*)$' "$MINT_PINS" | grep -q .; then
     printf '%s: a line that is neither a comment nor "<file> <mint> <count>"\n' "$MINT_PINS"
     bad=1
@@ -142,6 +149,7 @@ gate_plant_clean() {
   printf '%s\n' "$ARMING" > "$1/crates/geom/src/lib.rs"
   printf '# pins\ncrates/geom/src/reader.rs 1\n' > "$1/$PINS"
   printf '# pins\ncrates/geom/src/frame.rs geom_core::RigidMotion::squared 1\n' > "$1/$MINT_PINS"
+  printf '# pins\ncrates/geom/src/writer.rs 1\n' > "$1/$CENTRE_PINS"
   printf '# census\n' > "$1/$CENSUS"
   {
     printf '          cargo clippy $SCOPE --all-targets -- -D warnings %s\n' "$FORCE"
@@ -177,6 +185,15 @@ plant_pin_malformed() {
   printf 'crates/geom/src/reader.rs one\n' >> "$1/$PINS"
 }
 
+plant_centre_pin_malformed() {
+  printf 'crates/geom/src/writer.rs one\n' >> "$1/$CENTRE_PINS"
+}
+
+plant_centre_door_dropped() {
+  grep -v 'geom::Centre::coordinates' "$1/clippy.toml" > "$1/clippy.toml.new"
+  mv "$1/clippy.toml.new" "$1/clippy.toml"
+}
+
 plant_mint_dropped() {
   grep -v 'geom_core::RigidMotion::squared_about"' "$1/clippy.toml" > "$1/clippy.toml.new"
   mv "$1/clippy.toml.new" "$1/clippy.toml"
@@ -197,8 +214,10 @@ gate_selftest() {
   gate_selftest_case "$want" plant_pin_malformed
   gate_selftest_case "$want" plant_mint_dropped
   gate_selftest_case "$want" plant_mint_pin_malformed
+  gate_selftest_case "$want" plant_centre_door_dropped
+  gate_selftest_case "$want" plant_centre_pin_malformed
   python3 "$GATE_REPO_ROOT/$CENSUS" --selftest
-  printf '%s selftest OK: passes a clean fixture; fires on a clippy invocation without the forced lint, a missing census step, a library and a binary root without the deny line, a door or a frame mint dropped from clippy.toml, and a malformed pin of either census; the census script passed its own\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture; fires on a clippy invocation without the forced lint, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, and a malformed pin of any of the three censuses; the census script passed its own\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

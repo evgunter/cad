@@ -3643,7 +3643,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// whose moved carrier is no circle to subtend at.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
 )]
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
@@ -3674,10 +3674,8 @@ fn reauthor<T: Decide>(
                                 "a sketch arc with no moved circle to be redrawn about",
                             ));
                         };
-                        let frame = circle.frame();
-                        let center = frame.origin();
                         let radius = circle.radius();
-                        let centre = flat(center);
+                        let centre = flat(circle.centre().coordinates());
                         let (u, v) = (a - centre, b - centre);
                         let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
                         geom_brep::SketchSegment::Arc {

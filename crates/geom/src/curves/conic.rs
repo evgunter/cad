@@ -79,8 +79,8 @@
 //! as a first harmonic about that point, posed per placement inside one
 //! opaque value that answers at a parameter, over a window, at its
 //! extremes and at its roots ([`Conic::height_along`], [`Height`]). Its
-//! centre is a datum of the whole conic
-//! ([`Conic::center`], the origin of [`Conic::frame`]), and the stored
+//! centre is a datum of the whole conic ([`Conic::centre`], a
+//! [`Centre`] no decision reads), and the stored
 //! data are walked by name ([`Curve3::data`], whose datum for the stored
 //! point is [`CurveDatum::Center`] or [`CurveDatum::Anchor`]). A motion
 //! of the conic maps its one placement ([`Circle::placed`],
@@ -159,8 +159,8 @@ use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, Uni
 
 use crate::azimuth::{self, Azimuth};
 use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
-use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
+use crate::curves::{Curve3, Line};
 use crate::frame::Frame;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
@@ -209,6 +209,42 @@ pub struct Ellipse<T: Real> {
     semi_u: Size<T>,
     /// The semi-axis along `axis × u_ref`, likewise.
     semi_v: Size<T>,
+}
+
+/// **A conic's centre, a datum of the whole conic and not a point of
+/// it** ([`Conic::centre`]): stored on a conic held at its centre,
+/// derived on one held on its arc and then rounded at the semi-axes'
+/// scale ([module docs](self), "Where a conic is held").
+///
+/// It cannot be added to a vector, and no decision reads it: where the
+/// conic is, at a parameter, along it or against a point, is read from
+/// the point it stores. Its two doors, [`Self::axis_line`] and
+/// [`Self::coordinates`], are gated (`clippy.toml`
+/// `disallowed-methods`), each caller stating why, and the callers are a
+/// closed list: a reporter into a format that is centre-form by its own
+/// definition, and a mint of a new entity's datum (a surface about a
+/// conic's axis, a section loop's turning axis).
+#[derive(Clone, Copy, Debug)]
+pub struct Centre<T: Real> {
+    point: Point3<T>,
+    axis: UnitVec3<T>,
+}
+
+impl<T: Real> Centre<T> {
+    /// The line through the centre along the conic's stored axis.
+    #[must_use]
+    pub fn axis_line(&self) -> Line<T> {
+        Line {
+            origin: self.point,
+            dir: self.axis,
+        }
+    }
+
+    /// The centre's coordinates.
+    #[must_use]
+    pub fn coordinates(&self) -> Point3<T> {
+        self.point
+    }
 }
 
 /// An ellipse's principal frame with a chosen principal direction first
@@ -319,6 +355,18 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// and then rounded at the semi-axes' own scale.
     fn center(&self) -> Point3<T> {
         self.frame().origin()
+    }
+
+    /// **The centre as a datum** ([`Centre`]): stored where the conic is
+    /// held at it; derived from the stored point where it is held on its
+    /// arc, and then rounded at the semi-axes' own scale. Never panics: a
+    /// reader does not choose the placement, so it may not fail by it.
+    fn centre(&self) -> Centre<T> {
+        let frame = self.frame();
+        Centre {
+            point: frame.origin(),
+            axis: frame.axis_unit(),
+        }
     }
 
     /// **`p` in the conic's unit coordinates**: its in-plane components
@@ -533,6 +581,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn center(&self) -> Point3<T> {
         (**self).center()
+    }
+    fn centre(&self) -> Centre<T> {
+        (**self).centre()
     }
     fn extent_along(&self, window: &ArcWindow<T>, origin: Point3<T>, n: Vec3<T>) -> (T, T) {
         (**self).extent_along(window, origin, n)
@@ -863,6 +914,12 @@ impl<T: Real> Circle<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         self.at
+    }
+
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
     }
 
     /// The unit plane normal ([`Conic::axis`]).
@@ -1441,6 +1498,12 @@ impl<T: Real> Ellipse<T> {
     #[must_use]
     pub fn frame(&self) -> Frame<T> {
         Conic::frame(self)
+    }
+
+    /// The centre as a datum ([`Conic::centre`]).
+    #[must_use]
+    pub fn centre(&self) -> Centre<T> {
+        Conic::centre(self)
     }
 
     /// The unit plane normal ([`Conic::axis`]).
