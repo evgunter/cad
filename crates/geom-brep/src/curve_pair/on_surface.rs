@@ -1390,7 +1390,9 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// Each meeting is kept where it lies on both curves' own sections of
     /// their planes: the read curve's by construction, the other's decided
     /// on `row`, and one that reading cannot tell kept unsided
-    /// ([`CoMeeting::sided`]) for the caller to place. It is then placed on the edge's span by the span's own
+    /// ([`CoMeeting::sided`]) for the caller to place. A searched
+    /// crossing's side is the one every candidate of its place reads
+    /// ([`crate::curve_face::Place::decide_each`]). It is then placed on the edge's span by the span's own
     /// reading, and a meeting past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
     /// asked only where the curve is read across the edge's plane.
