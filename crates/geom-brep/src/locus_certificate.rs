@@ -69,6 +69,28 @@ struct Support<T: Real> {
     recorded: Replayable,
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> LocusCertificate<T> {
+    /// Whether `other` holds the same support, every field: the carrier
+    /// and the pair by their stored numbers, the rest by `Debug`.
+    pub(crate) fn stored_numbers_equal<U: Real>(&self, other: &LocusCertificate<U>) -> bool {
+        use geom_core::scalar_map::stored_numbers as n;
+        let Support {
+            carrier,
+            params,
+            pair,
+            band,
+            recorded,
+        } = &*self.0;
+        let theirs = &*other.0;
+        n(carrier) == n(&theirs.carrier)
+            && n(params) == n(&theirs.params)
+            && n(pair) == n(&theirs.pair)
+            && *band == theirs.band
+            && *recorded == theirs.recorded
+    }
+}
+
 impl<T: Real> LocusCertificate<T> {
     /// The certificate of the limbs that just returned on this support,
     /// with the decisions they `recorded`.

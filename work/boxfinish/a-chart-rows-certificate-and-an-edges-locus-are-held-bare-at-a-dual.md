@@ -2,10 +2,11 @@
 id: a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual
 kind: issue
 title: a chart row's certificate and an edge's locus are held bare at a dual, where the edge's own certificate is empty by type
-status: open
+status: dispatched
 opened: 2026-12-13
 priority: P1
 cost: M
+branch: boxfinish/bare-fields
 ---
 
 

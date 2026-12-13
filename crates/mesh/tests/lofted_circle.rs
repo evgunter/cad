@@ -16,7 +16,7 @@ use mesh::validate::{check_mesh, signed_volume};
 use sweep::test_support::lofted_cylinder;
 
 /// The wall patches of `mesh`: the faces on a NURBS surface.
-fn walls<'m>(body: &topo::Body<f64>, mesh: &'m mesh::Mesh) -> Vec<&'m mesh::FacePatch> {
+fn walls<'m>(body: &topo::AtRestBody<f64>, mesh: &'m mesh::Mesh) -> Vec<&'m mesh::FacePatch> {
     mesh.patches
         .iter()
         .filter(|p| matches!(body.face_surface(p.face), Ok(Surface::Nurbs(_))))
@@ -32,8 +32,12 @@ fn walls<'m>(body: &topo::Body<f64>, mesh: &'m mesh::Mesh) -> Vec<&'m mesh::Face
 fn a_loft_of_two_circles_tessellates() {
     let body = lofted_cylinder(1.0, Tol::witness());
     for delta in [3e-2, 1e-2, 2e-3, 5e-4] {
-        let mesh = mesh::tessellate(&body, delta, Tol::witness())
-            .unwrap_or_else(|e| panic!("δ = {delta:e}: the lofted circle tessellates: {e:?}"));
+        let mesh = mesh::tessellate(
+            &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap_or_else(|e| panic!("δ = {delta:e}: the lofted circle tessellates: {e:?}"));
         check_mesh(&mesh).expect("watertight, manifold, outward");
         let v = signed_volume(&mesh);
         let pi = core::f64::consts::PI;
@@ -52,10 +56,18 @@ fn a_loft_of_two_circles_tessellates() {
 #[test]
 fn no_wall_triangle_crosses_the_crease() {
     let body = lofted_cylinder(1.0, Tol::witness());
-    let mesh = mesh::tessellate(&body, 1e-2, Tol::witness()).unwrap();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
     let band = 1e-12;
     let mut on = 0;
-    for patch in walls(&body, &mesh) {
+    for patch in walls(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        &mesh,
+    ) {
         for t in &patch.triangles {
             let xs = t.map(|i| mesh.positions[i as usize].x);
             let (lo, hi) = (xs[0].min(xs[1]).min(xs[2]), xs[0].max(xs[1]).max(xs[2]));
@@ -77,8 +89,19 @@ fn no_wall_triangle_crosses_the_crease() {
 #[test]
 fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
     let body = lofted_cylinder(1.0, Tol::witness());
-    let mesh = mesh::tessellate(&body, 1e-2, Tol::witness()).unwrap();
-    let wall_faces: Vec<_> = walls(&body, &mesh).iter().map(|p| p.face).collect();
+    let mesh = mesh::tessellate(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        1e-2,
+        Tol::witness(),
+    )
+    .unwrap();
+    let wall_faces: Vec<_> = walls(
+        &topo::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+        &mesh,
+    )
+    .iter()
+    .map(|p| p.face)
+    .collect();
     for (y, z) in [(1.0, 0.0), (-1.0, 0.0), (1.0, 1.0), (-1.0, 1.0)] {
         let at: Vec<u32> = (0..mesh.positions.len())
             .filter(|&i| {
@@ -110,7 +133,7 @@ fn wall_and_cap_share_the_vertex_where_the_crease_meets_the_rim() {
 /// `tan(π/(2·arcs))`), skinned at degree 1. Two arcs is a semicircle per
 /// wall, which carries a crease (as [`lofted_cylinder`]); four or more
 /// carry none.
-fn lofted_round(r0: f64, r1: f64, arcs: usize) -> topo::Body<f64> {
+fn lofted_round(r0: f64, r1: f64, arcs: usize) -> topo::AtRestBody<f64> {
     let tau = core::f64::consts::TAU;
     let bulge = (tau / (4.0 * arcs as f64)).tan();
     let section = |r: f64| {
@@ -131,7 +154,6 @@ fn lofted_round(r0: f64, r1: f64, arcs: usize) -> topo::Body<f64> {
     )
     .expect("the round lofts")
     .body
-    .into_body()
 }
 
 /// The review's twenty δ of `lofted-rational-walls-refuse-at-some-deltas`:
@@ -143,7 +165,7 @@ fn review_deltas() -> impl Iterator<Item = f64> {
 
 /// Every δ meshes, watertight and at the solid's volume, or the row
 /// names each δ that refused.
-fn meshes_at_every_review_delta(name: &str, body: &topo::Body<f64>, volume: f64) {
+fn meshes_at_every_review_delta(name: &str, body: &topo::AtRestBody<f64>, volume: f64) {
     let mut refused = Vec::new();
     for delta in review_deltas() {
         match mesh::tessellate(body, delta, Tol::witness()) {
@@ -184,7 +206,11 @@ fn a_creased_round_loft_meshes_at_every_review_delta() {
     );
     meshes_at_every_review_delta(
         "cylinder, two arcs",
-        &lofted_cylinder(1.0, Tol::witness()),
+        &topo::test_support::finished(
+            "the body",
+            lofted_cylinder(1.0, Tol::witness()),
+            geom_core::Tol::witness(),
+        ),
         pi,
     );
 }
@@ -213,7 +239,7 @@ fn crease_free_round_lofts_mesh_at_every_review_delta() {
 /// z = 0, `e`, `2e`, 0.5, 1: a first knot span about `1.5e` tall beside
 /// spans about 0.25 tall, so its bands' realized aspects spread far
 /// further than one face-wide lattice metric can square.
-fn uneven_station_round(r: [f64; 5], e: f64) -> topo::Body<f64> {
+fn uneven_station_round(r: [f64; 5], e: f64) -> topo::AtRestBody<f64> {
     let tau = core::f64::consts::TAU;
     let bulge = (tau / 16.0).tan();
     let section = |r: f64| {
@@ -234,7 +260,6 @@ fn uneven_station_round(r: [f64; 5], e: f64) -> topo::Body<f64> {
     )
     .expect("the uneven-station round lofts")
     .body
-    .into_body()
 }
 
 /// **Bands are not column-aligned, and the outcome stays sound**
