@@ -3790,3 +3790,17 @@ recorded director and those rows must read the held directors another
 way. Also: family.rs is mechanical, and sym_9's `LADDER_THEOREMS` must
 be re-measured on the merged tree. This note goes into line-pair's fix
 list at the reset.
+
+## 2026-12-13 18:03 UTC: spine-mint closes
+
+The delta read of PR 9140 (`7b2f083bf93..fe30055145`, Opus 5.5) is
+APPROVE, with no MAJOR or MINOR. M1–M3 are DEMONSTRATED by mutants.
+`blend_cylinder_radius` has one producer, and the merge wrote nothing
+beyond the automatic result. S1 is argued down, and the argument holds.
+
+The close-out commit fixes the two stale docs of NOTE 1: the
+`SpineIrregular` margin doc and the module index's predicate 3. NOTE 2
+(a straight spine's escalation names `SpineRegularity` beside a
+`blend_cylinder_radius` source) goes on BAND's class row.
+
+Closed: `a-regulated-arms-mint-decides-again-what-its-constructor-decided`.
