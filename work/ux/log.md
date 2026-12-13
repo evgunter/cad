@@ -948,3 +948,24 @@ door, which is where 9155 conflicts. 9155 holds until 9151's round 2
 is final, then merges that head once and routes `entities_said`
 through the typed plain-text door. Merging twice would resolve the
 same conflict twice.
+
+## 2026-12-13: 9161 round 2, delta review in its own session
+
+9161's round 2 is at 65ecdeeb52. It fixes the MAJOR:
+`ArgDoors::field` answers its field's id, and the guess-by-sense
+helpers are gone. It also:
+- removes the empty offers strip;
+- reworks the move check: it skips blank rows, fails open only past
+  a Written row, and greys only a refusal the list does not already
+  have, keyed by (verb, tip state);
+- maps a pending-fillet chain by its longest open-replaying prefix,
+  behind a leg-count guard.
+
+The lane declined "one unmappable loop unmaps every loop": with a pen
+step the editor draws no preview at all, so there is nothing per loop
+to map. The README says so, and the decline is accepted.
+
+The delta review runs on Opus at the same tier, in its own cloud
+session (session_013mPGJ4mSauqNBT6awHzYho), because three reviews
+already share this box. Its tests go to
+`ux/profile-rows-reviewer-tests-3`.
