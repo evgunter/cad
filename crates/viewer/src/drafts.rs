@@ -3714,15 +3714,17 @@ mod tests {
         assert_eq!(edit.ids(), vec![vec![None]], "its count moved");
     }
 
-    /// **The profile being edited shows only its live preview.** The
-    /// edit door's preview stands in for the node, which the
-    /// committed-profile pass then leaves out; with no preview taken,
-    /// nothing stands in and the committed drawing stays. A refused
-    /// preview's rows are the viewport's
+    /// **The profile being edited shows its live preview only while a
+    /// change waits in it.** Opened, the draft holds nothing the
+    /// document does not, so the node is drawn as the document has it
+    /// and the committed drawing stays. A held change makes the edit
+    /// door's preview stand in for the node, which the committed-profile
+    /// pass then leaves out; with no preview taken, nothing stands in.
+    /// A refused preview's rows are the viewport's
     /// (`a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix`),
     /// where the lanes it paints can be read.
     #[test]
-    fn the_edited_profile_is_drawn_only_as_its_preview() {
+    fn the_edited_profile_is_drawn_as_its_preview_only_while_a_change_waits() {
         let tol = Tol::witness();
         let chord = 1.0e-4;
         let (doc, mut drafts, profile) = authored_as_a_square();
@@ -3745,18 +3747,31 @@ mod tests {
             vec![profile],
             "the control: drawn when nothing edits it"
         );
+        let preview_of = |drafts: &Drafts| {
+            let held = drafts
+                .door_loops(&doc, tol)
+                .expect("the editor holds loops");
+            sketch::preview(sketch::profile_plane(), &held.loops, tol, chord)
+        };
         drafts.profile_edit(&doc, profile).expect("held");
-        let held = drafts
-            .door_loops(&doc, tol)
-            .expect("the editor holds loops");
-        let placement = sketch::profile_plane();
-        let preview = sketch::preview(placement, &held.loops, tol, chord);
+        let preview = preview_of(&drafts);
         assert!(
             matches!(&preview, Ok(p) if !p.loops.is_empty()),
             "the live preview draws"
         );
+        assert_eq!(
+            drafts.edited_in_place(Some(&preview)),
+            None,
+            "opened, nothing waits: the document's drawing is the picture"
+        );
+        drafts.profile_edit.as_mut().expect("held").set_step(
+            &doc,
+            (0, 2),
+            crate::test_support::line_to(0.02, 0.01),
+        );
+        let preview = preview_of(&drafts);
         let except = drafts.edited_in_place(Some(&preview));
-        assert_eq!(except, Some(profile));
+        assert_eq!(except, Some(profile), "a held change stands in");
         assert!(drawn(except).is_empty(), "the committed loops are left out");
         assert_eq!(drafts.edited_in_place(None), None, "no preview taken");
     }
