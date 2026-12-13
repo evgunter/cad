@@ -22,26 +22,29 @@ and the profile junction cusp. This row is `geom`'s share of the rest,
 as the item asks: refusals that format a length or angle with a unit
 word themselves, and refusals whose recourse is prose a door cannot offer.
 
-## Census (as of the branch `ux/failure-at-site`'s merge base)
+## Census (at `ux/failure-at-site`'s head, 2026-12-13)
 
 Pattern A, a unit written after a formatted number
-(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 2 lines.
+(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 2 lines, of
+which 0 sit in a test module (after the file's first
+`#[cfg(test)]`) and are no refusal. The 2 production lines:
 
-- `crates/geom/src/curves/compose.rs`: 2
+- `crates/geom/src/curves/compose.rs:240`
+- `crates/geom/src/curves/compose.rs:247`
+
 
 Pattern B, a recourse written as prose (`Recourse: ` literals and
-`*_RECOURSE: &str` constants): 9 lines.
+`*_RECOURSE: &str` constants): 9 lines, by file. Each is a
+lever said in words, which a door cannot offer:
 
 - `crates/geom/src/curves/fit.rs`: 7
 - `crates/geom/src/surfaces/radius.rs`: 2
 
 **What the patterns cannot match.** A unit written by a separate
 `write_str`, a `concat!`, or a helper (`Measured`, `ClassifiedMargin`'s
-`Display`, `{:e}` margins with no unit word: 111 `{:e}` lines
-here, the second pass); a recourse built from `format!` pieces with no
-`Recourse:` literal; and test-module messages, which the patterns count
-and which are no refusal (triage drops them). The counts are a census,
-not a hit list of defects.
+`Display`, a `{:e}` margin with no unit word); a recourse built from
+`format!` pieces with no `Recourse:` literal. The first-`#[cfg(test)]`
+split misfiles a production item written after a file's test module.
 
 ## What to do
 

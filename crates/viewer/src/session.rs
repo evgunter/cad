@@ -2160,14 +2160,14 @@ impl DocSession {
         // run, and what it offers is read only off a current one.
         let current = self.current();
         for row in &mut rows {
-            row.offers = match current.and_then(|current| current.node(row.id)) {
-                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
-                None => tree::own_error(row.id, &run.evaluation)
-                    .map(|error| crate::recourse::node_words(&error.kind))
-                    .into_iter()
-                    .flatten()
-                    .map(crate::recourse::Offer::Unoffered)
-                    .collect(),
+            // Off the failure value the row already holds: one build of it
+            // per row per frame.
+            row.offers = match (&row.status, tree::own_error(row.id, &run.evaluation)) {
+                (tree::RowStatus::Failed { failure, .. }, Some(error)) => {
+                    let ran = current.filter(|current| current.node(row.id).is_some());
+                    crate::recourse::failure_offers(ran, failure, &error.kind)
+                }
+                _ => Vec::new(),
             };
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;

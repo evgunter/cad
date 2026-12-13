@@ -429,6 +429,19 @@ pub(crate) fn scale_bar(
 /// The picture is fitted to whatever is drawn, so without these a small
 /// part and a large one look the same. The bar is measured through
 /// `view`, the pane's ([`DisplayView::screen`]); none without one.
+/// The widest a failure's callout is drawn.
+const CALLOUT_WIDTH: f32 = 420.0;
+
+/// How far above its anchor a callout's foot stands, so the entity it
+/// points at stays in view and pickable.
+const CALLOUT_CLEARANCE: f32 = 48.0;
+
+/// The gap between two callouts, and between one and the viewport's edge.
+const CALLOUT_GAP: f32 = 8.0;
+
+/// The label of the control that puts a callout away.
+const PUT_AWAY: &str = "×";
+
 fn paint_bearings(
     ui: &egui::Ui,
     rect: egui::Rect,
@@ -1688,12 +1701,16 @@ impl ViewerBehavior<'_> {
     }
 
     /// **Each failure drawn at its site** (GUI-DESIGN G6): a callout
-    /// naming the failed node, its headline in the failure's notation
-    /// and its levers' controls, on a leader to the centre of the face
-    /// its site lights ([`crate::marks::SiteMark::anchors`]); a failure
-    /// whose site lights nothing, or that stands out of view, docks at
-    /// the viewport's top edge. Every word is the failure value's
-    /// (`tree::RowStatus::Failed::failure`) and its offers the row's.
+    /// with the failure value's title, its headline in the failure's
+    /// notation and the row's offers with the bound a lead states, on a
+    /// leader to the entity its site lights
+    /// ([`crate::marks::SiteMark::anchors`]); a failure whose site lights
+    /// nothing, or stands out of view, docks at the viewport's top edge.
+    /// Callouts stack clear of one another by their drawn height, each
+    /// stands clear above its anchor so what it points at stays pickable,
+    /// and each can be put away until its failure changes. Every word is
+    /// the failure value's (`tree::RowStatus::Failed::failure`), its
+    /// offers the row's.
     fn failure_callouts(
         &mut self,
         ui: &mut egui::Ui,
@@ -1704,74 +1721,105 @@ impl ViewerBehavior<'_> {
         let Some((doc, run)) = self.session.landed_pair() else {
             return;
         };
-        let failed = crate::tree::failed_rows(doc, run);
-        let aspect = viewport.aspect();
-        let mut docked = 0_usize;
-        for node in failed {
+        let notation = *self.notation;
+        let theme = self.theme;
+        let ink = crate::app::chrome(theme.site.tint);
+        let painter = ui.painter_at(rect);
+        let mut placed: Vec<egui::Rect> = Vec::new();
+        let mut docked_below = rect.top() + 12.0;
+        for node in crate::tree::failed_rows(doc, run) {
             let Some(row) = self.session.node_row(node) else {
                 continue;
             };
             let crate::tree::RowStatus::Failed { failure, .. } = &row.status else {
                 continue;
             };
-            let site = self
-                .site
-                .anchors
-                .get(&node)
-                .and_then(|&[x, y, z]| {
-                    let centre = pncad::geom_core::Point3::new(x, y, z);
-                    let ndc = self.camera.project(centre, aspect?).ok()??;
-                    viewport.cursor_of([ndc[0], ndc[1]])
-                })
-                .map(|px| {
-                    egui::pos2(
-                        rect.min.x + (px[0] / pixels_per_point) as f32,
-                        rect.min.y + (px[1] / pixels_per_point) as f32,
-                    )
-                })
-                .filter(|at| rect.contains(*at));
-            let at = match site {
-                Some(on) => {
-                    let above = egui::pos2(on.x, (on.y - 140.0).max(rect.top() + 8.0));
-                    let painter = ui.painter_at(rect);
-                    let ink = crate::app::chrome(self.theme.site.tint);
-                    painter.line_segment([above, on], egui::Stroke::new(1.5, ink));
-                    painter.circle_filled(on, 4.0, ink);
-                    (above, egui::Align2::CENTER_BOTTOM)
-                }
-                None => {
-                    docked += 1;
-                    (
-                        egui::pos2(
-                            rect.left() + 12.0,
-                            rect.top() + 12.0 + 90.0 * (docked - 1) as f32,
-                        ),
-                        egui::Align2::LEFT_TOP,
-                    )
-                }
+            let line = failure.line(notation).to_string();
+            let put_away = egui::Id::new(("failure callout put away", node));
+            if ui.ctx().data(|data| data.get_temp::<String>(put_away)) == Some(line.clone()) {
+                continue;
+            }
+            let anchor = match self.site.anchors.get(&node) {
+                Some(&[x, y, z]) => match viewport.aspect().map(|aspect| {
+                    self.camera
+                        .project(pncad::geom_core::Point3::new(x, y, z), aspect)
+                }) {
+                    // In view, or behind the eye or past the screen's edge:
+                    // the latter docks.
+                    Some(Ok(ndc)) => ndc
+                        .and_then(|ndc| viewport.cursor_of([ndc[0], ndc[1]]))
+                        .map(|px| {
+                            egui::pos2(
+                                rect.min.x + (px[0] / pixels_per_point) as f32,
+                                rect.min.y + (px[1] / pixels_per_point) as f32,
+                            )
+                        })
+                        .filter(|at| rect.contains(*at)),
+                    // A projection the camera refuses is told, not folded
+                    // into "off screen".
+                    Some(Err(refused)) => {
+                        self.notices.push(crate::frame::Message::new(
+                            crate::frame::Subject::Document,
+                            format!("the callout for a failure could not be placed: {refused}"),
+                            crate::frame::Retold::Never,
+                        ));
+                        None
+                    }
+                    None => None,
+                },
+                None => None,
             };
-            let notation = *self.notation;
-            let theme = self.theme;
-            let response = egui::Area::new(ui.id().with(("failure callout", node)))
+            // Clear above the anchor, and above every callout already
+            // standing over the same stretch of the picture.
+            let (at, pivot) = match anchor {
+                Some(on) => {
+                    let mut bottom = on.y - CALLOUT_CLEARANCE;
+                    for other in &placed {
+                        if (other.center().x - on.x).abs() < CALLOUT_WIDTH
+                            && other.top() < bottom + 1.0
+                            && other.bottom() > bottom - CALLOUT_WIDTH
+                        {
+                            bottom = bottom.min(other.top() - CALLOUT_GAP);
+                        }
+                    }
+                    let bottom = bottom.max(rect.top() + CALLOUT_GAP);
+                    let leg = egui::pos2(on.x, bottom);
+                    painter.line_segment([leg, on], egui::Stroke::new(1.5, ink));
+                    painter.circle_filled(on, 4.0, ink);
+                    (leg, egui::Align2::CENTER_BOTTOM)
+                }
+                None => (
+                    egui::pos2(rect.left() + 12.0, docked_below),
+                    egui::Align2::LEFT_TOP,
+                ),
+            };
+            let shown = egui::Area::new(ui.id().with(("failure callout", node)))
                 .order(egui::Order::Foreground)
-                .fixed_pos(at.0)
-                .pivot(at.1)
+                .fixed_pos(at)
+                .pivot(pivot)
                 .constrain_to(rect)
                 .show(ui.ctx(), |ui| {
                     egui::Frame::popup(ui.style())
-                        .stroke(egui::Stroke::new(1.5, crate::app::chrome(theme.site.tint)))
+                        .stroke(egui::Stroke::new(1.5, ink))
                         .show(ui, |ui| {
-                            ui.set_max_width(420.0);
-                            let title = pncad::document::sentence!(
-                                pncad::document::Speaker::of(doc).node(node),
-                                " failed"
-                            );
-                            let followed = crate::widgets::sentence(
-                                ui,
-                                &title,
-                                doc,
-                                Some((&theme, crate::frame::Tone::Actionable)),
-                            );
+                            ui.set_max_width(CALLOUT_WIDTH);
+                            let (followed, close) = ui
+                                .horizontal(|ui| {
+                                    let followed = crate::widgets::sentence(
+                                        ui,
+                                        &failure.title,
+                                        doc,
+                                        Some((&theme, crate::frame::Tone::Actionable)),
+                                    );
+                                    let close = ui
+                                        .small_button(PUT_AWAY)
+                                        .on_hover_text(
+                                            "put this callout away until the failure changes",
+                                        )
+                                        .clicked();
+                                    (followed, close)
+                                })
+                                .inner;
                             let followed = crate::widgets::sentence(
                                 ui,
                                 &failure.headline(notation),
@@ -1779,13 +1827,26 @@ impl ViewerBehavior<'_> {
                                 None,
                             )
                             .or(followed);
-                            let taken =
-                                crate::widgets::offer_controls(ui, &row.offers, &theme, notation);
-                            (followed, taken)
+                            let taken = crate::widgets::offer_controls(
+                                ui,
+                                &row.offers,
+                                &theme,
+                                notation,
+                                true,
+                            );
+                            (followed, taken, close)
                         })
                         .inner
                 });
-            let (followed, taken) = response.inner;
+            let drawn = shown.response.rect;
+            if anchor.is_none() {
+                docked_below = drawn.bottom() + CALLOUT_GAP;
+            }
+            placed.push(drawn);
+            let (followed, taken, close) = shown.inner;
+            if close {
+                ui.ctx().data_mut(|data| data.insert_temp(put_away, line));
+            }
             if let Some(followed) = followed {
                 self.ops.push(crate::session::SessionOp::Follow(followed));
             }

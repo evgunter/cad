@@ -2706,6 +2706,7 @@ NOT_BOUND = {
     "NaryAt": f"{GAP}: B-SITE which of a combine's runs refused, by member places",
     "SiteOn": f"{GAP}: B-SITE the body a cited entity lies in",
     "Failure": f"{GAP}: B-FAILURE a node's failure as one value",
+    "DECLARE_A_CUSP": f"{GAP}: B-FAILURE the words of the act a cusp failure offers",
     "FailureLever": f"{GAP}: B-FAILURE what a failure offers to change, resolved to the document",
     "WrittenUnits": f"{GAP}: B-FAILURE the units a failure is told in, as its author wrote them",
     "failure_notation": f"{GAP}: B-FAILURE the unit rule that chooses them",

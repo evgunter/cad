@@ -803,7 +803,7 @@ fn significant(x: f64, digits: i32) -> f64 {
     if x == 0.0 || !x.is_finite() {
         return x;
     }
-    let scale = 10f64.powi(digits - 1 - x.abs().log10().floor() as i32);
+    let scale = 10f64.powi(digits - 1 - decade(x.abs()));
     (x * scale).round() / scale
 }
 
@@ -813,8 +813,24 @@ fn significant_below(x: f64) -> f64 {
     if x <= 0.0 || !x.is_finite() {
         return x;
     }
-    let scale = 10f64.powi(2 - x.log10().floor() as i32);
+    let scale = 10f64.powi(2 - decade(x));
     (x * scale).floor() / scale
+}
+
+/// The decade a positive finite `x` lies in: the `e` with
+/// `10^e ≤ x < 10^(e+1)`, found by scaling rather than by the system's
+/// logarithm (DESIGN D9).
+fn decade(x: f64) -> i32 {
+    let (mut e, mut at) = (0, 1.0_f64);
+    while x >= at * 10.0 {
+        at *= 10.0;
+        e += 1;
+    }
+    while x < at {
+        at /= 10.0;
+        e -= 1;
+    }
+    e
 }
 
 /// **A clearance screen run whole**: every pair is metered, and the

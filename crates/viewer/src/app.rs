@@ -271,7 +271,7 @@ fn standing_controls(
     let offers =
         crate::recourse::offers(crate::recourse::Failure::Refused(&standing.refusal)).drawn;
     if let Some(crate::widgets::Taken::Op(op)) =
-        crate::widgets::offer_controls(ui, &offers, theme, notation)
+        crate::widgets::offer_controls(ui, &offers, theme, notation, false)
     {
         offered.push(op);
     }
@@ -2388,6 +2388,7 @@ impl ViewerApp {
                                 &row.offers,
                                 &self.theme,
                                 self.session.notation(),
+                                false,
                             ) {
                                 taken = Some(offer);
                             }
@@ -2877,6 +2878,7 @@ impl ViewerApp {
                     &offers,
                     &self.theme,
                     self.session.notation(),
+                    false,
                 ) {
                     self.offered.push(op);
                 }
@@ -2924,6 +2926,7 @@ impl ViewerApp {
                     &offers,
                     &self.theme,
                     self.session.notation(),
+                    false,
                 ) {
                     ops.push(op);
                 }
@@ -3075,6 +3078,9 @@ impl ViewerApp {
 
 impl eframe::App for ViewerApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // Before anything is drawn: every told run a frame draws is said
+        // in it.
+        crate::widgets::hold_working_notation(ui.ctx(), self.session.notation());
         if core::mem::take(&mut self.derived.release_focus) {
             crate::widgets::let_go_of_the_focused_edit(ui.ctx());
         }
@@ -9979,25 +9985,37 @@ mod properties_pane_tests {
         });
         let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
         driven.settle();
+        driven.select(Selection::Node(fillet));
         let painted = driven.quiet();
         let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
         let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
             Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
             other => panic!("the premise: the oversized fillet fails, got {other:?}"),
         };
-        let headline = failure.headline(driven.app.session.notation()).to_string();
+        let notation = driven.app.session.notation();
+        let headline = failure.headline(notation).to_string();
+        let title = failure.title.to_string();
         assert!(
-            headline.contains("setback does not fit across this face"),
+            headline.contains("does not fit in the"),
             "the premise: the clearance screen refuses: {headline}"
         );
-        assert!(
-            said(&headline),
-            "the callout paints the failure value's headline: {painted:?}"
+        // Runs only the callout paints: its title, and its headline alone
+        // (the status section paints them as one line), and the bound
+        // beside its lead.
+        let painted_exactly = |text: &str| painted.iter().filter(|(run, _)| run == text).count();
+        assert_eq!(
+            (painted_exactly(&title), painted_exactly(&headline)),
+            (1, 1),
+            "the callout paints the failure value's title and headline once each: {painted:?}"
         );
-        assert!(
-            said(" failed") && said("radius…") && said("under "),
-            "the callout names the node, offers the radius lead and states the size that fits: \
-             {painted:?}"
+        let bound = painted
+            .iter()
+            .filter(|(run, _)| run.starts_with("under "))
+            .count();
+        assert_eq!(
+            bound, 2,
+            "the bound is said beside the callout's lead and beside the field, and nowhere \
+             else: {painted:?}"
         );
         assert!(
             said("showing ") && said(" in place of "),
@@ -10206,10 +10224,10 @@ mod properties_pane_tests {
             .iter()
             .find(|row| row.id == extrude())
             .expect("the extrude's row");
-        let crate::tree::RowStatus::Failed { message, .. } = &failed.status else {
+        let crate::tree::RowStatus::Failed { failure, .. } = &failed.status else {
             panic!("the premise: no distance fails, got {:?}", failed.status)
         };
-        let text = message.to_string();
+        let text = failure.line.to_string();
         let name = crate::tree::spelled(&driven.app.session.doc().spoken(extrude()));
         let said = |landed: &[crate::pane::headless::Landed]| {
             landed

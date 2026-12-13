@@ -877,7 +877,6 @@ mod tests {
     /// A failed status, its words [`FAILURE`].
     fn failed() -> RowStatus {
         RowStatus::Failed {
-            message: FAILURE.into(),
             failure: Box::new(pncad::document::Failure::said(
                 pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 FAILURE.into(),
@@ -999,7 +998,6 @@ mod tests {
         let mut rows = graph.rows_mut();
         let failed = rows.next().expect("the profile");
         failed.status = RowStatus::Failed {
-            message: FAILURE.into(),
             failure: Box::new(pncad::document::Failure::said(
                 pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                 FAILURE.into(),

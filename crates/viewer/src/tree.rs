@@ -155,16 +155,13 @@ pub const THIS_DOCUMENT: &str = "this document";
 pub enum RowStatus {
     /// The node produced a value.
     Ok,
-    /// The node's own operation failed. `message` is the typed
-    /// error's own rendering, and `carried` the refusals it carries.
+    /// The node's own operation failed: the failure as one value, the
+    /// refusals it carries, and where it stands.
     Failed {
-        /// `NodeError::spoken` over the rows' document, its nodes
-        /// mentioned there.
-        message: Sentence,
         /// **The failure as one value** (`NodeError::failure`): what the
         /// Properties pane and the viewport's callout draw, in parts.
         failure: Box<pncad::document::Failure>,
-        /// **The refusals `message` points at and does not quote**, one
+        /// **The refusals the failure points at and does not quote**, one
         /// per level ([`carried_lines`]): another node's refusal, with
         /// its own recourse, said under this node's words exactly as
         /// that node's own document says it. Empty for a failure that carries
@@ -1325,7 +1322,11 @@ pub fn carried_lines(
 /// the read it lies in; one with no name says why it has none and where
 /// it lies, so the reader is told of every entry whether or not the
 /// viewport can light it.
-pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Sentence> {
+pub fn site_lines(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    kind: &NodeErrorKind,
+) -> Vec<Sentence> {
     kind.site()
         .iter()
         .map(|entry| {
@@ -1337,7 +1338,13 @@ pub fn site_lines(doc: &Doc<ProfileProgram>, kind: &NodeErrorKind) -> Vec<Senten
                 }
                 _ => false,
             };
-            pncad::document::spoken_by(&SiteLine(entry, said_by_its_name), doc)
+            // Said within the run's name tables: at the detail that tells
+            // it apart from the minter's other names, not its full address.
+            pncad::document::Said(
+                &SiteLine(entry, said_by_its_name),
+                Speaker::of(doc).within(evaluation),
+            )
+            .sentence()
         })
         .collect()
 }
@@ -1462,10 +1469,9 @@ fn status_of(
             message: cause_known.then(|| downstream_wording(&doc.spoken(through))),
         },
         Standing::Failed(error, evaluation) => RowStatus::Failed {
-            message: error.spoken(doc, evaluation),
             failure: Box::new(error.failure(doc, Speaker::of(doc).within(evaluation))),
             carried: carried_lines(doc, &error.kind, files),
-            site: site_lines(doc, &error.kind)
+            site: site_lines(doc, evaluation, &error.kind)
                 .into_iter()
                 .map(|line| SiteSaid { line, unlit: None })
                 .collect(),

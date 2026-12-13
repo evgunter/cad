@@ -15,7 +15,7 @@
 //! **Most of what is here draws one row or one field** from values the
 //! caller already holds, and returns what the user did with it. The
 //! rule that produces the exceptions is *a function that takes no
-//! `ui: &mut egui::Ui`*, and there are fifteen — re-derived from this
+//! `ui: &mut egui::Ui`*, and there are nineteen — re-derived from this
 //! file's own text by
 //! `roster_tests::the_helpers_that_take_no_ui_are_the_ones_named_here`,
 //! so the list below goes red rather than stale: `wrapped_in_region`,
@@ -30,7 +30,11 @@
 //! which mint a gesture's operations from its name; and [`drag_ops`]
 //! with [`drag_gesture_ops`], which read a `Response`; and
 //! [`let_go_of_the_focused_edit`], which writes a context's focus and
-//! memory, and [`open_door`], which leaves word in it for a door field.
+//! memory, and [`open_door`], which leaves word in it for a door field;
+//! and [`hold_working_notation`] with `working_notation`, and
+//! [`hold_bounds`] with [`held_bound`], which leave the frame's working
+//! notation and a failure's bounds in the context's memory and read
+//! them back where a sentence or a field is drawn.
 //!
 //! [`drag_ops`] is the one worth naming — it is the one mapping from a
 //! `DragValue` to session operations, and the whole reason a dragged
@@ -272,13 +276,10 @@ pub(crate) fn sentence_drawn(
         .iter()
         .map(|run| match run {
             Run::Words(words) => (words.clone(), None),
-            // A surface that chose a notation told the sentence in it
-            // before drawing it (`Sentence::told_in`); a told run left
-            // reads as its canonical telling, as the sentence's text does.
-            Run::Told(told) => (
-                told.in_notation(pncad::geom_core::Notation::CANONICAL),
-                None,
-            ),
+            // A surface that chose a notation (a failure's) told the
+            // sentence in it before drawing it; a told run left is said
+            // in the frame's working notation, never in metres by default.
+            Run::Told(told) => (told.in_notation(working_notation(ui)), None),
             Run::Mention(mention) => (
                 match mention.mentioned() {
                     Mentioned::Node(node) => crate::tree::spelled(node),
@@ -2383,6 +2384,10 @@ mod roster_tests {
             "drag_gesture_ops",
             "let_go_of_the_focused_edit",
             "open_door",
+            "hold_working_notation",
+            "working_notation",
+            "hold_bounds",
+            "held_bound",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -5705,6 +5710,7 @@ pub(crate) fn offer_controls(
     offers: &[crate::recourse::Offer],
     theme: &Theme,
     notation: crate::props::Notation,
+    with_bounds: bool,
 ) -> Option<Taken> {
     use crate::recourse::Offer;
     let mut taken = None;
@@ -5722,7 +5728,7 @@ pub(crate) fn offer_controls(
                         Offer::Unoffered(_) => unreachable!("words have no control"),
                     });
                 }
-                if let Some(bound) = offer.bound(notation) {
+                if let Some(bound) = offer.bound(notation).filter(|_| with_bounds) {
                     ui.label(crate::app::voiced(
                         egui::RichText::new(bound).strong(),
                         theme,
@@ -5738,6 +5744,73 @@ pub(crate) fn offer_controls(
         }
     }
     taken
+}
+
+/// **Holds, for this frame, the bounds `node`'s failure states for its
+/// slots** — "under 50 mm" for its radius — told for a reader working
+/// in `notation`, where the field each lead opens reads them
+/// ([`held_bound`]). The status section holds them as it draws the
+/// failure, before the node's rows are drawn.
+pub(crate) fn hold_bounds(
+    ctx: &egui::Context,
+    node: pncad::document::RecipeNodeId,
+    offers: &[crate::recourse::Offer],
+    notation: crate::props::Notation,
+) {
+    let bounds: Vec<(pncad::document::SlotId, String)> = offers
+        .iter()
+        .filter_map(|offer| match offer {
+            crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot, .. }) => {
+                Some((*slot, offer.bound(notation)?))
+            }
+            _ => None,
+        })
+        .collect();
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(("failure bounds", node)), bounds));
+}
+
+/// The bound `node`'s failure states for `slot`, as this frame's status
+/// section held it ([`hold_bounds`]).
+pub(crate) fn held_bound(
+    ctx: &egui::Context,
+    node: pncad::document::RecipeNodeId,
+    slot: pncad::document::SlotId,
+) -> Option<String> {
+    ctx.data(|data| {
+        data.get_temp::<Vec<(pncad::document::SlotId, String)>>(egui::Id::new((
+            "failure bounds",
+            node,
+        )))
+    })?
+    .into_iter()
+    .find_map(|(at, bound)| (at == slot).then_some(bound))
+}
+
+/// The key the frame's working notation is held under in egui's
+/// memory ([`hold_working_notation`]).
+const WORKING_NOTATION: &str = "the frame's working notation";
+
+/// **Holds the frame's working notation where every drawn sentence reads
+/// it**: a told run that reaches the screen untold is said in it
+/// ([`sentence`]). Set before the frame's panes are drawn.
+pub(crate) fn hold_working_notation(ctx: &egui::Context, notation: crate::props::Notation) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(WORKING_NOTATION), notation));
+}
+
+/// The frame's working notation ([`hold_working_notation`]). A frame
+/// that draws a told run without having held one is a viewer bug, and a
+/// debug assertion (on in every profile) says so; past it the run reads
+/// in metres and radians, the text no reader chose.
+fn working_notation(ui: &egui::Ui) -> crate::props::Notation {
+    let held = ui
+        .ctx()
+        .data(|data| data.get_temp(egui::Id::new(WORKING_NOTATION)));
+    debug_assert!(
+        held.is_some(),
+        "a told run reached the screen in a frame that held no working notation \
+         (`widgets::hold_working_notation`)"
+    );
+    held.unwrap_or(pncad::geom_core::Notation::CANONICAL)
 }
 
 /// **A kernel sentence drawn by [`sentence`]**: a mention inside one

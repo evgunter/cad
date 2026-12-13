@@ -707,7 +707,7 @@ fn failed_badge(path: &Path, node: RecipeNodeId, tol: Tol) -> String {
     let rows = session.tree_rows();
     let row = common::row_of(&rows, node);
     let message = match &row.status {
-        RowStatus::Failed { message, .. } => message.to_string(),
+        RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("expected the instance to fail, got {other:?}"),
     };
     assert_eq!(row.status.badge(), "FAILED");
@@ -845,7 +845,7 @@ fn every_unresolved_part_badge_meets_the_refusal_standard() {
     let mut session = DocSession::inline(held.doc().clone(), tol);
     session.pump();
     let none = match &common::status_of(&session.tree_rows(), instance) {
-        RowStatus::Failed { message, .. } => message.to_string(),
+        RowStatus::Failed { failure, .. } => failure.line.to_string(),
         other => panic!("an instance with no file fails, got {other:?}"),
     };
     assert!(

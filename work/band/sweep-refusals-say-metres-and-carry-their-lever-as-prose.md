@@ -30,21 +30,31 @@ still writes `{} m` or a `ClassifiedMargin` in metres, and its recourse as
 a `FILLET3_*_RECOURSE` sentence; the knife, ball-room and spine arms have
 a size lever whose bound the decision holds.
 
-## Census (as of the branch `ux/failure-at-site`'s merge base)
+## Census (at `ux/failure-at-site`'s head, 2026-12-13)
 
 Pattern A, a unit written after a formatted number
-(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 18 lines.
+(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 18 lines, of
+which 5 sit in a test module (after the file's first
+`#[cfg(test)]`) and are no refusal. The 13 production lines:
 
-- `crates/sweep/src/blend/mod.rs`: 9
-- `crates/sweep/src/blend/junction.rs`: 2
-- `crates/sweep/src/blend/reach.rs`: 2
-- `crates/sweep/src/revolve/tube.rs`: 2
-- `crates/sweep/src/extrude.rs`: 1
-- `crates/sweep/src/blend/open/end_face.rs`: 1
-- `crates/sweep/src/test_support/rims.rs`: 1
+- `crates/sweep/src/blend/mod.rs:827`
+- `crates/sweep/src/blend/mod.rs:828`
+- `crates/sweep/src/blend/mod.rs:2621`
+- `crates/sweep/src/blend/mod.rs:2622`
+- `crates/sweep/src/blend/mod.rs:2698`
+- `crates/sweep/src/blend/mod.rs:2703`
+- `crates/sweep/src/blend/mod.rs:2709`
+- `crates/sweep/src/blend/mod.rs:2710`
+- `crates/sweep/src/blend/mod.rs:2716`
+- `crates/sweep/src/extrude.rs:502`
+- `crates/sweep/src/revolve/tube.rs:288`
+- `crates/sweep/src/revolve/tube.rs:294`
+- `crates/sweep/src/test_support/rims.rs:719`
+
 
 Pattern B, a recourse written as prose (`Recourse: ` literals and
-`*_RECOURSE: &str` constants): 95 lines.
+`*_RECOURSE: &str` constants): 95 lines, by file. Each is a
+lever said in words, which a door cannot offer:
 
 - `crates/sweep/src/blend/mod.rs`: 48
 - `crates/sweep/src/skin.rs`: 17
@@ -58,11 +68,9 @@ Pattern B, a recourse written as prose (`Recourse: ` literals and
 
 **What the patterns cannot match.** A unit written by a separate
 `write_str`, a `concat!`, or a helper (`Measured`, `ClassifiedMargin`'s
-`Display`, `{:e}` margins with no unit word: 17 `{:e}` lines
-here, the second pass); a recourse built from `format!` pieces with no
-`Recourse:` literal; and test-module messages, which the patterns count
-and which are no refusal (triage drops them). The counts are a census,
-not a hit list of defects.
+`Display`, a `{:e}` margin with no unit word); a recourse built from
+`format!` pieces with no `Recourse:` literal. The first-`#[cfg(test)]`
+split misfiles a production item written after a file's test module.
 
 ## What to do
 

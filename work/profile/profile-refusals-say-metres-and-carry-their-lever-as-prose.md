@@ -27,16 +27,19 @@ Done in the first unit: `PathError::JunctionCusp` writes its story apart
 notation. `ProfileError` (validation) has no `Tell` at all, so
 `NodeErrorKind::Profile` and `RepeatedProfile` still say it in metres.
 
-## Census (as of the branch `ux/failure-at-site`'s merge base)
+## Census (at `ux/failure-at-site`'s head, 2026-12-13)
 
 Pattern A, a unit written after a formatted number
-(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 4 lines.
+(`\{[^}"]*\} m\b`, `\} m[ ,.)]`, `\} rad\b`): 4 lines, of
+which 4 sit in a test module (after the file's first
+`#[cfg(test)]`) and are no refusal. The 0 production lines:
 
-- `crates/profile/src/seg.rs`: 2
-- `crates/profile/src/path.rs`: 2
+- none
+
 
 Pattern B, a recourse written as prose (`Recourse: ` literals and
-`*_RECOURSE: &str` constants): 33 lines.
+`*_RECOURSE: &str` constants): 33 lines, by file. Each is a
+lever said in words, which a door cannot offer:
 
 - `crates/profile/src/path.rs`: 18
 - `crates/profile/src/fillet_recourse.rs`: 11
@@ -44,11 +47,9 @@ Pattern B, a recourse written as prose (`Recourse: ` literals and
 
 **What the patterns cannot match.** A unit written by a separate
 `write_str`, a `concat!`, or a helper (`Measured`, `ClassifiedMargin`'s
-`Display`, `{:e}` margins with no unit word: 52 `{:e}` lines
-here, the second pass); a recourse built from `format!` pieces with no
-`Recourse:` literal; and test-module messages, which the patterns count
-and which are no refusal (triage drops them). The counts are a census,
-not a hit list of defects.
+`Display`, a `{:e}` margin with no unit word); a recourse built from
+`format!` pieces with no `Recourse:` literal. The first-`#[cfg(test)]`
+split misfiles a production item written after a file's test module.
 
 ## What to do
 

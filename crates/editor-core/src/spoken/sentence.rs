@@ -197,8 +197,9 @@ pub enum Run {
 /// notation it chose ([`Sentence::told_in`]). Its text where no
 /// notation is chosen is the canonical one.
 ///
-/// Two are equal when their dumps are: what it keeps is any telling,
-/// which cannot be asked for its parts, and its dump is its data.
+/// Two are equal when their dumps are (its `PartialEq` compares the two
+/// `Debug` texts): what it keeps is any telling, which cannot be asked
+/// for its parts, and its dump is its data, floats exactly.
 #[derive(Clone)]
 pub struct ToldText(geom_core::Sentence);
 
@@ -232,9 +233,11 @@ impl PartialEq for ToldText {
 
 impl Eq for ToldText {}
 
-// What it keeps is read and never written: a panic part-way through
-// telling it leaves nothing half-changed.
+// Unwind-safe: a panic part-way through holding one leaves nothing
+// half-changed, since the kept telling is never written after `new`.
 impl std::panic::UnwindSafe for ToldText {}
+// Ref-unwind-safe: a `&ToldText` reaches only `Tell::tell` and `Debug`,
+// which read the kept value and write only to their formatter.
 impl std::panic::RefUnwindSafe for ToldText {}
 
 /// **A sentence as a value**: words, written through [`fmt::Write`],
@@ -282,7 +285,7 @@ impl Sentence {
     /// **This sentence in `notation`**: each told run said in it as
     /// words, the mentions kept. The surface that shows a sentence asks
     /// for it in the notation the failure's reader reads
-    /// ([`crate::NodeError::notation`]); its `Display` is the
+    /// ([`crate::Failure::notation`]); its `Display` is the
     /// canonical telling.
     #[must_use]
     pub fn told_in(&self, notation: geom_core::Notation) -> Sentence {

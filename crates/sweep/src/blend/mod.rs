@@ -2436,30 +2436,42 @@ impl Tell for ClearanceHeadline {
     fn tell(&self, notation: Notation, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let fit = &self.fit;
         let (setback, room) = (
-            fit.setback_beside_room
-                .first()
-                .told_in(notation)
-                .to_string(),
+            fit.setback_beside_room.first(),
             fit.setback_beside_room.second(),
         );
-        let room = format!("{} {}", room.told_in(notation), fit.room.words());
+        let words = fit.room.words();
         match (&fit.size, self.cross_chain) {
             (_, true) => write!(
                 f,
-                "the two blends' setbacks, {setback} together, do not fit in the {room}"
+                "the two blends' setbacks, {} together, do not fit in the {} {words}",
+                setback.told_in(notation),
+                room.told_in(notation)
             ),
-            (Some(size), false) => {
-                let size = size.told_in(notation).to_string();
-                if size == setback {
-                    write!(f, "a {size} blend does not fit in the {room}")
-                } else {
-                    write!(
-                        f,
-                        "a {size} blend sets back {setback}, more than the {room}"
-                    )
-                }
+            // The size typed, and the setback it makes where that reads
+            // otherwise.
+            (Some(size), false)
+                if size.told_in(notation).to_string() == setback.told_in(notation).to_string() =>
+            {
+                write!(
+                    f,
+                    "a {} blend does not fit in the {} {words}",
+                    size.told_in(notation),
+                    room.told_in(notation)
+                )
             }
-            (None, false) => write!(f, "the {setback} setback does not fit in the {room}"),
+            (Some(size), false) => write!(
+                f,
+                "a {} blend sets back {}, more than the {} {words}",
+                size.told_in(notation),
+                setback.told_in(notation),
+                room.told_in(notation)
+            ),
+            (None, false) => write!(
+                f,
+                "the {} setback does not fit in the {} {words}",
+                setback.told_in(notation),
+                room.told_in(notation)
+            ),
         }
     }
 }

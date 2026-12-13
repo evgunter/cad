@@ -614,65 +614,71 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
     }
 }
 
-/// **A node's own failure's offers**: its levers as data, in the order
-/// its decision names them ([`pncad::document::Failure::levers`]); the
-/// placement editor a refused bundle's recourse names; and the words for
-/// an act no door here takes.
+/// **A node's own failure's offers**, its failure value built here
+/// ([`failure_offers`]).
 fn node_offers(current: Current<'_>, error: &NodeError) -> Vec<Offer> {
     let doc = current.doc();
-    let failure = error.failure(doc, Speaker::of(doc));
-    let written = failure.written;
+    failure_offers(
+        Some(current),
+        &error.failure(doc, Speaker::of(doc)),
+        &error.kind,
+    )
+}
+
+/// **A node's own failure's offers, from its failure value**: its levers
+/// as data, in the order its decision names them
+/// ([`pncad::document::Failure::levers`]); the placement editor a
+/// refused bundle's recourse names; and the words for an act no door
+/// here takes. Read off a run that is not `current`, an act that edits
+/// the document is said in words, and a lead, which opens a field and
+/// edits nothing, is still offered.
+pub fn failure_offers(
+    current: Option<Current<'_>>,
+    failure: &pncad::document::Failure,
+    kind: &NodeErrorKind,
+) -> Vec<Offer> {
     let mut offers: Vec<Offer> = failure
         .levers
-        .into_iter()
-        .map(|lever| lever_offer(doc, lever, written))
+        .iter()
+        .map(|lever| lever_offer(current, lever, failure.written))
         .collect();
-    offers.extend(kind_offers(&error.kind));
+    match current {
+        Some(_) => offers.extend(kind_offers(kind)),
+        None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
+    }
     offers
 }
 
 /// **A failure's lever as this viewer offers it**: a slot's field
 /// opened, its bound stated beside it; a cusp declared in one click,
-/// since the failure determines it whole; plain words for the rest.
+/// since the failure determines it whole, where the run is current;
+/// plain words for the rest.
 fn lever_offer(
-    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-    lever: FailureLever,
+    current: Option<Current<'_>>,
+    lever: &FailureLever,
     written: pncad::document::WrittenUnits,
 ) -> Offer {
     match lever {
         FailureLever::Slot { node, slot, under } => Offer::Lead(Lead::Slot {
             written,
-            label: lever_label(&FailureLever::Slot {
-                node,
-                slot,
-                under: None,
-            }),
-            node,
-            slot,
-            under,
+            label: format!("{}…", lever.words()),
+            node: *node,
+            slot: *slot,
+            under: under.clone(),
         }),
         FailureLever::DeclareCusp {
             profile,
             loop_,
             step,
-        } => match crate::sketch::declare_cusp(doc, profile, loop_, step) {
-            Some(op) => Offer::commit(DECLARE_A_CUSP, op),
-            None => Offer::Unoffered(Unoffered::Said("declare a cusp at the junction")),
+        } => match current
+            .and_then(|current| crate::sketch::declare_cusp(current.doc(), *profile, *loop_, *step))
+        {
+            Some(op) => Offer::commit(lever.words(), op),
+            None => Offer::Unoffered(Unoffered::Said(pncad::document::DECLARE_A_CUSP)),
         },
         FailureLever::Words(words) => Offer::Unoffered(Unoffered::Said(words)),
-        // `FailureLever` is the evaluation layer's closed set, matched
-        // whole: a lever it gains fails to compile here.
     }
 }
-
-/// The control's label for a lever that opens a field: the slot's name
-/// and the ellipsis every control that opens a form wears.
-fn lever_label(lever: &FailureLever) -> String {
-    format!("{}…", lever.words())
-}
-
-/// The label of the control that declares a cusp a failure names.
-pub const DECLARE_A_CUSP: &str = "Declare a cusp here";
 
 /// **The offers a node's failure `kind` makes** apart from its levers.
 fn kind_offers(kind: &NodeErrorKind) -> Vec<Offer> {

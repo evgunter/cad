@@ -507,8 +507,12 @@ impl Message {
         for run in said.into().runs() {
             out.append(match run {
                 Run::Words(words) => unmarked(words),
+                // Kept told, so the surface that draws it says it in its
+                // reader's notation (`widgets::sentence`).
                 Run::Told(told) => {
-                    unmarked(&told.in_notation(pncad::geom_core::Notation::CANONICAL))
+                    let mut kept = Sentence::new();
+                    kept.told(told.clone());
+                    kept
                 }
                 Run::Mention(mention) => {
                     let spelled = Sentence::from(mention.clone()).to_string();
@@ -4162,7 +4166,6 @@ mod tests {
         let states: usize = [
             RowStatus::Ok,
             RowStatus::Failed {
-                message: Sentence::new(),
                 failure: Box::new(pncad::document::Failure::said(
                     RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                     Sentence::new(),

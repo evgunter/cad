@@ -217,11 +217,11 @@ fn assert_the_mate_is_blamed(
     let Some(NodeResult::Failed(error)) = ev.result(mate) else {
         panic!("the mate must be Failed in the evaluation");
     };
-    let RowStatus::Failed { message, .. } = &mate_row else {
+    let RowStatus::Failed { failure, .. } = &mate_row else {
         panic!("the mate's row is the failure: {mate_row:?}");
     };
     assert_eq!(
-        *message,
+        failure.line,
         error.spoken(doc, ev),
         "the mate's row is the cause and carries the fault's own words"
     );

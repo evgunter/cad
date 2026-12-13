@@ -1370,20 +1370,9 @@ impl ViewerBehavior<'_> {
                 );
             }
         });
-        // The bound the node's failure states for this slot, said once
-        // more beside the field its lever opens.
-        if let Some(bound) = self
-            .session
-            .current()
-            .and_then(|current| current.node(node))
-            .map(|ran| crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn)
-            .into_iter()
-            .flatten()
-            .find(|offer| {
-                matches!(offer, crate::recourse::Offer::Lead(crate::recourse::Lead::Slot { slot, .. }) if *slot == row.slot)
-            })
-            .and_then(|offer| offer.bound(*self.notation))
-        {
+        // The bound the node's failure states for this slot, beside the
+        // field its lead opens.
+        if let Some(bound) = crate::widgets::held_bound(ui.ctx(), node, row.slot) {
             crate::widgets::message_toned(ui, bound, &self.theme, Tone::Actionable);
         }
         self.slot_readings_ui(ui, node, row);

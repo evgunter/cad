@@ -129,7 +129,9 @@ pub(crate) fn status_ui(
         Some(Readout::Value(_) | Readout::Empty(_)) | None => {}
     }
     if !row.offers.is_empty() {
-        clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme, notation);
+        // The bound a lead states is said beside the field it opens
+        // (`widgets::held_bound`), not here.
+        clicks.offered = crate::widgets::offer_controls(ui, &row.offers, theme, notation, false);
     }
     clicks
 }
@@ -164,7 +166,11 @@ fn failure_ui(
             ui.add_space(nested_indent(ui, nesting));
             ui.weak(&carried.document);
         });
-        follow(said_at(ui, nesting, &carried.line, on_screen, theme));
+        // A part's node is told in this failure's notation: one failure
+        // reads in one notation, and the part's written units are not at
+        // hand here.
+        let line = carried.line.told_in(failure.notation(notation));
+        follow(said_at(ui, nesting, &line, on_screen, theme));
     }
     // Every entry of its site: the ones the viewport lights on a
     // stand-in and the ones it cannot, said.
@@ -304,6 +310,7 @@ impl ViewerBehavior<'_> {
             return;
         };
         crate::marks::say_unlit(std::slice::from_mut(&mut row), self.site);
+        crate::widgets::hold_bounds(ui.ctx(), node, &row.offers, *self.notation);
         let clicks = status_ui(ui, &row, self.session.doc(), &self.theme, *self.notation);
         if let Some(followed) = clicks.followed {
             self.ops.push(SessionOp::Follow(followed));
@@ -444,7 +451,6 @@ mod tests {
             which: None,
             placements: Vec::new(),
             status: RowStatus::Failed {
-                message: FAILURE.into(),
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                     FAILURE.into(),
@@ -471,7 +477,6 @@ mod tests {
         ];
         let row = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                     FAILURE.into(),
@@ -984,7 +989,7 @@ mod tests {
     fn a_failed_measure_paints_its_failure_and_no_value() {
         let fixture = measure_fixture();
         let row = fixture.row(fixture.failed);
-        let RowStatus::Failed { message, .. } = &row.status else {
+        let RowStatus::Failed { failure, .. } = &row.status else {
             panic!("the premise: a distance over zero fails: {:?}", row.status)
         };
         assert_eq!(
@@ -994,7 +999,7 @@ mod tests {
             vec![
                 STATUS_LEAD.to_owned(),
                 "FAILED".to_owned(),
-                message.to_string()
+                failure.line.to_string()
             ],
             "the status: the badge and the words"
         );
@@ -1388,7 +1393,6 @@ mod tests {
 
         let words = TreeRow {
             status: RowStatus::Failed {
-                message: seam.to_string().into(),
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                     seam.to_string().into(),
@@ -1430,7 +1434,6 @@ mod tests {
         ];
         let failed = TreeRow {
             status: RowStatus::Failed {
-                message: FAILURE.into(),
                 failure: Box::new(pncad::document::Failure::said(
                     pncad::document::RecipeNodeId::new(0, test_utils::refusal::tagged(1)),
                     FAILURE.into(),

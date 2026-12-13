@@ -25,7 +25,7 @@ pub(crate) mod class;
 mod counters;
 mod failure;
 mod framed;
-pub use failure::{Failure, FailureLever, WrittenUnits, failure_notation};
+pub use failure::{DECLARE_A_CUSP, Failure, FailureLever, WrittenUnits, failure_notation};
 pub mod measure;
 pub mod members;
 mod memo;

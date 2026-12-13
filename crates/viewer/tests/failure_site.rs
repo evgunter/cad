@@ -322,7 +322,14 @@ fn a_site_entry_nothing_lights_is_said_with_why() {
             at: None,
         }),
     };
-    let lines: Vec<String> = viewer::tree::site_lines(&doc, &kind)
+    let evaluation = pncad::document::evaluate::<f64>(
+        &doc,
+        None,
+        &pncad::document::CancelToken::new(),
+        &pncad::document::EvalOptions::default(),
+        tol,
+    );
+    let lines: Vec<String> = viewer::tree::site_lines(&doc, &evaluation, &kind)
         .iter()
         .map(ToString::to_string)
         .collect();

@@ -101,7 +101,8 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
         .account(Notation::DEFAULT)
         .expect("the clearance decision writes its account");
     assert!(
-        account.to_string().contains("more than the 50 mm between") && !account.to_string().contains(" m "),
+        account.to_string().contains("more than the 50 mm between")
+            && !account.to_string().contains(" m "),
         "the account's numbers are told in mm too: {account}"
     );
     let Some(FailureLever::Slot {
@@ -170,7 +171,10 @@ fn the_unit_rule_reads_the_lever_slot_first_and_the_working_notation_last() {
         "the flattened sentence, read by no one in particular, is canonical: {whole}"
     );
     assert!(
-        whole.told_in(notation).to_string().contains("50 mm between"),
+        whole
+            .told_in(notation)
+            .to_string()
+            .contains("50 mm between"),
         "the same sentence told in the failure's notation reads mm: {whole}"
     );
 }
@@ -214,7 +218,10 @@ fn a_reversing_junction_offers_to_declare_its_cusp() {
 fn chain(points: &[[f64; 2]]) -> LoopProgram<Formula> {
     let mut steps = vec![ProgramStep::At([mm(points[0][0]), mm(points[0][1])])];
     for p in &points[1..] {
-        steps.push(ProgramStep::LineTo(ProgramTarget::Point([mm(p[0]), mm(p[1])])));
+        steps.push(ProgramStep::LineTo(ProgramTarget::Point([
+            mm(p[0]),
+            mm(p[1]),
+        ])));
     }
     steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     LoopProgram::Chain(steps)
