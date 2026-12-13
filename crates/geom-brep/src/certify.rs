@@ -3131,7 +3131,7 @@ pub enum SplineFootAt<T> {
         t: T,
         /// How far along the carrier, in metres, another candidate the
         /// check admits could lie from `t`'s point.
-        reach: f64,
+        along: f64,
     },
     /// An end of the domain: the distance falls past it, so the end is
     /// the carrier's nearest point near the seed, not a point the move
@@ -3176,7 +3176,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> SplineFoot<T> {
                 admit(&found, point, &jet, band)
                     .map(|(t, reach)| SplineFootAt::Admitted {
                         t,
-                        reach: reach.along(),
+                        along: reach.along(),
                     })
                     .map_err(FootUnsettled::Refused)
             }

@@ -56,9 +56,7 @@ struct Case {
 
 fn cases() -> Vec<Case> {
     use core::f64::consts::FRAC_PI_4;
-    // Rounded to nearest, so π/4 lies within a unit in the last place of
-    // the constant.
-    let ulp = f64::EPSILON * FRAC_PI_4;
+    // Rounded to nearest, so π/4 lies between the constant's neighbours.
     vec![
         Case {
             what: "a line",
@@ -75,7 +73,7 @@ fn cases() -> Vec<Case> {
             carrier: unit_circle(),
             q: Point3::new(1.5, 1.5, 0.0),
             seed: 0.2,
-            exact: (FRAC_PI_4 - ulp, FRAC_PI_4 + ulp),
+            exact: (FRAC_PI_4.next_down(), FRAC_PI_4.next_up()),
         },
         // The point stands 0.125 along the normal `(−0.75, 3)` from
         // `C(1/2) = (1.5, 0.125)`, so the residual is zero there exactly.

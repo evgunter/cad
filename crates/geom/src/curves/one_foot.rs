@@ -52,13 +52,8 @@ const REFINE_STEPS: usize = 64;
 const STEP_HALVINGS: usize = 16;
 
 /// The widenings of the bracket the search tries, each twice the last,
-/// from [`BRACKET_FIRST`] of `1 + |t|` to about a sixteenth of it.
+/// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
 const BRACKET_TRIES: usize = 48;
-
-/// The first bracket's half width, in units of `1 + |t|`: a unit in the
-/// last place. The bracket's length along the carrier is its reach, so
-/// it is widened only as far as the residual's reading needs.
-const BRACKET_FIRST: f64 = f64::EPSILON;
 
 /// **A root of the along-residual and the enclosure its search proved**:
 /// only [`search`] makes one, so a candidate stands beside a bracket a
@@ -220,7 +215,9 @@ pub fn search<V: Decide<Value = V>>(
     // The narrowest bracket about `t` whose sign change is proved, with
     // its proof's record.
     let bracket_about = |t: f64| {
-        let mut half = BRACKET_FIRST * (1.0 + t.abs());
+        // A unit in the last place of `1 + |t|`.
+        let unit = 1.0 + t.abs();
+        let mut half = unit.next_up() - unit;
         for _ in 0..BRACKET_TRIES {
             let (a, b) = (clamp(t - half), clamp(t + half));
             if a < b {
@@ -273,11 +270,10 @@ pub fn search<V: Decide<Value = V>>(
     };
     splice(record);
     // Rounded up: the width, then the length at the bound.
-    let width = (b - a) * (1.0 + 2.0 * f64::EPSILON);
     FootSearch::Root(Enclosed {
         candidate: t,
         bracket: (a, b),
-        reach: width * speed_hi(a, b) * (1.0 + 2.0 * f64::EPSILON),
+        reach: ((b - a).next_up() * speed_hi(a, b)).next_up(),
     })
 }
 

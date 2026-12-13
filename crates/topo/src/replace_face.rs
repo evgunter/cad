@@ -4303,7 +4303,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             let t_new = match root {
                 Some(t) => t,
                 None => {
-                    let (t_new, clamped_at, reach) = match &carrier {
+                    let (t_new, clamped_at, along) = match &carrier {
                         Curve3::Nurbs(spline) => {
                             let foot =
                                 spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
@@ -4316,7 +4316,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                                         edge,
                                         error,
                                     })?;
-                            (found.t, found.clamped, found.reach)
+                            (found.t, found.clamped, found.along)
                         }
                         // An edge is read on its clamped view, a spline.
                         Curve3::Periodic(_) => {
@@ -4339,7 +4339,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                     let on = carrier.eval(t_new);
                     corner_beyond_range(vertex, [(on, point)])?;
                     let gap = on.distance(point);
-                    if !gap_within_eps_reaching(gap, reach, tol, band)? {
+                    if !gap_within_eps_along(gap, along, tol, band)? {
                         let Some(end) = clamped_at else {
                             return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                         };
@@ -4703,9 +4703,9 @@ fn carrier_foot<T: Decide>(
     use geom::one_foot::HeldEnd;
     let ((lo, hi), (held_lo, held_hi)) = (carrier.domain(), carrier.knot_values().domain());
     Ok(match foot? {
-        geom_brep::SplineFootAt::Admitted { t, reach } => CarrierFoot {
+        geom_brep::SplineFootAt::Admitted { t, along } => CarrierFoot {
             t,
-            reach,
+            along,
             clamped: None,
             place: t
                 .structure_bracket()
@@ -4713,13 +4713,13 @@ fn carrier_foot<T: Decide>(
         },
         geom_brep::SplineFootAt::End(HeldEnd::Lo) => CarrierFoot {
             t: held_lo,
-            reach: 0.0,
+            along: 0.0,
             clamped: Some(lo),
             place: lo,
         },
         geom_brep::SplineFootAt::End(HeldEnd::Hi) => CarrierFoot {
             t: held_hi,
-            reach: 0.0,
+            along: 0.0,
             clamped: Some(hi),
             place: hi,
         },
@@ -4731,7 +4731,7 @@ struct CarrierFoot<T> {
     /// The stored parameter.
     t: T,
     /// How far along, in metres, another candidate could lie.
-    reach: f64,
+    along: f64,
     /// The domain end the foot stands at, where it does.
     clamped: Option<f64>,
     /// The place the foot stands at, compared and never stored.
@@ -4739,16 +4739,16 @@ struct CarrierFoot<T> {
 }
 
 /// **Whether a gap read at an admitted foot is within ε for every
-/// candidate within `reach` of it** ([`gap_within_eps`]): within where the
+/// candidate within `along` of it along the carrier** ([`gap_within_eps`]): within where the
 /// farthest candidate's gap is, past where the nearest's is, and
 /// otherwise the straddle of the two under the same row.
-fn gap_within_eps_reaching<T: Decide>(
+fn gap_within_eps_along<T: Decide>(
     gap: T,
-    reach: f64,
+    along: f64,
     tol: Tol,
     band: Band,
 ) -> Result<bool, ReplaceFaceError<T>> {
-    if reach == 0.0 {
+    if along == 0.0 {
         return gap_within_eps(gap, tol, band);
     }
     let read = |less: f64| {
@@ -4762,11 +4762,11 @@ fn gap_within_eps_reaching<T: Decide>(
             ReplaceFaceError::Escalated { source }
         })
     };
-    let far = read(reach)?;
+    let far = read(along)?;
     if !past_eps(&far) {
         return Ok(true);
     }
-    let near = read(-reach)?;
+    let near = read(-along)?;
     if past_eps(&near) {
         return Ok(false);
     }
@@ -5275,7 +5275,7 @@ fn read_ends<T: Decide>(
     let carrier = &plan.spec.carrier;
     let span = plan.spec.param_end - plan.spec.param_start;
     // How far along another candidate each end's foot admits could lie.
-    let mut reaches = (0.0, 0.0);
+    let mut alongs = (0.0, 0.0);
     let (t0, t1) = match carrier {
         Curve3::Nurbs(spline) => {
             let lane = spline_foot.ok_or(ReplaceFaceError::NurbsLaneUnsupported {
@@ -5285,11 +5285,11 @@ fn read_ends<T: Decide>(
             let (lo, hi) = seeds.unwrap_or_else(|| spline.knot_values().domain());
             let foot = |p, seed| {
                 carrier_foot(lane.carrier_foot(spline, p, seed, band), spline)
-                    .map(|found| (found.t, found.reach))
+                    .map(|found| (found.t, found.along))
                     .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
             };
             let ((t0, r0), (t1, r1)) = (foot(p_start, lo)?, foot(p_end, hi)?);
-            reaches = (r0, r1);
+            alongs = (r0, r1);
             (t0, t1)
         }
         c => {
@@ -5321,8 +5321,8 @@ fn read_ends<T: Decide>(
     }
     // Within ε at the admitted feet: and at every candidate their checks
     // admit, or the reading escalates.
-    for (((vertex, ..), gap), reach) in ends.iter().zip(gaps).zip([reaches.0, reaches.1]) {
-        if reach > 0.0 && !gap_within_eps_reaching(gap, reach, tol, band)? {
+    for (((vertex, ..), gap), along) in ends.iter().zip(gaps).zip([alongs.0, alongs.1]) {
+        if along > 0.0 && !gap_within_eps_along(gap, along, tol, band)? {
             return Err(ReplaceFaceError::VertexDisagreement {
                 vertex: *vertex,
                 gap,

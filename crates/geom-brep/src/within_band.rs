@@ -391,7 +391,7 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
 pub trait ScalarLanes:
-    Decide + geom_core::Real<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
+    Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
 {
     /// **The within-band reader** on this scalar's value channel, as
     /// `reader` takes it: whether `carrier` over `params` stays within
