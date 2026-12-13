@@ -51,3 +51,18 @@
   - What moved A (back to "derive the projection"): the fact supplied (the review's pin was against the trait that took any lift), not B's position.
   - B found a defect for the implementing unit: O5 as ratified reads an approximating face's certificate by its support; `validate` derives it on every call.
 - A last question to both, 02:04Z, the same words: what the slot's type promises in place of O2's "an uncertified approximating surface is unrepresentable", and which doors put an approximating surface on a slot.
+- Replies to the last question: **A** and **B** within two minutes (`round-5/A.md`, `round-5/B.md`). Both: the slot takes over O2's promise by privacy, with three private cases (pending; a surface of any other kind; an approximating surface with `T::Carries<OffsetCertificate>`) and constructors that certify, carry, or refuse the approximating kind. They differed on one thing: A had `Described`'s payload a surface type with no approximating variant (splitting `Surface` into seven exact kinds plus the approximating one); B kept the closed eight-kind enum with a refusing constructor. Each was sent the other's reply (02:05Z); A withdrew the split (it costs every reader of a surface a second enum, and the private slot gives the same promise), B held. **Agreed: the closed enum and the private three-case slot.** The PR body's closing paragraph states it.
+
+## To Ev
+
+- `[ev]` PR **9095**, opened 2026-12-13T02:06Z: "[ev] An approximating surface's certificate sits on the body's face record, not in the surface". One decision (the ratified wording of DESIGN `[surfaces]` and the at-rest validity row; O2's sentence changes with the implementing unit). Both round-4 `For Ev` sections verbatim, labels only. Row half committed on the PR's branch at `334cfec0feb` (two-designers table).
+- The rest of the agreed state is not Ev's (no ratified text changes): the two doors, no certificate over a scalar, the closure doors going, no embedding into a dual, the bare fields becoming `T::Carries`, the proof types deriving the projection. Rows: `a-scalar-crossing-has-three-spellings…` (on the map's branch; updated when PR 8523 lands), `a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual` (P1 M, open), `an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support` (P1 H, parked on 9095).
+
+## The designers, as the harness reports them (read 2026-12-13T02:08Z, both idle, after their last reply)
+
+| label | session | served model | output | cache read | cache write | input | cost USD |
+|---|---|---|---|---|---|---|---|
+| A | `session_013QoYWYkwKLaGGn6doTmXkQ` | `claude-opus-5-5` (Opus 5.5) | 79,143 | 17,910,217 | 238,319 | 1,779 | 7.08 |
+| B | `session_013QoYWYFQ4RLe18XdhXeG77` | `claude-fable-5-2` (Fable 5.2) | 80,680 | 15,301,477 | 231,997 | 2,295 | 10.02 |
+
+Both created 2026-12-13T01:32Z; last turns ended 02:05Z (A) and 02:06Z (B). First-report figures were not read separately (the first reports arrived within the same turn window); missing, not zero.
