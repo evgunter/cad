@@ -2,10 +2,12 @@
 id: same-value-as-offers-every-coincidence
 kind: issue
 title: the same-value-as offer lists every slot that happens to hold the typed number, zero included
-status: open
+status: review
 opened: 2026-12-11
 priority: P2
 cost: E
+pr: 9033
+branch: ux/editing
 ---
 
 ## Finding
