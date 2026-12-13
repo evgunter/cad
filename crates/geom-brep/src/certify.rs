@@ -2985,7 +2985,11 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
             Some((lo, hi)) if lo == hi => lo,
             _ => f64::NAN,
         };
-        crate::offset_meters::chart_arm(&chart.map_scalar(point), p.map(point), point(reach))
+        crate::offset_meters::chart_arm(
+            &geom_core::scalar_map::Reads::certified_points(chart),
+            p.map(point),
+            point(reach),
+        )
     }
 
     /// **The storing door's admitting side**

@@ -4762,6 +4762,28 @@ mod limb2_memo {
             .map_or(f64::NAN, |(lo, up)| if hi { up } else { lo })
     }
 
+    /// A net's knot structure and every number it holds
+    /// ([`geom_core::scalar_map::numbers`]) as its certified bracket's
+    /// two ends, as bits: a key, which no reader evaluates.
+    fn net_key<T: CertifiedBounds, X: geom_core::scalar_map::MapScalar<T>>(
+        knots: &geom_core::KnotVector,
+        net: &X,
+    ) -> String {
+        let numbers = geom_core::scalar_map::numbers(net);
+        let bits =
+            |hi: bool| -> Vec<u64> { numbers.iter().map(|&x| end(x, hi).to_bits()).collect() };
+        format!("{knots:?}|{:?}|{:?}", bits(false), bits(true))
+    }
+
+    /// [`net_key`] of a surface's net, its `v` knots beside.
+    fn surface_net_key<T: CertifiedBounds>(net: &geom::NurbsSurface<T>) -> String {
+        format!(
+            "{:?}|{}",
+            net.knots_v_f64_interim(),
+            net_key(net.knots_u_f64_interim(), net)
+        )
+    }
+
     /// The carrier and the surface rendered whole, each scalar as its
     /// certified bracket's two ends beside the scalar's witness kind. An
     /// analytic carrier or surface is rendered datum by datum
@@ -4785,9 +4807,12 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", carrier.kind(), ends(&lo), ends(&hi))
             }
-            geom::CurveData::Nurbs(n) => format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi)),
+            geom::CurveData::Nurbs(n) => net_key(n.knots_f64_interim(), &**n),
             geom::CurveData::Periodic(n) => {
-                format!("{:?}|{:?}", n.map_scalar(lo), n.map_scalar(hi))
+                format!(
+                    "periodic|{}",
+                    net_key(n.whole_loop().knots_f64_interim(), &**n)
+                )
             }
         };
         let surface = match surface.data() {
@@ -4801,11 +4826,16 @@ mod limb2_memo {
                 };
                 format!("{:?}|{:?}|{:?}", surface.kind(), ends(&lo), ends(&hi))
             }
-            geom::SurfaceData::Nurbs(net) => {
-                format!("{:?}|{:?}", net.map_scalar(lo), net.map_scalar(hi))
-            }
-            geom::SurfaceData::Approx(fit) => {
-                format!("{:?}|{:?}", fit.map_scalar(lo), fit.map_scalar(hi))
+            geom::SurfaceData::Nurbs(net) => surface_net_key(net),
+            geom::SurfaceData::Approx(approx) => {
+                let geom::SurfaceDescription::Offset { base, d } = approx.description();
+                format!(
+                    "approx|{}|{}|{:?}|{:?}",
+                    surface_net_key(approx.fit()),
+                    surface_net_key(base),
+                    [end(*d, false).to_bits(), end(*d, true).to_bits()],
+                    approx.window(),
+                )
             }
         };
         format!("{:?}|{carrier}|{surface}", T::WITNESS)

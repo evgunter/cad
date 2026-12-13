@@ -4863,7 +4863,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
             out.edges.push(Rim {
                 key: ek,
                 stated: (T::WITNESS == geom_core::Witness::Inexact)
-                    .then(|| stated_carrier(curve.carrier()))
+                    .then(|| curve.carrier().stated_lower_ends())
                     .flatten(),
                 arc: Some((carrier, span)),
                 ends,
@@ -6903,35 +6903,6 @@ pub fn embedded<
     EmbeddingReport {
         verdict,
         receipt: report.receipt,
-    }
-}
-
-/// **The door's WIRING**: which function each field of
-/// [`ClearanceLane::certified`] holds. Why a wiring row compares
-/// pointers rather than outputs: `certified_enclosure_impl_census`'s
-/// module doc.
-/// **A line or conic carrier as the body stores it**, each scalar its
-/// bracket's lower end: the stored carrier itself where the body's
-/// scalar is a point scalar. `None` for any other kind, which no stated
-/// reading compares ([`crate::injective`]'s `one_stated_conic` and
-/// `stated_parallel`), and where a size's bracket straddles zero
-/// ([`geom_core::lift::LowerEnd`]).
-fn stated_carrier<T: Bounds>(carrier: &geom::Curve3<T>) -> Option<geom::Curve3<f64>> {
-    use geom::Curve3;
-    let lo = |x: T| Bounds::lo(x);
-    let sizes = geom_core::lift::LowerEnd;
-    match carrier {
-        Curve3::Line(l) => Some(Curve3::Line(geom::Line {
-            origin: l.origin.map(lo),
-            dir: l.dir.map_scalar(lo),
-        })),
-        Curve3::Circle(c) => Some(Curve3::Circle(
-            c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        Curve3::Ellipse(e) => Some(Curve3::Ellipse(
-            e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
-        )),
-        _ => None,
     }
 }
 

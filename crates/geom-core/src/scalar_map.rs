@@ -160,8 +160,7 @@ pub trait MapScalar<T: Real> {
     type At<U: Real>;
 
     /// The record walked by `walk`, every structure kept: the derive's
-    /// half, which [`MapScalar::projected`] and a test build's reading
-    /// ([`stored_numbers`]) call. Its walk is sealed ([`Walk`]), so the
+    /// half, which [`MapScalar::projected`] and the named reads call. Its walk is sealed ([`Walk`]), so the
     /// target is the walk's and no caller's closure reaches a record.
     #[doc(hidden)]
     fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To>;
@@ -201,6 +200,46 @@ impl Included for crate::Point3<f64> {}
 impl Included for crate::Vec3<f64> {}
 impl Included for crate::UnitVec3<f64> {}
 impl Included for crate::RigidMotion<f64> {}
+
+/// **A record read at `f64` by a rule its name states**: not a crossing
+/// (no door takes the image back to a scalar, and no certificate
+/// rides it), but the `f64` shadow a reader chooses places on, or the
+/// points it compares. Every record with a map has them.
+pub trait Reads<T: Real>: MapScalar<T> {
+    /// **Each number's point value, NaN where it has none**
+    /// ([`crate::SpanLocate::value_channel`]): a wide or poisoned value
+    /// takes every NaN-catching arm of the reader.
+    fn point_values(&self) -> Self::At<f64>
+    where
+        T: crate::SpanLocate,
+    {
+        self.walked(&crate::lift::PointValues::new())
+    }
+
+    /// **Each number's certified point, NaN where it has none** (a
+    /// widened, uncertified or poisoned value): a reader that refuses on
+    /// NaN refuses there.
+    fn certified_points(&self) -> Self::At<f64>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let missing = core::cell::Cell::new(false);
+        self.walked(&crate::lift::CertifiedPoints::new(&missing))
+    }
+
+    /// **[`Reads::certified_points`] where every number has one**, and
+    /// `None` otherwise.
+    fn certified_points_whole(&self) -> Option<Self::At<f64>>
+    where
+        T: crate::CertifiedEnclosure,
+    {
+        let missing = core::cell::Cell::new(false);
+        let read = self.walked(&crate::lift::CertifiedPoints::new(&missing));
+        (!missing.get()).then_some(read)
+    }
+}
+
+impl<T: Real, X: MapScalar<T>> Reads<T> for X {}
 
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
 /// a name. A field of a derived record whose type names no scalar must
@@ -330,15 +369,21 @@ impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     }
 }
 
+/// **Every number `x` holds, in its map's order**: a list, not a
+/// record, for a reader that keys or compares a record by its numbers.
+pub fn numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<T> {
+    let seen = core::cell::RefCell::new(Vec::new());
+    let _ = x.walked(&crate::lift::Listing(&seen));
+    seen.into_inner()
+}
+
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
 /// (an `f64`'s round-trips its bits but for a NaN's payload): a typed
 /// reading of a record's stored numbers, total as the map is, for a row
 /// that compares two records field by field.
 #[cfg(any(test, feature = "test-support"))]
 pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
-    let seen = core::cell::RefCell::new(Vec::new());
-    let _ = x.walked(&crate::lift::Recording(&seen));
-    seen.into_inner()
+    numbers(x).iter().map(|t| format!("{t:?}")).collect()
 }
 
 #[cfg(test)]

@@ -231,7 +231,7 @@ pub use validate::{
 /// A stored `Arc` may still be sub-tolerance: whether it is too shallow
 /// to be an arc is validation's ε-decision, and a
 /// [`ValidatedSegment`]'s [`SegmentKind`] may classify it `Line`.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub enum Segment<T: Real> {
     /// A straight segment: its carrier is the chord between its two
     /// vertices, and the interval is the chord itself.
@@ -793,7 +793,7 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 /// points at validation, and its constructed joints from values. To keep
 /// them, validate the loop the lattice constructed
 /// ([`ConstructedProfile`]).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, geom_core::MapScalar)]
 pub struct ProfileLoop<T: Real> {
     /// The vertices, verbatim, in traversal order (either winding —
     /// winding is invisible, see the crate docs).

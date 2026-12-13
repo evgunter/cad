@@ -1447,7 +1447,7 @@ impl<T: Decide> SectionLoop<T> for ProfileLoop<T> {
     type Channel = ProfileLoop<f64>;
 
     fn channel(&self) -> ProfileLoop<f64> {
-        self.map_scalar(SpanLocate::value_channel)
+        geom_core::scalar_map::Reads::point_values(self)
     }
 
     fn vertices(&self) -> &[Point2<T>] {

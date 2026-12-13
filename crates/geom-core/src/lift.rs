@@ -242,25 +242,71 @@ impl<U: Encloses> Walk<f64> for Inclusion<U> {
     type To = U;
 }
 
-/// **A test build's reading of a record's numbers**
-/// ([`crate::scalar_map::stored_numbers`]): each number kept, its
-/// `Debug` recorded in the walk's order.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) struct Recording<'a>(pub(crate) &'a core::cell::RefCell<Vec<String>>);
+/// **Each number's point value, NaN where it has none**
+/// ([`crate::SpanLocate::value_channel`]): the walk of a record's
+/// `f64` shadow ([`crate::scalar_map::Reads::point_values`]).
+pub struct PointValues(());
 
-#[cfg(any(test, feature = "test-support"))]
-impl sealed::Sealed for Recording<'_> {}
+impl sealed::Sealed for PointValues {}
 
-#[cfg(any(test, feature = "test-support"))]
-impl<T: Real> Lift<T, T> for Recording<'_> {
+impl<T: crate::SpanLocate> Lift<T, f64> for PointValues {
+    fn of(&self, x: T) -> f64 {
+        x.value_channel()
+    }
+}
+
+impl<T: crate::SpanLocate> Walk<T> for PointValues {
+    type To = f64;
+}
+
+/// **Each number's certified point, noting where one has none**
+/// ([`crate::scalar_map::Reads::certified_points`]).
+pub struct CertifiedPoints<'a>(&'a core::cell::Cell<bool>);
+
+impl sealed::Sealed for CertifiedPoints<'_> {}
+
+impl<T: CertifiedEnclosure + Real> Lift<T, f64> for CertifiedPoints<'_> {
+    fn of(&self, x: T) -> f64 {
+        match CertifiedPoint.try_of(x) {
+            Some(point) => point,
+            None => {
+                self.0.set(true);
+                f64::NAN
+            }
+        }
+    }
+}
+
+impl<T: CertifiedEnclosure + Real> Walk<T> for CertifiedPoints<'_> {
+    type To = f64;
+}
+
+impl PointValues {
+    pub(crate) fn new() -> Self {
+        Self(())
+    }
+}
+
+impl<'a> CertifiedPoints<'a> {
+    pub(crate) fn new(missing: &'a core::cell::Cell<bool>) -> Self {
+        Self(missing)
+    }
+}
+
+/// **A record's numbers, listed in its walk's order**
+/// ([`crate::scalar_map::numbers`]): each number kept, at its scalar.
+pub(crate) struct Listing<'a, T>(pub(crate) &'a core::cell::RefCell<Vec<T>>);
+
+impl<T> sealed::Sealed for Listing<'_, T> {}
+
+impl<T: Real> Lift<T, T> for Listing<'_, T> {
     fn of(&self, x: T) -> T {
-        self.0.borrow_mut().push(format!("{x:?}"));
+        self.0.borrow_mut().push(x);
         x
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
-impl<T: Real> Walk<T> for Recording<'_> {
+impl<T: Real> Walk<T> for Listing<'_, T> {
     type To = T;
 }
 

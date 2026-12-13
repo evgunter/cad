@@ -300,6 +300,32 @@ impl NurbsCurve3<geom_core::Interval> {
     }
 }
 
+impl<T: geom_core::Bounds> Curve3<T> {
+    /// **A line or conic carrier with each number its bracket's lower
+    /// end**: the stored carrier itself at a point scalar. `None` for
+    /// any other kind, and where a size's bracket straddles zero
+    /// ([`geom_core::lift::LowerEnd`]). A read for comparing two stated
+    /// carriers, not a crossing: nothing takes it back to `T`.
+    #[must_use]
+    pub fn stated_lower_ends(&self) -> Option<Curve3<f64>> {
+        let lo = |x: T| geom_core::Bounds::lo(x);
+        let sizes = geom_core::lift::LowerEnd;
+        match self {
+            Curve3::Line(l) => Some(Curve3::Line(crate::Line {
+                origin: l.origin.map(lo),
+                dir: l.dir.map_scalar(lo),
+            })),
+            Curve3::Circle(c) => Some(Curve3::Circle(
+                c.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+            )),
+            Curve3::Ellipse(e) => Some(Curve3::Ellipse(
+                e.try_map_scalar(|at| at.map_scalar(lo), &sizes)?,
+            )),
+            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => None,
+        }
+    }
+}
+
 /// **The inclusion's geometry** ([`geom_core::scalar_map::Included`]):
 /// every family of this crate at `f64`.
 macro_rules! included {
