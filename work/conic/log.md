@@ -521,3 +521,38 @@
   - **What (b) costs.** Far-touch's in-box narrowing, ruled at 11:05Z for ε near EPS_MIN, holds at every ε until R is threaded. Under R, the reviewer's poses B–G read at 5e-13 and above; under (b) they refuse at every ε. That is sound and disclosed: a row pins it, and the P2 row carries it as its second obstacle. Item 4 of far-touch's fix pass 2 (R's type) is moot under (b).
   - **Not sent to designers.** This conforms to another program's standing ruling on its own row, and that ruling rests on a ratified sentence. A note on ONEROUND's log tells them CONIC's two sites join the box-to-R swap list. It also seconds SCALAR's ask that the `Tol` threading be cut as its own unit.
   - **Class.** A unit adding a door that another program's log has already ruled on. Before dispatching a door named in the shared vocabulary (a reach, a band, a `Tol`), `git grep` the other programs' logs for it. Neither the far-touch brief nor my 10:30Z ruling did.
+- 2026-12-13, 11:09Z — (CONIC orchestrator) **anchor (PR 9159) interrupted out of a hosted-CI poll; chart-image told not to wait on a long local test.**
+  - **Anchor** had sat in a `check-runs` until-loop since 10:48Z (three ten-minute rounds), on head 4f1cd433ea.
+    - Its last real work was useful: the readback term in the PR body, and a P2 row filed, `a-centre-held-conics-parameter-read-back-is-not-charged-in-its-resolution`.
+    - It was interrupted and told to report without polling.
+    - The poll loop is the class logged earlier, now in a fourth lane. The discipline doc's own text ("poll the run's jobs API in the foreground ... until it concludes, then report in the same turn") is what the lanes follow. The `[ev]` PR at sitting's end should reconcile it with "report without polling".
+  - **Chart-image** had been waiting about 40 minutes on one long Morse sweep in its local 1e-12 suite. It was told to stop it if the diff does not name it, list it as not run, and report.
+  - **Clock note.** entries labelled 11:08Z/11:15Z were written 11:01–11:07Z; labels guessed ahead, corrected from here on by date -u.
+- 2026-12-13, 11:12Z — (CONIC orchestrator) **anchor (PR 9159) reported; its dual review dispatched as a concurrent pair.**
+  - **The report**, at head 4f1cd433ea:
+    - The arc-held ellipse is stored at a general anchor, with its parameter zero there.
+    - A re-seam is the identity on an arc-held ellipse. `Position` turns its pairs into the anchor's conjugate pair. `u_ref`/`v_ref` are renamed out of `Conic`/`Ellipse` (to `plane_basis` and `semi_diameters`), with transitional doors for the gated centre-form readers.
+    - The cylinder's tilted section is minted held on its arc. Resolution reads an arc-held carrier at its arc's scale, with a fitted read-back term.
+    - Moved verdicts are listed with their oracles. Two rows were filed, and every red is attributed to the base.
+    - The lane did not run the census script. That is now a claim for the reviewers.
+  - **Tier and draw.** Letter H, dual tier (logged at 06:42Z). The draw is committed to `analysis/second-reviewer/conic-anchor` before the first review's dispatch.
+    - Both briefs are identical and carry ten claims: the bits held on circles, centre-held and θ₀ = 0; the evaluator near the anchor at every phase; the re-seam identity and every reader of it; the polynomial's bounds with the phase turn; the cylinder mint's residuals; the resolution terms against "Float rounding" (is the read-back term a charge a re-posing would remove?); each moved verdict; the census and whether the transitional doors launder centre reads; mutants.
+    - The PR thread was read before briefing; nothing leaks the arm.
+  - **Container cap.** The second reviewer's start was refused by the org container cap. The anchor implementer was archived (its head checked with ls-remote first), and a start retry was sent.
+  - **Gate.** The anchor lane found `from-f64-allowlist` red on the base (`polynomial.rs` `major_mul`). It was sent to the polynomial lane.
+- 2026-12-13, 20:17Z — (CONIC orchestrator) **the weekly limit stopped every lane at about 11:13Z; all resumed at 20:17Z.**
+  - **What happened.** Between 11:13Z and 11:19Z, every CONIC lane's turn ended on the account's weekly usage limit (reset 16:00Z). The orchestrator stopped with them. Three lanes (polynomial, poly-torus, three-doors) held unpushed work. Each was told to push it before anything else and to say whether it survived the idle container.
+  - **Resumed**, each with its outstanding items restated in one message in case a queued message was lost:
+    - the six implementers;
+    - anchor's pair: R1 ran about a minute before the stop, and R2 had never started (container cap). The row will record both as interrupted (protocol rule 8);
+    - the poly-sweep reviewer.
+  - **Class.** A lane's work that exists only in its container is one outage from gone. The briefs already say to push continuously. This outage held three lanes' unpushed work for nine hours. Lane briefs should say: push at least a WIP commit at every green step.
+- 2026-12-13, 20:17Z — (CONIC orchestrator) **poly-topo (PR 9144) delta read: APPROVE; three small items owed before it merges.**
+  - **Verdict.** APPROVE on 0bb34f96c5. Hosted run 49099909179 is green across every job, and the census ran on all 13 crates.
+    - `stored_point`'s centre-held arm reads the gated `frame()` under an `#[expect]`. A probe reads 0 off the true plane in all 168 arc-held and 12 centred cases.
+    - Every first-review finding is answered or filed.
+  - **Owed before merge.** It merges after 9150 (stacked), in a small pass when it next merges its base:
+    - **F4 is fixed in code but held by no row** (MINOR, DEMONSTRATED). A mutant reverting `shell.rs`'s belly roots to plain `roots(0)` passes all 903 shell/boolean/splitting rows. The precision the body claims (4.0e-10 rad against 1.48e-8 at r = 1e3) needs a row. The reviewer's probe3 is the model.
+    - **The depth-gap row's name promises more than it measures** (MINOR, DEMONSTRATED). The certificate refuses long before the reach at every ε (last build 3e2 against reach 5.07e3 at 1e-12), and dropping the reach filter changes nothing. Rename it to what it pins. Densify it as well: 96 readings per size would likely miss a 1% degradation.
+    - **Two work rows** still say the stored point is "read through `Curve3::data()`" for both holdings. That is now true of the anchor only.
+  - **NOTE (S2).** The meridian split is right only for the normal the section was minted with. Both callers hand it, and three rows kill the flip mutant.
