@@ -323,7 +323,7 @@ mod known_row_rows {
         assert!(
             matches!(
                 e.refusal(),
-                Ok(geom_brep::ladder::Refusal::Margin(_) | geom_brep::ladder::Refusal::InBand)
+                Ok(geom_core::ladder::Refusal::Margin(_) | geom_core::ladder::Refusal::InBand)
             ),
             "an in-band reading stands in band: {:?}: {e}",
             e.refusal()
@@ -342,7 +342,7 @@ mod known_row_rows {
         assert!(
             !matches!(
                 e.refusal(),
-                Ok(geom_brep::ladder::Refusal::Margin(_) | geom_brep::ladder::Refusal::InBand)
+                Ok(geom_core::ladder::Refusal::Margin(_) | geom_core::ladder::Refusal::InBand)
             ),
             "a definite miss stands apart from a reading in band: {:?}: {e}",
             e.refusal()

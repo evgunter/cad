@@ -4926,11 +4926,11 @@ pub enum BooleanError {
     /// pick decides that the row is shared; its certificate checks it,
     /// and a refusal is this finding, never a row left out (DL5.3).
     ///
-    /// Classed by its payload, read over the operands at rest
-    /// ([`geom_brep::PcurveCertifyError::standing`]): a reading in band
-    /// ranks by its margin, a lane the certificate does not cover is a
-    /// limit, and a definite miss is the class that read gives a body at
-    /// rest.
+    /// Classed by its payload, at the boolean's own reading, the one its
+    /// text is ended at ([`geom_brep::PcurveCertifyError::standing`]): a
+    /// reading in band ranks by its margin, a lane the certificate does
+    /// not cover is a limit, and a definite miss stands as that read's
+    /// defect ending stands.
     KnownRowUncertified {
         /// Operand A's face whose edge carries the row (the section
         /// certificate reads A's faces against B's).
@@ -5648,7 +5648,7 @@ impl BooleanError {
             }),
             Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
-                error.standing(geom_brep::recourse::Reading::AtRest)
+                error.standing(geom_brep::recourse::Reading::Build)
             }
             Self::EdgeUndescribed { fitted: false, .. } => Err(Aborts),
             Self::EdgeInFace { gap, .. } if gap.is_defect() => Err(Aborts),
