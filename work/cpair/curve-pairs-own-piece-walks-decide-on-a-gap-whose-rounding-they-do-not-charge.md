@@ -1,7 +1,7 @@
 ---
 id: curve-pairs-own-piece-walks-decide-on-a-gap-whose-rounding-they-do-not-charge
 kind: issue
-title: curve_pair's own piece walks decide on a piece's gap without charging its rounding (PieceRead::rounding), which at a far conic is many times the band
+title: curve_pair's own piece walks and three conic-point readings decide on distances without charging the points' rounding, which at a far conic is many times the band
 status: open
 opened: 2026-12-13
 ---
@@ -23,6 +23,14 @@ Three of `curve_pair`'s own walks still decide on the gap uncharged:
 
 Each one, on a far conic, can settle a piece the carrier actually reaches. None was measured, but they are the same shape as the walk this lane fixed.
 
+The same lane's second sweep found three more decisions in `crates/geom-brep/src/curve_pair/pose.rs` that read points evaluated on a conic, uncharged for that rounding:
+
+- `reflected`: `ringed_by([j.point], k.point_at(mirror), band)` decides `curve_pair_meet_same` on two computed points' distance.
+- `owed`'s two roots: `Margin::norm3(k.point_at(roots[0]) - k.point_at(roots[1]))` decides the roots' gap.
+- the conic–conic window's `residual`: `level_clearance(kb.level_at(ka.point_at(θ)), small)` reads `b`'s level at `a`'s computed point. This one is coupled with CONIC's `conic/level-jet` (`work/conic/the-windows-level-jet-is-read-exact-where-its-rounding-grows-with-the-aspect.md`), which re-poses that window's level as a length. Whichever lands second charges the point.
+
+`Curve3::eval_rounding` (`crates/geom/src/curves/on_carrier.rs`) bounds each such point's rounding.
+
 ## Settles when
 
-Each of the three decides on `p.gap - p.reach - … - p.rounding` (or the margin moved toward zero by `p.rounding`, as `walk_kept` does), and a row on a far conic (far 1e5 and 1e6, both holdings, ε 1e-12) shows a reading that went wrong before the charge and does not after it. A site that shows no reachable wrong answer is still charged, since its margin is a distance it cannot resolve.
+Each of the walks decides on `p.gap - p.reach - … - p.rounding` (or the margin moved toward zero by `p.rounding`, as `walk_kept` does), and a row on a far conic (far 1e5 and 1e6, both holdings, ε 1e-12) shows a reading that went wrong before the charge and does not after it. Each of the three point readings charges its points' `eval_rounding` into its margin. A site that shows no reachable wrong answer is still charged, since its margin is a distance it cannot resolve.
