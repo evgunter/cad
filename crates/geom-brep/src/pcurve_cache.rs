@@ -249,11 +249,10 @@ pub enum Channel<T: Real> {
 pub type HeightAlong<T> = geom::ConicPoly<T>;
 
 /// `(p, q)`, the `cos t` and `sin t` coefficients of a first-degree
-/// polynomial along a conic, which read no position: `F′(0) = q` and
-/// `F″(0) = −p`, each one term of the jet exactly.
+/// polynomial along a conic, which read no position
+/// ([`geom::ConicPoly::pair`]).
 fn along_rates<T: Real>(f: &HeightAlong<T>) -> (T, T) {
-    let [_, d1, d2, _] = f.jet_at(T::zero());
-    (T::zero() - d2.value, d1.value)
+    f.pair()
 }
 
 impl<T: Real> Channel<T> {
@@ -350,7 +349,7 @@ impl<T: Real> Channel<T> {
                 winding,
             },
             Channel::Free { c, a, b, l } => Channel::Free { c: c + s, a, b, l },
-            Channel::Along(f) => Channel::Along(f.plus(s)),
+            Channel::Along(f) => Channel::Along(f.shifted(s)),
         }
     }
 
@@ -407,7 +406,7 @@ impl<T: Real> Channel<T> {
                 } else {
                     f
                 };
-                Channel::Along(map.shift.map_or(f, |s| f.plus(s)))
+                Channel::Along(map.shift.map_or(f, |s| f.shifted(s)))
             }
         })
     }

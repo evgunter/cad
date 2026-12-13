@@ -345,6 +345,13 @@ impl<T: Real> ConicPoly<T> {
         out
     }
 
+    /// **This polynomial plus the number `k`, entered exact**: a chart's
+    /// translation.
+    #[must_use]
+    pub fn shifted(self, k: T) -> Self {
+        self.plus(exact(k))
+    }
+
     /// **This polynomial times the number `k`, entered exact**: a stored
     /// number, or a sign.
     #[must_use]

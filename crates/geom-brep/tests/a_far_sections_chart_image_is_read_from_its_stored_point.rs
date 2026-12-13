@@ -25,8 +25,16 @@ use geom_core::{Point3, Size, Vec3};
 fn anchored(a: f64, b: f64) -> Ellipse<f64> {
     Ellipse::anchored(
         Point3::new(1.3, -0.7, 0.4),
-        Vec3::new(0.552_224_005_079_454_5, 0.311_002_641_842_427_3, 0.773_515_355_362_152_8),
-        Vec3::new(0.681_651_412_537_234_2, -0.702_621_773_621_506, -0.204_142_095_166_485_82),
+        Vec3::new(
+            0.552_224_005_079_454_5,
+            0.311_002_641_842_427_3,
+            0.773_515_355_362_152_8,
+        ),
+        Vec3::new(
+            0.681_651_412_537_234_2,
+            -0.702_621_773_621_506,
+            -0.204_142_095_166_485_82,
+        ),
         Size::fixture(a),
         Size::fixture(b),
     )
@@ -88,7 +96,8 @@ fn near_parabola(delta: f64) -> (Surface<f64>, Curve3<f64>, Point3<f64>) {
         frame: Frame::new(q, n, Vec3::unit_y()),
     };
     let reach = geom_brep::Reach::fixture(q, 4.0);
-    let Ok(PlaneConeSection::TiltedEllipse(section)) = plane_cone_section(&plane, &cone, &reach, band())
+    let Ok(PlaneConeSection::TiltedEllipse(section)) =
+        plane_cone_section(&plane, &cone, &reach, band())
     else {
         panic!("δ = {delta:e}: the plane meets the cone in an ellipse")
     };
@@ -110,9 +119,9 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
         // `ChartLoopOpen` after every edge's incidence has passed.
         match curved_face_loops(&cone, &[&[edge]], true, band()) {
             Err(PropsError::ChartLoopOpen) => {}
-            other => panic!(
-                "δ = {delta:e}, a = {a:e}: the arc on the cone is not read on it: {other:?}"
-            ),
+            other => {
+                panic!("δ = {delta:e}, a = {a:e}: the arc on the cone is not read on it: {other:?}")
+            }
         }
     }
 }
