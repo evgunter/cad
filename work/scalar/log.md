@@ -557,6 +557,18 @@ unchanged; the move priced the unpriced rows and re-priced legacy `D`.
 2. The hosted runner queue: at 08:15Z, 38 runs were queued and 64 in progress, repo-wide.
 
 A merge of PR 9137 over its still-queued run was refused by the session's permission classifier, so merges here wait for a green run.
+**2026-12-13 10:05Z, PR 9145 (rows for a line crossing a chart its closing cannot narrow) ready to merge.**
+- Tier SINGLE FULL, on Fable 5.2. The review gave APPROVE-WITH-FIXES with no MAJOR, adjudicated at 09:55Z. Its usage: 70,586 output tokens, $9.30.
+- The fix pass ran in the implementer's session, unarchived (Opus 5.5), and reached head `f84a9f6be`. It took every item:
+  - the door's refusal on far knots is named as its foot check;
+  - the knot-magnitude table;
+  - the bound is the chart's parameter resolution over the tilt;
+  - the population is written down;
+  - the recharted face's caveat;
+  - the style items.
+  - It filed P3 `a-face-recharted-onto-a-spline-patch-under-the-lift-is-spelled-four-times`.
+- The unit row stays open, re-prioritised from P1 to P2 (dated section on the row). No kept bracket misses its root; what is left is a refusal at large knot magnitude. The first step is to measure imported charts, and it goes back to P1 if everyday imports reach the refusal.
+- Implementer usage before the fix: 53,027 output tokens, $5.38.
 **2026-12-13 08:15Z, PR 9137 (a dual over an enclosure squares a frame through its base) ready to merge.** Tier SINGLE FULL, on Opus 5.5 as logged at dispatch. The review ran on the frozen head `21dcb80d67`: APPROVE-WITH-FIXES, 2 MINOR and 3 NOTE. It executed probes on nine box shapes and a slotted tangent, and two mutants; its probe branch is `scalar/review-a-dual-squares-through-its-base-probes`.
 
 Adjudication:
