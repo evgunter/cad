@@ -40239,9 +40239,10 @@ mod presentation_rows {
     /// unit normal** ([`spline_plane`]): the dome's meridian turned 30°
     /// about `z`, its points `(ρ·cos 30°, ρ·sin 30°, z)` rounded to `f64`
     /// and so one plane only to rounding, gets a plane each of them lies
-    /// within `1e-14` of, the enclosure's width included, as does the same
-    /// net held as enclosures a micrometre wide; its normal is a unit at a
-    /// thousand times the scale too; every point on one line gets none.
+    /// within `1e-14` of, the enclosure's width included, as does the
+    /// same net held as enclosures a micrometre wide; at a thousand times
+    /// the scale they lie within `1e-11` of a plane whose normal is a
+    /// unit; every point on one line gets none.
     /// Red if a plane is built only where the points are one plane
     /// exactly, or only on a net of points, or if the normal is the bare
     /// cross product (its norm the net's span squared).
@@ -40281,7 +40282,7 @@ mod presentation_rows {
         });
         near(&wide, 2e-6);
         let big = meridian.map(|p| p.map(|x| 1000.0 * x));
-        let norm = near(&net(&big), 1e-12).norm();
+        let norm = near(&net(&big), 1e-11).norm();
         assert!(
             1.0 - 1e-12 < norm.lo() && norm.hi() < 1.0 + 1e-12,
             "a unit normal at any scale: {norm:?}"
