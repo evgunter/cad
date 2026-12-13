@@ -1080,18 +1080,18 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
 /// What the door answers for one proposal, as a line two scalars'
 /// answers are compared by: the stored value's bits with what bounds its
 /// other candidates, or the refusal as it prints.
-fn answer<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
+fn answer<T: crate::ScalarLanes + StoresCrossing>(
     got: Result<super::Stored<T>, StoreRefusal>,
-) -> String {
+) -> String
+where
+    T::Value: core::fmt::Debug,
+{
     match got {
+        // On its value channel: an `f64`'s `Debug` round-trips its bits
+        // (a NaN's payload aside), and an `Interval`'s prints both ends.
         Ok(stored) => {
             let (t, _, bounded) = stored.into_parts();
-            format!(
-                "stored {:016x}..{:016x} {:?}",
-                t.lo().to_bits(),
-                t.hi().to_bits(),
-                bounded
-            )
+            format!("stored {:?} {:?}", t.without_tangent(), bounded)
         }
         Err(why) => format!("refused {why:?}"),
     }
@@ -1103,9 +1103,13 @@ type Fixture<T> = (Curve3<T>, (T, T), Surface<T>);
 /// The door's answers at `T` for the fixture's one searched crossing: as
 /// its search proposed it, and with the candidate moved by each of
 /// `offsets` inside the same bracket (`Proposal::moved_to`). The search's
-/// own proposal is printed first, on the value channel.
-fn answers<T: crate::ScalarLanes + StoresCrossing + geom_core::Bounds>(
+/// own proposal is printed first, on the value channel. The moves are
+/// about `at`, the middle of the search's candidate at the base scalar
+/// ([`candidate`]), which a dual's search proposes bit for bit (the first
+/// line, compared).
+fn answers<T: crate::ScalarLanes + StoresCrossing>(
     (carrier, span, surface): &Fixture<T>,
+    at: f64,
     offsets: &[f64],
 ) -> Vec<String>
 where
@@ -1126,8 +1130,6 @@ where
     let Place::Proposed(found) = m.place else {
         panic!("the fixture's crossing is searched");
     };
-    let iterate = found.iterate();
-    let at = geom::bracket_mid((iterate.lo(), iterate.hi()));
     let mut lines = vec![format!("{found:?}")];
     lines.push(answer(m.place.stored(&span, surface, band())));
     lines.extend(offsets.iter().map(|d| {
@@ -1135,6 +1137,27 @@ where
         answer(Place::Proposed(moved).stored(&span, surface, band()))
     }));
     lines
+}
+
+/// The candidate the fixture's search proposes for its one crossing
+/// inside the span, on the value channel; `None` where there is not one.
+fn candidate<T: crate::ScalarLanes + StoresCrossing>(
+    (carrier, span, surface): &Fixture<T>,
+) -> Option<T::Value> {
+    let span = Span::new(carrier, *span);
+    let found = cross(&span, surface, band()).ok()?;
+    let inside: Vec<_> = found
+        .meetings
+        .iter()
+        .filter(|m| matches!(m.on_span, OnSpan::Inside))
+        .collect();
+    match inside[..] {
+        [m] => match &m.place {
+            Place::Proposed(found) => Some(found.candidate()),
+            Place::Solved { .. } => None,
+        },
+        _ => None,
+    }
 }
 
 /// A fixture at `U`, every number through `lift`.
@@ -1272,8 +1295,9 @@ fn a_dual_answers_every_planted_candidate_as_its_base_does() {
     let mut stored_at_a_dual = 0;
     let mut refused_with_the_base = 0;
     for (label, datum, fixture) in searched() {
-        let plain = answers(&fixture, &MOVES);
-        let dual = answers(&at_scalar(&fixture, &seeded(datum)), &MOVES);
+        let at = candidate(&fixture).unwrap_or(f64::NAN);
+        let plain = answers(&fixture, at, &MOVES);
+        let dual = answers(&at_scalar(&fixture, &seeded(datum)), at, &MOVES);
         as_the_base(label, &plain, &dual);
         assert!(
             plain[1].starts_with("stored") && dual[1].starts_with("stored"),
@@ -1298,8 +1322,9 @@ fn a_dual_answers_every_planted_candidate_as_its_base_does() {
                 DualInterval::new(x, Interval::from_bounds(d, d))
             };
             let enclosed = at_scalar(&fixture, &fat);
-            let dual_enclosed = answers(&at_scalar(&enclosed, &moving), &MOVES);
-            let enclosed = answers(&enclosed, &MOVES);
+            let at = candidate(&enclosed).map_or(f64::NAN, |c| geom::bracket_mid((c.lo(), c.hi())));
+            let dual_enclosed = answers(&at_scalar(&enclosed, &moving), at, &MOVES);
+            let enclosed = answers(&enclosed, at, &MOVES);
             as_the_base(label, &enclosed, &dual_enclosed);
             for line in dual_enclosed.iter().skip(1).chain(dual.iter().skip(1)) {
                 stored_at_a_dual += usize::from(line.starts_with("stored"));
