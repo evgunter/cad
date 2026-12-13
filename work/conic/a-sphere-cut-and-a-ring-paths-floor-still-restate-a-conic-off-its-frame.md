@@ -1,0 +1,44 @@
+---
+id: a-sphere-cut-and-a-ring-paths-floor-still-restate-a-conic-off-its-frame
+kind: issue
+title: SphereCutIn's circle and ConicArc::distance_floor still restate a conic off its frame
+status: open
+opened: 2026-12-13
+priority: P2
+cost: M
+parent: a-conic-made-from-a-conic-is-rebuilt-from-its-centre-and-frame
+---
+
+
+
+Left by `conic/maps` (the maps unit), which moved `Rim`, `MeetSegment::Arc`
+and the blend's `RimCarrier` onto the `Circle` they hold. Two records
+in the row's census still restate a conic off its frame, found by
+reading:
+
+- **`CutSection::Circle`** (`crates/topo/src/boolean/ops.rs`, the
+  `SphereCutIn` record; PR 7523 names it among the records that hold
+  the `Circle` itself). `sphere_pair_cut` copies the section circle's
+  centre, axis, seam and radius into `foot`, `normal`, `u_ref`, `rho`;
+  `plane_circle_cut_in` fills the same fields from a plane and
+  `sphere_plane_circle` and is no conic at all. Holding the circle
+  moves the centre reads into the four readers (`circle_meridian`,
+  `meridian_chord`, the blocking gather in
+  `crates/topo/src/boolean/ops/interior_cuts.rs`), which read the foot
+  as a datum: it waits on, or goes with, the circle's datum reads
+  (`a-circles-centre-is-read-as-a-datum-under-the-conic-gate`).
+- **`ConicArc::distance_floor`** (`crates/topo/src/ring_path.rs`)
+  builds the circle of radius `b` on the conic's `frame()` and bounds
+  the conic's distance by its distance less `|a − b|`. On an ellipse
+  held on its arc that circle stands at the derived centre, a rounding
+  of the semi-axis off the one the evaluator's points are summed from,
+  and the floor does not charge it. Whether a `ConicArc` ever holds an
+  arc-held ellipse was not established: `plane_cone_section`'s
+  `TiltedEllipse` is the one production mint of one.
+
+Not conics made from conics, and left as datum reads: `end_face::of`
+(`centred_at` the origin, a translation that keeps the placement, and
+the production caller `centred_at` has besides `pcurve_cache::anchored`);
+step-import's `Conic::of`, `arc_on_circle`, `printed_on` and
+`circle_column_match`, whose conics are minted at their centres from
+the file's placements.

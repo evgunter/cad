@@ -3057,7 +3057,8 @@ mod tests {
         }
         assert_eq!(image.radius(), 0.7 * 2.5, "homothety: the radius scales");
         assert!(
-            k.homothety(about, geom_core::Size::fixture(f64::MAX))
+            k.concentric(geom_core::Size::fixture(4.0))
+                .homothety(about, geom_core::Size::fixture(f64::MAX))
                 .is_err(),
             "homothety: a radius past the range is no size"
         );
