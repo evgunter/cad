@@ -674,7 +674,7 @@ Usage, per `get_session` at each phase's end:
   - geom-core's "Float rounding" says a quantity singular at its pose has its pose's band reach as far as the quotient's lever passes the run's rounding reach. ONEROUND has ruled how that reach reaches a walk: handed down from where a `Tol` is held. That ruling is parked behind open `[ev]` 9001, on GERM, SPLICE and topo ground.
   - So the answer is a class answer on another program's ground, and the two reviews read ratified text differently. Treated as a fork: designers weigh it before anything goes to Ev.
 - **Designers**: the draw (bytes 56, 54) gave three. They run as local agents, concurrently, on one brief (`briefs/designer-a-searched-roots-place-at-f64.md` @ `1c830134f`), and are recorded on `analysis/design-fork/scalar-searched-root-f64`. If they agree it is a faithful elaboration, it is built without an `[ev]` PR. Otherwise an `[ev]` PR carries their `For Ev` sections.
-- **Fix pass** for everything else, sent at 10:30Z to the unarchived implementer (`briefs/fix-the-composite-states-its-enclosure.md` @ `c8ad1f2208`):
+- **Fix pass** for everything else, sent at about 10:22Z (first written as 10:30Z, a guess) to the unarchived implementer (`briefs/fix-the-composite-states-its-enclosure.md` @ `c8ad1f2208`):
   - F2: the door reads each end where the walk proved it.
   - F3: f64 halving to adjacent floats, in one bisection home with `piece::sign_change`.
   - F4's text, and F5 pinned by R2's row.
