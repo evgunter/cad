@@ -232,7 +232,7 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
-    locus: &[&geom_brep::LocusCertificate<T>],
+    locus: &[&geom_brep::HeldLocus<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
     crate::policy_lane::certify_stated(origin, spec, start, end, surfaces, reach, band, None, locus)
@@ -246,7 +246,7 @@ pub(crate) type GraftDoor<T> = fn(
     &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
-    &[&geom_brep::LocusCertificate<T>],
+    &[&geom_brep::HeldLocus<T>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
 
 #[cfg(any(test, feature = "test-support"))]

@@ -160,9 +160,9 @@ pub use carrier_pose::{
     PlaneRound, Posed, RoundPair, carrier_pose, directions_parallel,
 };
 pub use certify::{
-    CERT_SAMPLES, CertCheck, Certificate, CertifiedTurn, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane,
-    NurbsLaneOf, RowRefusal, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
+    CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection, EdgeCurve,
+    EdgeCurveSpec, ForwardReading, IntersectionDraft, MintedEdge, NurbsLane, NurbsLaneOf,
+    RowRefusal, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage, StatedSpan,
     WindingReading, folded_parallelism, sample_param, schedule_param, side_row_certifies,
 };
 pub use conic_bend::{BendBounds, ConicBend, ConicDeparture, conic_bend_side, curvature_vector};
@@ -247,7 +247,7 @@ pub use locus::{
     Crossed, TangentLocus, TangentLocusError, carriers_crossed, tangent_locus, tangent_locus_kinds,
     tangent_locus_of_faces,
 };
-pub use locus_certificate::{Certified, LocusCertificate};
+pub use locus_certificate::{Certified, HeldLocus, LocusCertificate};
 pub use mapped::{MappedCurve, MappedSource, SketchSegment, SubRange};
 #[cfg(any(test, feature = "test-support"))]
 pub use newell::{NewellError, newell_plane};
@@ -295,12 +295,13 @@ pub use pcurve_cache::{
     EnvelopeTerm, FocalImage, FramedCarrier, HeldLine, ISO_FAMILY_CLAUSE, IncidenceRead,
     IncidenceRefusal, IsoFamily, IsoFamilyRefusal, IsoReading, LaneGap, NoChartSup, NoSpeedBound,
     OffMargin, Pcurve, PcurveCache, PcurveCertificate, PcurveCertifyError, PcurveCheck, PcurveKind,
-    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowImage, Ruling, SectorChannel,
-    SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate, azimuth_lever_inf,
-    chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends, chart_stretch_inf,
-    chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of, harmonic_range,
-    incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal, read_edge_incidence,
-    read_incidence, read_point_incidence, reads_singular_ends, ruling_miss, spline_net_closes,
+    Period, PoleEnd, ProjectedChart, ProjectedImage, RowAtRest, RowCertificate, RowImage, Ruling,
+    SectorChannel, SingularEnds, SpeedReader, SpiricImage, WalkStop, WallTorus, angle_rate,
+    azimuth_lever_inf, chart_iso_family, chart_pcurve, chart_pcurve_over, chart_pcurve_over_ends,
+    chart_stretch_inf, chart_stretch_sup, chart_stretch_sup_v, chart_sup_arms_at, harmonic_form_of,
+    harmonic_range, incidence_ended_unwitnessed, iso_arc_skew, iso_arc_spans, minted_refusal,
+    read_edge_incidence, read_incidence, read_point_incidence, reads_singular_ends, ruling_miss,
+    spline_net_closes,
 };
 pub use plane_eq::{PlaneDesc, PlaneRung, oriented_plane_eq};
 pub use polygon_orientation::PolygonOrientation;
