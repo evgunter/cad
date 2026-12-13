@@ -428,3 +428,21 @@ while carrying its answer. The decision (keep) was the orchestrator's
 and is logged above; the row is closed in the fix pass. Nits 3–10
 are all accepted. The layout shift that puts `Pattern tool…` under a
 still pointer goes as evidence onto the moving-control row.
+
+## 2026-12-13: 9155 reviewed; fix pass sent
+
+PR 9155 (mate-picks) FULL review on Opus at 4ca5036487. The root
+cause holds: `reconcile` was the only per-frame path rewriting a
+side. The review found one MAJOR: the new text for a landed mate is
+derived by a heuristic (`written_entity`'s `.last()`), so a frame
+mate names the vertex at all four seats, which is false where main
+said a vague but true `as written`. Should-fix: two copies of one
+part read alike, because the held body was dropped; a new site of
+the plain-text tag class at `placement.rs:872`; a landed datum side
+still says `as written`; and re-seating one seat of a loaded frame
+side drops the other seat. The class behind the root cause, a
+converting accessor named like a plain one, is to be closed by type
+or name, not by the instance. Everything is accepted. 9155 now
+stacks on ux/inspector (9151) so its written arm goes through the
+same plain-text door. The reviewer's tests are on
+`ux/mate-picks-reviewer-tests`.
