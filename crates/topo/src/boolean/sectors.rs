@@ -3115,10 +3115,15 @@ fn cut_ray<T: Decide>(
     let within_band = k_stats::decide_reported("bool_cut_on_ray", Margin::levered(sine, arm), band)
         .is_ok_and(|read| read.sign == Sign::Zero);
     if !within_band {
+        // The charge is read on the value channel, where its lever is.
+        let arm = arm.without_tangent();
         let charge = arm.length() / charge_lever(other, arm.length())?;
-        let off =
-            k_stats::decide_reported("bool_cut_on_ray", Margin::levered(charge - sine, arm), band)
-                .map_err(refuse)?;
+        let off = k_stats::decide_reported(
+            "bool_cut_on_ray",
+            Margin::levered(charge - sine.without_tangent(), arm),
+            band,
+        )
+        .map_err(refuse)?;
         if off.sign == Sign::Negative {
             return Err(refuse(k_stats::gate_rejection(
                 "bool_cut_on_ray",
@@ -3145,7 +3150,10 @@ fn cut_ray<T: Decide>(
 ///
 /// [`BooleanError::PierceLeverUnread`]: a spline face whose chart's arm
 /// is not read, so no bend of it is bounded.
-fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, BooleanError> {
+fn charge_lever<T: Decide>(
+    other: &BoolSector<T>,
+    length: T::Value,
+) -> Result<T::Value, BooleanError> {
     let carried = other
         .carried
         .as_deref()
@@ -3153,26 +3161,23 @@ fn charge_lever<T: Decide>(other: &BoolSector<T>, length: T) -> Result<T, Boolea
     let lever = match (carried, other.bend) {
         (_, FaceBend::Plane) | (None, _) => return Ok(NO_CURVATURE()),
         (Some((surface, c)), _) => match (surface.spline_chart(), &c.arm) {
-            (Some(_), Some(lever)) => {
-                let arm = lever.arm().map_err(|cause| {
-                    let (operand, face) = lever.who;
-                    BooleanError::PierceLeverUnread {
-                        operand,
-                        face,
-                        cause,
-                    }
-                })?;
-                // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — charge_lever:
-                //   PierceLever::Within(T::from_computed(arm)), a spline face's chart arm charging
-                //   a bound's side
-                PierceLever::Within(T::from_computed(arm))
-            }
+            (Some(_), Some(lever)) => PierceLever::Within(lever.arm().map_err(|cause| {
+                let (operand, face) = lever.who;
+                BooleanError::PierceLeverUnread {
+                    operand,
+                    face,
+                    cause,
+                }
+            })?),
             (Some(_), None) => {
                 return Err(BooleanError::ClassificationInvariant {
                     what: "a carried spline face holds no chart lever",
                 });
             }
-            (None, _) => PierceLever::of(surface, c.at),
+            (None, _) => PierceLever::of(
+                &surface.value_view(),
+                c.at.map(geom_core::Real::without_tangent),
+            ),
         },
     };
     Ok(lever.within(length))
@@ -3265,14 +3270,15 @@ fn charged_read<T: Decide>(
     rd: Reading<T::Value>,
 ) -> Result<BoundRead, BooleanError> {
     let band = rd.band;
+    let reach = reach.without_tangent();
     let lever = charge_lever(other, reach.lever().length())?;
     let read = bound_read(
         dir.map(geom_core::Real::without_tangent),
-        reach.without_tangent(),
+        reach,
         FaceDatum::of_face(
             normal.without_tangent(),
             other.bend.without_tangent(),
-            lever.without_tangent(),
+            lever,
         ),
         rd,
     )?;
@@ -6703,25 +6709,6 @@ mod spline_charge_rows {
         let face = on_the_bump(lever());
         let got = bound_code(&rising(), Which::Start, &face, band());
         assert_eq!(got.unwrap(), SideCode::Out);
-    }
-
-    /// A spline face whose chart's arm is not read (no certifying lane
-    /// here) charges no side: the refusal names the face and why.
-    #[test]
-    fn a_spline_face_with_no_arm_read_refuses_the_charge_by_name() {
-        let face = on_the_bump(lever().unread());
-        let got = bound_code(&rising(), Which::Start, &face, band());
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::PierceLeverUnread {
-                    operand: Operand::B,
-                    cause: geom_brep::ChartArmRefusal::NoLane,
-                    ..
-                })
-            ),
-            "{got:?}"
-        );
     }
 
     /// The charge is read at the arm, whatever the bound's reach: a bound

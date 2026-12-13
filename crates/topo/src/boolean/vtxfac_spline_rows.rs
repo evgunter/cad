@@ -90,10 +90,10 @@ fn prism_at_the_bump(toward: f64) -> (Body<f64>, VertexKey) {
     (prism.body, corner)
 }
 
-fn classify(
-    piercing: &mut Body<f64>,
+fn classify<T: crate::props::AtRestPolicy>(
+    piercing: &mut Body<T>,
     corner: VertexKey,
-    (pierced, face): (&Body<f64>, FaceKey),
+    (pierced, face): (&Body<T>, FaceKey),
     chart: Option<(f64, f64)>,
 ) -> Result<Vec<SideCode>, BooleanError> {
     super::read_vertex_on_face(
@@ -240,19 +240,18 @@ fn a_pierce_on_a_crease_of_the_pierced_chart_refuses_by_name() {
     );
 }
 
-/// **A dual build holds no normal of a pierced spline face**: the
-/// normal a pierce's sides and germs are built on is read at a place, so
-/// it exists where the scalar holds its lane, and a dual's lane has no
-/// values. The pierce refuses there as its lever does
-/// ([`BooleanError::PierceLeverUnread`], `NoLane`), before any reading of
-/// the chart: on the bump, where the `f64` build classes every edge, and
-/// on the ridge's crease, where the `f64` build refuses the crease by
-/// name. Both dual bodies carry the tangent `1e3·(0.37 − x)·(0.9 + x)`
-/// on every stored number `x`. Red where a dual build returns a pierce
-/// read off a spline face, or reads its chart for a normal (the crease's
-/// refusal is then the one returned).
+/// **A dual's pierce of a spline face answers as its base build
+/// does** (DUAL-DESIGN DL1): the normal is read at a chart point the
+/// sweep placed, a place, so it and every side and germ built on it are
+/// the value channel's, and the chart's arm is read there too. On the
+/// bump the dual build classes and mints every edge as the `f64` build
+/// does; on the ridge's crease it refuses the crease by name, as the
+/// `f64` build does. Both dual bodies carry the tangent
+/// `1e3·(0.37 − x)·(0.9 + x)` on every stored number `x`, so a reading
+/// that took a number with its tangent folded in moves by hundreds. Red
+/// where a dual refuses where its base answers, or answers otherwise.
 #[test]
-fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
+fn at_a_dual_a_pierce_of_a_spline_face_answers_as_its_base_build() {
     use geom_core::{Dual64, lift::Stated, spline::KnotVector};
     let seeded = |x: Dual64| Dual64::new(x.value, 1e3 * (0.37 - x.value) * (0.9 + x.value));
     let restated = |mut body: Body<Dual64>| {
@@ -298,7 +297,10 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
             classify(&mut body, corner, (&cube, top), Some(uv))
         };
         match what {
-            "the bump" => assert!(at_f64.is_ok(), "{what} at f64: {at_f64:?}"),
+            "the bump" => assert!(
+                at_f64.as_ref().is_ok_and(|classes| classes.len() == 3),
+                "{what} at f64: {at_f64:?}"
+            ),
             _ => assert!(
                 matches!(at_f64, Err(BooleanError::NormalAtSplineCrease { .. })),
                 "{what} at f64: {at_f64:?}"
@@ -327,36 +329,12 @@ fn at_a_dual_a_pierce_of_a_spline_face_holds_no_normal() {
             p.z + 0.2,
             Tol::witness(),
         );
-        let (piercing, corner) = (restated(prism.body), prism.bottom[0]);
-        let got = super::read_vertex_on_face(
-            &piercing,
-            &restated(pierced),
-            Operand::A,
-            crate::boolean::VfContact {
-                vertex: corner,
-                face: top,
-            },
-            BooleanOp::Union,
-            &GluedPairs::default(),
-            &ReductionContacts::default(),
-            None,
-            None,
-            Some(uv),
-            &crate::sector_shape::SlitTips::default(),
-            band(),
-            None,
-        )
-        .map(|read| read.contact());
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::PierceLeverUnread {
-                    operand: Operand::B,
-                    face,
-                    cause: geom_brep::ChartArmRefusal::NoLane,
-                }) if face == top
-            ),
-            "{what} at a dual: {got:?}"
+        let (mut piercing, corner) = (restated(prism.body), prism.bottom[0]);
+        let at_dual = classify(&mut piercing, corner, (&restated(pierced), top), Some(uv));
+        assert_eq!(
+            format!("{at_dual:?}"),
+            format!("{at_f64:?}"),
+            "{what}: the dual build answers as its base build"
         );
     }
 }

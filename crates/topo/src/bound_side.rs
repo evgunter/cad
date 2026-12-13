@@ -1397,8 +1397,9 @@ pub(crate) struct BoundCarriers<T: geom_core::Real, W> {
 
 /// **A spline face's charge lever at a vertex, read when a charge first
 /// asks**: its chart's certified arm at the vertex over the farthest
-/// reach of the vertex's own bounds ([`geom_brep::NurbsLaneOf::chart_arm`],
-/// as a pierce of a spline face reads it), or why none is read. A
+/// reach of the vertex's own bounds, on the value channel
+/// ([`geom_brep::ScalarLanes::chart_arm`], as a pierce of a spline face
+/// reads it), or why none is read. A
 /// spline's least radius of curvature is poison, so this is the only
 /// lever it has. `who` names the face to a refusal.
 ///
@@ -1415,11 +1416,17 @@ pub(crate) struct ChartLever<T: geom_core::Real, W> {
     chart: SplineChart<T>,
     at: Point3<T>,
     reach: Option<T>,
-    /// The scalar's certified arm reader; `None` where `T` certifies
-    /// none ([`crate::props::AtRestPolicy::nurbs_lane`]).
-    lane: Option<ChartArm<T>>,
-    read: std::sync::OnceLock<Result<f64, geom_brep::ChartArmRefusal>>,
+    /// The scalar's reader of the arm ([`geom_brep::ScalarLanes::chart_arm`]).
+    arm_of: ChartArm<T>,
+    read: std::sync::OnceLock<Result<T::Value, geom_brep::ChartArmRefusal>>,
 }
+
+/// [`geom_brep::ScalarLanes::chart_arm`] at `T`.
+type ChartArm<T> = fn(
+    &geom::NurbsSurface<<T as geom_core::Real>::Value>,
+    Point3<<T as geom_core::Real>::Value>,
+    <T as geom_core::Real>::Value,
+) -> Result<<T as geom_core::Real>::Value, geom_brep::ChartArmRefusal>;
 
 /// A spline carrier's chart ([`geom::Surface::spline_chart`]), held.
 #[derive(Clone, Debug)]
@@ -1445,11 +1452,7 @@ impl<T: geom_core::Real> SplineChart<T> {
     }
 }
 
-/// [`geom_brep::NurbsLaneOf::chart_arm`], at a scalar that certifies.
-type ChartArm<T> =
-    fn(&geom::NurbsSurface<T>, Point3<T>, T) -> Result<f64, geom_brep::ChartArmRefusal>;
-
-impl<T: crate::props::AtRestPolicy, W> ChartLever<T, W> {
+impl<T: geom_brep::ScalarLanes, W> ChartLever<T, W> {
     /// The lever of `surface`, the face `who`'s carrier, at its vertex
     /// `at`, whose bounds reach no further than `reach` (`None`: over no
     /// length); `None` where the carrier is no spline.
@@ -1459,49 +1462,33 @@ impl<T: crate::props::AtRestPolicy, W> ChartLever<T, W> {
         at: Point3<T>,
         reach: Option<T>,
     ) -> Option<Self> {
-        fn arm<T: crate::props::AtRestPolicy>(
-            chart: &geom::NurbsSurface<T>,
-            p: Point3<T>,
-            reach: T,
-        ) -> Result<f64, geom_brep::ChartArmRefusal> {
-            T::nurbs_lane()
-                .ok_or(geom_brep::ChartArmRefusal::NoLane)
-                .and_then(|lane| geom_brep::NurbsLaneOf::chart_arm(lane, chart, p, reach))
-        }
         Some(Self {
             who,
             chart: SplineChart::of(surface)?,
             at,
             reach,
-            lane: T::nurbs_lane().is_some().then_some(arm::<T> as ChartArm<T>),
+            arm_of: T::chart_arm,
             read: std::sync::OnceLock::new(),
         })
     }
 }
 
 impl<T: geom_core::Real, W> ChartLever<T, W> {
-    /// The chart's certified arm at the vertex.
+    /// The chart's certified arm at the vertex, a bound read on the
+    /// chart's value view and held at the value scalar.
     ///
     /// # Errors
     ///
-    /// Why no arm is read: no certifying lane at `T`, or the chart's own
-    /// refusal there.
-    pub(crate) fn arm(&self) -> Result<f64, geom_brep::ChartArmRefusal> {
+    /// Why no arm is read: the chart's own refusal there.
+    pub(crate) fn arm(&self) -> Result<T::Value, geom_brep::ChartArmRefusal> {
         *self.read.get_or_init(|| {
-            let lane = self.lane.ok_or(geom_brep::ChartArmRefusal::NoLane)?;
-            lane(
-                self.chart.chart(),
-                self.at,
-                self.reach.unwrap_or_else(T::zero),
+            let v = geom_core::Real::without_tangent;
+            (self.arm_of)(
+                &self.chart.chart().value_view(),
+                self.at.map(v),
+                self.reach.map_or_else(geom_core::Real::zero, v),
             )
         })
-    }
-
-    /// The same lever with no certifying lane, as a scalar that
-    /// certifies none holds it.
-    #[cfg(test)]
-    pub(crate) fn unread(self) -> Self {
-        Self { lane: None, ..self }
     }
 }
 

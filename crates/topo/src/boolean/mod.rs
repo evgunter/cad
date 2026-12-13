@@ -3739,7 +3739,7 @@ pub enum BooleanError {
     /// C⁰ crease anywhere refuses here too, however far the crease lies
     /// (`work/encl/the-patch-bound-refuses-an-integral-chart-with-a-crease-anywhere`).
     ///
-    /// A limit: the chart's certified arm unread, an arm not built (row 2) or a precision limit of
+    /// A limit: the chart's certified arm unread, a precision limit of
     /// the chart (row 1(b)).
     PierceLeverUnread {
         /// The operand the spline face belongs to.
@@ -6000,8 +6000,6 @@ impl BooleanError {
                         "the face's bend at the corner has no bound",
                     geom_brep::ChartArmRefusal::Poisoned =>
                         "the corner's position is not one point",
-                    geom_brep::ChartArmRefusal::NoLane =>
-                        "this number type reads no curvature bound",
                 },
             ),
             Self::CurvedSectorSideUnsupported { verdict } => write!(
