@@ -1164,18 +1164,22 @@ impl<T: Real> LoopArc<T> {
     }
 }
 
-/// **The point a conic stores**: its centre, or the anchor of an ellipse
-/// held on its arc, which lies in the conic's plane exactly; `None` for
-/// a carrier that is no conic. A conic's plane stands there, with its
-/// stored axis. `Conic::plane` is the one home of that reading: whichever
-/// of it and this lands second reads it there.
+/// **The point a conic's plane stands at**: the point it stores, which
+/// lies in its plane exactly. On an ellipse held on its arc that is its
+/// anchor, read as stored; on a conic held at its centre, its stored
+/// frame's origin. `None` for a carrier that is no conic. The gated
+/// `Conic::plane` is the one home of that reading: whichever of it and
+/// this lands second reads it there.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the conic's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 pub(crate) fn stored_point<T: Real>(carrier: &geom::Curve3<T>) -> Option<Point3<T>> {
-    let stored = |d| match carrier.data().named(d) {
-        Some(geom::DatumValue::Point(p)) => Some(p),
-        _ => None,
-    };
     carrier.conic()?;
-    stored(geom::CurveDatum::Center).or_else(|| stored(geom::CurveDatum::Anchor))
+    match carrier.data().named(geom::CurveDatum::Anchor) {
+        Some(geom::DatumValue::Point(anchor)) => Some(anchor),
+        _ => carrier.frame().map(|frame| frame.origin()),
+    }
 }
 
 impl<T: Decide> LoopArc<T> {
