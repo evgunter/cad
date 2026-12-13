@@ -304,23 +304,23 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// records the chart lane's own reads of its faces' vertices against
 /// their charts' singular points (`chart_singularity_at_vertex`, the
 /// ball's poles and the cone's apex, read by the walk's choice and the
-/// lattice's polygon), and the domain read records nothing; so the
-/// rounded prism, the washer and the donut record an empty stream, and
-/// a memo hit records none on any body. The four rows whose faces were
-/// the chart lane's before every face moved there (the balls less a
-/// tilted slab and the pipe cut on a tilt) are as they were.
+/// lattice's polygon), and the planar lane's frame of each plane face
+/// (`tess_chart_frame`: its outer loop's width, then its in-plane axis);
+/// the domain read records nothing. So the donut, with no plane face and
+/// no singular point, records an empty stream, and a memo hit records
+/// none on any body.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
         (
             "rounded prism",
-            0xcbf2_9ce4_8422_2325,
+            0x36a2_448f_51c8_9a45,
             0xcbf2_9ce4_8422_2325,
             0x5622_b1f2_7998_884f,
         ),
         (
             "washer",
-            0xcbf2_9ce4_8422_2325,
+            0x4165_312b_ab0c_9205,
             0xcbf2_9ce4_8422_2325,
             0x9b3a_beca_ae05_c58c,
         ),
@@ -332,7 +332,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "cone",
-            0x606d_0baf_f125_26f7,
+            0x6e76_0cc1_78dd_4b77,
             0xcbf2_9ce4_8422_2325,
             0x66cc_0536_ee55_6c4c,
         ),
@@ -344,25 +344,25 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
         ),
         (
             "ball less a slab turned 0.3",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
-            0x8ee4_d278_72cf_6709,
+            0x5114_0164_205f_cc26,
         ),
         (
             "pipe cut on a tilt",
-            0xcbf2_9ce4_8422_2325,
+            0x4165_312b_ab0c_9205,
             0xcbf2_9ce4_8422_2325,
             0x8f77_3aac_ed26_1997,
         ),
         (
             "ball less a slab at 0.3 turned 2e-9",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
             0xffb5_90c2_cec7_fa1e,
         ),
         (
             "ball less a slab at 0.6 turned 8e-9",
-            0x1587_ba3b_91f0_f3a5,
+            0x6639_24ed_c104_8175,
             0xcbf2_9ce4_8422_2325,
             0x72b4_90c9_38b6_4232,
         ),
@@ -610,7 +610,7 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
     );
     assert_eq!(
         mesh_digest(&body, 5e-2),
-        0xdde3_8962_79c8_92a2,
+        0x6873_b7ab_ee2e_1c12,
         "the pinned bytes"
     );
 }
@@ -626,7 +626,9 @@ fn an_obliquely_placed_washer_meshes_to_its_pinned_bytes() {
 /// (`trimmed::singular_vertices`), which the walk's choice of emitter
 /// reads too and does not decide again. A cone has one, its apex, so the
 /// frustum's run decides 24; a cylinder has none, so the bore decides
-/// none. The split where the patches join records nothing: it
+/// none. The frustum's plane faces add the planar lane's frame
+/// decisions (`tess_chart_frame`) to its stream; the bored ball has no
+/// plane face. The split where the patches join records nothing: it
 /// reads shared ids, the face's chart and its certificate, and no band.
 ///
 /// A memo hit records none of it: a hit runs no lane. Each body's count, and its whole run's stream, are
@@ -645,7 +647,7 @@ fn a_split_side_body_records_the_walks_decisions() {
             &frustum,
             5e-2,
             24,
-            0xfcf5_7c8b_d30c_31ed_u64,
+            0xafc5_3eaf_d4f5_922d_u64,
         ),
         ("the bored ball", &bore, 0.1, 0, 0xcbf2_9ce4_8422_2325),
     ];

@@ -2908,26 +2908,27 @@ fn a_ball_face_reaching_both_poles_keeps_the_whole_turn() {
 }
 
 /// **The bracket filleted a hair short of its bands' crossing is
-/// embedded as built, a hundred units off and off the dyadic grid**:
-/// [`band_mixed_corner`]'s bored bracket, every edge filleted at
-/// `0.249`, `0.002` short of where its plate's top and bottom bands
-/// cross, at `f64` within the default budget. Each pair of its corner
-/// balls, one above the other `0.002` apart, crosses along a circle on
-/// neither face; with a ball's window its whole sphere the walk split
-/// toward that circle and ran out of pairs. Each ball's window now
-/// ends at its face, with a cap outset at its pole.
+/// embedded in every pose**: [`band_mixed_corner`]'s bored bracket,
+/// every edge filleted at `0.249`, `0.002` short of where its plate's
+/// top and bottom bands cross, at `f64` within the default budget, in
+/// each of [`FOUR_POSES`] and off the dyadic grid. Each pair of its
+/// corner balls, one above the other `0.002` apart, crosses along a
+/// circle on neither face; with a ball's window its whole sphere the
+/// walk split toward that circle and ran out of pairs. Each ball's
+/// window now ends at its face, with a cap outset at its pole.
 ///
-/// Turned about a generic axis it is embedded too, now that the walk's
-/// depth floor is each cell's own (`topo::clearance`'s `at_floor`):
-/// the cylinder band and the plane across an edge it refused at the
-/// departure arm reach a certificate before either cell reaches its
-/// floor. Mirrored, it is embedded once a plane cell holding two line
-/// edges with no common end is read as the strip between them; without
-/// that reading the walk runs out of pairs.
+/// Turned about a generic axis it holds by the walk's per-cell depth
+/// floor alone (`topo::clearance`'s `at_floor`). Mirrored, the plate's
+/// side-wall planes are not presented beside their tangent lines with
+/// their fillet bands, and no first-order separator parts a pair across
+/// a seam: each is read at second order, the plane's carrier against the
+/// band curving off it (`topo::injective`'s `seam_parted`). Red if that
+/// reading is withdrawn: the mirrored pose then runs out of pairs on the
+/// side wall `25v1`.
 ///
 /// [`band_mixed_corner`]: crate::band_mixed_corner
 #[test]
-fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed() {
+fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_in_every_pose() {
     use crate::band_mixed_corner::{boreless, every_edge};
     use geom_core::{Affine3, Vec3};
     let bore =
@@ -2950,12 +2951,11 @@ fn the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_place
         .map(|pose| (pose, in_named_pose(body.clone(), pose)))
         .chain([("off the dyadic grid", off_grid)])
     {
-        let want = "Embedded";
         let of = posed.geometric();
         let got = door_on(&of, posed.faces().map(|(k, _)| k).collect());
         println!("the bracket at 0.249, {pose}: {got}");
-        if got != want {
-            wrong.push(format!("{pose}: {got}, want {want}"));
+        if got != "Embedded" {
+            wrong.push(format!("{pose}: {got}"));
         }
     }
     assert!(wrong.is_empty(), "the bracket at 0.249: {wrong:#?}");
