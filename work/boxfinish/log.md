@@ -3700,3 +3700,11 @@ PR 9140's single review (Opus 5.5, FULL) returned APPROVE-WITH-FIXES with no MAJ
 - M2: `fillet3_spine_regularity` had two producers, the straight arm's radius and the torus spine margin, which made `RADIUS_ROWS` count torus margins as radius mints. The straight arm's radius mint gets its own radius row. This supersedes part of the 05:25Z ruling: the witness is still minted once, but not under P3's spine row.
 - Taken: M3, N1, S2 and S3. S1 is taken where it brings back no second dispatch home.
 - Class, filed by the fix pass on BAND's slate: predicate 1 hands on a bare `Size`, so P3's straight arm, `ball_radius` and `corner_ring`'s tube half decide the ball size again on the same band. It is not this PR's to fix: the re-ask predates it.
+
+## 2026-12-13 16:35 UTC: the approximating face's slot is dispatched
+
+`an-approximating-faces-certificate-sits-on-its-slot-and-is-read-by-its-support` (P1, letter H) is dispatched to an Opus 5.5 implementer, branch `boxfinish/approx-slot`. The brief is `probe/briefs/approx-slot.md` @ `63192870f01` on `boxfinish/briefs`.
+- **Tier:** a single FULL review on Opus 5.5. The design is settled: two designers, then Ev's "sounds good!" on PR 9095. The risk is correctness, at the finish's read-or-derive rule, which a reviewer can falsify with mutants. It is not especially tricky by Ev's 2026-12-13 line.
+- **Base:** cut from `origin/main`, not stacked on two-doors (PR 9104). That PR already deletes `ApproxSurface::map_scalar` and re-spells `copy_out`'s crossings. Its review is held until the Fable reset (about 12-19), so stacking would tie this unit to it. The lane that lands second resolves the meeting hunks. Bare-fields (PR 9108) is merged in when it lands.
+- **The door census comes first:** each door that puts or copies a surface onto a slot becomes one of three constructors (certify, carry, plain). A door that fits none is the stop case.
+- **Notes left** on CONESLOPE's, ONECOPY's and TOPO's logs: their ground is touched (`geom/src/surfaces/approx.rs`; the slot and the validator).
