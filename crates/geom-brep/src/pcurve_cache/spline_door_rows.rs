@@ -580,3 +580,102 @@ fn kinds_are(
 ) -> bool {
     kinds.is_some_and(|(c, k)| chart.is_none_or(|x| x == c) && carrier.is_none_or(|x| x == k))
 }
+
+/// **What a row door refuses at a dual, against what its base refuses**
+/// (review of PR 9108, DUAL-DESIGN DL3: "every finding a base-scalar
+/// build makes at a door is made in the same build, at that door or at
+/// the finish that repeats it, or the door refuses at a dual"). Each row
+/// builds the same door call at `f64` and at `Dual64` and asks that the
+/// dual refuses where the base does. Green on the merge base f44fabb512;
+/// red on 44bf3aeddc, where the closed-form door's checks, the
+/// incidence read and the wrong-door refusal all run inside the
+/// certify half, which a dual short-circuits.
+mod a_dual_row_door_refuses_where_its_base_does {
+    use super::*;
+
+    type D = geom_core::Dual64;
+
+    fn closed_form_door<T: Decide>(
+        image: Pcurve<T>,
+        place: Place,
+    ) -> Result<(), PcurveCertifyError> {
+        let c = T::from_f64;
+        PcurveCache::certify(
+            image,
+            c(0.0),
+            c(1.0),
+            &ruling::<T>(place),
+            &ring::<T>(),
+            band(),
+        )
+        .map(|_| ())
+    }
+
+    /// A ruling a millimetre off the wall, read through the closed-form
+    /// door with the column image: the base refuses; so must the dual.
+    #[test]
+    fn an_off_wall_column_refuses_at_the_closed_form_door_at_a_dual() {
+        let base = closed_form_door::<f64>(column(), Place::Off);
+        assert!(base.is_err(), "the base refuses: {base:?}");
+        let dual = closed_form_door::<D>(column(), Place::Off);
+        assert!(
+            dual.is_err(),
+            "the dual builds what its base refuses: {dual:?}"
+        );
+    }
+
+    /// A general image handed to the closed-form door: the wrong door,
+    /// refused at every scalar on the merge base.
+    #[test]
+    fn a_general_image_refuses_at_the_closed_form_door_at_a_dual() {
+        let base = closed_form_door::<f64>(Pcurve::General(column_curve()), Place::On);
+        assert!(
+            matches!(
+                base,
+                Err(PcurveCertifyError::FittedGradeAtClosedFormDoor { .. })
+            ),
+            "the base refuses the wrong door: {base:?}"
+        );
+        let dual = closed_form_door::<D>(Pcurve::General(column_curve()), Place::On);
+        assert!(
+            matches!(
+                dual,
+                Err(PcurveCertifyError::FittedGradeAtClosedFormDoor { .. })
+            ),
+            "the dual takes a general image through the closed-form door: {dual:?}"
+        );
+    }
+
+    /// A dual row restated against a carrier off the wall: the base
+    /// refuses; so must the dual.
+    #[test]
+    fn a_row_restated_off_the_wall_refuses_at_a_dual() {
+        fn restated<T: Decide>() -> Result<(), PcurveCertifyError> {
+            let c = T::from_f64;
+            let wall = ring::<T>();
+            let row = PcurveCache::certify(
+                column(),
+                c(0.0),
+                c(1.0),
+                &ruling::<T>(Place::On),
+                &wall,
+                band(),
+            )
+            .expect("the column certifies on the wall");
+            row.restated(
+                &ruling::<T>(Place::Off),
+                &wall,
+                band(),
+                None::<geom_core::NoLane>,
+            )
+            .map(|_| ())
+        }
+        let base = restated::<f64>();
+        assert!(base.is_err(), "the base refuses: {base:?}");
+        let dual = restated::<D>();
+        assert!(
+            dual.is_err(),
+            "the dual restates what its base refuses: {dual:?}"
+        );
+    }
+}
