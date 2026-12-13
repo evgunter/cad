@@ -2138,8 +2138,8 @@ pub mod bounds_allowlist {
     //! is what keeps `Bounds` off `topo`'s doors: the lane is a sealed
     //! VALUE (`geom_brep::NurbsLane`) whose one constructor carries the
     //! lane bound, handed to the certifying doors as their `lane`
-    //! argument, and `topo`'s doors reach those doors through the
-    //! scalar's policy (`AtRestPolicy::attach_edge`). Injection moves a
+    //! argument, and `topo`'s doors reach those doors through the edge
+    //! door's certify half (`geom_brep::EdgeCurve::attach`). Injection moves a
     //! bound onto a narrower signature; it does not remove one.
     //!
     //! **2026-09-02, amending the entry above rather than adding a row — the
@@ -2174,14 +2174,12 @@ pub mod bounds_allowlist {
     //!
     //! **2026-10-25 (Ev's ruling on PR 5689; `geom-brep` README C2) — the
     //! edge door split as a BOUND.** An edge door is two functions: the
-    //! mint (`geom_brep::EdgeCurve::mint`), construction at any deciding
-    //! scalar, and the certification (`EdgeCurve::certify`,
+    //! mint (`geom_brep::certify`'s `MintedEdge`), construction at any
+    //! deciding scalar, and the certification (`EdgeCurve::certify`,
     //! `certify_stated`, `recertify`, `recertify_stated` and the engine
     //! they share), bounded on `Decide + `[`CertifiedBounds`](super::CertifiedBounds)
     //! and taking the lane as a plain argument. `geom_brep::certify`
-    //! carries those doors for that reason, and `topo::policy_lane` the
-    //! certifying scalars' door bodies their policies run
-    //! (`certifying_attach`, `certifying_reattach`), and nothing else: the
+    //! carries those doors for that reason, and nothing else: the
     //! compound is forced for the reason the entry above gives, and what it
     //! buys is that no code path at a dual can name a certifying function —
     //! a compile error, not a runtime `None`. What an edge carries is the
@@ -2355,7 +2353,10 @@ pub mod bounds_allowlist {
     //! dual by the trait's own clause), and is counted in its own file:
     //! `geom_brep::pcurve_cache`'s `RowAtRest`, a stored row's
     //! certification at rest, which hands its arguments to
-    //! `PcurveCache::recertify`.
+    //! `PcurveCache::recertify`; and `geom_brep::certify`'s `EdgeChecks`
+    //! and `AtRest`, the edge door's checks over a minted edge and at
+    //! rest, which hand theirs to the engine and to
+    //! `EdgeCurve::recertify_stated` with `NurbsLane::certified`.
 }
 
 /// **"May this value enter certified code?"** — the other half of what

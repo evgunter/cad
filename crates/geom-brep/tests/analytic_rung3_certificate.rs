@@ -707,11 +707,11 @@ fn a_dense_interpolant_of_a_section_certifies_its_tube() {
     assert_eq!(got, Ok(()));
 }
 
-/// [`certify`] through [`EdgeCurve::certify_carrying`] with `kept`, on
+/// [`certify`] through [`EdgeCurve::attach`] with `kept`, on
 /// `f64`, the plane and the cylinder.
 fn certify_kept(
     carrier: &NurbsCurve3<f64>,
-    kept: &[&geom_brep::LocusCertificate<f64>],
+    kept: &[&geom_brep::Certificate<f64>],
 ) -> Result<EdgeCurve<f64>, CertifyError> {
     let c = Curve3::Nurbs(Arc::new(carrier.clone()));
     let (t0, t1) = carrier.domain();
@@ -726,14 +726,13 @@ fn certify_kept(
         param_start: t0,
         param_end: t1,
     };
-    EdgeCurve::certify_carrying(
+    EdgeCurve::attach(
         spec,
         c.eval(t0),
         c.eval(t1),
         |k| arena.get(k).cloned().ok_or(geom_brep::SurfaceMiss::Stale),
         geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
         band(),
-        NurbsLane::certified(),
         None,
         kept,
     )
@@ -749,7 +748,8 @@ fn certify_kept(
 #[test]
 fn a_kept_locus_is_read_by_its_own_support_and_not_by_a_moved_carrier() {
     let flat = certify(&bulged(8, 0.0), cylinder_z(), plane()).expect("the flat quarter");
-    let locus = flat.locus_certificate().expect("an intersection's locus");
+    let locus = flat.certificate();
+    locus.locus().expect("an intersection's locus");
     certify_kept(&bulged(8, 0.0), &[locus]).expect("the same net, another allocation, reads");
     let moved = certify_kept(&bulged(8, 1e-3), &[locus]);
     assert!(
@@ -825,8 +825,9 @@ fn a_read_records_what_a_derivation_records() {
     use geom_core::k_stats::Bracket;
     let carrier = bulged(8, 0.0);
     let flat = certify(&carrier, cylinder_z(), plane()).expect("the flat quarter");
-    let locus = flat.locus_certificate().expect("an intersection's locus");
-    let frame = |kept: &[&geom_brep::LocusCertificate<f64>]| {
+    let locus = flat.certificate();
+    locus.locus().expect("an intersection's locus");
+    let frame = |kept: &[&geom_brep::Certificate<f64>]| {
         let bracket = Bracket::open();
         let before = counts::of(Certified::Locus);
         certify_kept(&carrier, kept).expect("the flat quarter certifies");

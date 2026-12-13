@@ -3417,10 +3417,10 @@ pub(crate) struct SegmentCurve<T: Real> {
     /// ([`SplineArc::of_section`]): the closing a ring-lane island on the
     /// carried lane reads.
     arc: Option<SplineArc<T>>,
-    /// The locus certificate of a chord the partner operand already
-    /// minted on this curve ([`Self::keep`]), which the edge door reads
-    /// where its support is a chord's here.
-    kept: Option<geom_brep::LocusCertificate<T>>,
+    /// The certificate of a chord the partner operand already minted on
+    /// this curve ([`Self::keep`]), whose locus the edge door reads where
+    /// its support is a chord's here.
+    kept: Option<T::Carries<geom_brep::Certificate<T>>>,
     /// Whether the chord rides the carried lane ([`JoinLane::Carried`]):
     /// an arc of two faces' carried section.
     carried: bool,
@@ -3455,10 +3455,10 @@ impl<T: Real> SegmentCurve<T> {
         self.arc.as_ref()
     }
 
-    /// Hands the curve the locus certificate of a chord the partner
-    /// operand minted on the same section, for this operand's chords.
-    pub(crate) fn keep(&mut self, locus: Option<geom_brep::LocusCertificate<T>>) {
-        self.kept = locus;
+    /// Hands the curve the certificate of a chord the partner operand
+    /// minted on the same section, for this operand's chords.
+    pub(crate) fn keep(&mut self, kept: Option<T::Carries<geom_brep::Certificate<T>>>) {
+        self.kept = kept;
     }
 }
 

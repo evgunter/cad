@@ -16,7 +16,7 @@
 //!   spec and is certified by the base's offset fit;
 //! - each edge crosses as its spec ([`geom_brep::EdgeCurve`]'s map) and
 //!   is minted and certified by the base's own edge door
-//!   ([`crate::AtRestPolicy::attach_edge`]), its reach read on the
+//!   ([`geom_brep::EdgeCurve::attach`]), its reach read on the
 //!   source's value channel ([`geom_brep::TangentFree`]) and its stated
 //!   image the source's, mapped;
 //! - each chart row crosses as its image and span
