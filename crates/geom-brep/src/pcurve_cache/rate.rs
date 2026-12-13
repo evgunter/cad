@@ -289,9 +289,16 @@ impl<T: SpanLocate> Pcurve<T> {
         }
         match self {
             Pcurve::Harmonic { u, v } => {
+                let m = std::env::var("RV_MUT").unwrap_or_default();
+                if m == "second_is_rate" {
+                    return self.rate_box(t0, t1).map_err(|_| NoSecondRate::NoClosedForm);
+                }
                 let (_, pa, pb, _) = harmonic_form_of(*u, *v);
                 let zero = Vec2::new(T::zero(), T::zero());
                 let origin = Point2::new(T::zero(), T::zero());
+                if m == "harm_sign" {
+                    return Ok(harmonic_span_box(origin, pa, pb, zero, t0, t1));
+                }
                 Ok(harmonic_span_box(
                     origin,
                     zero - pa,

@@ -10397,6 +10397,19 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], speed: [f64; 2], band: Band) ->
     )
 }
 
+/// REVIEW PROBE: a runtime mutant switch (`RV_MUT`), and a trace (`RV_TRACE`).
+fn rv(n: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RV_MUT").unwrap_or_default()) == n
+}
+fn rv_trace(reader: &str, what: std::fmt::Arguments<'_>) {
+    static T: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *T.get_or_init(|| std::env::var("RV_TRACE").is_ok()) {
+        eprintln!("RV_OT reader={reader} {what}");
+    }
+}
+thread_local! { static RV_GAP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) }; }
+
 /// The funnel site of a corner's depth ([`side_at_order_two`],
 /// `crate::order_two::depth_within`): how far a corner's other edge, tangent
 /// to the separator at the vertex, could stand on the side its bend turns
@@ -10424,6 +10437,9 @@ fn side_at_order_two(
     if !(rate.lo() <= 0.0 && 0.0 <= rate.hi()) {
         return None;
     }
+    if rv("off_all") {
+        return None;
+    }
     let bend = bend();
     if !bend.is_certified() {
         return None;
@@ -10435,14 +10451,36 @@ fn side_at_order_two(
     } else {
         return None;
     };
-    crate::order_two::depth_within(
+    let flip = |s: Sign| match s {
+        Sign::Positive => Sign::Negative,
+        Sign::Negative => Sign::Positive,
+        z => z,
+    };
+    if rv("no_depth") {
+        return Some(side);
+    }
+    let metres_per_unit = if rv("no_speed") { 1.0 } else { metres_per_unit };
+    let depth = crate::order_two::depth_within(
         SELF_INTERSECTION_CORNER_DEPTH,
         rate,
         least,
         metres_per_unit,
         band,
-    )
-    .map(|_| side)
+    )?;
+    if rv("sum_gap") {
+        let sum = depth + at(RV_GAP.with(|g| g.get()));
+        if !matches!(
+            decide(SELF_INTERSECTION_CORNER_DEPTH, Margin::of(sum), band),
+            Ok(Sign::Zero)
+        ) {
+            return None;
+        }
+    }
+    rv_trace(
+        "side",
+        format_args!("rate={rate:?} least={least:e} mpu={metres_per_unit:e} depth={depth:?} side={side:?}"),
+    );
+    Some(if rv("flip_side") { flip(side) } else { side })
 }
 
 /// **A curve's graph over its column axis, to second order**: from its
@@ -11800,8 +11838,10 @@ fn leaving(
         // At order two, at a straight angle: the edge runs on across the
         // columns the way the curve came to the vertex (one that runs back
         // is a tied vertex), and is not shared too ([`OnShared::Both`]).
-        _ if th.corner.on != OnShared::Both
-            && column_advance(da) == Some(toward(rising != (th.end == End::Start)))
+        _ if !rv("off_leaving")
+            && (th.corner.on != OnShared::Both || rv("no_both"))
+            && (column_advance(da) == Some(toward(rising != (th.end == End::Start)))
+                || rv("no_onward_leaving"))
             && bends_off_graph(
                 (tau_a, tau_b),
                 jet,
@@ -11811,6 +11851,7 @@ fn leaving(
                 band,
             ) =>
         {
+            rv_trace("leaving", format_args!("v={:?}", th.corner.vertex));
             Leaves::Face
         }
         _ => Leaves::Undecided,
@@ -11989,11 +12030,23 @@ fn leaves_curve(
     // partner across it).
     let graph = graph_jet((tau_a, tau_b), jet.second)
         .zip(graph_jet(jet.at_vertex, jet.second))
-        .filter(|((_, _, s), (_, _, s_v))| s == s_v && th.corner.on != OnShared::Both);
+        .filter(|((_, _, s), (_, _, s_v))| {
+            s == s_v && (th.corner.on != OnShared::Both || rv("no_both"))
+        });
     let onward = toward(rising != (th.end == End::Start));
     let metres_per_unit = speed[0].max(speed[1]);
     let order_two = |t: Interval| {
         let Some(((slope, second, sign), (slope_v, _, _))) = graph else {
+            rv_trace(
+                "curve-nograph",
+                format_args!(
+                    "tau={:?} atv={:?} second={:?} on={:?}",
+                    (tau_a, tau_b),
+                    jet.at_vertex,
+                    jet.second,
+                    th.corner.on
+                ),
+            );
             return false;
         };
         let orient = at(side * sign);
@@ -12001,9 +12054,25 @@ fn leaves_curve(
         let ha = h.rate(a, t);
         let bend =
             || (h.second_rate(b, t) - slope * h.second_rate(a, t) - second * ha.powi(2)) * orient;
-        column_advance(ha * away) == Some(onward)
+        rv_trace(
+            "curve-ask",
+            format_args!(
+                "t={t:?} graph={} rate={rate:?} bend={:?} adv={:?} onward={onward:?} on={:?} stops={}",
+                graph.is_some(),
+                (h.second_rate(b, t) - slope * h.second_rate(a, t) - second * ha.powi(2)) * orient,
+                column_advance(ha * away),
+                th.corner.on,
+                th.stops
+            ),
+        );
+        let ok = !rv("off_curve")
+            && (column_advance(ha * away) == Some(onward) || rv("no_onward_curve"))
             && side_at_order_two(rate, bend, metres_per_unit, band) == Some(Sign::Positive)
-            && advances(ha * away)
+            && advances(ha * away);
+        if ok {
+            rv_trace("curve", format_args!("v={:?} t={t:?}", th.corner.vertex));
+        }
+        ok
     };
     let walked = walk_from_vertex(&h, (t0, t1), end, (periodic, k), r, rises, order_two);
     match walked {
@@ -12425,7 +12494,7 @@ fn present_line_corner<'a>(
             &walked,
             &f.path,
             (held, sigma),
-            line_away.map(|w| -w),
+            line_away.map(|w| if rv("far_not_negated") { w } else { -w }),
             point(vm_far),
             band,
         )?;
@@ -12616,7 +12685,11 @@ fn present_plane_corner<'a>(
             &reach,
             &path,
             (Axis::V, 1.0),
-            Some(2.0 * vx - 1.0),
+            Some(if rv("far_not_negated") {
+                1.0 - 2.0 * vx
+            } else {
+                2.0 * vx - 1.0
+            }),
             [at(1.0 - vx), at(0.0)],
             band,
         )?;
@@ -13914,11 +13987,46 @@ fn leaves_line(
     let rate = h.rate(held, at(t_v)) * up;
     let straight = line_away.is_some_and(|w| {
         let along = h.rate(held.other(), at(t_v)) * at(end.away() * w);
-        along.is_certified() && along.hi() < 0.0
+        rv("no_horn_line") || (along.is_certified() && along.hi() < 0.0)
     });
+    {
+        let s = shifted(start, k);
+        let gap = (0..2)
+            .map(|i| {
+                let d = s[i] - vertex[i];
+                d.lo().abs().max(d.hi().abs()) * speed[i]
+            })
+            .fold(0.0, f64::max);
+        RV_GAP.with(|g| g.set(gap));
+    }
+    rv_trace(
+        "line-enter",
+        format_args!(
+            "v={corner:?} end={end:?} line_away={line_away:?} straight={straight} along={:?} rate={rate:?}",
+            h.rate(held.other(), at(t_v))
+        ),
+    );
     let order_two = |t: Interval| {
-        let bend = || h.second_rate(held, t) * at(sigma);
-        straight && side_at_order_two(rate, bend, speed[held.index()], band) == Some(Sign::Positive)
+        if rv("off_line") {
+            return false;
+        }
+        let tb = if rv("bend_at_vertex") {
+            at(t_v)
+        } else if rv("bend_far_end") {
+            at(end.pick((t.hi(), t.lo())))
+        } else if rv("bend_mid") {
+            at(geom::mid_param(t.lo(), t.hi()))
+        } else {
+            t
+        };
+        let dir = if rv("bend_end_dir") { end.away() } else { 1.0 };
+        let bend = || h.second_rate(held, tb) * at(sigma * dir);
+        let ok = straight
+            && side_at_order_two(rate, bend, speed[held.index()], band) == Some(Sign::Positive);
+        if ok {
+            rv_trace("line", format_args!("v={corner:?} t={t:?} end={end:?}"));
+        }
+        ok
     };
     let walked = walk_from_vertex(h, (t0, t1), end, (periodic, k), r, rises, order_two);
     match walked {
@@ -35589,6 +35697,422 @@ mod presentation_rows {
             Err(Unpresented::Local(None)),
             "1.15 of the band's zero: not conceded"
         );
+    }
+
+    // ------------------------------------------------------------------
+    // REVIEW PROBES (reviewer lane, PR 9110). Not for merging as they are.
+    // ------------------------------------------------------------------
+
+    /// A dip of `m` band zeros off the line `v = 0`, from either end.
+    fn rv_dip(m: f64, end: End) -> Result<(), Unpresented> {
+        let (a, c) = (0.1, 1.0);
+        let d = (2.0 * a * m * band().zero()).sqrt();
+        match end {
+            End::Start => off_the_line(
+                bending(1.0, a, Interval::from_bounds(-c - d, -c + d), c),
+                (0.0, 4.0),
+                End::Start,
+                -1.0,
+                0.5,
+            ),
+            End::Finish => off_the_line(
+                bending(-1.0, a, Interval::from_bounds(c - d, c + d), -c),
+                (-4.0, 0.0),
+                End::Finish,
+                -1.0,
+                0.5,
+            ),
+        }
+    }
+
+    /// The depth's threshold, from both ends: conceded below the band's
+    /// zero, not above it.
+    #[test]
+    fn rv_the_depth_threshold_is_the_bands_zero_from_either_end() {
+        let mut out = Vec::new();
+        for end in [End::Start, End::Finish] {
+            for m in [0.1, 0.5, 0.9, 0.99, 1.01, 1.05, 1.15, 2.0, 9.0, 11.0, 100.0] {
+                out.push((format!("{end:?}"), m, rv_dip(m, end).is_ok()));
+            }
+        }
+        eprintln!("RV depth sweep (zero = {:e}): {out:?}", band().zero());
+        for (end, m, ok) in &out {
+            assert_eq!(*ok, *m < 1.0, "{end} at {m} zeros");
+        }
+    }
+
+    /// A ruling `u = 0` of a cylinder of radius `radius` (face side `+u`),
+    /// and a curve leaving it along its continuation with a rate at the
+    /// vertex of `[-d, d]`, a chart depth of `m` band zeros (in radians).
+    fn rv_off_ruling(radius: f64, m: f64) -> Result<(), Unpresented> {
+        let s = Surface::Cylinder {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(radius), geom_core::Tol::witness()),
+        };
+        let reach = Presented {
+            surface: &s,
+            map: Map::Chart,
+            x: (-0.01, 0.01),
+            y: (-0.5, 0.5),
+            zero: Zero::None,
+            corner: true,
+            cache: Cache::default(),
+        };
+        let (a, c) = (0.1, 1.0);
+        let d = (2.0 * a * m * band().zero()).sqrt();
+        let h = Harmonic {
+            p0: [iv0(a), iv0(0.0)],
+            pa: [iv0(-a), iv0(0.0)],
+            pb: [Interval::from_bounds(-c - d, -c + d), iv0(0.0)],
+            pl: [iv0(c), iv0(1.0)],
+        };
+        leaves_line(
+            vertex(1),
+            &reach,
+            false,
+            &ChartCurve::harmonic_for_tests(h),
+            (0.0, 4.0),
+            End::Start,
+            (Axis::U, 1.0),
+            Some(-1.0),
+            [iv0(0.0); 2],
+            band(),
+        )
+    }
+
+    /// The depth is in metres: on a chart axis whose speed is not one, the
+    /// chart depth times the speed is what is held within the band.
+    #[test]
+    fn rv_the_depth_is_carried_into_metres_through_the_charts_speed() {
+        let rows = [
+            (10.0, 0.05, true),
+            (10.0, 0.5, false),
+            (10.0, 0.9, false),
+            (0.1, 5.0, true),
+            (0.1, 20.0, false),
+            (1.0, 0.5, true),
+            (1.0, 2.0, false),
+        ];
+        let got: Vec<_> = rows
+            .iter()
+            .map(|&(r, m, _)| (r, m, rv_off_ruling(r, m)))
+            .collect();
+        eprintln!("RV speed: {got:?}");
+        for ((r, m, want), (_, _, g)) in rows.iter().zip(&got) {
+            assert_eq!(g.is_ok(), *want, "radius {r}, chart depth {m} zeros: {g:?}");
+        }
+    }
+
+    /// A piece a whole period wide: the bend is the same, positive, at both
+    /// its ends and negative between, the rate at the vertex exactly zero,
+    /// and the curve crosses the line inside that piece.
+    #[test]
+    fn rv_a_bend_positive_at_both_ends_of_the_piece_and_negative_between_is_not_read() {
+        let (al, be) = (0.1, 0.05);
+        let h = Harmonic {
+            p0: [iv0(0.0), iv0(al)],
+            pa: [iv0(0.0), iv0(-al)],
+            pb: [iv0(0.0), iv0(be)],
+            pl: [iv0(1.0), iv0(-be)],
+        };
+        let got = off_the_line(
+            h,
+            (0.0, 64.0 * core::f64::consts::TAU),
+            End::Start,
+            -1.0,
+            10.0,
+        );
+        assert_eq!(got, Err(Unpresented::Local(None)), "it crosses the line");
+    }
+
+    fn rv_circle(n: u64, ends: [u64; 2], (cx, r): (f64, f64), span: (f64, f64), up: f64) -> Rim {
+        Rim {
+            stated: None,
+            key: edge(n),
+            arc: Some((
+                Curve3::circle(
+                    Point3::new(iv0(cx), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(up)),
+                    geom_core::Size::fixture(iv0(r)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                (iv0(span.0), iv0(span.1)),
+            )),
+            ends: ends.map(vertex),
+            uses: vec![Use {
+                plus: true,
+                image: None,
+                iso: None,
+                curve: None,
+            }],
+        }
+    }
+
+    /// How each of the four (sense, shared) cases of a [`quarter`] with
+    /// `other` is presented about `(1, 0)`.
+    fn rv_table(other: &Rim) -> Vec<(bool, usize, String)> {
+        let mut out = Vec::new();
+        for (sense, shared) in [(true, 0), (true, 1), (false, 0), (false, 1)] {
+            let mut b = quarter(other.clone(), Vec::new());
+            b.sense = sense;
+            let s = floor();
+            let local = both_arcs();
+            let piece = Piece {
+                u: (0.98, 1.02),
+                v: (-0.02, 0.02),
+                ..piece_on(&s, &b, &local, 1)
+            };
+            let vertices = if shared == 0 { vec![] } else { vec![vertex(1)] };
+            eprintln!("RV case edge20={:?} sense={sense} shared={shared}", other.arc.as_ref().map(|a| a.1));
+            let got = present_plane(&piece, &[shared], &vertices, band());
+            let what = match &got {
+                Ok(Presentation::Of(q)) => match &q.zero {
+                    Zero::Curve(_, c) if c.run.is_none() && c.past.is_none() => "alone".into(),
+                    Zero::Curve(_, c) if c.run.is_some() => "run".into(),
+                    Zero::Curve(..) => "curve-other".into(),
+                    Zero::Side(..) => "side".into(),
+                    _ => "of-other".into(),
+                },
+                Ok(_) => "ok-other".into(),
+                Err(e) => format!("{e:?}"),
+            };
+            out.push((sense, shared, what));
+        }
+        out
+    }
+
+    fn rv_end_of(r: &Rim) -> (Point3<Interval>, Point3<Interval>) {
+        let (c, (t0, t1)) = r.arc.as_ref().unwrap();
+        (c.eval(*t0), c.eval(*t1))
+    }
+
+    /// Circles tangent to the unit arc at `(1, 0)` along its continuation:
+    /// each is read alone only by the edge whose face side the other bends
+    /// onto.
+    #[test]
+    fn rv_circles_tangent_at_a_straight_angle_are_read_alone_only_onto_the_face_side() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        // Inside, radius 1/2 (the author's fixture): the control.
+        let inside = rv_circle(20, [3, 1], (0.5, 0.5), (-FRAC_PI_2, 0.0), 1.0);
+        // Inside, nearly the same curvature.
+        let near = rv_circle(20, [3, 1], (0.001, 0.999), (-FRAC_PI_2, 0.0), 1.0);
+        // The unit circle inside a bigger one, radius 2 about (-1, 0).
+        let big = rv_circle(20, [3, 1], (-1.0, 2.0), (-PI / 6.0, 0.0), 1.0);
+        // An S: a circle on the other side of the tangent, about (3/2, 0),
+        // run clockwise so it arrives at (1, 0) heading up.
+        let ess = rv_circle(20, [3, 1], (1.5, 0.5), (FRAC_PI_2, PI), -1.0);
+        for (name, rim) in [("inside", &inside), ("near", &near), ("big", &big), ("ess", &ess)] {
+            let (a, z) = rv_end_of(rim);
+            eprintln!("RV {name}: from {a:?} to {z:?}");
+            eprintln!("RV {name}: {:?}", rv_table(rim));
+        }
+        let want = |a: [&str; 4]| -> Vec<(bool, usize, String)> {
+            [(true, 0), (true, 1), (false, 0), (false, 1)]
+                .into_iter()
+                .zip(a)
+                .map(|((s, e), w)| (s, e, w.to_string()))
+                .collect()
+        };
+        // Where the geometry allows the shared edge alone (the other bends
+        // onto its face side); nowhere else may it be read alone.
+        for (name, rim, may) in [
+            ("inside", &inside, ["alone", "run", "run", "alone"]),
+            ("near", &near, ["alone", "run", "run", "alone"]),
+            ("big", &big, ["run", "alone", "alone", "run"]),
+            ("ess", &ess, ["run", "alone", "alone", "run"]),
+        ] {
+            for ((s, e, got), (_, _, may)) in rv_table(rim).into_iter().zip(want(may)) {
+                assert!(
+                    got != "alone" || may == "alone",
+                    "{name}: sense {s}, edge {e} shared, read alone where the other bends away"
+                );
+            }
+        }
+        assert_eq!(rv_table(&inside), want(["alone", "run", "run", "alone"]), "inside");
+    }
+
+    /// A horn of two circles: both leave `(1, 0)` upward along one ray. No
+    /// case is read alone by the order-two reading.
+    #[test]
+    fn rv_a_horn_of_two_circles_is_read_alone_in_no_case() {
+        use core::f64::consts::FRAC_PI_2;
+        let horn = rv_circle(20, [1, 3], (0.5, 0.5), (0.0, FRAC_PI_2), 1.0);
+        let got = rv_table(&horn);
+        eprintln!("RV horn: {got:?}");
+        assert!(got.iter().all(|(_, _, w)| w != "alone"), "{got:?}");
+    }
+
+    /// A circle arc on the floor about `c` of radius `r`, normal `up·z`.
+    fn rv_arc(
+        n: u64,
+        ends: [u64; 2],
+        c: (f64, f64),
+        r: f64,
+        span: (f64, f64),
+        up: f64,
+        yref: f64,
+    ) -> Rim {
+        let mut rim = rv_circle(n, ends, (c.0, r), span, up);
+        rim.arc = Some((
+            Curve3::circle(
+                Point3::new(iv0(c.0), iv0(c.1), iv0(0.0)),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(up)),
+                geom_core::Size::fixture(iv0(r)),
+                Vec3::new(iv0(0.0), iv0(yref), iv0(0.0)),
+            ),
+            (iv0(span.0), iv0(span.1)),
+        ));
+        rim
+    }
+
+    /// The far corner of a short line (`Q = (0.98, 0)` to `(1, 0)`, shared,
+    /// face side `+y`) whose other edge there is an arc tangent to the line:
+    /// a straight angle bending onto the face's side is read by the line; one
+    /// bending away is not; a horn (the arc back along the line's own ray) is
+    /// not.
+    #[test]
+    fn rv_the_far_corner_of_a_line_reads_a_straight_angle_and_no_horn() {
+        use core::f64::consts::FRAC_PI_2;
+        let q = (0.98, 0.0);
+        let with = |others: Vec<Rim>, holds: Vec<VertexKey>| {
+            let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+            b.vertices
+                .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+            let s = floor();
+            let local = Local {
+                edges: (0..b.edges.len()).collect(),
+                vertices: holds,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.965, 1.01),
+                v: (-0.02, 0.02),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            format!(
+                "{:?}",
+                read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+            )
+        };
+        let ends = || vec![vertex(1), vertex(3)];
+        // Arriving at Q heading +x from the left, above the line.
+        let onto = rv_arc(21, [5, 3], (0.98, 0.5), 0.5, (-0.3, 0.0), 1.0, -1.0);
+        // The same below the line (clockwise about a centre below).
+        let away = rv_arc(21, [5, 3], (0.98, -0.5), 0.5, (-0.3, 0.0), -1.0, 1.0);
+        // A horn: arriving at Q heading -x, along the line's own ray, above it.
+        let horn = rv_arc(21, [5, 3], (0.98, 0.005), 0.005, (-FRAC_PI_2, 0.0), -1.0, -1.0);
+        for (name, rim) in [("onto", &onto), ("away", &away), ("horn", &horn)] {
+            let (a, z) = rv_end_of(rim);
+            eprintln!(
+                "RV far {name}: from ({:.6}, {:.6}) to ({:.6}, {:.6})",
+                a.x.lo(),
+                a.y.lo(),
+                z.x.lo(),
+                z.y.lo()
+            );
+        }
+        let got_onto = with(vec![onto], ends());
+        let got_away = with(vec![away], ends());
+        let mut held = ends();
+        held.push(vertex(5));
+        let got_horn = with(
+            vec![horn, segment(22, [6, 5], (0.9, 0.5), (0.985, 0.005))],
+            held,
+        );
+        eprintln!("RV far: onto={got_onto} away={got_away} horn={got_horn}");
+        assert!(got_onto.starts_with("Of"), "a straight angle at the far corner: {got_onto}");
+        assert!(!got_away.starts_with("Of"), "bending away at the far corner: {got_away}");
+        assert!(!got_horn.starts_with("Of"), "a horn at the far corner: {got_horn}");
+    }
+
+    /// A short line between two tangent arcs (a slot's side): `Q = (0.98, 0)`
+    /// to `(1, 0)`, shared, face side `+y`, an arc running into `Q` and an
+    /// arc running on from `(1, 0)`, both tangent to the line and bending
+    /// onto the face's side. Whichever end is the corner, the other is the
+    /// far corner, read at order two with the line's way from it. With the
+    /// arc at `(1, 0)` turned back along the line (a horn there), not read.
+    #[test]
+    fn rv_a_line_between_two_tangent_arcs_is_read_from_both_ends_and_no_horn() {
+        let q = (0.98, 0.0);
+        let with = |leaving: Rim, others: Vec<Rim>, holds: Vec<VertexKey>| {
+            let mut b = quarter(segment(20, [3, 1], q, (1.0, 0.0)), others);
+            let far = rv_end_of(&leaving).1;
+            if let Some(arc) = b.edges.first_mut() {
+                arc.arc = leaving.arc.clone();
+            }
+            b.vertices.insert(vertex(2), far);
+            b.vertices
+                .insert(vertex(3), Point3::new(iv0(q.0), iv0(q.1), iv0(0.0)));
+            let s = floor();
+            let local = Local {
+                edges: (0..b.edges.len()).collect(),
+                vertices: holds,
+            };
+            let piece = Piece {
+                face: FaceKey::default(),
+                surface: &s,
+                whole: false,
+                boundary: &b,
+                u: (0.965, 1.01),
+                v: (-0.02, 0.02),
+                local: &local,
+                ball: Ball::holding(origin(), origin()),
+            };
+            format!(
+                "{:?}",
+                read(present_plane(&piece, &[1], &[vertex(1), vertex(3)], band()))
+            )
+        };
+        let into_q = || rv_arc(21, [5, 3], (0.98, 0.5), 0.5, (-0.3, 0.0), 1.0, -1.0);
+        // From (1, 0) on along +x, above the line.
+        let on = rv_arc(10, [1, 2], (1.0, 0.5), 0.5, (0.0, 0.3), 1.0, -1.0);
+        // From (1, 0) back along -x, above the line: a horn.
+        let back = rv_arc(
+            10,
+            [1, 2],
+            (1.0, 0.005),
+            0.005,
+            (0.0, core::f64::consts::FRAC_PI_2),
+            -1.0,
+            -1.0,
+        );
+        for (name, rim) in [("on", &on), ("back", &back)] {
+            let (a, z) = rv_end_of(rim);
+            eprintln!(
+                "RV slot {name}: from ({:.6}, {:.6}) to ({:.6}, {:.6})",
+                a.x.lo(),
+                a.y.lo(),
+                z.x.lo(),
+                z.y.lo()
+            );
+        }
+        let slot = with(on, vec![into_q()], vec![vertex(1), vertex(3)]);
+        let horn = with(
+            back,
+            vec![into_q(), segment(22, [2, 6], (0.995, 0.005), (0.9, 0.5))],
+            vec![vertex(1), vertex(3), vertex(2)],
+        );
+        eprintln!("RV slot: slot={slot} horn={horn}");
+        assert!(slot.starts_with("Of"), "two straight angles: {slot}");
+        assert!(!horn.starts_with("Of"), "a horn at one end: {horn}");
+    }
+
+    /// A horn of the arc and a straight edge: the line `x = 1` from `(1, 1)`
+    /// down to `(1, 0)`, along the arc's own ray. No case is read alone.
+    #[test]
+    fn rv_a_horn_of_the_arc_and_a_line_is_read_alone_in_no_case() {
+        let horn = segment(20, [3, 1], (1.0, 1.0), (1.0, 0.0));
+        let got = rv_table(&horn);
+        eprintln!("RV line horn: {got:?}");
+        assert!(got.iter().all(|(_, _, w)| w != "alone"), "{got:?}");
     }
 
     /// **A corner's other edge is read as leaving the line only from the
