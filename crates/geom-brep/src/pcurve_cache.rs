@@ -6881,9 +6881,8 @@ fn plane_image<T: Real>(
 /// coordinates `D = u_k·F_u + v_k·F_v − G_k` (`F` the image's channels,
 /// `G_k` the carrier's height along the `k`-th axis from the chart's
 /// origin, each a polynomial along the conic about the point it stores)
-/// a first-degree function of `t`, so about the span's middle `m`
-/// exactly `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`: read
-/// from its jets at `m` with their bounds, at `|s|` up to the half-span.
+/// a first-degree function of `t`, bounded about the span's middle from
+/// its jets there ([`first_degree_sup`]).
 /// The image's channels and the carrier's heights are compared as
 /// functions, so the two need not share a placement.
 fn plane_along_envelope<T: Real>(
@@ -6897,20 +6896,13 @@ fn plane_along_envelope<T: Real>(
     let half = T::from_f64(0.5);
     let m = (t0 + t1) * half;
     let w = (t1 - t0).abs() * half;
-    let reach = w.min(T::pi() * half).sin();
-    let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
     let (ju, jv) = (fu.jet_at(m), fv.jet_at(m));
     let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
     let along = |e: Vec3<T>| {
         let g = position.height(origin, e).jet_at(m);
         let (cu, cv) = (u_ref.dot(e), v_ref.dot(e));
-        let d = |k: usize| {
-            (cu * ju[k].value + cv * jv[k].value - g[k].value).abs()
-                + cu.abs() * ju[k].error
-                + cv.abs() * jv[k].error
-                + g[k].error
-        };
-        d(0) + d(2) * bend + d(1) * reach
+        let d = |k: usize| cu * ju[k].value + cv * jv[k].value - g[k].value;
+        first_degree_sup([d(0), d(1), d(2)], w)
     };
     axes.into_iter()
         .map(along)
@@ -9124,37 +9116,38 @@ fn focal_section_envelope<T: Real>(
 }
 
 /// **A first-degree trigonometric function's sup over a window** of
-/// half-width `w` about its middle `m`, from the magnitudes of its value,
-/// first and second derivatives at `m` (each with its bound): exactly
-/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`.
-fn first_degree_sup<T: Real>([d0, d1, d2]: [T; 3], w: T) -> T {
+/// half-width `w` about its middle `m`, from its value, first and second
+/// derivatives at `m`: exactly
+/// `D(m + s) = D(m) + D″(m)·(1 − cos s) + D′(m)·sin s`, read at the
+/// window's `|s|`, or over the whole turn as its mean `D + D″` and its
+/// amplitude `√(D′² + D″²)`, whichever is the less. The numbers are
+/// taken as computed (`[simple.conditioned]`): the posing about `m` is
+/// what keeps their rounding at the window's scale.
+fn first_degree_sup<T: Real>(d: [T; 3], w: T) -> T {
     let half = T::from_f64(0.5);
     let reach = w.min(T::pi() * half).sin();
     let bend = (w.min(T::pi()) * half).sin().powi(2) * T::from_f64(2.0);
-    d0 + d2 * bend + d1 * reach
+    let local = d[0].abs() + d[2].abs() * bend + d[1].abs() * reach;
+    let turn = (d[0] + d[2]).abs() + (d[1].powi(2) + d[2].powi(2)).sqrt();
+    local.min(turn)
 }
 
 /// A free or a conic's channel's value, first and second derivatives at
-/// `t`, each with its bound: a free channel's as its coefficients state
-/// them, a conic's through its polynomial ([`geom::ConicPoly::jet_at`]).
-fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [(T, T); 3] {
+/// `t`: a free channel's as its coefficients state them, a conic's
+/// through its polynomial ([`geom::ConicPoly::jet_at`]).
+fn channel_jet<T: Real>(ch: Channel<T>, t: T) -> [T; 3] {
     match ch {
         Channel::Along(f) => {
             let j = f.jet_at(t);
-            [
-                (j[0].value, j[0].error),
-                (j[1].value, j[1].error),
-                (j[2].value, j[2].error),
-            ]
+            [j[0].value, j[1].value, j[2].value]
         }
         ch => {
             let [c, a, b, l] = ch.stated_coefficients();
             let (s, k) = t.sin_cos();
-            let z = T::zero();
             [
-                (c + a * k + b * s + l * t, z),
-                (b * k - a * s + l, z),
-                (z - a * k - b * s, z),
+                c + a * k + b * s + l * t,
+                b * k - a * s + l,
+                T::zero() - a * k - b * s,
             ]
         }
     }
@@ -9197,7 +9190,12 @@ fn focal_cone_vertex_envelope<T: Real>(
     // `1 − e = (1 − β)²/(1 + β²)`, with no cancellation near a parabola.
     let short = (one - beta).powi(2) / (one + bb);
     let v_v = v.at(t0);
-    let big_a = sin_a * v_v / short;
+    // `A` is the slant's mean over the vertex and its opposite, read
+    // with no division (on a section `v = v₀·(1 − e·cos E)`, so the two
+    // average `v₀`); `κ = sin α·v_V − A·(1 − e)` is what the image's
+    // own `β` leaves of the vertex's radial, carried by `R`.
+    let big_a = sin_a * (v_v + v.at(t0 + T::pi())) * half;
+    let kappa = sin_a * v_v - big_a * short;
     let m = (s0 + s1) * half;
     let w = (s1 - s0).abs() * half;
     let phi = m - t0;
@@ -9212,12 +9210,13 @@ fn focal_cone_vertex_envelope<T: Real>(
         let g = position.height(apex, e).jet_at(m);
         let (nk, ak, bk) = (n.dot(e) * cos_a, d0.dot(e), d1.dot(e));
         let d = |i: usize| {
-            let vertex = if i == 0 { sin_a * v_v * ak } else { T::zero() };
-            (nk * vj[i].0 + vertex + big_a * ak * cos_less_one[i] + big_a * root * bk * sin_e[i]
-                - g[i].value)
-                .abs()
-                + nk.abs() * vj[i].1
-                + g[i].error
+            let vertex = if i == 0 {
+                (sin_a * v_v - kappa) * ak
+            } else {
+                T::zero()
+            };
+            nk * vj[i] + vertex + big_a * ak * cos_less_one[i] + big_a * root * bk * sin_e[i]
+                - g[i].value
         };
         first_degree_sup([d(0), d(1), d(2)], w)
     };
@@ -9227,8 +9226,12 @@ fn focal_cone_vertex_envelope<T: Real>(
         .fold(T::zero(), |acc, x| acc + x.powi(2))
         .sqrt();
     let rem = |i: usize| {
-        let vertex = if i == 0 { v_v } else { T::zero() };
-        (sin_a * (vj[i].0 - vertex) + big_a * ecc * cos_less_one[i]).abs() + sin_a * vj[i].1
+        let vertex = if i == 0 {
+            sin_a * v_v - kappa
+        } else {
+            T::zero()
+        };
+        sin_a * vj[i] - vertex + big_a * ecc * cos_less_one[i]
     };
     coefficients + first_degree_sup([rem(0), rem(1), rem(2)], w) + drift(big_a)
 }

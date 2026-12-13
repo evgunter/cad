@@ -749,10 +749,10 @@ fn beta_encloses_to_rounding_however_near_the_parabola() {
 /// Interval envelope is 3.3–3.9× the lifted one at every pose it
 /// certifies, so the ceiling is 8×. The frames are lifted to `Interval`
 /// as polar enclosures of their rotations (η ≤ 5.3e-16, 4.8u), a few
-/// ulps wide, and at the
-/// two poses nearest the parabola (`k` 7.4e-3 at scale 1, 2.4e-3 at
-/// scale 0.1) the envelope levers that width into the band
-/// (`[0, 4.2e-9]` at both): pinned as the poses in band.
+/// ulps wide. Read about the vertex, the envelope no longer levers that
+/// width by `1/k`, so no pose lands in band at the default ε (the two
+/// nearest the parabola, `k` 7.4e-3 at scale 1 and 2.4e-3 at scale 0.1,
+/// did, at `[0, 4.2e-9]`): pinned as no pose in band.
 #[test]
 fn a_near_parabola_section_minted_at_interval_certifies() {
     let lift = <Interval as Real>::from_f64;
@@ -784,11 +784,7 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         let at = format!("scale {scale}, f {f}, k {k:e}");
         // Off the default ε the box may now mint a section its read used
         // to refuse, and its envelope may land in band there: the
-        // certificate's honest answer, not this row's subject. At the
-        // default ε two poses land in band too: the cone's and the
-        // section's frames are lifted to `Interval` as polar enclosures
-        // (η ≤ 5.3e-16), a few ulps wide, which the envelope levers by
-        // about `1/k`.
+        // certificate's honest answer, not this row's subject.
         let minted = match certify(Pcurve::FocalSection(image), &carrier, &surface) {
             Ok(minted) => minted,
             Err(e @ geom_brep::PcurveCertifyError::Escalated { .. }) => {
@@ -832,11 +828,7 @@ fn a_near_parabola_section_minted_at_interval_certifies() {
         );
     }
     if eps() == geom_core::tolerance::DEFAULT_EPS {
-        assert_eq!(
-            in_band,
-            [(1.0, 0.99999), (0.1, 0.999_999)],
-            "the poses in band at the default ε"
-        );
+        assert_eq!(in_band, [], "the poses in band at the default ε");
     }
 }
 

@@ -1,16 +1,16 @@
 //! An ellipse held on its arc is imaged and bounded from the point it
 //! stores, at every size: its plane chart image certifies on its own
 //! plane and refuses a plane the band's width off it, and the cone's
-//! incidence bound passes a cone section whose centre lies megametres
-//! off the arc it serves.
+//! incidence bound and its focal chart image pass a cone section whose
+//! centre lies megametres off the arc it serves.
 //!
 //! The oracles, taken in 60-digit arithmetic on the stored numbers each
 //! fixture prints (anchor, axis, seam, semi-axes, phase, span): every
 //! ellipse below lies in its own plane to 1e-16 m over the span, and
 //! every cone section lies on its cone to 1.3e-16 m over the edge's span.
-//! So a refusal on the own plane, or `props_cone_ellipse_on_cone` read
-//! off or in band, is a false refusal; a certificate on a plane `30 ε`
-//! off would be a wrong one.
+//! So a refusal on the own plane or the own cone, or
+//! `props_cone_ellipse_on_cone` read off or in band, is a false refusal;
+//! a certificate `30 ε` off would be a wrong one.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::shared::tol::band;
@@ -123,5 +123,41 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
                 panic!("δ = {delta:e}, a = {a:e}: the arc on the cone is not read on it: {other:?}")
             }
         }
+    }
+}
+
+/// `chart_pcurve` then the certificate of `section` on `cone` over
+/// `±0.5/b` about the anchor `q`.
+fn certify_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> Result<(), String> {
+    let Curve3::Ellipse(e) = section else {
+        panic!("an ellipse")
+    };
+    let (a, b) = e.semi_axes();
+    let t = e.param_in(q, (-3.0, 3.0));
+    let half = 0.5 / b.min(a);
+    let image = geom_brep::chart_pcurve(section, cone, band()).map_err(|r| format!("{r:?}"))?;
+    geom_brep::PcurveCache::certify(image, t - half, t + half, section, cone, band())
+        .map(|_| ())
+        .map_err(|r| format!("{r:?}"))
+}
+
+#[test]
+fn a_far_cone_sections_focal_image_certifies_on_its_cone_and_refuses_off_it() {
+    let eps = band().zero();
+    for delta in [1e-2_f64, 1e-5, 1e-8] {
+        let (cone, section, q) = near_parabola(delta);
+        assert!(
+            certify_on(&cone, &section, q).is_ok(),
+            "δ = {delta:e}: the focal image on its cone refuses: {:?}",
+            certify_on(&cone, &section, q)
+        );
+        // Moved along the axis by `30 ε / sin α`: 30 ε off the cone.
+        let off = section
+            .translated(Vec3::unit_z() * (30.0 * eps / 0.5_f64.sin()))
+            .unwrap();
+        assert!(
+            certify_on(&cone, &off, q).is_err(),
+            "δ = {delta:e}: the image certifies for a section 30 ε off its cone"
+        );
     }
 }
