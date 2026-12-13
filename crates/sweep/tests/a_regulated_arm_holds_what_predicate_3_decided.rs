@@ -121,8 +121,9 @@ fn a_ruled_band_has_no_ball_and_a_balls_band_is_not_ruled() {
         matches!(straight(0.05).ruled(band()), Err(RollingBall)),
         "a cylinder is not ruled"
     );
+    let record = strip();
     let frame = Bracket::open();
-    let chamfer = strip().regulated(band());
+    let chamfer = record.regulated(band());
     let decided = frame.finish();
     assert!(
         matches!(chamfer, Err(Unregulated::NoBall)),
@@ -146,8 +147,9 @@ fn a_ruled_band_has_no_ball_and_a_balls_band_is_not_ruled() {
 /// second block.
 #[test]
 fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
+    let record = straight(0.05);
     let frame = Bracket::open();
-    straight(0.05)
+    record
         .regulated(band())
         .expect("a ball past the band regulates");
     let decided = frame.finish();
@@ -170,8 +172,9 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
         "a radius in the band escalates predicate 3: the record's own radius was read"
     );
 
+    let record = pip(0.02);
     let frame = Bracket::open();
-    pip(0.02)
+    record
         .regulated(band())
         .expect("predicate 3 passes the spine");
     let decided = frame.finish();
