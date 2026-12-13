@@ -26,3 +26,11 @@ All three are fresh cloud sessions with no context of earlier forks. They get on
   - Confidence: likely (premise sure; soundness on free-form unsure; cost not measured).
   - Rejected the framing: y (not "which stop").
   - Proposed changing ratified text: y (adds a sentence to `[topology.tiers]` beside "a distance only clears", and the certificate paragraph's dual).
+- **B** delivered 2026-12-13T12:40Z (1 h 16 min from dispatch; it prototyped on the branch). Verbatim: `embed-routed-crossing-B-first.md`. Served model: `claude-fable-5-2` (Fable 5.2). Tokens, read after its turn ended: input 99, output 46,003, cache read 8,676,091, cache write 172,771, cost USD 6.34.
+  - Answer: the certificate shows `Crosses` by a change of side. A connected piece of one face stands more than the band off the other's surface on both sides, over a part of that face decided inside its trim. No stop on a depth or a count.
+  - Measured with an f64 prototype: every crossing row ends in 0.03–1.6 s, and no valid body is convicted.
+  - Two rows the brief listed among the crossings are not crossings: the control tongue is valid, and the far corner is band proximity. Those go to PR 8452's part ask (near-run).
+  - Argument: the certificate has only a positive finding, so any stop is a guess at "never"; the missing thing is the second finding. It reads two distances past the band with their signs, which PR 8533 allows, so it does not undo PR 7994.
+  - Confidence: likely (soundness sure; enclosure likely; valid-body cost likely small).
+  - Rejected the framing: y.
+  - Proposed changing ratified text: y (a new `[topology.tiers]` sentence, "A change of side", and E7 on the branch).
