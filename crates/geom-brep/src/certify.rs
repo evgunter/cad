@@ -2547,8 +2547,12 @@ struct MintedEdge<T: Real> {
 impl<T: Decide> MintedEdge<T> {
     /// **Mints** `spec`: check 1 and the description's resolution,
     /// check 2 and the canonical description, in that order —
-    /// construction at any scalar that decides. No sample is read and
-    /// nothing is certified.
+    /// construction at any scalar that decides. No sample of the edge
+    /// is read and no certificate is made. Deriving an analytic chart's
+    /// image still reads the carrier's incidence first (`chart_image`'s
+    /// derive doors), at every scalar; that read leaves the derive doors
+    /// with the pcurve-door row's item 2
+    /// (`work/scalar/the-pcurve-door-is-two-functions-and-a-dual-holds-no-proposal.md`).
     ///
     /// # Errors
     ///
@@ -5361,9 +5365,9 @@ fn canonical_of<T: Decide>(
 /// **Where a description states its chart image**, decided once
 /// ([`StatedDoor`], by structure): bounded over the span by the door its
 /// class names ([`stated_bound`]); or not at all (a derived image, or any
-/// other description). On an analytic chart the carrier is read first
-/// ([`stated_analytic_read`], and at the certificate a net bounded over
-/// the span, [`stated_analytic_bound`]).
+/// other description). On an analytic chart the certificate reads the
+/// carrier after the pins ([`stated_analytic_bound`]: the incidence read,
+/// or a spline net bounded over the span).
 enum StatedChart<'a, T: Real> {
     Bounded {
         surface: &'a Surface<T>,
@@ -5572,7 +5576,7 @@ fn stated_refusal<T: Real>(
 /// a carrier shown off its face ends as the read ([`mint_refusal`]). How
 /// much of the span the read bounds is its class's
 /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
-fn stated_analytic_read<T: Decide>(
+fn stated_analytic_read<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -5594,7 +5598,7 @@ fn stated_analytic_read<T: Decide>(
 ///
 /// `offset` is limb 2's reader at the certifying scalar
 /// ([`crate::pcurve_cache::limb2_offset_sup`]), handed in by the engine.
-fn stated_analytic_bound<T: Decide>(
+fn stated_analytic_bound<T: geom_core::Certifies>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
@@ -5622,8 +5626,8 @@ fn stated_analytic_bound<T: Decide>(
 /// **A chart image's refusal, as the edge certificate's**: an incidence
 /// read ended by its read (D3), decided or in band; a class reading or
 /// the general lane's own, "not yet"; any other, the pair having no
-/// certified image. The mint and a stated image's incidence read refuse
-/// through it alike.
+/// certified image. The mint's derived image and the certificate's read
+/// of a stated one refuse through it alike.
 fn mint_refusal<T: Real>(
     e: PcurveCertifyError,
     surface: &Surface<T>,
@@ -5641,9 +5645,9 @@ fn mint_refusal<T: Real>(
         return CertifyError::Incidence(match refusal.read() {
             IncidenceRead::Off(margin) => off(margin.map(OffMargin::Past)),
             IncidenceRead::AtPose(margin) => off(Some(OffMargin::InBand(margin))),
-            // The mint runs ONCE, before the schedule, so the sample
-            // carries the not-a-sample sentinel: reporting `0` would name
-            // a schedule point that was never visited.
+            // Each reader reads the span once, not at a schedule sample,
+            // so the sample carries the not-a-sample sentinel: reporting
+            // `0` would name a schedule point that was never visited.
             IncidenceRead::Undecided(cause) => IncidenceRefusal::undecided(NOT_A_SAMPLE, cause),
         });
     }
