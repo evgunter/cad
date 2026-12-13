@@ -1,7 +1,7 @@
 //! **`topo`'s one home of edge certification.** Every call `topo`'s
-//! production code makes into `geom_brep`'s certification doors
-//! ([`EdgeCurve::certify`], [`EdgeCurve::recertify`] and their `_via`
-//! and `_via_stated` forms) is made here, and each entry takes an
+//! production code makes into `geom_brep`'s edge door
+//! ([`EdgeCurve::attach`], [`EdgeCurve::reattach`]) is made here, through
+//! this module's entries of the same names, and each entry takes an
 //! [`Origin`] first: the call site says whose data it certifies, and a
 //! site cannot certify without saying. A census below holds the rest of
 //! the crate's production code to these entries.
@@ -25,10 +25,9 @@
 
 use geom::Surface;
 use geom_brep::{Certificate, CertifyError, EdgeCurve, EdgeCurveSpec, StatedImage};
-use geom_core::{Band, Point3};
+use geom_core::{Band, Decide, Point3};
 
 use crate::geometry::{SurfaceKey, SurfaceMiss};
-use crate::props::AtRestPolicy;
 
 /// **Whose data a certification reads**, named at the call.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -130,7 +129,7 @@ impl Origin {
 /// carrier, interval and surfaces the door keeps, the wedge levered at
 /// `reach` ([`fn@crate::wedge_reach`]).
 #[allow(clippy::too_many_arguments)] // the door's inputs, plus the stated image and kept certificates
-pub(crate) fn certify_stated<T: AtRestPolicy>(
+pub(crate) fn attach<T: Decide>(
     origin: Origin,
     spec: EdgeCurveSpec<T>,
     start: Point3<T>,
@@ -145,24 +144,10 @@ pub(crate) fn certify_stated<T: AtRestPolicy>(
         .map_err(|error| origin.read(error))
 }
 
-/// [`EdgeCurve::reattach`], the wedge levered at `reach`
-/// ([`fn@crate::wedge_reach`]).
-pub(crate) fn recertify<T: AtRestPolicy>(
-    origin: Origin,
-    curve: &EdgeCurve<T>,
-    start: Point3<T>,
-    end: Point3<T>,
-    surfaces: impl Fn(SurfaceKey) -> Result<Surface<T>, SurfaceMiss>,
-    reach: geom_brep::ReachBounds<'_, T>,
-    band: Band,
-) -> Result<T::Carries<Certificate<T>>, CertifyError> {
-    recertify_stated(origin, curve, start, end, surfaces, reach, band, None)
-}
-
 /// [`EdgeCurve::reattach`] with the chart image the body stores for the
-/// edge.
-#[allow(clippy::too_many_arguments)] // `recertify`'s, plus the stated image
-pub(crate) fn recertify_stated<T: AtRestPolicy>(
+/// edge, the wedge levered at `reach` ([`fn@crate::wedge_reach`]).
+#[allow(clippy::too_many_arguments)] // the door's inputs, plus whose data it is
+pub(crate) fn reattach<T: Decide>(
     origin: Origin,
     curve: &EdgeCurve<T>,
     start: Point3<T>,
@@ -312,18 +297,9 @@ pub(crate) mod origin_census {
     ];
 
     /// Qualifiers whose door-named function by path is not an edge door:
-    /// this module, whose entries share the doors' names, the two other
-    /// types with a `certify`/`recertify` of their own, the offset
-    /// derivation's chart, which has a `mint`, and the one-record module,
-    /// whose `mint` mints a coincidence token by the class reading and
-    /// certifies no edge.
-    pub(super) const NOT_DOORS: [&str; 5] = [
-        "policy_lane",
-        "PcurveCache",
-        "ApproxSurface",
-        "ChartedNurbs",
-        "one_record",
-    ];
+    /// this module, whose entries share the doors' names, and the two
+    /// other types with a `certify`/`recertify` of their own.
+    pub(super) const NOT_DOORS: [&str; 3] = ["policy_lane", "PcurveCache", "ApproxSurface"];
 
     /// Whether `attr` (`#[cfg(..)]`, as written) gates its item to test
     /// builds.
@@ -506,7 +482,7 @@ fn site(c: &EdgeCurve<f64>) {
     let d = specs.map(EdgeCurve::recertify);
     let g = c.recertify(s, e, |k| lookup(k, x), 1.0, band, lane);
     let h = c.recertify_stated(s, e, f, 1.0, band, lane, None);
-    let fine = crate::policy_lane::certify(Origin::Callers, spec, s, e, f, 1.0, band);
+    let fine = crate::policy_lane::attach(Origin::Callers, spec, s, e, f, 1.0, band);
     let cache = PcurveCache::certify(p, t0, t1, &carrier, surface, band);
     let lane = lane.recertify(approx, tol);
     let row = cache.recertify(&carrier, span, surface, band, lane,);

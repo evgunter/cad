@@ -375,7 +375,7 @@ impl<T: Decide> Body<T> {
                 (spec.param_start, spec.param_end),
             );
             let reach = reach_read.bounds();
-            let curve = crate::policy_lane::certify_stated(
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec.clone(),
                 p_start,
@@ -959,7 +959,7 @@ impl<T: Decide> Body<T> {
                 .stored_curve_as(edge, Arg("redescriptions"))
                 .ok()
                 .map(geom_brep::EdgeCurve::certificate);
-            let curve = crate::policy_lane::certify_stated(
+            let curve = crate::policy_lane::attach(
                 origin,
                 spec,
                 p_start,

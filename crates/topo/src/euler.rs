@@ -3811,7 +3811,7 @@ impl<T: Decide> Body<T> {
             .and_then(crate::live::EdgeView::certified)
             .map(geom_brep::EdgeCurve::certificate);
         let kept: Vec<_> = kept.into_iter().chain(own).collect();
-        crate::policy_lane::certify_stated(
+        crate::policy_lane::attach(
             origin,
             spec,
             p_start,
@@ -4058,7 +4058,7 @@ impl<T: Decide> Body<T> {
             let reach = reach_read.bounds();
             let recertify = |start, end| {
                 let origin = Origin::Kernels(KernelSite::ReBasedRun);
-                crate::policy_lane::recertify(origin, curve, start, end, surfaces, reach, band)
+                crate::policy_lane::reattach(origin, curve, start, end, surfaces, reach, band, None)
             };
             let Err(error) = recertify(p_start, p_end) else {
                 continue;
