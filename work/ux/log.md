@@ -1349,3 +1349,34 @@ them on main.
 
 **Tier:** delta review 3 on Opus 5.5, in its own cloud session
 (session_013mPGJ4TR8DQywLm5q3vkJQ).
+
+## 2026-12-13: 9212 reviewed (FULL, Opus 5.5); fix round 1
+
+No MAJOR. The tool seat cuts every hole on a real ray pick. Narrowed
+reads hold through all nine operation pairs. The body kept is
+unchanged, and the drive row is real. "`at_seat` is the only decision"
+breaks once: a member clicked at the body kept is re-seated into a
+list seat as `pattern[k]`, with no member row involved. The review's
+tests are on `ux/pattern-member-pick-reviewer-tests` (d1df2237be, two
+red).
+
+Round 1 was sent:
+- A held read remembers whether it was picked or narrowed, and a
+  picked read is decided again by `at_seat` on a re-seat.
+- An intersect member is carried in the seat's data.
+- Doc rot fixed.
+- The member row gets an "every member" choice.
+- The first-operand homing is pinned by a test, not changed.
+
+**Unilateral call:** an intersect member seat does not take the family
+whole on a viewport click. Read whole, a click on one pin gives
+plate ∩ every pin, which is empty for any disjoint row and lands
+silently. 9153's item 4 is therefore built for a union's members and a
+subtract's tool. Ev was told on PR 9153, and no answer is needed
+unless he wants intersect to follow the union.
+
+**Tier:** the orchestrator's read for round 1, unless the round grows.
+
+Class finding: **a read that carries no record of how it was chosen
+cannot be decided again when its seat changes.** Re-seating then
+preserves a choice nobody made at the new seat.
