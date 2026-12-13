@@ -728,7 +728,8 @@ mod offer_tests {
 /// parameters `over` and the carrier's length `length` over them, as a
 /// search would have proved them. The test door for an enclosure, as
 /// [`fixture`] is for a number: a test is the author of the root it
-/// encloses, and only test builds compile it.
+/// encloses, and it stands behind the `test-support` feature, which no
+/// non-dev dependency edge enables.
 #[must_use]
 pub const fn enclosure(over: (f64, f64), length: f64) -> Stated {
     Stated { over, length }

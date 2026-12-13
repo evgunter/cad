@@ -250,11 +250,33 @@ impl<T: Decide> Along<T> {
 impl<T: geom_core::Bounds> Along<T> {
     /// **The reach in metres**, an upper bound read off the scalar's
     /// bracket for a reader that decides against a band moved by it
-    /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end.
-    /// NaN where it is poison, which bounds nothing.
+    /// (`geom_core::solved::Reach`): `arc` at its bracket's upper end,
+    /// rounded up a step where it is not zero, so the `f64` bounds the arc
+    /// at every scalar. NaN where it is poison, which bounds nothing.
     #[must_use]
     pub fn metres(self) -> f64 {
-        self.arc.hi()
+        let arc = self.arc.hi();
+        if arc > 0.0 { arc.next_up() } else { arc }
+    }
+}
+
+/// **The enclosure the storing door admits a searched root inside**
+/// (`geom_core::solved::Encloses`), for every searched door alike: the
+/// parameters its search's own bracket holds, at their outer bounds, and
+/// the carrier's length over them ([`Held::along`], the one place each
+/// mint's reach is derived). A crossing's bracket encloses the model's
+/// root. A span end the ring composite reads as the meeting is the end
+/// itself, of length zero: the end rule names it the meeting, its point
+/// within the band's zero of the face across, so the door admits that one
+/// parameter and no other, and no other candidate stands along it.
+impl<T: geom_core::CertifiedBounds> geom_core::solved::Encloses for Held<T> {
+    fn over(&self) -> (f64, f64) {
+        let (lo, hi) = self.along().over;
+        (lo.lo(), hi.hi())
+    }
+
+    fn length(&self) -> f64 {
+        self.along().metres()
     }
 }
 

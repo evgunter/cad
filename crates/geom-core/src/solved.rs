@@ -191,27 +191,32 @@ pub fn decide_reaching<T: Decide>(
     Err(crate::k_stats::straddle(row, nearest, farthest, band))
 }
 
-/// **What a proving search showed holds the model's root**: the least
-/// and greatest parameter every candidate of the root lies between, and
-/// an upper bound, in metres, on the carrier's length between them.
+/// **What a proving search showed holds every candidate of a root**: the
+/// least and greatest parameter every candidate lies between, and an
+/// upper bound, in metres, on the carrier's length between them.
 /// [`decide_admit`] admits no candidate outside it, and the reach it
 /// hands on along is its length.
 ///
+/// For a crossing the search closed on, it encloses the model's root (a
+/// sign change on a piece shown monotone, a box shown to hold one
+/// solution). A span end a search names the meeting by the span's end
+/// rule is the end's own parameter, of length zero: the root is within
+/// the band's zero of it across, which is [`Reach::across`], and the
+/// door admits that one parameter, so no other candidate stands along it.
+///
 /// An implementor is the type a search mints where it proves the
-/// enclosure (a sign change on a piece shown monotone, a box shown to
-/// hold one solution): it has no constructor outside that search but a
-/// test's, so an enclosure is never a pair of numbers a caller states.
-/// The implementors are held to that by one roster
+/// enclosure: it has no constructor outside that search but a test's,
+/// so an enclosure is never a pair of numbers a caller states. The
+/// implementors are held to that by one roster
 /// (`tests/enclosure_mints.rs`), and a test states one through the test
-/// door ([`crate::test_support::enclosure`]), which only test builds
-/// compile.
+/// door ([`crate::test_support::enclosure`]).
 pub trait Encloses {
     /// The least and greatest parameter the search proved hold every
     /// candidate, ascending; at an enclosure scalar, the outer ends.
     fn over(&self) -> (f64, f64);
 
     /// An upper bound, in metres, on the carrier's length over
-    /// [`Self::over`]. NaN where nothing bounds it.
+    /// [`Self::over`], rounded outward. NaN where nothing bounds it.
     fn length(&self) -> f64;
 }
 

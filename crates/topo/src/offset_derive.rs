@@ -133,6 +133,20 @@ impl SectionVerdict {
 
 geom_brep::ended_by_write!(SectionVerdict);
 
+/// What an unread window met, in words: the finder's sentence for a
+/// method's limit, the pose's otherwise.
+fn unread_sentence(why: geom_brep::curve_face::CrossWhy) -> &'static str {
+    match why {
+        geom_brep::curve_face::CrossWhy::Method { fault, .. } => {
+            geom_brep::curve_pair::MeetUnread::of(fault)
+                .map_or("the reading did not run to an answer", |unread| {
+                    unread.sentence()
+                })
+        }
+        geom_brep::curve_face::CrossWhy::Pose(_) => "the edge's pose against it was not read",
+    }
+}
+
 /// **What the section reading answered** where [`section_closed`] carries
 /// none of it ([`SectionVerdict::Value`]): a section that is no closed
 /// form's.
@@ -159,15 +173,23 @@ pub enum CornerVerdict<T: Real> {
     /// The surface does not meet the carrier near the corner.
     NoRoot,
     /// A stretch of the carrier the crossing table did not read, away
-    /// from its ends, or meetings read beside an unread end.
+    /// from its ends, or meetings read beside an unread end: a limit of
+    /// the reading, never a fault or a reading in the band.
     Unread {
         /// Why the stretch was not read.
         why: geom_brep::curve_face::CrossWhy,
     },
-    /// The storing door refused the crossing the table proposed.
+    /// The storing door refused the crossing the table proposed, for a
+    /// reason that is neither a fault nor a reading in the band.
     Unstored {
         /// The door's refusal.
         why: geom_brep::curve_face::StoreRefusal,
+    },
+    /// A kernel fault the crossing table or the storing door met: no
+    /// reader sets it aside.
+    Fault {
+        /// The fault, in words.
+        what: &'static str,
     },
     /// The door does not solve this root, in its own words.
     Unsupported {
@@ -186,12 +208,17 @@ impl<T: Real> core::fmt::Display for CornerVerdict<T> {
             Self::NoRoot => f.write_str("the moved surface does not meet the edge near the corner"),
             Self::Unread { why } => write!(
                 f,
-                "the edge's crossing with the moved surface was not read: {why:?}"
+                "the edge's crossing with the moved surface was not read: {}",
+                unread_sentence(*why)
             ),
             Self::Unstored { why } => write!(
                 f,
                 "the edge's crossing with the moved surface could not be kept: {}",
                 why.said()
+            ),
+            Self::Fault { what } => write!(
+                f,
+                "the edge's crossing with the moved surface met a kernel fault: {what}"
             ),
             Self::Unsupported { what } => f.write_str(what),
         }
@@ -243,7 +270,7 @@ pub struct SectionLane<T: geom_core::Certifies> {
         &std::sync::Arc<NurbsCurve3<T>>,
         T,
         Band,
-    ) -> Result<SplineRoot<T>, CornerVerdict<T>>,
+    ) -> Result<Result<SplineRoot<T>, CornerVerdict<T>>, Indeterminate>,
     pair: for<'w, 's> fn(
         Wall<'w, 's, T>,
         Wall<'w, 's, T>,
@@ -399,7 +426,7 @@ pub trait SectionLaneOf<T: Real>:
         carrier: &std::sync::Arc<NurbsCurve3<T>>,
         seed: T,
         band: Band,
-    ) -> Result<SplineRoot<T>, CornerVerdict<T>>;
+    ) -> Result<Result<SplineRoot<T>, CornerVerdict<T>>, Indeterminate>;
 }
 
 impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
@@ -435,7 +462,7 @@ impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
         carrier: &std::sync::Arc<NurbsCurve3<T>>,
         seed: T,
         band: Band,
-    ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
+    ) -> Result<Result<SplineRoot<T>, CornerVerdict<T>>, Indeterminate> {
         (self.root)(plane, carrier, seed, band)
     }
 }
@@ -473,7 +500,7 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
         _carrier: &std::sync::Arc<NurbsCurve3<T>>,
         _seed: T,
         _band: Band,
-    ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
+    ) -> Result<Result<SplineRoot<T>, CornerVerdict<T>>, Indeterminate> {
         match self {}
     }
 }
@@ -1124,13 +1151,13 @@ pub fn root_along(
     band: Band,
 ) -> Result<Result<f64, CornerVerdict<f64>>, Indeterminate> {
     match (surface, carrier) {
-        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => {
-            Ok(match SectionLane::f64().root(surface, spline, seed, band) {
+        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => Ok(
+            match SectionLane::f64().root(surface, spline, seed, band)? {
                 Ok(SplineRoot::At(stored)) => Ok(stored.into_parts().0),
                 Ok(SplineRoot::Short { .. }) => Err(CornerVerdict::NoRoot),
                 Err(verdict) => Err(verdict),
-            })
-        }
+            },
+        ),
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }
@@ -1680,62 +1707,92 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
 /// or only within the band of one of its ends, where it stops short of
 /// the plane: the corner holds that end to ε (`corner_of_root`).
 ///
-/// A carrier lying in the plane, or touching it, is refused, as is an
-/// unread stretch away from the ends ([`CornerVerdict::Unread`]) and a
-/// crossing the door does not admit ([`CornerVerdict::Unstored`]).
+/// The table's windows are read by what they are:
+///
+/// - a fault, of the table or the door, is [`CornerVerdict::Fault`];
+/// - a reading in the band escalates (the outer `Err`);
+/// - a window over the whole carrier that the composite reads as
+///   unsettled tangency is a carrier lying in the plane, or within the
+///   band of it everywhere: no root along it
+///   ([`CornerVerdict::Unsupported`]);
+/// - any other unread stretch away from the ends is
+///   [`CornerVerdict::Unread`].
+///
+/// A spline carrier's pose is never decided ahead of the composite's
+/// pieces, so a pose other than isolated meetings or none is a fault.
+///
+/// # Errors
+///
+/// A reading in the band, the table's or the door's.
 pub(crate) fn plane_spline_root(
     plane: &Surface<f64>,
     spline: &std::sync::Arc<NurbsCurve3<f64>>,
     seed: f64,
     band: Band,
-) -> Result<SplineRoot<f64>, CornerVerdict<f64>> {
-    use geom_brep::curve_face::{Meeting, Pose, cross};
+) -> Result<Result<SplineRoot<f64>, CornerVerdict<f64>>, Indeterminate> {
+    use geom_brep::curve_face::{CrossWhy, Meeting, Pose, Undecided, cross};
+    use geom_brep::curve_pair::MeetFault;
     let Surface::Plane { frame } = *plane else {
-        return Err(CornerVerdict::Unsupported {
+        return Ok(Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
-        });
+        }));
     };
     let carrier = Curve3::Nurbs(std::sync::Arc::clone(spline));
     let domain = spline.knot_values().domain();
     let span = geom_brep::curve_pair::Span::new(&carrier, domain);
     let (found, windows) = match cross(&span, plane, band) {
         Ok(read) => match read.pose {
-            Pose::Lies(_) => {
-                return Err(CornerVerdict::Unsupported {
-                    what: "the edge lies in the moved plane",
-                });
+            Pose::Apart | Pose::Isolated(_) => (read.meetings, Vec::new()),
+            Pose::Lies(_) | Pose::Tangent(_) | Pose::Through(_) => {
+                return Ok(Err(CornerVerdict::Fault {
+                    what: "a spline carrier's pose was decided ahead of the composite's pieces",
+                }));
             }
-            Pose::Tangent(_) => return Err(CornerVerdict::Graze { sine: 0.0 }),
-            Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => (read.meetings, Vec::new()),
         },
         Err(refusal) => (refusal.found, refusal.windows),
     };
-    // A window that reaches an end holds the end's own reading, which the
-    // corner decides at ε; any other is an unread stretch of the carrier.
-    if let Some(unread) = windows
-        .iter()
-        .find(|w| w.window.0 > domain.0 && w.window.1 < domain.1)
-    {
-        return Err(CornerVerdict::Unread { why: unread.why });
+    // A window read by what it is, where nothing reads past it.
+    let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
+        (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
+        (None, Some(diag)) => Err(diag),
+        (None, None) => Ok(Err(CornerVerdict::Unread { why })),
+    };
+    if let Some(fault) = windows.iter().find(|w| w.why.fault().is_some()) {
+        return by_kind(fault.why);
+    }
+    let at_start = |w: &Undecided<f64, CrossWhy>| w.window.0 <= domain.0;
+    let at_end = |w: &Undecided<f64, CrossWhy>| w.window.1 >= domain.1;
+    if let Some(whole) = windows.iter().find(|w| at_start(w) && at_end(w)) {
+        return match whole.why {
+            CrossWhy::Method {
+                fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
+                ..
+            } => Ok(Err(CornerVerdict::Unsupported {
+                what: "the edge lies in the moved plane",
+            })),
+            why => by_kind(why),
+        };
+    }
+    if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
+        return by_kind(inner.why);
     }
     let off = |v: f64| (seed - v).abs();
-    if windows.is_empty()
-        && let Some(nearest) = found.iter().min_by(|a, b| {
-            let at = |m: &Meeting<f64>| off(m.place.value());
-            at(a).total_cmp(&at(b))
-        })
-    {
-        return nearest
-            .place
-            .stored(&span, plane, band)
-            .map(SplineRoot::At)
-            .map_err(|why| CornerVerdict::Unstored { why });
-    }
-    if !found.is_empty() {
-        // Meetings read beside a window at an end: which the corner takes
-        // is not read.
-        return Err(CornerVerdict::Unread {
-            why: windows[0].why,
+    if let Some(nearest) = found.iter().min_by(|a, b| {
+        let at = |m: &Meeting<f64>| off(m.place.value());
+        at(a).total_cmp(&at(b))
+    }) {
+        // Meetings read beside an unread end: which the corner takes is
+        // not read.
+        if let Some(end) = windows.first() {
+            return by_kind(end.why);
+        }
+        return Ok(match nearest.place.stored(&span, plane, band) {
+            Ok(stored) => Ok(SplineRoot::At(stored)),
+            Err(why) => match (why.fault(), why.diag()) {
+                (Some(what), _) => Err(CornerVerdict::Fault { what }),
+                (None, Some(diag)) => return Err(diag),
+                (None, None) => Err(CornerVerdict::Unstored { why }),
+            },
         });
     }
     let (origin, normal) = (frame.origin(), frame.axis());
@@ -1745,11 +1802,11 @@ pub(crate) fn plane_spline_root(
     } else {
         (domain.1, domain.0)
     };
-    Ok(SplineRoot::Short {
+    Ok(Ok(SplineRoot::Short {
         end: near_end,
         near_gap: gap(near_end),
         near: gap(near_end) <= gap(far_end),
-    })
+    }))
 }
 
 #[cfg(test)]
@@ -2330,7 +2387,7 @@ mod rational_carriers {
         };
         let arc = std::sync::Arc::new(arc);
         match plane_spline_root(&plane, &arc, 0.6, band()) {
-            Ok(SplineRoot::At(stored)) => {
+            Ok(Ok(SplineRoot::At(stored))) => {
                 let (t, _, _) = stored.into_parts();
                 let p = arc.eval(t);
                 assert!(
@@ -2338,8 +2395,8 @@ mod rational_carriers {
                     "the root reads {p:?}"
                 );
             }
-            Ok(SplineRoot::Short { .. }) => panic!("the arc crosses the plane; no root read"),
-            Err(e) => panic!("the rational edge refused: {e:?}"),
+            Ok(Ok(SplineRoot::Short { .. })) => panic!("the arc crosses the plane; no root read"),
+            other => panic!("the rational edge refused: {other:?}"),
         }
     }
 }

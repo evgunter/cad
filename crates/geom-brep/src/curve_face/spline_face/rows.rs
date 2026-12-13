@@ -1160,7 +1160,7 @@ fn a_stored_meeting_is_admitted_by_its_check_at_interval() {
 }
 
 /// **A meeting's check admits no parameter outside the box its reach is
-/// the length of** ([`super::admit_in_box`], [`super::MeetingBox`]). A unit-speed line rising at
+/// the length of** ([`super::MeetingBox::admit`]). A unit-speed line rising at
 /// a sine of `10⁻²` through the chart point `foot` at `tm`, in a run
 /// whose escalation is one and a half zeros; the span ends `1.6` zeros
 /// past `tm`.
@@ -1183,12 +1183,9 @@ fn a_meetings_check_admits_no_parameter_outside_its_box() {
     let tm = 0.25;
     let carrier = line(Point3::new(0.25, 0.5, 0.0) - d * tm, d);
     let (foot, end) = (carrier.eval(tm), carrier.eval(tm + 1.6 * ZERO));
-    let held = super::MeetingBox {
-        within: (tm - 1e-15, tm + 1e-15),
-        speed: 1.0,
-    };
+    let held = super::MeetingBox::stated((tm - 1e-15, tm + 1e-15), 1.0);
     let at_end = |t: f64| {
-        let admitted = super::admit_in_box::<f64>(&carrier, foot, held, t, band);
+        let admitted = held.admit::<f64>(&carrier, foot, t, band);
         if matches!(admitted, Err(geom_core::solved::Unadmitted::Outside { .. })) {
             return None;
         }

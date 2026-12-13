@@ -169,7 +169,7 @@ fn a_parameter_outside_the_bracket_is_no_candidate(
         panic!("a searched crossing is stored with its reach: {bounded:?}");
     };
     assert!(
-        reach.along().to_bits() == (hi - lo).to_bits() && reach.along() > 0.0,
+        hi - lo <= reach.along() && reach.along() <= (hi - lo).next_up() && reach.along() > 0.0,
         "the reach is the carrier's length over the bracket: {} over [{lo}, {hi}]",
         reach.along()
     );

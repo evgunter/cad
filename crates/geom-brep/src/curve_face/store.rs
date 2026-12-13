@@ -126,6 +126,45 @@ impl StoreRefusal {
     pub const UNHELD: &'static str = "a crossing's proposal is not held by the bracket its search closed on: outside it, or \
          the bracket does not show the sign change it was closed on";
 
+    /// **The refusal's fault, where it is one**: a proposal the door was
+    /// handed against another span or surface, or one its own bracket
+    /// does not hold ([`Self::UNHELD`]). A kernel fault, never a reading
+    /// the band leaves undecided: a reader fails loud on it rather than
+    /// set it aside, as on [`super::CrossWhy::fault`].
+    #[must_use]
+    pub const fn fault(&self) -> Option<&'static str> {
+        match self {
+            Self::Desync => Some("a crossing's proposal stored against another span or surface"),
+            Self::Unadmitted(Unadmitted::Outside { .. }) | Self::Unbracketed(None) => {
+                Some(Self::UNHELD)
+            }
+            Self::Unadmitted(_)
+            | Self::NoFoot
+            | Self::NotBuilt { .. }
+            | Self::FlatSlope(_)
+            | Self::Unbracketed(Some(_)) => None,
+        }
+    }
+
+    /// **The refusal's diagnostics, where it was read in the band**: the
+    /// check's residual in the band's gap, a bracket's re-read sign that
+    /// straddles, or a slope whose enclosure straddles zero. `None` for a
+    /// refusal no margin reads.
+    #[must_use]
+    pub const fn diag(&self) -> Option<geom_core::Indeterminate> {
+        match self {
+            Self::Unadmitted(Unadmitted::Undecided(diag))
+            | Self::Unbracketed(Some(diag))
+            | Self::FlatSlope(Some(diag)) => Some(*diag),
+            Self::Unadmitted(_)
+            | Self::NoFoot
+            | Self::NotBuilt { .. }
+            | Self::FlatSlope(None)
+            | Self::Unbracketed(None)
+            | Self::Desync => None,
+        }
+    }
+
     /// What the door could not do, completing "the crossing could not be
     /// kept:".
     #[must_use]
