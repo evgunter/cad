@@ -2,10 +2,11 @@
 id: the-second-order-arm-certifies-a-declared-wedge-0-edge
 kind: issue
 title: self-intersection's second-order arm reads a wedge-0/2π edge only where one face has an analytic carrier; a NURBS or torus pair refuses Uncertified{SecondOrder} at once
-status: open
+status: dispatched
 opened: 2026-10-28
 priority: P2
 cost: H
+branch: embedsmooth/wedge-zero
 ---
 
 

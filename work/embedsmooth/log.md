@@ -302,3 +302,9 @@ Dual review's eight fixes applied: `spline_plane` reads no plane outside the exa
 ## 2026-12-13 — native-iso: reviewer B lands with fixes
 
 The 2026-10-16 selector ruling decides straight level rows for the native side (a row of the wall is known in advance; skipping it on straightness is the proxy `[intrinsic.meaning]` forbids; the importer's `level_iso` straight skip is the odd one out), so no fork. Owed: the PR body says it opened the native/import disagreement on straight rows; the EXCH row drops "or the ruling's reading … settled otherwise" and is P2; the ssiedge and quad notes say their gaps are now unwitnessed. Reach: one slow-set seam-split red (`a_seam_split_a_hair_off_tangency_reads_no_side_inside_out`) is not on the 12-12 nightly list; checked on base before merging.
+
+## 2026-12-13 — a TESSLIE main red bisected; two P2s dispatched
+
+The seam split's hair-off-tangency row (slow set, 13 of 21 poses build against a pin of 18) bisects to PR 8835 (TESSLIE, quarter-turn `trig_at`), not to 9132; filed as TESSLIE P1 `main-red-a-seam-split-a-hair-off-tangency-builds-13-of-21-poses-since-the-quarter-turn-trig` (merged with 9174).
+
+Dispatched in parallel: `embedsmooth/wedge-zero` (re-measure the wedge-0 second-order row after 8900; build the remaining carriers' arm or report a fork; check 9167, 8359, 9110, 8634 for overlap first) and `embedsmooth/revolved-plane` (the rounding-coplanar meridian row: witness off-axis and Interval domes, then a sound plane or a fork).
