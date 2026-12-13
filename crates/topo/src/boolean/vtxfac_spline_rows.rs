@@ -599,3 +599,6 @@ fn review6166_tiers_after_the_door_and_revert() {
         );
     }
 }
+
+#[path = "rv_spline_probe.rs"]
+mod rv_spline_probe;

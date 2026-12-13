@@ -6729,3 +6729,7 @@ mod spline_charge_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "rv_charge_probe.rs"]
+mod rv_charge_probe;
