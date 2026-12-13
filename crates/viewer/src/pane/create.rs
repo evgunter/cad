@@ -2012,14 +2012,18 @@ impl ViewerBehavior<'_> {
         }
         match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
             Some(Ok(trace)) => {
-                crate::widgets::message(
-                    ui,
+                let (read, refused) = (trace.marks.marks.len(), trace.marks.refused);
+                // The points are drawn on the plane the form's profile
+                // stands on; with none, they are read and drawn nowhere.
+                let said = if trace.plane.is_some() {
+                    format!("the trace: {read} points drawn, {refused} rays refused")
+                } else {
                     format!(
-                        "the trace: {} points drawn, {} rays refused",
-                        trace.marks.marks.len(),
-                        trace.marks.refused
-                    ),
-                );
+                        "the trace: {read} points read and none drawn, {refused} rays refused: \
+                         a profile on this face does not evaluate, so it has no plane to draw them on"
+                    )
+                };
+                crate::widgets::message(ui, said);
             }
             Some(Err(fault)) => {
                 // A latched face whose node failed, or waits on one that

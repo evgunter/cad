@@ -318,3 +318,145 @@
   - A P2 row is filed for the point-against-span readers, which read far conics ungated.
   **Class, written down here:** a "never a site's own constant" rule broken by the orchestrator's own ruling. A door that re-derives the admission rule's chain arithmetic is a second statement of the rule, whatever its intent.
   **Chart-image** ended its turn at 09:02Z waiting on a background test chain, and nothing woke it. It was nudged at 09:27Z to poll in the foreground and finish.
+- 2026-12-13, 09:38Z — (CONIC orchestrator) **Poly-topo (PR 9144) adjudicated: a conic's plane stands at its stored point; a red in polynomial's base found.**
+  **Review 9144** (FULL, single, at c12b04636a): APPROVE-WITH-FIXES. No converted site reads a wrong answer. Seven mutants ran; all but one by-design survivor were killed.
+  - **F1 (MAJOR, mechanical).** `system-libm-scopes.counts` was not lowered with the five removed `#[expect]`s, and hosted lint died there.
+  - **F2 (inherited).** Four `topo boxes::tests` rows are red at ε 1e-12 on conic/polynomial alone at a3f6d07a. The certificate refuses a centre-held r = 250 circle on a cylinder (bound 1.0e-12 on extent 354). Nobody saw it because polynomial's hosted run was cancelled. Sent to the polynomial lane, which now holds the critical path.
+  - **F3 / S1.** `LoopArc::plane` stands at a span-middle point. That is rounded: no better than the derived centre away from the anchor, and it makes a circle's exact plane rounded.
+    **Ruled:** a conic's plane stands at its STORED point with its stored axis, exact for every holding. That is three-doors' `Conic::plane()` (PR 9157), and whichever of 9144 and 9157 lands second converts to it. `OnSurface::plane`'s ellipse arm is the same seven lines with the same defect, filed P2.
+  - **F4.** "The crest form keeps the extreme's digits" is false for centre-held conics. The lane uses `roots_from`/`belly_along` if it fits, or states the change truly: 100× better for arc-held, the same for centre-held.
+  - **S4.** `depth_gap.rs`'s `eps / 6e-16` is a hand-copied size limit. It is the same class as level-jet's S3, and is read through `rounding_reach`.
+  **Classes, written down here:**
+  - A stacked PR's base may carry a red nobody saw, because the base's own hosted run was cancelled when it was superseded. Reviews of stacked PRs attribute reds to the base this way, and the base's lane hears of it at once.
+  - The clamp-and-acos form left in `cut_counting` stands at two more sites, which the lane files P3.
+- 2026-12-13, 09:40Z — (CONIC orchestrator) **Three-doors' 37f48b3fe addendum: `Conic::plane()` is an uncounted centre door; it is gated, and poly-topo's plane ruling corrected.**
+  The 9157 reviewer's addendum on 37f48b3fe (queued behind its first report, and re-run cold after a worker restart) keeps the verdict NOT-MERGEABLE.
+  - **MAJOR-2 (C-a falls).** `Conic::plane()` returns the stored point as a plain `Point3`. On every centre-held conic that is the centre, bit for bit, through a door that `clippy.toml` and the census do not count. `injective.rs`'s pin fell 3 → 2 by reading the same value through it.
+    **Ruled:** `Conic::plane()` becomes a gated, counted door. It hands out the stored point: the centre, or an arc-held ellipse's anchor, which beats `frame()`'s derived centre. Its callers carry the decision wording, and the pins are counted again. The opaque heights-only plane is the owed reading and goes on the Statement/Position reconciliation row.
+  - **MINOR-3.** Hosted rustdoc is red on `locus.rs` links and a citation of the deleted `one_plane`.
+  - **MINOR-4.** `same_plane` is not exact where a product underflows (5e-324). It has no range rule, and it hand-rolls `exact()`'s stored-number reader.
+  - **MINOR-5.** Neither the verdict move nor the axis comparison is held through `planes_through`: mutants Mw and My pass all 597 rows. The reviewer's rows are at 3b142409.
+  The delta read at faf8aea51d is running and will list what remains open.
+  **Poly-topo's 09:38Z item 3, corrected.** Reading the stored point through `Curve3::data()` for a decision would launder the same centre past the census. So:
+  - a centre-held conic keeps main's gated `frame()` read (exact for it), counted, with the decision wording;
+  - an arc-held ellipse stands at its stored anchor, read through `data()` (the anchor is not a centre);
+  - whichever of 9144 and 9157 lands second converts to the gated `Conic::plane()`.
+  **Class, written down here:** `Curve3::data()` exposes a centre-held conic's centre ungated. Any decision that reads the stored point through it launders a centre read past the census. Far-touch's lever reads it as a size, which is tolerable. File at reconciliation: whether `data()` is a reporter door only.
+- 2026-12-13, 09:50Z — (CONIC orchestrator) **Maps' hosted lint red on one unlisted test oracle, fixed at 6bc8af0160; level-jet's slow-set red is main's own.**
+  - **Maps (29301b0).** Hosted lint is red on `bare-rounding-allowlist`: `replace_face.rs` test has 1 site, listed 0. It is the `cone_v_range` row's ulp measure (`/ (r.abs() * f64::EPSILON)`), a test oracle. The orchestrator listed it at 6bc8af0160, and every other gate in that run was green. It re-earns hosted CI.
+  - **Level-jet (29cfe5a5a).** Slow set red on `a_window_reading_the_dense_distance_contradicts_is_pinned_red`. This is main's own red, filed as `green/main-red-the-window-oracles-pinned-red-reads-radius-as-a-size` (P2, open since 2026-12-05). The row runs because the diff edits `window.rs`. Lint is green. The merge waits on `test (kernel)`, and goes ahead on judgement if `gate ok` reds only on this filed main red.
+  - **Class, again (now 5 lanes).** The fast gates are not run on the last commit before reporting, so each miss costs a hosted round of 40+ minutes.
+- 2026-12-13, 09:58Z — (CONIC orchestrator) **Level-jet (PR 9141) merged on judgement over main's own slow-set red.**
+  - `gate ok` was still queued behind a slow set whose only red is `window::oracle::a_window_reading_the_dense_distance_contradicts_is_pinned_red`. That row is main's own (`green/main-red-the-window-oracles-pinned-red-reads-radius-as-a-size`, P2): it pins a `Debug` rendering of the radius that predates the `Size` newtype. The row runs here because the diff edits `window.rs`.
+  - Lint and `test (kernel)` were green on 29cfe5a5a, and the text pass after review was read by the orchestrator. The state-sync is d8650fac4, and the merge is 138e6db00.
+  - Merged under "merging is your judgement" (orchestration model): the one red is filed against main, not this PR.
+- 2026-12-13, 09:58Z — (CONIC orchestrator) **Poly-torus review (PR 9167, FULL, Fable): NOT-MERGEABLE-AS-IS; fix pass sent.**
+  - **The core holds.** Every bound holds against an exact oracle, no door answer is wrong on either tree, and 14 of 14 formation mutants are killed. The probes are on `conic/review-9167` 4d139e31d.
+  - **MAJOR-1: two committed rows are red because of the PR.**
+    - (a) At ε 1e-12, `ellipse_lane_rows`' torus row escalates. `conic_form_sup`'s torus arm now reads `range_over_turn`, whose slack is `noise() + rounding_charge(terms)`, and `noise()` already holds an evaluation charge (the review's NOTE-4, base's code). Ruled: fix at the cause, with the row unchanged. If it double-counts, remove the double count; otherwise stop and report.
+    - (b) The topo slit row with a wall 1e9 m off. The pose moves from `KernelLimit` to `Meter{Noise}`, because the net now reads through `Position::height`, whose flat charge grows with the stored offset. Ruled: the `KernelLimit` pin stands, since an out-of-reach wall must not be refused as noise. The row waits on polynomial's fix of the flat charge, brought in by merging; any other cause is reported.
+  - **MAJOR-2: the fix had no committed row.**
+    - The review's net-enclosure row (red on base, green on head) goes into the suite.
+    - Arc-held ellipse rows go through the torus doors (a circle cannot be arc-held; an ellipse with a = b stands in).
+    - A `spline_face` row that is red on base, or the PR body says none can be.
+  - **MINOR-1: the circle × torus door loses answers.** 24 of base's 159 `Miss` answers become refusals, from ρ = 100 up. The same flat charge is the cause: scaling the bounds by 0.15 brings 21 back. A row pins ρ=1e2 at 15ε as `Miss`. The count is re-measured after polynomial's fix, and the filed issue goes to P2 if answers are still lost.
+  - **MINOR-2.** A gate pin: `half_angle.rs` test 8→9.
+  - **MINOR-3.** Seven bound mutants survive. Rows now check each bound from below as well, against the exact deviation, at a pose where the term is not zero.
+  - **MINOR-4.** The text said 8u; the flat charge is 16u (85–95% of the bound).
+  - **Style, items (a)–(j).** These include: the ellipse door reads `conic_torus_jet` (98 centre-held `Exhausted` at a ≥ 1e4); one Leibniz spelling, through `jet_mul`; `LadderForm` collapsed; a fixture guard row for `Terms::Poly`; the torus oracle reads the stored point, not `frame().origin()`.
+  - **Forwarded to polynomial (PR 9150).**
+    - Two more reds at 1e-12 on its own CI (`an_in_band_cone_section…`, `chart_incidence::a_near_rim_circle_tilted…`), to be attributed.
+    - `Position::height` misses its own bound on an admitted frame skewed past 16u (1.07× at 20u, 1.50× at 28u). Nothing measures the Gram defect since the harmonics were deleted.
+    - Claim 11 is added to the rv-9150 briefs for this.
+  - **Filed (P3, pre-existing).** `the-implicit-modules-doc-omits-its-conic-forms-and-jets` and `the-ulp-charged-transcendental-is-written-three-times`.
+  - **Class.** A stacked unit's looser-by-construction bound moves a refusal kind in another crate's reader (topo slit). The lane had run `-p geom -p geom-brep` at default ε only. A conversion that moves bits owes the touched consumers' suites, at the non-default ε too.
+  - The reviewer (session_013mPGJ1noMg5TZu6GLH7mG7) is archived after its branch was verified, and is unarchived for the delta read. The implementer (session_013mPGJ2RMYiegqzDpXbDUjA) is unarchived for the fix pass.
+- 2026-12-13, 10:07Z — (CONIC orchestrator) **Poly-sweep (PR 9165) reported; single FULL review dispatched (Fable).**
+  - **Head fb8b717927.**
+    - Hosted `test (kernel)`, slow set and mesh budget are green.
+    - Lint is red only on 10 rustdoc links to the retired `Height` in `curve_pair/pose.rs`. Those are the base's, and the polynomial lane fixed them at 6f446346c; the fix pass brings them in by merging.
+  - **Built.** The end face's `plan`/`depth`/`outside`/`apart` and surgery's `piece_distance` now read along the stored position: `SectionFrame::scaled_over`, `conic_off_segment`, and `conic_range`/`conic_least`. Pins fall: centre reads end_face 7→4, surgery 11→10; libm scopes end_face 6→3, surgery 7→6.
+  - **Measured.**
+    - The old centre reading on an arc-held ellipse overstated the clearance, which is unsound: 4.7e-11 m at a = 1e6.
+    - Eight signs move, all from not-clear to clear, each matching a 50-digit oracle to 1.1e-14 m.
+    - A centre-held near reading is lost from a ≈ 1e5. The claim is that this is outside the session box; the review checks it.
+  - **The lane's flagged choice.** `ConicPoly::range_over` (a symmetric Taylor interval) reads 0 near a touch at every size. So the lane built an adaptive least in the caller from `jet_at`/`derivative_over`/`noise`. Whether it belongs in `geom` beside `range_over` is put to the review as Q1, and ruled at adjudication.
+  - **Main red, touched in the PR.** geom-core `bounds_census::every_sole_bracket_bound_door_is_in_the_roster` is red on main: `battery.rs impl<T: Bounds> NotRegulated<T>` landed unrostered in e25af3024. No `work/` row names it. The lane added the roster line because its diff edits that file and the gate runs it. The review checks the line's text.
+  - **Tier: single FULL review (Fable),** as the unit row says: decision sites move onto a new reading, where a wrong verdict is silent. Reviewer session_013mPGJ6LiM8YseRGsBXzjQA. The implementer is archived after its branch was verified.
+- 2026-12-13, 10:12Z — (CONIC orchestrator) **Three-doors delta read (PR 9157 at faf8aea51d): MAJOR-1 answered; the addendum's items still open; fix pass 2 sent.**
+  - **Answered.**
+    - MAJOR-1 (`ring_path`): a 28/28 radius sweep matches main at ε 1e-9 and 1e-12, and M6 is killed.
+    - MINOR-1/2 and NOTE-2/5/6, with M5 and M7 now killed.
+    - Most of the style items.
+    - The reviewer retracts its census frame-mint caveat: the red was an artefact of an incremental build.
+  - **Open: the 37f48b3fe addendum, which crossed the fix pass.**
+    - MAJOR-2, `Conic::plane()`: gated and counted, per the 09:40Z ruling.
+    - MINOR-3: hosted lint is red on rustdoc links in `locus.rs`, where `Conic` is in scope only under `cfg(test)`, and on the deleted `one_plane`.
+    - MINOR-4: `same_plane` has no range rule. An underflowing product reads `Some(true)`, and the doc claimed a check the code does not make.
+    - MINOR-5: mutants Mw and My pass all 597 `injective::` rows.
+  - **New.**
+    - MINOR-6: the exact-first branch of `misses_in_plane` is held by no row; M9 survives 61 rows.
+    - NOTE-7: `Statement::exact` is now exact only under the phase assumption. Ruled: check the assumption at the door where it is cheap, so it fails loud under anchor. `Statement::exact` joins the anchor-seam list.
+  - **Class.** A doc comment states a check that the code does not make ("`None` only outside the exact range"). Same family as the lanes reporting before running the gates: the claim is written from intent and not read back against the code.
+  - The reviewer is archived after its branch was verified (`conic/review-9157` 3b14240911). The implementer is unarchived for fix pass 2.
+- 2026-12-13, 10:15Z — (CONIC orchestrator) **Quarter-turn sat in a hosted-CI poll loop for 50 minutes despite two "do not wait" messages; interrupted.**
+  - Quarter-turn (PR 9138) polled `gate ok` in 590 s foreground loops from 09:27Z to 10:12Z. Its head 8ab4a8083b is green on every job. It was interrupted and told to report now.
+  - **Class.** A lane's foreground CI poll absorbs the orchestrator's "report now" message, which joins only at a tool boundary and arrives behind a 10-minute loop. The briefs say not to wait on hosted CI, and lanes still do it once their own work is done. An interrupt is the remedy that works.
+- 2026-12-13, 10:15Z — (CONIC orchestrator) **Quarter-turn (PR 9138) reported; single FULL review dispatched (Fable).**
+  - **Head 8ab4a8083b. Every hosted job is green.**
+  - **Built.** `Ellipse::seamed_across` seams each section's arcs at an end of one axis, decided by the ellipse alone: the stored seam for an arc-held ellipse, the minor axis for a centre-held one. `chord_arc` reads it, so any two arcs of one section are one statement or an exact half turn apart.
+  - **The tie.** The half turn ties π/8 off the other axis's vertices. A tie on the vertices refused an Interval straddle row: a site on a vertex hulled both ends of the window. The π/8 is the lane's chosen constant, stated as such in the PR body. The review is asked whether a ratified rule should own it instead.
+  - **Moved.**
+    - In the cap-cut scan, quarter-apart pairs go 58 → 0.
+    - The pencil cut toward a ruling now SPLITS at Interval, where it refused. The cause is untraced, and the review traces it.
+    - The centre-held resolution cost goes from 0.555 to about 0.75 u·a.
+  - **Not run by the lane:** clippy with `--force-warn disallowed_methods`, and the census with `CARGO_INCREMENTAL=0`. The review runs both.
+  - **Tier: single FULL (Fable),** per the unit row: it changes how a section's arcs are stated, and every reader of those arcs consumes that. Reviewer session_013mPGJ5A2t8LN3Q49vFxmL9. The implementer is archived after its branch was verified.
+- 2026-12-13, 10:30Z — (CONIC orchestrator) **Poly-torus 1b ruled: a wall stored 1e9 m off is past reach; the reader that decided Off there is the defect.**
+  - **The facts, measured by the lane.**
+    - The refusal kind did not move because of `height`'s flat charge. At Interval the carrier net reads only the first degrees' values.
+    - On both trees the pose's noise meter refuses. Then the within-band reader runs. On base it hit its own `KernelLimit` (bound 3.59e-7, width 4.29e-6). On head the tighter wall-frame net (rounding 4.05e-6 → 3.81e-6) lets it decide Off (margin 9.1e-8), so the pose returns the meter's refusal instead.
+    - In exact rationals the rim's centre is 7.26e-8 m off the wall's stored axis line, because the wall's origin is fl(centre − axis·1e9). But at 1e9 m the stored frame's polar factor (|w|²−1 = 1.9e-16) moves that line by about 1e-7 m.
+  - **Ruled: the pin stands.** On or off at that lever is a reading of a convention, not of the stored numbers: 1e9 m is past R (5.07e6 m at 1e-9). Base refused only by luck.
+    - The limit goes at the decision, not in the net. The within-band reader refuses with `KernelLimit` when it reads a surface's stored frame over a lever L ≥ R, with L per coordinate and R through the band's `Tolerance::rounding_reach`, as far-touch's 09:30Z ruling does for `curve_pair`.
+    - An in-reach twin row (1e3 m, and just under R) guards against over-refusal. Other unguarded curve_face readers are filed P2.
+  - **Seam.** The curve_face reach door and far-touch's Band→Tolerance door are one rule in two places. Whichever lands second converts.
+  - **1a fixed (2381a9dafc).** `range_over_turn`/`derivative_bound` charged `rounding_charge(terms)` beside `noise()`. That is PR 9150's code, so the polynomial lane takes the fix in 9150 itself, under its dual review's claim 6.
+  - **Class.** A tighter enclosure turns a refusal that was right by accident into a decision past reach. Every reader that decides over a surface's stored frame at a lever needs the reach check stated, not inherited from a loose bound.
+  - **Incident.** The poly-torus container restarted on `conic/polynomial`. Two local commits landed there and were moved back; nothing was pushed to polynomial.
+- 2026-12-13, 10:33Z — (CONIC orchestrator) **Maps (PR 9139) merged; its merge with main resolved two gate-count conflicts by hand.**
+  - `gate ok` was green on 6bc8af0160, apart from the final roll-up, which was still queued.
+  - The state-sync's merge of main conflicted in `conic-centre-reads.counts` and `system-libm-scopes.counts`. Maps lowered `curve_pair/on_surface.rs`, and level-jet (merged 09:58Z) lowered `curve_pair/pose.rs`. Each side edited only its own file, so the resolution keeps both lowered counts.
+  - The libm, centre-reads and bare-rounding gates were OK on the resolved tree. State-sync is 7b36104407, merge fc26168d2e.
+  - The four-mints row's fired blocker (maps) is pruned. It still waits on anchor, chart-image and polynomial.
+  - **Quarter-turn's review should know:** maps owned the retirement of `seamed_near`/`seamed_toward`, and those doors are still on main with no production caller once 9138 lands. Whichever of quarter-turn's fix pass and a follow-up row is cheaper removes them.
+- 2026-12-13, 10:37Z — (CONIC orchestrator) **Poly-topo fix pass (PR 9144 at 1c5e341117) in; one item back; delta read dispatched.**
+  - **The fix pass answered items 1–10.**
+    - F2: `boxes::tests` is green at 1e-9 and 1e-12 on the merged head.
+    - F4: near an extreme, `cut_counting` now keeps 4.0e-10 rad where acos lost 1.5e-8.
+    - depth_gap: the row reads `read_under` up to `Tol::rounding_reach`, 0 wrong at three ε. The site stays a centre decision inside the reach. The lane argued against moving it to an arc point (that would lose the circle's level depth for no gain inside the reach), and that is accepted.
+  - **Back to the lane.** `ring_path::stored_point` reads a centre-held conic's centre through `Curve3::data()` for two decisions (`LoopArc::plane` and the join's edge-plane). That is exactly the laundering ruled out at 09:40Z. The centre arm moves to the gated read with the decision wording, so the pin rises by one; the anchor arm stays on `data()`.
+  - **Class, again.** The `data()` laundering recurred after a correction that named it. A rule that lives only in a ruling, and not in a gate, gets re-broken. It goes on the reconciliation row's question: whether `data()` becomes a reporter-only door, or whether the census counts `CurveDatum::Center` reads.
+  - Reviewer session_013mPGJ5uwLeLkjxGi8kMDTv is unarchived for the delta read, and reads the `stored_point` commit as an addendum.
+- 2026-12-13, 10:45Z — (CONIC orchestrator) **Far-touch fix pass (PR 9160 at 6ee4535ffb) in; delta read by the same reviewer.**
+  - **The door.** `prove` on R − L, with R from a new geom-core `Band::rounding_reach()` (one spelling, which delegates to `Tolerance::rounding_reach`). There is no chain factor, and `POINT_CHAIN_ULPS` is out of production.
+  - **The lever.** It is per coordinate, bounded by the semi-axes. The component weights |Uᵢ|,|Vᵢ| failed the short-chain guard at 48u: a zero component still carries the frame's and the sine's rounding.
+  - **In-box rows at EPS_MIN** read, and the guard row is in geom. 13 production `meet` sites are tabled, and loft propagates a typed `ClearanceUnread`. Mutants are killed. The P2 for the span readers is filed.
+  - **The lane reports a local red** on `sweep` `a_lofted_cylinder_less_a_ball_on_its_axis_holds_its_closed_form` (`SplineCrossingUnsettled{why: Reach}`), with and without the door. The delta read checks it on main.
+  - **Seam.** `Band::rounding_reach()` is the door poly-torus's curve_face reach check (10:30Z ruling) should read R through. Whichever of 9160 and 9167 lands second converts.
+  - The original 9160 reviewer is unarchived, per protocol (fix pass, then a delta read by the same reviewer). The implementer is archived. Its head was verified after the archive (a slip: the ls-remote came after the archive, not before), and it matched the head the lane reported.
+- 2026-12-13, 10:52Z — (CONIC orchestrator) **Polynomial interrupted from a CI poll loop; the critical path's outstanding items restated in one message.**
+  - Polynomial (PR 9150) was polling `gate ok` on a9c8ce8769 in 590 s loops. The 09:58Z and 10:31Z messages may not have reached it. The interrupt cancels queued input, so the open items went out again as one message:
+    - take 2381a9dafc's double-charge fix;
+    - `Position::height`'s miss on an admitted skewed frame;
+    - attribute the two reds at 1e-12;
+    - report now, without polling.
+  - **Class, again (the third lane today).** The CI poll loop. The pattern: a lane finishes, pushes, then polls `gate ok` in long foreground loops, against its brief. The brief's "do not wait on hosted CI" does not hold. A line in `docs/prompts/implementer-discipline.md` may be what is owed, and that is a `docs/prompts/` change, so it is Ev's to approve. Logged here; to propose at the sitting's end with the count.
+- 2026-12-13, 10:58Z — (CONIC orchestrator) **Centre (PR 9143) merged; its count conflict was checked by the census on the merged tree.**
+  - **`gate ok` was green on e55035a7f9**, with `test (kernel)` green on the fix-pass code for the first time.
+  - **The conflict.** The state-sync's merge of main conflicted in `conic-centre-reads.counts`. Resolved three-way (base, centre, main):
+    - `boolean/join.rs` 1 (centre's);
+    - `offset_axial.rs` 6 (main's −2, with centre's net 0: one `frame()` read swapped for a `Centre` door);
+    - `swept.rs` and `readback.rs` dropped (each removed on one side).
+  - **Checked.** A disjoint-hunk argument is not proof when both sides edit one file, so the census ran on the merged tree (`CARGO_INCREMENTAL=0` clippy over the five touched crates, 2.5 min): OK, 138 reads in 44 files, 47 mint uses, 8 `Centre`-door uses. State-sync 0750227482, merge 3392f7010e.
+  - **Main now carries maps, level-jet and centre.** Polynomial (the critical path) and three-doors are told to merge main in this pass and re-take the census on the merged tree.

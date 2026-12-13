@@ -416,7 +416,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// the great circle round the centre from `a` toward `t`.
     fn ray(&self, foot: QueryFoot<T>, t: Vec3<T>) -> Result<Leg<T, Round<T>>, Fault> {
         let curve = SurfaceCurve::great_circle(&self.charted, foot.uv(), t)
-            .map(|c| c.starting_at(foot.at()));
+            .and_then(|c| c.starting_at(foot.at()));
         Ok(Leg::whole(Round::on(region::built(curve)?)))
     }
 
@@ -513,7 +513,7 @@ impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
         // `side`; the corner is a foot of its own, read on the sphere.
         let corner = QueryFoot::read(self.charted.surface(), corner, band);
         let curve = SurfaceCurve::about(&self.charted, p.uv(), corner.uv(), then_forward)
-            .map(|c| c.starting_at(corner.at()));
+            .and_then(|c| c.starting_at(corner.at()));
         let then = move || Ok(Leg::whole(Round::on(region::built(curve)?)));
         Ok((first, end, then))
     }

@@ -1759,3 +1759,28 @@ still calls the bar less the ring untraced — the carrier moves it.
 - **Class: a funnel constant's doc is not edited with its site** (R2). When a site's reading changes, the `SELF_INTERSECTION_*` constant it reads still describes the old reading. The fix pass sweeps every constant whose readers moved. Reviewer briefs for units that turn a site now name this.
 - corner-order-up merges the widths fix pass after it freezes. Its own reviews (byte 144 → FO) are running.
 - 07:50Z addendum: the lane stopped at item 1(c) on two families, the column advance and `monotone`. Neither is a side of a piece against a separator. Ruled: both are `[topology.tiers]`' first kind, "a sign, read off its enclosure and held against no band". The side paragraph says how a sign is read where the proof parts two pieces; it does not limit signs to sides. The brief's gloss had narrowed it, and the gloss was the orchestrator's. `ray_inside` is read with the separator as the line through V along the ray, which is the proof's choice. The strip middle's `h * len` is to be shown in units: if it is the cap's height in metres clear of the base, its "lever" filing is corrected to the second kind and closed.
+
+## 2026-12-13 09:35Z: corner-order-up adjudicated
+
+- Both reviews are APPROVE-WITH-FIXES with no MAJOR (byte 144 → FO; the row is under `analysis/second-reviewer/embed-corner-order-up`, blind byte 92 → A = R1).
+- Both reviewers, independently and by mutant, found the same three parts of the order-two reading pinned by no row:
+  - the depth's metre lever (`no_speed`);
+  - the far corner's negation (`far_not_negated`);
+  - `leaving`'s onward/horn guard.
+- Neither could build a must-refuse body on the live path: profile validation refuses a self-crossing loop, and distance clears an intrusion first. The rule is met as the torus carrier's was: at fixture level, with rows red under `flip_side`. That holds unless a hand-built body reaches the reader; if none does, the body gap is filed P3.
+- The fix-pass brief is `embed/w3-briefs` `briefs/fix-corner-order-up.md` at `5d4e80462f`. It also covers:
+  - the three readers' docs and the unit row;
+  - the reading's own signs (bend, τ_a, the line's way, the horn), routed through named sites;
+  - the guard and the bend each into one function;
+  - the vertex rate made a true enclosure (R2: `slope_v` was read at the curve's own vertex, not the other edge's end);
+  - the depth row pinned at its measured threshold;
+  - a zero chart speed refused.
+- **Class, the second time this sitting: a fix whose class sweep keys on named sites mints reads at no named site.** widths-as-signs' item 7 routes seven older hand spellings through `enclosure_sign_as`. corner-order-up added four more beside the sites its own sweep reads. Reviewer briefs for a unit that reads a sign now ask for a grep of raw `lo() > 0.0` / `hi() < 0.0` ladders in the touched readers, not only of the named sites.
+- corner-order-up works items 1–11 on its head and merges widths' fix-pass head when that freezes.
+- 2026-12-13 09:45Z: **no-run-gate (part one, PR 8537) is stopped.** It refuses valid bodies that main certifies. The contact-depth lane measured verdict identity against main (main `8d5e9679d4`, contact-depth `b474d3294a`; sweep, topo and editor-core at default ε).
+  - On 15 (row, scalar, solid) keys, a verdict that is `Embedded` on main is `Refused(Budget { RunCuts 4096 })` on contact-depth. The keys include a band across a rod's seam, the lens of two spheres, the thin tube turned, `review_curved`, `split_tangent_edge_curved` and the thin bar turned.
+  - Eight of those rows tabulate identically on no-run-gate `59ec0745ca`, so the cause is part one's asks (`part_distance::ask`), not the depth readings.
+  - In the other direction, 215 Budget or Crosses verdicts become `Embedded` and about 180 Crosses become Sliver.
+  - A panic, an `unwrap` on `Escalated SegmentStraightness`, is on the shallow arch row.
+  - The lane now merges main into no-run-gate, re-runs the lost keys, and finds the cause per key. A budget is not raised to get green. If the clause itself makes a valid body refuse, the lane stops and it goes to the designers and Ev.
+  - contact-depth does not take the merge until the stop clears.
