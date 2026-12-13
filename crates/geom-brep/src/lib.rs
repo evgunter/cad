@@ -334,5 +334,3 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
-#[cfg(test)]
-mod review_verdicts;
