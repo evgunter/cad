@@ -7461,11 +7461,13 @@ pub(crate) fn own_role_walk_set<'b, T: AtRestPolicy>(
 /// (`work/boxfinish/a-replay-finish-admits-a-body-the-builds-own-finish-refuses.md`)
 /// removes that: one copy per finish, read by the base's own passes.
 ///
-/// A base refusal of the walk itself is held by no row: no body is known
-/// whose copy the base accepts and whose walk it refuses (`f64` signs
-/// every needle, tiny cube and needle with any subset of its faces'
-/// senses flipped that was tried, and a body it cannot sign, a pending or
-/// NaN surface, does not copy out).
+/// A base refusal of the walk reaches a dual's role through the reader
+/// (a curved face whose half-edges carry no pcurve cache, which the base's
+/// quadrature refuses), but no body built through a door is known to
+/// reach it: `f64` signs every needle, tiny cube and incoherently
+/// oriented needle tried, a body it cannot sign (a pending or NaN surface)
+/// does not copy out, and a tilted split of a drum, which would leave a
+/// quadrature face, refuses at both scalars.
 fn base_roles<T>(
     body: &Body<T>,
     selections: &[&[FaceKey]],
