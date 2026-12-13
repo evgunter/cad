@@ -38,6 +38,10 @@ Also on main's `curve_pair::thin_far_rows` at EPS_MIN: the thin row's answered c
 - By Cauchy–Schwarz, a coordinate's terms `a·Uᵢ·cos θ + b·Vᵢ·sin θ` sum to at most `|Sᵢ| + max(a, b)`. But the running bound `Conic::running_point` charges each coordinate against `a + b`: measured at most 9.995 u·(|Sᵢ| + a + b) against a 60-digit oracle, the actual error at most 3.58.
 - A distance between two evaluated points spends two such errors. On measured error that is already about 12.4 of the 16 u·L the headroom holds, and that budget rests on measured error, not on a bound.
 
+**The rounding reach's stand-in.** Until `R` is handed down from where a `Tol` is held (ONEROUND's `a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`), the door reads the session box in its stead: `geom::lever_is_read`, one named place. The same stand-in is poly-torus's `pose::within_reach` (`STORED_FRAME_REACH`), filed on that lane's branch as `the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down`.
+- Under it, the narrowing above holds at every ε, not only near the least, and reaches the default ε. A conic whose stored point plus both semi-axes passes 1000 m refuses there: a circle of radius over 500 m at the origin.
+- PR 9160 is held on that account. The nine default-ε rows it would turn to refusals are listed on `a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre`.
+
 **The same lever in another reader.** `topo::boolean::reduce::twin_edge` meets the swept span against candidate twin edges. A twin stored in another placement (arc-held off the seam phase, say) can carry a larger lever than the swept span, so at EPS_MIN its reading refuses and the edge falls to `spline_interior` rather than being recognised as a twin.
 
 ## Settles when
