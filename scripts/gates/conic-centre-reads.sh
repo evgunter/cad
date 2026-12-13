@@ -34,19 +34,21 @@
 # compared with the merge base's (`gate_base_file`), and a pin that rose,
 # or a file the base does not pin, reds.
 #
-# Beside the census, for a reader at the site and for a plain
-# `cargo clippy`: the workspace allows the lint, every library and
-# binary root denies it outside `cfg(test)`, and a production function
-# that still reads a door carries `#[expect(clippy::disallowed_methods,
-# reason = "...")]`, which clippy reds once its read has gone.
+# Beside the census, for a reader at the site and for the lint job's
+# one unforced gating clippy: the workspace allows the lint, every
+# library and binary root denies it outside `cfg(test)`, and a
+# production function that still reads a door carries
+# `#[expect(clippy::disallowed_methods, reason = "...")]`. The gating
+# run reds a listed use in a scope that has no such attribute, and one
+# whose read has gone.
 #
 # WHAT THIS GATE HOLDS (it runs before any toolchain is installed, so it
 # cannot run clippy): that the wiring is there, and the centre doors'
-# pins against the base. The doors in
-# `clippy.toml`; `--force-warn clippy::disallowed_methods` on the lint
-# job's clippy in `.github/workflows/ci.yml`, and the census step after
-# it; the workspace `allow` and each root's `deny` line; the three
-# pins files.
+# pins against the base. The doors in `clippy.toml`; the lint job's one
+# unforced gating clippy in `.github/workflows/ci.yml`, and
+# `--force-warn clippy::disallowed_methods` on every other clippy there,
+# with the census step after them; the workspace `allow` and each root's
+# `deny` line; the three pins files.
 #
 # WHAT THE CENSUS DOES NOT SEE:
 #  - a centre restated without the doors: `Curve3::data()` walks the
@@ -93,16 +95,19 @@ gate() {
       bad=1
     fi
   done
-  # Every clippy invocation of the lint job's step carries the flag (a
-  # run without it reports only what no attribute covers), and the
-  # census reads one of them.
-  local plain forced census
-  plain=$(grep -cE '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" || true)
+  # The lint job's step runs ONE unforced gating clippy over $SCOPE
+  # (every target, every feature, `-D warnings`), where each root's deny
+  # reds a listed path no `#[expect]` covers, and every other invocation
+  # carries the flag, which reports each use whatever attribute sits over
+  # it, for the censuses; the census reads one of those.
+  local all forced gating census
+  all=$(grep -cE '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" || true)
   forced=$(grep -E '^\s*cargo clippy \$SCOPE ' "$WORKFLOW" | grep -cF -- "$FORCE" || true)
+  gating=$(grep -cxE '\s*cargo clippy \$SCOPE --all-targets --all-features -- -D warnings' "$WORKFLOW" || true)
   census=$(grep -cF "python3 $CENSUS --check" "$WORKFLOW" || true)
-  if [ "$plain" -lt 2 ] || [ "$plain" != "$forced" ] || [ "$census" -lt 1 ]; then
-    printf '%s: the lint job does not run clippy twice on $SCOPE with %s and pipe the second to %s --check (%s invocation(s), %s with the flag, %s census)\n' \
-      "$WORKFLOW" "$FORCE" "$CENSUS" "$plain" "$forced" "$census"
+  if [ "$gating" != 1 ] || [ "$forced" -lt 1 ] || [ "$all" != "$((forced + 1))" ] || [ "$census" -lt 1 ]; then
+    printf '%s: the lint job does not run one unforced gating clippy on $SCOPE and the rest with %s, piping one to %s --check (%s invocation(s), %s gating, %s with the flag, %s census)\n' \
+      "$WORKFLOW" "$FORCE" "$CENSUS" "$all" "$gating" "$forced" "$census"
     bad=1
   fi
   if ! grep -qxF 'disallowed_methods = "allow"' Cargo.toml; then
@@ -139,7 +144,7 @@ gate() {
   fi
   local held
   held=$(centre_pins_against_base)
-  gate_ok "the census of a conic's centre reads is wired: the doors, the forced lint on the lint job's clippy, the census step, and the deny line in every library and binary root; $held"
+  gate_ok "the census of a conic's centre reads is wired: the doors, the lint job's one unforced gating clippy and the forced lint on the rest, the census step, and the deny line in every library and binary root; $held"
 }
 
 # The centre doors' pins against the merge base's (`gate_base_file`): a
@@ -190,14 +195,21 @@ gate_plant_clean() {
   git -C "$1" update-ref refs/gate-base "$(git -C "$1" write-tree)"
   printf '# census\n' > "$1/$CENSUS"
   {
-    printf '          cargo clippy $SCOPE --all-targets -- -D warnings %s\n' "$FORCE"
+    printf '          cargo clippy $SCOPE --all-targets --all-features -- -D warnings\n'
     printf '          cargo clippy $SCOPE --all-targets --message-format=json -- -D warnings %s \\\n' "$FORCE"
     printf '            | python3 %s --check\n' "$CENSUS"
   } > "$1/$WORKFLOW"
 }
 
 plant_flag_dropped() {
-  printf '          cargo clippy $SCOPE --all-targets -- -D warnings\n' >> "$1/$WORKFLOW"
+  printf '          cargo clippy $SCOPE --lib --bins --message-format=json\n' >> "$1/$WORKFLOW"
+}
+
+# The gating invocation forced: every listed use then warns, annotated or
+# not, and `-D warnings` does not raise it, so nothing reds a site that
+# says nothing.
+plant_gating_forced() {
+  sed -i "s|--all-features -- -D warnings\$|--all-features -- -D warnings $FORCE|" "$1/$WORKFLOW"
 }
 
 plant_census_dropped() {
@@ -270,6 +282,7 @@ gate_selftest() {
   gate_selftest_case --also "RAISED crates/geom/src/writer.rs 2 -> 3" "a pin of the centre doors rose" plant_centre_pin_raised
   gate_selftest_case --also "RAISED crates/geom/src/reader.rs 0 -> 1" "a pin of the centre doors rose" plant_centre_caller_added
   gate_selftest_case "$want" plant_flag_dropped
+  gate_selftest_case "$want" plant_gating_forced
   gate_selftest_case "$want" plant_census_dropped
   gate_selftest_case "$want" plant_unarmed_root
   gate_selftest_case "$want" plant_unarmed_bin
@@ -280,7 +293,7 @@ gate_selftest() {
   gate_selftest_case "$want" plant_centre_door_dropped
   gate_selftest_case "$want" plant_centre_pin_malformed
   python3 "$GATE_REPO_ROOT/$CENSUS" --selftest
-  printf '%s selftest OK: passes a clean fixture; fires on a clippy invocation without the forced lint, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, and a malformed pin of any of the three censuses, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture; fires on a second clippy invocation without the forced lint, on the gating invocation forced, a missing census step, a library and a binary root without the deny line, a door (the centre doors included) or a frame mint dropped from clippy.toml, and a malformed pin of any of the three censuses, and a pin of the centre doors raised or added against the base (passing one that fell, one the base does not hold yet, and no base); the census script passed its own\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
