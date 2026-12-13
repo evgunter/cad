@@ -1168,9 +1168,11 @@ impl<T: topo::AtRestPolicy + Decide> std::fmt::Debug for Census<T> {
 impl<T: Decide + AtRestPolicy> Census<T> {
     /// The census of `node`'s door over `pieces`, holding what the
     /// door's finish decided where it finished its graft; its report is
-    /// not yet read.
+    /// not yet read. Its gather reads its door's record, which the
+    /// evaluator hands it when the door's scope closes
+    /// ([`Self::door_closed`]).
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         node: RecipeNodeId,
         pieces: Arc<crate::eval::Pieces<T>>,
         decided: Option<Decided<T>>,
