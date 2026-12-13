@@ -3770,7 +3770,28 @@ fn chart_v_du<T: Decide>(
                    azimuth is an angle",
         });
     }
-    let (p0, pa, pb, pl) = geom_brep::harmonic_form_of(u, v);
+    // The height is a free channel on a cylinder: a conic's channel is a
+    // plane chart's.
+    let geom_brep::Channel::Free {
+        c: c_v,
+        a: a_v,
+        b: b_v,
+        l: l_v,
+    } = v
+    else {
+        return Err(JoinError::SectionInvariant {
+            face,
+            what: "a cylinder chart image's height is a conic's channel, which is a plane \
+                   chart's",
+        });
+    };
+    let [_, _, l_u] = u.rates();
+    let (p0, pa, pb, pl) = (
+        geom_core::Point2::new(T::zero(), c_v),
+        geom_core::Vec2::new(T::zero(), a_v),
+        geom_core::Vec2::new(T::zero(), b_v),
+        geom_core::Vec2::new(l_u, l_v),
+    );
     // `sup |x·cos t + y·sin t| = √(x² + y²)`, spelled as
     // `geom_brep::harmonic` spells it, whose helpers are crate-private.
     let pair = |_site: &str, x: T, y: T| {

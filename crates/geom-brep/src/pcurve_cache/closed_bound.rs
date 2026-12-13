@@ -539,9 +539,15 @@ enum Read<T> {
     Angle(Trig<T>, Trig<T>),
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the family states a free channel about the centre, so a conic's is read through its derived centre-form constant: owed a reading from the point it stores (work/conic/a-stated-images-closed-bound-reads-a-conics-channel-about-its-centre.md)"
+)]
 fn read<T: Real>(channel: Channel<T>, t_m: T) -> Result<Read<T>, PcurveCertifyError> {
     Ok(match channel {
-        Channel::Free { .. } => Read::Free(Trig::free(channel.coefficients(), t_m)),
+        Channel::Free { .. } | Channel::Along(_) => {
+            Read::Free(Trig::free(channel.coefficients(), t_m))
+        }
         Channel::Angle { phase, winding } => {
             let (cos, sin) = Trig::angle(phase, winding, t_m).ok_or_else(winding_past)?;
             Read::Angle(cos, sin)

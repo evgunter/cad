@@ -299,6 +299,31 @@ impl<T: Real> ConicPoly<T> {
         self
     }
 
+    /// **This polynomial at another scalar**: each stored coefficient,
+    /// its bound and its magnitude crossed by the sealed `lift`, the
+    /// placement's phase with them, the degree kept. The image of a
+    /// polynomial as it is stated, as a carrier's `map_scalar` is.
+    #[must_use]
+    pub fn map_scalar<U: Real>(&self, lift: &impl geom_core::lift::Lift<T, U>) -> ConicPoly<U> {
+        let mut out = ConicPoly::zero(self.held.with_phase(|(c0, s0)| (lift.of(c0), lift.of(s0))));
+        out.degree = self.degree;
+        for (i, j) in monomials(self.degree) {
+            out.c[i][j] = Rounded {
+                value: lift.of(self.c[i][j].value),
+                error: lift.of(self.c[i][j].error),
+            };
+            out.mag[i][j] = lift.of(self.mag[i][j]);
+        }
+        out
+    }
+
+    /// **This polynomial times the number `k`, entered exact**: a stored
+    /// number, or a sign.
+    #[must_use]
+    pub fn scaled(self, k: T) -> Self {
+        self.times(exact(k))
+    }
+
     /// **The square of this polynomial**: [`Self::product`] with itself.
     #[must_use]
     pub fn square(&self) -> Self {

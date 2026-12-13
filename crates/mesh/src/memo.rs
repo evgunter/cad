@@ -1165,6 +1165,15 @@ impl KeyWriter {
                             self.f64(b);
                             self.f64(l);
                         }
+                        // A conic's height along the axis: its jet at
+                        // the parameter zero names the first-degree
+                        // function.
+                        Channel::Along(f) => {
+                            self.u8(2);
+                            for d in &f.jet_at(0.0)[..3] {
+                                self.f64(d.value);
+                            }
+                        }
                     }
                 }
             }

@@ -2721,6 +2721,7 @@ fn pcurve_entry<T: Decide + Bounds>(
                 geom_brep::Channel::Free { c, a, b, l } => {
                     (exact_zero(a) && exact_zero(b)).then(|| c + l * t)
                 }
+                geom_brep::Channel::Along(_) => None,
             };
             match (at(*u), at(*v)) {
                 (Some(x), Some(y)) => Ok(Point2::new(x, y)),

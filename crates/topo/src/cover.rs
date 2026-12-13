@@ -1457,7 +1457,7 @@ impl<T: SpanLocate> PeriodicChartWindow<T> {
             return;
         };
         let (u, v) = ((b.u_min, b.u_max), (b.v_min, b.v_max));
-        if image.harmonic_form().is_none() {
+        if !matches!(image, geom_brep::Pcurve::Harmonic { .. }) {
             self.ok = false;
             return;
         }
@@ -1849,8 +1849,8 @@ fn bounded_side_loops<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Wi
         let straight = image.iso_line_form().is_some()
             || image.iso_arc_segment().is_some()
             || image
-                .harmonic_form()
-                .is_some_and(|(_, a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
+                .harmonic_rates()
+                .is_some_and(|(a, b, _)| zero(a.x) && zero(a.y) && zero(b.x) && zero(b.y));
         if !straight {
             return None;
         }

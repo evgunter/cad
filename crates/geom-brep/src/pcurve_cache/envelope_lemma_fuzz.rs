@@ -746,7 +746,7 @@ fn lift_harmonic(p: &Pcurve<f64>) -> Pcurve<Interval> {
         unreachable!("the sweep stores harmonic images")
     };
     let f = Interval::from_f64;
-    let lift = |c: Channel<f64>| match c {
+    let lift = |c: Channel<f64>| match c.free_restated() {
         Channel::Angle { phase, winding } => Channel::Angle {
             phase: f(phase),
             winding,
@@ -757,6 +757,7 @@ fn lift_harmonic(p: &Pcurve<f64>) -> Pcurve<Interval> {
             b: f(b),
             l: f(l),
         },
+        Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
     };
     Pcurve::Harmonic {
         u: lift(u),
@@ -771,7 +772,7 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
     let Pcurve::Harmonic { u, v } = *image else {
         unreachable!("the sweep stores harmonic images")
     };
-    let mut channel = |c: Channel<f64>| match c {
+    let mut channel = |c: Channel<f64>| match c.free_restated() {
         Channel::Angle { phase, winding } => Channel::Angle {
             phase: jitter(phase),
             winding,
@@ -782,6 +783,7 @@ fn jittered(image: &Pcurve<f64>, mut jitter: impl FnMut(f64) -> f64) -> Pcurve<f
             b: jitter(b),
             l: jitter(l),
         },
+        Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
     };
     let u = channel(u);
     let v = channel(v);
@@ -797,12 +799,13 @@ fn restated(image: &Pcurve<f64>, du: f64, dv: f64, flip: [bool; 2]) -> Pcurve<f6
     let Pcurve::Harmonic { u, v } = image.translate(du, dv) else {
         unreachable!("the rows store harmonic images")
     };
-    let mv = |c: Channel<f64>, f: bool| match c {
+    let mv = |c: Channel<f64>, f: bool| match c.free_restated() {
         _ if !f => c,
         Channel::Angle { phase, .. } => c
             .mapped(AxisMap::reflect_about(2.0 * phase))
             .expect("a derived winding has a negation"),
         Channel::Free { c, a, b, l } => Channel::Free { c, a, b, l: -l },
+        Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
     };
     Pcurve::Harmonic {
         u: mv(u, flip[0]),
@@ -1911,6 +1914,7 @@ fn a_corrupted_stored_image_refuses_at_interval_as_at_f64() {
             let still = match c {
                 Channel::Angle { winding, .. } => winding == 0,
                 Channel::Free { l, .. } => l == 0.0,
+                Channel::Along(_) => true,
             };
             match (still, structural) {
                 (true, _) => Ok(()),

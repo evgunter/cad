@@ -49,7 +49,7 @@ use crate::{
 /// A closed-form image held at `f64`, lifted to a scalar.
 fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
     let c = T::from_f64;
-    let channel = |ch: Channel<f64>| match ch {
+    let channel = |ch: Channel<f64>| match ch.free_restated() {
         Channel::Angle { phase, winding } => Channel::Angle {
             phase: c(phase),
             winding,
@@ -60,6 +60,7 @@ fn lift<T: Real>(image: &Pcurve<f64>) -> Pcurve<T> {
             b: c(b),
             l: c(l),
         },
+        Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
     };
     let p2 = |p: Point2<f64>| Point2::new(c(p.x), c(p.y));
     let v2 = |v: Vec2<f64>| Vec2::new(c(v.x), c(v.y));
@@ -1327,16 +1328,20 @@ fn dense_miss(
 /// One of a closed form's numbers moved by `delta`.
 fn nudged(image: &Pcurve<f64>, which: usize, delta: f64) -> Pcurve<f64> {
     let mut image = image.clone();
-    let nudge = |ch: &mut Channel<f64>, k: usize| match ch {
-        // Past the coefficients, a winding moved by one.
-        Channel::Angle { phase, winding } => {
-            if k < 3 {
-                *phase += delta;
-            } else {
-                *winding += 1;
+    let nudge = |ch: &mut Channel<f64>, k: usize| {
+        *ch = ch.free_restated();
+        match ch {
+            // Past the coefficients, a winding moved by one.
+            Channel::Angle { phase, winding } => {
+                if k < 3 {
+                    *phase += delta;
+                } else {
+                    *winding += 1;
+                }
             }
+            Channel::Free { c, a, b, l } => *[c, a, b, l][k % 4] += delta,
+            Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
         }
-        Channel::Free { c, a, b, l } => *[c, a, b, l][k % 4] += delta,
     };
     match &mut image {
         Pcurve::Harmonic { u, v } => {

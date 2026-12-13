@@ -30,7 +30,7 @@ pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
     let f = Interval::from_f64;
     match *p {
         Pcurve::Harmonic { u, v: w } => {
-            let lift = |c: Channel<f64>| match c {
+            let lift = |c: Channel<f64>| match c.free_restated() {
                 Channel::Angle { phase, winding } => Channel::Angle {
                     phase: f(phase),
                     winding,
@@ -41,6 +41,7 @@ pub(super) fn lift_pcurve(p: &Pcurve<f64>) -> Pcurve<Interval> {
                     b: f(b),
                     l: f(l),
                 },
+                Channel::Along(_) => unreachable!("a conic's channel restated as a free one"),
             };
             Pcurve::Harmonic {
                 u: lift(u),
