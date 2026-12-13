@@ -54,6 +54,8 @@ mod shared;
 
 #[path = "a_blend_section_is_a_shared_row_of_its_bands.rs"]
 mod a_blend_section_is_a_shared_row_of_its_bands;
+#[path = "review_9152_r2_probes.rs"]
+mod review_9152_r2_probes;
 #[path = "a_far_sections_chart_image_is_read_from_its_stored_point.rs"]
 mod a_far_sections_chart_image_is_read_from_its_stored_point;
 #[path = "a_plane_against_a_torus_routes_as_its_pose_reads.rs"]
