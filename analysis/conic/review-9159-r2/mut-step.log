@@ -1,0 +1,558 @@
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 16.10s
+────────────
+ Nextest run ID 6c194a86-ad0d-47ce-8c71-81735c694a5e with nextest profile: default
+    Starting 428 tests across 2 binaries (2958 tests skipped)
+        PASS [   0.007s] (  1/428) geom-brep carrier_resolution::tests::the_resolution_reads_the_window_not_the_origin
+        PASS [   0.008s] (  2/428) geom-brep certify::tests::an_intersection_through_a_cone_apex_refuses_on_the_arm
+        FAIL [   0.013s] (  3/428) geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+  stdout ───
+
+    running 1 test
+    test carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier ... FAILED
+
+    failures:
+
+    failures:
+        carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 0.01s
+
+  stderr ───
+
+    thread 'carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier' (753) panicked at crates/geom-brep/src/carrier_resolution.rs:195:13:
+    Ellipse(Ellipse { at: Frame { origin: Point3 { x: -0.9309778272230784, y: 0.36507572532146826, z: 0.0 }, axis: Vec3 { x: -0.228600245016045, y: 0.6691352090411954, z: 0.7071067811865476 }, u_ref: Vec3 { x: -0.22860024501604503, y: 0.6691352090411955, z: -0.7071067811865476 } }, held: Arc { phase: (0.6464466094067263, 0.7629592264246808) }, semi_u: Size(1.414213562373095), semi_v: Size(1.0) }) at -0.5 misses Plane { frame: Frame { origin: Point3 { x: -0.11961713973949624, y: 0.35013103244434335, z: 0.5 }, axis: Vec3 { x: -0.228600245016045, y: 0.6691352090411954, z: 0.7071067811865476 }, u_ref: Vec3 { x: 0.9735203788203944, y: 0.15712508547692178, z: 0.16604149943693544 } } } past its allowance 1.0886119868522485e-14
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.010s] (  4/428) geom-brep certify::tests::intersection_certifies_against_both_planes
+        PASS [   0.010s] (  5/428) geom-brep certify::tests::tangent_intersection_is_refused
+        PASS [   0.007s] (  6/428) geom-brep curve_face::conic_quadric::ellipse_rows::a_wall_s_own_tilted_section_is_on_it
+        PASS [   0.011s] (  7/428) geom-brep curve_pair::one_curve_rows::two_sections_read_coplanar_in_band_are_one_curve_only_where_they_are
+        PASS [   0.011s] (  8/428) geom-brep curve_pair::one_curve_rows::two_sphere_sections_read_coplanar_are_one_circle_only_within_the_band
+        PASS [   0.005s] (  9/428) geom-brep intersect::apex_fan_rows::near_coaxial_fans_stay_on_both_cones
+        PASS [   0.013s] ( 10/428) geom-brep intersect::apex_fan_rows::a_planes_extremes_against_a_cone_bound_every_direction_of_it
+        PASS [   0.006s] ( 11/428) geom-brep intersect::apex_fan_rows::two_fans_at_one_apex_meet_where_the_closed_form_says
+        PASS [   0.008s] ( 12/428) geom-brep intersect::conic_arc::tests::a_span_weighing_root_two_or_astride_it_halves_once_more
+        PASS [   0.005s] ( 13/428) geom-brep intersect::frame_seam_rows::a_seam_in_band_refuses_no_plane_sphere_section
+        PASS [   0.006s] ( 14/428) geom-brep intersect::frame_seam_rows::a_sphere_sections_seam_is_selected_tied_or_escalates
+        PASS [   0.007s] ( 15/428) geom-brep intersect::plane_pair_rows::the_gate_escalates_plane_sphere_and_plane_cylinder_in_band
+        PASS [   0.006s] ( 16/428) geom-brep intersect::plane_pair_rows::the_gate_reads_sphere_pair_and_plane_pair_poses
+        PASS [   0.007s] ( 17/428) geom-brep intersect::plane_pair_rows::the_plane_line_stands_at_ats_foot_not_an_origins
+        PASS [   0.006s] ( 18/428) geom-brep intersect::plane_pair_rows::two_planes_cut_in_their_line_or_hold_none
+        PASS [   0.005s] ( 19/428) geom-brep intersect::section_error_standing_rows::each_section_refusal_stands_by_its_cause
+        PASS [   0.006s] ( 20/428) geom-brep pair_section::conic_pairs::rows::a_conic_pair_carries_with_no_lane
+        FAIL [   0.006s] ( 21/428) geom-brep pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone
+  stdout ───
+
+    running 1 test
+    test pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone ... FAILED
+
+    failures:
+
+    failures:
+        pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2115 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone' (795) panicked at crates/geom-brep/src/pair_section/conic_pairs.rs:497:13:
+    plane first: a region clear of the ellipse lists nothing
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.008s] ( 22/428) geom-brep pair_section::conic_pairs::rows::a_plane_or_a_sphere_meets_a_sphere_in_a_loop_a_touch_or_nothing
+        PASS [   0.006s] ( 23/428) geom-brep pair_section::conic_pairs::rows::the_tilt_is_levered_across_the_region
+        PASS [   0.006s] ( 24/428) geom-brep pair_section::cylinders::tests::a_point_is_placed_against_the_region_by_its_distance_alone
+        PASS [   0.006s] ( 25/428) geom-brep pair_section::end_at_rows::an_arc_with_both_ends_at_one_node_is_read_by_its_ray
+        PASS [   0.005s] ( 26/428) geom-brep pair_section::gap::tests::a_floor_gap_within_its_rounding_escalates_as_a_straddle
+        PASS [   0.006s] ( 27/428) geom-brep pair_section::gap::tests::a_readings_gap_is_bounded_past_its_rounding
+        PASS [   0.005s] ( 28/428) geom-brep pair_section::gap::tests::a_turn_reads_no_sign_on_a_slope_within_its_bound
+        PASS [   0.008s] ( 29/428) geom-brep pair_section::ruling::tests::a_discriminant_in_the_band_over_the_whole_turn_escalates
+        PASS [   0.008s] ( 30/428) geom-brep pair_section::ruling::tests::a_loop_is_witnessed_at_the_near_ruling
+        PASS [   0.006s] ( 31/428) geom-brep pair_section::ruling::tests::a_split_branch_cell_keeps_the_walks_order
+        PASS [   0.005s] ( 32/428) geom-brep pair_section::ruling::tests::the_clearance_ceiling_holds_only_where_its_condition_does
+        PASS [   0.046s] ( 33/428) geom-brep pair_section::ruling::tests::a_spheres_discriminant_extremes_are_the_poses_reaches
+        PASS [   0.081s] ( 34/428) geom-brep pair_section::ruling::tests::the_coverage_reads_a_spheres_meetings
+        PASS [   0.013s] ( 35/428) geom-brep pair_section::ruling::tests::the_discriminants_extremes_are_the_poses_margins
+        PASS [   0.264s] ( 36/428) geom-brep carrier_resolution::tests::a_far_centred_section_stands_at_the_scale_its_form_is_stored_at
+        PASS [   0.149s] ( 37/428) geom-brep pair_section::spline_implicit::carry_rows::a_reaching_classification_is_carried_from_its_whole_reading
+        PASS [   0.513s] ( 38/428) geom-brep pair_section::ruling::tests::the_coverage_reads_a_cones_rulings
+        PASS [   1.023s] ( 39/428) geom-brep curve_face::conic_quadric::ellipse_rows::a_section_whose_projection_is_a_circle_is_a_first_harmonic
+        PASS [   5.723s] ( 40/428) geom-brep pair_section::spline_implicit::carry_rows::a_loop_on_the_wall_carries_none_by_name
+        PASS [   0.931s] ( 41/428) geom-brep pair_section::spline_implicit::carry_rows::two_arcs_the_carry_cannot_part_are_listed_refusing_and_carry_none
+        PASS [   0.091s] ( 42/428) geom-brep pair_section::spline_implicit::cells::rows::a_bending_one_span_arcs_pad_stands_within_two_rungs
+        PASS [   0.157s] ( 43/428) geom-brep pair_section::spline_implicit::cells::rows::a_node_box_another_arc_does_not_share_does_not_stall_its_neighbour
+        PASS [   0.010s] ( 44/428) geom-brep pair_section::spline_implicit::cells::rows::a_window_that_holds_no_cell_is_a_desync
+        PASS [   0.006s] ( 45/428) geom-brep pair_section::spline_implicit::cells::rows::cells_stand_apart_exactly_where_no_site_is_read_in_both
+        PASS [   8.430s] ( 46/428) geom-brep pair_section::spline_implicit::carry_rows::two_arcs_a_ninth_of_a_rung_apart_on_a_quickening_wall_are_carried
+        PASS [  10.330s] ( 47/428) geom-brep pair_section::spline_implicit::carry_rows::each_point_of_two_close_rim_arcs_reads_on_its_own_arc_alone
+        PASS [   5.283s] ( 48/428) geom-brep pair_section::spline_implicit::cells::rows::the_boxes_of_two_carried_arcs_share_no_widened_point
+        PASS [   0.303s] ( 49/428) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_are_refined_until_they_read_apart_and_a_point_reads_as_it_does_alone
+        PASS [   0.120s] ( 50/428) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_ending_at_different_nodes_whose_boxes_meet_carry_neither
+        PASS [   0.590s] ( 51/428) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_that_narrow_and_never_part_end_at_the_work_bound
+        PASS [   4.379s] ( 52/428) geom-brep pair_section::spline_implicit::cells::rows::the_work_bound_grows_with_the_sections_first_reading
+        PASS [   0.017s] ( 53/428) geom-brep pair_section::spline_implicit::curved::rows::a_collapsed_side_on_the_partner_refuses_at_the_door
+        PASS [   0.006s] ( 54/428) geom-brep pair_section::spline_implicit::curved::rows::a_curved_partner_with_no_march_door_is_r_lane
+        PASS [   0.012s] ( 55/428) geom-brep pair_section::spline_implicit::curved::rows::a_cylinder_cutting_one_side_twice_reaches_it
+        PASS [   0.837s] ( 56/428) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_within_the_band_of_each_other_stall_and_carry_neither
+        PASS [   0.168s] ( 57/428) geom-brep pair_section::spline_implicit::curved::rows::a_leaf_through_a_stem_is_loop_free
+        PASS [   0.528s] ( 58/428) geom-brep pair_section::spline_implicit::curved::rows::a_loop_round_a_ridges_top_declines
+        PASS [   1.566s] ( 59/428) geom-brep pair_section::spline_implicit::curved::rows::a_dome_touching_a_sphere_is_one_touch
+        PASS [   0.013s] ( 60/428) geom-brep pair_section::spline_implicit::curved::rows::a_pose_the_sweep_decides_needs_no_march_tolerance
+        PASS [   0.009s] ( 61/428) geom-brep pair_section::spline_implicit::curved::rows::a_quarter_cylinder_just_past_the_zero_escalates
+        PASS [  16.210s] ( 62/428) geom-brep pair_section::spline_implicit::carry_rows::a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres
+        PASS [   0.207s] ( 63/428) geom-brep pair_section::spline_implicit::curved::rows::a_side_lying_on_the_sphere_is_a_side_region
+        PASS [   6.768s] ( 64/428) geom-brep pair_section::spline_implicit::cells::rows::two_arcs_a_rung_and_a_tenth_apart_are_carried_each_point_on_its_own
+        PASS [   0.008s] ( 65/428) geom-brep pair_section::spline_implicit::curved::rows::a_sphere_patch_past_the_band_is_apart
+        PASS [   0.017s] ( 66/428) geom-brep pair_section::spline_implicit::curved::rows::a_spout_through_a_belly_reaches_the_sides_it_crosses
+        PASS [   5.223s] ( 67/428) geom-brep pair_section::spline_implicit::curved::rows::a_saddle_under_a_sphere_lists_its_node_and_arcs
+        PASS [   0.007s] ( 68/428) geom-brep pair_section::spline_implicit::curved::rows::a_torus_corner_in_the_band_is_no_clear_corner
+        PASS [   0.013s] ( 69/428) geom-brep pair_section::spline_implicit::curved::rows::a_torus_wall_three_bands_off_its_torus_is_not_on_it
+        PASS [   4.502s] ( 70/428) geom-brep pair_section::spline_implicit::curved::rows::a_small_partner_resting_on_a_saddle_touches_it
+        PASS [   0.011s] ( 71/428) geom-brep pair_section::spline_implicit::curved::rows::a_touched_side_refuses_at_the_pass_before_the_sweep
+        PASS [   0.007s] ( 72/428) geom-brep pair_section::spline_implicit::curved::rows::a_wall_in_the_band_everywhere_escalates_at_the_hull
+        PASS [   0.038s] ( 73/428) geom-brep pair_section::spline_implicit::curved::rows::a_wall_leaving_a_large_cylinder_in_the_band_is_held_tangent
+        PASS [   0.008s] ( 74/428) geom-brep pair_section::spline_implicit::curved::rows::a_zone_half_the_band_off_a_large_sphere_lies_on_it
+        PASS [   0.009s] ( 75/428) geom-brep pair_section::spline_implicit::curved::rows::an_exact_sphere_patch_lies_on_its_sphere
+        PASS [   0.013s] ( 76/428) geom-brep pair_section::spline_implicit::curved::rows::klein_half_tube_through_a_sphere_is_loop_free
+        PASS [   7.981s] ( 77/428) geom-brep pair_section::spline_implicit::curved::rows::a_loop_round_an_excluded_top_is_listed
+        PASS [  35.184s] ( 78/428) geom-brep pair_section::spline_implicit::curved::rows::a_top_in_band_of_a_sphere_is_not_decided
+        PASS [  35.640s] ( 79/428) geom-brep pair_section::spline_implicit::curved::rows::a_touch_with_a_large_sphere_at_a_side_is_no_exclusion
+        PASS [  37.504s] ( 80/428) geom-brep pair_section::spline_implicit::node_rows::a_generic_node_is_listed
+        PASS [   4.803s] ( 81/428) geom-brep pair_section::spline_implicit::node_rows::a_node_box_is_its_settle_reach
+        PASS [  19.070s] ( 82/428) geom-brep pair_section::spline_implicit::node_rows::a_node_lists_its_lines_side_and_four_arcs
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        PASS [   8.511s] ( 83/428) geom-brep pair_section::spline_implicit::node_rows::a_node_not_placed_within_the_band_refuses
+        PASS [  75.484s] ( 84/428) geom-brep pair_section::spline_implicit::node_rows::a_lemniscate_a_hundredth_across_is_listed_and_carried
+        PASS [   9.330s] ( 85/428) geom-brep pair_section::spline_implicit::node_rows::a_node_whose_rays_are_not_each_claimed_once_refuses
+        SLOW [> 60.000s] (───────) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [  55.150s] ( 86/428) geom-brep pair_section::spline_implicit::node_rows::a_node_is_listed_and_carried_to_at_every_scale
+        PASS [   1.607s] ( 87/428) geom-brep pair_section::spline_implicit::node_rows::a_touch_beside_reaching_components_crosses_them
+        PASS [   0.008s] ( 88/428) geom-brep pair_section::spline_implicit::node_rows::a_witness_is_read_in_an_arcs_own_window
+        PASS [  28.671s] ( 89/428) geom-brep pair_section::spline_implicit::node_rows::a_node_the_reading_cannot_account_for_reads_as_a_tangency
+        PASS [  10.769s] ( 90/428) geom-brep pair_section::spline_implicit::node_rows::a_touch_beside_an_arc_is_listed_with_it
+        PASS [   0.009s] ( 91/428) geom-brep pair_section::spline_implicit::node_rows::an_ends_ray_is_its_last_boxs_sector_and_its_tangent_agrees
+        PASS [   4.518s] ( 92/428) geom-brep pair_section::spline_implicit::node_rows::an_arc_carried_to_its_node_reads_its_sites_box_by_box
+        PASS [   0.010s] ( 93/428) geom-brep pair_section::spline_implicit::node_rows::the_node_reading_decides_a_node_and_nothing_else
+        PASS [   0.005s] ( 94/428) geom-brep pair_section::spline_implicit::node_rows::two_arcs_of_one_node_are_held_apart_outside_its_box
+        PASS [   1.622s] ( 95/428) geom-brep pair_section::spline_implicit::node_rows::two_decided_boxes_that_meet_decline
+        PASS [   8.463s] ( 96/428) geom-brep pair_section::spline_implicit::node_rows::an_edge_through_or_short_of_a_node_is_no_nodes_at_rest
+        PASS [   0.185s] ( 97/428) geom-brep pair_section::spline_implicit::rest_rows::a_flat_sphere_touching_a_curved_wall_is_not_transverse_at_the_walls_curvature_radius
+        PASS [   8.041s] ( 98/428) geom-brep pair_section::spline_implicit::node_rows::an_oblique_nodes_lines_are_its_null_lines
+        PASS [   0.118s] ( 99/428) geom-brep pair_section::spline_implicit::rest_rows::a_sphere_touching_the_wall_is_not_transverse_at_its_curvature_radius
+        PASS [   6.251s] (100/428) geom-brep pair_section::spline_implicit::rest_rows::a_general_row_whose_image_leaves_the_knot_rectangle_is_not_certified
+        PASS [   0.007s] (101/428) geom-brep pair_section::spline_implicit::rest_rows::the_curved_lane_takes_no_plane_and_no_cone
+        PASS [   8.285s] (102/428) geom-brep pair_section::spline_implicit::rest_rows::an_arc_that_dips_past_the_walls_rim_between_two_nodes_is_refused_at_limb_2
+        PASS [   0.011s] (103/428) geom-brep pair_section::spline_implicit::sweep::rows::a_collapsed_side_the_band_cannot_clear_refuses
+        PASS [   0.020s] (104/428) geom-brep pair_section::spline_implicit::sweep::rows::a_corner_touch_reads_alike_wherever_the_planes_origin_is_stored
+        PASS [  82.859s] (105/428) geom-brep pair_section::spline_implicit::node_rows::a_loop_through_a_node_names_both_its_ends
+        PASS [   0.032s] (106/428) geom-brep pair_section::spline_implicit::sweep::rows::a_loop_about_a_crease_crossing_declines
+        PASS [   7.501s] (107/428) geom-brep pair_section::spline_implicit::sweep::rows::a_critical_point_decided_zero_is_a_touch
+        PASS [   7.196s] (108/428) geom-brep pair_section::spline_implicit::sweep::rows::a_loop_about_an_excluded_top_declines
+        PASS [   0.743s] (109/428) geom-brep pair_section::spline_implicit::sweep::rows::a_plane_stored_far_along_itself_reads_the_touch_its_pivot_pads
+        PASS [   0.023s] (110/428) geom-brep pair_section::spline_implicit::sweep::rows::a_side_in_an_oblique_plane_reads_alike_wherever_the_planes_origin_is_stored
+        PASS [   0.018s] (111/428) geom-brep pair_section::spline_implicit::sweep::rows::the_corners_exact_empty_answer_is_the_stored_planes
+        PASS [   0.049s] (112/428) geom-brep pair_section::spline_implicit::sweep::rows::the_gradient_is_bounded_over_the_cell
+        PASS [   0.156s] (113/428) geom-brep pair_section::spline_implicit::sweep::rows::the_probes_pairs_are_classified_in_c5s_order
+        PASS [   0.012s] (114/428) geom-brep pair_section::spline_implicit::sweep::rows::the_reach_is_the_sides_the_pass_ends_the_section_on
+        PASS [   1.461s] (115/428) geom-brep pair_section::spline_implicit::sweep::rows_review::rereview_a_thin_wall_within_the_band_is_never_cleared
+        PASS [   0.007s] (116/428) geom-brep pair_section::spline_implicit::sweep::rows_review::review_a_wall_within_the_band_everywhere_is_coincident
+        PASS [   2.036s] (117/428) geom-brep pair_section::spline_implicit::sweep::rows::a_saddle_at_the_zero_level_is_a_node
+        PASS [   0.008s] (118/428) geom-brep pair_section::spline_implicit::tests::a_bracket_that_leaves_its_window_is_none
+        PASS [   0.009s] (119/428) geom-brep pair_section::spline_implicit::tests::a_height_of_one_sign_is_no_bracket
+        PASS [   0.154s] (120/428) geom-brep pair_section::spline_implicit::tests::a_pivots_lift_reads_its_stored_plane_on_the_polar_factor
+        PASS [   0.006s] (121/428) geom-brep pair_section::spline_implicit::tests::only_the_tubes_failure_to_read_an_arc_pinches_a_crossing
+        PASS [   0.014s] (122/428) geom-brep pair_section::spline_implicit::tests::the_bracket_reads_the_stored_plane_through_its_lift
+        PASS [   0.012s] (123/428) geom-brep pair_section::spline_implicit::tests::the_brackets_reach_is_the_segments_over_its_own_box
+        PASS [   0.013s] (124/428) geom-brep pair_section::spline_implicit::tests::the_brackets_speed_is_the_segments_not_the_points
+        PASS [   0.006s] (125/428) geom-brep pair_section::torus::unordered_rows::an_unordered_crossing_reads_by_its_sides_margin
+        PASS [   0.313s] (126/428) geom-brep pair_section::winds::tests::a_channel_clears_a_box_on_its_frames_polar_factor
+        PASS [   0.022s] (127/428) geom-brep pair_section::winds::tests::a_piece_reaching_the_axis_refuses
+        PASS [   0.013s] (128/428) geom-brep pair_section::winds::tests::a_pinched_null_loop_is_read_by_its_gate
+        PASS [   0.008s] (129/428) geom-brep pair_section::winds::tests::a_refused_side_does_not_clear_the_axis
+        PASS [   0.007s] (130/428) geom-brep pair_section::winds::tests::a_three_box_null_loop_refuses
+        PASS [   0.033s] (131/428) geom-brep pair_section::winds::tests::a_torus_loop_turns_as_it_runs
+        PASS [   0.011s] (132/428) geom-brep pair_section::winds::tests::a_wide_padded_null_loop_is_read_by_its_runs
+        PASS [   0.018s] (133/428) geom-brep pair_section::winds::tests::the_tube_chain_is_read_as_pieces
+        PASS [   0.006s] (134/428) geom-brep pair_section::wiring::a_component_whose_walk_cannot_run_refuses_unwalked
+        PASS [  14.968s] (135/428) geom-brep pair_section::spline_implicit::rest_rows::the_stand_off_is_decided_on_the_runs_band
+        PASS [   0.008s] (136/428) geom-brep pair_section::wiring::a_curved_components_foot_is_certified
+        PASS [   3.381s] (137/428) geom-brep pair_section::wiring::a_cut_arc_found_twice_and_one_missed_is_a_desync
+        PASS [   8.785s] (138/428) geom-brep pair_section::spline_implicit::sweep::rows_review::review_loops_are_never_proved_away
+        PASS [  10.745s] (139/428) geom-brep pair_section::wiring::a_count_the_march_disagrees_with_refuses
+        PASS [   3.117s] (140/428) geom-brep pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank
+        PASS [  11.909s] (141/428) geom-brep pair_section::wiring::a_doubled_loop_among_witnessless_components_is_a_desync
+        PASS [   7.648s] (142/428) geom-brep pair_section::wiring::a_node_sets_claimed_winding_is_held_by_its_arcs
+        PASS [   0.007s] (143/428) geom-brep pair_section::wiring::a_point_in_no_tube_piece_is_off_the_component
+        PASS [   0.005s] (144/428) geom-brep pair_section::wiring::a_site_in_a_nodes_box_on_one_arc_escalates
+        PASS [   0.005s] (145/428) geom-brep pair_section::wiring::a_site_on_a_ruling_decides_its_foot_at_every_scalar
+        PASS [   0.005s] (146/428) geom-brep pair_section::wiring::a_site_past_an_arcs_end_is_excluded_only_past_the_witness_reach
+        PASS [   0.007s] (147/428) geom-brep pair_section::wiring::a_site_past_an_open_end_reads_at_that_end
+        PASS [   0.005s] (148/428) geom-brep pair_section::wiring::a_site_reads_the_widest_pad_of_its_widened_boxes
+        PASS [   0.006s] (149/428) geom-brep pair_section::wiring::a_sites_foot_is_its_orthogonal_foot_not_a_witness
+        PASS [   0.007s] (150/428) geom-brep pair_section::wiring::a_sites_parameter_is_its_tube_pieces_place
+        PASS [   3.763s] (151/428) geom-brep pair_section::wiring::an_open_arcs_pad_holds_its_tubes_end_boxes
+        PASS [   0.007s] (152/428) geom-brep pair_section::wiring::an_unread_tube_box_names_overflow_apart_from_an_uncertified_read
+        PASS [  58.906s] (153/428) geom-brep pair_section::spline_implicit::rest_rows::a_carried_rim_arc_certifies_at_rest_and_refuses_once_a_surface_stands_off_it
+        PASS [   3.109s] (154/428) geom-brep pair_section::wiring::cut_ends_that_do_not_end_one_branch_are_a_desync
+        PASS [   0.006s] (155/428) geom-brep pair_section::wiring::f64_is_wired_to_the_ssi_lane
+        PASS [   0.446s] (156/428) geom-brep pair_section::wiring::the_accounting_banks_only_the_chain_its_certificate_counted
+        PASS [  38.146s] (157/428) geom-brep pair_section::wiring::a_doubled_ring_is_caught
+        PASS [   3.380s] (158/428) geom-brep pair_section::wiring::the_ruling_coverage_keeps_its_headroom
+        PASS [  35.884s] (159/428) geom-brep pair_section::wiring::a_marched_loops_pad_holds_its_narrow_chain_and_its_limb_two_bound
+        PASS [  21.932s] (160/428) geom-brep pair_section::wiring::close_rings_carry_counted
+        PASS [   0.011s] (161/428) geom-brep pcurve_cache::circle_lane_rows::a_needle_cones_far_section_is_covered_at_its_50_digit_distance
+        PASS [   0.020s] (162/428) geom-brep pcurve_cache::closed_image_rows::a_focal_section_below_one_by_any_room_passes_its_beta_check
+        PASS [   0.021s] (163/428) geom-brep pcurve_cache::closed_image_rows::a_focal_section_whose_beta_is_not_below_one_ends_as_its_defect
+        PASS [   0.007s] (164/428) geom-brep pcurve_cache::closed_image_rows::a_needle_cone_section_passes_with_its_own_beta
+        PASS [   0.226s] (165/428) geom-brep pcurve_cache::closed_image_rows::a_spiric_or_focal_section_on_its_carrier_certifies
+        PASS [   0.056s] (166/428) geom-brep pcurve_cache::ellipse_lane_rows::an_in_band_cone_section_certifies_through_the_projected_lane
+        PASS [   0.010s] (167/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::cone_remainder_reads_sin_t0
+        PASS [   0.010s] (168/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::e_max_reads_t0
+        PASS [   0.009s] (169/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::phase_sine_half
+        PASS [   0.010s] (170/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::the_sense_drift_reads_pi_on_a_cone
+        PASS [   0.010s] (171/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::torus_sense_lever_is_outer_radius
+        PASS [   0.009s] (172/428) geom-brep pcurve_cache::envelope_lemma_fuzz::focal_section_term_rows::tube_drift_plus_one
+        PASS [   0.690s] (173/428) geom-brep pcurve_cache::envelope_lemma_fuzz::the_focal_section_envelope_dominates_its_residual_on_both_instances
+        PASS [   0.082s] (174/428) geom-brep pcurve_cache::speed_rows::a_focal_section_images_bound_dominates_it_and_is_attained
+        PASS [   0.007s] (175/428) geom-brep pcurve_cache::tests::tilted_section_on_cylinder_is_the_exact_sinusoid_graph
+        PASS [   0.064s] (176/428) geom-brep props::quad::rotational::swap_rows::framed::a_sections_round_zero_reads_one_piece_a_span
+        PASS [   0.217s] (177/428) geom-brep props::quad::rotational::swap_rows::framed::a_swapped_plane_section_holds_the_closed_form
+        PASS [   5.326s] (178/428) geom-brep pcurve_cache::circle_lane_rows::a_cone_sections_form_stays_within_its_bound
+        PASS [   3.666s] (179/428) geom-brep props::quad::rotational::swap_rows::framed::many_span_sections_hold_at_every_round_about_a_point_off_the_chart
+        PASS [   0.792s] (180/428) geom-brep props::quad::trimmed::tests::q5b_a_piece_that_only_looks_folded_resolves_by_bisection
+        PASS [   0.109s] (181/428) geom-brep ssi::exhaust::tests::a_thin_torus_excludes_tightly_and_keeps_its_section
+        PASS [   0.153s] (182/428) geom-brep ssi::exhaust::tests::the_floor_door_refuses_exactly_the_floors_bisection_cannot_reach
+        PASS [   0.765s] (183/428) geom-brep props::quad::trimmed::tests::the_bisection_halves_are_the_retired_doors_to_the_bit
+        PASS [   0.303s] (184/428) geom-brep ssi::implicit_chart::tests::a_plane_section_of_a_chart_minted_once_reads_as_a_fresh_mint
+        PASS [   0.415s] (185/428) geom-brep ssi::implicit_chart::tests::a_boundary_pass_carries_only_to_its_own_section
+        PASS [   0.008s] (186/428) geom-brep ssi::section::tests::a_hull_holding_a_zero_of_phi_reads_in_band
+        PASS [   0.048s] (187/428) geom-brep ssi::section::tests::a_loose_hull_clear_of_zero_reads_its_sign
+        PASS [   0.006s] (188/428) geom-brep ssi::section::tests::a_lossy_weight_spread_is_not_rescaled
+        PASS [   0.005s] (189/428) geom-brep ssi::section::tests::a_refused_hull_reads_in_band
+        PASS [   0.005s] (190/428) geom-brep ssi::section::tests::a_refused_slope_refuses_where_the_crossing_is_decided
+        PASS [   0.006s] (191/428) geom-brep ssi::section::tests::a_sign_at_the_rows_floor_reads_on_halves_of_halves
+        PASS [   0.005s] (192/428) geom-brep ssi::section::tests::pieces_of_two_signs_read_no_sign_in_either_order
+        PASS [   0.181s] (193/428) geom-brep ssi::section::tests::the_boundary_section_reads_its_plane_on_the_polar_factor
+        PASS [   0.008s] (194/428) geom-brep ssi::section::tests::the_boundary_section_refuses_a_sign_past_its_halvings
+        PASS [   0.008s] (195/428) geom-brep ssi::section::tests::the_sign_spends_one_halving_per_piece_halved
+        PASS [   0.014s] (196/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_blend_section_certifies_as_a_touching_shared_row
+        PASS [   0.008s] (197/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_chamfer_section_admits_while_its_inputs_are_narrow_against_the_band
+        PASS [   0.012s] (198/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_chamfer_section_certifies_as_a_touching_plane_cone_row
+        PASS [   0.009s] (199/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_cone_generator_on_one_nappe_certifies_as_crossing
+        PASS [   0.006s] (200/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_cone_generator_reaching_the_apex_refuses_on_the_cone
+        PASS [   0.026s] (201/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_crossing_analytic_shared_row_certifies_as_crossing
+        PASS [   0.006s] (202/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_meridian_stated_off_by_a_milliradian_refuses_on_the_torus
+        PASS [   0.044s] (203/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_section_on_a_rotated_band_certifies_as_a_touching_shared_row
+        PASS [   0.012s] (204/428) geom-brep::all a_blend_section_is_a_shared_row_of_its_bands::a_stadium_section_over_ten_microradians_escalates_its_touch_at_interval
+        PASS [   0.046s] (205/428) geom-brep::all analytic_rung3_certificate::a_cones_section_retires_the_tube_and_a_torus_operand_certifies
+        PASS [   0.350s] (206/428) geom-brep::all analytic_rung3_certificate::a_dense_interpolant_of_a_section_certifies_its_tube
+        PASS [   1.030s] (207/428) geom-brep ssi::pair::tests::a_section_of_charts_minted_once_reads_as_fresh_mints
+        PASS [   0.009s] (208/428) geom-brep::all chart_incidence::a_cone_section_is_imaged_and_a_moved_one_is_off_the_chart
+        PASS [   0.914s] (209/428) geom-brep::all cone_incidence_fuzz::an_uncovered_perturbed_section_lies_within_the_sliver
+        PASS [   0.078s] (210/428) geom-brep::all cone_pair_section::a_ball_about_the_apex_cuts_one_loop_round_each_nappe
+        PASS [   0.020s] (211/428) geom-brep::all cone_pair_section::a_ball_biting_the_side_cuts_one_null_loop
+        PASS [   0.014s] (212/428) geom-brep::all cone_pair_section::a_ball_clear_of_the_cone_has_no_section
+        PASS [   0.006s] (213/428) geom-brep::all cone_pair_section::a_ball_on_the_axis_is_read_elsewhere
+        PASS [   0.215s] (214/428) geom-brep::all cone_pair_section::a_ball_tangent_beside_a_crossing_refuses_by_its_tangency
+        PASS [   0.141s] (215/428) geom-brep::all cone_pair_section::a_ball_through_the_apex_crossing_it_is_a_node
+        PASS [   0.081s] (216/428) geom-brep::all cone_pair_section::a_ball_through_the_apex_touching_it_is_an_apex_touch
+        PASS [   0.029s] (217/428) geom-brep::all cone_pair_section::a_ball_touching_a_generator_is_decided_tangent
+        PASS [   0.045s] (218/428) geom-brep::all cone_pair_section::a_ball_touching_both_nappes_lists_both_touches
+        PASS [   0.009s] (219/428) geom-brep::all cone_pair_section::a_bite_reads_one_loop_wherever_the_rods_frame_stands
+        PASS [   9.778s] (220/428) geom-brep pair_section::wiring::the_witnessless_matching_is_not_first_fit
+        PASS [   0.007s] (221/428) geom-brep::all cone_pair_section::a_coaxial_walls_circles_are_listed_where_the_region_reaches_them
+        PASS [   7.231s] (222/428) geom-brep::all approx_surface::a_plane_section_of_a_curved_fit_certifies_as_the_fits
+        PASS [   0.173s] (223/428) geom-brep::all cone_pair_section::a_cone_with_its_apex_on_the_other_is_ruled_from_that_apex
+        PASS [   0.283s] (224/428) geom-brep::all cone_pair_section::a_crossing_reads_the_same_wherever_the_cones_seam_stands
+        PASS [   0.084s] (225/428) geom-brep::all cone_pair_section::a_fat_steep_wall_cuts_one_loop_round_each_nappe
+        PASS [   0.010s] (226/428) geom-brep::all cone_pair_section::a_loop_clear_of_the_partners_axis_claims_no_winding_there
+        PASS [   0.020s] (227/428) geom-brep::all cone_pair_section::a_loop_round_the_partner_claims_its_winding_there
+        PASS [   0.048s] (228/428) geom-brep::all cone_pair_section::a_narrow_cone_through_the_side_cuts_two_loops
+        PASS [   0.156s] (229/428) geom-brep::all cone_pair_section::a_narrow_cone_touching_the_unit_cone_is_decided_tangent
+        PASS [   0.008s] (230/428) geom-brep::all cone_pair_section::a_node_whose_rulings_stand_close_claims_each_ray_once
+        PASS [   0.008s] (231/428) geom-brep::all cone_pair_section::a_nodes_arcs_refuse_the_carry_by_name
+        PASS [   0.032s] (232/428) geom-brep::all cone_pair_section::a_region_across_the_bite_cuts_its_loop_open
+        PASS [   0.032s] (233/428) geom-brep::all cone_pair_section::a_rod_biting_the_side_cuts_one_null_loop
+        PASS [   0.019s] (234/428) geom-brep::all cone_pair_section::a_rod_clear_of_the_cone_has_no_section
+        PASS [   0.233s] (235/428) geom-brep::all cone_pair_section::a_rod_grazing_the_cone_is_decided_tangent
+        PASS [   0.029s] (236/428) geom-brep::all cone_pair_section::a_rod_through_the_cone_cuts_two_loops
+        PASS [   0.021s] (237/428) geom-brep::all cone_pair_section::a_rod_touching_the_cone_from_outside_is_a_point
+        PASS [   0.086s] (238/428) geom-brep::all cone_pair_section::a_tilted_cone_sharing_asymptotes_cuts_its_unbounded_branches_open
+        PASS [   0.006s] (239/428) geom-brep::all cone_pair_section::a_wall_in_band_of_the_cones_axis_escalates
+        PASS [   0.006s] (240/428) geom-brep::all cone_pair_section::a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round
+        PASS [   0.145s] (241/428) geom-brep::all cone_pair_section::a_wall_through_the_apex_crossing_it_is_a_node
+        PASS [   0.084s] (242/428) geom-brep::all cone_pair_section::a_wall_through_the_apex_touching_it_is_an_apex_touch
+        PASS [   0.010s] (243/428) geom-brep::all cone_pair_section::an_oblique_bite_reads_the_same_wherever_its_frame_stands
+        PASS [   0.006s] (244/428) geom-brep::all cone_pair_section::both_lines_zero_inside_a_nappe_refuses
+        PASS [   0.234s] (245/428) geom-brep::all cone_pair_section::the_coaxial_and_parallel_poses_read_two_loops
+        PASS [   0.007s] (246/428) geom-brep::all cone_pair_section::the_degenerate_poses_refuse_typed
+        PASS [   0.043s] (247/428) geom-brep::all cone_pair_section::the_value_reads_at_interval_as_at_f64
+        PASS [   0.006s] (248/428) geom-brep::all cone_pair_section::two_cones_through_one_apex_are_read_elsewhere
+        PASS [   0.011s] (249/428) geom-brep::all coplanar_ellipses_one_locus::one_section_derived_from_axes_an_ulp_apart_is_one_curve
+        PASS [   0.008s] (250/428) geom-brep::all cylinder_pair_section::a_branch_point_on_a_first_cut_is_counted
+        PASS [   0.006s] (251/428) geom-brep::all cylinder_pair_section::a_node_the_region_does_not_hold_is_not_listed
+        PASS [   0.006s] (252/428) geom-brep::all cylinder_pair_section::a_region_clear_of_the_pair_lists_nothing
+        PASS [  30.698s] (253/428) geom-brep pair_section::wiring::the_cylinder_sphere_coverage_keeps_its_headroom
+        PASS [   0.007s] (254/428) geom-brep::all cylinder_pair_section::a_region_that_cuts_the_bisector_flags_the_long_arcs_cut
+        PASS [   0.650s] (255/428) geom-brep::all cylinder_pair_section::a_region_that_cuts_the_loop_carries_cut_components
+        PASS [   4.348s] (256/428) geom-brep::all cylinder_pair_section::a_region_off_the_pair_counts_the_arc_it_cuts
+        PASS [   0.007s] (257/428) geom-brep::all cylinder_pair_section::a_ruling_the_region_misses_is_not_listed
+        PASS [   0.007s] (258/428) geom-brep::all cylinder_pair_section::a_site_reads_as_a_node_or_as_one_arc
+        PASS [   0.006s] (259/428) geom-brep::all cylinder_pair_section::coaxial_walls_of_one_radius_are_one_surface
+        PASS [   0.006s] (260/428) geom-brep::all cylinder_pair_section::coaxial_walls_of_two_radii_nest_and_have_no_section
+        PASS [   2.508s] (261/428) geom-brep::all cylinder_pair_section::a_region_through_a_branch_point_escalates
+        PASS [   6.218s] (262/428) geom-brep::all cylinder_pair_section::crossing_walls_count_one_or_two_loops_by_the_nest
+        PASS [   0.007s] (263/428) geom-brep::all cylinder_pair_section::parallel_drums_cut_in_two_rulings_cut_by_the_region
+        PASS [   0.006s] (264/428) geom-brep::all cylinder_pair_section::parallel_walls_of_two_radii_cut_in_the_circles_chord
+        PASS [   0.006s] (265/428) geom-brep::all cylinder_pair_section::the_bisector_nodes_list_their_frame_off_the_relative_form
+        PASS [   0.006s] (266/428) geom-brep::all cylinder_pair_section::the_bisector_pose_lists_two_nodes_and_four_arcs
+        PASS [   3.129s] (267/428) geom-brep::all cylinder_pair_section::the_carried_loop_lies_within_the_pairs_ball
+        PASS [   0.007s] (268/428) geom-brep::all cylinder_pair_section::the_parallel_rulings_are_read_at_the_region_wherever_an_origin_is_stored
+        PASS [   0.006s] (269/428) geom-brep::all cylinder_pair_section::the_parallel_rulings_run_through_the_circles_meeting_points
+        PASS [   0.006s] (270/428) geom-brep::all cylinder_pair_section::the_pinch_lists_no_node_and_refuses_to_carry
+        PASS [  15.813s] (271/428) geom-brep::all cylinder_pair_section::meeting_axes_of_two_radii_cut_in_two_loops_about_the_thinner_wall
+        PASS [   0.665s] (272/428) geom-brep::all cylinder_pair_section::thin_rods_read_crossing_at_the_region_and_refuse_typed
+        PASS [   0.006s] (273/428) geom-brep::all cylinder_pair_section::two_cylinders_without_a_region_refuse_typed
+        PASS [   0.005s] (274/428) geom-brep::all cylinder_pair_section::walls_touching_outside_are_one_point
+        PASS [   7.571s] (275/428) geom-brep::all implicit_chart_section::a_cylinder_cuts_a_bumped_plate_in_one_loop
+        PASS [   1.253s] (276/428) geom-brep::all implicit_chart_section::a_large_sphere_cuts_the_strip_in_two_arcs
+        PASS [   3.055s] (277/428) geom-brep::all implicit_chart_section::a_sphere_cuts_the_strip_in_two_arcs_across_it
+        PASS [  21.856s] (278/428) geom-brep::all cylinder_pair_section::the_surveys_crossing_poses_are_on_the_value_and_carry
+        PASS [   0.807s] (279/428) geom-brep::all implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs
+        PASS [   3.185s] (280/428) geom-brep::all implicit_chart_section::branch_at_answers_the_arc_its_seed_settles_on
+        PASS [   0.007s] (281/428) geom-brep::all intersect_table::a_coaxial_cone_sphere_section_lists_no_apex_and_no_off_axis_pose
+        PASS [   0.006s] (282/428) geom-brep::all intersect_table::a_coaxial_cone_torus_section_is_circles_on_both
+        PASS [   0.006s] (283/428) geom-brep::all intersect_table::a_coaxial_crossing_is_two_circles
+        PASS [   0.006s] (284/428) geom-brep::all intersect_table::a_coaxial_short_sphere_is_empty
+        PASS [   0.006s] (285/428) geom-brep::all intersect_table::a_coaxial_tangency_is_classification_data_at_both_doors
+        PASS [   0.007s] (286/428) geom-brep::all intersect_table::a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent
+        PASS [   0.006s] (287/428) geom-brep::all intersect_table::a_cones_tilted_seam_serves_its_circles_in_their_planes
+        PASS [   0.005s] (288/428) geom-brep::all intersect_table::a_needle_cones_plane_along_the_axis_just_off_the_apex_is_a_hyperbola
+        PASS [   0.005s] (289/428) geom-brep::all intersect_table::a_plane_along_the_axis_is_a_hyperbola_wherever_its_origin_sits
+        PASS [   0.006s] (290/428) geom-brep::all intersect_table::a_spiric_holds_its_toruss_ring_and_the_section_decides_none
+        PASS [   0.005s] (291/428) geom-brep::all intersect_table::an_off_axis_centre_takes_the_general_rung_and_an_in_band_one_escalates
+        PASS [   0.005s] (292/428) geom-brep::all intersect_table::an_off_axis_cone_torus_routes_to_the_general_rung
+        PASS [   0.005s] (293/428) geom-brep::all intersect_table::bitwise_equal_radii_are_the_equal_radius_pose
+        PASS [   0.008s] (294/428) geom-brep::all intersect_table::cc_axes_parallel_in_band_escalates
+        PASS [   0.010s] (295/428) geom-brep::all intersect_table::cc_coaxial_in_band_escalates
+        PASS [   0.010s] (296/428) geom-brep::all intersect_table::coaxiality_is_decided_by_the_measured_distance
+        PASS [   0.006s] (297/428) geom-brep::all intersect_table::cone_cylinder_aperture_guard_is_levered
+        PASS [   0.006s] (298/428) geom-brep::all intersect_table::cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual
+        PASS [   0.006s] (299/428) geom-brep::all intersect_table::cone_cylinder_convention_guards_and_wrong_lane
+        PASS [   0.005s] (300/428) geom-brep::all intersect_table::cone_cylinder_parallel_lever_is_linear_in_the_extent
+        PASS [   0.005s] (301/428) geom-brep::all intersect_table::cone_cylinder_parallel_lever_is_live_at_a_non_unit_arm
+        PASS [   0.005s] (302/428) geom-brep::all intersect_table::cone_cylinder_station_reach_is_the_admission_criterion
+        PASS [   0.006s] (303/428) geom-brep::all intersect_table::cone_cylinder_tilted_and_offset_route_to_rung_3
+        PASS [   0.006s] (304/428) geom-brep::all intersect_table::equal_cylinders_split_into_two_ellipses
+        PASS [   0.006s] (305/428) geom-brep::all intersect_table::interval::coaxiality_is_decided_at_interval
+        PASS [   0.006s] (306/428) geom-brep::all intersect_table::interval::cone_cylinder_residuals_enclose_zero_at_interval
+        PASS [   0.006s] (307/428) geom-brep::all intersect_table::interval::cylinder_sphere_coaxial_residuals_enclose_zero_at_interval
+        PASS [   0.006s] (308/428) geom-brep::all intersect_table::interval::cylinder_sphere_station_is_tight_near_tangency
+        PASS [   0.006s] (309/428) geom-brep::all intersect_table::interval::plane_torus_residuals_enclose_zero_at_interval
+        PASS [   0.006s] (310/428) geom-brep::all intersect_table::interval::sphere_sphere_residuals_enclose_zero_at_interval
+        FAIL [   0.006s] (311/428) geom-brep::all intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval
+  stdout ───
+
+    running 1 test
+    test intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval ... FAILED
+
+    failures:
+
+    failures:
+        intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval' (1444) panicked at crates/geom-brep/tests/intersect_table.rs:1278:17:
+    plane residual at 0: [-2.492789124152846, -2.4927891241528157]
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.007s] (312/428) geom-brep::all intersect_table::interval::two_ellipse_split_residuals_enclose_zero_at_interval
+        PASS [   0.006s] (313/428) geom-brep::all intersect_table::parallel_equal_cylinders_trio
+        PASS [   0.006s] (314/428) geom-brep::all intersect_table::plane_cone_apex_trio
+        PASS [   0.006s] (315/428) geom-brep::all intersect_table::plane_cone_axis_normal_circle
+        PASS [   0.006s] (316/428) geom-brep::all intersect_table::plane_cone_parabola_and_hyperbola_are_served_as_their_conic
+        PASS [   0.006s] (317/428) geom-brep::all intersect_table::plane_cone_tilted_is_the_exact_ellipse
+        FAIL [   0.006s] (318/428) geom-brep::all intersect_table::plane_cylinder_axis_angle_trios
+  stdout ───
+
+    running 1 test
+    test intersect_table::plane_cylinder_axis_angle_trios ... FAILED
+
+    failures:
+
+    failures:
+        intersect_table::plane_cylinder_axis_angle_trios
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'intersect_table::plane_cylinder_axis_angle_trios' (1458) panicked at crates/geom-brep/tests/intersect_table.rs:312:13:
+    in band, on the plane: -3.999999997e0
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.006s] (319/428) geom-brep::all intersect_table::plane_cylinder_parallel_trio
+        PASS [   0.005s] (320/428) geom-brep::all intersect_table::plane_cylinder_rim_stays_rung_1_circle
+        FAIL [   0.008s] (321/428) geom-brep::all intersect_table::plane_cylinder_tilted_is_the_exact_ellipse
+  stdout ───
+
+    running 1 test
+    test intersect_table::plane_cylinder_tilted_is_the_exact_ellipse ... FAILED
+
+    failures:
+
+    failures:
+        intersect_table::plane_cylinder_tilted_is_the_exact_ellipse
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1269 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'intersect_table::plane_cylinder_tilted_is_the_exact_ellipse' (1464) panicked at crates/geom-brep/tests/intersect_table.rs:198:5:
+    assertion failed: implicit_residual(&plane, center).abs() < 1e-12
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.005s] (322/428) geom-brep::all intersect_table::plane_sphere_cut_is_the_exact_circle_zero_residual
+        PASS [   0.006s] (323/428) geom-brep::all intersect_table::plane_sphere_gap_trilean_trio
+        PASS [   0.005s] (324/428) geom-brep::all intersect_table::plane_torus_axis_normal_cut_is_two_concentric_circles_zero_residual
+        PASS [   0.006s] (325/428) geom-brep::all intersect_table::plane_torus_axis_parallel_off_axis_is_two_spiric_ovals
+        PASS [   0.006s] (326/428) geom-brep::all intersect_table::plane_torus_cap_gap_trilean_trio
+        PASS [   0.006s] (327/428) geom-brep::all intersect_table::plane_torus_levers_are_live_at_non_unit_arms
+        PASS [   0.005s] (328/428) geom-brep::all intersect_table::plane_torus_meridian_cut_is_two_exact_circles_zero_residual
+        PASS [   0.006s] (329/428) geom-brep::all intersect_table::plane_torus_negative_station_pins_the_centre_sign
+        PASS [   0.006s] (330/428) geom-brep::all intersect_table::plane_torus_refuses_the_wrong_lane
+        PASS [   0.005s] (331/428) geom-brep::all intersect_table::plane_torus_tilted_and_offset_route_to_rung_3
+        PASS [   0.005s] (332/428) geom-brep::all intersect_table::pn_apex_section_in_band_escalates
+        PASS [   0.005s] (333/428) geom-brep::all intersect_table::pn_axis_normal_in_band_takes_the_conic_lane
+        PASS [   0.005s] (334/428) geom-brep::all intersect_table::radius_equality_is_decided_by_its_margin
+        PASS [   0.005s] (335/428) geom-brep::all intersect_table::route_inventory
+        PASS [   0.005s] (336/428) geom-brep::all intersect_table::skew_axes_route_to_rung_3
+        PASS [   0.005s] (337/428) geom-brep::all intersect_table::sphere_sphere_carrier_trilean_trio
+        PASS [   0.006s] (338/428) geom-brep::all intersect_table::sphere_sphere_cut_at_unequal_radii_lies_on_the_smaller_sphere
+        PASS [   0.005s] (339/428) geom-brep::all intersect_table::sphere_sphere_cut_is_the_exact_circle_zero_residual
+        PASS [   0.005s] (340/428) geom-brep::all intersect_table::the_cylinder_sphere_route_note_names_the_coaxial_arm
+        PASS [   0.005s] (341/428) geom-brep::all intersect_table::the_cylinder_sphere_value_reads_either_order
+        PASS [   0.005s] (342/428) geom-brep::all intersect_table::the_radius_witness_covers_the_full_convention
+        PASS [   0.005s] (343/428) geom-brep::all intersect_table::the_reach_trilean_escalates_in_band
+        PASS [   0.005s] (344/428) geom-brep::all intersect_table::wrong_lane_is_typed
+        PASS [   0.006s] (345/428) geom-brep::all iso_rectangle_door::an_oblique_sphere_section_is_refused_by_the_door_and_measured_by_the_flux_lane
+        PASS [   0.010s] (346/428) geom-brep::all m5_pr12_circle_certificate::the_corner_ball_cylinder_circle_certifies_as_a_tangent_intersection
+        PASS [   0.007s] (347/428) geom-brep::all m5_pr7_ssi::a_floor_no_bisection_reaches_refuses_by_name_on_both_lanes
+        PASS [   0.352s] (348/428) geom-brep::all nurbs_nurbs_section::a_far_seed_returns_the_branch_newton_reaches
+        PASS [   0.010s] (349/428) geom-brep::all nurbs_nurbs_section::a_near_tangent_pair_refuses_at_the_seed
+        PASS [   8.323s] (350/428) geom-brep::all implicit_chart_section::a_torus_cuts_a_flat_plate_in_two_loops
+        PASS [  52.055s] (351/428) geom-brep::all cone_pair_section::a_cone_pairs_components_are_carried_on_both_surfaces
+        PASS [   5.856s] (352/428) geom-brep::all nurbs_nurbs_section::all_finds_both_branches_of_a_trough_cut_twice
+        PASS [   0.242s] (353/428) geom-brep::all nurbs_nurbs_section::two_fits_cross_at_their_offset_crease
+        PASS [   0.122s] (354/428) geom-brep::all nurbs_nurbs_section::two_fits_sharing_a_smooth_seam_refuse_at_the_seed
+        PASS [   0.006s] (355/428) geom-brep::all pair_section::a_closed_form_is_seated_by_its_span
+        PASS [   0.006s] (356/428) geom-brep::all pair_section::a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin
+        PASS [   0.006s] (357/428) geom-brep::all pair_section::a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is
+        PASS [   0.005s] (358/428) geom-brep::all pair_section::a_pose_in_the_band_escalates
+        PASS [   0.005s] (359/428) geom-brep::all pair_section::a_radius_not_definitely_positive_is_refused_where_it_is_minted
+        PASS [   1.705s] (360/428) geom-brep::all nurbs_nurbs_section::two_bilinear_patches_cross_at_their_closed_form
+        PASS [   0.007s] (361/428) geom-brep::all pair_section::a_tangency_is_classification_data_and_does_not_carry
+        PASS [   0.006s] (362/428) geom-brep::all pair_section::a_tangent_plane_lists_a_point_at_an_extreme_and_a_loop_at_a_saddle
+        PASS [   6.342s] (363/428) geom-brep::all nurbs_nurbs_section::branch_at_answers_the_branch_its_seed_settles_on
+        PASS [   0.007s] (364/428) geom-brep::all pair_section::a_tilted_plane_counts_its_loops_on_the_torus
+        PASS [   0.302s] (365/428) geom-brep::all pair_section::a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind
+        PASS [   0.007s] (366/428) geom-brep::all pair_section::every_other_pair_is_read_elsewhere
+        SLOW [> 60.000s] (───────) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        PASS [  26.746s] (367/428) geom-brep::all pair_section::a_tilted_plane_carries_its_loops_through_the_march
+        PASS [   0.456s] (368/428) geom-brep::all pair_section::no_pose_off_the_band_moves_from_the_retired_formulas
+        PASS [   0.006s] (369/428) geom-brep::all pair_section::off_the_axis_the_reach_counts_the_loops
+        PASS [  88.649s] (370/428) geom-brep::all cone_pair_section::a_carried_loop_winds_as_its_claim_on_both_carriers
+        PASS [   0.008s] (371/428) geom-brep::all pair_section::the_coaxial_pose_is_two_circles_and_records_its_coincidence
+        PASS [  58.463s] (372/428) geom-brep::all pair_section::a_seated_loop_has_no_start
+        PASS [   2.406s] (373/428) geom-brep::all pair_section::the_general_rung_carries_through_its_door
+        PASS [   0.089s] (374/428) geom-brep::all pair_section::the_pose_reads_the_retired_formulas_at_every_boundary
+        PASS [  33.898s] (375/428) geom-brep::all pair_section::one_loop_keeps_its_order_near_the_node
+        PASS [   0.008s] (376/428) geom-brep::all pcurve_cone_section::a_flat_cones_section_images_and_certifies_at_its_own_resolution
+        PASS [   0.008s] (377/428) geom-brep::all pcurve_cone_section::a_near_circular_section_off_its_plane_misses_by_its_offset_not_twice
+        PASS [   0.029s] (378/428) geom-brep::all pcurve_cone_section::a_near_parabola_section_minted_at_interval_certifies
+        PASS [   0.012s] (379/428) geom-brep::all pcurve_cone_section::a_skew_section_minted_at_interval_reads_a_tight_vertex_azimuth
+        PASS [   0.013s] (380/428) geom-brep::all pcurve_cone_section::a_skew_section_near_the_parabola_certifies
+        PASS [   0.007s] (381/428) geom-brep::all pcurve_cone_section::a_wrong_number_in_the_image_refuses
+        PASS [   0.008s] (382/428) geom-brep::all pcurve_cone_section::an_off_section_carrier_is_imaged_to_its_own_distance_from_the_cone
+        PASS [   0.013s] (383/428) geom-brep::all pcurve_cone_section::beta_encloses_to_rounding_however_near_the_parabola
+        PASS [   0.016s] (384/428) geom-brep::all pcurve_cone_section::the_envelope_covers_an_admitted_slant_error
+        PASS [   0.009s] (385/428) geom-brep::all pcurve_cone_section::the_image_is_exact_on_both_nappes_and_both_traversals
+        PASS [   0.018s] (386/428) geom-brep::all pcurve_villarceau::a_plane_gate_in_band_near_the_horn_takes_the_general_lane_never_the_focal_section
+        PASS [   0.030s] (387/428) geom-brep::all plane_cone_arc::an_arc_is_the_sections_own_points_near_the_parabola
+        PASS [   0.021s] (388/428) geom-brep::all plane_cone_arc::limb_two_certifies_the_arc_and_the_sections_bounds_retire_the_tube
+        SLOW [> 60.000s] (───────) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [  29.424s] (389/428) geom-brep::all plane_nurbs_readings::the_plane_reads_the_section_its_lane_read
+        PASS [   0.037s] (390/428) geom-brep::all pn_apex_reach::a_bound_just_past_the_band_is_the_section
+        PASS [   0.070s] (391/428) geom-brep::all pn_apex_reach::a_line_outcome_is_served_only_where_its_section_starts_in_the_band
+        PASS [   0.010s] (392/428) geom-brep::all pn_apex_reach::a_needle_section_off_the_apex_is_not_its_lines
+        PASS [   0.009s] (393/428) geom-brep::all pn_apex_reach::a_section_inside_the_band_keeps_the_apex_point
+        PASS [   0.143s] (394/428) geom-brep::all pn_apex_reach::a_section_past_the_band_is_never_the_apex_point
+        SLOW [> 60.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        PASS [  36.194s] (395/428) geom-brep::all pair_section::two_loops_keep_their_sites_and_order_near_the_node
+        PASS [   0.007s] (396/428) geom-brep::all review_m2_pr3_certify::fixed_full_period_rim_intersection_certifies
+        PASS [   0.006s] (397/428) geom-brep::all review_m2_pr3_certify::fixed_intersection_arc_side_and_winding_pinned
+        PASS [   0.006s] (398/428) geom-brep::all section_acceleration_review::a_nearly_tangent_section_bends_without_bound_and_a_tangent_one_is_unbounded
+        PASS [   0.005s] (399/428) geom-brep::all section_acceleration_review::a_plane_through_a_sphere_bends_at_the_small_circles_geodesic_curvature
+        PASS [   0.012s] (400/428) geom-brep::all section_acceleration_review::a_sections_bend_in_a_curved_face_is_its_traced_acceleration
+        PASS [   0.006s] (401/428) geom-brep::all section_acceleration_review::against_a_plane_it_is_the_graph_acceleration
+        PASS [   0.005s] (402/428) geom-brep::all section_acceleration_review::tied_germs_in_a_sphere_turn_as_their_traced_sections_do
+        PASS [   0.097s] (403/428) geom-brep::all section_bounds::a_coarse_carriers_extremum_mid_span_is_read_tightly
+        PASS [   0.025s] (404/428) geom-brep::all section_bounds::a_second_component_inside_the_tube_owes_it_and_refuses
+        PASS [   0.012s] (405/428) geom-brep::all section_bounds::a_stretch_at_the_apex_height_owes_the_tube_and_refuses
+        PASS [   0.006s] (406/428) geom-brep::all section_bounds::a_stretch_nearing_the_apex_owes_the_tube_by_the_moat
+        PASS [   0.005s] (407/428) geom-brep::all section_bounds::a_torus_section_states_nothing
+        PASS [   0.033s] (408/428) geom-brep::all section_bounds::equal_cylinders_state_their_ellipse_away_from_the_crossing
+        PASS [   0.050s] (409/428) geom-brep::all section_bounds::general_poses_state_floors_under_the_section
+        PASS [   0.007s] (410/428) geom-brep::all section_bounds::over_a_box_the_bounds_hold_for_every_member_or_are_not_stated
+        PASS [   0.119s] (411/428) geom-brep::all section_bounds::plane_by_cone_states_its_hyperbola_parabola_and_a_near_apex_arc
+        PASS [   0.032s] (412/428) geom-brep::all section_bounds::plane_by_cylinder_states_an_ellipse_and_a_near_tangent_line
+        PASS [   0.018s] (413/428) geom-brep::all section_bounds::plane_by_plane_states_the_angle_between_the_normals
+        PASS [   0.021s] (414/428) geom-brep::all section_bounds::plane_by_sphere_states_a_circle_and_a_near_tangent_one
+        PASS [   0.652s] (415/428) geom-brep::all section_bounds::sphere_by_cylinder_states_its_floor_in_either_order
+        PASS [   0.007s] (416/428) geom-brep::all section_reads_at_the_reach::a_measured_lever_reaches_the_pivots_distance
+        PASS [   0.006s] (417/428) geom-brep::all section_reads_at_the_reach::a_tangent_cut_is_levered_from_its_rulings_hinge
+        PASS [   0.006s] (418/428) geom-brep::all section_reads_at_the_reach::a_tangent_cut_turns_about_its_rulings_hinge_not_its_foot
+        PASS [   0.006s] (419/428) geom-brep::all section_reads_at_the_reach::a_tilts_turn_across_the_wall_is_levered_at_the_faces_reach_across
+        PASS [   0.006s] (420/428) geom-brep::all section_reads_at_the_reach::cone_cylinder_reads_one_verdict_at_every_stored_origin
+        PASS [   0.006s] (421/428) geom-brep::all section_reads_at_the_reach::cone_cylinder_rows_each_read_their_side_of_the_extent
+        PASS [   0.006s] (422/428) geom-brep::all section_reads_at_the_reach::equal_cylinders_read_one_verdict_in_either_order_at_every_stored_origin
+        PASS [   0.006s] (423/428) geom-brep::all section_reads_at_the_reach::plane_cylinder_reads_one_verdict_at_every_stored_origin
+        PASS [   0.008s] (424/428) geom-brep::all section_reads_at_the_reach::the_tilt_is_levered_from_the_nearer_foot
+        PASS [   0.006s] (425/428) geom-brep::all section_reads_at_the_reach::the_tilt_lever_does_not_depend_on_operand_order
+        PASS [ 100.900s] (426/428) geom-brep::all pair_section::near_the_node_no_site_reads_on_the_other_sheets_loop
+        PASS [  17.950s] (427/428) geom-brep::all review_4553_pxn_probes::every_section_ruling_certifies_at_both_scalars
+        SLOW [>120.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>180.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>240.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>300.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>360.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>420.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>480.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>540.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>600.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>660.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>720.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>780.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+        SLOW [>840.000s] (───────) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+  Cancelling due to signal: 1 test still running
+     SIGTERM [ 876.560s] (428/428) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+  stdout ───
+
+    running 1 test
+    test pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height has been running for over 60 seconds
+
+    (test aborted with signal 15: SIGTERM)
+
+────────────
+     Summary [1169.990s] 428 tests run: 422 passed (4 slow), 6 failed, 2958 skipped
+        FAIL [   0.013s] (  3/428) geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+        FAIL [   0.006s] ( 21/428) geom-brep pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone
+        FAIL [   0.006s] (311/428) geom-brep::all intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval
+        FAIL [   0.006s] (318/428) geom-brep::all intersect_table::plane_cylinder_axis_angle_trios
+        FAIL [   0.008s] (321/428) geom-brep::all intersect_table::plane_cylinder_tilted_is_the_exact_ellipse
+     SIGTERM [ 876.560s] (428/428) geom-brep::all pair_section::the_count_is_the_morse_count_at_every_pose_near_every_critical_height
+error: test run failed

@@ -1,0 +1,28 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.12s
+────────────
+ Nextest run ID d835b726-26d2-4132-a741-00baed6ccc94 with nextest profile: default
+    Starting 5 tests across 1 binary (4405 tests skipped)
+       START [         ] (1/5) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+
+running 1 test
+
+thread 'section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds' (18268) panicked at crates/sweep/tests/section_end_poses.rs:186:5:
+t1e-12 d1e-9: reads otherwise: SectionEndEscalated { face: FaceKey(4v1), reading: SquareToAxis, diag: Indeterminate { margin: MarginDiag(Value(1.0000000000001e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-12, escalate: 1e-11 }, predicate: Some("carrier_on_surface_1") } }: whether a section read square to a curved face's axis ends at its vertex is undecided: margin 1.0000000000001e-12 lies inside the ambiguity band (1e-12, 1e-11). Recourse: move the geometry so each plane that cuts a curved face runs clearly square to its axis or clearly off square, and each vertex that meets it lies clearly on it or clearly off it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds ... FAILED
+
+failures:
+
+failures:
+    section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.69s
+
+        FAIL [   0.704s] (1/5) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+  Cancelling due to test failure: 
+────────────
+     Summary [   0.710s] 1/5 tests run: 0 passed, 1 failed, 4405 skipped
+        FAIL [   0.704s] (1/5) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+warning: 4/5 tests were not run due to test failure (run with --no-fail-fast to run all tests, or run with --max-fail)
+error: test run failed
+EXIT 100

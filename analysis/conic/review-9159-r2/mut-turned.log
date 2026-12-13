@@ -1,0 +1,725 @@
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.86s
+────────────
+ Nextest run ID 429f6f95-0253-42aa-a7b0-161d4e0d1fa5 with nextest profile: default
+    Starting 716 tests across 2 binaries (7 tests skipped)
+        PASS [   0.005s] (  1/716) geom azimuth::tests::a_quarter_rotates_exactly_and_about_names_the_angle_on_its_branch
+        PASS [   0.005s] (  2/716) geom azimuth::tests::a_poisoned_direction_reads_no_angle
+        PASS [   0.005s] (  3/716) geom azimuth::tests::an_underflowing_point_direction_reads_its_angle
+        PASS [   0.006s] (  4/716) geom azimuth::tests::about_middle_reads_within_a_quarter_turn_of_the_middle_or_not_at_all
+        PASS [   0.005s] (  5/716) geom azimuth::tests::both_doors_are_bitwise_the_documented_formula
+        PASS [   0.005s] (  6/716) geom azimuth::tests::near_is_the_windowed_read_renamed_and_narrow_at_both_jumps
+        PASS [   0.005s] (  7/716) geom azimuth::tests::probe_the_renaming_destructure_is_the_residue_the_types_do_not_close
+        PASS [   0.007s] (  8/716) geom azimuth::tests::separation_is_the_distance_round_the_turn_and_narrow_at_the_antipode
+        PASS [   0.005s] (  9/716) geom chart_point::tests::a_point_every_point_of_a_circle_is_nearest_has_no_foot
+        PASS [   0.005s] ( 10/716) geom chart_point::tests::a_horns_cusp_and_its_neighbours_read_their_own_side_at_interval
+        PASS [   0.007s] ( 11/716) geom chart_point::tests::an_enclosure_that_holds_the_zero_direction_has_no_foot
+        PASS [   0.005s] ( 12/716) geom chart_point::tests::poles_the_apex_and_a_wide_cones_apex_plane_are_singular
+        PASS [   0.008s] ( 13/716) geom chart_point::tests::each_arm_reads_a_point_as_its_foot
+        PASS [   0.009s] ( 14/716) geom cover::chart_rows::a_rectangles_cover_reads_no_distance_from_its_own_points
+        PASS [   0.011s] ( 15/716) geom cover::chart_rows::a_rectangles_support_along_a_direction_is_the_same_in_every_pose
+        PASS [   0.018s] ( 16/716) geom chart_point::tests::the_foot_is_the_charts_foot_on_no_chart
+        PASS [   0.006s] ( 17/716) geom cover::tests::a_borrowed_conic_and_each_direction_door_read_the_conic
+        PASS [   0.004s] ( 18/716) geom cover::tests::a_cancelling_segment_end_is_enclosed_at_interval
+        PASS [   0.005s] ( 19/716) geom cover::tests::a_carriers_surface_reads_its_level_about_its_own_site
+        PASS [   0.004s] ( 20/716) geom cover::tests::a_centre_held_arcs_farthest_distance_holds_a_pieces_crest
+        PASS [   0.004s] ( 21/716) geom cover::tests::a_circle_about_the_line_reads_its_radius_in_either_sense
+        PASS [   0.006s] ( 22/716) geom cover::tests::a_closed_arcs_range_at_interval_is_decided
+        PASS [   0.023s] ( 23/716) geom cover::tests::a_cones_frustum_holds_its_surface_on_any_frame
+        PASS [   0.005s] ( 24/716) geom cover::tests::a_convex_hulls_least_distance_reaches_between_its_pieces
+        PASS [   0.004s] ( 25/716) geom cover::tests::a_cover_proposes_the_sites_it_is_measured_about
+        PASS [   0.004s] ( 26/716) geom cover::tests::a_crest_beside_a_far_anchor_reads_at_the_arcs_scale
+        PASS [   0.096s] ( 27/716) geom cover::tests::a_bracketed_tube_encloses_every_torus_it_admits
+        PASS [   0.029s] ( 28/716) geom cover::tests::a_curves_pieces_read_as_each_pieces_cover_does
+        PASS [   0.012s] ( 29/716) geom cover::tests::a_dual_and_a_symbolic_cover_read_the_f64_bounds
+        PASS [   0.009s] ( 30/716) geom cover::tests::a_far_sections_cover_holds_its_stored_arc
+        PASS [   0.005s] ( 31/716) geom cover::tests::a_hull_folded_on_the_right_reads_another_ball_than_on_the_left
+        PASS [   0.215s] ( 32/716) geom cover::chart_rows::an_arc_windows_extent_is_held_at_every_width_and_phase
+        PASS [   0.058s] ( 33/716) geom cover::tests::a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack
+        PASS [   0.005s] ( 34/716) geom cover::tests::a_hulls_ball_reaches_each_parts_far_side_in_either_order
+        PASS [   0.008s] ( 35/716) geom cover::tests::a_hull_of_small_pieces_reads_the_ball_about_its_box
+        PASS [   0.006s] ( 36/716) geom cover::tests::a_meets_ball_is_its_boxs_where_the_pieces_overlap_in_part
+        PASS [   0.005s] ( 37/716) geom cover::tests::a_negative_radius_occupies_what_its_magnitude_or_its_locus_names
+        PASS [   0.005s] ( 38/716) geom cover::tests::a_non_finite_datum_builds_no_cover
+        PASS [   0.175s] ( 39/716) geom cover::tests::a_curves_cover_over_a_span_holds_it
+        PASS [   0.018s] ( 40/716) geom cover::tests::a_shell_reads_a_nearby_core_no_nearer_than_its_points
+        PASS [   0.026s] ( 41/716) geom cover::tests::a_point_set_and_a_net_hold_their_points
+        PASS [   0.007s] ( 42/716) geom cover::tests::a_tube_reads_its_core_at_its_minor_radius
+        PASS [   0.013s] ( 43/716) geom cover::tests::a_tilted_circle_arcs_range_at_interval_is_decided
+        PASS [   0.009s] ( 44/716) geom cover::tests::a_whole_circle_is_its_turn_whatever_its_seam
+        PASS [   0.005s] ( 45/716) geom cover::tests::an_arcs_cover_reads_no_farther_than_its_whole_conics_piece
+        PASS [   0.005s] ( 46/716) geom cover::tests::an_ellipses_nearest_distance_reads_its_annulus
+        PASS [   0.008s] ( 47/716) geom cover::tests::gauge_rows::a_box_about_the_ellipses_centre_reads_a_certified_enclosure
+        PASS [   0.005s] ( 48/716) geom cover::tests::gauge_rows::a_circle_and_a_line_site_read_their_closed_forms
+        PASS [   0.006s] ( 49/716) geom cover::tests::gauge_rows::a_degenerate_ellipse_reads_its_own_distance_and_no_nan
+        PASS [   0.009s] ( 50/716) geom cover::tests::gauge_rows::a_point_between_the_semi_axes_reads_its_distance
+        PASS [   0.007s] ( 51/716) geom cover::tests::gauge_rows::a_thin_ellipses_cover_reads_its_minor_semi_axis_beside_its_minor_vertex
+        PASS [   0.005s] ( 52/716) geom cover::tests::gauge_rows::a_thin_far_arc_held_ellipse_reads_its_minor_semi_axis_to_an_ulp_and_its_interval_low_end_under_the_truth
+        PASS [   0.007s] ( 53/716) geom cover::tests::gauge_rows::an_anchored_covers_near_reading_is_the_greater_of_its_chords_and_its_gauge
+        PASS [   0.170s] ( 54/716) geom cover::tests::a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either
+        PASS [   0.008s] ( 55/716) geom cover::tests::gauge_rows::an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration
+        PASS [   0.129s] ( 56/716) geom cover::tests::gauge_rows::a_site_beside_the_curve_reads_its_distance_to_its_rounding
+        PASS [   0.030s] ( 57/716) geom cover::tests::gauge_rows::the_gauge_holds_on_sheared_conjugate_diameters
+        PASS [   0.005s] ( 58/716) geom cover::tests::gauge_rows::the_gauge_reads_its_closed_form
+        PASS [   0.006s] ( 59/716) geom cover::tests::gauge_rows::the_least_semi_axis_holds_on_a_sheared_thin_pair
+        PASS [   0.009s] ( 60/716) geom cover::tests::gauge_rows::the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse
+        PASS [   0.572s] ( 61/716) geom cover::chart_rows::a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range
+        PASS [   0.334s] ( 62/716) geom cover::tests::gauge_rows::an_arcs_near_reading_is_under_the_distance_and_within_its_factor
+        PASS [   0.008s] ( 63/716) geom cover::tests::held_arc_rows::the_interval_support_along_the_arcs_own_normal_is_a_rounding_of_its_semi_axis
+        PASS [   0.039s] ( 64/716) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_over_a_long_window_reads_its_arc_at_its_offset_from_the_middle
+        PASS [   0.019s] ( 65/716) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_reads_a_point_of_its_arc_at_its_rounding
+        PASS [   0.147s] ( 66/716) geom cover::tests::held_arc_sweep::a_large_far_centre_held_ellipse_reads_its_points_at_their_rounding
+        PASS [   0.200s] ( 67/716) geom cover::tests::held_arc_sweep::an_arc_held_cover_holds_its_stored_arc_over_every_window
+        PASS [   0.006s] ( 68/716) geom cover::tests::held_arc_sweep::the_interval_box_of_a_world_plane_arc_held_ellipse_is_of_its_size
+        PASS [   0.006s] ( 69/716) geom cover::tests::held_arc_sweep::the_nearest_distance_from_a_point_of_a_short_far_arc_is_zero_to_its_rounding
+        PASS [   0.157s] ( 70/716) geom cover::tests::the_axial_pieces_hold_their_solids
+        PASS [   0.315s] ( 71/716) geom cover::tests::the_chart_patches_hold_their_image
+        PASS [   0.006s] ( 72/716) geom cover::tests::the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord
+        PASS [   0.005s] ( 73/716) geom cover::tests::the_lattice_keeps_what_was_proved_and_what_was_not_known
+        PASS [   0.006s] ( 74/716) geom cover::tests::the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset
+        PASS [   0.006s] ( 75/716) geom cover::tests::the_nearest_distance_just_off_the_surface_is_the_offset
+        PASS [   0.005s] ( 76/716) geom cover::tests::the_tubes_support_is_r_times_the_cross_part_plus_r
+        PASS [   0.238s] ( 77/716) geom cover::tests::the_whole_carrier_covers_hold_the_sphere_and_the_torus
+        PASS [   0.006s] ( 78/716) geom curves::banded::tests::a_band_that_breaks_its_shape_refuses_typed
+        PASS [   0.005s] ( 79/716) geom curves::banded::tests::a_dropped_negative_zero_still_flips_the_sum_it_would_have_met
+        PASS [   0.031s] ( 80/716) geom curves::banded::tests::a_dropped_zero_carries_its_pivots_sign
+        PASS [   0.005s] ( 81/716) geom curves::banded::tests::a_non_finite_factor_refuses_at_the_pivot_it_came_from
+        PASS [   0.005s] ( 82/716) geom curves::banded::tests::a_non_finite_right_hand_side_poisons_what_and_where_the_dense_solve_does
+        PASS [   0.005s] ( 83/716) geom curves::banded::tests::a_pivot_straddling_zero_refuses_at_interval
+        PASS [   0.005s] ( 84/716) geom curves::banded::tests::a_window_off_its_diagonal_refuses_as_the_dense_solve_does
+        PASS [   0.106s] ( 85/716) geom curves::banded::tests::fuzz_the_banded_lu_against_the_dense_solve
+        PASS [   0.006s] ( 86/716) geom curves::banded::tests::one_factorisation_serves_every_right_hand_side
+        PASS [   0.005s] ( 87/716) geom curves::banded::tests::the_back_summary_takes_the_lowest_dropped_poison
+        PASS [   1.703s] ( 88/716) geom cover::tests::held_arc_rows::an_arc_held_extent_holds_both_its_ends
+        PASS [   0.025s] ( 89/716) geom curves::banded::tests::the_cached_reference_is_solve_square
+        PASS [   0.006s] ( 90/716) geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point
+        PASS [   0.005s] ( 91/716) geom curves::conic::door_rows::a_points_height_over_the_plane_is_read_from_the_stored_point
+        PASS [   0.008s] ( 92/716) geom curves::conic::door_rows::a_straddling_slope_encloses_every_members_roots
+        PASS [   0.005s] ( 93/716) geom curves::conic::door_rows::an_exact_touch_at_the_anchor_reads_the_anchor
+        PASS [   0.005s] ( 94/716) geom curves::conic::door_rows::roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero
+        PASS [   0.006s] ( 95/716) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+        PASS [   0.005s] ( 96/716) geom curves::conic::polynomial_rows::a_range_holds_the_window
+        PASS [   0.005s] ( 97/716) geom curves::conic::polynomial_rows::a_squared_distance_is_the_points_own_within_its_bound
+        PASS [   0.006s] ( 98/716) geom curves::conic::polynomial_rows::the_half_angle_coefficients_are_the_value_about_the_anchor
+        PASS [   0.005s] ( 99/716) geom curves::conic::polynomial_rows::the_jet_is_the_values_derivatives
+        PASS [   0.005s] (100/716) geom curves::conic::polynomial_rows::the_positions_point_is_the_evaluators
+        PASS [   0.005s] (101/716) geom curves::conic::tests::a_circle_radius_across_zero_constructs_and_its_speeds_bound_it
+        PASS [   0.005s] (102/716) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+        PASS [   0.005s] (103/716) geom curves::conic::tests::a_poison_seam_turn_panics_at_construction
+        PASS [   0.006s] (104/716) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+        PASS [   0.044s] (105/716) geom curves::conic::tests::a_re_seam_stores_what_a_half_turn_written_out_stores
+        PASS [   0.010s] (106/716) geom curves::conic::tests::a_re_seamed_arc_held_ellipse_reads_back_lifts_and_moves_as_itself
+        PASS [   0.006s] (107/716) geom curves::conic::tests::an_arc_held_ellipse_centred_elsewhere_is_translated_whole
+        PASS [   0.005s] (108/716) geom curves::conic::tests::an_arc_held_ellipse_reads_from_its_anchor
+        PASS [   0.006s] (109/716) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+        PASS [   0.005s] (110/716) geom curves::conic::tests::an_enclosure_across_zero_constructs_and_its_speeds_bound_it
+        PASS [   0.005s] (111/716) geom curves::conic::tests::running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal
+        PASS [   0.006s] (112/716) geom curves::conic::tests::the_arc_held_offsets_bound_holds_each_charge_it_names
+        PASS [   0.005s] (113/716) geom curves::conic::tests::the_conic_readings_are_the_carriers_own
+        PASS [   0.005s] (114/716) geom curves::conic::tests::the_running_offsets_are_the_plain_ones_to_the_bit
+        PASS [   0.005s] (115/716) geom curves::conic::tests::the_walk_names_an_arc_held_ellipses_anchor_and_phase
+        PASS [   0.005s] (116/716) geom curves::fit::tests::a_row_over_three_spans_encloses_every_members
+        PASS [   0.005s] (117/716) geom curves::fit::tests::a_wide_parameter_over_point_knots_takes_the_enclosure_row
+        PASS [   0.005s] (118/716) geom curves::fit::tests::budget_exhaustion_is_typed_and_carries_the_achieved_bound
+        PASS [   0.005s] (119/716) geom curves::fit::tests::every_fit_error_arm_names_a_recourse
+        PASS [   0.005s] (120/716) geom curves::fit::tests::interpolate_on_refuses_points_the_system_was_not_built_for
+        PASS [   0.006s] (121/716) geom curves::fit::tests::over_a_wide_parameter_the_fit_encloses_every_members
+        PASS [   1.081s] (122/716) geom curves::banded::tests::the_banded_lu_reproduces_the_dense_solve_bit_for_bit
+        PASS [   0.484s] (123/716) geom curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_bit_for_bit
+        PASS [   0.005s] (124/716) geom curves::fit::tests::the_columns_solve_in_t_is_the_f64_solve_at_f64
+        PASS [   0.004s] (125/716) geom curves::fit::tests::the_explicit_parameter_doors_refuse_a_non_finite_point
+        PASS [   0.004s] (126/716) geom curves::fit::tests::typed_input_refusals
+        PASS [   0.004s] (127/716) geom curves::nurbs::tests::a_carrier_door_refuses_a_breakpoint_wider_than_a_point
+        PASS [   0.004s] (128/716) geom curves::nurbs::tests::a_carrier_door_refuses_a_weight_wider_than_a_point_after_its_sign
+        PASS [   0.023s] (129/716) geom curves::nurbs::tests::a_computed_sym_weight_takes_the_rational_arm
+        PASS [   0.007s] (130/716) geom curves::nurbs::tests::a_dual_weight_with_a_tangent_takes_the_rational_arm
+        PASS [   0.015s] (131/716) geom curves::nurbs::tests::a_session_never_fills_the_speed_memo
+        PASS [   0.036s] (132/716) geom curves::nurbs::tests::the_accel_memo_serves_the_computations_bits_on_the_speed_memos_terms
+        PASS [   0.137s] (133/716) geom curves::nurbs::tests::the_rational_piece_reading_is_the_elevated_integral_one
+        PASS [   0.006s] (134/716) geom curves::on_carrier::rows::a_box_about_the_arcs_end_ray_reads_a_floor_no_lower_than_the_clearance
+        PASS [   0.005s] (135/716) geom curves::on_carrier::rows::a_box_reads_on_from_a_knot_spans_sample
+        PASS [   0.007s] (136/716) geom curves::on_carrier::rows::a_box_reads_on_from_a_seed_on_the_far_branch
+        PASS [   3.394s] (137/716) geom cover::tests::held_arc_rows::an_arc_held_cover_encloses_its_stored_points_at_interval
+        PASS [   0.006s] (138/716) geom curves::on_carrier::rows::a_closed_splines_point_across_its_seam_reads_on_through_the_walk
+        PASS [   0.005s] (139/716) geom curves::on_carrier::rows::a_foot_over_an_interval_is_no_farther_than_its_ends
+        PASS [   3.629s] (140/716) geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64
+        PASS [   0.006s] (141/716) geom curves::on_carrier::rows::a_gap_past_the_band_with_the_bound_inside_it_straddles
+        PASS [   0.005s] (142/716) geom curves::on_carrier::rows::a_hairpin_closer_than_the_band_certifies_on_at_the_seeds_branch_at_interval
+        PASS [   0.004s] (143/716) geom curves::on_carrier::rows::a_periodic_cubics_foot_over_a_span_is_held_to_it
+        PASS [   0.004s] (144/716) geom curves::on_carrier::rows::a_periodic_cubics_whole_carrier_foot_runs_on_past_its_turn
+        PASS [   0.004s] (145/716) geom curves::on_carrier::rows::a_point_in_the_bands_gap_escalates
+        PASS [   0.008s] (146/716) geom curves::on_carrier::rows::a_point_is_on_or_off_every_carrier_by_its_distance
+        PASS [   0.026s] (147/716) geom curves::on_carrier::rows::a_points_distance_within_a_span_is_the_dense_walks_least
+        PASS [   0.006s] (148/716) geom curves::on_carrier::rows::a_splines_point_reads_on_at_its_own_branch_from_any_seed
+        PASS [   0.005s] (149/716) geom curves::on_carrier::rows::a_thin_ellipses_foot_reads_the_distance_not_its_unit_image
+        PASS [   0.007s] (150/716) geom curves::on_carrier::rows::a_tie_across_a_hairpins_branches_is_the_certificates_to_read
+        PASS [   0.005s] (151/716) geom curves::on_carrier::rows::every_spelling_of_a_seed_read_is_counted
+        PASS [   0.012s] (152/716) geom curves::periodic_nurbs::tests::a_clamped_view_is_the_curve_over_its_span
+        PASS [   0.006s] (153/716) geom curves::periodic_nurbs::tests::a_mapped_loop_is_the_loop_mapped
+        PASS [   0.007s] (154/716) geom curves::periodic_nurbs::tests::a_non_unit_period_folds_whole_turns
+        PASS [   0.005s] (155/716) geom curves::periodic_nurbs::tests::a_parameter_a_turn_on_reads_the_base_turn
+        PASS [   0.005s] (156/716) geom curves::periodic_nurbs::tests::a_span_longer_than_a_period_is_refused
+        PASS [   0.006s] (157/716) geom curves::periodic_nurbs::tests::a_view_beside_a_knot_keeps_the_exact_insertion
+        PASS [   0.539s] (158/716) geom curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed
+        PASS [   0.006s] (159/716) geom curves::periodic_nurbs::tests::a_whole_turn_of_the_run_back_loop_reads_as_its_sum_rounds
+        PASS [   0.007s] (160/716) geom curves::periodic_nurbs::tests::at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut
+        PASS [   0.005s] (161/716) geom curves::periodic_nurbs::tests::data_that_is_no_periodic_cubic_is_refused_by_clause
+        PASS [   0.005s] (162/716) geom curves::periodic_nurbs::tests::the_base_knot_is_no_start
+        PASS [   0.005s] (163/716) geom curves::periodic_nurbs::tests::the_fit_interpolates_and_its_openings_are_simple
+        PASS [   0.011s] (164/716) geom curves::periodic_nurbs::tests::the_loop_is_c2_at_every_knot
+        PASS [   0.006s] (165/716) geom curves::periodic_nurbs::tests::the_reversed_carrier_reads_the_negated_parameter
+        PASS [   0.005s] (166/716) geom curves::second_derivative::tests::a_constant_weight_bounds_as_its_polynomial_and_a_varying_one_refuses
+        PASS [   0.005s] (167/716) geom curves::tests::a_line_lifts_its_direction_as_a_unit_vector
+        PASS [   0.005s] (168/716) geom curves::tests::a_line_stated_along_a_chord_fails_loud
+        PASS [   0.005s] (169/716) geom curves::tests::a_lines_foot_is_square_to_it
+        PASS [   0.005s] (170/716) geom curves::tests::a_lines_offset_and_square_foot_read_its_axis
+        PASS [   0.004s] (171/716) geom curves::tests::a_lines_param_near_is_its_foots
+        PASS [   0.005s] (172/716) geom curves::tests::a_poisoned_nurbs_net_evaluates_to_poison
+        PASS [   0.012s] (173/716) geom curves::tests::a_quarter_turned_seam_is_the_base_formula_bit_for_bit
+        PASS [   0.005s] (174/716) geom curves::tests::a_ray_started_before_its_origin_is_read_from_its_start
+        PASS [   0.005s] (175/716) geom curves::tests::a_reseam_goes_to_the_vertex_its_direction_names
+        PASS [   0.008s] (176/716) geom curves::tests::a_reversed_carrier_runs_the_same_locus_back
+        PASS [   0.005s] (177/716) geom curves::tests::a_section_frame_is_read_off_the_axis_of_revolution
+        PASS [   0.005s] (178/716) geom curves::tests::a_stated_line_keeps_its_bits
+        PASS [   0.005s] (179/716) geom curves::tests::an_ellipse_reference_along_its_normal_is_no_basis
+        PASS [   0.005s] (180/716) geom curves::tests::analytic_ders1_is_eval_and_deriv_bit_for_bit
+        PASS [   0.005s] (181/716) geom curves::tests::circle_cardinal_points
+        PASS [   0.014s] (182/716) geom curves::tests::circle_deriv2_matches_dual_of_deriv
+        PASS [   0.012s] (183/716) geom curves::tests::circle_deriv_matches_dual_of_eval
+        PASS [   0.009s] (184/716) geom curves::tests::circle_derivative_geometry
+        PASS [   0.009s] (185/716) geom curves::tests::circle_periodicity_value_level
+        PASS [   0.009s] (186/716) geom curves::tests::circle_point_lies_on_locus
+        PASS [   0.004s] (187/716) geom curves::tests::ders1_in_span_is_ders_in_spans_first_two_bit_for_bit
+        PASS [   0.004s] (188/716) geom curves::tests::ders1_in_span_is_eval_and_deriv_bit_for_bit
+        PASS [   0.004s] (189/716) geom curves::tests::ders1_is_eval_and_deriv_bit_for_bit
+        PASS [   0.004s] (190/716) geom curves::tests::described_nurbs_lifts_as_its_payload_at_dual
+        PASS [   0.004s] (191/716) geom curves::tests::each_kind_states_its_period
+        PASS [   0.004s] (192/716) geom curves::tests::ellipse_cardinal_points
+        PASS [   0.009s] (193/716) geom curves::tests::ellipse_derivative_geometry
+        PASS [   0.009s] (194/716) geom curves::tests::ellipse_derivs_match_duals
+        PASS [   0.004s] (195/716) geom curves::tests::ellipse_interval::ellipse_residuals_enclose_zero
+        PASS [   0.009s] (196/716) geom curves::tests::ellipse_periodicity_value_level
+        PASS [   0.009s] (197/716) geom curves::tests::ellipse_point_lies_on_locus
+        PASS [   0.004s] (198/716) geom curves::tests::extreme_parameters_do_not_panic
+        PASS [   0.004s] (199/716) geom curves::tests::interval::circle_periodicity_containment_form
+        PASS [   0.004s] (200/716) geom curves::tests::interval::circle_residuals_enclose_zero
+        PASS [   0.004s] (201/716) geom curves::tests::interval::described_nurbs_lifts_as_its_payload_at_interval
+        PASS [   0.004s] (202/716) geom curves::tests::interval::dual_interval_instantiates
+        PASS [   0.004s] (203/716) geom curves::tests::interval::knotted_nurbs_lift_carries_structure_verbatim_at_interval
+        PASS [   0.004s] (204/716) geom curves::tests::interval::line_encloses_f64_evaluation
+        PASS [   0.004s] (205/716) geom curves::tests::interval::poison_propagates_at_interval
+        PASS [   0.005s] (206/716) geom curves::tests::knotted_nurbs_lift_carries_structure_verbatim_at_dual
+        PASS [   0.009s] (207/716) geom curves::tests::line_deriv_matches_dual_of_eval
+        PASS [   0.004s] (208/716) geom curves::tests::line_evaluates_exactly_on_dyadic_data
+        PASS [   0.004s] (209/716) geom curves::tests::poison_parameter_poisons_the_point
+        PASS [   0.005s] (210/716) geom curves::tests::spiric_arc_aabb_contains_every_sample
+        PASS [   0.004s] (211/716) geom curves::tests::spiric_constructor_decides_its_regime
+        PASS [   0.006s] (212/716) geom curves::tests::spiric_derivatives_match_central_differences
+        PASS [   0.005s] (213/716) geom curves::tests::spiric_interval::spiric_arc_aabb_contains_every_sample_at_interval
+        PASS [   0.004s] (214/716) geom curves::tests::spiric_interval::spiric_eval_encloses_the_f64_point_and_its_residuals_straddle_zero
+        PASS [   0.008s] (215/716) geom curves::tests::spiric_interval::spiric_wide_bracket_box_contains_every_member_twin
+        PASS [   0.006s] (216/716) geom curves::tests::spiric_lies_on_its_plane_and_its_torus
+        PASS [   0.010s] (217/716) geom curves::tests::spiric_param_near_inverts_eval_on_either_oval
+        PASS [   0.004s] (218/716) geom curves::tests::spiric_regime_reads_its_margin_across_the_swing
+        PASS [   0.005s] (219/716) geom curves::tests::spiric_speed_within_its_bounds
+        PASS [   0.004s] (220/716) geom curves::tests::the_conic_doors_decide_their_frames_dimensionless
+        PASS [   0.004s] (221/716) geom curves::tests::the_conic_doors_refuse_a_frame_with_no_basis_and_keep_the_squared_bits
+        PASS [   0.004s] (222/716) geom curves::tests::the_ellipse_door_builds_any_two_sizes
+        PASS [   0.006s] (223/716) geom curves::tests::the_inner_radicand_keeps_its_digits_at_the_fold
+        PASS [   0.004s] (224/716) geom curves::tests::the_major_frame_is_read_from_the_semi_axes
+        PASS [   0.007s] (225/716) geom curves::tests::two_lines_closest_approach_is_their_common_perpendicular
+        PASS [   0.013s] (226/716) geom frame::tests::a_frames_rounding_covers_its_defect_through_a_chain_of_turns
+        PASS [   0.004s] (227/716) geom frame::tests::a_motion_moves_a_frame_as_it_moves_the_points_the_frame_places
+        PASS [   0.005s] (228/716) geom frame::tests::every_enclosure_mint_encloses_the_rotation_it_stands_for
+        PASS [   0.004s] (229/716) geom frame::tests::local_coordinates_round_trip_and_split_into_foot_and_height
+        PASS [   0.004s] (230/716) geom periodic::tests::a_bracket_is_read_against_every_translate_of_the_window
+        PASS [   0.004s] (231/716) geom periodic::tests::a_half_turn_period_reads_its_own_translates
+        PASS [   0.004s] (232/716) geom periodic::tests::a_translate_one_too_small_reads_inclusive_and_far_translates_hold_their_ends
+        PASS [   0.004s] (233/716) geom periodic::tests::a_window_across_a_turn_holds_the_angle_past_it
+        PASS [   0.004s] (234/716) geom periodic::tests::the_windows_ends_are_inside_it
+        PASS [   0.004s] (235/716) geom periodic::tests::what_cannot_be_excluded_may_hold
+        PASS [   0.072s] (236/716) geom places::tests::the_step_to_a_place_is_this_files_own
+        PASS [   0.005s] (237/716) geom pole_form::tests::a_generator_read_near_the_axis_far_along_it_opens_at_its_half_angle
+        PASS [   0.005s] (238/716) geom pole_form::tests::the_meridian_carriers_run_through_the_singularity_at_their_azimuth
+        PASS [   0.005s] (239/716) geom rows::tests::spiric_regime_sites_refuse_a_shared_name
+        PASS [   0.004s] (240/716) geom rows::tests::the_roster_holds_every_readers_rows
+        PASS [   0.004s] (241/716) geom surfaces::half_angle::tests::a_fallible_lift_onto_no_half_angle_fails_at_the_mint
+        PASS [   0.004s] (242/716) geom surfaces::half_angle::tests::a_half_angle_renders_as_its_number
+        PASS [   0.004s] (243/716) geom surfaces::half_angle::tests::a_lift_carries_the_half_angle
+        PASS [   0.004s] (244/716) geom surfaces::half_angle::tests::a_lift_onto_no_half_angle_fails_at_the_mint
+        PASS [   0.004s] (245/716) geom surfaces::half_angle::tests::a_point_reads_the_same_at_every_scalar
+        PASS [   0.004s] (246/716) geom surfaces::half_angle::tests::a_refusal_tells_its_angle_and_the_mint_logs_no_decision
+        PASS [   0.006s] (247/716) geom surfaces::half_angle::tests::the_given_door_tells_its_number_as_given
+        PASS [   0.005s] (248/716) geom surfaces::half_angle::tests::the_mint_reads_an_enclosure_whole
+        PASS [   0.007s] (249/716) geom surfaces::half_angle::tests::the_mint_refuses_what_no_half_angle_is
+        PASS [   0.009s] (250/716) geom surfaces::nurbs::a_collapsed_side_through_the_knot_algebra::a_collapsed_side_stays_one_point_through_insertion_refinement_and_elevation
+        PASS [   0.005s] (251/716) geom surfaces::nurbs::beside_tests::the_jet_beside_a_run_reads_that_spans_derivatives
+        PASS [   0.009s] (252/716) geom surfaces::nurbs::meet_tests::a_disjoint_pair_of_readings_is_refused
+        PASS [   0.006s] (253/716) geom surfaces::nurbs::meet_tests::a_meet_narrows_to_the_overlap_and_skips_what_it_cannot_read
+        PASS [   0.020s] (254/716) geom surfaces::nurbs::memo_tests::a_session_never_fills_the_floor_memos
+        PASS [   0.026s] (255/716) geom surfaces::nurbs::reversal_tests::a_signed_zero_knot_reflects_to_positive_zero
+        PASS [   0.857s] (256/716) geom curves::periodic_nurbs::tests::a_whole_turn_from_a_knots_second_turn_copy_reads
+        PASS [   0.005s] (257/716) geom surfaces::radius::tests::a_lift_carries_the_witness
+        PASS [   0.005s] (258/716) geom surfaces::radius::tests::a_mint_is_one_decision_under_its_producers_row
+        PASS [   0.007s] (259/716) geom surfaces::radius::tests::a_radius_renders_as_its_number
+        PASS [   0.005s] (260/716) geom surfaces::radius::tests::a_refused_mint_tells_its_radius_its_lever_and_its_tolerance
+        PASS [   0.005s] (261/716) geom surfaces::radius::tests::the_mint_reads_an_enclosure_whole
+        PASS [   0.005s] (262/716) geom surfaces::radius::tests::the_mint_refuses_what_no_radius_is
+        PASS [   0.004s] (263/716) geom surfaces::ring::tests::a_lift_carries_the_witness
+        PASS [   0.004s] (264/716) geom surfaces::ring::tests::a_mint_at_its_halves_decides_the_ring_it_holds
+        PASS [   0.004s] (265/716) geom surfaces::ring::tests::a_mint_is_one_decision_a_half_under_its_producers_row
+        PASS [   0.074s] (266/716) geom surfaces::nurbs::reversal_tests::both_doors_hold_the_reversal_contract_on_every_fixture
+        PASS [   0.004s] (267/716) geom surfaces::ring::tests::a_refused_mint_names_its_half_and_row
+        PASS [   0.005s] (268/716) geom surfaces::ring::tests::a_ring_renders_as_its_numbers
+        PASS [   0.005s] (269/716) geom surfaces::ring::tests::the_mint_reads_an_enclosure_whole
+        PASS [   0.005s] (270/716) geom surfaces::ring::tests::the_mint_refuses_what_no_ring_is
+        PASS [   0.005s] (271/716) geom surfaces::sheet::tests::a_lift_carries_the_sheet_and_its_side
+        PASS [   0.004s] (272/716) geom surfaces::sheet::tests::a_sheet_renders_as_its_numbers
+        PASS [   0.006s] (273/716) geom surfaces::sheet::tests::a_refusal_names_its_end
+        PASS [   0.005s] (274/716) geom surfaces::sheet::tests::the_mint_decides_its_four_ends_in_order
+        PASS [   0.005s] (275/716) geom surfaces::sheet::tests::the_mint_reads_an_enclosure_whole
+        PASS [   0.005s] (276/716) geom surfaces::sheet::tests::the_mint_refuses_what_no_sheet_is_end_by_end
+        PASS [   0.006s] (277/716) geom surfaces::tests::a_ring_convention_zero_on_the_spindle_side_offers_no_tolerance
+        PASS [   0.005s] (278/716) geom surfaces::tests::a_sheet_apex_is_finite_on_every_accepted_sheet
+        PASS [   0.005s] (279/716) geom surfaces::tests::a_witnesss_radii_are_walked_as_held
+        PASS [   0.005s] (280/716) geom surfaces::tests::approx_lifts_as_its_payload_with_its_record
+        PASS [   0.005s] (281/716) geom surfaces::tests::cone_slant_parameterization
+        PASS [   0.005s] (282/716) geom surfaces::tests::cylinder_cardinal_points_and_normal
+        PASS [   0.014s] (283/716) geom surfaces::tests::azimuthal_periodicity_value_level
+        PASS [   0.005s] (284/716) geom surfaces::tests::described_nurbs_lifts_as_its_payload_at_dual
+        PASS [   0.005s] (285/716) geom surfaces::tests::interval::described_nurbs_lifts_as_its_payload_at_interval
+        PASS [   0.021s] (286/716) geom surfaces::tests::first_derivatives_match_duals
+        PASS [   0.014s] (287/716) geom surfaces::tests::interval::evaluators_instantiate_and_residuals_enclose_zero
+        PASS [   0.007s] (288/716) geom surfaces::tests::interval::knotted_nurbs_lift_carries_structure_verbatim_at_interval
+        PASS [   0.006s] (289/716) geom surfaces::tests::interval::plane_encloses_f64_evaluation
+        PASS [   0.005s] (290/716) geom surfaces::tests::interval::poison_propagates_at_interval
+        PASS [   0.006s] (291/716) geom surfaces::tests::interval::wide_boxes_enclose_sampled_images
+        PASS [   0.006s] (292/716) geom surfaces::tests::knotted_nurbs_lift_carries_structure_verbatim_at_dual
+        PASS [   0.005s] (293/716) geom surfaces::tests::plane_evaluates_exactly
+        PASS [   0.015s] (294/716) geom surfaces::tests::normals_are_unit_and_orthogonal
+        PASS [   0.005s] (295/716) geom surfaces::tests::poison_parameters_poison_points_and_no_panic_on_extremes
+        PASS [   0.016s] (296/716) geom surfaces::tests::points_lie_on_their_loci
+        PASS [   0.005s] (297/716) geom surfaces::tests::sphere_cardinal_points
+        PASS [   0.005s] (298/716) geom surfaces::tests::sphere_pole_chart_defect
+        PASS [   0.019s] (299/716) geom surfaces::tests::second_derivatives_match_duals
+        PASS [   0.011s] (300/716) geom surfaces::tests::the_spine_margin_is_predicate_3s_spelling
+        PASS [   0.006s] (301/716) geom surfaces::tests::the_spine_token_decides_its_ring_half
+        PASS [   0.005s] (302/716) geom surfaces::tests::the_spine_token_mints_on_positive_only
+        PASS [   0.005s] (303/716) geom surfaces::tests::torus_cardinal_points
+        PASS [   0.005s] (304/716) geom test_support::held_arc::tests::a_point_of_a_carrier_holding_the_arc_re_values_with_its_angle
+        PASS [   0.008s] (305/716) geom test_support::held_arc::tests::a_point_of_the_held_arc_re_values_with_its_angle
+        PASS [   0.005s] (306/716) geom test_support::held_arc::tests::the_arc_lies_on_its_circle_at_f64
+        PASS [   0.013s] (307/716) geom::all curves_accel_upper_bound::a_far_point_active_on_the_last_span_only_does_not_reach_the_first
+        PASS [   0.128s] (308/716) geom::all curves_accel_upper_bound::a_negative_speed_floor_bounds_no_curvature
+        PASS [   0.008s] (309/716) geom::all curves_accel_upper_bound::a_polynomial_cubic_reads_its_second_differences
+        PASS [   0.008s] (310/716) geom::all curves_accel_upper_bound::a_single_rational_segment_reads_its_true_sup
+        PASS [   0.302s] (311/716) geom::all curves_accel_upper_bound::a_crease_costs_only_the_runs_that_hold_it
+        PASS [   0.388s] (312/716) geom::all curves_accel_upper_bound::each_spans_bound_is_its_own_span_cut_out
+        PASS [   0.007s] (313/716) geom::all curves_accel_upper_bound::the_pieces_quotient_is_the_second_derivative_pointwise
+        PASS [   0.344s] (314/716) geom::all curves_accel_upper_bound::the_bound_covers_the_named_carriers
+        PASS [   0.201s] (315/716) geom::all curves_accel_upper_bound::the_pieces_read_a_spread_quintic_within_five_percent
+        PASS [   0.006s] (316/716) geom::all curves_arc_window_adversarial::an_undecided_tie_at_a_full_turn_takes_both_crests
+        PASS [   0.251s] (317/716) geom::all curves_arc_window_adversarial::past_a_full_turn_both_doors_read_both_crests
+        PASS [   0.006s] (318/716) geom::all curves_arc_window_adversarial::past_a_turn_the_f64_door_holds_the_crest_antipodal_to_the_middle
+        PASS [   0.067s] (319/716) geom::all curves_arc_window_adversarial::the_box_and_directional_doors_contain_hard_arcs
+        PASS [   0.076s] (320/716) geom::all curves_arc_window_adversarial::the_f64_window_is_the_extent_to_rounding
+        PASS [   0.104s] (321/716) geom::all curves_arc_window_adversarial::the_interval_window_contains_every_member_of_a_wide_bracket
+        PASS [   0.006s] (322/716) geom::all curves_boxes::an_all_poison_nurbs_box_is_poison
+        PASS [   0.038s] (323/716) geom::all curves_boxes::arc_box_contains_samples
+        PASS [   0.040s] (324/716) geom::all curves_boxes::ellipse_arc_box_contains_samples
+        PASS [   0.006s] (325/716) geom::all curves_boxes::ellipse_arc_box_is_span_tight_and_full_period_reaches_extrema
+        PASS [   0.005s] (326/716) geom::all curves_boxes::full_period_box_is_the_circle_box
+        PASS [   0.005s] (327/716) geom::all curves_boxes::non_circle_carrier_is_refused
+        PASS [   0.005s] (328/716) geom::all curves_boxes::non_ellipse_carrier_is_refused_by_the_ellipse_lane
+        PASS [   0.005s] (329/716) geom::all curves_boxes::nurbs_box_is_the_control_hull_and_contains_samples
+        PASS [   0.005s] (330/716) geom::all curves_boxes::quarter_arc_box_is_span_tight
+        PASS [   0.011s] (331/716) geom::all curves_boxes::wide_bracket_arc_box_contains_every_realization
+        PASS [   0.010s] (332/716) geom::all curves_boxes::wide_bracket_ellipse_box_contains_every_realization
+        PASS [   0.005s] (333/716) geom::all curves_compose::a_corner_refuses_as_a_non_tangent_seam
+        PASS [   0.005s] (334/716) geom::all curves_compose::a_cusp_refuses_as_a_reversed_seam
+        PASS [   0.005s] (335/716) geom::all curves_compose::a_definite_gap_refuses_naming_the_seam
+        PASS [   0.005s] (336/716) geom::all curves_compose::a_near_tangent_seam_is_definite_or_escalates_never_silent
+        PASS [   0.005s] (337/716) geom::all curves_compose::a_repeated_end_control_point_refuses_by_side
+        PASS [   0.005s] (338/716) geom::all curves_compose::a_single_leg_composes_to_itself_reparameterized
+        PASS [   0.005s] (339/716) geom::all curves_compose::a_sub_band_forward_leg_is_uncertifiable_not_a_cusp
+        PASS [   0.007s] (340/716) geom::all curves_compose::a_sub_band_gap_is_absorbed_by_moving_the_second_leg
+        PASS [   0.005s] (341/716) geom::all curves_compose::compose_two_half_arcs_is_the_exact_full_circle_chain
+        PASS [   0.007s] (342/716) geom::all curves_compose::compose_two_quarter_arcs_is_the_exact_half_arc
+        PASS [   0.008s] (343/716) geom::all curves_compose::empty_chain_refuses
+        PASS [   0.008s] (344/716) geom::all curves_compose::mixed_degree_legs_elevate_and_stay_on_locus
+        PASS [   0.007s] (345/716) geom::all curves_compose::s_duct_intent_beats_its_interpolation_by_orders_of_magnitude
+        PASS [   0.009s] (346/716) geom::all curves_compose::the_composed_s_path_never_reverses
+        PASS [   0.005s] (347/716) geom::all curves_compose::the_exactness_pin_bites_on_a_one_ulp_mutation
+        PASS [   0.005s] (348/716) geom::all curves_compose::the_join_is_c1_across_three_unequal_legs
+        PASS [   0.006s] (349/716) geom::all curves_compose::the_join_is_c1_not_merely_g1
+        PASS [   0.005s] (350/716) geom::all curves_compose::the_refusal_names_the_offending_seam_in_a_long_chain
+        PASS [   0.005s] (351/716) geom::all curves_compose::the_seam_knot_keeps_full_multiplicity
+        PASS [   0.005s] (352/716) geom::all curves_compose::the_weight_rescale_lane_keeps_the_junction_weight
+        PASS [   0.007s] (353/716) geom::all curves_cover_box_against_the_whole_span_eval::a_closed_form_arcs_cover_box_is_its_whole_span_evaluation_and_aabb_steps_it_out
+        PASS [   0.019s] (354/716) geom::all curves_cover_box_against_the_whole_span_eval::a_rational_arcs_cover_box_is_finite_where_its_whole_span_evaluation_is_the_line
+        PASS [   0.006s] (355/716) geom::all curves_cover_box_against_the_whole_span_eval::a_spline_window_with_bracket_ends_reads_its_whole_net
+        PASS [   0.007s] (356/716) geom::all curves_cover_box_against_the_whole_span_eval::at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out
+        PASS [   0.005s] (357/716) geom::all curves_curve3_r1_probes::probe_analytic_arms_at_extreme_parameters
+        PASS [   0.007s] (358/716) geom::all curves_curve3_r1_probes::probe_ders1_is_total_and_poisons_like_its_evaluators
+        PASS [   0.013s] (359/716) geom::all curves_curve3_r1_probes::probe_nurbs_ders1_is_the_pair_on_adversarial_curves_f64_and_dual
+        PASS [   0.044s] (360/716) geom::all curves_curve3_r1_probes::probe_nurbs_ders1_is_the_pair_on_adversarial_curves_interval
+        PASS [   0.007s] (361/716) geom::all curves_curvo_oracle::interpolation_matches_curvo_pointwise_at_oracle_tolerance
+        PASS [   0.005s] (362/716) geom::all curves_decoration_certified_coords::a_certified_net_crosses_unchanged
+        PASS [   3.046s] (363/716) geom curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound
+        PASS [   0.006s] (364/716) geom::all curves_decoration_certified_coords::construction_admits_a_violated_coefficient
+        PASS [   0.008s] (365/716) geom::all curves_decoration_certified_coords::curve2_certified_coords_refuses_a_violated_coefficient_per_channel
+        PASS [   0.006s] (366/716) geom::all curves_decoration_certified_coords::curve3_certified_coords_refuses_a_violated_coefficient_per_channel
+        PASS [   0.005s] (367/716) geom::all curves_decoration_certified_coords::the_fixture_is_a_finite_bracket_that_cannot_certify
+        PASS [   0.006s] (368/716) geom::all curves_derivative_at_is_ders1s::the_hodograph_derivative_is_ders1s_on_a_rational_path
+        PASS [   0.006s] (369/716) geom::all curves_derivative_at_is_ders1s::the_plane_hodograph_derivative_is_ders1s_and_no_wider
+        PASS [   0.005s] (370/716) geom::all curves_ders1_from::a_below_reading_whose_lower_end_is_a_knot_holds_the_span_below
+        PASS [   0.005s] (371/716) geom::all curves_ders1_from::a_crease_reads_each_sides_own_derivative
+        PASS [   0.006s] (372/716) geom::all curves_ders1_from::an_enclosure_astride_the_crease_reads_both_sides
+        PASS [   0.005s] (373/716) geom::all curves_ders1_meter::ders1_meter
+        PASS [   0.006s] (374/716) geom::all curves_ders1_r2_probes::r2_analytic_arms_dual_bit_for_bit
+        PASS [   0.007s] (375/716) geom::all curves_ders1_r2_probes::r2_analytic_arms_interval_bit_for_bit
+        PASS [   0.006s] (376/716) geom::all curves_ders1_r2_probes::r2_nurbs_arm_out_of_domain_and_nan
+        PASS [   0.011s] (377/716) geom::all curves_ders1_r2_probes::r2_nurbs_arm_point_scalars_bit_for_bit
+        PASS [   0.022s] (378/716) geom::all curves_ders1_r2_probes::r2_nurbs_arm_interval_hulls_bit_for_bit
+        PASS [   0.006s] (379/716) geom::all curves_directional_extent::an_arc_in_a_coordinate_plane_reads_its_plane_along_the_normal
+        PASS [   0.013s] (380/716) geom::all curves_directional_extent::the_directional_door_on_the_world_axes_is_the_coordinate_box
+        PASS [   0.005s] (381/716) geom::all curves_directional_extent::the_dual_reads_the_value_channel_and_poison_stays_loud
+        PASS [   0.115s] (382/716) geom::all curves_directional_extent::the_interval_door_contains_every_realization_of_a_wide_bracket
+        PASS [   0.006s] (383/716) geom::all curves_domain_door::on_domain_pins_the_ends_carries_the_structure_and_reparametrizes
+        PASS [   0.005s] (384/716) geom::all curves_domain_door::on_domain_refuses_as_the_domain_and_serves_both_dimensions
+        PASS [   0.006s] (385/716) geom::all curves_elevation_conditioning::a_degree_eight_pair_a_hundred_thousandth_apart_elevates_to_rounding
+        PASS [   0.182s] (386/716) geom::all curves_directional_extent::the_directional_door_is_the_sampled_extent_along_oblique_directions
+        PASS [   0.311s] (387/716) geom::all curves_elevation_conditioning::degree_eleven_elevates_within_its_measured_envelope
+        PASS [   0.007s] (388/716) geom::all curves_elevation_conditioning::elevating_twice_past_a_close_pair_does_not_compound
+        PASS [   0.380s] (389/716) geom::all curves_elevation_conditioning::degree_twelve_elevates_within_its_measured_envelope
+        PASS [   0.010s] (390/716) geom::all curves_elevation_conditioning::high_degree_close_pairs_elevate_without_refusing
+        PASS [   0.092s] (391/716) geom::all curves_elevation_conditioning::high_degree_clusters_elevate_within_their_measured_envelope
+        PASS [   1.735s] (392/716) geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+        PASS [   0.242s] (393/716) geom::all curves_elevation_conditioning::graded_knots_at_degree_ten_elevate_to_rounding
+        PASS [   0.080s] (394/716) geom::all curves_elevation_conditioning::one_elevation_agrees_at_every_degree_and_close_pair
+        PASS [   0.187s] (395/716) geom::all curves_fit_certify::fit_then_certify_and_the_oq2_planted_excursion_pin
+        PASS [   0.151s] (396/716) geom::all curves_fitting::approximation_respects_tolerance_and_compresses
+        PASS [   0.406s] (397/716) geom::all curves_elevation_conditioning::steeply_graded_knots_leave_the_midpoint
+        PASS [   0.005s] (398/716) geom::all curves_fitting::interpolation_passes_through_every_sample
+        PASS [   0.023s] (399/716) geom::all curves_fitting::pcurve_2d_fitting_rides_the_same_machinery
+        PASS [   0.182s] (400/716) geom::all curves_fitting::bit_replay_fitting_twice_is_identical_structure_and_bits
+        PASS [   0.006s] (401/716) geom::all curves_held_weights_and_knots::a_held_knot_is_re_expressed_in_the_scalar
+        PASS [   0.005s] (402/716) geom::all curves_held_weights_and_knots::a_held_knot_moves_the_point_by_its_derivative
+        PASS [   0.005s] (403/716) geom::all curves_held_weights_and_knots::a_held_weight_moves_the_point_by_its_derivative
+        PASS [   0.005s] (404/716) geom::all curves_held_weights_and_knots::a_removal_bound_reads_the_held_knot_it_reinserts
+        PASS [   0.008s] (405/716) geom::all curves_held_weights_and_knots::a_surface_carries_a_held_weight_through_every_knot_operation
+        PASS [   0.005s] (406/716) geom::all curves_held_weights_and_knots::a_surface_carries_a_held_weight_through_its_knot_algebra
+        PASS [   0.007s] (407/716) geom::all curves_held_weights_and_knots::the_knot_algebra_carries_held_values_and_their_tangents
+        PASS [   0.009s] (408/716) geom::all curves_held_weights_and_knots::the_speed_meter_reads_held_knots_and_weights
+        PASS [   0.007s] (409/716) geom::all curves_hull_circle_rehearsal::c2_2_rehearsal_circle_residual_hull_bound_is_sound_and_tight
+        PASS [   0.005s] (410/716) geom::all curves_hull_circle_rehearsal::the_two_circles_are_the_same_locus
+        PASS [   0.009s] (411/716) geom::all curves_knot_algebra_at_interval::a_chain_of_blends_at_interval_does_not_multiply_its_width
+        PASS [   0.224s] (412/716) geom::all curves_fitting::tighter_tolerance_yields_tighter_bound_and_more_structure
+        PASS [   0.005s] (413/716) geom::all curves_knot_algebra_at_interval::a_removal_bound_at_interval_encloses_the_f64_bound
+        PASS [   0.006s] (414/716) geom::all curves_knot_algebra_at_interval::a_removal_whose_ratio_reaches_one_refuses_typed
+        PASS [   0.005s] (415/716) geom::all curves_knot_algebra_at_interval::an_uncertified_pole_stays_uncertified_through_the_knot_algebra
+        PASS [   0.007s] (416/716) geom::all curves_knot_algebra_at_interval::every_knot_operation_at_interval_encloses_its_f64_result
+        PASS [   0.007s] (417/716) geom::all curves_lt_r1_probes::r1_head_old_arm_full_precision
+        PASS [   0.016s] (418/716) geom::all curves_lt_r1_probes::r1_join_abstention_logic
+        PASS [   0.122s] (419/716) geom::all curves_lt_r1_probes::r1_min_slack_report
+        PASS [   0.295s] (420/716) geom::all curves_lt_r1_probes::r1_adversarial_soundness
+        PASS [   0.018s] (421/716) geom::all curves_m5_pr7_speed_meter::a_carrier_on_non_dyadic_knots_meters_at_both_scalars
+        PASS [   0.012s] (422/716) geom::all curves_m5_pr7_speed_meter::a_carrier_that_doubles_back_now_meters_its_speed
+        PASS [   0.967s] (423/716) geom::all curves_elevation_conditioning::uniform_knots_keep_the_midpoint_splits_rounding
+        PASS [   0.061s] (424/716) geom::all curves_m5_pr7_speed_meter::a_degree_two_net_the_refined_scan_read_higher_still_meters
+        PASS [   0.059s] (425/716) geom::all curves_m5_pr7_speed_meter::a_rational_carrier_past_degree_28_refuses
+        PASS [   0.033s] (426/716) geom::all curves_m5_pr7_speed_meter::a_rational_carrier_states_a_real_lower_bound
+        PASS [   0.006s] (427/716) geom::all curves_m5_pr7_speed_meter::an_illegal_rational_carrier_is_still_poison
+        PASS [   0.017s] (428/716) geom::all curves_m5_pr7_speed_meter::the_conservative_frontier_is_stated_not_hidden
+        PASS [   0.007s] (429/716) geom::all curves_m5_pr7_speed_meter::the_interval_meter_brackets_the_f64_meter
+        PASS [   0.009s] (430/716) geom::all curves_m5_pr7_speed_meter::the_meter_lower_bounds_the_real_speed
+        PASS [   0.088s] (431/716) geom::all curves_m5_pr7_speed_meter::the_rational_meter_survives_adversarial_weights
+        PASS [   0.405s] (432/716) geom::all curves_lt_r1_probes::r1_randomized_soundness
+        PASS [   0.009s] (433/716) geom::all curves_m8_14_long_turn_meter::a_genuine_cusp_still_refuses
+        PASS [   0.203s] (434/716) geom::all curves_m5_pr7_speed_meter::a_rational_carrier_whose_speed_collapses_still_refuses
+        PASS [   0.129s] (435/716) geom::all curves_m8_14_long_turn_meter::long_turn_carriers_meter_positively
+        PASS [   0.005s] (436/716) geom::all curves_n1r1_c24_dump::n1r1_c24_dump
+        PASS [   0.005s] (437/716) geom::all curves_n1r1_c24_meter::n1r1_c24_meter
+        PASS [   0.005s] (438/716) geom::all curves_n1r1_lift_probes::interval_probes::n1r1_composition_is_the_hand_respelling
+        PASS [   0.008s] (439/716) geom::all curves_n1r1_lift_probes::interval_probes::n1r1_interval_lift_encloses_source_with_exact_width
+        PASS [   0.005s] (440/716) geom::all curves_n1r1_lift_probes::n1r1_curve2_lift_matches_source
+        PASS [   0.007s] (441/716) geom::all curves_n1r1_lift_probes::n1r1_dual_lift_matches_source_everywhere
+        PASS [   0.005s] (442/716) geom::all curves_n1r1_lift_probes::n1r1_partly_poisoned_net_lifts_its_poison
+        PASS [   0.008s] (443/716) geom::all curves_n1r1_lift_probes::n1r1_surface_lift_matches_source_including_normal
+        PASS [   0.004s] (444/716) geom::all curves_n1r2_dump::n1r2_dump_curve_evaluators
+        PASS [   0.005s] (445/716) geom::all curves_n1r2_lift_probes::n1r2_approx_lift_carries_record_and_evaluates_to_source
+        PASS [   0.010s] (446/716) geom::all curves_n1r2_lift_probes::n1r2_c24_bit_identity_against_the_retired_spelling
+        PASS [   0.005s] (447/716) geom::all curves_n1r2_lift_probes::n1r2_curve2_dual_lift_evaluates_to_source
+        PASS [   0.007s] (448/716) geom::all curves_n1r2_lift_probes::n1r2_curve_dual_lift_evaluates_to_source_on_adversarial_nets
+        PASS [   0.005s] (449/716) geom::all curves_n1r2_lift_probes::n1r2_one_poisoned_point_lifts_to_a_poisoned_net
+        PASS [   0.029s] (450/716) geom::all curves_n1r2_lift_probes::n1r2_surface_dual_lift_evaluates_to_source_on_adversarial_nets
+        PASS [   0.011s] (451/716) geom::all curves_n1r2_lift_probes_interval::n1r2_composed_lift_is_the_hand_re_spelling_bit_for_bit
+        PASS [   0.005s] (452/716) geom::all curves_n1r2_lift_probes_interval::n1r2_curve2_interval_lift_encloses_source
+        PASS [   0.216s] (453/716) geom::all curves_m8_14_long_turn_meter::the_green_corpus_only_tightens_or_holds
+        PASS [   0.005s] (454/716) geom::all curves_n1r2_lift_probes_interval::n1r2_placeholder_and_poison_at_interval_and_dual_interval
+        PASS [   0.012s] (455/716) geom::all curves_n1r2_lift_probes_interval::n1r2_curve_interval_lift_encloses_source_on_adversarial_nets
+        PASS [   0.064s] (456/716) geom::all curves_n3r2_probes::n3r2_bracket_rectangles_on_the_axes_stay_sound
+        PASS [   0.334s] (457/716) geom::all curves_m8_14_long_turn_meter::meter_corpus_table
+        PASS [   0.006s] (458/716) geom::all curves_n3r2_probes::n3r2_dispatcher_is_its_two_arms
+        PASS [   0.092s] (459/716) geom::all curves_n1r2_lift_probes_interval::n1r2_surface_interval_lift_encloses_source_on_adversarial_nets
+        PASS [   0.153s] (460/716) geom::all curves_n3r2_probes::n3r2_dual_box_contains_a_dense_sample
+        PASS [   0.008s] (461/716) geom::all curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_descending
+        PASS [   0.005s] (462/716) geom::all curves_nurbs_differential::a_knot_operation_that_would_write_a_zero_weight_is_refused
+        PASS [   0.005s] (463/716) geom::all curves_nurbs_differential::a_poison_parameter_evaluates_to_poison_in_every_channel
+        PASS [   0.005s] (464/716) geom::all curves_nurbs_differential::bezier_special_case_matches_binomial_closed_form
+        PASS [   0.004s] (465/716) geom::all curves_nurbs_differential::construction_refusals_are_typed_and_exact
+        PASS [   0.004s] (466/716) geom::all curves_nurbs_differential::curve3_nurbs_arm_evaluates_the_payload
+        PASS [   0.005s] (467/716) geom::all curves_nurbs_differential::determinism_bitwise
+        PASS [   0.006s] (468/716) geom::all curves_nurbs_differential::dual_channels_are_consistent_with_derivatives
+        PASS [   0.004s] (469/716) geom::all curves_nurbs_differential::dual_kink_convention_at_knot_follows_the_tie_break
+        PASS [   0.007s] (470/716) geom::all curves_nurbs_differential::knot_algebra_is_evaluation_invariant
+        PASS [   0.008s] (471/716) geom::all curves_nurbs_differential::rational_quadratic_circle_matches_analytic_circle
+        PASS [   0.006s] (472/716) geom::all curves_nurbs_differential::removal_bound_is_honest_under_planted_perturbation
+        PASS [   0.009s] (473/716) geom::all curves_nurbs_interval::a_memoised_edge_keeps_ranges_an_ulp_apart_apart
+        PASS [   0.117s] (474/716) geom::all curves_nurbs_interval::a_memoised_edge_restricts_each_range_as_the_plain_edge_does
+        PASS [   0.007s] (475/716) geom::all curves_nurbs_interval::dual_interval_channels_contain_pointwise_duals
+        PASS [   0.007s] (476/716) geom::all curves_nurbs_interval::interval_eval_contains_f64_across_knots
+        PASS [   0.007s] (477/716) geom::all curves_nurbs_interval::interval_eval_contains_f64_eval_single_span
+        PASS [   0.005s] (478/716) geom::all curves_nurbs_interval::poison_propagates_through_values
+        PASS [   0.014s] (479/716) geom::all curves_nurbs_interval::span_deriv_does_not_move_with_the_curve
+        PASS [   0.019s] (480/716) geom::all curves_nurbs_interval::span_deriv_is_tight_against_its_own_range_off_the_origin
+        PASS [   0.406s] (481/716) geom::all curves_n3r2_probes::n3r2_extremal_angle_exactly_pi_stays_sound_and_is_tight
+        PASS [   0.007s] (482/716) geom::all curves_nurbs_interval::span_deriv_narrows_on_a_few_ulp_meet_past_a_knot
+        PASS [   0.006s] (483/716) geom::all curves_param_near::a_full_period_span_places_both_seam_neighbours_inside_itself
+        PASS [   0.008s] (484/716) geom::all curves_param_near::a_tiny_span_still_recovers_the_parameter
+        PASS [   0.018s] (485/716) geom::all curves_nurbs_interval::span_enclosure_and_span_deriv_contain_every_sampled_value
+        PASS [   0.005s] (486/716) geom::all curves_param_near::an_off_carrier_point_answers_about_its_radial_projection
+        PASS [   0.006s] (487/716) geom::all curves_param_near::at_the_half_turn_boundary_the_answer_is_a_parameter_within_half_a_turn
+        PASS [   0.005s] (488/716) geom::all curves_param_near::both_winding_senses_recover_the_parameter
+        PASS [   0.005s] (489/716) geom::all curves_param_near::past_one_period_the_answer_aliases_by_a_turn_inside_the_span
+        PASS [   0.006s] (490/716) geom::all curves_param_near::the_answer_is_the_branch_within_half_a_turn_of_the_anchor
+        PASS [   0.005s] (491/716) geom::all curves_param_near::the_answer_keeps_its_bits_across_anchors_on_one_branch
+        PASS [   0.007s] (492/716) geom::all curves_param_near::the_ellipse_arm_recovers_the_eccentric_anomaly
+        PASS [   0.005s] (493/716) geom::all curves_param_near::the_exact_half_period_boundary_lands_on_an_endpoint
+        PASS [   0.007s] (494/716) geom::all curves_param_near::the_midpoint_anchor_recovers_the_parameter_on_the_spans_own_period
+        PASS [   0.009s] (495/716) geom::all curves_param_near::the_line_arm_is_the_projection_and_ignores_the_anchor
+        PASS [   0.006s] (496/716) geom::all curves_param_near::the_nurbs_arm_refuses
+        PASS [   0.006s] (497/716) geom::all curves_param_near::the_retired_seam_anchored_form_selects_the_same_branch
+        PASS [   0.005s] (498/716) geom::all curves_param_near_interval::a_box_reaching_the_centre_encloses_the_angle_or_refuses
+        PASS [   0.006s] (499/716) geom::all curves_param_near_interval::a_full_period_reads_narrow_at_the_seam_without_mis_selecting
+        PASS [   0.005s] (500/716) geom::all curves_param_near_interval::an_endpoint_anchor_encloses_the_truth_at_every_offset
+        PASS [   0.006s] (501/716) geom::all curves_param_near_interval::the_anchored_form_costs_the_lane_a_few_ulps_and_no_selection
+        PASS [   0.006s] (502/716) geom::all curves_param_near_interval::the_interval_lane_holds_at_the_cut
+        PASS [   0.005s] (503/716) geom::all curves_param_near_interval::the_line_arm_has_no_cut_to_widen_at
+        PASS [   0.061s] (504/716) geom::all curves_piece_coverage_meter::a_high_degree_net_keeps_its_piece_reading
+        PASS [   0.529s] (505/716) geom::all curves_n3r2_probes::n3r2_interval_box_dominates_every_realization_ascending
+        PASS [   0.045s] (506/716) geom::all curves_piece_coverage_meter::a_stall_at_extreme_scales_refuses
+        PASS [   0.136s] (507/716) geom::all curves_piece_coverage_meter::a_finer_schedule_can_read_lower_on_a_degree_ten_net
+        PASS [   0.414s] (508/716) geom::all curves_piece_coverage_meter::a_random_interior_stall_refuses
+        PASS [   0.006s] (509/716) geom::all curves_piece_coverage_meter::each_chord_assembly_still_decides_a_carrier
+        PASS [   0.005s] (510/716) geom::all curves_piece_coverage_meter::only_the_piece_assembly_abstains
+        PASS [   0.703s] (511/716) geom::all curves_piece_coverage_meter::a_stall_in_any_piece_refuses
+        PASS [   0.009s] (512/716) geom::all curves_projection::a_selected_parameter_enters_the_foot_as_an_unknown
+        PASS [   0.005s] (513/716) geom::all curves_projection::an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot
+        PASS [   0.005s] (514/716) geom::all curves_projection::bracket_mid_is_nan_at_an_infinite_point_where_mid_param_is_not
+        PASS [   0.005s] (515/716) geom::all curves_projection::planted_wrong_branch_fixture_fails_the_band_through_the_carried_distance
+        PASS [   0.005s] (516/716) geom::all curves_projection::poisoned_input_is_a_typed_refusal_never_a_foot_point
+        PASS [   0.005s] (517/716) geom::all curves_projection::projection_is_deterministic_bit_for_bit
+        PASS [   0.005s] (518/716) geom::all curves_projection::projection_onto_a_circle_matches_the_closed_form
+        PASS [   0.005s] (519/716) geom::all curves_projection::projection_onto_a_line_is_exact_and_2d_rides_the_same_machinery
+        PASS [   0.006s] (520/716) geom::all curves_projection::the_seed_sweep_mints_one_unknown_per_sample
+        PASS [   0.023s] (521/716) geom::all curves_quotient_bound::each_ratio_divides_by_its_own_weight_power_coefficient
+        PASS [   0.439s] (522/716) geom::all curves_piece_coverage_meter::the_join_never_reads_below_the_chord_assemblies
+        PASS [   0.040s] (523/716) geom::all curves_quotient_bound::each_ratio_pairs_its_own_weight_power_coefficient
+        PASS [   0.016s] (524/716) geom::all curves_r2_lt_probes::the_join_lattice_is_pinned_cell_by_cell
+        PASS [   0.025s] (525/716) geom::all curves_quotient_bound::numerator_and_weight_power_sit_at_one_degree
+        PASS [   0.005s] (526/716) geom::all curves_review_m5_pr2_e2e::a_sub_eps_perturbation_still_certifies
+        PASS [   0.005s] (527/716) geom::all curves_review_m5_pr2_e2e::control_points_are_exactly_on_the_plane
+        PASS [   0.012s] (528/716) geom::all curves_review_m5_pr2_e2e::the_clean_fit_is_certified_and_the_plant_is_refused
+        PASS [   0.006s] (529/716) geom::all curves_review_m5_pr3_attack::f2_dual_at_c0_kink_takes_the_selected_span_derivative
+        PASS [   0.005s] (530/716) geom::all curves_review_m5_pr3_attack::f3_deriv_and_deriv2_match_central_differences_fuzzed
+        PASS [   0.008s] (531/716) geom::all curves_review_m5_pr3_attack::f4_removal_bound_contains_realized_error_lossy_and_adversarial_weights
+        PASS [   0.008s] (532/716) geom::all curves_review_m5_pr3_attack::f5_insert_refine_elevate_are_evaluation_invariant_fuzzed
+        PASS [   0.005s] (533/716) geom::all curves_review_m5_pr3_attack::f7_algebra_refusals_typed
+        PASS [   0.005s] (534/716) geom::all curves_review_m5_pr3_attack::f7_construction_attacks_all_typed_never_panic
+        PASS [   0.005s] (535/716) geom::all curves_review_m5_pr3_attack::f7_span_at_fuzz_locates_every_number
+        PASS [   0.007s] (536/716) geom::all curves_review_m5_pr3_attack_interval::f1_full_multiplicity_insertion_straddle_containment
+        PASS [   0.009s] (537/716) geom::all curves_review_m5_pr3_attack_interval::f1_kink_boxes_contain_f64_everywhere
+        PASS [   0.005s] (538/716) geom::all curves_review_m5_pr3_attack_interval::f2_dual_interval_straddle_encloses_both_tangents
+        PASS [   0.010s] (539/716) geom::all curves_review_m5_pr3_attack_interval::f4_removal_bound_holds_on_a_lossy_removal
+        PASS [   0.133s] (540/716) geom::all curves_r2_lt_probes::the_meter_is_sound_on_random_integral_nets
+        PASS [   0.586s] (541/716) geom::all curves_review_m5_pr4_adversarial::f1_fit_bound_dominates_dense_sampling_randomized
+        PASS [   0.006s] (542/716) geom::all curves_review_m5_pr4_adversarial::f2_poisoned_control_point_refuses
+        PASS [   0.658s] (543/716) geom::all curves_review_m5_pr4_adversarial::f1_bound_covers_data_deviation_randomized
+        PASS [   0.023s] (544/716) geom::all curves_review_m5_pr4_adversarial::f2_stagnation_plateau_probe
+        PASS [   0.006s] (545/716) geom::all curves_review_m5_pr4_adversarial::f3_rank_deficient_and_near_singular
+        PASS [   0.006s] (546/716) geom::all curves_review_m5_pr4_adversarial::f3_solve_normal_matches_householder_qr
+        PASS [   0.006s] (547/716) geom::all curves_review_m5_pr4_adversarial::f4_binomial_row_exactness_probe
+        PASS [   0.019s] (548/716) geom::all curves_review_m5_pr4_adversarial::f4_compose_exactness_and_containment_all_surfaces
+        PASS [   0.006s] (549/716) geom::all curves_review_m5_pr4_adversarial::f4_sphere_composite_hand_check_degree1
+        PASS [   0.122s] (550/716) geom::all curves_review_m5_pr4_adversarial::f2_projection_fuzz_no_silent_wrong_answers
+        PASS [   0.060s] (551/716) geom::all curves_review_m5_pr4_adversarial::f6_loose_tolerance_degenerate_structures
+        PASS [   1.067s] (552/716) geom::all curves_review_m5_pr4_adversarial::f6_worked_example_numbers
+        PASS [   0.006s] (553/716) geom::all curves_same_content::a_twin_one_ulp_off_in_any_stated_value_is_another_carrier
+        PASS [   0.006s] (554/716) geom::all curves_same_content::a_value_carrying_a_derivative_is_no_answer
+        PASS [   0.005s] (555/716) geom::all curves_second_derivative::a_quadratic_bezier_bounds_its_constant_second_derivative
+        PASS [   0.005s] (556/716) geom::all curves_second_derivative::a_rational_curve_refuses_as_rational
+        PASS [   0.005s] (557/716) geom::all curves_second_derivative::each_denying_structure_refuses_by_its_cause
+        PASS [   0.005s] (558/716) geom::all curves_span_window_pairing::a_curves_channels_mint_against_its_own_vector
+        PASS [   0.005s] (559/716) geom::all curves_span_window_pairing::degree_one_and_degree_five_read_exactly_their_windows
+        PASS [   0.005s] (560/716) geom::all curves_span_window_pairing::every_window_a_curve_mints_evaluates_that_curve
+        PASS [   0.005s] (561/716) geom::all curves_span_window_pairing::interior_multiplicity_reads_exactly_its_window
+        PASS [   0.005s] (562/716) geom::all curves_span_window_pairing::uniform_cubic_reads_exactly_its_window
+        PASS [   0.132s] (563/716) geom::all curves_speed_upper_bound::a_subnormal_least_weight_reads_no_low_bound
+        PASS [   0.031s] (564/716) geom::all curves_speed_upper_bound::each_spans_bound_is_its_own
+        PASS [   0.058s] (565/716) geom::all curves_speed_upper_bound::six_decades_of_weight_are_covered
+        PASS [   3.051s] (566/716) geom::all curves_review_m5_pr4_adversarial::f9_e2e_cylinder_fit_project_certify_decide
+        PASS [   0.160s] (567/716) geom::all curves_speed_upper_bound::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a
+        PASS [   0.055s] (568/716) geom::all curves_speed_upper_bound::the_bound_is_the_true_sup_on_the_weight_forty_parabola
+        PASS [   0.058s] (569/716) geom::all curves_speed_upper_bound::the_bound_reads_each_pair_against_its_own_spans_points
+        PASS [   0.053s] (570/716) geom::all curves_speed_upper_bound::the_pieces_converge_on_the_sup
+        PASS [   0.006s] (571/716) geom::all curves_split_at::boundary_and_outside_splits_refuse_typed
+        PASS [   0.006s] (572/716) geom::all curves_split_at::children_reproduce_the_parent_on_their_halves
+        PASS [   0.005s] (573/716) geom::all curves_split_at::rational_split_is_evaluation_invariant
+        PASS [   0.006s] (574/716) geom::all curves_split_at::split_at_an_existing_knot_and_repeated_splits
+        PASS [   0.016s] (575/716) geom::all curves_swaying_corner_meter::a_degree_one_rational_net_meters_its_exact_minimum
+        PASS [   0.061s] (576/716) geom::all curves_swaying_corner_meter::a_meter_read_before_a_session_is_not_served_inside_it
+        PASS [   2.505s] (577/716) geom::all curves_speed_upper_bound::the_bound_covers_random_rational_nets
+        PASS [   0.565s] (578/716) geom::all curves_swaying_corner_meter::a_swaying_corner_meters_positive_and_below_its_speed
+        PASS [   0.015s] (579/716) geom::all curves_swaying_corner_meter::a_uniform_weight_curve_meters_as_its_polynomial
+        PASS [   0.014s] (580/716) geom::all curves_swaying_corner_meter::an_equal_weight_curve_meters_no_worse_than_one_ulp_off
+        PASS [   0.005s] (581/716) geom::all curves_swaying_corner_meter::the_meter_memo_is_invisible_and_never_inherited
+        PASS [   0.299s] (582/716) geom::all curves_swaying_corner_meter::a_swaying_rational_corner_meters_positive_and_below_its_speed
+        PASS [   0.682s] (583/716) geom::all curves_swaying_corner_meter::the_meter_stays_below_the_speed_and_refuses_a_stall
+        PASS [   0.845s] (584/716) geom::all curves_swaying_corner_meter::the_rational_meter_stays_below_the_speed_and_refuses_a_stall
+        PASS [   0.006s] (585/716) geom::all dual_foot_tangent::the_true_curve_foot_and_distance_derivatives_are_zero
+        PASS [   0.006s] (586/716) geom::all dual_foot_tangent::the_true_surface_foot_and_distance_derivatives_are_zero
+        PASS [   0.062s] (587/716) geom::all every_suite_file_is_aggregated
+        PASS [   0.028s] (588/716) geom::all n3r1_probes::n3r1_dual64_box_is_the_value_box
+        PASS [   0.006s] (589/716) geom::all n3r1_probes::n3r1_extremal_angle_exactly_pi_is_a_point_interval
+        PASS [   0.005s] (590/716) geom::all n3r1_probes::n3r1_extremal_angle_exactly_pi_is_a_point_interval_at_interval
+        PASS [   7.118s] (591/716) geom::all curves_piece_coverage_meter::a_stall_in_any_piece_refuses_at_any_scale
+        PASS [   0.961s] (592/716) geom::all n3r1_probes::n3r1_interval_brackets_are_dominated_by_the_box
+        PASS [   0.006s] (593/716) geom::all net_finiteness::a_net_poisoned_in_one_channel_is_not_finite
+        PASS [   0.006s] (594/716) geom::all net_finiteness::a_net_poisoned_in_one_channel_yields_the_poison_box_on_every_axis
+        PASS [   0.006s] (595/716) geom::all net_finiteness::the_masquerade_evaluates_partly_finite_and_refuses_projection
+        PASS [   0.005s] (596/716) geom::all net_finiteness::the_mirror_with_a_finite_first_channel_is_not_finite_either
+        PASS [   0.005s] (597/716) geom::all net_finiteness::the_widened_answer_survives_a_lift
+        PASS [   0.006s] (598/716) geom::all net_finiteness_interval::a_net_poisoned_in_one_channel_is_not_finite_at_the_interval_scalar
+        PASS [   0.006s] (599/716) geom::all net_finiteness_interval::a_net_poisoned_in_one_channel_yields_the_poison_box_at_interval
+        PASS [   0.006s] (600/716) geom::all net_finiteness_interval::a_net_with_an_empty_enclosure_is_not_finite_at_interval
+        PASS [   0.006s] (601/716) geom::all net_finiteness_interval::the_masquerade_lifts_to_the_interval_scalar_channel_by_channel
+        PASS [   0.057s] (602/716) geom::all r2_turn_probes::a_spirics_defect_sup_bounds_the_speed_there_and_is_local
+        PASS [   0.057s] (603/716) geom::all r2_turn_probes::a_spirics_defect_sup_holds_at_f64_far_along_and_beside_the_pinch
+        PASS [   0.052s] (604/716) geom::all r2_turn_probes::r2_spiric_sup_is_finite_on_whole_ovals_and_bounds_the_speed
+        PASS [   0.242s] (605/716) geom::all r2_turn_probes::r2_the_turn_rule_is_sound_against_the_true_defect_length
+        PASS [   0.885s] (606/716) geom::all r2_turn_probes::r2_turn_defect_speed_hi_is_the_old_sup_widened_by_its_rounding_and_an_upper_bound
+        PASS [   1.159s] (607/716) geom::all r2_turn_probes::turn_defect_speeds_bound_the_speed_on_the_true_defect_at_f64_and_interval
+        PASS [   0.009s] (608/716) geom::all r2_turn_probes::turn_defect_speeds_bound_the_speed_where_it_meets_a_semi_axis
+        PASS [   0.745s] (609/716) geom::all recourse_roster::every_decided_name_is_read_and_every_site_is_listed
+        PASS [   0.008s] (610/716) geom::all span_bit_identity::every_span_door_is_bit_identical_to_its_retired_spelling
+        PASS [   0.011s] (611/716) geom::all span_bit_identity_ext::ders1_is_eval_and_deriv_bit_for_bit_in_every_lane
+        PASS [   0.079s] (612/716) geom::all span_bit_identity_ext::the_extended_corpus_is_bit_identical_to_the_retired_spellings
+        PASS [   0.006s] (613/716) geom::all surfaces_boxes::surface_box_is_the_control_net_hull_and_contains_samples
+        PASS [   0.005s] (614/716) geom::all surfaces_decoration_certified_coords::a_certified_net_crosses_unchanged
+        PASS [   0.005s] (615/716) geom::all surfaces_decoration_certified_coords::surface_certified_coords_refuses_a_violated_coefficient_per_channel
+        PASS [   0.005s] (616/716) geom::all surfaces_decoration_certified_coords::the_fixture_is_a_finite_bracket_that_cannot_certify
+        PASS [   0.005s] (617/716) geom::all surfaces_m5_pr7_ders3::an_invalid_span_pair_has_no_window_at_all
+        PASS [   0.005s] (618/716) geom::all surfaces_m5_pr7_ders3::ders3_agrees_with_ders_bit_for_bit_on_the_shared_block
+        PASS [   0.006s] (619/716) geom::all surfaces_m5_pr7_ders3::third_partials_match_central_differences_of_the_second_order_jet
+        PASS [   0.005s] (620/716) geom::all surfaces_m5_pr7_ders3::third_partials_of_a_bilinear_patch_vanish_exactly
+        PASS [   0.006s] (621/716) geom::all surfaces_m5_pr7_ders3::window_at_locates_every_number_and_evaluation_stays_finite_in_domain
+        PASS [   0.005s] (622/716) geom::all surfaces_m5_pr7_surface_projection::a_domain_edge_foot_clamps_to_the_edge_with_its_honest_distance
+        PASS [   0.005s] (623/716) geom::all surfaces_m5_pr7_surface_projection::a_wrong_sheet_seed_is_visible_in_the_distance_not_the_orthogonality
+        PASS [   0.005s] (624/716) geom::all surfaces_m5_pr7_surface_projection::an_overflowing_residual_refuses_rather_than_reporting_an_infinite_foot
+        PASS [   0.005s] (625/716) geom::all surfaces_m5_pr7_surface_projection::interior_foot_converges_with_honest_residuals
+        PASS [   0.005s] (626/716) geom::all surfaces_m5_pr7_surface_projection::poison_input_refuses_typed_and_never_panics
+        PASS [   0.005s] (627/716) geom::all surfaces_m5_pr7_surface_projection::projection_residual_matches_a_recomputation_from_the_reported_foot
+        PASS [   0.006s] (628/716) geom::all surfaces_m5_pr7_surface_projection::seeding_is_bit_deterministic
+        PASS [   0.052s] (629/716) geom::all surfaces_m5_pr7_surface_projection::selected_parameters_enter_the_foot_as_unknowns
+        PASS [   0.066s] (630/716) geom::all surfaces_m5_pr7_surface_projection::the_sweep_and_the_newton_jets_mint_their_unknowns
+        PASS [   0.005s] (631/716) geom::all surfaces_nurbs_surface::a_surface_knot_operation_that_would_write_a_zero_weight_is_refused
+        PASS [   0.019s] (632/716) geom::all surfaces_nurbs_surface::cylinder_patch_matches_analytic_cylinder
+        PASS [   0.005s] (633/716) geom::all surfaces_nurbs_surface::surface_construction_refusals_are_typed
+        PASS [   0.010s] (634/716) geom::all surfaces_nurbs_surface::surface_knot_algebra_is_evaluation_invariant
+        PASS [   0.005s] (635/716) geom::all surfaces_nurbs_surface::surface_nurbs_arm_evaluates_the_payload
+        PASS [   0.009s] (636/716) geom::all surfaces_nurbs_surface::surface_removal_bound_is_honest
+        PASS [   0.016s] (637/716) geom::all surfaces_nurbs_surface_interval::interval_surface_eval_contains_f64
+        PASS [   0.005s] (638/716) geom::all surfaces_nurbs_surface_interval::surface_poison_propagates
+        PASS [   0.005s] (639/716) geom::all surfaces_poison_parameter::a_poison_surface_parameter_evaluates_to_poison_in_every_dual_channel
+        PASS [   0.008s] (640/716) geom::all surfaces_rect_enclosure::a_few_ulp_meet_past_a_full_multiplicity_knot_is_enclosed_tightly
+        PASS [   0.024s] (641/716) geom::all surfaces_rect_enclosure::a_memoised_chart_keeps_readings_an_ulp_apart_apart
+        PASS [   0.245s] (642/716) geom::all surfaces_rect_enclosure::a_memoised_chart_restricts_each_cell_as_the_plain_chart_does
+        PASS [   0.570s] (643/716) geom::all surfaces_rect_enclosure::a_rational_walls_jet_does_not_move_with_the_wall
+        PASS [   0.058s] (644/716) geom::all surfaces_rect_enclosure::a_rational_walls_jet_is_tight_against_its_own_range
+        PASS [   0.006s] (645/716) geom::all surfaces_rect_enclosure::a_rectangle_past_the_knot_domain_is_poison
+        PASS [   0.034s] (646/716) geom::all surfaces_rect_enclosure::a_swept_circles_partials_over_a_45_degree_cell_are_enclosed_near_their_range
+        PASS [   0.240s] (647/716) geom::all surfaces_rect_enclosure::rect_enclosure_contains_every_sampled_point_of_its_rectangle
+        PASS [   2.620s] (648/716) geom::all surfaces_rect_enclosure::rect_jet_contains_every_sampled_partial_of_its_rectangle
+        PASS [   0.139s] (649/716) geom::all surfaces_rect_enclosure::rect_jet_contains_the_exact_mixed_partial_of_a_fixed_rational_net
+        PASS [  10.721s] (650/716) geom::all depth_gap_rounding::a_nested_tori_depth_gap_at_f64_is_never_over_the_true_gap
+        PASS [   0.009s] (651/716) geom::all surfaces_rect_enclosure::rect_jet_refuses_a_piece_whose_middle_overflows
+        PASS [   0.007s] (652/716) geom::all surfaces_rect_enclosure::rect_jet_refuses_a_weight_not_certified_positive
+        PASS [   0.006s] (653/716) geom::all surfaces_review_m2_pr1::a_stated_non_unit_axis_is_squared_into_the_frame
+        PASS [   0.006s] (654/716) geom::all surfaces_review_m2_pr1::all_partials_match_finite_differences
+        PASS [   0.005s] (655/716) geom::all surfaces_review_m2_pr1::basis_equator_is_not_a_seam
+        PASS [   0.005s] (656/716) geom::all surfaces_review_m2_pr1::basis_non_unit_is_orthogonal_but_not_orthonormal
+        PASS [   0.005s] (657/716) geom::all surfaces_review_m2_pr1::bulge_arc_carrier_composes
+        PASS [   0.006s] (658/716) geom::all surfaces_review_m2_pr1::cone_apex_poison_and_near_apex_honesty
+        PASS [   0.007s] (659/716) geom::all surfaces_review_m2_pr1::copysign_sign_tangent_discard_at_the_jump
+        PASS [   0.009s] (660/716) geom::all surfaces_review_m2_pr1::floor_at_integers_and_ulp_neighbors
+        PASS [   0.008s] (661/716) geom::all surfaces_review_m2_pr1::latitude_conventions
+        PASS [   0.007s] (662/716) geom::all surfaces_review_m2_pr1::project_association_is_the_documented_one
+        PASS [   0.005s] (663/716) geom::all surfaces_review_m2_pr1::purity_same_bits_in_same_bits_out
+        PASS [   0.004s] (664/716) geom::all surfaces_review_m2_pr1::reduce_periodic_across_magnitudes_and_periods
+        PASS [   0.004s] (665/716) geom::all surfaces_review_m2_pr1::reduce_periodic_dual_value_bit_identity
+        PASS [   0.009s] (666/716) geom::all surfaces_review_m2_pr1::reduce_periodic_seam_blur_is_unclamped
+        PASS [   0.004s] (667/716) geom::all surfaces_review_m2_pr1::revolve_composition_dry_run
+        PASS [   0.004s] (668/716) geom::all surfaces_review_m2_pr1::seam_at_uref_everywhere
+        PASS [   0.004s] (669/716) geom::all surfaces_review_m2_pr1::tier3_style_cache_certification
+        PASS [   0.004s] (670/716) geom::all surfaces_review_m2_pr1::tilted_sphere_matches_rodrigues_oracle
+        PASS [   0.004s] (671/716) geom::all surfaces_review_m2_pr1::torus_duv_hand_computed
+        PASS [   0.004s] (672/716) geom::all surfaces_review_m2_pr1_interval::basis_interval_contains_f64
+        PASS [   0.004s] (673/716) geom::all surfaces_review_m2_pr1_interval::copysign_interval_containment_and_tightness
+        PASS [   0.005s] (674/716) geom::all surfaces_review_m2_pr1_interval::decoration_chain_through_reduce_and_eval
+        PASS [   0.005s] (675/716) geom::all surfaces_review_m2_pr1_interval::dual_interval_consumer_chain
+        PASS [   0.004s] (676/716) geom::all surfaces_review_m2_pr1_interval::floor_jacobian_endpoint_touching_integers
+        PASS [   0.005s] (677/716) geom::all surfaces_review_m2_pr1_interval::floor_mean_value_enclosure_empirical
+        PASS [   0.004s] (678/716) geom::all surfaces_review_m2_pr1_interval::reduce_periodic_dual_interval_value_bit_identity
+        PASS [   0.008s] (679/716) geom::all surfaces_review_m2_pr1_interval::reduce_periodic_interval_contains_f64_everywhere
+        PASS [   0.004s] (680/716) geom::all surfaces_review_m2_pr1_interval::reduce_periodic_seam_box_derivative
+        PASS [   0.007s] (681/716) geom::all surfaces_review_m2_pr1_interval::tier3_interval_certification
+        PASS [   0.005s] (682/716) geom::all surfaces_review_m2_pr1_interval::wide_box_images_contain_sampled_f64_images
+        PASS [   0.004s] (683/716) geom::all surfaces_review_m5_pr3_attack::f3_surface_jet_matches_central_differences
+        PASS [   0.007s] (684/716) geom::all surfaces_review_m5_pr3_attack::f4_surface_removal_bound_honest_u_and_v
+        PASS [   0.005s] (685/716) geom::all surfaces_review_m5_pr3_attack::f5_surface_knot_algebra_invariant_both_directions
+        PASS [   0.004s] (686/716) geom::all surfaces_review_m5_pr3_attack::row_major_layout_pinned_by_corner_interpolation
+        PASS [   0.007s] (687/716) geom::all surfaces_review_m5_pr3_attack_interval::f1_surface_kink_line_boxes_contain_f64
+        PASS [   0.007s] (688/716) geom::all surfaces_s32_jet_projection::eval_agrees_bitwise_with_the_jets_point
+        PASS [   0.016s] (689/716) geom::all surfaces_s32_jet_projection::every_accessor_is_bit_identical_to_the_jet_field_it_names
+        PASS [   0.009s] (690/716) geom::all surfaces_s32_jet_projection::normal_is_du_cross_dv_normalized
+        PASS [   0.010s] (691/716) geom::all surfaces_second_quotients::the_second_quotients_are_the_partials_pointwise
+        PASS [   0.004s] (692/716) geom::all surfaces_span_window_pairing::a_window_answers_for_its_own_surface
+        PASS [   0.010s] (693/716) geom::all surfaces_span_window_pairing::bicubic_reads_exactly_its_tensor_window
+        PASS [   0.007s] (694/716) geom::all surfaces_span_window_pairing::interior_multiplicity_reads_exactly_its_tensor_window
+        PASS [   0.007s] (695/716) geom::all surfaces_span_window_pairing::mixed_degrees_read_exactly_their_tensor_window
+        PASS [   0.004s] (696/716) geom::all surfaces_span_window_pairing::the_constructor_relates_the_net_to_the_vectors_by_count_alone
+        PASS [   0.004s] (697/716) geom::all surfaces_span_window_pairing::the_stride_and_both_vectors_come_from_the_windows_surface
+        PASS [   0.600s] (698/716) geom::all surfaces_stretch_floor::a_rational_half_cylinder_reads_positive
+        PASS [   0.007s] (699/716) geom::all surfaces_stretch_floor::a_unit_weight_rectangle_reads_its_exact_floors
+        PASS [   0.250s] (700/716) geom::all surfaces_stretch_floor::each_ratio_divides_by_its_own_weight_power
+        PASS [  12.657s] (701/716) geom::all n3r1_probes::n3r1_f64_adversarial_corpus_is_contained_at_zero_pad
+        PASS [   2.795s] (702/716) geom::all surfaces_stretch_floor::the_floors_hold_on_curved_rational_nets
+        PASS [   0.413s] (703/716) geom::all surfaces_stretch_floor::the_piece_schedule_reaches_a_wide_arc
+        PASS [   0.009s] (704/716) geom::all surfaces_stretch_floor::uniformly_scaled_weights_read_the_same_floors
+        PASS [   0.259s] (705/716) geom::all surfaces_stretch_sup::at_unit_weights_the_bound_is_at_most_the_control_difference_bound
+        PASS [   0.130s] (706/716) geom::all surfaces_stretch_sup::each_cell_reads_its_own_least_weight
+        PASS [   0.197s] (707/716) geom::all surfaces_stretch_sup::six_decades_of_weight_are_covered
+        PASS [  13.696s] (708/716) geom::all surfaces_rect_enclosure::rect_jet_contains_the_exact_partials_of_translated_rational_nets
+        PASS [  10.121s] (709/716) geom::all surfaces_stretch_floor::the_per_axis_floors_reach_past_the_area_ceiling
+        PASS [   0.008s] (710/716) geom::all surfaces_value_views::a_dual_interval_view_is_the_plain_interval_evaluation_at_a_place
+        PASS [   0.006s] (711/716) geom::all surfaces_value_views::a_dual_views_its_value_part_and_a_place_reads_its_value_bit_for_bit
+        PASS [   0.005s] (712/716) geom::all surfaces_value_views::a_scalar_that_is_its_own_value_channel_views_itself
+        PASS [   0.006s] (713/716) geom::all surfaces_value_views::at_sym_the_view_borrows_and_each_place_is_its_own_unknown
+        PASS [   0.858s] (714/716) geom::all surfaces_stretch_sup::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a
+        PASS [  11.118s] (715/716) geom::all surfaces_stretch_sup::the_bound_covers_random_rational_nets
+        SLOW [> 60.000s] (───────) geom curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples
+        SLOW [>120.000s] (───────) geom curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples
+        PASS [ 142.519s] (716/716) geom curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples
+────────────
+     Summary [ 145.058s] 716 tests run: 716 passed (1 slow), 7 skipped

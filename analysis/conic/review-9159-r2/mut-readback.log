@@ -1,0 +1,30 @@
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+   Compiling topo v0.0.0 (/home/user/cad/crates/topo)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 00s
+────────────
+ Nextest run ID 12408ab0-353a-4950-a3f2-3834b5a25848 with nextest profile: default
+    Starting 21 tests across 4 binaries (8975 tests skipped)
+        PASS [   0.012s] ( 1/21) geom-brep carrier_resolution::tests::the_resolution_reads_the_window_not_the_origin
+        PASS [   0.007s] ( 2/21) geom-brep pcurve_cache::incidence::anchored_rows::the_anchored_slack_sums_its_offsets_bounds
+        PASS [   0.020s] ( 3/21) geom-brep implicit::conic_tests::an_anchored_points_running_bound_holds_against_its_exact_sum
+        PASS [   0.040s] ( 4/21) geom-brep::all cert1_r1_probes::probe_interval_pole_anchored_hemisphere_certifies
+        PASS [   0.008s] ( 5/21) geom-brep::all cert1_r1_probes::probe_rimless_pole_split_anchored_at_poles
+        PASS [   0.056s] ( 6/21) geom-brep pcurve_cache::ruling_reading_rows::the_reading_is_anchored_where_the_image_is
+        PASS [   0.009s] ( 7/21) geom-brep::all review_arceval_r1_probes::p2_anchored_width_is_bounded_by_center_width_plus_far_anchor_slack
+        PASS [   0.006s] ( 8/21) geom-brep::all review_arceval_r1_probes::p2b_on_a_short_sub_arc_the_anchored_form_is_strictly_tighter_everywhere
+        PASS [   0.009s] ( 9/21) topo chord_join::section_end_rows::a_chord_carries_the_tables_reading_of_the_plane
+        PASS [   0.007s] (10/21) topo chord_join::section_end_rows::a_definite_miss_within_the_resolution_is_the_carriers
+        PASS [   0.007s] (11/21) topo chord_join::section_end_rows::a_resolved_carriers_pin_is_the_inputs_by_provenance
+        PASS [   0.027s] (12/21) geom-brep::all revolved_point_anchor::end_anchored_chains_stay_at_the_f64_floor
+        PASS [   0.008s] (13/21) topo chord_join::section_end_rows::a_torus_square_to_its_axis_is_read_square
+        PASS [   0.009s] (14/21) topo chord_join::section_end_rows::an_unresolved_carriers_pin_is_a_kernel_limitation
+        PASS [   0.007s] (15/21) topo chord_join::section_end_rows::what_no_reading_explains_stays_the_gates
+        PASS [   0.286s] (16/21) geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier
+        PASS [   0.288s] (17/21) geom-brep carrier_resolution::tests::a_far_centred_section_stands_at_the_scale_its_form_is_stored_at
+        PASS [   0.023s] (18/21) topo::all euler_site_pcurve_rows::a_kef_minting_whose_dead_half_anchored_the_loop_keeps_the_pass_rows
+        PASS [   0.021s] (19/21) topo::all euler_site_pcurve_rows::a_kef_whose_dead_half_anchored_the_loop_keeps_the_pass_rows
+        PASS [   0.211s] (20/21) topo::all a_verdict_moves_only_the_faces_it_read::a_far_anchored_lean_kiss_measures_its_sum
+        PASS [   0.421s] (21/21) topo::all a_verdict_moves_only_the_faces_it_read::a_turned_cube_kissing_a_far_anchored_corner_measures_its_sum
+────────────
+     Summary [   0.551s] 21 tests run: 21 passed, 8975 skipped

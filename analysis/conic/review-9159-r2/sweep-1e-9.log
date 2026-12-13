@@ -1,0 +1,93 @@
+   Compiling num-traits v0.2.19
+   Compiling either v1.16.0
+   Compiling slotmap v1.1.1
+   Compiling getrandom v0.4.3
+   Compiling rayon v1.12.0
+   Compiling tempfile v3.27.0
+   Compiling ppv-lite86 v0.2.21
+   Compiling rusty-fork v0.3.1
+   Compiling rand_chacha v0.9.0
+   Compiling rand v0.9.5
+   Compiling num-integer v0.1.46
+   Compiling spade v2.15.1
+   Compiling num-bigint v0.4.8
+   Compiling proptest v1.11.0
+   Compiling geom-core v0.0.0 (/home/user/cad/crates/geom-core)
+   Compiling bvh v0.0.0 (/home/user/cad/crates/bvh)
+   Compiling profile v0.0.0 (/home/user/cad/crates/profile)
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+   Compiling geom-brep v0.0.0 (/home/user/cad/crates/geom-brep)
+   Compiling topo v0.0.0 (/home/user/cad/crates/topo)
+   Compiling step-export v0.0.0 (/home/user/cad/crates/step-export)
+   Compiling mesh v0.0.0 (/home/user/cad/crates/mesh)
+   Compiling sweep v0.0.0 (/home/user/cad/crates/sweep)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 5m 36s
+────────────
+ Nextest run ID 1830ff71-3767-4232-af0e-dedd2ac79472 with nextest profile: default
+    Starting 5 tests across 1 binary (4405 tests skipped)
+       START [         ] (1/5) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+
+running 1 test
+test section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.68s
+
+        PASS [   0.730s] (1/5) sweep::all section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_split_and_its_lever_builds
+       START [         ] (2/5) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+
+running 1 test
+test section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.18s
+
+        PASS [   0.196s] (2/5) sweep::all section_end_poses::a_section_end_reads_the_same_wherever_the_part_sits
+       START [         ] (3/5) sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+
+running 1 test
+test section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 1.27s
+
+        PASS [   1.289s] (3/5) sweep::all section_end_poses::a_section_ends_own_rounding_is_a_kernel_limitation
+       START [         ] (4/5) sweep::all section_end_poses::rv_probe_builds_perturbed
+
+running 1 test
+RV eps 1e-9 t 1e-3 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 d+ulp -1.0000000000000003e-9: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.0000000000000003e-9, None, ZeroWord(0))), terminal_sliver: false
+RV eps 1e-9 t 1e-3 d-ulp -9.999999999999999e-10: BUILDS
+RV eps 1e-9 t 1e-3 -d 1e-9: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-9 t 1e-3 d*(1+1e-12) -1.0000000000010001e-9: ERR Reduce(SliverSection { vertex: VertexKey(1v1), diag: Indeterminate { margin: MarginDiag(Value(1.0000000000010001e-9, None, ZeroWord(0))), terminal_sliver: false
+RV eps 1e-9 t 1e-3 d*(1-1e-12) -9.99999999999e-10: BUILDS
+RV eps 1e-9 t 1e-3 d*(1-1e-7) -9.999999e-10: BUILDS
+RV eps 1e-9 t 1e-3 d*(1-2e-7) -9.999998e-10: BUILDS
+RV eps 1e-9 t 1e-3 x0 0 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 x0 0 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-9 t 1e-3 x0 1 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 x0 1 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-9 t 1e-3 x0 30 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 x0 30 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-9 t 1e-3 x0 900 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 x0 900 -d: refuses OnPlane Some("carrier_endpoint_end")
+RV eps 1e-9 t 1e-3 x0 -500 d -1e-9: BUILDS
+RV eps 1e-9 t 1e-3 x0 -500 -d: refuses OnPlane Some("carrier_endpoint_end")
+
+thread 'section_end_poses::rv_probe_builds_perturbed' (18223) panicked at crates/sweep/src/test_support/keyed.rs:123:6:
+the fixture's profile extrudes: NotFinished { findings: NotFinished { findings: [OutsideSessionBox { walls: PastWalls([PastWall { wall: BoxWall { axis: X, positive: true }, margin: MarginDiag(Value(-2001.0, None, ZeroWord(0))) }]) }] } }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test section_end_poses::rv_probe_builds_perturbed ... FAILED
+
+failures:
+
+failures:
+    section_end_poses::rv_probe_builds_perturbed
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4409 filtered out; finished in 0.65s
+
+        FAIL [   0.664s] (4/5) sweep::all section_end_poses::rv_probe_builds_perturbed
+  Cancelling due to test failure: 
+────────────
+     Summary [   2.896s] 4/5 tests run: 3 passed, 1 failed, 4405 skipped
+        FAIL [   0.664s] (4/5) sweep::all section_end_poses::rv_probe_builds_perturbed
+warning: 1/5 tests were not run due to test failure (run with --no-fail-fast to run all tests, or run with --max-fail)
+error: test run failed
+EXIT 100

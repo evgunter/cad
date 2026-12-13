@@ -1,0 +1,177 @@
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.77s
+────────────
+ Nextest run ID 6a42dc6c-6ebd-4ddd-82ca-560573e7bed2 with nextest profile: default
+    Starting 126 tests across 2 binaries (597 tests skipped)
+        PASS [   0.010s] (  1/126) geom cover::chart_rows::a_rectangles_cover_reads_no_distance_from_its_own_points
+        PASS [   0.012s] (  2/126) geom cover::chart_rows::a_rectangles_support_along_a_direction_is_the_same_in_every_pose
+        PASS [   0.005s] (  3/126) geom cover::tests::a_borrowed_conic_and_each_direction_door_read_the_conic
+        PASS [   0.008s] (  4/126) geom cover::tests::a_cancelling_segment_end_is_enclosed_at_interval
+        PASS [   0.008s] (  5/126) geom cover::tests::a_carriers_surface_reads_its_level_about_its_own_site
+        PASS [   0.014s] (  6/126) geom cover::tests::a_centre_held_arcs_farthest_distance_holds_a_pieces_crest
+        PASS [   0.010s] (  7/126) geom cover::tests::a_circle_about_the_line_reads_its_radius_in_either_sense
+        PASS [   0.005s] (  8/126) geom cover::tests::a_closed_arcs_range_at_interval_is_decided
+        PASS [   0.025s] (  9/126) geom cover::tests::a_cones_frustum_holds_its_surface_on_any_frame
+        PASS [   0.005s] ( 10/126) geom cover::tests::a_convex_hulls_least_distance_reaches_between_its_pieces
+        PASS [   0.005s] ( 11/126) geom cover::tests::a_cover_proposes_the_sites_it_is_measured_about
+        PASS [   0.008s] ( 12/126) geom cover::tests::a_crest_beside_a_far_anchor_reads_at_the_arcs_scale
+        PASS [   0.099s] ( 13/126) geom cover::tests::a_bracketed_tube_encloses_every_torus_it_admits
+        PASS [   0.030s] ( 14/126) geom cover::tests::a_curves_pieces_read_as_each_pieces_cover_does
+        PASS [   0.014s] ( 15/126) geom cover::tests::a_dual_and_a_symbolic_cover_read_the_f64_bounds
+        PASS [   0.010s] ( 16/126) geom cover::tests::a_far_sections_cover_holds_its_stored_arc
+        PASS [   0.007s] ( 17/126) geom cover::tests::a_hull_folded_on_the_right_reads_another_ball_than_on_the_left
+        PASS [   0.211s] ( 18/126) geom cover::chart_rows::an_arc_windows_extent_is_held_at_every_width_and_phase
+        PASS [   0.009s] ( 19/126) geom cover::tests::a_hull_of_small_pieces_reads_the_ball_about_its_box
+        PASS [   0.008s] ( 20/126) geom cover::tests::a_hulls_ball_reaches_each_parts_far_side_in_either_order
+        PASS [   0.063s] ( 21/126) geom cover::tests::a_hull_of_a_hundred_thousand_covers_is_read_and_dropped_on_a_small_stack
+        PASS [   0.009s] ( 22/126) geom cover::tests::a_meets_ball_is_its_boxs_where_the_pieces_overlap_in_part
+        PASS [   0.008s] ( 23/126) geom cover::tests::a_negative_radius_occupies_what_its_magnitude_or_its_locus_names
+        PASS [   0.005s] ( 24/126) geom cover::tests::a_non_finite_datum_builds_no_cover
+        PASS [   0.175s] ( 25/126) geom cover::tests::a_curves_cover_over_a_span_holds_it
+        PASS [   0.025s] ( 26/126) geom cover::tests::a_point_set_and_a_net_hold_their_points
+        PASS [   0.012s] ( 27/126) geom cover::tests::a_tilted_circle_arcs_range_at_interval_is_decided
+        PASS [   0.005s] ( 28/126) geom cover::tests::a_tube_reads_its_core_at_its_minor_radius
+        PASS [   0.021s] ( 29/126) geom cover::tests::a_shell_reads_a_nearby_core_no_nearer_than_its_points
+        PASS [   0.005s] ( 30/126) geom cover::tests::a_whole_circle_is_its_turn_whatever_its_seam
+        PASS [   0.005s] ( 31/126) geom cover::tests::an_arcs_cover_reads_no_farther_than_its_whole_conics_piece
+        PASS [   0.007s] ( 32/126) geom cover::tests::an_ellipses_nearest_distance_reads_its_annulus
+        PASS [   0.006s] ( 33/126) geom cover::tests::gauge_rows::a_box_about_the_ellipses_centre_reads_a_certified_enclosure
+        PASS [   0.005s] ( 34/126) geom cover::tests::gauge_rows::a_circle_and_a_line_site_read_their_closed_forms
+        PASS [   0.006s] ( 35/126) geom cover::tests::gauge_rows::a_degenerate_ellipse_reads_its_own_distance_and_no_nan
+        PASS [   0.014s] ( 36/126) geom cover::tests::gauge_rows::a_point_between_the_semi_axes_reads_its_distance
+        PASS [   0.007s] ( 37/126) geom cover::tests::gauge_rows::a_thin_ellipses_cover_reads_its_minor_semi_axis_beside_its_minor_vertex
+        PASS [   0.005s] ( 38/126) geom cover::tests::gauge_rows::a_thin_far_arc_held_ellipse_reads_its_minor_semi_axis_to_an_ulp_and_its_interval_low_end_under_the_truth
+        PASS [   0.007s] ( 39/126) geom cover::tests::gauge_rows::an_anchored_covers_near_reading_is_the_greater_of_its_chords_and_its_gauge
+        PASS [   0.175s] ( 40/126) geom cover::tests::a_meet_holds_what_lies_in_both_and_a_hull_what_lies_in_either
+        PASS [   0.010s] ( 41/126) geom cover::tests::gauge_rows::an_undecided_determinant_reads_zero_from_below_and_keeps_its_decoration
+        PASS [   0.033s] ( 42/126) geom cover::tests::gauge_rows::the_gauge_holds_on_sheared_conjugate_diameters
+        PASS [   0.006s] ( 43/126) geom cover::tests::gauge_rows::the_gauge_reads_its_closed_form
+        PASS [   0.138s] ( 44/126) geom cover::tests::gauge_rows::a_site_beside_the_curve_reads_its_distance_to_its_rounding
+        PASS [   0.005s] ( 45/126) geom cover::tests::gauge_rows::the_least_semi_axis_holds_on_a_sheared_thin_pair
+        PASS [   0.008s] ( 46/126) geom cover::tests::gauge_rows::the_gauges_sigma_is_the_least_semi_axis_on_a_near_circle_and_a_thin_ellipse
+        PASS [   0.537s] ( 47/126) geom cover::chart_rows::a_rectangles_support_holds_its_points_within_a_few_per_cent_of_their_range
+        PASS [   0.289s] ( 48/126) geom cover::tests::gauge_rows::an_arcs_near_reading_is_under_the_distance_and_within_its_factor
+        PASS [   0.008s] ( 49/126) geom cover::tests::held_arc_rows::the_interval_support_along_the_arcs_own_normal_is_a_rounding_of_its_semi_axis
+        PASS [   0.038s] ( 50/126) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_over_a_long_window_reads_its_arc_at_its_offset_from_the_middle
+        PASS [   0.020s] ( 51/126) geom cover::tests::held_arc_sweep::a_far_arc_held_ellipse_reads_a_point_of_its_arc_at_its_rounding
+        PASS [   0.149s] ( 52/126) geom cover::tests::held_arc_sweep::a_large_far_centre_held_ellipse_reads_its_points_at_their_rounding
+        PASS [   0.198s] ( 53/126) geom cover::tests::held_arc_sweep::an_arc_held_cover_holds_its_stored_arc_over_every_window
+        PASS [   0.006s] ( 54/126) geom cover::tests::held_arc_sweep::the_interval_box_of_a_world_plane_arc_held_ellipse_is_of_its_size
+        PASS [   0.006s] ( 55/126) geom cover::tests::held_arc_sweep::the_nearest_distance_from_a_point_of_a_short_far_arc_is_zero_to_its_rounding
+        PASS [   0.150s] ( 56/126) geom cover::tests::the_axial_pieces_hold_their_solids
+        PASS [   0.304s] ( 57/126) geom cover::tests::the_chart_patches_hold_their_image
+        PASS [   0.007s] ( 58/126) geom cover::tests::the_farthest_distance_from_a_point_by_a_short_arc_is_the_chord
+        PASS [   0.006s] ( 59/126) geom cover::tests::the_lattice_keeps_what_was_proved_and_what_was_not_known
+        PASS [   0.007s] ( 60/126) geom cover::tests::the_nearest_distance_from_a_line_just_off_the_locus_is_the_offset
+        PASS [   0.007s] ( 61/126) geom cover::tests::the_nearest_distance_just_off_the_surface_is_the_offset
+        PASS [   0.006s] ( 62/126) geom cover::tests::the_tubes_support_is_r_times_the_cross_part_plus_r
+        PASS [   0.234s] ( 63/126) geom cover::tests::the_whole_carrier_covers_hold_the_sphere_and_the_torus
+        PASS [   0.006s] ( 64/126) geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point
+        PASS [   0.005s] ( 65/126) geom curves::conic::door_rows::a_points_height_over_the_plane_is_read_from_the_stored_point
+        PASS [   0.008s] ( 66/126) geom curves::conic::door_rows::a_straddling_slope_encloses_every_members_roots
+        PASS [   0.005s] ( 67/126) geom curves::conic::door_rows::an_exact_touch_at_the_anchor_reads_the_anchor
+        PASS [   0.005s] ( 68/126) geom curves::conic::door_rows::roots_symmetric_about_the_anchor_read_tight_where_its_slope_straddles_zero
+        PASS [   0.006s] ( 69/126) geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point
+        PASS [   0.006s] ( 70/126) geom curves::conic::polynomial_rows::a_range_holds_the_window
+        PASS [   0.005s] ( 71/126) geom curves::conic::polynomial_rows::a_squared_distance_is_the_points_own_within_its_bound
+        PASS [   0.006s] ( 72/126) geom curves::conic::polynomial_rows::the_half_angle_coefficients_are_the_value_about_the_anchor
+        PASS [   0.005s] ( 73/126) geom curves::conic::polynomial_rows::the_jet_is_the_values_derivatives
+        PASS [   0.005s] ( 74/126) geom curves::conic::polynomial_rows::the_positions_point_is_the_evaluators
+        PASS [   0.005s] ( 75/126) geom curves::conic::tests::a_circle_radius_across_zero_constructs_and_its_speeds_bound_it
+        PASS [   0.009s] ( 76/126) geom curves::conic::tests::a_point_beside_the_anchor_holds_to_its_own_rounding_at_every_phase
+        PASS [   0.005s] ( 77/126) geom curves::conic::tests::a_poison_seam_turn_panics_at_construction
+        FAIL [   0.005s] ( 78/126) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+  stdout ───
+
+    running 1 test
+    test curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor ... FAILED
+
+    failures:
+
+    failures:
+        curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 309 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor' (2898) panicked at crates/geom/src/curves/conic.rs:2859:21:
+    (0.7, 0.3) at (1.0, 0.0), turned: 2.785989495240623e0 off the original at -3
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.041s] ( 79/126) geom curves::conic::tests::a_re_seam_stores_what_a_half_turn_written_out_stores
+        PASS [   0.009s] ( 80/126) geom curves::conic::tests::a_re_seamed_arc_held_ellipse_reads_back_lifts_and_moves_as_itself
+        PASS [   0.005s] ( 81/126) geom curves::conic::tests::an_arc_held_ellipse_centred_elsewhere_is_translated_whole
+        PASS [   0.005s] ( 82/126) geom curves::conic::tests::an_arc_held_ellipse_reads_from_its_anchor
+        PASS [   0.005s] ( 83/126) geom curves::conic::tests::an_ellipses_restatements_are_the_four_exact_ones_of_its_sign_patterns
+        PASS [   0.005s] ( 84/126) geom curves::conic::tests::an_enclosure_across_zero_constructs_and_its_speeds_bound_it
+        PASS [   0.005s] ( 85/126) geom curves::conic::tests::running_an_ellipse_back_is_its_own_door_and_not_a_frames_reversal
+        PASS [   0.005s] ( 86/126) geom curves::conic::tests::the_arc_held_offsets_bound_holds_each_charge_it_names
+        PASS [   0.005s] ( 87/126) geom curves::conic::tests::the_conic_readings_are_the_carriers_own
+        PASS [   0.004s] ( 88/126) geom curves::conic::tests::the_running_offsets_are_the_plain_ones_to_the_bit
+        PASS [   0.005s] ( 89/126) geom curves::conic::tests::the_walk_names_an_arc_held_ellipses_anchor_and_phase
+        PASS [   0.005s] ( 90/126) geom curves::tests::the_conic_doors_decide_their_frames_dimensionless
+        PASS [   0.009s] ( 91/126) geom curves::tests::the_conic_doors_refuse_a_frame_with_no_basis_and_keep_the_squared_bits
+        PASS [   0.016s] ( 92/126) geom frame::tests::a_frames_rounding_covers_its_defect_through_a_chain_of_turns
+        PASS [   0.005s] ( 93/126) geom test_support::held_arc::tests::a_point_of_a_carrier_holding_the_arc_re_values_with_its_angle
+        PASS [   0.005s] ( 94/126) geom test_support::held_arc::tests::a_point_of_the_held_arc_re_values_with_its_angle
+        PASS [   0.004s] ( 95/126) geom test_support::held_arc::tests::the_arc_lies_on_its_circle_at_f64
+        PASS [   1.578s] ( 96/126) geom cover::tests::held_arc_rows::an_arc_held_extent_holds_both_its_ends
+        PASS [   0.372s] ( 97/126) geom::all curves_accel_upper_bound::the_bound_covers_the_named_carriers
+        PASS [   0.008s] ( 98/126) geom::all curves_cover_box_against_the_whole_span_eval::a_closed_form_arcs_cover_box_is_its_whole_span_evaluation_and_aabb_steps_it_out
+        PASS [   0.019s] ( 99/126) geom::all curves_cover_box_against_the_whole_span_eval::a_rational_arcs_cover_box_is_finite_where_its_whole_span_evaluation_is_the_line
+        PASS [   0.005s] (100/126) geom::all curves_cover_box_against_the_whole_span_eval::a_spline_window_with_bracket_ends_reads_its_whole_net
+        PASS [   0.007s] (101/126) geom::all curves_cover_box_against_the_whole_span_eval::at_a_crest_of_an_inexact_square_the_cover_reads_at_most_two_ulps_out
+        PASS [   0.005s] (102/126) geom::all curves_param_near::a_tiny_span_still_recovers_the_parameter
+        PASS [   0.005s] (103/126) geom::all curves_param_near::both_winding_senses_recover_the_parameter
+        PASS [   0.005s] (104/126) geom::all curves_param_near::the_ellipse_arm_recovers_the_eccentric_anomaly
+        PASS [   0.005s] (105/126) geom::all curves_param_near::the_midpoint_anchor_recovers_the_parameter_on_the_spans_own_period
+        PASS [   0.005s] (106/126) geom::all curves_param_near::the_retired_seam_anchored_form_selects_the_same_branch
+        PASS [   0.005s] (107/126) geom::all curves_param_near_interval::the_anchored_form_costs_the_lane_a_few_ulps_and_no_selection
+        PASS [   0.142s] (108/126) geom::all curves_piece_coverage_meter::a_finer_schedule_can_read_lower_on_a_degree_ten_net
+        PASS [   0.077s] (109/126) geom::all curves_piece_coverage_meter::a_high_degree_net_keeps_its_piece_reading
+        PASS [   0.490s] (110/126) geom::all curves_piece_coverage_meter::a_random_interior_stall_refuses
+        PASS [   0.044s] (111/126) geom::all curves_piece_coverage_meter::a_stall_at_extreme_scales_refuses
+        PASS [   3.134s] (112/126) geom cover::tests::held_arc_rows::an_arc_held_cover_encloses_its_stored_points_at_interval
+        FAIL [   1.530s] (113/126) geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+  stdout ───
+
+    running 1 test
+    a, worst miss in u·(|p| + |p − A|): minted, seamed near 1.4, turned a quarter
+    1e0: [357614117608845.375, 357614117608845.375, 875526705748417.250]
+    1e2: [2170577714755751.500, 2170577714755751.500, 2955923609975802.000]
+    1e4: [2121185420651124.750, 2121185420651124.750, 3079938793608121.000]
+    1e6: [2120487759130365.000, 2120487759130365.000, 3080957735289132.000]
+    test curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale ... FAILED
+
+    failures:
+
+    failures:
+        curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 412 filtered out; finished in 1.53s
+
+  stderr ───
+
+    thread 'curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale' (2936) panicked at crates/geom/tests/curves/anchored_resolution.rs:151:13:
+    a 1e0, minted: a miss of 357614117608845.4 u·(|p| + |p − A|)
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.006s] (114/126) geom::all curves_piece_coverage_meter::each_chord_assembly_still_decides_a_carrier
+        PASS [   0.005s] (115/126) geom::all curves_piece_coverage_meter::only_the_piece_assembly_abstains
+        PASS [   3.451s] (116/126) geom cover::tests::held_arc_rows::an_arc_held_cover_holds_its_stored_points_at_f64
+        PASS [   0.718s] (117/126) geom::all curves_piece_coverage_meter::a_stall_in_any_piece_refuses
+        PASS [   0.056s] (118/126) geom::all curves_speed_upper_bound::six_decades_of_weight_are_covered
+        PASS [   0.419s] (119/126) geom::all curves_piece_coverage_meter::the_join_never_reads_below_the_chord_assemblies
+        PASS [   0.155s] (120/126) geom::all curves_speed_upper_bound::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a
+        PASS [   0.205s] (121/126) geom::all surfaces_stretch_sup::six_decades_of_weight_are_covered
+        PASS [   0.688s] (122/126) geom::all curves_review_m5_pr4_adversarial::f1_bound_covers_data_deviation_randomized
+        PASS [   0.809s] (123/126) geom::all surfaces_stretch_sup::the_bound_covers_the_named_carriers_and_never_reads_above_recipe_a
+        PASS [   2.481s] (124/126) geom::all curves_speed_upper_bound::the_bound_covers_random_rational_nets
+        PASS [   7.077s] (125/126) geom::all curves_piece_coverage_meter::a_stall_in_any_piece_refuses_at_any_scale
+        PASS [  10.982s] (126/126) geom::all surfaces_stretch_sup::the_bound_covers_random_rational_nets
+────────────
+     Summary [  15.420s] 126 tests run: 124 passed, 2 failed, 597 skipped
+        FAIL [   0.005s] ( 78/126) geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor
+        FAIL [   1.530s] (113/126) geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale
+error: test run failed

@@ -1,0 +1,9 @@
+reseam:      Summary [ 145.886s] 716 tests run: 712 passed (1 slow), 4 failed, 7 skipped | killed-by: geom curves::conic::door_rows::a_foreign_points_level_is_read_from_the_stored_point;geom curves::conic::door_rows::the_height_along_a_direction_is_read_about_the_stored_point;geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor;geom curves::conic::tests::a_re_seam_stores_what_a_half_turn_written_out_stores;
+turned:      Summary [ 145.058s] 716 tests run: 716 passed (1 slow), 7 skipped | killed-by: 
+offsets: APPLY FAILED
+reach:      Summary [   0.517s] 21 tests run: 20 passed, 1 failed, 8975 skipped | killed-by: topo chord_join::section_end_rows::an_unresolved_carriers_pin_is_a_kernel_limitation;
+readback:      Summary [   0.551s] 21 tests run: 21 passed, 8975 skipped | killed-by: 
+hold:      Summary [1482.386s] 428 tests run: 426 passed (4 slow), 2 failed, 2958 skipped | killed-by: geom-brep::all intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval;
+step:      Summary [1169.990s] 428 tests run: 422 passed (4 slow), 6 failed, 2958 skipped | killed-by: geom-brep carrier_resolution::tests::the_resolution_bounds_each_section_tables_carrier;geom-brep pair_section::conic_pairs::rows::a_plane_cuts_a_cylinder_over_the_region_alone;geom-brep::all intersect_table::interval::tilted_ellipse_residuals_enclose_zero_at_interval;geom-brep::all intersect_table::plane_cylinder_axis_angle_trios;geom-brep::all intersect_table::plane_cylinder_tilted_is_the_exact_ellipse;
+DONE
+offsets (line 700, plain offsets, second component's sign):      Summary [  15.420s] 126 tests run: 124 passed, 2 failed, 597 skipped | killed-by: 2 rows, e.g. geom curves::conic::tests::a_re_seam_keeps_parameter_zero_at_the_anchor;geom::all curves_anchored_resolution::a_point_near_the_anchor_holds_at_the_arcs_scale;
