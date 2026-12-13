@@ -1100,6 +1100,7 @@ fn props_errors() -> Vec<PropsError> {
 
 /// Every arm of [`crate::copy_out::CopyOutError`], each nested refusal
 /// once per sample of its own roster.
+#[cfg(test)]
 pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
     use crate::copy_out::CopyOutError as C;
     let he = HalfEdgeKey::default();
