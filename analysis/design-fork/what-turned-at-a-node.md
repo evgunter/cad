@@ -10,3 +10,18 @@ dispatch.
   designers are **A** (first dispatched) and **C** (second dispatched).
 
 Sessions and served models are added below once dispatched.
+
+## Dispatched 2026-12-13T00:50:53Z–00:50:57Z, concurrently
+
+Statement: `probe/briefs/fork-turn/statement.md` on `boxfinish/briefs`
+at `4cc231a8ad3` (the problem only; the implementer's three candidate
+states were not handed on).
+
+| label | session | configured model |
+|---|---|---|
+| A | `session_013QoYWXFA9cgZkZcsWMnPJa` | `claude-opus-5-5` |
+| B | `session_013QoYWXizTvzuvSifFvfCe3` | `claude-fable-5-2` |
+| C | `session_013QoYWXf93E8MJqAScaTcPw` | `claude-opus-5-5` |
+
+Served models (`get_session`'s `last_served_model`) are added when the
+first reports are in.
