@@ -413,3 +413,18 @@ claim is that one per-frame path was the only one rewriting a side,
 which takes more than a read to believe. The lane reports one root
 (`reconcile` via `seat_mut`) for drive items 1–4, and files item 5 as
 a design row, `a-copy-moved-into-a-bodys-space-lands-inside-it`.
+
+## 2026-12-13: 9146 reviewed; fix pass sent
+
+PR 9146 (chrome-tail) STYLE review on Opus at d1cb46db6d found no
+MAJOR. Should-fix 1 is a class: one Escape does two things whenever
+something other than a focused text field takes it. The cases are an
+open menu, a field putting back its held value, an abandoned value
+drag, and an orbit; each also closed Checks. The latch knew only
+about text focus. The fix asked for is the class, not the four
+instances: the windows close only on an Escape nothing else took.
+Should-fix 2: the VSEAM typed-name row still read `design: true`
+while carrying its answer. The decision (keep) was the orchestrator's
+and is logged above; the row is closed in the fix pass. Nits 3–10
+are all accepted. The layout shift that puts `Pattern tool…` under a
+still pointer goes as evidence onto the moving-control row.
