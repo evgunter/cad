@@ -1078,3 +1078,21 @@ Usage, per `get_session` at each phase's end:
 - **Class, logged:** an exact-oracle row written for one claim (exact containment) and run against another (real-number reading) reads as a defect when it is a contract mismatch. A row asserting containment names whose claim it is (shallow, `Interval` or steep).
 - Put on `[ev]` 9181 as a comment: a measured fact for Ev's answer, no change to the question.
 - The 9203 lane had not read my 23:21Z ruling (`L` refined, no R threading) when it reported finding 2, so it was repeated (the mid-turn class again).
+
+### 2026-12-13 23:36Z — 9209 (the fitted chart image, first half): review in
+
+- SINGLE FULL review (Fable 5.2, as logged at dispatch), `session_013mPGJ3yfGe4MDpnQ86p4Bc`, frozen head `de9475eb00`: APPROVE-WITH-FIXES, no MAJOR.
+- What held: the three edge certificates lift their fit inside `admit_net`, and the check runs on the net the entry built. Fast sets are green at default ε and 1e-12 (15,762). The PR's mutant and two of the reviewer's are pinned. The rung read is a structure choice (an `Interval` differential is bit-identical).
+- What is taken:
+  - Finding 1 (MINOR, demonstrated): `admit_net` takes a vacuous check (`|_| Ok(())`) and no gate reads its callers. With the mint's marker replaced by a vacuous entry, all 74 gates stay green.
+  - The lift is a plain closure, so the one door is only a marker convention.
+  - At `Sym`, the count and order of minted unknowns move, unlisted.
+  - Stale docs; the pair lane's second image is pinned only by slow rows; the sweep's list is incomplete (harmlessly).
+- **Ruled, all TAKEN** (the combinator's ceremony stays):
+  - the check's bound sealed to certificate results;
+  - the lift a token only the entry constructs;
+  - a census of `admit_net`'s callers, and of `decide_admit`'s once 9200 lands;
+  - a fast row each for the pair and residual lanes;
+  - the `Sym` slow rows run and listed.
+- Fix list `briefs/fix-the-fitted-chart-image-enters-at-its-door.md` @ `6556d6b29ab`, folded into the lane's second half. The same reviewer does a delta read of the whole.
+- **Class, logged:** a generic door in `geom_core::solved` (`admit_net`, `decide_admit`) exports its lift to callers that no gate reads; DL5.2's "no caller has the `T` without its check" then holds by review only. The census in this fix pass covers both doors.
