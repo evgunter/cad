@@ -833,7 +833,7 @@ fn on_the_plane<T: crate::ScalarLanes + StoresCrossing>()
             at(n.cross(Vec3::unit_x()).normalize()),
         ),
     };
-    let carrier = spline().map_scalar(geom_core::lift::Embed);
+    let carrier = spline().fixture_at(geom_core::lift::Embed);
     move |t| {
         let span = Span::new(&carrier, (T::from_f64(0.5), T::from_f64(1.0)));
         let found = Proposal::stated_at(&carrier, T::from_f64(t));
@@ -934,8 +934,8 @@ fn a_dual_keeps_the_reach_its_base_admits_with() {
     let (base, _) = stored(&spline(), (0.5, 1.0), &plane);
     let at = |arc: f64, lift: &dyn Fn(f64) -> Dual64| {
         let (carrier, surface) = (
-            spline().map_scalar(geom_core::lift::Stated(lift)),
-            plane.map_scalar(geom_core::lift::Stated(lift)),
+            spline().fixture_at(geom_core::lift::Stated(lift)),
+            plane.fixture_at(geom_core::lift::Stated(lift)),
         );
         let along = super::Along::stated(lift(arc), Some(lift(2.0)), (lift(0.5), lift(1.0)));
         let found = Proposal::stated_within(&carrier, lift(base), along);
@@ -1020,8 +1020,8 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
     };
     let wide = |t: f64| Interval::from_bounds(t - 5e-8, t + 5e-8);
     let enclosed = {
-        let carrier = carrier.map_scalar(geom_core::lift::Embed);
-        let surface = surface.map_scalar(geom_core::lift::Embed);
+        let carrier = carrier.fixture_at(geom_core::lift::Embed);
+        let surface = surface.fixture_at(geom_core::lift::Embed);
         let t = wide(read.base);
         let held = super::Along::stated(point(0.0), None, (point(t.lo()), point(t.hi())));
         let found = Proposal::stated_within(&carrier, t, held);
@@ -1035,7 +1035,7 @@ fn a_moved_value_at_a_dual_interval_carries_its_own_tangent() {
             .into_parts()
             .0
     };
-    let (carrier, surface) = (carrier.map_scalar(geom_core::lift::Embed), rising);
+    let (carrier, surface) = (carrier.fixture_at(geom_core::lift::Embed), rising);
     let t = wide(read.base);
     let held = super::Along::stated(constant(0.0), None, (constant(t.lo()), constant(t.hi())));
     let found = Proposal::stated_within(&carrier, DualInterval::constant(t), held);
@@ -1166,9 +1166,9 @@ fn at_scalar<T: geom_core::Real, U: geom_core::Real>(
     lift: &dyn Fn(T) -> U,
 ) -> Fixture<U> {
     (
-        carrier.map_scalar(geom_core::lift::Stated(lift)),
+        carrier.fixture_at(geom_core::lift::Stated(lift)),
         (lift(span.0), lift(span.1)),
-        surface.map_scalar(geom_core::lift::Stated(lift)),
+        surface.fixture_at(geom_core::lift::Stated(lift)),
     )
 }
 
@@ -1435,8 +1435,8 @@ fn an_iterates_own_tangent_does_not_reach_the_stored_tangent() {
     };
     let (base, _) = stored(&spline(), (0.5, 1.0), &plane);
     let lift = seeded(h);
-    let carrier = spline().map_scalar(geom_core::lift::Stated(&lift));
-    let surface = plane.map_scalar(geom_core::lift::Stated(&lift));
+    let carrier = spline().fixture_at(geom_core::lift::Stated(&lift));
+    let surface = plane.fixture_at(geom_core::lift::Stated(&lift));
     let span = Span::new(&carrier, (lift(0.5), lift(1.0)));
     let store = |iterate: Dual64| {
         let (t, _, _) = Place::Proposed(Proposal::stated_at(&carrier, iterate))
@@ -1491,9 +1491,9 @@ fn a_crossing_stored_at_four_slots_carries_each_slots_one_slot_tangent() {
             _ => Dual64::constant(v),
         };
         stored(
-            &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+            &carrier.fixture_at(geom_core::lift::Stated(&lift)),
             (lift(span.0), lift(span.1)),
-            &surface.map_scalar(geom_core::lift::Stated(&lift)),
+            &surface.fixture_at(geom_core::lift::Stated(&lift)),
         )
         .0
     };
@@ -1507,9 +1507,9 @@ fn a_crossing_stored_at_four_slots_carries_each_slots_one_slot_tangent() {
         }
     };
     let (many, proposed) = stored(
-        &carrier.map_scalar(geom_core::lift::Stated(&lift)),
+        &carrier.fixture_at(geom_core::lift::Stated(&lift)),
         (lift(span.0), lift(span.1)),
-        &surface.map_scalar(geom_core::lift::Stated(&lift)),
+        &surface.fixture_at(geom_core::lift::Stated(&lift)),
     );
     assert!(proposed, "the row reads a searched door");
     let want = [one(Some(x)), one(None), one(Some(h)), one(None)];
