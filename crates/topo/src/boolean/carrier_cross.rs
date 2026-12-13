@@ -54,7 +54,7 @@
 
 use geom_brep::curve_face::{self, Boundary, BoundaryRefusal, OnBoundary};
 use geom_brep::curve_pair::{Hit, MeetKind, Span};
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Band, Point3};
 
 use super::{BooleanDecision, BooleanError, CrossingDecision, Operand};
 use crate::body::Body;
@@ -114,7 +114,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// close (D2 row 4): its loops, a lone vertex's point, their members, a
 /// member's start point, edge and curve. `y` is the reduction's working copy, whose links
 /// hold mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(super) fn boundary_crossing<T: Decide>(
+pub(super) fn boundary_crossing<T: geom::StoresFoot>(
     y: &Body<T>,
     (y_is, edge, on_carrier): (Operand, EdgeKey, bool),
     face: FaceKey,
@@ -178,7 +178,7 @@ pub(super) fn boundary_crossing<T: Decide>(
 /// # Panics
 ///
 /// As [`boundary_crossing`]'s.
-pub(super) fn read_boundary<T: Decide>(
+pub(super) fn read_boundary<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     swept: &Span<'_, T>,

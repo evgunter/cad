@@ -231,7 +231,10 @@ impl<T: Decide> Window<'_, T> {
         away: Option<bool>,
         level: &Level<'_, T>,
         band: Band,
-    ) -> Option<Read> where T: geom::StoresFoot {
+    ) -> Option<Read>
+    where
+        T: geom::StoresFoot,
+    {
         let two = T::from_f64(2.0);
         let (m, w) = ((l + r) / two, (r - l) / two);
         let speed = self.a.speed_hi();
@@ -504,7 +507,10 @@ impl<T: Decide> Window<'_, T> {
         away: Option<bool>,
         level: &Level<'_, T>,
         band: Band,
-    ) -> Option<Vec<((T, T), Read)>> where T: geom::StoresFoot {
+    ) -> Option<Vec<((T, T), Read)>>
+    where
+        T: geom::StoresFoot,
+    {
         let speed = self.a.speed_hi();
         let mut out = Vec::new();
         let walked = geom_core::bisect::bisect([(l, r)], |(pl, pr)| {
@@ -549,7 +555,10 @@ impl<T: Decide> Window<'_, T> {
     /// window's centre reduced there, up to the span's end: one or two on a
     /// span of at most a turn, wherever its parameters lie. A span longer
     /// than `MAX_TURNS` turns is not read (`false`).
-    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool where T: geom::StoresFoot {
+    pub(super) fn holds_only(&self, (lo, hi): (T, T), joints: &[Joint<T>], band: Band) -> bool
+    where
+        T: geom::StoresFoot,
+    {
         let two = T::from_f64(2.0);
         if !positive("curve_pair_window_width", T::pi() / two - (hi - lo) / two) {
             return false;

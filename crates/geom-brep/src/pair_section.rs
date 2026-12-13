@@ -2211,7 +2211,10 @@ impl<T: Decide> PairSection<T> {
         &self,
         lane: Option<impl SsiLaneOf<T>>,
         band: Band,
-    ) -> Result<CarriedSection<T>, CarryError> where T: geom::StoresFoot {
+    ) -> Result<CarriedSection<T>, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
         let marched = || {
             let lane = lane.ok_or(CarryError::Refused(CarryRefusal::NoLane {
                 scalar: T::NAME,
@@ -2252,7 +2255,10 @@ impl<T: Decide> PairSection<T> {
         &self,
         branches: impl FnOnce() -> Marched<T>,
         band: Band,
-    ) -> Result<CarriedSection<T>, CarryError> where T: geom::StoresFoot {
+    ) -> Result<CarriedSection<T>, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
         let components = match &self.components {
             Components::Marched => distinct(
                 branches()?
@@ -2304,7 +2310,10 @@ impl<T: Decide> PairSection<T> {
         branches: Vec<FittedCarrier<T>>,
         cut: bool,
         band: Band,
-    ) -> Result<Vec<CarriedComponent<T>>, CarryError> where T: geom::StoresFoot {
+    ) -> Result<Vec<CarriedComponent<T>>, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
         let general: Vec<usize> = (0..listed.len())
             .filter(|&i| matches!(listed[i].carrier, ClassCarrier::General))
             .collect();
@@ -2473,7 +2482,10 @@ impl<T: Decide> PairSection<T> {
         branches: &[CarriedComponent<T>],
         ends: [Point3<T>; 2],
         band: Band,
-    ) -> Result<usize, CarryError> where T: geom::StoresFoot {
+    ) -> Result<usize, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
         let mut at = [(0, false); 2];
         for (slot, &p) in at.iter_mut().zip(&ends) {
             let mut on = None;
@@ -3785,7 +3797,10 @@ impl<T: Decide> CarriedComponent<T> {
     /// # Errors
     ///
     /// [`SiteRefusal`]: an undecided reading escalates.
-    pub fn reads(&self, p: Point3<T>, band: Band) -> Result<Option<T>, SiteRefusal> where T: geom::StoresFoot {
+    pub fn reads(&self, p: Point3<T>, band: Band) -> Result<Option<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let Some(witness) = self.witness(p, band)? else {
             return Ok(None);
         };
@@ -3843,7 +3858,9 @@ impl<T: Decide> CarriedComponent<T> {
             None => self.carrier.foot(p, self.span.0, padded),
         };
         match foot.on_carrier(padded) {
-            Ok(OnCarrier::On { t, reach, .. }) => Ok(self.within_span(t, reach, band)?.map(|t| (t, reach))),
+            Ok(OnCarrier::On { t, reach, .. }) => {
+                Ok(self.within_span(t, reach, band)?.map(|t| (t, reach)))
+            }
             Ok(OnCarrier::Off) => Ok(None),
             Err(refusal) => Err(refusal.into()),
         }
@@ -4193,7 +4210,10 @@ impl<T: Decide> CarriedComponent<T> {
         nodes: &[SectionNode<T>],
         p: Point3<T>,
         band: Band,
-    ) -> Result<ArcPlace<T>, SiteRefusal> where T: geom::StoresFoot {
+    ) -> Result<ArcPlace<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         if let (Some(n), _) = at_node(nodes, p, band)? {
             return self.end_at(n, None);
         }
@@ -4206,7 +4226,10 @@ impl<T: Decide> CarriedComponent<T> {
 
     /// Whether `w` lies on this component, as the carry reads it
     /// ([`Self::witness`]).
-    fn holds(&self, w: Point3<T>, band: Band) -> Result<bool, CarryError> where T: geom::StoresFoot {
+    fn holds(&self, w: Point3<T>, band: Band) -> Result<bool, CarryError>
+    where
+        T: geom::StoresFoot,
+    {
         Ok(self.witness(w, band)?.is_some())
     }
 }
@@ -4463,7 +4486,10 @@ impl<T: Decide> CarriedSection<T> {
     /// decided at escalates on its distance from that node, an in-band
     /// reading near a crossing, and so does one in a node's own box
     /// ([`PadBox::node`]) that it is not decided at.
-    pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal> where T: geom::StoresFoot {
+    pub fn site(&self, p: Point3<T>, band: Band) -> Result<SiteReading<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
         let (node, apart) = at_node(&self.nodes, p, band)?;
         if let Some(n) = node {
             return Ok(SiteReading::AtNode(n));
@@ -4750,7 +4776,10 @@ mod wiring {
     /// cylinder by a box carries (`section_site_foot_bend`).
     #[test]
     fn a_site_on_a_ruling_decides_its_foot_at_every_scalar() {
-        fn on_a_ruling<T: geom_core::Decide>(scalar: &str) where T: geom::StoresFoot {
+        fn on_a_ruling<T: geom_core::Decide>(scalar: &str)
+        where
+            T: geom::StoresFoot,
+        {
             use geom_core::{Band, Point3, Tol};
             let component = super::CarriedComponent {
                 witness: Point3::new(T::zero(), T::zero(), T::from_f64(0.5)),

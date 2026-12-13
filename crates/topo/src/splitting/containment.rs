@@ -1027,7 +1027,10 @@ impl<T: Decide> ConicArc<T> {
     /// [`OffBy::Carrier`]: geom_brep::curve_pair::OffBy::Carrier
     /// [`AtFoot::On`]: geom_brep::curve_pair::AtFoot::On
     /// [`AtFoot::Undecided`]: geom_brep::curve_pair::AtFoot::Undecided
-    pub(crate) fn hit(&self, q: Point3<T>, band: Band) -> Result<ConicHit, ReadEscalation> {
+    pub(crate) fn hit(&self, q: Point3<T>, band: Band) -> Result<ConicHit, ReadEscalation>
+    where
+        T: geom::StoresFoot,
+    {
         use geom_brep::curve_pair::{AtFoot, OffBy, Reading, Span};
         let span = Span::new(&self.carrier, self.span);
         let near = geom::mid_param(self.span.0, self.span.1);
@@ -1164,7 +1167,10 @@ impl<T: Decide> LoopEdge<T> {
         q: Point3<T>,
         rows: BoundaryRows,
         band: Band,
-    ) -> Result<EdgeContact, ReadEscalation> {
+    ) -> Result<EdgeContact, ReadEscalation>
+    where
+        T: geom::StoresFoot,
+    {
         Ok(match self {
             Self::Chord => {
                 match ray_walk::on_segment_margin(a, b, q, &rows.line().segment_rows(), band)? {
@@ -1245,7 +1251,10 @@ impl<T: Decide> CarrierLoop<T> {
         q: Point3<T>,
         rows: BoundaryRows,
         band: Band,
-    ) -> Result<Result<OffLoop<T>, OnLoop<T>>, ReadEscalation> {
+    ) -> Result<Result<OffLoop<T>, OnLoop<T>>, ReadEscalation>
+    where
+        T: geom::StoresFoot,
+    {
         let n = self.verts.len();
         let mut off = Vec::with_capacity(n);
         let mut hit = None;

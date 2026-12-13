@@ -1060,7 +1060,10 @@ fn boolean_door<T: Decide + Bounds + crate::props::AtRestPolicy>(
 fn no_unjoined_coincidence<T: Decide + Bounds>(
     body: &crate::body::Body<T>,
     band: Band,
-) -> Result<(), BooleanError> {
+) -> Result<(), BooleanError>
+where
+    T: geom::StoresFoot,
+{
     let lines = crate::census::collinear_overlaps(body, band).map_err(collinear_escalated)?;
     if let Some(line) = lines.first() {
         return Err(BooleanError::Revert {
@@ -6821,7 +6824,7 @@ fn met_at_the_door(
 /// The carry's placement confirmed the landing by this same reading at
 /// `band`, and refused it `Unread` wherever the reading escalated, so a
 /// vertex on an edge the door reads otherwise is a kernel defect.
-fn minted_meeting<T: Decide>(
+fn minted_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     at: [Cell; 2],
     band: Band,

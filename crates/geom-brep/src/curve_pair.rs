@@ -659,7 +659,10 @@ impl<T: Decide> Found<T> {
     /// with a window is a polished pair, read as that pair
     /// ([`Self::read_pair`], [`Self::read_posed`]); handed here it is a
     /// desync, held at its point.
-    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) where T: geom::StoresFoot {
+    fn read(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         if c.bound.is_some() {
             self.held.push((c.point, MeetFault::Desync));
             return;
@@ -692,7 +695,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         places: (PlaceRead, PlaceRead),
         band: Band,
-    ) where T: geom::StoresFoot {
+    ) where
+        T: geom::StoresFoot,
+    {
         self.read_with(a, b, c, CandidateRead::Pair(Box::new(places)), band);
     }
 
@@ -711,7 +716,10 @@ impl<T: Decide> Found<T> {
     /// place's, whichever end that names. The walk snaps because its
     /// pieces' polish lands within rounding of a joint it must read as
     /// held.
-    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band) where T: geom::StoresFoot {
+    fn read_posed(&mut self, a: &Span<'_, T>, b: &Span<'_, T>, c: Candidate<T>, band: Band)
+    where
+        T: geom::StoresFoot,
+    {
         let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
         self.read_with(a, b, c, CandidateRead::Posed(Box::new(places)), band);
     }
@@ -731,7 +739,9 @@ impl<T: Decide> Found<T> {
         c: Candidate<T>,
         how: CandidateRead,
         band: Band,
-    ) where T: geom::StoresFoot {
+    ) where
+        T: geom::StoresFoot,
+    {
         let posed = matches!(how, CandidateRead::Posed(_));
         let on_both = |how: CandidateRead| -> (Both<T>, GapRead) {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
@@ -796,7 +806,10 @@ impl<T: Decide> Found<T> {
         b: &Span<'_, T>,
         shared: Option<Sense>,
         band: Band,
-    ) -> Result<Meetings<T>, MeetRefusal<T>> where T: geom::StoresFoot {
+    ) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let mut this = self;
         if shared.is_none() {
             this.points = joined_to_ends(a, b, this.points, band);

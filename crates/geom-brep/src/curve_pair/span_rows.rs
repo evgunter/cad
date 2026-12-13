@@ -542,7 +542,11 @@ fn a_point_on_a_circles_axis_is_off_with_no_place_read() {
         Vec3::new(p(1.0), p(0.0), p(0.0)),
     );
     let centre = Point3::new(p(0.0), p(0.0), p(1.0));
-    let foot = c.foot(centre, p(4.0 * PI / 3.0), band()).nearest().unwrap().0;
+    let foot = c
+        .foot(centre, p(4.0 * PI / 3.0), band())
+        .nearest()
+        .unwrap()
+        .0;
     assert_eq!(foot, 4.0 * PI / 3.0, "an axis point's foot is its seed");
     for (t0, t1) in [(2.0 * PI / 3.0, 4.0 * PI / 3.0), (PI, 5.0 * PI / 3.0)] {
         let span = Span::new(&c, (p(t0), p(t1)));

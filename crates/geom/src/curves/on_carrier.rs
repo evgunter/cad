@@ -112,8 +112,8 @@
 //! escalates.
 
 use geom_core::bisect::{Step, bisect};
-use geom_core::spline::SpanLocate as _;
 use geom_core::k_stats::{Pick, choose, decide, decide_reported, straddle};
+use geom_core::spline::SpanLocate as _;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed,
 };

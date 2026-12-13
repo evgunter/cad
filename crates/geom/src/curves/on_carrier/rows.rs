@@ -917,4 +917,3 @@ fn a_periodic_cubics_foot_over_a_span_is_held_to_it() {
         "the foot is held to the span: {t} in {span:?}"
     );
 }
-

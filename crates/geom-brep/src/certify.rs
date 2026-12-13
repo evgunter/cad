@@ -6846,7 +6846,10 @@ mod wiring_rows {
     fn holds_the_certified_spline_foot<T: geom_core::CertifiedBounds + geom_core::Certifies>()
     -> Result<(), &'static str> {
         let foot = SplineFoot::<T>::certified();
-        if !std::ptr::fn_addr_eq(foot.foot, SplineFoot::<T>::seeded_foot as fn(_, _, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(
+            foot.foot,
+            SplineFoot::<T>::seeded_foot as fn(_, _, _, _) -> _,
+        ) {
             return Err("foot is not `SplineFoot::seeded_foot`");
         }
         Ok(())
