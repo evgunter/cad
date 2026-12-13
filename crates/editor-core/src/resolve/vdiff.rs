@@ -32,8 +32,9 @@
 //! of it and is not read. Two runs whose choices part any other way
 //! (another predicate at the first difference, or one log ending before
 //! the other) name no flip: their paths parted at something the log does
-//! not state. The checks are read the same way, apart, over the stretch
-//! before the branch's first difference ([`Comparison::checks`]).
+//! not state. The checks are read apart, over the stretch before the
+//! branch's first difference, and name a turn only on the condition
+//! [`compare`] states ([`Comparison::checks`]).
 //!
 //! **One recorded path, and what could fake one.** The stretch before
 //! the turn is identical choice for choice, so both runs reached the
@@ -142,7 +143,7 @@ pub struct VerdictFlip {
     pub to: Sign,
 }
 
-/// **One run's log as the first-turn reading walks it**: a node's
+/// **One run's log as the comparison walks it** ([`compare`]): a node's
 /// verdicts and the candidate marks placed among them
 /// ([`crate::eval::NodeValue::verdicts`], [`crate::eval::NodeValue::marks`]).
 #[derive(Debug, Clone, Copy)]
@@ -298,7 +299,11 @@ impl FirstTurn {
 ///   first difference nothing is read: a check cannot change what is
 ///   built, but it can change which checks follow (a reader that casts
 ///   one ray after another logs the same names for each), so a later
-///   same-named entry can be another question.
+///   same-named entry can be another question. That first difference is
+///   a turn only on the condition [`compare`] states; where it is not,
+///   the checks part ([`Parting::Step`], its step counted along the
+///   checks), and where the records actually parted is
+///   [`Comparison::first`].
 ///
 /// Beside them, where the whole records first differ, as the drive's
 /// [`crate::drive::RefusalReason::Parted`] states it.
@@ -344,33 +349,32 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
         old: old.get(step).copied(),
         new: new.get(step).copied(),
     });
-    // One role's steps, each beside its index along the whole record.
-    let of = |walk: &[RecordStep], role: Role| -> Vec<(usize, RecordStep)> {
+    let choices = |walk: &[RecordStep]| -> Vec<RecordStep> {
+        walk.iter()
+            .copied()
+            .filter(|e| e.role() == Role::Choice)
+            .collect()
+    };
+    let (branch, at) = first_of(&choices(&old), &choices(&new));
+    // A run's checks, each beside its index along the whole record, before
+    // its `at`-th choice step; every check where the branch agrees.
+    let stretch = |walk: &[RecordStep]| -> (Vec<usize>, Vec<RecordStep>) {
+        let mut seen = 0;
         walk.iter()
             .copied()
             .enumerate()
-            .filter(|&(_, e)| e.role() == role)
-            .collect()
-    };
-    let (branch, at) = first_of(&of(&old, Role::Choice), &of(&new, Role::Choice));
-    // A run's checks before its `at`-th choice step; every check where
-    // the branch agrees.
-    let stretch = |walk: &[RecordStep]| -> Vec<(usize, RecordStep)> {
-        let end = at
-            .and_then(|at| {
-                walk.iter()
-                    .enumerate()
-                    .filter(|(_, e)| e.role() == Role::Choice)
-                    .nth(at)
-                    .map(|(k, _)| k)
+            .take_while(|&(_, e)| {
+                let before = at.is_none_or(|at| seen < at || e.role() != Role::Choice);
+                seen += usize::from(e.role() == Role::Choice);
+                before
             })
-            .unwrap_or(walk.len());
-        of(&walk[..end], Role::Check)
+            .filter(|&(_, e)| e.role() == Role::Check)
+            .unzip()
     };
-    let (old_checks, new_checks) = (stretch(&old), stretch(&new));
+    let ((old_at, old_checks), (new_at, new_checks)) = (stretch(&old), stretch(&new));
     let checks = match first_of(&old_checks, &new_checks) {
         (FirstTurn::Turned(_), Some(k))
-            if [old_checks[k].0, new_checks[k].0] != [first.map_or(usize::MAX, |f| f.step); 2] =>
+            if !first.is_some_and(|f| old_at[k] == f.step && new_at[k] == f.step) =>
         {
             FirstTurn::Parted(Parting::Step { step: k })
         }
@@ -394,18 +398,13 @@ fn first_index<E: PartialEq>(old: &[E], new: &[E]) -> Option<usize> {
     }
 }
 
-/// The first difference of two runs' steps of one role (each beside its
-/// index along the whole record), and its index along the role's steps.
-fn first_of(
-    old: &[(usize, RecordStep)],
-    new: &[(usize, RecordStep)],
-) -> (FirstTurn, Option<usize>) {
-    let entries = |w: &[(usize, RecordStep)]| w.iter().map(|&(_, e)| e).collect::<Vec<_>>();
-    let (o, n) = (entries(old), entries(new));
-    let Some(step) = first_index(&o, &n) else {
+/// The first difference of two runs' steps of one role, and its index
+/// along them.
+fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>) {
+    let Some(step) = first_index(old, new) else {
         return (FirstTurn::Agree, None);
     };
-    let read = match (o.get(step), n.get(step)) {
+    let read = match (old.get(step), new.get(step)) {
         (Some(RecordStep::Decision(a)), Some(RecordStep::Decision(b)))
             if a.predicate == b.predicate =>
         {
@@ -951,10 +950,11 @@ impl VerdictVector {
         Self { rows }
     }
 
-    /// **The nodes whose rows differ** between `self` and `other`, in row
-    /// order: rows that differ at one index, then the rows one vector
-    /// holds past the other's end. Empty exactly where the vectors are
-    /// equal.
+    /// **Where `self` and `other` differ, by node**, in row order: for
+    /// each index both hold whose rows differ, `self`'s row's node (where
+    /// the two rows name different nodes, `other`'s is not listed), then
+    /// the nodes of the rows the longer vector holds past the shorter's
+    /// end. Empty exactly where the vectors are equal.
     #[must_use]
     pub fn differing(&self, other: &Self) -> Vec<RecipeNodeId> {
         let (long, short) = if self.rows.len() >= other.rows.len() {

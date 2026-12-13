@@ -536,8 +536,8 @@ impl Default for DriveConfig {
 /// nodes that only report left out.
 ///
 /// A free function and not a method on the strict form: the form is
-/// `resolve::vdiff`'s, beside the first-turn reading it is the
-/// counterpart of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. One node
+/// `resolve::vdiff`'s, beside the comparison it is the counterpart
+/// of, and WHICH ROWS A GATE EXCLUDES is this driver's policy. One node
 /// kind qualifies and it is [`Node::Assertion`]: an assertion checks
 /// and never places (D10), so a leaf whose verdict differs from the
 /// witness's is not a different build. Its comparison's escalation is
@@ -571,8 +571,9 @@ pub fn certifying_vector<T: topo::AtRestPolicy + geom_core::Decide, P>(
 /// ([`turn_at`]), from the one comparison of the two records
 /// ([`resolve::compare_at`](crate::resolve::compare_at)): the branch's
 /// turn, the first choice the two take differently, then the checks'
-/// turn, the first check answered otherwise before the branch parts;
-/// each with its role, whichever turned. A node that failed is read
+/// turn, a check answered otherwise before the branch parts where
+/// [`resolve::compare`](crate::resolve::compare) reads it as one; each
+/// with its role, whichever turned. A node that failed is read
 /// along what it decided before failing. A node where neither turned
 /// names nothing here, and a leaf where no node turned is
 /// [`RefusalReason::Parted`] instead.
@@ -605,8 +606,8 @@ impl FlipEvidence {
     }
 
     /// The decisions that turned: never none. Nodes in evaluation
-    /// order; within a node, its branch's turned choice, then its checks'
-    /// turn, whichever came first in its record.
+    /// order; within a node, its branch's turned choice first, then its
+    /// checks' turn, whatever their order in its record.
     pub fn turns(&self) -> impl Iterator<Item = &Turn> {
         core::iter::once(&self.first).chain(&self.more)
     }
@@ -2342,7 +2343,8 @@ fn difference<T: topo::AtRestPolicy + geom_core::Decide>(
 /// the two differ.
 enum Reading {
     /// Decisions answered with the other definite sign: the branch's
-    /// turned choice, then the checks' turn, whichever turned.
+    /// turned choice, then the checks' turn ([`crate::resolve::compare`]
+    /// says when the checks' difference is one), whichever turned.
     Turned(Vec<Turn>),
     /// The records differ with no decision turned, at `step` ([`RefusalReason::Parted`]).
     Parted { step: usize },
@@ -3052,6 +3054,28 @@ mod tests {
         }
     }
 
+    /// The premise the rows of a check that changed sides of a choice
+    /// stand on: between the block's first check `c` and the choice `d`
+    /// after it, the record holds no other check and no candidate handed
+    /// to one, so the moved check's turn is the checks' first difference.
+    /// Were another check between them, the checks would part on two
+    /// predicates whatever the rule, and the rows would read nothing.
+    fn nothing_checked_between(record: &NodeValue<f64>, c: usize, d: usize) {
+        assert_eq!(
+            d,
+            c + 1,
+            "the block's first check is directly followed by a choice: {:?}",
+            &record.verdicts[c..=d]
+        );
+        assert!(
+            !record
+                .marks
+                .iter()
+                .any(|m| m.before == d && m.role == Role::Check),
+            "no candidate handed to a check stands between them"
+        );
+    }
+
     /// The leaf protocol's verdict on `leaf` against `witness`.
     fn verdict_on(
         slab: &crate::test_support::MeasuredSlab,
@@ -3443,7 +3467,9 @@ mod tests {
     /// reads `Parted` and the resolver names no flip.
     ///
     /// Red with a check's turn named where the whole records first differ
-    /// elsewhere.
+    /// elsewhere: the `Parted` assertion carries that. The resolver's
+    /// reads the branch, which the rule does not touch, so it stands
+    /// beside it as the other reader's answer and cannot red under it.
     #[test]
     fn a_check_that_changed_sides_of_a_choice_is_parted() {
         let (slab, analyzed, witness, mut leaf) = slab_and_a_leaf();
@@ -3455,6 +3481,7 @@ mod tests {
         let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
             panic!("the block decides a choice after its first check");
         };
+        nothing_checked_between(block, c, d);
         let mut moved = ours.remove(c);
         moved.sign = if moved.sign == geom_core::Sign::Positive {
             geom_core::Sign::Negative
@@ -3555,6 +3582,7 @@ mod tests {
         let Some(d) = (c + 1..ours.len()).find(|&k| ours[k].role == Role::Choice) else {
             panic!("the block decides a choice after its first check");
         };
+        nothing_checked_between(&theirs, c, d);
         let mut moved = ours.remove(c);
         moved.sign = if moved.sign == geom_core::Sign::Positive {
             geom_core::Sign::Negative
