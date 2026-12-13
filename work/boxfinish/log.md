@@ -3307,3 +3307,43 @@ That leaves one dispatchable P1,
 `a-gather-under-a-union-parts-at-a-box-on-the-census-question-the-lanes-ask`,
 which waits on the lane-partings lane's word on whether it is that
 lane's ground. The track reads 27 of 30.
+
+## 2026-12-13 03:23 UTC: two rulings inside the two-doors unit; the line pair's local items
+
+**Two-doors (draft PR 9104).** The lane's second sweep (any function
+taking a closure across scalars, whatever its name) found closure maps
+the brief did not name, and asked what the two debts
+(`rigid_motion::squared_as_stated`, `sweep::skin::minted`) call once
+their door is gone. Ruled inside what the designers agreed:
+
+- The closure maps are sorted by what the type holds. A type that
+  holds no witness (`Point2/3`, `Vec2/3`, `Mat3`, `Affine3`) keeps its
+  `map`: it says nothing the type's constructor does not, and which
+  numbers may enter a scalar is `Real::from_f64`'s question, held by
+  the `f64-data-left-lifted` row. The PR body owes the count of sites
+  whose target scalar differs from the source, and names each one that
+  can target a dual on that row.
+- A type that holds a witness and takes an unchecked closure
+  (`Knots::lift`, `Weights::lift`, and whichever of `Arc2::map`,
+  `StoredHarmonic::map`, `SsiTube::map` can produce a value their
+  constructor would refuse) is the class the designers agreed goes:
+  private to the doors' walk if the callers fit the unit, one P1 row
+  with the hit list if not.
+- `skin::minted` is rebuilt at `T` through the validating constructors
+  with its owed marker kept, its knots included; nothing unchecked
+  stays public for a debt's sake.
+
+The alternative, folding every leaf `map` into the two doors, was not
+taken: the leaf maps are used as same-scalar arithmetic throughout,
+and sealing a map on a type with no invariant closes nothing while
+`Real::from_f64` is open.
+
+**Line pair (PR 9083).** The lane's five local items are built and
+held unpushed behind the review pair's frozen head. Its blind-spot
+pass found two line readers the unit had missed
+(`Core::first_leg_arm`, and the tangent-arc verbs where the leg is a
+line) and moved them; neither has a row that isolates it, so each was
+asked for one, or for the reason no input separates the stride from
+the re-rooted chord. Mint calls per arm, by temporary counter: the
+axis arm is 291 of 1,183 at the symbolic scalar over the editor
+corpus and unreachable at a numeric scalar by construction.
