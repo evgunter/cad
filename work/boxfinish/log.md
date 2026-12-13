@@ -3968,3 +3968,21 @@ is the base's). Three MINORs, taken:
   its base is the scalar program's known row
   (`a-dual-over-an-enclosure-squares-a-frame-by-the-plain-formula-where-its-base-encloses-it`);
   no case found here.
+
+## 2026-12-13 19:26 UTC: lane-partings' sibling repair reverted
+
+The fix list's M1(b) asked lane-partings (PR 9112) to give
+`Curve3::nearest` `Foot::nearest`'s repair: None where the angle is
+undefined. Measured on the merged tree, no body moved. But
+`chart_singularity::foot` returning None sends `nearest_on_edge` into
+`sampled_near`'s walk, which the two lanes take differently:
+
+- die_composed still parts, earlier, at 108 s against 3 s;
+- die_fillet, which recorded alike before, now parts too, at 90 s
+  against 66 s.
+
+Agreed to revert. The doc stops claiming the two feet agree. The
+sibling is filed on conic/onecopy's slate with these figures. Its
+likely final state is a reader that decides an equidistant circle
+against an axis point by its distance, with no walk; it also names
+`blend/reach.rs` `foot_on`, whose None refuses.
