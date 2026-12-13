@@ -571,11 +571,14 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
 /// walls 0 and 1 passes through wedge 0 at `v = ½`, where wall 1 lies
 /// along wall 0 and crosses it. The two walls share that seam, so their
 /// cells are read by distance only to clear them; the crossing is
-/// neither cleared nor certified, and the angle reading refuses the pair
-/// `Uncertified` at the seam, at both scalars: at its departure, or at
-/// second order where tier 3 reads the seam an end (ε = 1e-6). No reading
-/// convicts it yet (`work/embed/` "a real crossing between faces that
-/// meet is refused without a witness").
+/// neither cleared nor certified, at both scalars. Where tier 3 reads the
+/// seam an end (ε = 1e-6) the second-order arm refuses the pair
+/// `Uncertified` at the seam; where it reads a crease the walk halves the
+/// pair under the per-cell floor until the pair budget refuses the two
+/// walls (`Budget { Pairs }`, the cost
+/// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
+/// No reading convicts it yet (`work/embed/` "a real crossing between
+/// faces that meet is refused without a witness").
 #[test]
 fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
     fn fold<T: Scalar>() -> (sweep::Lofted<T, Body<T>>, Vec<FaceKey>) {
@@ -621,36 +624,32 @@ fn the_carvetail_fold_is_refused_at_its_seam_and_never_holds() {
             walls.contains(&f) && walls.contains(&g) && f != g
         })
         .expect("the two walls share the seam");
-    // The angle reading's arm is the seam's class: at ε = 1e-6 tier 3
-    // reads the seam an end, which only the second-order arm reads; at
-    // 1e-9 and 1e-12 a crease, read at its departure.
-    let arm = if tol().eps() >= 1e-7 {
-        CertificateArm::SecondOrder
-    } else {
-        CertificateArm::Departure
-    };
-    let BoundVerdict::Refused(EngineRefusal::Uncertified {
-        a,
-        b,
-        shared: SharedCell::Edge(at),
-        arm: read,
-    }) = report.verdict
-    else {
-        panic!(
-            "the fold is refused by the angle reading: {:?}",
-            report.verdict
-        )
-    };
-    assert_eq!(
-        read,
-        arm,
-        "the fold's refusal at ε = {:e} is its seam class's arm",
-        tol().eps()
-    );
-    assert!(
-        walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
-        "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
-    );
+    // The seam's class decides the reading: at ε = 1e-6 tier 3 reads the
+    // seam an end, which the second-order arm refuses at the seam; at
+    // 1e-9 and 1e-12 a crease, whose pair walks to the pair budget.
+    match report.verdict {
+        BoundVerdict::Refused(EngineRefusal::Uncertified {
+            a,
+            b,
+            shared: SharedCell::Edge(at),
+            arm: CertificateArm::SecondOrder,
+        }) if tol().eps() >= 1e-7 => assert!(
+            walls.contains(&a) && walls.contains(&b) && a != b && at == seam,
+            "the fold is refused on its two walls {walls:?} at their seam {seam:?}: {a:?} {b:?} {at:?}"
+        ),
+        BoundVerdict::Refused(EngineRefusal::Budget {
+            stop: CellBudget::Pairs { .. },
+            a,
+            b,
+        }) if tol().eps() < 1e-7 => assert!(
+            walls.contains(&a) && walls.contains(&b) && a != b,
+            "the fold is refused on its two walls {walls:?}: {a:?} {b:?}"
+        ),
+        other => panic!(
+            "the fold at ε = {:e} is refused on its two walls as its seam's class reads: {other:?}",
+            tol().eps()
+        ),
+    }
 }
 
 /// **A revolved ball holds**: a half disc revolved a full turn about
@@ -3574,9 +3573,10 @@ fn a_conical_and_a_toroidal_wall_hold_within_the_default_budget() {
 /// cell that meets two is split, so the crossing is reached. The two
 /// share the strut, so the cells about the crossing are read by distance
 /// only to clear them; the angle reading neither certifies nor convicts
-/// them, and the pair is refused `Uncertified { Departure }` at the
-/// strut. Red too if such a pair is certified without being asked: it
-/// then `Holds`.
+/// them, so the walk halves them under the per-cell floor until the pair
+/// budget refuses the wall and the flap (`Budget { Pairs }`, the cost
+/// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`). Red too if such a pair is certified without being
+/// asked: it then `Holds`.
 #[test]
 fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
     fn pierced<T: Scalar>() -> (Body<T>, FaceKey, FaceKey) {
@@ -3695,29 +3695,20 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         "[selfx] the seam-crossing wall and its flap: {:?} {:?}",
         report.verdict, report.receipt
     );
-    let strut = body
-        .edges()
-        .map(|(k, _)| k)
-        .find(|&k| {
-            let [f, g] = topo::edge_faces(&body, k);
-            (f, g) == (wall, flap) || (f, g) == (flap, wall)
-        })
-        .expect("the wall and the flap share the strut");
-    let BoundVerdict::Refused(EngineRefusal::Uncertified {
+    let BoundVerdict::Refused(EngineRefusal::Budget {
+        stop: CellBudget::Pairs { .. },
         a,
         b,
-        shared: SharedCell::Edge(at),
-        arm: CertificateArm::Departure,
     }) = report.verdict
     else {
         panic!(
-            "the flap crosses the wall at u = 5 and is refused at Departure: {:?} {:?}",
+            "the flap crosses the wall at u = 5 and is refused at the pair budget: {:?} {:?}",
             report.verdict, report.receipt
         )
     };
     assert!(
-        ((a, b) == (wall, flap) || (a, b) == (flap, wall)) && at == strut,
-        "refused on the wall {wall:?} and the flap {flap:?} at the strut {strut:?}: {a:?} {b:?} {at:?}"
+        (a, b) == (wall, flap) || (a, b) == (flap, wall),
+        "refused on the wall {wall:?} and the flap {flap:?}: {a:?} {b:?}"
     );
 }
 
@@ -8296,7 +8287,7 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
     assert!(failed.is_empty(), "each pose reads as pinned: {failed:#?}");
 }
 
-/// **A cone cut a millionth past a graze is refused at its apex, and a
+/// **A cone cut a millionth past a graze runs out of pairs, and a
 /// hundred-thousandth past one is embedded in every pose**:
 /// [`cut_past_a_graze`]'s sliver side on the unit 45° cone and the one off
 /// the grid, at f64, in every [`SLIVER_POSES`] pose. The sliver is about `0.003`
@@ -8305,19 +8296,19 @@ fn a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose() {
 /// presentation reads (`topo::injective`'s `zero_of`); the reading names
 /// the axis between them, and the walk halves that axis
 /// (`topo::clearance`'s `split_by`). Pinned: at `10⁻⁵` every pose is
-/// `Embedded`; at `10⁻⁶` every pose refuses `Uncertified { Departure }`
-/// between the cone and the plane, at about 15,000 to 21,000 splits. The
-/// cone and the plane share an edge, so a pair of theirs that distance
-/// does not clear is the certificate's, and it stops at the pair's own
-/// depth, refused once the two cells' halvings together reach forty,
-/// though each cell's own floor (`topo::clearance`'s `at_floor`) is
-/// deeper. Typing such a pair earlier still is
+/// `Embedded`; at `10⁻⁶` every pose refuses `Budget(Pairs)` between the
+/// cone and the plane, the walk spending the whole pair budget (65,530
+/// splits). The depth floor is each cell's own
+/// (`topo::clearance`'s `at_floor`), so a pair beside the apex that
+/// no halving signs is split until the pair budget stops it rather than
+/// refused `Uncertified` on the departure arm when the two cells'
+/// halvings together reach forty, as they did in 1,404 to 1,840 splits;
+/// typing such a pair early is
 /// `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
 /// At `Interval` the split refuses ([`the_apex_window`]). Red if an exit
 /// moves: re-pin it.
 #[test]
-fn a_cone_cut_a_millionth_past_a_graze_is_refused_at_its_apex_and_a_hundred_thousandth_is_embedded()
-{
+fn a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded() {
     use topo::clearance::Embedding;
     let mut failed = Vec::new();
     for ((r, h), grid) in [((1.0, 1.0), "on the grid"), ((0.7, 0.9), "off the grid")] {
@@ -8333,11 +8324,10 @@ fn a_cone_cut_a_millionth_past_a_graze_is_refused_at_its_apex_and_a_hundred_thou
                 );
                 let read = match report.verdict {
                     Embedding::Embedded => delta == 1e-5,
-                    Embedding::Refused(EngineRefusal::Uncertified {
+                    Embedding::Refused(EngineRefusal::Budget {
+                        stop: CellBudget::Pairs { .. },
                         a,
                         b,
-                        arm: CertificateArm::Departure,
-                        ..
                     }) => {
                         let kinds = [a, b].map(|f| surface(&float, f));
                         delta == 1e-6
@@ -11146,9 +11136,12 @@ fn tipped_about<T: Scalar>(
 /// [`a_cone_cut_out_through_its_base_holds_in_every_placement`] is no
 /// longer refused on at once. Going on with it splits it. The base and
 /// the wall share the rim, so their cells are read by distance only to
-/// clear them; the crossing is neither cleared nor certified, and the
-/// lifted base is refused `Uncertified { Departure }` on the base and
-/// the wall at a cell they share, at both scalars. No reading convicts
+/// clear them; the crossing is neither cleared nor certified, so the walk
+/// halves them under the per-cell floor until the pair budget refuses the
+/// lifted base on the base and the wall (`Budget { Pairs }`), at both
+/// scalars (the cost
+/// `work/embed/a-routed-pair-the-certificate-never-certifies-walks-to-the-pair-budget.md`).
+/// No reading convicts
 /// it yet (`work/embed/` "a real crossing between faces that meet is
 /// refused without a witness"). Tipped the other way the base leaves
 /// the wall below its rim and crosses nothing, and is not told a
@@ -11197,20 +11190,6 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
         let (body, base) = tipped::<T>(angle);
         let wall = |f| matches!(surface(&body, f), Surface::Cone { .. });
         // A cell the base and the wall share: their rim, or one of its ends.
-        let shared_by = |cell: SharedCell| {
-            body.edges().any(|(k, _)| {
-                let [f, g] = topo::edge_faces(&body, k);
-                let ends = body
-                    .edge_vertices(k)
-                    .map_or([None; 2], |(a, b)| [Some(a), Some(b)]);
-                ((f == base && wall(g)) || (g == base && wall(f)))
-                    && match cell {
-                        SharedCell::Edge(at) => at == k,
-                        SharedCell::Vertex(v) => ends.contains(&Some(v)),
-                        SharedCell::Face(_) => false,
-                    }
-            })
-        };
         let report = injective_on(&sheet(&body, "Certification"), None, BUDGET);
         println!(
             "[tipped] {scalar} by {angle}: {:?} {:?}",
@@ -11228,18 +11207,11 @@ fn a_base_tipped_through_a_cut_cones_wall_never_reads_embedded() {
                  told a crossing: {w:?}",
                 w.a, w.b
             ),
-            BoundVerdict::Refused(EngineRefusal::Uncertified {
+            BoundVerdict::Refused(EngineRefusal::Budget {
+                stop: CellBudget::Pairs { .. },
                 a,
                 b,
-                shared,
-                arm: CertificateArm::Departure,
-            }) if (a == base && wall(b)) || (b == base && wall(a)) => {
-                assert!(
-                    shared_by(shared),
-                    "{scalar}: by {angle}: refused at a cell the base and the wall share: {shared:?}"
-                );
-                true
-            }
+            }) => (a == base && wall(b)) || (b == base && wall(a)),
             _ => false,
         }
     }

@@ -2670,7 +2670,6 @@ where
                     None
                 }
             };
-            let routed = matches!(near, Some((.., true)));
             if meet || near.is_some() {
                 let outcome = if meet {
                     let hull = (
@@ -2754,20 +2753,6 @@ where
                         // other: three pairs, two splits' worth of
                         // leaves. Each child roots a subtree the distance
                         // test may decide.
-                        // A routed pair can only certify or refuse, never
-                        // reach a distance verdict, so it stops at the
-                        // pair's own depth: split `max_cell_depth` times
-                        // in all, it is refused at the certificate's
-                        // reading, whatever depth its cells are at.
-                        if routed && pair.depth >= walk.budgets.max_cell_depth {
-                            walk.receipt.refused += 1;
-                            return self.refuse_below(EngineRefusal::Uncertified {
-                                a: x.face,
-                                b: y.face,
-                                shared,
-                                arm,
-                            });
-                        }
                         let itself = same && pair.a.same_cell(&pair.b);
                         let fresh = |pair: CellPair| CellPair {
                             fresh: true,
