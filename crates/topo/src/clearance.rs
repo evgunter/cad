@@ -200,6 +200,175 @@ pub const CLEARANCE_MARGIN: &str = "clearance_margin";
 
 mod part_distance;
 
+/// **A face as the part reading reads it** ([`part_distance`]): its key,
+/// its window's carrier and lifted boundary, its root cell, whether it is
+/// read through a motion, and where its window sits in the pair (which
+/// side and which index), with no body scalar; and the window's own cell
+/// maker ([`Cell::on`], which reads the window's cap).
+struct FaceRead<'a> {
+    face: FaceKey,
+    surface: &'a Surface<Interval>,
+    boundary: &'a Boundary,
+    root: Cell,
+    posed: bool,
+    side_b: bool,
+    cell_on: CellMaker<'a>,
+}
+
+/// A window's cell maker: the cell over a `u` × `v` rectangle of it.
+type CellMaker<'a> = Box<dyn Fn((f64, f64), (f64, f64)) -> Cell + 'a>;
+
+/// **What the part reading asks of a face's region**: where its region
+/// places a cell, where its point door places a station, or how far a
+/// box stands from the face's part of a cell ([`part_gap`]) at a band.
+#[derive(Clone, Copy)]
+enum RegionAsk {
+    Cell(Cell),
+    Station((f64, f64)),
+    Part(Cell, Point3<Interval>, Band),
+}
+
+/// The answer to a [`RegionAsk`], of the same arm.
+enum RegionAnswer {
+    Cell(CellRegion),
+    Station(Option<FaceContainment>),
+    Part(PartGap),
+}
+
+/// **How far a box stands from a plane face's part of a cell**
+/// ([`part_gap`]).
+#[derive(Clone, Copy, Debug)]
+enum PartGap {
+    /// The face has no point in the cell.
+    Vacant,
+    /// A distance from every point of the box to every point of the face
+    /// in the cell, from below.
+    Low(f64),
+    /// No part is read: off a plane, a window read through a motion, or
+    /// no presentation of the cell.
+    Unread,
+}
+
+/// **Where a face's region places a cell or a station**, for the part
+/// reading: the walk's own [`RegionMemo`] over the pair's two windows,
+/// handed in as one reader by the walk (which holds the windows and the
+/// memo), so the reading names no body scalar.
+struct Regions<'a> {
+    read: &'a mut dyn FnMut(&FaceRead<'_>, RegionAsk) -> RegionAnswer,
+}
+
+impl Regions<'_> {
+    /// The region of `cell` of the face `of` ([`RegionMemo::ask`]).
+    fn ask(&mut self, of: &FaceRead<'_>, cell: Cell) -> CellRegion {
+        match (self.read)(of, RegionAsk::Cell(cell)) {
+            RegionAnswer::Cell(r) => r,
+            _ => CellRegion::Undecided,
+        }
+    }
+
+    /// How far the box `enc` stands from the face `of`'s part of `cell`
+    /// ([`part_gap`]), searched until it passes `band`.
+    fn part(
+        &mut self,
+        of: &FaceRead<'_>,
+        cell: Cell,
+        enc: Point3<Interval>,
+        band: Band,
+    ) -> PartGap {
+        match (self.read)(of, RegionAsk::Part(cell, enc, band)) {
+            RegionAnswer::Part(g) => g,
+            _ => PartGap::Unread,
+        }
+    }
+
+    /// Where the face `of`'s point door places its station `uv`
+    /// ([`RegionMemo::station`]).
+    fn station(&mut self, of: &FaceRead<'_>, uv: (f64, f64)) -> Option<FaceContainment> {
+        match (self.read)(of, RegionAsk::Station(uv)) {
+            RegionAnswer::Station(p) => p,
+            _ => None,
+        }
+    }
+}
+
+/// **The two asks of a pair of faces, alone** (test support): the pair's
+/// windows, what they share, and [`part_distance::ask`] over a fresh
+/// region memo at the band, with no walk; `Err` where a window is not
+/// built. One door per scalar, so no bound is spelled for it.
+#[cfg(test)]
+pub(crate) trait AsksOf {
+    /// The two asks of `faces` of this body at `band`.
+    fn asks_of(
+        &self,
+        faces: [FaceKey; 2],
+        band: Band,
+    ) -> Result<Option<EngineRefusal>, EngineRefusal>;
+}
+
+#[cfg(test)]
+macro_rules! asks_of_at {
+    ($t:ty) => {
+        impl AsksOf for Body<$t> {
+            fn asks_of(
+                &self,
+                faces: [FaceKey; 2],
+                band: Band,
+            ) -> Result<Option<EngineRefusal>, EngineRefusal> {
+                let x = window_of(self, faces[0], Which::First, None)?;
+                let y = window_of(self, faces[1], Which::Second, None)?;
+                let sh = Shared::of(&x.boundary, &y.boundary, false);
+                let mut memo = RegionMemo::at(band);
+                let mut locals = LocalMemo::default();
+                let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                    let w = if of.side_b { &y } else { &x };
+                    match ask {
+                        RegionAsk::Cell(cell) => {
+                            RegionAnswer::Cell(memo.ask(of.side_b, 0, w, cell))
+                        }
+                        RegionAsk::Station(uv) => {
+                            RegionAnswer::Station(memo.station(of.side_b, 0, w, uv))
+                        }
+                        RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                            &mut locals,
+                            (of.side_b, 0),
+                            w,
+                            cell,
+                            enc,
+                            band,
+                        )),
+                    }
+                };
+                Ok(part_distance::ask(
+                    (&x.read_as(false), &y.read_as(true)),
+                    &sh,
+                    &mut Regions { read: &mut read },
+                    band,
+                ))
+            }
+        }
+    };
+}
+
+#[cfg(test)]
+asks_of_at!(f64);
+#[cfg(test)]
+asks_of_at!(Interval);
+
+impl<'w, T: Real> Window<'w, T> {
+    /// This window as the part reading reads it, on side `side_b`.
+    fn read_as(&self, side_b: bool) -> FaceRead<'_> {
+        FaceRead {
+            face: self.face,
+            surface: &self.surface,
+            boundary: &self.boundary,
+            root: Cell::of(self),
+            posed: self.placed.is_some(),
+            side_b,
+            cell_on: Box::new(move |u, v| Cell::on(self, u, v)),
+        }
+    }
+}
+
 /// The funnel site name of the self-intersection comparison — the
 /// separation enclosure itself, which a cell pair that does not touch
 /// in M must classify strictly positive.
@@ -713,8 +882,9 @@ pub enum EngineRefusal {
         /// Where the injectivity question found it beside a cell the two
         /// faces share: a part of one face's boundary that does not meet
         /// that cell, within the band of it ([`NearPart`]). `None` where
-        /// the separation is of two cells that do not meet.
-        near: Option<NearPart>,
+        /// the separation is of two cells that do not meet. Boxed, so the
+        /// refusal stays the size the walk's own sliver is.
+        near: Option<Box<NearPart>>,
     },
     /// A budget was exhausted, typed and named, on a cell pair of two
     /// faces: the pair whose split it refused, or the first pair of a
@@ -844,7 +1014,7 @@ impl EngineRefusal {
                 b,
                 near,
             } => {
-                let near = near.map_or_else(String::new, |n| {
+                let near = near.as_ref().map_or_else(String::new, |n| {
                     format!(
                         " {} {} {:?} [{}, {}]",
                         n.shared.payload(),
@@ -2048,6 +2218,9 @@ impl Sweep {
             let mut frontier: Vec<Task> = Vec::with_capacity(candidates.len());
             // The candidate the sweep ended on, before any walk.
             let mut ended_at = None;
+            // The first part an ask read within the band, held for the walk
+            // to outrank with a crossing.
+            let mut held: Option<EngineRefusal> = None;
             for (k, &(i, j)) in candidates.iter().enumerate() {
                 let (Some(x), Some(y), Some(&a), Some(&b), Some(sh)) = (
                     wa.get(i),
@@ -2122,6 +2295,55 @@ impl Sweep {
                     }
                     continue;
                 }
+                // **Beside what two faces share, the two asks**, before any
+                // cell of the pair is read ([`part_distance`]).
+                if injective && x.face != y.face && !sh.is_empty() {
+                    let memo = &mut q.region;
+                    let locals = &mut q.locals;
+                    let mut read = |of: &FaceRead<'_>, ask: RegionAsk| {
+                        let (w, index) = if of.side_b { (y, j) } else { (x, i) };
+                        match ask {
+                            RegionAsk::Cell(cell) => {
+                                RegionAnswer::Cell(memo.ask(of.side_b, index, w, cell))
+                            }
+                            RegionAsk::Station(uv) => {
+                                RegionAnswer::Station(memo.station(of.side_b, index, w, uv))
+                            }
+                            RegionAsk::Part(cell, enc, band) => RegionAnswer::Part(part_gap(
+                                locals,
+                                (of.side_b, index),
+                                w,
+                                cell,
+                                enc,
+                                band,
+                            )),
+                        }
+                    };
+                    let asked = part_distance::ask(
+                        (&x.read_as(false), &y.read_as(true)),
+                        sh,
+                        &mut Regions { read: &mut read },
+                        self.band,
+                    );
+                    match asked {
+                        None => {}
+                        // **A proved crossing outranks a part in the band**:
+                        // the named refusal is held and the pair is walked; the
+                        // verdict is the walk's crossing where it proves one,
+                        // else the held refusal.
+                        Some(r @ EngineRefusal::Sliver { near: Some(_), .. }) => {
+                            held.get_or_insert(r);
+                        }
+                        Some(r) => {
+                            receipt.refused += 1;
+                            if q.refuse_below(r).is_break() {
+                                ended_at = Some(k);
+                                break;
+                            }
+                            continue;
+                        }
+                    }
+                }
                 if injective && x.face == y.face && !matches!(x.surface, Surface::Nurbs(_)) {
                     // **Injective by its carrier's kind**: one leaf, never
                     // subdivided. A free-form face, whole or trimmed, is
@@ -2139,21 +2361,6 @@ impl Sweep {
                                 break;
                             }
                         }
-                    }
-                    continue;
-                }
-                // **Beside what two faces share, the two asks**, before any
-                // cell of the pair is read ([`part_distance`]).
-                if injective
-                    && x.face != y.face
-                    && !sh.is_empty()
-                    && let Some(r) =
-                        part_distance::ask((x, i), (y, j), sh, &mut q.region, self.band)
-                {
-                    receipt.refused += 1;
-                    if q.refuse_below(r).is_break() {
-                        ended_at = Some(k);
-                        break;
                     }
                     continue;
                 }
@@ -2188,6 +2395,7 @@ impl Sweep {
                 ..
             } = q;
             widths.deepest = deepest;
+            let lower_refusal = held.or(lower_refusal);
             // One count per window the sweep ran over, both sides: a query
             // against itself was handed two copies of one list and counts
             // each face twice, which is what "per window" means here.
@@ -6011,6 +6219,74 @@ impl Hull {
             Self::Box(enc) => at(enc),
         }
     }
+}
+
+/// **How far the box `enc` stands from a plane face's part of `cell`,
+/// from below** (the part reading's ask, [`RegionAsk::Part`]): the
+/// face's part of the cell as the walk reads it
+/// ([`LocalMemo::part`], [`injective::plane_part_corners`]), every point
+/// of the face in the cell lying in the convex hull of each of its
+/// piece's quadrilaterals' corners, so in [`Hull::Part`]'s support along
+/// any direction. The gap between the box's support and the part's along
+/// a direction is then a distance from every point of the box to every
+/// point of the face in the cell, from below ([`support_gap`]), read
+/// along the plane's normal and the line between the two boxes' centres
+/// and searched from the better ([`searched_separation`]) until it is
+/// past `band`. [`PartGap::Vacant`] where the part has no piece, a cell
+/// holding no point of the face; [`PartGap::Unread`] off a plane, where
+/// that reader reads no part, or where the window is read through a
+/// motion (a part is read in its body's frame, [`cell_hulls`]), or
+/// where the gap's bracket does not certify.
+fn part_gap<T: Real>(
+    locals: &mut LocalMemo,
+    (side_b, index): (bool, usize),
+    w: &Window<'_, T>,
+    cell: Cell,
+    enc: Point3<Interval>,
+    band: Band,
+) -> PartGap {
+    if w.placed.is_some() {
+        return PartGap::Unread;
+    }
+    let Some(part) = locals.part(side_b, index, w, cell, band) else {
+        return PartGap::Unread;
+    };
+    let Some(hull) = Hull::part(part) else {
+        return PartGap::Vacant;
+    };
+    let piece = Hull::Box(enc);
+    let (u, v) = centre(cell.u, cell.v);
+    let n = w.surface.point_normal(u, v);
+    let normal = Vec3::new(mid_of(n.x), mid_of(n.y), mid_of(n.z));
+    let centres = Vec3::new(
+        mid_of(cell.enc.x) - mid_of(enc.x),
+        mid_of(cell.enc.y) - mid_of(enc.y),
+        mid_of(cell.enc.z) - mid_of(enc.z),
+    );
+    let Some(from) = [normal, centres]
+        .into_iter()
+        .filter_map(|n| support_gap(&piece, &hull, n).map(|gap| (n, gap)))
+        .reduce(further)
+    else {
+        return PartGap::Unread;
+    };
+    let apart = |gap: Interval| {
+        matches!(
+            crate::validate::decide(SELF_INTERSECTION_GAP, Margin::of(gap), band),
+            Ok(Sign::Positive)
+        )
+    };
+    let gap = if apart(from.1) {
+        from.1
+    } else {
+        searched_separation(&piece, &hull, from, apart)
+    };
+    // A gap whose bracket refuses certifies nothing: unread, the
+    // pair keeps its own low end.
+    if !gap.is_certified() {
+        return PartGap::Unread;
+    }
+    PartGap::Low(gap.lo().max(0.0))
 }
 
 /// **A lower bound on the distance between two cells, read along a
