@@ -4172,9 +4172,9 @@ mod side_tests {
     /// not the lone constant — a length's stays the length written, an
     /// angle's is refused as an angle.
     #[test]
-    fn rev5_the_zero_rule_at_a_length_seat() {
+    fn the_zero_rule_at_a_length_seat() {
         let doc =
-            Doc::<ProfileProgram>::empty_derived("rev5-zero", pncad::geom_core::Tol::witness());
+            Doc::<ProfileProgram>::empty_derived("zero-rule", pncad::geom_core::Tol::witness());
         for text in ["0", "0.0", "0.", "0e0", "-0", "00", "-0.0", "0.00"] {
             let parsed = crate::session::parse_text(&doc, text);
             assert!(
@@ -4220,39 +4220,6 @@ mod side_tests {
                 "{text:?} is no lone zero: {typed:?}"
             );
         }
-    }
-
-    /// **Every spelling of a lone zero is the zero of a length seat**
-    /// (`Formula::is_zero`, the one home of the rule), and a zero with a
-    /// unit is that unit's: `0 deg` is no length.
-    #[test]
-    fn each_spelling_of_zero_at_a_length_seat() {
-        let doc = Doc::<ProfileProgram>::empty_derived(
-            "zero-spellings",
-            pncad::geom_core::Tol::witness(),
-        );
-        let mut said = Vec::new();
-        for text in ["0", "0.0", "-0", "0.", "00", "0e0", "0 mm", "0 deg", "0 m"] {
-            let parsed = crate::session::parse_text(&doc, text);
-            let lone = parsed.as_ref().ok().map(Formula::is_zero);
-            let unit = parsed.as_ref().ok().map(|f| f.display_unit().is_some());
-            let typed = typed_offset(&doc, text).map(|f| f.map(|f| f.dim()));
-            said.push(format!(
-                "{text:?}: lone {lone:?} unit {unit:?} typed {typed:?}"
-            ));
-        }
-        for text in ["0", "0.0", "-0"] {
-            assert!(
-                matches!(typed_offset(&doc, text), Ok(Some(_))),
-                "a lone zero {text:?} is the zero of the seat:\n{}",
-                said.join("\n")
-            );
-        }
-        assert!(
-            !matches!(typed_offset(&doc, "0 deg"), Ok(Some(_))),
-            "an angle's zero is not a length:\n{}",
-            said.join("\n")
-        );
     }
 
     /// A body's frame row, flipped, offset, re-read and offset again: the

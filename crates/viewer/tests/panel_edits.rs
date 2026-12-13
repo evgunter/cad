@@ -1785,7 +1785,7 @@ fn a_count_slot_refuses_a_value_that_is_not_a_number() {
 /// the same document. Red if routing a count's zero through the text
 /// door changed what the person is told or what is written.
 #[test]
-fn rev5_a_count_slots_zero_is_answered_alike_by_both_doors() {
+fn a_count_slots_zero_is_answered_alike_by_both_doors() {
     let tol = Tol::witness();
     let (doc, _extrude, member) = literal_and_pattern_doc(tol);
     let mut by_number = DocSession::inline(doc.clone(), tol);
