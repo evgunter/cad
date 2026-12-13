@@ -168,10 +168,7 @@ fn a_copied_on_pair_rim_is_certified_through_its_stated_image() {
     .into_body();
     let plane = |body: &Body<f64>, h: topo::HalfEdgeKey| {
         let face = body.face_of_half_edge(h).unwrap();
-        matches!(
-            body.get_surface(body.get_face(face).unwrap().surface),
-            Ok(geom::Surface::Plane { .. })
-        )
+        matches!(body.face_surface(face), Ok(geom::Surface::Plane { .. }))
     };
     let rims: Vec<(topo::EdgeKey, topo::HalfEdgeKey)> = body
         .pcurves()
