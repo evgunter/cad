@@ -387,3 +387,21 @@ The reviewer's probes are on `ux/viewport-reviewer-tests`. The fix pass first we
 The driven face miss was a coordinate slip in the drive (`vclick` takes fractions of the viewport rect, not the window), so `a-visible-face-reads-nothing-under-the-cursor` is closed. The doctail row `an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part` closes in 8981's state-sync commit.
 
 **PR 9146 (`ux/chrome-tail`) reported gate ok** at d1cb46db6d. It settles VSEAM's `design: true` row `a-new-documents-typed-name-is-kept-nowhere` the "keep" way. That is an easy-to-reverse GUI choice, which Ev's PR 8205 rule says to pick and build, so it is not a fork. The lane filed `escape-does-not-close-the-add-part-chooser` (P3); it was left alone because ux/inspector owns `pane/create.rs` right now. The STYLE review on Opus is running.
+
+## 2026-12-13: 9151 reviewed; fix pass sent
+
+PR 9151 (inspector) FULL review on Opus at 9bf2a3be45 found 2 MAJOR:
+M1, a node's tag is spelled in plain view while the Place tool is
+open (`placement.rs` `said_target`, with sibling sites in create.rs);
+M2, selecting a variable by its row moves the Variables pane under
+the pointer, which is the row's own defect come back. It also found
+S1–S6 (an untested hidden-form guard, the wrong reason for an open
+path, Discard above Cancel, a doubled "Read by", the header scrolled
+away on a failed run, weakened tests), five layout differences from
+the README, style points and N1–N8. All are accepted. The fix pass
+went to the inspector lane with reviewer tests A–C. The class behind
+M1 (a plain-text path that can reach `Speaker::TAG`) is asked to
+become typed or one checked door; if that is too big for the pass, it
+is filed. The mate-picks lane (PR 9155) was told to ship the
+`reconcile` fix and to file item 5 (a body inside another) as a
+design row rather than pick a fix.
