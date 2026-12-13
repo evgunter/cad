@@ -650,3 +650,14 @@ decision, match, and the four designers' models from the analysis
 branch), and 9035 merged as 2d21a274ed (docs and work only). D3's
 build is PR 9163 (failed-profile-loops), in its fix pass. PRs 9149,
 9153 and 9154 still wait on Ev.
+
+## 2026-12-13: 9151 delta review
+
+Inspector's fix pass landed at 0f06c0b470: M1, M2, S1–S6, the style
+items, N1–N8 and reviewer tests A–C, plus the `cfg(feature = "app")`
+line and a merge of ux/editing (status, sweep, product and placement
+become separate hold blocks under the pinned name/Delete row). Delta
+review on Opus, the same tier as the first round: it re-runs reviewer
+tests A–C, hunts the rest of M1's class (a tag in plain view), and
+reads the ux/editing merge's resolution. It is the fourth local
+review. The build mutex serializes them, and 40 GB of disk was free.
