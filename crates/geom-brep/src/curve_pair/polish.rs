@@ -392,8 +392,8 @@ mod tests {
         for x in [-1.0, 0.0, 3.0, std::f64::consts::TAU, 7.0] {
             assert_eq!(
                 held_in(x, (0.0, std::f64::consts::TAU)).to_bits(),
-                x.max(0.0).min(std::f64::consts::TAU).to_bits(),
-                "at f64 the hold is max then min, at {x}"
+                x.clamp(0.0, std::f64::consts::TAU).to_bits(),
+                "at f64 the hold is the clamp, at {x}"
             );
         }
     }
