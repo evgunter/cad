@@ -330,3 +330,44 @@ fn a_check_that_moved_against_the_choices_parts_the_checks() {
         }))
     );
 }
+
+/// **A check that moved parts the checks at the count of checks before
+/// it, not at the whole record's step**: both runs answer `j`, then `a`,
+/// then one answers `k` before `b` and the other after it, all with one
+/// sign. The records first differ at step 2, with one check before it.
+/// The checks part at 1, the count along their walk.
+///
+/// The PR's own row (`a_check_that_moved_against_the_choices_parts_the_checks`)
+/// differs at step 0, where every count is 0; this one separates them.
+/// Red with the new arm's step read off the whole record (`f.step`).
+#[test]
+fn a_check_that_moved_parts_at_the_checks_it_follows_not_the_record_step() {
+    let c = compared(
+        &(
+            vec![
+                check("j", true),
+                choice("a", true),
+                check("k", true),
+                choice("b", true),
+            ],
+            vec![],
+        ),
+        &(
+            vec![
+                check("j", true),
+                choice("a", true),
+                choice("b", true),
+                check("k", true),
+            ],
+            vec![],
+        ),
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.first.map(|f| f.step), Some(2));
+    assert_eq!(
+        c.parted(),
+        Some(editor_core::resolve::PartedAt::Checks(Parting::Step {
+            step: 1
+        }))
+    );
+}
