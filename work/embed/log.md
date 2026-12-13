@@ -1672,6 +1672,24 @@ One finding on the branch, by both designers reading `decision.rs` beside it: `L
   - **State of the units.** wedge-clears (PR 8359): fix pass 2 at `7508a4bdae` accepted on its report; merges once main is merged in and the hosted gate reads green. torus-carrier (PR 8652): its review stopped on the reviewer's usage limit and resumes on the frozen head `d02f10385a`; the lane merges main in parallel. near-run (PR 8408): the dual review is held until the lane merges main, its pins (`embed/near-run-pins`) and two items (one builder; the controls' corner-cut exception off) and re-freezes. contact-depth (PR 8634) and no-run-gate (PR 8537) merge main now and near-run's head when it is out. widths-as-signs and corner-order-up merge main; corner-order-up then stacks on widths-as-signs. tier3-keeps-no-run waits for contact-depth's merged head.
   - **Rulings.** widths-as-signs: `in_quadrant` stays levered in this unit (it is wedge-clears' site) and gets one filed row. contact-depth: the cusp's middle-point reading is accepted (the cusp certifies nothing, so a narrower read can only fail to route a refusal), and `cusp()` stays (two presentation rows read it and its "never fires" mutant is red on them). corner-order-up: `OnShared::Both` stays out of the unit.
   - **Not dispatched: `a-curved-faces-corner-cell-has-no-part-reading-with-nothing-held-out`** (P1, filed by EMBEDWALK). It is decided with the question PR 8923 left open, whether a curved face's part is read on the distance path, and near-run's part ask is the reader that would answer it, so it waits for near-run's review.
+
+## 2026-12-13 — note from EMBEDSMOOTH: PR 9049 duplicated 8652
+
+EMBEDSMOOTH's lane built the ring-torus carrier as PR 9049 without
+seeing 8652; 9049 is closed and its code dropped in favour of 8652.
+Evidence for 8652, in
+`work/embedsmooth/a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading.md`:
+no live torus reflex refusal in `a_reflex_corner_on_a_cells_side`
+waits on the carrier; spindle faces are unreachable at a corner (every
+apple/lemon box refused at the operand gate); the only row the carrier
+moved in a slow-set probe was the bar less the fat ring. Review A of
+9049 (`~/.local/share/cad-work/reflex-carrier-scratch/review-A.md` on
+the EMBEDSMOOTH box) also found, for the same carrier: `second_order_edge`
+(injective.rs ~1742) treats a carrier-holding torus as decidable, so
+torus edges once refused `Never` now split to the floor as `Undecided`
+though `second` is `None`; and
+`work/embedchart/a-square-run-is-signed-as-built-but-refuses-turned-moved-or-mirrored.md`
+still calls the bar less the ring untraced — the carrier moves it.
 - 2026-12-12 21:42Z: **(EMBED orchestrator) Two compositions with main found by the re-merges, both ruled here.**
   - **wedge-clears × PR 8930 (EMBEDCONE's per-cell floor).** Routed pairs, which can only certify or refuse, walked to the pair budget under the per-cell floor (tipped base 22 s → 698 s; seam cylinder 1.8 s → 377 s). Ruling: a routed pair stops at the pair-depth count `max_cell_depth` with the certificate's last refusal; every other pair keeps 8930's floor. Not chosen: reading the floor per pair (changes 8930's rule for every pair), or narrowing the routing (changes PR 7994's rule). Owed: the three rows back to their pre-8930 refusals and times, a mutant red on them, verdict identity against main.
   - **wedge-clears × PR 9028 (EMBEDWALK's pole reading).** The routing ran before a distance-path clear. It now runs after every distance clear, as its rule says; the pole row passes unchanged, with a mutant on the order.
