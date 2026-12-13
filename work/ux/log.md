@@ -637,3 +637,16 @@ waiting on CI (or check the inbox between polls) rather than loop in
 one turn. That wording belongs in the lane brief template, which is
 `docs/prompts/` ground and waits for Ev, so it is noted here, not
 changed.
+
+## 2026-12-13: Ev approved 9035 (D3 alone); merged; the account's limit
+
+The account's weekly usage limit stopped every lane at about 11:15
+UTC. They resumed when usage came back, at about 20:15 UTC.
+
+Ev approved PR 9035's revision at 15:08Z ("sounds great!"): D3 alone.
+A failed profile draws its loops; D1 and D2 are withdrawn, so an edit
+the door takes lands. The fork row's second half went in (Ev's
+decision, match, and the four designers' models from the analysis
+branch), and 9035 merged as 2d21a274ed (docs and work only). D3's
+build is PR 9163 (failed-profile-loops), in its fix pass. PRs 9149,
+9153 and 9154 still wait on Ev.
