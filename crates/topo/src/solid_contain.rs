@@ -5078,8 +5078,11 @@ fn volume_refusal(
         M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
             PointInSolidError::CorruptFace { face: first }
         }
-        M::BaseUncopied { source } if matches!(*source, CopyOutError::Unlinked { .. }) => {
+        M::BaseUncopied { source } if matches!(*source, CopyOutError::OrphanCurve { .. }) => {
             PointInSolidError::CorruptFace { face: first }
+        }
+        M::BaseUncopied { source } if let CopyOutError::RowOnPendingFace { face, .. } = *source => {
+            PointInSolidError::PendingFace { face }
         }
         M::PendingFace { face } => PointInSolidError::PendingFace { face },
         M::NoOutline(no) => no_outline(no),

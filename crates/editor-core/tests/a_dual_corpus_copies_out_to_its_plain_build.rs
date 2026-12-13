@@ -14,8 +14,16 @@
 //!   remap) where the copy derives them for the record as it stands;
 //! - the dual body's copy finishes at `f64`.
 //!
-//! Red with any scalar read off the tangent, a key moved, a field the
-//! map drops that is not a certificate, or a copy the base refuses.
+//! Red, each run, with: a point moved one ulp in the copy, the copy's
+//! arena refill dropped (a key moved), its row loop dropped, an edge's
+//! declared authority cleared, an edge carried as it is. Green, each run,
+//! with: an `OnPair` edge's stated image withheld from the edge door,
+//! every edge read at one edge's reach, a carrier read as its periodic
+//! reading, the null-face records dropped. The corpus holds no
+//! spline-side `OnPair` edge, no periodic carrier and no null face at
+//! rest, and a reach only decides a refusal the base gate decides again;
+//! `topo`'s `copy_out::tests::a_null_face_record_crosses` holds the
+//! null faces.
 //!
 //! A slow-set row: the fast set's is `sweep`'s three bodies
 //! (`a_dual_body_copies_out_to_its_plain_build`).
@@ -29,6 +37,11 @@ use geom_core::{Dual64, Tol};
 /// The fields a copy derives again rather than carry
 /// (`topo::copy_out::stored_differences`' names).
 const CERTIFICATE_KIND: [&str; 3] = [": certificate", ": locus", ": support"];
+
+/// The node bodies the corpus builds at both scalars, counted when this
+/// row was written (the 33 corpus documents; the 5735 bodies of the
+/// unit's measurement were every dual test row's, a wider set).
+const COMPARED: usize = 311;
 
 /// The bodies a node built, by slot, `None` where a slot holds none.
 fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<Option<&Framed<T>>> {
@@ -44,7 +57,11 @@ fn bodies<T: topo::AtRestPolicy + geom_core::Decide>(r: &NodeResult<T>) -> Vec<O
             ValuePayload::Boolean(BooleanValue::Body { body, .. }) => vec![Some(body)],
             ValuePayload::Boolean(BooleanValue::Empty) => vec![None],
             ValuePayload::Split { above, below } => vec![side(above), side(below)],
-            _ => vec![],
+            ValuePayload::Profile(_)
+            | ValuePayload::Path(_)
+            | ValuePayload::Measure { .. }
+            | ValuePayload::Assertion(_)
+            | ValuePayload::Datum(_) => vec![],
         },
         NodeResult::Members(family) => (0u8..)
             .map_while(|port| family.bodies(port).ok())
@@ -84,6 +101,11 @@ fn copies_out(name: &str, dual: &Evaluation<Dual64>, plain: &Evaluation<f64>) ->
                 differ.is_empty(),
                 "{name} {id:?}/{slot}: certificates included, the dual copy is not the plain body's own copy: {differ:?}"
             );
+            // The same by `Debug`, which does not walk the map under test.
+            assert!(
+                format!("{copy:?}") == format!("{own:?}"),
+                "{name} {id:?}/{slot}: the dual copy prints apart from the plain body's own copy"
+            );
             let carried: Vec<_> = topo::copy_out::stored_differences(&own, p.body())
                 .into_iter()
                 .filter(|d| !CERTIFICATE_KIND.iter().any(|kind| d.ends_with(kind)))
@@ -114,7 +136,9 @@ fn the_corpus_copies_out_to_its_plain_build() {
         })
         .sum();
     assert!(
-        compared >= 34,
-        "a body compared per document at least, {compared} in all"
+        compared >= COMPARED,
+        "{compared} node bodies compared, fewer than the corpus held when this row was \
+         written: a document or a node that stopped building a body is a body this row no \
+         longer reads"
     );
 }

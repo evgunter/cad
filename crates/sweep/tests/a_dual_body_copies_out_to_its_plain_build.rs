@@ -4,6 +4,10 @@
 //! every number the plain build stores, bit for bit, certificates
 //! included, and finishes at `f64` to the plain build's finished body,
 //! its facts and certificate of sign included.
+//!
+//! The three-body row is red with the copy's arena refill dropped (keys
+//! at version 1), its row loop dropped, a point moved one ulp, or a
+//! scalar crossed doubled.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -11,11 +15,11 @@ use geom_core::{Decide, Dual64, Tol};
 use topo::FinishedBody as _;
 use topo::{Body, query};
 
-fn boxed<T: Decide + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn boxed<T: Decide + topo::AtRestPolicy>() -> Body<T> {
     sweep::test_support::cube(1.0, Tol::witness())
 }
 
-fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     let tol = Tol::witness();
     let a = sweep::test_support::at_rest(
         &sweep::test_support::brick::<T>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
@@ -31,7 +35,7 @@ fn unioned<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     }
 }
 
-fn filleted<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
+pub(crate) fn filleted<T: Decide + geom_core::Bounds + topo::AtRestPolicy>() -> Body<T> {
     let tol = Tol::witness();
     let cube = boxed::<T>();
     let edges = query::all_edges(&cube);
@@ -54,6 +58,16 @@ fn copies_out(name: &str, dual: &Body<Dual64>, plain: &Body<f64>) {
     assert!(
         differ.is_empty(),
         "{name}: the copy stores the plain body's numbers: {differ:?}"
+    );
+    // Beside the typed comparison, which walks numbers through the map
+    // under test, one that does not: `Debug`, against the plain body's
+    // own copy, whose arenas are rebuilt alike (a vacated slot's version
+    // and the free list's order are the copy's own).
+    let own = topo::copy_out::copied_out(plain, tol).expect("the plain body copies out");
+    assert_eq!(
+        format!("{copy:?}"),
+        format!("{own:?}"),
+        "{name}: the copy prints as the plain body's own copy"
     );
     let before = topo::finishes_on_this_thread();
     let copy = topo::finish(topo::Built::of(copy), tol)
@@ -82,9 +96,11 @@ fn three_dual_bodies_copy_out_to_their_plain_builds() {
 /// carries every certificate its build made, as data
 /// (`topo::transform_rigid`), and its copy at its own scalar derives
 /// each for the edge as it stands. The two differ in certificate-kind
-/// fields and nowhere else. Red with a copy that carries an edge or a
-/// row as it is where the scalar is its own value channel (no field
-/// differs), and with a map that drops anything but a certificate.
+/// fields and nowhere else. Red with a copy that carries an edge as it
+/// is where the scalar is its own value channel (no field differs), and
+/// with a point moved one ulp in the copy. A row carried as it is stays
+/// green here; `review_copy_out_differential`'s
+/// `a_moved_bodys_rows_are_derived_again` holds that.
 #[test]
 fn a_carried_certificate_does_not_survive_the_copy() {
     use geom_core::{Affine3, Mat3, Vec3};

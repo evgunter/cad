@@ -386,10 +386,21 @@ impl MassPropsError {
                         "{head}: an approximating surface the base fits no offset of. {}",
                         geom_core::NOT_YET_ENDING
                     ),
-                    E::Unlinked { what } => write!(
+                    E::Band(error) => write!(f, "{head}: {error}"),
+                    E::OrphanCurve { .. } => write!(
                         f,
-                        "{head}: {what} does not resolve. {}",
+                        "{head}: a curve no edge names. {}",
                         geom_core::KERNEL_OR_FILE_DEFECT_ENDING
+                    ),
+                    E::RowCarrier { error, .. } => write!(
+                        f,
+                        "{head}: a chart row's edge holds no carrier: {}",
+                        read_at(error, at_rest(at))
+                    ),
+                    E::RowOnPendingFace { face, .. } => write!(
+                        f,
+                        "{head}: a chart row on face {face:?}, which has no surface yet. {}",
+                        crate::pcurves::PLACEHOLDER_RECOURSE
                     ),
                 }
             }

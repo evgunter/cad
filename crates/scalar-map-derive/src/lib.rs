@@ -1,21 +1,23 @@
 //! **`#[derive(MapScalar)]`**: the generated half of
 //! `geom_core::scalar_map` (that module's docs are the contract).
 //!
-//! The derive writes `MapScalar<T>` for a struct or enum generic over a
-//! scalar `T` (its first type parameter, or the one
-//! `#[map_scalar(scalar = S)]` names). Every field is bound by pattern,
-//! never by `..`, and the value is rebuilt field by field:
+//! The derive writes `MapScalar<T>` for a struct or enum generic over one
+//! scalar `T` (its type parameter, or the one `#[map_scalar(scalar = S)]`
+//! names). Every field is bound by pattern, never by `..`, and the value
+//! is rebuilt field by field:
 //!
-//! - a field whose type names `T` is mapped through its own
-//!   `MapScalar<T>`, so a type with no map (a certificate) does not
+//! - a field whose type names `T` crosses through its own `MapScalar<T>`,
+//!   so a type with no map (a certificate generic in the scalar) does not
 //!   compile there;
-//! - a field whose type does not name `T` holds no scalar and is cloned.
+//! - a field whose type names no `T` is cloned, and must be of a type
+//!   that says it holds no scalar and no proof
+//!   (`geom_core::scalar_map::HoldsNoScalar`), so a certificate that names
+//!   no scalar does not compile there either.
 //!
-//! The impl is bounded `T: Real` whatever the type asks of `T`.
-//!
-//! So a field added to a derived type is mapped the day it is added, and
-//! one the map cannot cross fails to compile until its record is written
-//! by hand, with every field mapped or dropped by name.
+//! A type with a type parameter other than its scalar is refused (a field
+//! could reach the scalar through it unseen), and so is one with a
+//! lifetime (a record a body stores borrows nothing). The impl is bounded
+//! `T: Real` whatever the type asks of `T`.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
 
@@ -38,8 +40,10 @@ pub fn derive_map_scalar(input: TokenStream) -> TokenStream {
 
 fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let scalar = scalar_param(input)?;
+    refuse_other_parameters(&input.generics, &scalar)?;
     let name = &input.ident;
     let target = Ident::new("__MapScalarTarget", Span::call_site());
+    let lift = Ident::new("__map_scalar_lift", Span::mixed_site());
     // The impl is bounded on the scalar's `Real`, which the map needs,
     // whatever the type itself asks of it: a type bounded only on what
     // its own methods read (`T: Copy`) derives with no bound added to it.
@@ -53,7 +57,7 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     let at_args = substituted_args(&input.generics, &scalar, &target);
     let body = match &input.data {
         Data::Struct(data) => {
-            let (pattern, rebuilt) = fields(&data.fields, &scalar)?;
+            let (pattern, rebuilt) = fields(&data.fields, &scalar, &lift)?;
             quote! {
                 let #name #pattern = self;
                 #name #rebuilt
@@ -65,7 +69,7 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
                 .iter()
                 .map(|v| {
                     let variant = &v.ident;
-                    let (pattern, rebuilt) = fields(&v.fields, &scalar)?;
+                    let (pattern, rebuilt) = fields(&v.fields, &scalar, &lift)?;
                     Ok(quote! { #name::#variant #pattern => #name::#variant #rebuilt })
                 })
                 .collect::<syn::Result<Vec<_>>>()?;
@@ -89,9 +93,9 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             type At<#target: ::geom_core::Real> = #name #at_args;
 
             #[allow(clippy::clone_on_copy, clippy::needless_borrow)]
-            fn map_scalar<#target: ::geom_core::Real>(
+            fn crossed_to<#target: ::geom_core::Real>(
                 &self,
-                by: &mut ::geom_core::scalar_map::Mapping<'_, #scalar, #target>,
+                #lift: &dyn ::geom_core::lift::Lift<#scalar, #target>,
             ) -> #name #at_args {
                 #body
             }
@@ -99,9 +103,18 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     })
 }
 
-/// The scalar parameter: `#[map_scalar(scalar = S)]`, else the first type
-/// parameter.
+/// The scalar parameter: `#[map_scalar(scalar = S)]`, which must name a
+/// type parameter, else the first type parameter.
 fn scalar_param(input: &DeriveInput) -> syn::Result<Ident> {
+    let parameters: Vec<&Ident> = input
+        .generics
+        .params
+        .iter()
+        .filter_map(|p| match p {
+            GenericParam::Type(t) => Some(&t.ident),
+            _ => None,
+        })
+        .collect();
     for attr in &input.attrs {
         if attr.path().is_ident("map_scalar") {
             let mut named = None;
@@ -114,24 +127,46 @@ fn scalar_param(input: &DeriveInput) -> syn::Result<Ident> {
                 }
             })?;
             if let Some(named) = named {
+                if !parameters.contains(&&named) {
+                    return Err(syn::Error::new(
+                        named.span(),
+                        "`scalar = …` names no type parameter of this type",
+                    ));
+                }
                 return Ok(named);
             }
         }
     }
-    input
-        .generics
-        .params
-        .iter()
-        .find_map(|p| match p {
-            GenericParam::Type(t) => Some(t.ident.clone()),
-            _ => None,
-        })
-        .ok_or_else(|| {
-            syn::Error::new(
-                input.ident.span(),
-                "MapScalar needs a scalar type parameter to map",
-            )
-        })
+    parameters.first().map(|p| (*p).clone()).ok_or_else(|| {
+        syn::Error::new(
+            input.ident.span(),
+            "MapScalar needs a scalar type parameter to map",
+        )
+    })
+}
+
+/// A type parameter other than the scalar, or a lifetime, is refused.
+fn refuse_other_parameters(generics: &Generics, scalar: &Ident) -> syn::Result<()> {
+    for p in &generics.params {
+        match p {
+            GenericParam::Type(t) if t.ident == *scalar => {}
+            GenericParam::Type(t) => {
+                return Err(syn::Error::new(
+                    t.ident.span(),
+                    "MapScalar maps one scalar: a field could reach it through this \
+                     parameter unseen",
+                ));
+            }
+            GenericParam::Lifetime(l) => {
+                return Err(syn::Error::new(
+                    l.lifetime.span(),
+                    "MapScalar maps a stored record, which borrows nothing",
+                ));
+            }
+            GenericParam::Const(_) => {}
+        }
+    }
+    Ok(())
 }
 
 /// The type's own generic arguments with the scalar replaced by `target`.
@@ -158,18 +193,19 @@ fn substituted_args(generics: &Generics, scalar: &Ident, target: &Ident) -> Toke
 }
 
 /// The pattern that binds every field and the expression that rebuilds
-/// the value at the target scalar.
-fn fields(fields: &Fields, scalar: &Ident) -> syn::Result<(Tokens, Tokens)> {
-    let mapped = |binding: &Ident, ty: &Type| {
+/// the value at the target scalar. Each field is bound to a name of the
+/// derive's own, so no field shadows the lift.
+fn fields(fields: &Fields, scalar: &Ident, lift: &Ident) -> syn::Result<(Tokens, Tokens)> {
+    let crossed = |binding: &Ident, ty: &Type| {
         if names(ty, scalar) {
-            quote! { ::geom_core::scalar_map::MapScalar::<#scalar>::map_scalar(#binding, by) }
+            quote! { ::geom_core::scalar_map::MapScalar::<#scalar>::crossed_to(#binding, #lift) }
         } else {
-            quote! { ::core::clone::Clone::clone(#binding) }
+            quote! { ::geom_core::scalar_map::no_scalar::<#ty>(#binding) }
         }
     };
     Ok(match fields {
         Fields::Named(named) => {
-            let bindings: Vec<Ident> = named
+            let names: Vec<Ident> = named
                 .named
                 .iter()
                 .map(|f| {
@@ -178,25 +214,29 @@ fn fields(fields: &Fields, scalar: &Ident) -> syn::Result<(Tokens, Tokens)> {
                         .ok_or_else(|| syn::Error::new(f.span(), "unnamed"))
                 })
                 .collect::<syn::Result<_>>()?;
+            let bindings: Vec<Ident> = names
+                .iter()
+                .map(|n| Ident::new(&format!("__field_{n}"), Span::mixed_site()))
+                .collect();
             let values = named
                 .named
                 .iter()
                 .zip(&bindings)
-                .map(|(f, b)| mapped(b, &f.ty));
+                .map(|(f, b)| crossed(b, &f.ty));
             (
-                quote! { { #(#bindings),* } },
-                quote! { { #(#bindings: #values),* } },
+                quote! { { #(#names: #bindings),* } },
+                quote! { { #(#names: #values),* } },
             )
         }
         Fields::Unnamed(unnamed) => {
             let bindings: Vec<Ident> = (0..unnamed.unnamed.len())
-                .map(|i| format_ident!("__field{i}"))
+                .map(|i| format_ident!("__field{i}", span = Span::mixed_site()))
                 .collect();
             let values = unnamed
                 .unnamed
                 .iter()
                 .zip(&bindings)
-                .map(|(f, b)| mapped(b, &f.ty));
+                .map(|(f, b)| crossed(b, &f.ty));
             (quote! { ( #(#bindings),* ) }, quote! { ( #(#values),* ) })
         }
         Fields::Unit => (Tokens::new(), Tokens::new()),

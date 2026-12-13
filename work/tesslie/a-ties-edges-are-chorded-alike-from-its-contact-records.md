@@ -2,11 +2,11 @@
 id: a-ties-edges-are-chorded-alike-from-its-contact-records
 kind: issue
 title: the two edges of a tie are chorded independently, so a face holding both reads its sides from where two chains fall
-status: parked
+status: open
 opened: 2026-12-10
 priority: P2
 cost: H
-blocked_on: [8836]
+refs: [8836, tessellate-takes-the-finished-body]
 ---
 
 
@@ -20,3 +20,7 @@ Owed:
 - Open detail, to settle by measurement: one shared set of positions, or one shared schedule with each edge keeping its own positions.
 
 Not reachable on main as filed: the straight keel ring's chains coincide bitwise, and the curved ring is refused at its tie (`TieRefused::CurveAlike`). It becomes owed when HELDRECORDS lifts that refusal (`work/heldrecords/the-splits-curved-slit-records-are-pinned-nowhere-while-tier-3-refuses-the-tie.md` and its neighbours), and should land before or with the lift. Band P2 until then; re-band P1 if the lift is dispatched first.
+
+## Ratified (2026-12-10)
+
+Ev on PR 8836: "i think this is good!" `[mesh.ties]` is in `crates/mesh/README.md`, and this row is open.
