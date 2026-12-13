@@ -2,7 +2,7 @@ REVIEW PR 9159 (conic/anchor) at FROZEN HEAD 4f1cd433 — lane r2. Diff judged: 
 
 **Verdict: NOT-MERGEABLE-AS-IS.** The anchored form itself is sound: the evaluator, the running point and the f64 cylinder mint hold against a 50-digit oracle, and the census and gates are green. But on real plane×cylinder sections the new resolution reads worse than the base's wherever the part is not near the world origin, and on the second in-box branch at any position. So the P1 row's promise ("far-centred sections resolve") holds only at the origin, and verdicts that resolved on the base regress to kernel limitations. Separately, the squared-distance polynomial's jet bounds under-cover at general phases.
 
-Probes and outputs: branch `conic/review-9159-r2` @ 9321f634, `analysis/conic/review-9159-r2/` (README lists each one).
+Probes and outputs: branch `conic/review-9159-r2` @ 524782a0, `analysis/conic/review-9159-r2/` (README lists each one).
 
 ## Findings
 
