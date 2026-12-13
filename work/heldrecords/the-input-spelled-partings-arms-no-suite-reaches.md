@@ -56,7 +56,7 @@ The parting's input-spelled row has arms no suite reaches:
 ## Owed
 
 A witness per arm through the public doors, each pinning the row's
-input cells (as `crates/sweep/tests/a_curved_keel_on_the_floor_refuses_its_slit_form.rs`
+input cells (as `crates/sweep/tests/a_curved_keel_on_the_floor_builds_its_slit_form.rs`
 `a_keel_across_the_floor_names_the_vs_keel_on_the_slabs_floor` does for
 an arc on a plane), and for the last, a document whose curved-floor
 parting row the door proves or names unproven with its reason.

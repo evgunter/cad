@@ -2164,6 +2164,7 @@ pub fn seed_error_tag(err: &SeedError) -> &'static str {
         SeedError::CountVar { .. } => "count_param",
         SeedError::SeedOnNonFreeVar { .. } => "seed_on_non_free_var",
         SeedError::TangentUnrepresentable { .. } => "tangent_unrepresentable",
+        SeedError::SlotUnrepresentable { .. } => "slot_unrepresentable",
     }
 }
 /// The stable tag for a mate-solve refusal. Each arm is
@@ -2749,12 +2750,9 @@ pub fn eval_error_tag(err: &EvalError) -> &'static str {
 pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
     match err {
         TessellateError::InvalidChordalTolerance { .. } => "invalid_chordal_tolerance",
-        TessellateError::UnsupportedSurface { .. } => "unsupported_surface",
         TessellateError::UnsupportedNurbsFace { .. } => "unsupported_nurbs_face",
         TessellateError::UnsupportedCurve { .. } => "unsupported_curve",
-        TessellateError::NullScaffoldEdge { .. } => "null_scaffold_edge",
         TessellateError::DomainUnread { .. } => "domain_unread",
-        TessellateError::EmptyLoop { .. } => "empty_loop",
         TessellateError::MissingEntity { .. } => "missing_entity",
         TessellateError::ResolutionOverflow { .. } => "resolution_overflow",
         TessellateError::StepNotPositive { .. } => "step_not_positive",
@@ -2765,6 +2763,7 @@ pub fn tessellate_error_tag(err: &TessellateError) -> &'static str {
         TessellateError::PinchWedge { .. } => "pinch_wedge",
         TessellateError::BoundaryBoundsNoRegion { .. } => "boundary_bounds_no_region",
         TessellateError::ChordedLoopsDoNotBoundFace { .. } => "chorded_loops_do_not_bound_face",
+        TessellateError::OuterLoopEnclosesNoArea { .. } => "outer_loop_encloses_no_area",
         TessellateError::Band { .. } => "tolerance_band_unformable",
         TessellateError::TrimLoopOrientation { .. } => "trim_loop_orientation",
         TessellateError::FoldedTriangle { .. } => "folded_triangle",

@@ -42,7 +42,9 @@ pub(crate) fn loop_half_edges(
         .get_loop(lk)
         .ok_or(TessellateError::MissingEntity { what: "loop" })?;
     let LoopBoundary::Cycle { first } = lp.boundary else {
-        return Err(TessellateError::EmptyLoop { face });
+        unreachable!(
+            "face {face:?} of a finished body has an empty loop, which tier 2 refuses at rest"
+        );
     };
     let cycle = body
         .loop_cycle(first)
@@ -132,8 +134,8 @@ pub(crate) fn overused_identified_edge_in(
 /// raw through [`Body::get_curve_geom`] rather than through
 /// [`topo::EdgeView`], whose curve link panics:
 /// [`TessellateError::MissingEntity`] for a stale edge (`"edge"`) or a
-/// curve key it names that does not resolve (`"edge curve"`), and
-/// [`TessellateError::NullScaffoldEdge`] for null scaffolding.
+/// curve key it names that does not resolve (`"edge curve"`). A finished
+/// body holds no null scaffolding (tier 2 refuses it at rest).
 pub(crate) fn edge_curve(
     body: &Body<f64>,
     ek: EdgeKey,
@@ -144,7 +146,10 @@ pub(crate) fn edge_curve(
     body.get_curve_geom(edge.curve)
         .ok_or(TessellateError::MissingEntity { what: "edge curve" })?
         .certified()
-        .ok_or(TessellateError::NullScaffoldEdge { edge: ek })
+        .map_or_else(
+            || unreachable!("a finished body's edge {ek:?} is null scaffolding"),
+            Ok,
+        )
 }
 
 #[cfg(all(test, debug_assertions))]

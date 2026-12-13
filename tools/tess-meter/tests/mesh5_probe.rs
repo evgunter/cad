@@ -287,7 +287,12 @@ fn mesh5_cone_wedge_sweep() {
         budget::arm(Mode::Deviation {
             samples_per_edge: 6,
         });
-        let mesh = mesh::tessellate(&body, delta, Tol::witness()).unwrap();
+        let mesh = mesh::tessellate(
+            &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+            delta,
+            Tol::witness(),
+        )
+        .unwrap();
         let measures = budget::take();
         let rows = face_rows(delta, &body, &mesh, &measures, None);
         for r in &rows {
