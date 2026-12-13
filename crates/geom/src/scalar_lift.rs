@@ -319,6 +319,20 @@ pub enum SurfaceImage<T: Real> {
     Approx(Box<crate::surfaces::SurfaceSpec<T>>),
 }
 
+impl<T: Real> SurfaceImage<T> {
+    /// **The image as geometry to evaluate on**: the surface itself, and
+    /// an approximating surface's fit, which every evaluation of it reads
+    /// ([`ApproxSurface::fit`]). No certificate is read here; a reader
+    /// that needs one earns it on the spec.
+    #[must_use]
+    pub fn geometry(self) -> Surface<T> {
+        match self {
+            SurfaceImage::Surface(s) => s,
+            SurfaceImage::Approx(spec) => Surface::Nurbs(std::sync::Arc::new(spec.fit)),
+        }
+    }
+}
+
 /// Its own door ([`Surface::map_scalar`]), but for an approximating
 /// surface: its spec at the target ([`ApproxSurface::spec_at`]), its
 /// certificate dropped ([`SurfaceImage::Approx`]).

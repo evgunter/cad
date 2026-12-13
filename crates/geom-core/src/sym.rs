@@ -5408,8 +5408,8 @@ struct SymOf<F>(core::marker::PhantomData<F>);
 impl<F: crate::value_view::OverScalar> crate::value_view::OverScalar for SymOf<F> {
     type At<S: Real> = F::At<Sym<S>>;
 
-    fn map<S: Real, U: Real>(x: &F::At<Sym<S>>, f: impl crate::lift::Lift<S, U>) -> F::At<Sym<U>> {
-        F::map(x, crate::lift::Tangentless(|s: Sym<S>| s.lifted(&f)))
+    fn projected<S: Real>(x: &F::At<Sym<S>>) -> F::At<Sym<S::Value>> {
+        F::projected::<Sym<S>>(x)
     }
 }
 

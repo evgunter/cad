@@ -242,19 +242,6 @@ impl<U: Encloses> Walk<f64> for Inclusion<U> {
     type To = U;
 }
 
-/// **A value without its tangent** ([`Real::view`]): the value channel
-/// a decision at the scalar reads, which this crate's scalars state for
-/// themselves.
-pub(crate) struct Tangentless<F>(pub(crate) F);
-
-impl<F> sealed::Sealed for Tangentless<F> {}
-
-impl<T, U, F: Fn(T) -> U> Lift<T, U> for Tangentless<F> {
-    fn of(&self, x: T) -> U {
-        (self.0)(x)
-    }
-}
-
 /// **A test build's reading of a record's numbers**
 /// ([`crate::scalar_map::stored_numbers`]): each number kept, its
 /// `Debug` recorded in the walk's order.

@@ -476,15 +476,12 @@ impl<T: KinkJacobian> Real for Dual<T> {
         self.value
     }
 
-    /// Mapped: a dual is the one scalar that is not its own value
+    /// Projected: a dual is the one scalar that is not its own value
     /// channel, so its view is a copy.
     fn view<F: crate::value_view::OverScalar>(
         x: &F::At<Self>,
     ) -> crate::value_view::ValueView<'_, F::At<T>> {
-        crate::value_view::ValueView::Stripped(F::map(
-            x,
-            crate::lift::Tangentless(|d: Self| d.value),
-        ))
+        crate::value_view::ValueView::Stripped(F::projected::<Self>(x))
     }
 
     /// **Nothing**: a dual never certifies (DL1), so a dual body

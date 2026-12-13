@@ -40,12 +40,10 @@ use crate::spline::SpanLocate;
 /// the number [`number`] makes for it, an input's, or one of the named
 /// exceptions here, each with its reason: [`Sym::meeting`]
 /// (`meet_readings`), the limb identity of `free_identity` (this module's
-/// `Decide` impl), the change-of-scalar lift ([`Sym::lifted`], which
-/// takes only a sealed [`crate::lift::Lift`], and [`Sym::tangentless`]),
-/// and the enclosure hull ([`Sym::hull`], numbered by
-/// [`SpanLocate::enclosure_hull`], which re-valuation declines). The
-/// crate-visible `lift::Tangentless` makes a `Lift` of any closure, so a
-/// module of this crate can still map a number through [`Sym::lifted`].
+/// `Decide` impl), the change of scalar to the value part
+/// ([`Sym::tangentless`]), and the enclosure hull ([`Sym::hull`],
+/// numbered by [`SpanLocate::enclosure_hull`], which re-valuation
+/// declines).
 /// What an input's number is, is its caller's: [`Sym::param`] binds one
 /// symbol at whatever value each call is handed
 /// (`work/sym/a-parameter-symbol-can-be-bound-at-two-values-in-one-run.md`),
@@ -343,16 +341,6 @@ impl<T> Sym<T> {
                 payload: 0,
                 kids: [SymId::UNRECORDED; 3],
             }),
-        }
-    }
-
-    /// **Named exception: the change-of-scalar lift** (a view's map): the
-    /// same node, its number carried to `U` by the sealed lift `f`. The
-    /// node is read at `U` by `f`, not by [`number`].
-    pub(super) fn lifted<U>(self, f: &impl crate::lift::Lift<T, U>) -> Sym<U> {
-        Sym {
-            value: f.of(self.value),
-            node: self.node,
         }
     }
 }
