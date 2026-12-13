@@ -1976,8 +1976,8 @@ mod turn {
     pub(super) struct Turn<T: geom_core::Real> {
         axis: geom::Line<T>,
         sense: Sense,
-        germ: (Point3<T>, Vec3<T>),
-        site: (Point3<T>, Vec3<T>),
+        germ: (Point3<T>, Vec3<T::Value>),
+        site: (Point3<T>, Vec3<T::Value>),
     }
 
     impl<T: Decide> Turn<T> {
@@ -1989,8 +1989,8 @@ mod turn {
         /// refuses there ([`rotational_sense`]).
         pub(super) fn facing(
             frame: geom::Line<T>,
-            germ: (Point3<T>, Vec3<T>),
-            site: (Point3<T>, Vec3<T>),
+            germ: (Point3<T>, Vec3<T::Value>),
+            site: (Point3<T>, Vec3<T::Value>),
             band: Band,
         ) -> Result<Option<Self>, BooleanError> {
             let sense = rotational_sense(frame, germ.0, germ.1, band)?;
@@ -2031,7 +2031,7 @@ mod turn {
         }
 
         /// The conic's tangent line at [`Turn::site`].
-        pub(super) fn tangent(self) -> Vec3<T> {
+        pub(super) fn tangent(self) -> Vec3<T::Value> {
             self.site.1
         }
     }
@@ -2176,6 +2176,15 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
     axis.dir.get().dot((p - axis.origin).cross(v))
 }
 
+/// `line` on the value channel, where a germ's direction is read
+/// against it.
+fn value_line<T: geom_core::Real>(line: geom::Line<T>) -> geom::Line<T::Value> {
+    geom::Line {
+        origin: line.origin.map(Real::without_tangent),
+        dir: line.dir.map_scalar(Real::without_tangent),
+    }
+}
+
 /// **How far `p` has turned past `from`'s site, along the conic**: the
 /// side of the plane through the conic's axis and that site `p` lies
 /// on, positive on the side the germ's sense runs into, read as arc
@@ -2200,11 +2209,14 @@ fn turn_of<T: geom_core::Real>(axis: geom::Line<T>, p: geom_core::Point3<T>, v: 
 /// [`travel`] decides it against that slack. Metres: a metre vector
 /// projected across a metre radius, over a unit tangent projected the
 /// same way.
-fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T> {
-    let frame = from.frame();
+fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Margin<T::Value> {
+    let (frame, site) = (
+        value_line(from.frame()),
+        from.site().map(Real::without_tangent),
+    );
     Margin::levered_inv(
-        turn_of(frame, from.site(), p - from.site()) * from.sense().unit(),
-        turn_of(frame, from.site(), from.tangent()).abs(),
+        turn_of(frame, site, p.map(Real::without_tangent) - site) * from.sense().unit(),
+        turn_of(frame, site, from.tangent()).abs(),
     )
 }
 
@@ -2216,11 +2228,14 @@ fn turned_past<T: geom_core::Real>(from: Turn<T>, p: geom_core::Point3<T>) -> Ma
 /// `k` passes about 10. `cot ψ` is
 /// `|t̂·(site − c)|·|axis|` over `|turn(t̂)|`, the axis's length
 /// cancelling with [`turn_of`]'s.
-fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T {
-    let axis = from.frame();
-    let cot = from.tangent().dot(from.site() - axis.origin).abs() * axis.dir.get().norm()
-        / turn_of(from.frame(), from.site(), from.tangent()).abs();
-    (cot + cot) * band.zero_width().at::<T>()
+fn off_conic_slack<T: geom_core::Real>(from: Turn<T>, band: Band) -> T::Value {
+    let (axis, site) = (
+        value_line(from.frame()),
+        from.site().map(Real::without_tangent),
+    );
+    let cot = from.tangent().dot(site - axis.origin).abs() * axis.dir.get().norm()
+        / turn_of(axis, site, from.tangent()).abs();
+    (cot + cot) * band.zero_width().at::<T::Value>()
 }
 
 /// **[`turned_past`] decided under `name` across the sites' slack**
@@ -2308,16 +2323,18 @@ impl Sense {
 fn rotational_sense<T: Decide>(
     frame: geom::Line<T>,
     p: geom_core::Point3<T>,
-    dir: Vec3<T>,
+    dir: Vec3<T::Value>,
     band: Band,
 ) -> Result<Sense, BooleanError> {
+    // Decided on the value channel, where the germ's direction is.
+    let frame = value_line(frame);
     let malformed = |diag| BooleanError::Escalated {
         decision: BooleanDecision::SelfCheck(SelfCheck::ArcFacing),
         diag,
     };
     match decide(
         "bool_join_arc_facing",
-        Margin::of(turn_of(frame, p, dir)),
+        Margin::of(turn_of(frame, p.map(Real::without_tangent), dir)),
         band,
     )
     .map_err(malformed)?
@@ -2585,7 +2602,7 @@ fn partners<T: crate::props::AtRestPolicy>(
                 // ruling, or the chord test pairs the two rulings' rim
                 // germs across the apex.
                 Faced::Straight if two_rulings(red, &rga, band)? => {
-                    let off = rga.dir.cross(p_e - p_c).norm();
+                    let off = rga.dir.cross((p_e - p_c).map(Real::without_tangent)).norm();
                     match decide("bool_join_on_ruling", Margin::of(off), band)
                         .map_err(join_escalate)?
                     {
@@ -3114,7 +3131,7 @@ fn rulings_are_straight<T: geom_core::Real>(
 fn cone_apex_plane<T: Decide>(
     (one_face, one): (FaceKey, &geom::Surface<T>),
     (two_face, two): (FaceKey, &geom::Surface<T>),
-    g: Vec3<T>,
+    g: Vec3<T::Value>,
     reach: geom_brep::ExtentBall<T>,
     band: Band,
 ) -> Result<(Point3<T>, UnitVec3<T>), BooleanError> {
@@ -3138,8 +3155,18 @@ fn cone_apex_plane<T: Decide>(
     };
     let (apex, a1) = (cone_frame_2.origin(), cone_frame_2.axis());
     let a2 = cone_frame.axis();
-    let onto = |a: Vec3<T>| a.turned_toward(g);
-    let (b1, b2) = (onto(a1), onto(a2));
+    // The germ only picks each axis's nappe: the sign of `a·g`, read
+    // on the value channel, where the germ is, as an exact `±1`.
+    let onto = |a: Vec3<T>| match geom_core::SpanLocate::point_value(
+        a.map(Real::without_tangent).dot(g).unit_sign(),
+    ) {
+        Some(s) if s > 0.0 => Ok(a),
+        Some(s) if s < 0.0 => Ok(-a),
+        _ => Err(desync(
+            "a cone pair's germ ruling turns an axis toward neither nappe",
+        )),
+    };
+    let (b1, b2) = (onto(a1)?, onto(a2)?);
     // Nearly coaxial past what the axes can place the rulings to
     // (`fan::conditioned`): no frame is read.
     match super::fan::conditioned(b1.cross(b2).norm(), reach.lever_from(apex), band)
@@ -3372,7 +3399,7 @@ pub(super) fn germ_branch<T: crate::props::AtRestPolicy>(
     (body_a, face_a): (&Body<T>, FaceKey),
     (body_b, face_b): (&Body<T>, FaceKey),
     (locus_a, locus_b): (super::Locus, super::Locus),
-    (site, dir): (Point3<T>, Vec3<T>),
+    (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     use geom::SurfaceKind::{Cone, Plane, Torus};
@@ -3500,7 +3527,7 @@ fn apex_line<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
     a: (&Body<T>, FaceKey),
     b: (&Body<T>, FaceKey),
-    (site, dir): (Point3<T>, Vec3<T>),
+    (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     match pair_reading(sections, a, b, band)? {
@@ -3569,7 +3596,7 @@ fn cone_extent_reach<T: geom_core::Real>(
 /// [`apex_line`]'s reading of the germ's line on the pair's `lines`.
 pub(super) fn line_of<T: Decide>(
     lines: &super::section_table::ApexLines<T>,
-    (site, dir): (Point3<T>, Vec3<T>),
+    (site, dir): (Point3<T>, Vec3<T::Value>),
     band: Band,
 ) -> Result<SectionPick, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
@@ -3599,9 +3626,14 @@ pub(super) fn line_of<T: Decide>(
         }
         [true, true] => {
             let mut along = [false; 2];
+            // The germ's heading is the value channel's: decided there.
             for (k, d) in lines.dirs.iter().enumerate() {
-                let sine = dir.cross(d.get()).norm() / (dir.norm() * d.get().norm());
-                along[k] = on_as("bool_germ_apex_heading", Margin::levered(sine, lines.lever))?;
+                let d = d.get().map(Real::without_tangent);
+                let sine = dir.cross(d).norm() / (dir.norm() * d.norm());
+                let margin = Margin::levered(sine, lines.lever.without_tangent());
+                along[k] = decide("bool_germ_apex_heading", margin, band)
+                    .map(|s| s == Sign::Zero)
+                    .map_err(join_escalate)?;
             }
             along
         }
@@ -4375,8 +4407,9 @@ fn carried_foot<T: crate::props::AtRestPolicy>(
                 "a germ's site has its foot on another component than its branch names",
             ));
         }
-        let cos = germ.dir.dot(foot.tangent) / foot.tangent.norm();
-        let heading = Margin::levered(cos, section.lever());
+        let tangent = foot.tangent.map(Real::without_tangent);
+        let cos = germ.dir.dot(tangent) / tangent.norm();
+        let heading = Margin::levered(cos, section.lever().without_tangent());
         match decide("bool_join_foot_heading", heading, band) {
             Ok(Sign::Positive) => Ok(GermFoot { foot, up: true }),
             Ok(Sign::Negative) => Ok(GermFoot { foot, up: false }),
@@ -4491,7 +4524,7 @@ fn facing<T: Decide>(
     }
     match loops {
         None => {
-            let chord = p2 - p1;
+            let chord = (p2 - p1).map(Real::without_tangent);
             // Facing margins in METRES: unit germ dir · chord = cos ×
             // separation.
             let f1 = g1.dir.dot(chord);
@@ -6574,13 +6607,16 @@ mod travel_rows {
     }
     /// [`germ_arm`] of the germ at `t = −π/4` turning clockwise and a
     /// partner `bands` bands of arc past its antipode, on lane `T`.
-    fn half_turn_arm_on<T: geom_core::Decide>(k: f64, bands: f64) -> Result<GermArm, BooleanError> {
+    fn half_turn_arm_on<T: geom_core::Decide<Value = T>>(
+        k: f64,
+        bands: f64,
+    ) -> Result<GermArm, BooleanError> {
         half_turn_arm_in::<T>(k, bands * band().zero(), band())
     }
 
     /// [`germ_arm`] in `band` of the germ at `t = −π/4` turning
     /// clockwise and a partner `arc` metres past its antipode.
-    fn half_turn_arm_in<T: geom_core::Decide>(
+    fn half_turn_arm_in<T: geom_core::Decide<Value = T>>(
         k: f64,
         arc: f64,
         band: Band,

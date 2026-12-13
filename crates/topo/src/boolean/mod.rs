@@ -2710,7 +2710,7 @@ pub struct HalfGerm<T: Real> {
     /// The germ's outgoing direction along the line (unit; points away
     /// from the site toward the polygon edge's other end) — the datum
     /// the joining's mutual-facing test decides on (`bool_join_facing`).
-    pub dir: geom_core::Vec3<T>,
+    pub dir: geom_core::Vec3<T::Value>,
     /// The loop of its face pair's section the germ rides, decided once
     /// at the germ's site where the germ is minted. Every reader of the
     /// germ takes its loop from here: the join's matching and frames,
