@@ -2,10 +2,11 @@
 id: a-documents-registrations-do-not-reach-its-products-gather
 kind: issue
 title: A document's registrations do not reach its product's gather: the gather decides in a scope opened over no record, though the instances it gathers feed it
-status: open
+status: dispatched
 opened: 2026-11-24
 priority: P1
 cost: M
+branch: boxfinish/gather-records
 ---
 
 

@@ -4,6 +4,7 @@ kind: issue
 title: A moved ⊔ leaf is finished again at f64 from values, without its census, so a drive's two lanes log different vectors at its taker
 status: open
 opened: 2026-12-06
+priority: P1
 ---
 
 Found by both re-reviews of PR 7723 (gather-carries) and filed by that

@@ -105,6 +105,8 @@ mod a_rim_moved_down_a_chain_keeps_its_arm;
 mod a_slit_tip_at_a_cone_apex_reads_its_full_turn;
 #[path = "a_spline_faces_stated_image_ends_by_its_carriers_incidence.rs"]
 mod a_spline_faces_stated_image_ends_by_its_carriers_incidence;
+#[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
+mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
 mod a_trace_reads_a_piece_against_its_carrier;
 #[path = "a_verdict_moves_only_the_faces_it_read.rs"]

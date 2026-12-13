@@ -45,3 +45,7 @@ Offer the measured column to a spline carrier too (drop the `line`
 filter), measured over the same certification, and pin the
 `Intersection` interior-column spline seam taking `IsoLine`.
 Re-measure every row that pins #498's `General` image first.
+
+## 2026-12-10: probed, and handed back at P3 (EMBEDSMOOTH orchestrator)
+
+Raised to P0 earlier today as the C-prism's blocker and probed on `embedsmooth/iso-mint` (`~/.local/share/cad-work/iso-mint-scratch/`): with the measured row and column offered to any carrier, the seam class still refuses the C-prism's interior edges, because the import's carriers are cut to the edge's span (`IsoUnsupported`, `shared_knots`). The C-prism is unblocked at the import instead (`work/embedsmooth/an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection.md`), so this row returns to P3. What remains here is for a foreign file that writes an edge curve as an iso cut to the edge: a seam-class arm that refines the collapsed column to the carrier's span (knot insertion at the image's mapped ends, held as enclosures) and compares nets in one spline space, as `crates/geom-brep/README.md` C6's "a refinement made inside a certificate" allows. Its "nothing wrong reaches rest" stands refuted by the C-prism.
