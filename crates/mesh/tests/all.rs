@@ -225,10 +225,14 @@ test_utils::every_suite_file_is_aggregated!();
 /// is one of `Eps`'s two operations, and the operation column is
 /// the inventory.
 ///
-/// - **`tessellate.rs` — 3 carriers, no reads.** ε ENTERS the crate
-///   here and nowhere else: `Eps::at(tol)` bound to a local, the
+/// - **`tessellate.rs` — 9 carriers, 1 `dominates`.** ε ENTERS the
+///   crate here and nowhere else: `Eps::at(tol)` bound to a local, the
 ///   `SizingTols` field initialiser, and the hand-off to `join::Run`.
-///   1 + 1 + 1 = 3.
+///   The join's census takes it too: the hand-off to `joined`, its
+///   `eps` parameter and its two hand-offs to `tie_chains_apart`, whose
+///   `eps` parameter and one read, `dominates(gap)`, ask whether two
+///   chains lie on each other to the band, a tie and not two arcs of one
+///   circle. 3 + 1 + 1 + 2 + 1 + 1 = 9.
 /// - **`sizing.rs` — 2 carriers, no reads.** The `SizingTols::eps`
 ///   field declaration and the `tol.eps()` inside `Eps::at` — the
 ///   crate's ONE raw read of `Tol::eps()`, which is the seam and is
@@ -392,13 +396,15 @@ fn the_eps_inventory_is_pinned() {
     // triangles, takes it and hands it to that verdict), and `trimmed.rs`
     // two (its emit pass's and its walk's, `walk_face`). `join.rs` carries
     // it to `read` for the pieces of a side split where the patches join
-    // (`join::split`), which `tessellate.rs` hands it.
+    // (`join::split`), which `tessellate.rs` hands it. `tessellate.rs`'s
+    // one read is the join census's (`tessellate::tie_chains_apart`):
+    // whether a tie's two chains lie on each other to the band.
     const PINNED: [(&str, usize, [usize; 2]); 6] = [
         ("cert.rs", 4, [1, 0]),
         ("join.rs", 2, [0, 0]),
         ("memo.rs", 4, [0, 0]),
         ("sizing.rs", 2, [0, 0]),
-        ("tessellate.rs", 3, [0, 0]),
+        ("tessellate.rs", 9, [1, 0]),
         ("trimmed.rs", 3, [0, 1]),
     ];
     let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
@@ -469,8 +475,8 @@ fn the_eps_inventory_is_pinned() {
     // drift from the sentence in this row's docs.
     let total: usize = found.iter().flat_map(|(_, _, r)| r.iter()).sum();
     assert_eq!(
-        total, 2,
-        "the crate has two terminal ε reads; the operation columns must sum to them"
+        total, 3,
+        "the crate has three terminal ε reads; the operation columns must sum to them"
     );
 }
 #[path = "r2_mesh7_probes.rs"]

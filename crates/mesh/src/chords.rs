@@ -44,13 +44,11 @@
 //! **The coincident-end floor** ([`coincident_end_floors`]): two edges
 //! joining one pair of vertices are never both chorded to the one segment
 //! between them. Where two or more of them are one chord each, every one
-//! that is not a line takes two, through the rule above: one segment
-//! carried by two edges is a side of four triangles, two per edge, which
-//! the census where the patches join counts as two chords' and
-//! [`crate::validate::check_mesh`] refuses as an edge that is not
-//! manifold. Two line edges between one vertex pair are one segment
-//! whatever their counts; that body's mesh is the open question of
-//! `work/tesslie/two-coincident-edges-between-one-vertex-pair-mesh-non-manifold.md`.
+//! of them takes two, through the rule above, whatever its carrier: one
+//! segment carried by two edges would be a side of four triangles, two
+//! per edge. Each edge's own chord point is its own id, so the mesh holds
+//! the two edges as distinct ids at one position where the body touches
+//! itself, and each side of the mesh lies in one edge of the body.
 //!
 //! **Crease joints**: an arc rim of `m ≥ 2` sub-arcs meets its face's C⁰
 //! creases at the sub-arc joints, and the chart lane cuts its triangles
@@ -1010,8 +1008,7 @@ fn short_loop_floors(body: &Body<f64>, counts: &HashMap<EdgeKey, usize>) -> Vec<
 
 /// **The coincident-end floor**: the edges raised to two chords because
 /// another edge between the same two vertices is one chord too and both
-/// would chord to one segment. Every such edge that is not a line, in
-/// edge-arena order.
+/// would chord to one segment. Every such edge, in edge-arena order.
 ///
 /// # Errors
 ///
@@ -1036,10 +1033,6 @@ fn coincident_end_floors(
     for (ek, _) in body.edges() {
         if let Some(pair) = ends(ek)?
             && one_chord[&pair] >= 2
-            && !matches!(
-                *crate::boundary::edge_curve(body, ek)?.carrier(),
-                Curve3::Line(_)
-            )
         {
             raised.push(ek);
         }

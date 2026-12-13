@@ -13,7 +13,9 @@ use topo::{EdgeKey, FaceKey, VertexKey};
 ///
 /// Contract for a closed input body: the value is **the mesh of a
 /// solid** — it carries triangles, every [`FacePatch`] carries some,
-/// and the triangle set is a closed, consistently wound 2-manifold.
+/// and every edge of the triangle set is a side of exactly two triangles
+/// traversing it in opposite directions: closed and consistently wound
+/// at every edge, with no claim about the fan at a vertex.
 /// Closure comes by construction: patches of adjacent faces share the
 /// same position indices along their common boundary polylines.
 /// Emptiness is part of the contract rather than a consequence of it —
@@ -326,6 +328,20 @@ pub enum TessellateError {
         /// The face whose trim polygon was refused.
         face: FaceKey,
     },
+    /// A face holds both edges of a tie (`[mesh.ties]`: a ring or a slit
+    /// of the face) whose chord chains lie on each other within ε without
+    /// being one chain bitwise, and the join's census finds a side there
+    /// that is not two triangles wound oppositely. The face reads which
+    /// edge a triangle side lies on from where the chains fall, so a
+    /// triangle can take the other edge's ids. Chording a tie's two edges
+    /// alike is not yet built; until it is, this is refused rather than
+    /// returned as a mesh `check_mesh` refuses.
+    TieChainsApart {
+        /// The face holding both edges.
+        face: FaceKey,
+        /// The tie's two edges.
+        edges: [EdgeKey; 2],
+    },
     /// A trimmed face's triangle is wound against the face in 3-D: its
     /// normal points into the surface it stands for. The CDT runs in
     /// the chart, so a lattice point inside the UV trim polygon but
@@ -626,6 +642,12 @@ impl TessellateError {
                  the other way, or a loop's signed area reads neither way, so it has \
                  no orientation at all; a body whose loops agree with their faces \
                  does not reach this, so it is a defect of the body's loops",
+            ),
+            Self::TieChainsApart { .. } => f.write_str(
+                "tessellate: a face holds both edges of a tie whose chord chains lie \
+                 on each other without being one chain bitwise, and its triangles \
+                 there do not pair up with its neighbours' — the tie's edges are not \
+                 yet chorded alike, so the mesh is refused rather than returned open",
             ),
             Self::FoldedTriangle { .. } => f.write_str(
                 "tessellate: a trimmed face's triangle folds over the chord beside \

@@ -6,7 +6,7 @@
 //!   side the triangulation realises is traversed twice, and the
 //!   even-odd reading marks nothing inside. Without the refusal both
 //!   faces emit no triangle and the cross-face census panics
-//!   (`tessellate`'s `unpaired_chord_segment`); with assertions off the
+//!   (`tessellate::joined`'s fewer-than-two-uses arm); with assertions off the
 //!   answer is `Ok` with two empty patches.
 //! * **trimmed** — the spline twin of the rim-only sphere cap: a NURBS
 //!   hemisphere closed in `u`, its top row collapsed to the pole, bounded

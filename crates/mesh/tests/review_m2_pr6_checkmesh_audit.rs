@@ -50,9 +50,9 @@ fn hand_mesh(positions: Vec<Point3<f64>>, triangles: Vec<[u32; 3]>) -> Mesh {
     hand_mesh_patches(positions, vec![triangles])
 }
 
-/// **The empty mesh is refused, not accepted vacuously.** Every
-/// 2-manifold condition `check_mesh` tests is universal over edges, so
-/// a mesh of no triangles passes all of them by having none — which is
+/// **The empty mesh is refused, not accepted vacuously.** What
+/// `check_mesh` tests of an edge (two uses, opposite ways) is universal
+/// over edges, so a mesh of no triangles passes it by having none — which is
 /// what this validator answered until TESS-4, `signed_volume` zero
 /// beside it. Each arm here is a mesh a caller can hold: no patch at
 /// all, positions with no patch, and a patch carrying nothing (the

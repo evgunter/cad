@@ -83,8 +83,8 @@ fn r2_interior_grid_census_over_the_corpus() {
 /// supply the uses. A segment with two uses from ONE patch is a face
 /// that traversed its own seam both ways — the full-2π seam class, in
 /// the emission, observable from outside the crate. This is also an
-/// independent re-derivation of `tessellate::unpaired_chord_segment`'s
-/// verdict over the whole corpus.
+/// independent re-derivation of `tessellate::joined`'s census verdict
+/// over the whole corpus.
 #[test]
 fn r2_seam_and_pairing_census_over_the_corpus() {
     let bodies: Vec<(&str, topo::AtRestBody<f64>)> = vec![

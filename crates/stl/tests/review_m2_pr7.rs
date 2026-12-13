@@ -568,7 +568,7 @@ fn check_mesh_catches_hand_broken_meshes() {
     dup.patches[0].triangles.push(t);
     assert!(
         mesh::validate::check_mesh(&dup).is_err(),
-        "duplicating a triangle must break 2-manifoldness"
+        "duplicating a triangle puts its edges past two uses, which check_mesh refuses"
     );
     // (c) flip one triangle's winding.
     let mut flipped = good.clone();

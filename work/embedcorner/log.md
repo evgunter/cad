@@ -2186,3 +2186,29 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
   - **Fix home:** the ratified, unbuilt "rest of an edge … to where it first leaves the band" (DESIGN's three distances), which is EMBED's PR 8408. The row is parked on that unit.
   - Notes are left on EMBED's log (witnesses for 8408), EMBEDCONE's and EMBEDWALK's.
 - **Design fork, final round (round 2):** the trace has gone to designers A, B and C. Each is asked what is left for Ev once 8408 is built, and whether the tie should carry an arm. The `[ev]` PR follows their answers.
+
+- 2026-12-12 23:15Z — **`[ev]` PR 9070 opened:** an edge leaving a vertex tangent into another face's corner. Is it the body's tangency, and does tier 3 keep a fact holding its side?
+  - **Final round (round 2), each designer shown the crosses trace:**
+    - all three: the 20 Plane/Cylinder `Crosses` are evidence for PR 8408 only;
+    - all three: the case is the body's tangency, a tier 3 fact holding the side, with no arm (A moved to no arm);
+    - timing: B and C say ask now, A says after the re-measure. **Asked now:** nothing waits on it, and the producer is built only after PR 8408 and the two corner units land.
+  - **The diff:** `docs/DESIGN.md` (the place list, `[topology.tiers]` item 3) and `docs/ERROR-DESIGN.md` (E7's third item).
+  - **The fork's row:** the recommendation half is in `docs/DESIGN-FORK-LOG.md`, committed on the PR. The mapping and Ev's decision follow once Ev answers.
+  - **Waking:** subscribed to the PR's activity. The designer sessions are kept until Ev answers.
+
+- 2026-12-12 23:25Z — **Strip middle (PR 9056): tripwire ruled.** The mirrored pose of `self_intersection_proves_injectivity::the_bracket_a_hair_short_of_its_bands_crossing_is_embedded_as_built_and_placed` moved from `Refused Budget(Pairs)` to Embedded.
+  - **Ruled the true verdict and re-pinned:** the fixture is embedded by construction, its other four poses already read Embedded, the 0.249 fillets leave strips about 0.002 wide, and with the arm off it reads the old refusal. The PR body lists it as a verdict moved outside the witness families.
+  - **The endpoint census:** main has been red since PR 8898 (`injective.rs` 366/141 against a pin of 364/141; the two reads are `corner_cut`'s `within` closure, in the file's `corner_cut` class). PR 9056 re-pins at 368/143, which clears main's red. Its own +2 reads are dispositioned.
+  - **Tier, as briefed:** single FULL review on Fable, dispatched on the lane's frozen head.
+  - **Filed by the lane:** `a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation`. The lane also added evidence to EMBEDWALK's converging-faces row: the two 12-face corner asks now reach `Budget(Depth{40})` on the distance walk, not `Budget(Pairs)` at the arm.
+
+- 2026-12-12 23:30Z — **coincident-tie-to-gate (PR 8844): frozen head `313c60c87b`, green (`gate ok`, closure).** Letter H, tier dual, as logged 12-10. With Fable back, this is the first review dispatch after the outage. So rule 12's 12-10 arrangement (both on Opus, no draw, no row) never took effect: no review of this unit was dispatched during the outage. The pair now runs under the protocol as written: R1 on Fable, R2 drawn, and the row recorded.
+  - **The lane's report:**
+    - ruling (a) holds as `same_way` plus pass 5's line overlap, and every other straight pair stays on main's pass (`Settled::SubBand`);
+    - p10 admits only `UnrecordedContact { EdgeEdgeOverlap }` for A ∖ B;
+    - mutant M10 reds no row, so the lane filed a P3.
+  - **Filed or noted by the lane:**
+    - heldrecords P2 (sliver seams) and GREEN P1 (band cost);
+    - notes on tesslie's mesh P1, the closed-rider P3, the rim-record P2, and GREEN's square-wall row;
+    - closed the unit, the rim row, and heldrecords' curved-slit row.
+  - **Scratch refs the lane names for deletion:** `embedcorner/coincident-tie-to-gate-{probe,base}-{topo,sweep}`, `-closure-{head,base}`, `-h2-{topo,sweep,closure}` and `-mut-{M3,M10}`.
