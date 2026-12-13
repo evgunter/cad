@@ -6675,7 +6675,7 @@ fn read_records<T: topo::AtRestPolicy + Decide>(
         return;
     }
     let read: std::collections::BTreeSet<RecipeNodeId> = reads.iter().map(|r| r.at).collect();
-    reads_records(
+    geom_core::sym::reads(
         reads.iter().map(|r| r.value().sym()).chain(
             stands
                 .iter()
@@ -6683,20 +6683,6 @@ fn read_records<T: topo::AtRestPolicy + Decide>(
                 .map(|(_, value)| value.sym()),
         ),
     );
-}
-
-/// **The open scope reads `records`**, the records of the values it
-/// reads, in the order given ([`geom_core::sym::reads`]): a node's
-/// ([`read_records`]) and the product's gather's
-/// (`crate::product::gather_sources`). No session, no record: every
-/// scalar but a symbolic one, and a symbolic one outside a replay.
-pub(crate) fn reads_records<'a>(
-    records: impl IntoIterator<Item = &'a Arc<geom_core::sym::NodeRecord>>,
-) {
-    if !geom_core::sym::session_installed() {
-        return;
-    }
-    geom_core::sym::reads(records);
 }
 
 /// Evaluates one node against the results so far ([`eval_node_in`]),

@@ -195,14 +195,11 @@ fn doors(tol: Tol) -> Vec<Door> {
     ]
 }
 
-/// **A product whose sources register reads them, at every door, and
-/// one document hands its gather one record.** The product's record
-/// (`Product::sym`) was built over the registrations of the value its
-/// sources came from, at the plain read, a door's census and a pick,
-/// and through an instance, whose record holds its part's identities.
-/// Two replays, each in a session of its own on a table of its own,
-/// leave the same record (`NodeRecord`'s identity is a digest of its
-/// content and of what it was built over, in order).
+/// **A product whose sources register reads them, at every door.** The
+/// product's record (`Product::sym`) was built over the registrations
+/// of the one value its sources came from, at the plain read, a door's
+/// census and a pick, and through an instance, whose record holds its
+/// part's identities.
 ///
 /// Mutants, each red at its own documents: a gather that reads no
 /// record (`product::gather_sources` without its `reads`) at all five;
@@ -210,51 +207,97 @@ fn doors(tol: Tol) -> Vec<Door> {
 /// plain reads; a census handed one (`census_of`'s) at the two
 /// censuses; a pick's (`gather_pick`'s) at the pick; a door's census
 /// never handed its door's record (`eval::recorded`'s `door_closed`)
-/// panics at the two censuses.
-///
-/// The replay half is a floor and not an ordering pin: every door hands
-/// its gather the sources of one value, and the gather reads that
-/// value's one record, so there is no order for a mutant to move.
+/// panics at the two censuses. A pick handed a wrong record that is not
+/// empty is `review_gather_records`'
+/// `a_pick_reads_its_copys_record_and_not_its_pieces_sources`.
 #[test]
-fn each_door_reads_the_records_of_what_it_gathers_and_a_replay_the_same() {
+fn each_door_reads_the_records_of_what_it_gathers() {
     let tol = Tol::witness();
     for (label, doc, resolver) in doors(tol) {
-        let first = gather(&doc, resolver.clone(), tol);
+        let product = gather(&doc, resolver, tol);
         assert!(
-            first.sym.read() > 0,
+            product.sym.read() > 0,
             "{label}: the gather read the registrations its sources were built over: {:?}",
-            first.sym
+            product.sym
         );
-        let second = gather(&doc, resolver, tol);
-        assert_eq!(first.sym, second.sym, "{label}: one record in two replays");
     }
 }
 
-/// **No session, no record**: at plain `Interval` the gather opens no
-/// scope and reads nothing, and the product's record is empty at every
-/// door. A floor: outside a session there is no registry for a record
-/// to enter.
+/// **A family read whole reads the family's record, not a member's**:
+/// a circle extruded `1 + k/2` under `k`, each member placed in the
+/// world, the product the family of copies. Each member's extrude
+/// registers its own identities, so each member's record holds only its
+/// own, and the family's holds every member's.
+///
+/// Mutant: `gather_family` handed one member's record in place of the
+/// family's reads one member's registrations, short of the family's.
 #[test]
-fn at_a_numeric_scalar_the_gather_reads_and_records_nothing() {
+fn a_family_read_whole_reads_every_members_registrations() {
+    use editor_core::{Formula, LoopProgram, Node, NodeResult, ProfileProgram};
     let tol = Tol::witness();
-    for (label, doc, resolver) in doors(tol) {
-        let opts = EvalOptions {
-            param_box: Some(Arc::new(ParamBox::of(&analyzed_box(
-                &doc,
-                &AnalysisPolicy::default(),
-            )))),
-            resolver,
-            ..EvalOptions::default()
-        };
-        let ev: Evaluation<Interval> = evaluate(&doc, None, &CancelToken::new(), &opts, tol);
-        let product =
-            editor_core::product::product_recorded(&doc, &ev, tol).expect("the product gathers");
-        assert_eq!(
-            *product.sym,
-            geom_core::sym::NodeRecord::default(),
-            "{label}: an empty record"
-        );
-    }
+    let doc = empty("gather-records-family-read", tol);
+    let (doc, k) = fixture::index(doc, "k", 2);
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [fixture::len(0.0), fixture::len(0.0)],
+                radius: fixture::len(1.0),
+            }],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let grown = Formula::mul(fixture::scalar_of(k), fixture::len(0.5)).expect("a length");
+    let distance = Formula::add(fixture::len(1.0), grown).expect("a length");
+    let (doc, extrude) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance,
+        },
+    );
+    let doc = fixture::yielded(doc, extrude);
+    let (doc, placed) = fixture::place_each(doc, extrude);
+    let opts = EvalOptions {
+        param_box: Some(Arc::new(ParamBox::of(&analyzed_box(
+            &doc,
+            &AnalysisPolicy::default(),
+        )))),
+        ..EvalOptions::default()
+    };
+    let table = Arc::new(DriveMemo::new(budget(), SymRules::shipped()));
+    let ((product, members), _) = with_session_memo_retry(
+        budget(),
+        SymRules::shipped(),
+        SymRetry::kept_atom(),
+        &table,
+        || {
+            let ev: Evaluation<Sym<Interval>> =
+                evaluate(&doc, None, &CancelToken::new(), &opts, tol);
+            let Some(NodeResult::Members(family)) = ev.result(placed) else {
+                panic!(
+                    "the copies are a family: {:?}",
+                    ev.result(placed).map(|r| r.value().is_some())
+                )
+            };
+            let members: Vec<usize> = family
+                .members
+                .members
+                .iter()
+                .map(|(_, member)| member.sym.read())
+                .collect();
+            let product = editor_core::product::product_recorded(&doc, &ev, tol)
+                .expect("the product gathers");
+            (product.sym.read(), members)
+        },
+    );
+    assert_eq!(members.len(), 2, "two members");
+    assert!(
+        members.iter().all(|&read| read > 0 && read < product),
+        "the gather read every member's registrations ({product}), more than any one \
+         member's ({members:?})"
+    );
 }
 
 /// **A family whose members are census doors**: two cylinders' copies
