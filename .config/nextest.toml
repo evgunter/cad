@@ -1112,8 +1112,17 @@ failure-output = "immediate-final"
 # at `Interval` once, read alone in the test profile:
 #   59.8 s  editor-core::all the_gather_reads_the_records_of_what_it_gathers::each_door_reads_the_records_of_what_it_gathers_and_a_replay_the_same
 #    2.19 s editor-core::all the_gather_reads_the_records_of_what_it_gathers::at_a_numeric_scalar_the_gather_reads_and_records_nothing
+# The gather-records review rows (one door's census asked in both
+# orders, a pick against its copy, a family of doors), each at
+# `Sym<Interval>`, read alone in the test profile on the review box:
+#    3.8 s  editor-core::all review_gather_records::a_doors_census_reads_one_record_whoever_asks_first
+#    2.4 s  editor-core::all review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources
+#    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
 default-filter = """
 not (
+  (binary_id(editor-core::all) & test(=review_gather_records::a_doors_census_reads_one_record_whoever_asks_first)) |
+  (binary_id(editor-core::all) & test(=review_gather_records::a_pick_reads_its_copys_record_and_not_its_pieces_sources)) |
+  (binary_id(editor-core::all) & test(=review_gather_records::a_family_of_doors_gathers_over_records_that_registered)) |
   (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::each_door_reads_the_records_of_what_it_gathers_and_a_replay_the_same)) |
   (binary_id(editor-core::all) & test(=the_gather_reads_the_records_of_what_it_gathers::at_a_numeric_scalar_the_gather_reads_and_records_nothing)) |
   (binary_id(editor-core::all) & test(=a_gather_carries_its_finished_members::a_product_of_finished_members_under_a_boxed_joint_finishes_at_the_box_scalars)) |
