@@ -6730,19 +6730,23 @@ mod properties_pane_tests {
         };
         let mut pane = Driven::with(vec![SessionOp::Select(Selection::Node(profile))]);
         let painted = pane.quiet();
+        // The inspector's act: the lowest `Revolve` drawn.
         let find = |painted: &[(String, egui::Rect)]| {
             painted
                 .iter()
-                .find(|(run, _)| run.starts_with("Revolve Profile"))
+                .filter(|(run, _)| run == crate::pane::create::REVOLVE)
                 .map(|(_, rect)| rect.center())
+                .max_by(|a, b| a.y.total_cmp(&b.y))
                 .unwrap_or_else(|| panic!("the sweep form's button: {painted:?}"))
         };
         let before = find(&painted);
         pane.hovered(before);
         pane.app.perform_batch(vec![fail]);
         let painted = pane.settled(quiescent, Some(before));
+        // The status arrived above the held button, so the hold
+        // scrolled it out of view; the toolbar's badge says the failure.
         assert!(
-            painted.iter().any(|(run, _)| run == "FAILED"),
+            painted.iter().any(|(run, _)| run.starts_with("failed: ")),
             "premise: the profile failed: {painted:?}"
         );
         let painted = pane.hovered(before);
