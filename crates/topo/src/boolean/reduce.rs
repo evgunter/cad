@@ -11869,7 +11869,8 @@ mod end_rule_rows {
     /// closed on about the residual's sign change, a float step about that
     /// zero, so the joined end's reading at every scalar of it reads the
     /// root in the face ([`super::face_reading::joined_on_face`]; DL5.2):
-    /// a pierce at the cubic's own zero. (With the ON stretch as the
+    /// a pierce at the cubic's own zero, `In`, or `OnEdge` at an ε row
+    /// whose zero band holds the zero's distance from the edge. (With the ON stretch as the
     /// crossing's reach, the edge fell within it and the reading refused.)
     /// Its mirror, the zero `2K·ε` outside the edge, is
     /// [`a_joined_ends_searched_root_past_the_trim_is_the_end_vertexs`].
@@ -11963,8 +11964,14 @@ mod end_rule_rows {
         assert!(
             matches!(
                 across,
-                Ok((SpanVerdict::Pierce { p, at: FaceContainment::In, .. }, None))
-                    if (p.x - crossing).abs() < zero
+                Ok((
+                    SpanVerdict::Pierce {
+                        p,
+                        at: FaceContainment::In | FaceContainment::OnEdge(_),
+                        ..
+                    },
+                    None
+                )) if (p.x - crossing).abs() < zero
             ),
             "started outside the edge, the crossing pierces the face at the cubic's zero \
              {crossing}: {across:?}"
@@ -12076,9 +12083,9 @@ mod end_rule_rows {
             matches!(
                 (&base, &lifted),
                 (
-                    SpanVerdict::Pierce { p, at: FaceContainment::In, .. },
-                    SpanVerdict::Pierce { p: q, at: FaceContainment::In, .. },
-                ) if p.x.to_bits() == q.x.value.to_bits()
+                    SpanVerdict::Pierce { p, at, .. },
+                    SpanVerdict::Pierce { p: q, at: lifted_at, .. },
+                ) if p.x.to_bits() == q.x.value.to_bits() && at == lifted_at
             ),
             "the dual build pierces where its base does: {base:?} {lifted:?}"
         );

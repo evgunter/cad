@@ -713,7 +713,7 @@ fn closed<T: Decide>(
         _ => return Err(Unsettled::Meter { row: BRACKET_SIDE }.into()),
     };
     let (lo, hi) = sign_change(&side, (lo, hi), left);
-    let t = (lo + hi) / T::from_f64(2.0);
+    let t = geom_core::mid_param(lo, hi);
     Ok((
         t,
         Bracket {
@@ -739,7 +739,7 @@ fn sign_change<T: Decide>(
     (mut lo, mut hi): (T, T),
     left: Sign,
 ) -> (T, T) {
-    let middle = |a: T, b: T| (a + b) / T::from_f64(2.0);
+    let middle = geom_core::mid_param::<T>;
     let mut unproved = None;
     for _ in 0..BISECTIONS {
         let c = middle(lo, hi);
