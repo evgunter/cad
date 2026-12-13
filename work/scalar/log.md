@@ -728,3 +728,16 @@ Usage, per `get_session` at each phase's end:
   - It filed two sweep rows.
 - Review: SINGLE FULL on Fable 5.2, as logged at dispatch, in `session_013mPGJ6K7ra89bh3Lo2XvJH` at frozen head `f4040b57e`. Brief `briefs/review-a-pick-decides-what-is-built.md` @ `39d683860d`.
 - PR 9181 (`[ev]`, where a searched root stands at `f64`) is open; see the 10:58Z entry on main.
+
+### 2026-12-13 11:05Z — 9142's fix pass done; its second review dispatched
+- Fix head `d684340a1`, with origin/main merged in first. The report is the PR comment from 11:03Z. Every adjudicated finding is taken:
+  - the stated analytic read is back in the certify half, after the pins, and the mint reads nothing certifying at any scalar;
+  - the closure row's finding is the base's again (`Escalated{EndpointStart}`, box recourse) at the default ε and at 1e-12;
+  - the review's row is ported, with a one-constructor row;
+  - one sampled read per certification;
+  - the `validate.rs` readers are in the roster;
+  - the copy-out row is P2;
+  - P3 `the-edge-certifying-entries-are-four-near-equal-bodies` is filed;
+  - `TangentTransport::uncertified` is deleted.
+- The implementer session was archived after its usage was read.
+- The second review runs under the unit's dual tier (sequential): the whole unit, at frozen head `d684340a1`, in `session_013mPGJ4gpmvtL4EHamAKwso`. Brief `briefs/review-2-edge-door-folds-into-the-bridge.md` @ `08cf106178`.
