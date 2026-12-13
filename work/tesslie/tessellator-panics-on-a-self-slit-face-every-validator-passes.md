@@ -15,3 +15,7 @@ Measured 2026-10-03 (CLEAVE's zero-area-ring measurement for the edgeless-contac
 ## Moved to TESSLIE (the mesh answers Ok, or panics, where it should refuse or mesh right) (2026-10-28)
 
 Cut out of TESS by its semantic-seam split (`work/README.md`, Track size) when TESS measured 146 budget points against 30. Moved by `git mv`; the id and body are unchanged.
+
+## The at-rest gate refuses it (2026-12-13)
+
+(TESSLIE, lane `tesslie/finished-body`, PR 9054.) Re-measured on main at `9273b166d`, from the recipe above: `sweep::test_support::brick` [0,3]²×[0,1]; a strut from the top face's first corner to P; `kemr`; `mev_line(Lone)` to Q; `mef_chord`; `kfmrh(top, membrane)`. The result is v10 e14 f6, as recorded. `topo::validate` and `validate_closed` still pass it. The at-rest gate does not. `topo::finish` refuses it with `ScaffoldAtRest` on each of the two slit edges and `RingMeetsRing` (the two rings meet at the slit's vertex). `mesh::tessellate` now takes the finished body (`&AtRestBody`), so this state no longer reaches the mesher, whose chord census now runs in every build.
