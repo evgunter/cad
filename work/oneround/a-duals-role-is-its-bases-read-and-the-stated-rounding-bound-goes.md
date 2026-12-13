@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-11
 priority: P1
 cost: M
-blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map]
+blocked_on: [the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
