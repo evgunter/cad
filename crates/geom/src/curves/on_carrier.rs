@@ -726,10 +726,15 @@ impl<T: Decide> Curve3<T> {
         // for the run's `R` until a `Tol` reaches it.
         let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
         match self.settle_foot(q, from.t, hold, band, box_reach) {
-            Settled::Admitted { t, along } => Foot {
-                held: Held::Admitted(along),
-                ..self.foot_at(q, t)
-            },
+            // The foot's gap is never worse than its seed's: an admitted
+            // foot decided farther than the seed is not taken.
+            Settled::Admitted { t, along } => {
+                let at = Foot {
+                    held: Held::Admitted(along),
+                    ..self.foot_at(q, t)
+                };
+                if smaller(from.gap, at.gap) { from } else { at }
+            }
             Settled::End(end) => {
                 let Some((lo, hi)) = hold else {
                     unreachable!("an end is found only where an interval is held")
