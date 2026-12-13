@@ -983,17 +983,17 @@ fn a_struck_first_mate_renumbers_the_second_as_written() {
     assert_eq!(line, point_line, "mate 1 reads as the point mate read");
 }
 
-/// **Review 9155 (delta): a loaded frame mate turned over and stood off,
+/// **A loaded frame mate turned over and stood off,
 /// one seat of each side picked again on the very entity it was written
 /// on, proposes the bundle it was loaded from**: the kept seat's read as
 /// written sits in the side under the row's sense and offset as a picked
 /// seat's does, so neither the flip nor the offset is lost or doubled.
 #[test]
-fn review_9155d_a_turned_offset_frame_reseated_on_its_own_entities_proposes_itself() {
+fn a_turned_offset_frame_reseated_on_its_own_entities_proposes_itself() {
     use viewer::placement::{MateSeat, PlacementEditor, SeatHold};
     const INSIDE: f64 = 2.0e-4;
     let tol = Tol::witness();
-    let bench = asm::bench("review9155d-reseat", tol);
+    let bench = asm::bench("turned-offset-reseat", tol);
     let mut session = asm::open_bench(&bench, tol);
     let index = asm::index_of(&session);
     let top = asm::POST_HEIGHT;
@@ -1050,7 +1050,7 @@ fn review_9155d_a_turned_offset_frame_reseated_on_its_own_entities_proposes_itse
         }
     };
     let written = landed(&session);
-    eprintln!("review 9155d, written: {written:?}");
+    eprintln!("written: {written:?}");
     let stood = {
         let (doc, _) = session.landed_pair().expect("landed");
         common::solve(&session, doc, tol)
@@ -1093,7 +1093,7 @@ fn review_9155d_a_turned_offset_frame_reseated_on_its_own_entities_proposes_itse
             .proposal(doc, ev, tol)
             .unwrap_or_else(|e| panic!("{side:?} {seat:?} re-seated proposes: {e}"));
         let mate = &again.mates[0].mate;
-        eprintln!("review 9155d, {side:?} {seat:?} re-seated: {mate:?}");
+        eprintln!("{side:?} {seat:?} re-seated: {mate:?}");
         // Landed, the copy stands where the written mate stood it.
         let outcome = session.perform(again.op());
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
