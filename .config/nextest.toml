@@ -1127,6 +1127,8 @@ failure-output = "immediate-final"
 # An old row past the 0.25 s bar on the hosted gate of a PR that edits its
 # file (PR 8472, runner at 1.000x the median; alone):
 #    0.47 s  sweep swept::tests::the_carriers_span_meets_the_pushforwards_at_a_parameter_bulge_of_either_sign
+# A loft's cap moved, a rim split and the body finished (this box, dev, alone):
+#    0.5 s  sweep::all a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso
 # The gather-records review rows (one door's census asked in both
 # orders, a pick against its copy, a family of doors), each at
 # `Sym<Interval>`, read alone in the test profile on the review box:
@@ -1135,6 +1137,7 @@ failure-output = "immediate-final"
 #    2.3 s  editor-core::all review_gather_records::a_family_of_doors_gathers_over_records_that_registered
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=a_moved_cap_beside_a_tapered_wall_is_the_walls_iso::a_moved_cap_beside_a_tapered_wall_is_the_walls_iso)) |
   (binary_id(mesh::all) & (test(=patch_memo::the_memo_answers_the_plain_doors_mesh_on_a_miss_and_on_a_hit) | test(=probe_review::z5_positions_hash_stamp) | test(=lift_probes::the_spiric_bounded_torus_walls_outer_loop_is_a_simple_polygon) | test(=m7_nurbs_trimmed::nurbs_tessellation_is_deterministic) | test(=m7_nurbs_trimmed::swept_elbow_tessellates_watertight_and_volume_sane))) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
