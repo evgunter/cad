@@ -86,11 +86,6 @@ impl Q {
         &self.n * &o.d <= &o.n * &self.d
     }
 
-    /// The larger of `self` and `o`.
-    pub(crate) fn max(self, o: Self) -> Self {
-        if self.le(&o) { o } else { self }
-    }
-
     /// `self / o` as an `f64`, to a few ulps: a measurement's read-out
     /// (how far an exact excess stands below its charge), never a
     /// decision. `o` is nonzero.
