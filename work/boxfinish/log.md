@@ -2295,3 +2295,35 @@ difference, the partings lane owns its pins.
 Alternative not taken: holding both until the one-build units land, to
 keep the slate short. Nothing in either reads the one-build work, and
 the track's load does not change by dispatching them.
+
+## 2026-12-13 00:51 UTC: the turn engine's opening note; its question is with three designers
+
+The lane's note (session `session_013QoYWWtxDrwYu17Zg7THs3`, base main
+`ee132aa551`) lays out what each of the three readings names today,
+case by case, and stops at one question: where a check turns and a
+choice turns later, the drive names the check and the resolver the
+choice, and the lane sees three single-answer states it could build.
+
+- **Ruled, mine:** a failed node's record is read by every consumer
+  (`path_in` folds into `record_in`); the parity test's GATE stays
+  vector inequality, as E6 states it, and only the naming of its first
+  difference goes through the engine (marks are not the same at every
+  scalar and the certificate omits them); a same-named skip cannot be
+  told from a turn by what a record holds, so nothing is built for it
+  and what it would need goes on the partings row.
+- **Built now, whatever the answer:** one walk that returns everything
+  it saw up to the first choice turn, with today's readings as named
+  views over it, and an instrument counting the cases over
+  editor-core's suites.
+- **To designers** (`docs/DESIGN-FORK-PROTOCOL.md`; three, labelled A,
+  B, C; the statement is `probe/briefs/fork-turn/statement.md`, briefs
+  `4cc231a8ad3`, and holds the problem only): what the tree should hold
+  as the answer to "what turned at this node between two runs", and
+  what the drive's evidence and the resolver's diagnosis should each
+  say when a check and a choice both turn, when only a check does, when
+  a mark differs, and when a node failed. Sent rather than ruled
+  because the states differ in what a user is told (the reason given
+  for a vanished name is a resolver diagnosis, on DOCTAIL's ground) and
+  E6's clause names "that decision" without saying which of two. The
+  row carries `design: true` until it is answered. It goes to Ev only
+  if the designers split or their answer changes ratified text.
