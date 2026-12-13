@@ -35,5 +35,7 @@ The committed drawing is a unit square; the viewport sizes it after the
 frame's camera fold (`pane::viewport::frame_camera`, beside the step
 marks), the pick index sizes it against the picking camera
 (`PickIndex::near`), and the selection marks against the view the
-viewport sets on `DisplayView::screen`. A fit frames the datum's origin
+viewport sets on `DisplayView::screen` each frame. A reader that sets
+no view (a test, a headless caller) draws and measures it at
+`sketch::DATUM_HALF_UNSEEN` (10 mm). A fit frames the datum's origin
 only, and the free-move session box reads only its origin.

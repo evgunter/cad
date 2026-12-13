@@ -102,7 +102,7 @@ fn row(session: &DocSession, node: RecipeNodeId) -> (BodyToggle, bool) {
 /// a part of the index that no hide drops and a shown drawing of `node`
 /// covers; or, for a profile or a datum, an outline the pick measures.
 fn visible(index: &PickIndex, view: &DisplayView, node: RecipeNodeId) -> bool {
-    !index.drawn_outline(node, view, None).is_empty()
+    !index.drawn_outline(node, view).is_empty()
         || index.parts().iter().any(|part| {
             !view.hides(part.node(), part.body())
                 && view
@@ -180,6 +180,11 @@ fn corner_under(view: &DisplayView, drawing: &viewer::sketch::CommittedProfile) 
         hidden_spaces: Default::default(),
         ..view.clone()
     };
+    if drawing.datum {
+        let shown = viewer::sketch::shown_datum(drawing, &unhidden).expect("nothing hides it");
+        let p = shown.sized(view.screen)[0][0];
+        return [p.x, p.y, p.z];
+    }
     let loops: Vec<_> = drawing
         .loops
         .iter()
@@ -200,16 +205,11 @@ fn picked_at(
     drawing: &viewer::sketch::CommittedProfile,
 ) -> bool {
     let at = corner_under(view, drawing);
-    index
-        .drawings_of(drawing.node, view, None)
-        .iter()
-        .any(|loops| {
-            loops.first().and_then(|lp| lp.first()).is_some_and(|p| {
-                (p.x - at[0]).abs() < 1e-9
-                    && (p.y - at[1]).abs() < 1e-9
-                    && (p.z - at[2]).abs() < 1e-9
-            })
+    index.drawings_of(drawing.node, view).iter().any(|loops| {
+        loops.first().and_then(|lp| lp.first()).is_some_and(|p| {
+            (p.x - at[0]).abs() < 1e-9 && (p.y - at[1]).abs() < 1e-9 && (p.z - at[2]).abs() < 1e-9
         })
+    })
 }
 
 /// The document as it would be saved.
@@ -226,17 +226,24 @@ fn world_and_unplaced(tag: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId
     (doc, copy, b)
 }
 
-/// **The world is listed first and its toggle hides it**: the copy in
-/// the world leaves the picture, the unplaced body stays, and the copy's
-/// own toggle stays on, so showing the world again draws it.
+/// **The world is listed first and its toggle hides it**: the copy and
+/// the datum in the world leave the picture, the unplaced body stays,
+/// and the copy's own toggle stays on, so showing the world again draws
+/// it.
 ///
 /// *Breaks if* the world is not the first group, its toggle does not
-/// reach the bodies drawn in it, or a space's hide reaches a body of
-/// another space.
+/// reach the bodies or the outlines drawn in it, or a space's hide
+/// reaches a body of another space.
 #[test]
 fn the_worlds_toggle_hides_the_world() {
     let tol = Tol::witness();
     let (doc, copy, unplaced) = world_and_unplaced("toggles-world", tol);
+    let bundle = pncad::document::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = common::inserted(
+        &doc,
+        pncad::document::Node::datum(pncad::document::Operand::Var(VarId::WORLD), bundle),
+        tol,
+    );
     let (mut session, mut cache) = landed(doc, tol);
     let groups = toggles(&session);
     assert_eq!(groups[0].space, Some(VarId::WORLD), "the world first");
@@ -245,6 +252,10 @@ fn the_worlds_toggle_hides_the_world() {
         "the copy is listed under the world"
     );
     let index = cache.index().expect("indexed");
+    assert!(
+        visible(index, &session.display_view(), datum),
+        "the world's datum is drawn, with no view to size it"
+    );
     assert_toggles_agree(&session, index, "at rest");
 
     perform(
@@ -258,6 +269,7 @@ fn the_worlds_toggle_hides_the_world() {
     let index = cache.index().expect("indexed");
     let view = session.display_view();
     assert!(!visible(index, &view, copy), "the world's copy goes");
+    assert!(!visible(index, &view, datum), "and its datum");
     assert!(visible(index, &view, unplaced), "the unplaced body stays");
     let (listed, world_on) = row(&session, copy);
     assert!(!world_on, "the world's toggle reads off");
@@ -924,9 +936,7 @@ fn two_copies_into_one_space_draw_an_outline_under_one_row() {
         },
     );
     assert!(
-        index
-            .drawings_of(drawn, &session.display_view(), None)
-            .is_empty(),
+        index.drawings_of(drawn, &session.display_view()).is_empty(),
         "the space's hide drops both"
     );
     assert_toggles_agree(&session, index, "T hidden");
@@ -969,9 +979,7 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     assert_eq!(listed_sorted, want, "a row under each space it is drawn in");
     let index = cache.index().expect("indexed");
     assert_eq!(
-        index
-            .drawings_of(drawn, &session.display_view(), None)
-            .len(),
+        index.drawings_of(drawn, &session.display_view()).len(),
         2,
         "the premise: drawn twice"
     );
@@ -984,9 +992,7 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
         },
     );
     assert_eq!(
-        index
-            .drawings_of(drawn, &session.display_view(), None)
-            .len(),
+        index.drawings_of(drawn, &session.display_view()).len(),
         1,
         "T's hide drops T's drawing alone"
     );

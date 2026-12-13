@@ -102,8 +102,6 @@ mod doc_io;
 mod door_at_rest;
 #[path = "drawn_on_face.rs"]
 mod drawn_on_face;
-#[path = "rev_review_8981.rs"]
-mod rev_review_8981;
 #[path = "drive.rs"]
 mod drive;
 #[path = "each_member.rs"]
