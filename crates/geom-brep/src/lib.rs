@@ -222,11 +222,11 @@ pub use extent::{
 };
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use implicit::{
-    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, conic_cone_form, conic_cone_residual, conic_cylinder_form,
-    conic_quadric_residual, conic_sphere_form, conic_torus_form, conic_torus_implicit,
-    conic_torus_jet, conic_torus_residual, graph_acceleration, implicit_gradient,
-    implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
+    CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, TorusDegreeTwo,
+    circle_sphere_harmonic, cone_elevation, conic_cone_form, conic_cone_residual,
+    conic_cylinder_form, conic_quadric_residual, conic_sphere_form, conic_torus_form,
+    conic_torus_implicit, conic_torus_jet, conic_torus_residual, graph_acceleration,
+    implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
     implicit_section_acceleration, min_radius_of_curvature, min_radius_of_curvature_toward,
     one_sheet_radius, ring_floor,
@@ -334,3 +334,5 @@ pub use tangent::{
     tangent_span_bounds,
 };
 pub use within_band::{BandReading, BandRefusal, Reader, ScalarLanes, edge_operand};
+#[cfg(test)]
+mod review_verdicts;

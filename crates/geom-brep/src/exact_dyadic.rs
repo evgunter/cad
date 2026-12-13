@@ -60,6 +60,21 @@ impl Dy {
         }
     }
 
+    /// This dyadic's nearest `f64` within a few ulps, its top 64 bits
+    /// read.
+    pub(crate) fn to_f64(&self) -> f64 {
+        let bits = i64::try_from(self.m.bits()).unwrap();
+        let shift = (bits - 64).max(0);
+        let (sign, digits) = (&self.m >> usize::try_from(shift).unwrap()).to_u64_digits();
+        let v = digits.first().copied().unwrap_or(0) as f64;
+        let v = if sign == num_bigint::Sign::Minus {
+            -v
+        } else {
+            v
+        };
+        v * 2f64.powi(i32::try_from(shift + self.e).unwrap().max(-1070))
+    }
+
     /// Whether this is at most `o`.
     pub(crate) fn le(&self, o: &Self) -> bool {
         o.sub(self).m >= BigInt::from(0)

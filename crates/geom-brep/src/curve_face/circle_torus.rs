@@ -419,14 +419,13 @@ fn circle_walk<T: Decide>(
     // degree-two part's bound and the rest's at `4⁴` (Bernstein at
     // degree four).
     let h = crate::conic_torus_form(circle, line, major_radius, minor_radius);
-    let (second, rest) = h.degree_two();
+    let second = h.degree_two();
     // The lever (module docs, "The lever").
     let lever = (two * radius).min(major_radius + minor_radius);
     let jet = |theta| crate::conic_torus_jet(circle, line, major_radius, minor_radius, theta);
-    let noise = second.noise() + rest;
-    let fourth = second.fourth_bound() + T::from_f64(256.0) * rest;
+    let (noise, fourth) = (second.noise(), second.fourth());
     let found = crate::half_angle::half_angle_roots_past(
-        &second,
+        &second.f,
         |theta| crate::implicit_residual(torus, point_at(theta)),
         HalfAngleFrame {
             walk: SubdivisionFrame {

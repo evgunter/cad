@@ -969,12 +969,44 @@ impl<T: Real> ConicTorusForm<T> {
     /// at most `e·(2·sup|P₁| + e + 4R²)`. On a circle `e` is the frame's
     /// rounding; on an ellipse it is `S`'s second harmonic.
     #[must_use]
-    pub fn degree_two(&self) -> (geom::ConicPoly<T>, T) {
+    pub fn degree_two(&self) -> TorusDegreeTwo<T> {
         let (first, _, e) = self.s.split_second();
         let p1 = first.plus(self.k);
         let two = T::from_f64(2.0);
         let rest = e * (two * p1.sup() + e + self.four_rr.magnitude());
-        (self.of(&first), rest + rounding_charge(rest))
+        TorusDegreeTwo {
+            f: self.of(&first),
+            rest: rest + rounding_charge(rest),
+        }
+    }
+}
+
+/// **The torus's `F` read at degree two** ([`ConicTorusForm::degree_two`]):
+/// the part `F₂` of degree two in the harmonics, which the half-angle
+/// ladder reads, and a bound on the exact rest `|F − F₂|` over the turn.
+#[derive(Debug, Clone, Copy)]
+pub struct TorusDegreeTwo<T: Real> {
+    /// `F₂` along the conic (m⁴).
+    pub f: geom::ConicPoly<T>,
+    /// The bound on `|F − F₂|` over the turn.
+    pub rest: T,
+}
+
+impl<T: Real> TorusDegreeTwo<T> {
+    /// **A bound on the computed `F₂`'s distance from the exact `F`** at
+    /// any angle: `F₂`'s own noise ([`geom::ConicPoly::noise`]) and the
+    /// rest. The ladder's noise meter reads it.
+    #[must_use]
+    pub fn noise(&self) -> T {
+        self.f.noise() + self.rest
+    }
+
+    /// **A bound on the exact `|F⁗|` at every angle**: `F₂`'s
+    /// ([`geom::ConicPoly::fourth_bound`]) and the rest's at `4⁴`
+    /// (Bernstein's inequality at degree four, the rest's degree).
+    #[must_use]
+    pub fn fourth(&self) -> T {
+        self.f.fourth_bound() + T::from_f64(256.0) * self.rest
     }
 }
 
@@ -2151,7 +2183,7 @@ mod conic_tests {
                     }
                 }
                 if k == conics.len() - 2 {
-                    let (_, rest) = h.degree_two();
+                    let rest = h.degree_two().rest;
                     assert!(
                         rest <= direct_rounding,
                         "the circle's part past degree two: {rest:e} over {direct_rounding:e}"
@@ -2283,6 +2315,177 @@ mod conic_tests {
                 assert!(
                     got.error <= 1e-9 * scale,
                     "ρ = {rho}, F^({j}) at {t}: bound {} against the scale {scale}",
+                    got.error
+                );
+            }
+        }
+    }
+
+    /// The exact `F` and `F′` of the torus `(c, ŵ, R, r)` along the conic
+    /// its stored numbers state, `S + U·κ(t) + V·σ(t)` with `U = a·û`,
+    /// `V = b·v̂` read off the stored frame and `(κ, σ)` the placement's
+    /// offsets from `phase`, at the scalar `t` read as exact
+    /// ([`crate::exact_dyadic`]).
+    fn exact_torus_jet(
+        conic: &dyn Conic<f64>,
+        stored: Point3<f64>,
+        phase: (f64, f64),
+        (c, w, big, small): (Point3<f64>, Vec3<f64>, f64, f64),
+        t: f64,
+    ) -> [crate::exact_dyadic::Dy; 2] {
+        use crate::exact_dyadic::{Dy, sin_cos};
+        let d3 = |v: Vec3<f64>| [Dy::of(v.x), Dy::of(v.y), Dy::of(v.z)];
+        let dot =
+            |x: &[Dy; 3], y: &[Dy; 3]| x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]));
+        let (a, b) = conic.semi_axes();
+        let frame = conic.frame();
+        let (u, v) = (d3(frame.u_ref() * 1.0), d3(frame.v_ref() * 1.0));
+        let (sn, cs) = sin_cos(t);
+        let (k, g) = (cs.sub(&Dy::of(phase.0)), sn.sub(&Dy::of(phase.1)));
+        let (da, db) = (Dy::of(a), Dy::of(b));
+        let base = d3(stored - c);
+        let q: [Dy; 3] = core::array::from_fn(|i| {
+            base[i]
+                .add(&u[i].mul(&da).mul(&k))
+                .add(&v[i].mul(&db).mul(&g))
+        });
+        let dq: [Dy; 3] =
+            core::array::from_fn(|i| v[i].mul(&db).mul(&cs).sub(&u[i].mul(&da).mul(&sn)));
+        let ax = d3(w);
+        let (s0, h0) = (dot(&q, &q), dot(&q, &ax));
+        let (s1, h1) = (dot(&q, &dq).mul(&Dy::of(2.0)), dot(&dq, &ax));
+        let rr = Dy::of(big).mul(&Dy::of(big));
+        let p = s0.add(&rr).sub(&Dy::of(small).mul(&Dy::of(small)));
+        let four_rr = Dy::of(4.0).mul(&rr);
+        [
+            p.mul(&p).sub(&four_rr.mul(&s0.sub(&h0.mul(&h0)))),
+            Dy::of(2.0)
+                .mul(&p)
+                .mul(&s1)
+                .sub(&four_rr.mul(&s1.sub(&Dy::of(2.0).mul(&h0).mul(&h1)))),
+        ]
+    }
+
+    /// `|x − y|` of two exact dyadics, as an `f64` rounded up.
+    fn gap(x: &crate::exact_dyadic::Dy, y: &crate::exact_dyadic::Dy) -> f64 {
+        x.sub(y).to_f64().abs() * (1.0 + 1e-12)
+    }
+
+    /// **The torus's degree-two part holds `F` within its rest, and the
+    /// bounds read off it hold too**, on ellipses whose `S` has a second
+    /// harmonic (so the rest is no rounding): at 64 parameters, centre-
+    /// and arc-held, `F₂`'s value is within [`TorusDegreeTwo::noise`] of
+    /// the exact `F`, and less its own bound within
+    /// [`TorusDegreeTwo::rest`]; the deviation is past `F₂`'s own bound
+    /// and past the rest's second-harmonic factor `e` alone, so a rest of
+    /// zero or one without `2·sup|P₁| + 4R²` is red here. And
+    /// [`TorusDegreeTwo::fourth`] is at least the greatest `|F⁗|` read off
+    /// the jet's `F‴` by central differences, which `F₂`'s own bound
+    /// is not: a fourth without the rest's `4⁴` is red.
+    #[test]
+    fn the_torus_degree_two_part_holds_f_within_its_rest() {
+        let torus = (
+            Point3::new(0.2, -0.1, 0.05),
+            Vec3::new(0.1, 0.2, 1.0).normalize(),
+            1.0,
+            0.2,
+        );
+        let line = geom::Line {
+            origin: torus.0,
+            dir: geom::stated_direction(torus.1),
+        };
+        let (n, u) = (
+            Vec3::new(0.3, -0.2, 1.0).normalize(),
+            Vec3::new(1.0, 0.0, -0.3).normalize(),
+        );
+        let at = Point3::new(0.4, 0.3, 0.1);
+        let size = geom_core::Size::fixture;
+        let centre_held = geom::Ellipse::new(geom::Frame::new(at, n, u), size(3.0), size(1.5));
+        let arc_held = geom::Ellipse::anchored(at, n, u, size(3.0), size(1.5));
+        for (what, e, phase) in [
+            ("centre", centre_held, (0.0, 0.0)),
+            ("arc", arc_held, (1.0, 0.0)),
+        ] {
+            let form = conic_torus_form(&e, line, torus.2, torus.3);
+            let two = form.degree_two();
+            let e2 = form.s.split_second().2;
+            let (mut worst, mut past_own, mut fourth_seen) = (0.0_f64, 0.0_f64, 0.0_f64);
+            for i in 0..64 {
+                let t = TAU * f64::from(i) / 64.0;
+                let [exact, _] = exact_torus_jet(&e, at, phase, torus, t);
+                let got = two.f.value_at(t);
+                let off = gap(&crate::exact_dyadic::Dy::of(got.value), &exact);
+                assert!(
+                    off <= two.noise(),
+                    "{what} at {t}: F₂ off by {off:e}, its noise {:e}",
+                    two.noise()
+                );
+                assert!(
+                    off - got.error <= two.rest,
+                    "{what} at {t}: F₂ off by {off:e} less its bound {:e}, the rest {:e}",
+                    got.error,
+                    two.rest
+                );
+                worst = worst.max(off);
+                past_own = past_own.max(off - got.error);
+                let step = 1e-4;
+                let jet = |x| conic_torus_jet(&e, line, torus.2, torus.3, x);
+                fourth_seen = fourth_seen
+                    .max(((jet(t + step)[3].value - jet(t - step)[3].value) / (2.0 * step)).abs());
+            }
+            assert!(
+                past_own > e2 && past_own > two.f.noise(),
+                "{what}: the rest's pose reads {past_own:e}, under e {e2:e} or F₂'s noise {:e}",
+                two.f.noise()
+            );
+            assert!(
+                two.fourth() >= fourth_seen * (1.0 + 1e-3) && fourth_seen > two.f.fourth_bound(),
+                "{what}: |F⁗| read {fourth_seen:e}, the bound {:e}, F₂'s alone {:e}",
+                two.fourth(),
+                two.f.fourth_bound()
+            );
+        }
+    }
+
+    /// **The torus jet holds the exact `F` and `F′` within its bounds
+    /// where `S`'s rounding is what it carries**: a circle of radius
+    /// `1e3` held at its centre, grazing a torus of `R = 1`, `r = 0.25`,
+    /// where each coordinate of `q` cancels `1e3`-sized terms to the
+    /// tube's size. At parameters about the graze the exact `F` and `F′`
+    /// of the stored numbers ([`exact_torus_jet`]) are within the jet's
+    /// bounds, and the bounds less `S`'s own share would not hold them: a
+    /// jet whose `S` or `S′` is charged nothing is red.
+    #[test]
+    fn the_torus_jet_holds_the_exact_value_and_slope_where_s_rounds() {
+        let (big, small, rho) = (1.0, 0.25, 1e3);
+        let graze = geom::Circle::new(
+            geom::Frame::new(
+                Point3::new(big + small + rho, 0.0, 0.0),
+                Vec3::new(0.0, -1.0, 0.0),
+                Vec3::new(-1.0, 0.0, 0.0),
+            ),
+            geom_core::Size::fixture(rho),
+        );
+        let torus = (
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            big,
+            small,
+        );
+        let line = geom::Line {
+            origin: torus.0,
+            dir: geom::stated_direction(torus.1),
+        };
+        let centre = Point3::new(big + small + rho, 0.0, 0.0);
+        for j in -8_i32..=8 {
+            let t = f64::from(j) * 1e-4;
+            let jet = conic_torus_jet(&graze, line, big, small, t);
+            let exact = exact_torus_jet(&graze, centre, (0.0, 0.0), torus, t);
+            for (k, (got, want)) in jet.iter().zip(&exact).enumerate() {
+                let off = gap(&crate::exact_dyadic::Dy::of(got.value), want);
+                assert!(
+                    off <= got.error,
+                    "F^({k}) at {t}: off by {off:e}, its bound {:e}",
                     got.error
                 );
             }

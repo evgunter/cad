@@ -707,7 +707,8 @@ impl<T: Real> ConicPoly<T> {
             + c(1, 1).error * ks * ss;
         let rest = match self.held {
             Held::Centre => amp,
-            Held::Arc { .. } => a.abs() * (ks.powi(2) + ss.powi(2)) * half + b.abs() * ks * ss,
+            // `|κ² − σ²| ≤ max(κ², σ²)`, at most the larger square sup.
+            Held::Arc { .. } => a.abs() * ks.powi(2).max(ss.powi(2)) + b.abs() * ks * ss,
         } + errors;
         (first, amp, rest)
     }
