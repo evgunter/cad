@@ -1448,7 +1448,7 @@ impl Tell for PreviewError {
                 Some(verb) => write!(
                     f,
                     "loop {loop_} step {step}: {}",
-                    not_well_typed(verb_phrase(*verb), *state)
+                    not_well_typed(step_phrase(*verb, Some(*state)), *state)
                 ),
                 None => not_closed(f, *loop_, Some(*state)),
             },
@@ -1871,6 +1871,52 @@ pub fn leg_steps(loops: &[Vec<Step<f64>>], tol: Tol) -> Vec<Option<Vec<usize>>> 
 pub fn step_of_segment(drawn: &PreviewLoop, legs: &[usize], segment: usize) -> Option<usize> {
     let leg = drawn.vertices.iter().rposition(|&at| at <= segment)?;
     legs.get(leg).copied()
+}
+
+/// **The points of leg `leg` of `drawn`**: from its vertex to the
+/// next, or back to the first for the leg that closes the loop.
+#[must_use]
+pub fn leg_points(drawn: &PreviewLoop, leg: usize) -> Vec<[f64; 2]> {
+    let Some(&from) = drawn.vertices.get(leg) else {
+        return Vec::new();
+    };
+    match drawn.vertices.get(leg + 1) {
+        Some(&to) => drawn.points[from..=to].to_vec(),
+        None => drawn.points[from..]
+            .iter()
+            .chain(drawn.points.first())
+            .copied()
+            .collect(),
+    }
+}
+
+/// **Each step's own point on its drawn loop**, the place its number is
+/// drawn: where a step that draws legs ends (the end of its last leg),
+/// the point an `at` binds, and for a step that binds only a heading
+/// or a joint (`head at angle`, `continue smoothly`, …) the tip it acts
+/// at — the point of the step before it. A step before any point is
+/// bound has none. `legs` is [`leg_steps`]' for this loop.
+#[must_use]
+pub fn step_points(
+    steps: &[Step<f64>],
+    drawn: &PreviewLoop,
+    legs: &[usize],
+) -> Vec<(usize, [f64; 2])> {
+    let count = drawn.vertices.len();
+    let mut tip: Option<[f64; 2]> = None;
+    let mut out = Vec::with_capacity(steps.len());
+    for (place, step) in steps.iter().enumerate() {
+        let last_leg = legs.iter().rposition(|&owner| owner == place);
+        tip = match (last_leg, step) {
+            (Some(leg), _) if count > 0 => Some(drawn.points[drawn.vertices[(leg + 1) % count]]),
+            (_, Step::At(point)) => Some([point.x, point.y]),
+            _ => tip,
+        };
+        if let Some(point) = tip {
+            out.push((place, point));
+        }
+    }
+    out
 }
 
 /// **`steps` replayed under the provisional close** — the straight
@@ -2768,7 +2814,7 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
 /// method name, for API readers.
 pub fn verb_phrase(verb: Verb) -> &'static str {
     match verb {
-        Verb::At => "start at",
+        Verb::At => "at point",
         Verb::Angle => "head at angle",
         Verb::Toward => "head toward",
         Verb::Tangent => "continue smoothly",
@@ -2792,6 +2838,20 @@ pub fn verb_phrase(verb: Verb) -> &'static str {
     }
 }
 
+/// **The phrase for a step of `verb` written at a tip in `state`** —
+/// [`verb_phrase`], except where one verb does different things at
+/// different tips and a phrase true of one would be false of another:
+/// `at` starts the chain at the entry ("start at") and anchors a side
+/// a fillet opened everywhere else ("anchor side at"). Where the tip is
+/// not known (a row past one shown as written), the verb's own phrase.
+pub fn step_phrase(verb: Verb, state: Option<TipState>) -> &'static str {
+    match (verb, state) {
+        (Verb::At, Some(TipState::Entry)) => "start at",
+        (Verb::At, Some(_)) => "anchor side at",
+        (verb, _) => verb_phrase(verb),
+    }
+}
+
 /// **A verb on hover**: what it does ([`Verb::meaning`]), then which
 /// tips it follows ([`verb_follows`]) — one line each, the same two
 /// lines wherever a verb is offered.
@@ -2806,7 +2866,7 @@ pub fn verb_hover(verb: Verb) -> String {
 pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
     format!(
         "{}\n{}",
-        not_well_typed(verb_phrase(verb), state),
+        not_well_typed(step_phrase(verb, Some(state)), state),
         verb_hover(verb)
     )
 }
@@ -4679,16 +4739,9 @@ mod tests {
         }
     }
 
-    /// **A path whose last corner is a fillet closes from the form.**
-    /// The rounded square from mid-side anchors, each corner a
-    /// `fillet`, the last one closed by `to(Start)`: the form
-    /// admits every step at the tip it lands on, and the preview draws
-    /// the loop closed and valid, all four corners rounded.
-    ///
-    /// Red if the table drops `to(Start)` after a fillet, or if
-    /// the seam fillet stops closing or validating.
-    #[test]
-    fn a_final_fillet_closes_from_the_form() {
+    /// The rounded square from mid-side anchors: each side an `at`, an
+    /// `angle` and a `fillet`, the last closed by `to(Start)`.
+    fn rounded_square() -> Vec<Step<f64>> {
         use core::f64::consts::{FRAC_PI_2, PI};
         let side = |x: f64, y: f64, theta: f64| {
             [
@@ -4705,6 +4758,81 @@ mod tests {
         ]
         .concat();
         steps.push(Step::CloseTo);
+        steps
+    }
+
+    /// **A phrase is true of its step**: on the rounded square only the
+    /// first `at` starts the chain; the three after a fillet anchor the
+    /// side it opened ([`super::step_phrase`]), and so does the `at` of
+    /// a fused entry, which binds no start.
+    #[test]
+    fn only_the_entrys_at_says_it_starts() {
+        let tol = Tol::witness();
+        let phrases = |steps: &[Step<f64>]| -> Vec<&'static str> {
+            (0..steps.len())
+                .filter(|&at| matches!(steps[at], Step::At(_)))
+                .map(|at| super::step_phrase(Verb::At, super::tip_state_at(steps, at, tol)))
+                .collect()
+        };
+        assert_eq!(
+            phrases(&rounded_square()),
+            [
+                "start at",
+                "anchor side at",
+                "anchor side at",
+                "anchor side at"
+            ]
+        );
+        assert_eq!(
+            phrases(&test_support::fused_entry_then(line_to(0.01, 0.003))),
+            ["anchor side at"]
+        );
+    }
+
+    /// **Each step's number stands at its own point**
+    /// ([`super::step_points`]): on the rounded square every step has
+    /// one, each `at` at the point it binds (not where a seam fillet
+    /// trims the start), each `angle` and `fillet` at the point before
+    /// them; and a fused `arc_fillet` entry is numbered once.
+    #[test]
+    fn each_step_is_numbered_at_its_own_point() {
+        let tol = Tol::witness();
+        let steps = rounded_square();
+        let drawn = previewed(vec![steps.clone()]).expect("draws");
+        let legs = super::leg_steps(std::slice::from_ref(&steps), tol);
+        let legs = legs[0].as_deref().expect("mapped");
+        let points = super::step_points(&steps, &drawn.loops[0], legs);
+        assert_eq!(
+            points.iter().map(|(step, _)| *step).collect::<Vec<_>>(),
+            (0..steps.len()).collect::<Vec<_>>(),
+            "every step is numbered once, in order"
+        );
+        for (step, point) in &points {
+            if let Step::At(at) = steps[*step] {
+                assert_eq!(*point, [at.x, at.y], "step {step} stands where it binds");
+            }
+        }
+        let fused = test_support::fused_entry_then(line_to(0.01, 0.003));
+        let drawn = previewed(vec![fused.clone()]).expect("draws");
+        let legs = super::leg_steps(std::slice::from_ref(&fused), tol);
+        if let Some(legs) = legs[0].as_deref() {
+            let points = super::step_points(&fused, &drawn.loops[0], legs);
+            let zeros = points.iter().filter(|(step, _)| *step == 0).count();
+            assert!(zeros <= 1, "step 0 is numbered at most once: {points:?}");
+        }
+    }
+
+    /// **A path whose last corner is a fillet closes from the form.**
+    /// The rounded square from mid-side anchors, each corner a
+    /// `fillet`, the last one closed by `to(Start)`: the form
+    /// admits every step at the tip it lands on, and the preview draws
+    /// the loop closed and valid, all four corners rounded.
+    ///
+    /// Red if the table drops `to(Start)` after a fillet, or if
+    /// the seam fillet stops closing or validating.
+    #[test]
+    fn a_final_fillet_closes_from_the_form() {
+        let steps = rounded_square();
         for (at, step) in steps.iter().enumerate() {
             let state = super::tip_state_at(&steps, at, Tol::witness());
             assert!(

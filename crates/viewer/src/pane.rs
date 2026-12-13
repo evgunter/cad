@@ -172,6 +172,9 @@ pub(crate) mod headless {
         mut draw: impl FnMut(&mut egui::Ui),
     ) {
         let ctx = egui::Context::default();
+        // The first frame lays a row out before its widgets know their
+        // sizes; the second is where a person sees them.
+        frame(&ctx, egui::RawInput::default(), &mut draw);
         let landed = frame(&ctx, egui::RawInput::default(), &mut draw);
         let find = |(text, nth): (&str, usize)| {
             hit(&landed, text, nth)

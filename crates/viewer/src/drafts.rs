@@ -98,11 +98,6 @@ pub(crate) struct Drafts {
     /// whose row the pointer is over. Written by the editor each frame
     /// it draws.
     pub(crate) step_lit: Option<(usize, usize)>,
-    /// **A click the viewport took on a profile**, at its cursor (the
-    /// viewport's physical pixels), kept until the profile's editor
-    /// draws it and the click is read as a step
-    /// ([`Self::step_focus`]).
-    pub(crate) step_pick: Option<(RecipeNodeId, [f64; 2])>,
     /// The name an unknown-variable refusal offered to create
     /// ([`crate::recourse::Heard::CreateVariable`]); shown over the form while the
     /// name field still says it.
@@ -1445,7 +1440,6 @@ impl Default for Drafts {
             slot_focus: None,
             step_focus: None,
             step_lit: None,
-            step_pick: None,
             new_variable_offer: None,
             placement_value_edits: Vec::new(),
             mate_offset_edits: Vec::new(),
@@ -1991,7 +1985,6 @@ impl Drafts {
             slot_focus: _,
             step_focus: _,
             step_lit: _,
-            step_pick: _,
             placement_value_edits: _,
             mate_offset_edits: _,
             placement_value_door: _,

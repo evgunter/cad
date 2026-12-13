@@ -1198,7 +1198,7 @@ enum Line {
 /// The line a cursor walk answers with.
 enum Near {
     Edge(EdgePick),
-    Profile(RecipeNodeId),
+    Profile(ProfilePick),
     Datum(RecipeNodeId),
 }
 
@@ -2144,6 +2144,43 @@ impl PickIndex {
         )
     }
 
+    /// **Where on a profile's outline a cursor is**: the profile
+    /// [`PickIndex::hovered_for`] answers for the same cursor, with the
+    /// loop and the polyline segment of its drawing the cursor was
+    /// nearest — the same measurement, occlusion and radius, so the
+    /// segment is the one the pick chose. `None` where the cursor
+    /// means anything other than a profile.
+    ///
+    /// # Errors
+    ///
+    /// As [`PickIndex::hovered_for`].
+    pub fn profile_pick_for(
+        &self,
+        eval: &Evaluation<f64>,
+        camera: &Camera,
+        viewport: ViewportSize,
+        cursor: [f64; 2],
+        display: &DisplayView,
+        kinds: PickKinds,
+    ) -> Result<Option<ProfilePick>, PickError> {
+        if !kinds.admits(PickedKind::Profile) {
+            return Ok(None);
+        }
+        let front = self.seed(eval, camera, viewport, cursor, display)?;
+        let lines = Lines {
+            front: &front,
+            edges: kinds.admits(PickedKind::Edge),
+            outlines: true,
+            datums: kinds.admits(PickedKind::Datum),
+        };
+        Ok(
+            match self.near(eval, camera, viewport, cursor, display, lines)? {
+                Some(Near::Profile(pick)) => Some(pick),
+                Some(Near::Edge(_) | Near::Datum(_)) | None => None,
+            },
+        )
+    }
+
     /// **The faces under a cursor**, whichever entity the priority rule
     /// would answer with — the ray path's own answer, un-narrowed:
     /// empty for a miss, one face ordinarily, and the whole
@@ -2309,7 +2346,7 @@ impl PickIndex {
                 }
                 return Ok(Some(Hovered::Edge(edge.selection())));
             }
-            Some(Near::Profile(node)) => return Ok(Some(Hovered::Profile(node))),
+            Some(Near::Profile(pick)) => return Ok(Some(Hovered::Profile(pick.node))),
             Some(Near::Datum(node)) => return Ok(Some(Hovered::Datum(node))),
             None => {}
         }
@@ -2593,7 +2630,11 @@ impl PickIndex {
             return Ok(Some(match line {
                 Line::Outline(rank) => match &outlines[rank] {
                     (node, true, _) => Near::Datum(*node),
-                    (node, false, _) => Near::Profile(*node),
+                    (node, false, _) => Near::Profile(ProfilePick {
+                        node: *node,
+                        loop_: candidate.boundary,
+                        segment: candidate.segment,
+                    }),
                 },
                 Line::Edge(rank) => {
                     let part = bodies[rank];
@@ -2795,6 +2836,20 @@ const PARALLEL_REL: f64 = 1.0e-12;
 /// how near the cursor came. No arena key — the name IS the reference
 /// selection state holds (G1).
 ///
+/// **A cursor on a profile's drawn outline** ([`PickIndex::profile_pick_for`]):
+/// the profile, the loop of its drawing, and the segment of that loop's
+/// polyline the cursor was nearest (its index in
+/// [`crate::sketch::PreviewLoop::points`], the segment starting there).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfilePick {
+    /// The profile node.
+    pub node: RecipeNodeId,
+    /// The loop, in the order its drawing lists them.
+    pub loop_: usize,
+    /// The polyline segment, by the point it starts at.
+    pub segment: usize,
+}
+
 /// No `PartialEq`: the hit point is float geometry, and `PickHit` — the
 /// face pick this is the twin of — states the same by carrying none.
 #[derive(Clone, Debug)]

@@ -51,17 +51,35 @@ fn push_segment(
 /// wider than a profile's own line, so it reads over it.
 const LIT_STEP_WIDTH: f32 = 3.0;
 
-/// How far `point` is from the segment `a`–`b`, all in one pixel frame.
-fn segment_distance(point: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = dx.powi(2) + dy.powi(2);
-    let t = if length > 0.0 {
-        (((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length).clamp(0.0, 1.0)
-    } else {
-        0.0
+/// How near two step numbers' places on the pane are, in points, to be
+/// said as one label.
+const LABEL_MERGE_PX: f32 = 4.0;
+
+/// **Which step drew each leg of `loops`** ([`sketch::leg_steps`]), kept
+/// in `ctx` beside the loops it was read off and read again only when
+/// they change: the overlay and a click read it on every frame the
+/// editor draws.
+fn cached_legs(
+    ctx: &egui::Context,
+    loops: Vec<Vec<pncad::profile::Step<f64>>>,
+    tol: pncad::geom_core::Tol,
+) -> Vec<Option<Vec<usize>>> {
+    type Legs = (Vec<Vec<pncad::profile::Step<f64>>>, Vec<Option<Vec<usize>>>);
+    let id = egui::Id::new("profile_step_legs");
+    let same = |held: &[Vec<pncad::profile::Step<f64>>]| {
+        held.len() == loops.len()
+            && held.iter().zip(&loops).all(|(a, b)| {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| sketch::same_step(a, b))
+            })
     };
-    let (x, y) = (a[0] + t * dx - point[0], a[1] + t * dy - point[1]);
-    (x.powi(2) + y.powi(2)).sqrt()
+    if let Some((held, legs)) = ctx.data(|data| data.get_temp::<Legs>(id))
+        && same(&held)
+    {
+        return legs;
+    }
+    let legs = sketch::leg_steps(&loops, tol);
+    ctx.data_mut(|data| data.insert_temp::<Legs>(id, (loops, legs.clone())));
+    legs
 }
 
 /// **One drawn loop, placed on its plane and appended to a lane.**
@@ -1449,13 +1467,24 @@ impl ViewerBehavior<'_> {
                     continue;
                 }
                 let op = index.op_under(eval, self.camera, viewport, action, &display, kinds);
-                // A click on a profile is also a click on one of its
-                // steps: kept, to be read against the editor's drawing
-                // once it draws ([`Self::step_overlay`]).
+                // **A click on the edited profile is also a click on one
+                // of its steps**, read on the frame it is made from the
+                // segment the pick chose, or not at all: the editor
+                // brings that step's row into view
+                // ([`crate::drafts::Drafts::step_focus`]).
                 if let (input::PickAction::Select(cursor), Ok(SessionOp::Select(selection))) =
                     (action, &op)
+                    && let Some(node) = selection.node()
+                    && let Some((drawn, legs)) = self.edited_legs(ui.ctx(), node)
+                    && let Ok(Some(pick)) =
+                        index.profile_pick_for(eval, self.camera, viewport, cursor, &display, kinds)
+                    && pick.node == node
+                    && let (Some(polyline), Some(Some(owners))) =
+                        (drawn.loops.get(pick.loop_), legs.get(pick.loop_))
+                    && let Some(step) = sketch::step_of_segment(polyline, owners, pick.segment)
                 {
-                    self.drafts.step_pick = selection.node().map(|node| (node, cursor));
+                    self.drafts.step_focus = Some((pick.loop_, step));
+                    ui.ctx().request_repaint();
                 }
                 match op {
                     // A hover that changes nothing is not queued: an
@@ -1682,16 +1711,41 @@ impl ViewerBehavior<'_> {
         self.step_overlay(ui, rect, viewport, pixels_per_point);
     }
 
+    /// **The edited profile's drawing and which step drew each of its
+    /// legs** ([`sketch::leg_steps`]), where `node` is the profile the
+    /// editor holds and its preview is drawn. The legs are read once per
+    /// set of loops the editor holds and kept in `ctx`, not replayed on
+    /// every frame.
+    fn edited_legs(
+        &self,
+        ctx: &egui::Context,
+        node: pncad::document::RecipeNodeId,
+    ) -> Option<(&sketch::ProfilePreview, Vec<Option<Vec<usize>>>)> {
+        if self.drafts.profile_edit.as_ref().map(|edit| edit.node) != Some(node)
+            || !self.profile_was_drawn.edit
+        {
+            return None;
+        }
+        let Some(Ok(drawn)) = &self.profile_previews.edit else {
+            return None;
+        };
+        let tol = self.session.tol();
+        let held = self.drafts.door_loops(self.session.doc(), tol)?;
+        Some((drawn, cached_legs(ctx, held.loops, tol)))
+    }
+
     /// **The edited profile's steps, over the picture**: each step's
-    /// number at the vertex it ends on, the step the editor lights
-    /// ([`crate::drafts::Drafts::step_lit`]) drawn over its legs, and a
-    /// click kept on the profile ([`crate::drafts::Drafts::step_pick`])
-    /// resolved to the step whose leg it was nearest, for the editor to
-    /// bring into view ([`crate::drafts::Drafts::step_focus`]).
+    /// number at its own point ([`sketch::step_points`]), and the step
+    /// the editor lights ([`crate::drafts::Drafts::step_lit`]) drawn
+    /// over its legs. Drawn from the editor's own preview and the
+    /// replay's record of which step drew each leg, so the number at a
+    /// point is the one its row carries and the refusals use.
     ///
-    /// Drawn from the editor's own preview and the replay's record of
-    /// which step drew each leg ([`sketch::leg_steps`]), so the number
-    /// at a vertex is the one its row carries and the refusals use.
+    /// A loop the record does not map — a refused chain's prefix, or a
+    /// step that lowers against the pen, whose row is shown as written —
+    /// is neither numbered nor lit, and a click on it opens no row. The
+    /// steps are drawn on the edited drawing's own plane: a profile also
+    /// shown through a copy is numbered where the editor draws it.
     fn step_overlay(
         &mut self,
         ui: &egui::Ui,
@@ -1699,98 +1753,65 @@ impl ViewerBehavior<'_> {
         viewport: ViewportSize,
         pixels_per_point: f64,
     ) {
-        let edited = self.drafts.profile_edit.as_ref().map(|edit| edit.node);
-        if self.drafts.step_pick.is_some_and(|(node, _)| {
-            Some(node) != edited || self.session.selection().node() != Some(node)
-        }) && edited.is_some()
-        {
-            self.drafts.step_pick = None;
-        }
-        let (Some(Ok(drawn)), true) = (&self.profile_previews.edit, self.profile_was_drawn.edit)
-        else {
+        let Some(node) = self.drafts.profile_edit.as_ref().map(|edit| edit.node) else {
+            return;
+        };
+        let Some((drawn, legs)) = self.edited_legs(ui.ctx(), node) else {
             return;
         };
         let tol = self.session.tol();
         let Some(held) = self.drafts.door_loops(self.session.doc(), tol) else {
             return;
         };
-        let legs = sketch::leg_steps(&held.loops, tol);
         let Some(aspect) = viewport.aspect() else {
             return;
         };
         #[allow(clippy::cast_possible_truncation)]
         let scale = pixels_per_point as f32;
-        // A drawn point's place on the pane, in points, and in the
-        // viewport's physical pixels.
-        let on_screen = |point: [f64; 2]| -> Option<[f64; 2]> {
+        // A drawn point's place on the pane, in points.
+        #[allow(clippy::cast_possible_truncation)]
+        let on_pane = |point: [f64; 2]| -> Option<egui::Pos2> {
             let world = drawn
                 .plane
                 .to_world(pncad::geom_core::Point2::from_array(point));
             let ndc = self.camera.project(world, aspect).ok()??;
-            viewport.cursor_of([ndc[0], ndc[1]])
+            let px = viewport.cursor_of([ndc[0], ndc[1]])?;
+            Some(rect.min + egui::vec2(px[0] as f32, px[1] as f32) / scale)
         };
-        #[allow(clippy::cast_possible_truncation)]
-        let pane = |px: [f64; 2]| rect.min + egui::vec2(px[0] as f32, px[1] as f32) / scale;
         let painter = ui.painter_at(rect);
         let lit = self.drafts.step_lit;
-        let mut nearest: Option<(f64, usize, usize)> = None;
-        let pick = self.drafts.step_pick.map(|(_, cursor)| cursor);
-        for (index, (polyline, owners)) in drawn.loops.iter().zip(&legs).enumerate() {
+        for (index, ((polyline, owners), steps)) in
+            drawn.loops.iter().zip(&legs).zip(&held.loops).enumerate()
+        {
             let Some(owners) = owners else {
                 continue;
             };
-            let vertices = &polyline.vertices;
-            let closes = polyline.end.closes();
-            // A leg's points, from its vertex to the next (the first,
-            // for the leg that closes the loop).
-            let leg_points = |leg: usize| -> Vec<[f64; 2]> {
-                let from = vertices[leg];
-                match vertices.get(leg + 1) {
-                    Some(&to) => polyline.points[from..=to].to_vec(),
-                    None => polyline.points[from..]
-                        .iter()
-                        .chain(polyline.points.first())
-                        .copied()
-                        .collect(),
-                }
-            };
-            let legs_drawn = if closes {
-                vertices.len()
-            } else {
-                vertices.len().saturating_sub(1)
-            };
-            if owners.len() != legs_drawn {
-                continue;
-            }
-            // Each step's number at the vertex its last leg ends on;
-            // the loop's first vertex is its first step's.
-            let mut labels: Vec<(usize, Vec<usize>)> = vec![(0, vec![0])];
-            for (leg, &step) in owners.iter().enumerate() {
-                if owners.get(leg + 1) == Some(&step) {
-                    continue;
-                }
-                let vertex = (leg + 1) % vertices.len().max(1);
-                match labels.iter_mut().find(|(at, _)| *at == vertex) {
-                    Some((_, steps)) if !steps.contains(&step) => steps.push(step),
-                    Some(_) => {}
-                    None => labels.push((vertex, vec![step])),
-                }
-            }
-            for (vertex, steps) in labels {
-                let Some(at) = on_screen(polyline.points[vertices[vertex]]) else {
+            // Numbers sharing a place on the pane are said once, together.
+            let mut labels: Vec<(egui::Pos2, Vec<usize>)> = Vec::new();
+            for (step, point) in sketch::step_points(steps, polyline, owners) {
+                let Some(at) = on_pane(point) else {
                     continue;
                 };
+                match labels
+                    .iter_mut()
+                    .find(|(place, _)| place.distance(at) < LABEL_MERGE_PX)
+                {
+                    Some((_, said)) => said.push(step),
+                    None => labels.push((at, vec![step])),
+                }
+            }
+            for (at, steps) in labels {
                 let text = steps
                     .iter()
                     .map(usize::to_string)
                     .collect::<Vec<_>>()
                     .join(", ");
-                let at = pane(at) + egui::vec2(6.0, -6.0);
                 let galley = painter.layout_no_wrap(
                     text,
                     egui::FontId::proportional(11.0),
                     ui.visuals().strong_text_color(),
                 );
+                let at = at + egui::vec2(6.0, -6.0);
                 let frame = egui::Rect::from_min_size(
                     at - egui::vec2(2.0, galley.size().y),
                     galley.size() + egui::vec2(4.0, 0.0),
@@ -1806,33 +1827,23 @@ impl ViewerBehavior<'_> {
                     egui::Color32::PLACEHOLDER,
                 );
             }
-            for (leg, &step) in owners.iter().enumerate() {
-                let points: Vec<[f64; 2]> =
-                    leg_points(leg).into_iter().filter_map(&on_screen).collect();
-                if lit == Some((index, step)) {
-                    let line: Vec<egui::Pos2> = points.iter().map(|&px| pane(px)).collect();
-                    painter.add(egui::Shape::line(
-                        line,
-                        egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
-                    ));
-                }
-                if let Some(cursor) = pick {
-                    for pair in points.windows(2) {
-                        let distance = segment_distance(cursor, pair[0], pair[1]);
-                        if nearest.is_none_or(|(best, _, _)| distance < best) {
-                            nearest = Some((distance, index, step));
-                        }
-                    }
-                }
-            }
-        }
-        if pick.is_some()
-            && let Some((distance, index, step)) = nearest
-        {
-            self.drafts.step_pick = None;
-            if distance <= crate::pickindex::EDGE_PICK_RADIUS_PX * 2.0 {
-                self.drafts.step_focus = Some((index, step));
-                ui.ctx().request_repaint();
+            let Some((_, step)) = lit.filter(|(at, _)| *at == index) else {
+                continue;
+            };
+            for leg in owners
+                .iter()
+                .enumerate()
+                .filter(|(_, owner)| **owner == step)
+                .map(|(leg, _)| leg)
+            {
+                let line: Vec<egui::Pos2> = sketch::leg_points(polyline, leg)
+                    .into_iter()
+                    .filter_map(&on_pane)
+                    .collect();
+                painter.add(egui::Shape::line(
+                    line,
+                    egui::Stroke::new(LIT_STEP_WIDTH, ui.visuals().selection.bg_fill),
+                ));
             }
         }
     }
