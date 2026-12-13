@@ -920,3 +920,21 @@ Noted, not filed: `cargo clippy -p viewer --all-targets` without the
 and `tree.rs` (`test_constraint_row`), on main as well. CI's clippy
 runs with all features, so it never sees this. Two lanes (9146 and
 9151's delta reviewer) reported it independently.
+
+## 2026-12-13: 9033 round 3, delta review 3 on Fable 5.2
+
+Round 3 is at 7df55fec5b:
+- A profile row's block is its fields alone; the refused sentence is
+  its own block, and the doors are in none. The display block is
+  split the same way.
+- Every pass is judged against the frame's start.
+- `row_outline` is gone: each loop is placed against `sketch::preview`
+  of that loop alone, and memory is keyed by its first committed step.
+- `props::is_lone_zero` is the one home for a lone `0`.
+- A new defect is filed: `a-closing-arc-is-drawn-as-its-chord` (P2).
+- The lane's account says nothing of the status and placement blocks
+  from the addendum, so the lane was asked.
+
+Delta review 3 runs on Fable 5.2, as the round-2 entry set out: a
+cross-model read of `pane::hold`. It is told to enumerate every
+`hold::block` site against the rule.
