@@ -15572,7 +15572,7 @@ mod properties_pane_tests {
         /// after it, abandoned with Escape: nothing is written, and the
         /// Escape was the drag's, so the profile's text still stands.
         #[test]
-        fn rev_escape_abandoning_a_variable_drag_below_the_profile() {
+        fn escape_abandoning_a_variable_drag_below_the_profile() {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "5 inches");
             let painted = driven.quiet();
@@ -15631,7 +15631,7 @@ mod properties_pane_tests {
         /// slot row's does (`properties.rs` accepts its own field as
         /// `focused_before`; `profile.rs` accepts only none).
         #[test]
-        fn rev_escape_in_the_profile_field_holding_refused_text_puts_it_back() {
+        fn escape_in_the_profile_field_holding_refused_text_puts_it_back() {
             let mut driven = with_w();
             type_into_x(&mut driven, 0, "5 inches");
             let painted = driven.quiet();
@@ -16682,7 +16682,7 @@ mod properties_pane_tests {
         /// Escape a drag in progress takes (egui aborts it) is the
         /// drag's, so the refused text standing above is left alone.
         #[test]
-        fn rev_escape_abandoning_a_drag_leaves_the_standing_text() {
+        fn escape_abandoning_a_drag_leaves_the_standing_text() {
             let (mut driven, _, lower, _) = standing_above();
             let button = |at, pressed| egui::Event::PointerButton {
                 pos: at,
@@ -16713,7 +16713,7 @@ mod properties_pane_tests {
         /// the menu's, so the refused text standing above is left
         /// alone.
         #[test]
-        fn rev_escape_closing_a_menu_leaves_the_standing_text() {
+        fn escape_closing_a_menu_leaves_the_standing_text() {
             let (mut driven, _, _, _) = standing_above();
             let painted = driven.quiet();
             let theme = painted
@@ -16743,7 +16743,7 @@ mod properties_pane_tests {
         /// the refused text standing above is left alone. Guards the
         /// focus check, which no other test does.
         #[test]
-        fn rev_escape_typed_into_another_field_leaves_the_standing_text() {
+        fn escape_typed_into_another_field_leaves_the_standing_text() {
             let (mut driven, _, lower, _) = standing_above();
             driven.click_at(lower);
             driven.frame(vec![key(egui::Key::A, egui::Modifiers::COMMAND)]);
@@ -16759,7 +16759,7 @@ mod properties_pane_tests {
         /// REVIEW (9146 delta 2), control: an Escape typed into the
         /// field that holds the refused text puts back the value held.
         #[test]
-        fn rev_escape_in_the_slot_field_holding_refused_text_puts_it_back() {
+        fn escape_in_the_slot_field_holding_refused_text_puts_it_back() {
             let (mut driven, _, _, _) = standing_above();
             let painted = driven.quiet();
             let at = painted
@@ -16781,7 +16781,7 @@ mod properties_pane_tests {
         /// holding the refused text, then Escape: the revert claims it,
         /// the `DragValue` sees it too, and nothing is written.
         #[test]
-        fn rev_escape_typed_into_the_standing_field_writes_nothing() {
+        fn escape_typed_into_the_standing_field_writes_nothing() {
             let (mut driven, _, _, _) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             let painted = driven.quiet();
@@ -16805,7 +16805,7 @@ mod properties_pane_tests {
         /// REVIEW (9146 delta 2), check 5: a combo box drawn BELOW the
         /// row whose revert acts still sees its Escape and closes.
         #[test]
-        fn rev_escape_closes_a_combo_below_standing_text() {
+        fn escape_closes_a_combo_below_standing_text() {
             let (mut driven, _, _, _) = standing_above();
             let painted = driven.quiet();
             let unit = painted
@@ -16831,7 +16831,7 @@ mod properties_pane_tests {
         /// `escape_abandons_a_drag_below_standing_text` leaves unsaid —
         /// that its drag moves the value at all.
         #[test]
-        fn rev_the_drag_below_standing_text_previews_a_change() {
+        fn the_drag_below_standing_text_previews_a_change() {
             let (mut driven, _, lower, _) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             let button = |at, pressed| egui::Event::PointerButton {
@@ -16863,7 +16863,7 @@ mod properties_pane_tests {
         /// never reports `drag_stopped` for it, and the gesture is left
         /// in flight until that field is dragged again.
         #[test]
-        fn rev_escape_abandoning_a_drag_below_standing_text_leaves_no_preview() {
+        fn escape_abandoning_a_drag_below_standing_text_leaves_no_preview() {
             let (mut driven, _, lower, _) = standing_above();
             let held = driven.app.session.committed_doc().clone();
             let button = |at, pressed| egui::Event::PointerButton {
@@ -16907,7 +16907,7 @@ mod properties_pane_tests {
         /// own frame only — the next Escape, with nothing left to take
         /// it, closes the windows. Guards `Claim::pass`.
         #[test]
-        fn rev_a_claimed_escape_leaves_the_next_for_the_windows() {
+        fn a_claimed_escape_leaves_the_next_for_the_windows() {
             let (mut driven, _, _, _) = standing_above();
             driven.app.checks_shown = true;
             driven.quiet();
@@ -16926,7 +16926,7 @@ mod properties_pane_tests {
         /// of pass, after `unclaimed_at_end` recorded it as open; the
         /// next Escape has nothing to take it, yet the windows stay.
         #[test]
-        fn rev_an_abandoned_menu_does_not_swallow_the_next_escape() {
+        fn an_abandoned_menu_does_not_swallow_the_next_escape() {
             let (mut driven, revolve) =
                 with_revolve(|revolve| vec![SessionOp::Select(Selection::Node(revolve))]);
             let painted = driven.quiet();

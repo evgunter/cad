@@ -125,7 +125,7 @@ mod chrome {
 
     /// REVIEW (9146 delta 2), claims 3 and 4: as the lane states them.
     #[test]
-    fn rev_names_as_the_lane_states_them() {
+    fn names_as_the_lane_states_them() {
         assert_eq!(
             document_name(&Backing::Named("a.pncad.pncad".to_owned())),
             "a.pncad"
@@ -157,7 +157,7 @@ mod chrome {
     /// REVIEW (9146 delta 2): names that are not one file's name on
     /// every system, which pass at head (each a nit).
     #[test]
-    fn rev_names_that_pass_and_are_not_one_files_on_every_system() {
+    fn names_that_pass_and_are_not_one_files_on_every_system() {
         let long = "a".repeat(300);
         let passing: Vec<String> = ["COM\u{b9}", "LPT\u{b2}", long.as_str()]
             .into_iter()
