@@ -1,0 +1,270 @@
+   Compiling geom v0.0.0 (/home/user/cad/crates/geom)
+warning: unused import: `Conic`
+ --> crates/geom/src/curves/conic/review_bits.rs:5:13
+  |
+5 | use super::{Conic, Ellipse};
+  |             ^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:14:1
+   |
+14 | pub struct D {
+   | ---^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+   = note: requested on the command line with `-W unreachable-pub`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:20:5
+   |
+20 |     pub fn f(x: f64) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:35:5
+   |
+35 |     pub fn zero() -> D {
+   |     ---^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:38:5
+   |
+38 |     pub fn add(&self, o: &D) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:50:5
+   |
+50 |     pub fn neg(&self) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:53:5
+   |
+53 |     pub fn sub(&self, o: &D) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:56:5
+   |
+56 |     pub fn mul(&self, o: &D) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:59:5
+   |
+59 |     pub fn sc(&self, k: f64) -> D {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:62:5
+   |
+62 |     pub fn to_f64(&self) -> f64 {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:75:5
+   |
+75 |     pub fn abs_f64(&self) -> f64 {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:78:5
+   |
+78 |     pub fn is_neg(&self) -> bool {
+   |     ---^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     help: consider restricting its visibility: `pub(super)`
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:83:1
+   |
+83 | pub type J = [D; 5];
+   | ---^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:85:1
+   |
+85 | pub fn jconst(x: D) -> J {
+   | ---^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:88:1
+   |
+88 | pub fn jadd(a: &J, b: &J) -> J {
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:91:1
+   |
+91 | pub fn jsub(a: &J, b: &J) -> J {
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:94:1
+   |
+94 | pub fn jscale(a: &J, k: &D) -> J {
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe.rs:97:1
+   |
+97 | pub fn jmul(a: &J, b: &J) -> J {
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:105:1
+    |
+105 | pub fn ks_jets(held: Held<f64>, theta: f64) -> (J, J) {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:124:1
+    |
+124 | pub fn point_jets(p: &Position<f64>, theta: f64) -> [J; 3] {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:137:1
+    |
+137 | pub fn dot3(x: &[J; 3], y: &[J; 3]) -> J {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:141:1
+    |
+141 | pub fn exact_sq(p: &Position<f64>, o: Point3<f64>, wall: Option<Vec3<f64>>, theta: f64) -> J {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:156:1
+    |
+156 | pub fn exact_height(p: &Position<f64>, o: Point3<f64>, n: Vec3<f64>, theta: f64) -> J {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:167:1
+    |
+167 | pub fn exact_of_values(f: &ConicPoly<f64>, theta: f64) -> J {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:187:1
+    |
+187 | pub fn held(f: &ConicPoly<f64>) -> Held<f64> {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:190:1
+    |
+190 | pub fn coeff(f: &ConicPoly<f64>, i: usize, j: usize) -> geom_core::Rounded<f64> {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+   --> crates/geom/src/curves/conic/review_probe.rs:193:1
+    |
+193 | pub fn pos_parts(p: &Position<f64>) -> (Point3<f64>, Vec3<f64>, Vec3<f64>, Vec3<f64>, (f64, f64), Held<f64>) {
+    | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | |
+    | help: consider restricting its visibility: `pub(super)`
+    |
+    = help: or consider exporting it for use by other crates
+
+warning: unreachable `pub` item
+  --> crates/geom/src/curves/conic/review_probe_rows.rs:21:1
+   |
+21 | pub fn carriers(a: f64) -> Vec<(String, Curve3<f64>, f64)> {
+   | ---^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   | |
+   | help: consider restricting its visibility: `pub(super)`
+   |
+   = help: or consider exporting it for use by other crates
+
+warning: `geom` (lib test) generated 28 warnings (run `cargo fix --lib -p geom --tests` to apply 27 suggestions)
+    Finished `release` profile [optimized] target(s) in 27.21s
+     Running unittests src/lib.rs (target/release/deps/geom-8ab529e9eeee9c07)
+
+running 1 test
+interval: 40320 readings, worst excess/halfwidth 0e0
+test curves::conic::polynomial::review_probe::rows::probe_jet_bounds_interval ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 324 filtered out; finished in 0.38s
+
