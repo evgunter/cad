@@ -84,7 +84,7 @@ variable and makes the slot read it, as one undo step. **keep
 separate** keeps the typed value distinct. A slot reading a shared
 variable is driven by it: a drag there is refused, naming the
 variable, and a value typed there makes it its own again. A
-slot whose variable has no name has **name…** behind its `⋯`, which
+slot whose variable has no name has **name…** behind its `…`, which
 opens an empty field, which takes the keyboard as it opens; nothing is
 stored until you type a name and press **Name** or Enter. Text a slot's
 field refuses stays in the field, with why said under it — an unknown
@@ -95,7 +95,7 @@ In the Variables pane, every named variable, and every index named
 or not, is a row of the document-variables list, and the row is where
 it is edited:
 `[ t = 20 ] [ length ] [ mm ]` — its value field, its dimension and the
-unit its value is written in — with its `range?` door behind its `⋯`. A
+unit its value is written in — with its `range…` door behind its `…`. A
 defined variable's field says its formula and what it reads,
 `[ w = 2 * t = 40 mm ]`, and takes a new formula or a value; an index's
 row is its count, `[ count of k = 3 ]`. A variable's dimension is fixed
@@ -135,9 +135,9 @@ the node carries no parameters. The document's variables are the
 sized to its rows up to a cap, as the recipe graph's pane is; it does
 not move when the selection changes.
 
-A value is one row, `distance [10 mm] ⋯`: the unit is part of what the
+A value is one row, `distance [10 mm] …`: the unit is part of what the
 field shows and takes. Its doors (name its variable, set a range, pick
-a unit) sit behind the `⋯`, which a right-click on the field also
+a unit) sit behind the `…`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
 one row per step, `☰ 1  line to  [10 mm] [0 mm]`: the verb is the

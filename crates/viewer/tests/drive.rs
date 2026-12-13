@@ -53,9 +53,9 @@ mod driven {
         let before = driver.session().tree_rows().len();
         assert!(
             !driver.shows("New profile"),
-            "the creation sections start folded"
+            "the creation menus start closed"
         );
-        driver.click("Add", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the menu opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -99,7 +99,7 @@ mod driven {
         driver.type_text("ball").expect("typed");
         driver.click("Create document", 0).expect("created");
         driver.settle().expect("settles");
-        driver.click("Add", 0).expect("the section opens");
+        driver.click("Add", 0).expect("the menu opens");
         driver
             .click("New profile", 0)
             .expect("the profile is added");
@@ -144,11 +144,11 @@ mod driven {
             "the line placed off the arc's end closes on the start"
         );
         for slot in [SlotId::Origin(Axis3::X), SlotId::AxisHeading] {
-            // The profile's graph box, by the prefix its fresh tag follows.
+            // The profile's name on screen, by its label.
             let row = driver
                 .screen()
                 .iter()
-                .filter(|landed| landed.text.starts_with("\"Profile 1\" ("))
+                .filter(|landed| landed.text == "Profile 1")
                 .find_map(|landed| landed.visible().map(|rect| rect.center()))
                 .expect("the profile's graph box is on screen");
             driver
@@ -159,14 +159,8 @@ mod driven {
                 Selection::Node(node) => *node,
                 other => panic!("a node is selected: {other:?}"),
             };
-            let profile = selected(&driver);
-            let button = format!(
-                "Revolve {}",
-                pncad::document::sentence!(
-                    pncad::document::Speaker::of(driver.session().doc()).node(profile)
-                )
-            );
-            driver.click(&button, 0).expect("the profile is revolved");
+            selected(&driver);
+            driver.click("Revolve", 0).expect("the profile is revolved");
             driver.settle().expect("settles");
             let revolve = selected(&driver);
             let row = viewer::props::slot_rows(driver.session().doc(), revolve)
@@ -213,7 +207,7 @@ mod driven {
             .collect();
         let row = |label: &str| {
             rows.iter()
-                .find(|row| viewer::tree::spelled(&row.spoken).contains(&format!("\"{label}\"")))
+                .find(|row| viewer::tree::spelled(&row.spoken) == label)
                 .unwrap_or_else(|| panic!("a {label} row: {said:#?}"))
         };
         assert!(
@@ -292,7 +286,7 @@ mod driven {
     #[test]
     fn a_click_on_nothing_with_a_tool_open_says_no_pick_was_taken() {
         let mut driver = started("drive-missed-pick");
-        driver.click("Combine", 0).expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -359,11 +353,11 @@ mod driven {
     #[test]
     fn a_label_not_on_screen_is_refused_with_what_was_meant() {
         let mut driver = started("drive-refusal");
-        match driver.click("combine", 0) {
+        match driver.click("add", 0) {
             Err(DriveError::NotOnScreen { shown, near, .. }) => {
                 assert_eq!(shown, 0, "labels match exactly, case included");
                 assert!(
-                    near.iter().any(|label| label == "Combine"),
+                    near.iter().any(|label| label == "Add"),
                     "the refusal names the label it was near: {near:?}"
                 );
             }
@@ -371,7 +365,7 @@ mod driven {
         }
         assert!(
             matches!(
-                driver.find("Combine", 1),
+                driver.find("Add", 1),
                 Err(DriveError::NotOnScreen { shown: 1, .. })
             ),
             "a second painting of a label painted once is not on screen"
@@ -419,7 +413,7 @@ mod missed_pick_bounds {
     #[test]
     fn an_edges_only_tool_says_no_edge_was_under_the_cursor() {
         let mut driver = started("missed-pick-blend");
-        driver.click("Reshape", 0).expect("the section opens");
+        driver.click("Reshape", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Blend tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -439,7 +433,7 @@ mod missed_pick_bounds {
     #[test]
     fn a_tool_line_coming_and_going_leaves_the_viewport_where_it_was() {
         let mut driver = started("steady-viewport");
-        driver.click("Combine", 0).expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -455,7 +449,7 @@ mod missed_pick_bounds {
         // Beside the plate's central hole, on its material.
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
-        assert!(dump.contains("member 1: Place "), "the premise: {dump}");
+        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
         assert!(!dump.contains("no pick taken"), "the pick retired the line");
         assert_eq!(
             driver.viewport(),
@@ -469,7 +463,7 @@ mod missed_pick_bounds {
     #[test]
     fn closing_the_tool_retires_its_miss() {
         let mut driver = started("missed-pick-close");
-        driver.click("Combine", 0).expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -487,7 +481,7 @@ mod missed_pick_bounds {
     #[test]
     fn repeated_misses_say_it_once_and_a_pick_retires_it() {
         let mut driver = started("missed-pick-repeat");
-        driver.click("Combine", 0).expect("the section opens");
+        driver.click("Combine", 0).expect("the menu opens");
         driver.settle().expect("settles");
         driver.click("Boolean tool…", 0).expect("the tool opens");
         driver.settle().expect("settles");
@@ -500,7 +494,7 @@ mod missed_pick_bounds {
         vclick(&mut driver, 0.35, 0.5);
         let dump = driver.dump();
         // A pick on the plate's copy seats the copy (Ev, PR 6353).
-        assert!(dump.contains("member 1: Place "), "the premise: {dump}");
+        assert!(dump.contains("member 1: Place"), "the premise: {dump}");
         assert!(!dump.contains("no pick taken"), "{dump}");
     }
 }

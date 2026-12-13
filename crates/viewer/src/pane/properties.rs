@@ -47,6 +47,10 @@ pub(crate) const EDIT_PLACEMENT: &str = "edit placement";
 /// The width of the selected node's name, which is its label field.
 const LABEL_FIELD_WIDTH: f32 = 160.0;
 
+/// What the inspector says of a selected variable, whose row is where
+/// it is edited.
+pub(crate) const VARIABLE_EDITED_BELOW: &str = "edited on its row in the Variables pane";
+
 /// What the folded display section is headed.
 pub(crate) const DISPLAY: &str = "Display";
 
@@ -116,10 +120,15 @@ impl ViewerBehavior<'_> {
                 }
             }
             // A variable is edited on its own row in the Variables
-            // pane, and nothing more is drawn for it here: the header
-            // above has said what is selected, or, for an undeclared
-            // variable, that nothing is ([`standing_verdict`]).
-            Selection::Variable(_) => {}
+            // pane: the inspector names it, and the header above says,
+            // for an undeclared variable, that nothing is selected
+            // ([`standing_verdict`]).
+            Selection::Variable(var) => {
+                if let Some(name) = self.session.doc().var_name(var) {
+                    ui.heading(name.as_str());
+                    ui.weak(VARIABLE_EDITED_BELOW);
+                }
+            }
         }
         if let Some(node) = self.session.selection().node() {
             self.display_fold_ui(ui, node);
