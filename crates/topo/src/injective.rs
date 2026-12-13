@@ -2920,18 +2920,17 @@ impl Along {
 
 /// **A chart side's parameters on its edge**: the side over `range` on
 /// the moving axis of `rim`'s one coordinate-line use, mapped by the
-/// affine relation its image's ends and its span's ends fix. On an
-/// analytic chart a coordinate line's image is a line or a circle, and
-/// an edge on it whose carrier is that line or circle (a whole side,
-/// [`Along::of`]) has a parameter affine in the moving coordinate: its
-/// pcurve is an iso line or arc, or a harmonic whose moving channel has
-/// no cosine or sine term, which is checked. On a periodic axis the
-/// image is first moved by the whole turns that bring it nearest the
-/// range, which may lie any number of turns off the image's sheet; that
-/// puts the parameters on the span's sheet, and [`Params::nearest`] then
-/// meets a piece unwrapped past the span by a turn. The relation reads
-/// the image's ends, each its joint's enclosure ([`Use::image`]), which
-/// holds the image's own end. `None` for anything else.
+/// affine relation its image's ends and its span's ends fix. The
+/// relation is the map only where the use's row is affine in the edge's
+/// parameter, which [`affine_line`] decides from the row's kind: a
+/// harmonic row whose moving channel has no cosine or sine term. On a
+/// periodic axis the image is first moved by the whole turns that bring
+/// it nearest the range, which may lie any number of turns off the
+/// image's sheet; that puts the parameters on the span's sheet, and
+/// [`Params::nearest`] then meets a piece unwrapped past the span by a
+/// turn. The relation reads the image's ends, each its joint's
+/// enclosure ([`Use::image`]), which holds the image's own end. `None`
+/// for anything else.
 fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let (_, (t0, t1)) = rim.arc.as_ref()?;
     let (u, iso) = affine_line(rim)?;
@@ -2951,21 +2950,20 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 }
 
 /// **`rim`'s one use, where its image is a coordinate line whose moving
-/// coordinate is affine in the edge's parameter** ([`iso_params`]): an
-/// iso line or arc, or a harmonic whose moving channel has no cosine or
-/// sine term.
+/// coordinate is affine in the edge's parameter** ([`iso_params`]): a
+/// harmonic row whose moving channel has no cosine or sine term, read
+/// off the row's kind. A use with no row is refused: an iso image (a
+/// spline chart's) carries none ([`ChartCurve`]), and an arc rim's
+/// moves along its chart's rational parameter, which is not affine in
+/// the arc's.
 fn affine_line(rim: &Rim) -> Option<(&Use, Iso)> {
     let [u] = rim.uses.as_slice() else {
         return None;
     };
     let iso = u.iso?;
+    let h = u.curve.as_ref()?.harmonic()?;
     let moving = iso.held.other().index();
-    if let Some(h) = u.curve.as_ref().and_then(ChartCurve::harmonic)
-        && !(exactly(h.pa[moving], 0.0) && exactly(h.pb[moving], 0.0))
-    {
-        return None;
-    }
-    Some((u, iso))
+    (exactly(h.pa[moving], 0.0) && exactly(h.pb[moving], 0.0)).then_some((u, iso))
 }
 
 /// **The parameters of the share `(0, share)` of a straight edge from
@@ -38601,7 +38599,11 @@ mod presentation_rows {
                     at: iv0(0.5),
                     full: false,
                 }),
-                curve: None,
+                curve: Some(ChartCurve::harmonic_for_tests(harmonic(
+                    [0.0, 0.5],
+                    1.0,
+                    (0.0, 0.0, 0.0),
+                ))),
             }],
         };
         Boundary {
@@ -41258,7 +41260,11 @@ mod presentation_rows {
                     at: iv0(v),
                     full: false,
                 }),
-                curve: None,
+                curve: Some(ChartCurve::harmonic_for_tests(harmonic(
+                    [0.0, v],
+                    1.0,
+                    (0.0, 0.0, 0.0),
+                ))),
             }],
         }
     }
@@ -44065,6 +44071,66 @@ mod presentation_rows {
             share(0.1),
             None,
             "nor a run's share where it has a cosine term"
+        );
+    }
+
+    /// **An arc rim's side reads no parameters** ([`affine_line`]): a
+    /// quarter circle stored as the row `v = ½` of [`sheet`] by its
+    /// chart's rational-quadratic parameter (`geom_brep::Pcurve::IsoArc`),
+    /// read as a use the way the boundary reads one
+    /// ([`crate::clearance::chart_use`]): an iso image with no row. Its
+    /// moving coordinate is not affine in the arc's parameter, so a
+    /// two-point fit of its ends to the span reads the side over
+    /// `u ∈ (0.2, 0.3)` as `t ∈ (0.314, 0.471)`, short of the true
+    /// `(0.298, 0.457)` at its low end. Red if a use with no row is read
+    /// as affine, by the side's parameters or by a run's share.
+    #[test]
+    fn an_arc_rims_side_reads_no_parameters() {
+        use std::f64::consts::FRAC_PI_2;
+        let arc = geom_brep::Pcurve::IsoArc {
+            line: geom_brep::ChartLine::row(iv0(0.5)),
+            g0: iv0(0.0),
+            gd: iv0(1.0),
+            t0: iv0(0.0),
+            angle: iv0(FRAC_PI_2),
+            breaks: geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
+            ends: Box::default(),
+        };
+        let g = arc.eval(iv0(FRAC_PI_2 / 4.0)).x;
+        assert!(
+            g.lo() > 0.25 + 1e-3,
+            "the row's moving coordinate an eighth of a turn in is not the affine quarter: {g:?}"
+        );
+        let span = (iv0(0.0), iv0(FRAC_PI_2));
+        let u = crate::clearance::chart_use(&arc, span, true, false).expect("a use");
+        assert!(
+            u.iso.is_some() && u.curve.is_none(),
+            "an iso image with no row"
+        );
+        let r = Rim {
+            stated: None,
+            key: edge(1),
+            arc: Some((
+                Curve3::circle(
+                    origin(),
+                    Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                    geom_core::Size::fixture(iv0(1.0)),
+                    Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+                ),
+                span,
+            )),
+            ends: [vertex(1), vertex(2)],
+            uses: vec![u],
+        };
+        assert_eq!(
+            iso_params(&sheet(), &r, (0.2, 0.3)),
+            None,
+            "a side on the arc reads no parameters"
+        );
+        assert_eq!(
+            run_params(&sheet(), &r, vertex(1), 0.5),
+            None,
+            "nor a run's share of it"
         );
     }
 
