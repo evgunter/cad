@@ -273,3 +273,26 @@ are not recorded this sitting, designer rows are.
   session_013mPGJ6FpvKxnEh7KUVD8Db; `ux/chrome-tail`
   session_013mPGJ5LJ2HU3SBSnte9GPR; drive 2 session_013mPGJ3umMjxsG5eQpb5CUB.
   The two reviews and two designers resumed where they stopped.
+
+## 2026-12-13: 9035 after Ev's D3 comment
+
+Designers C and D (see the analysis branch for models) reported independently and agreed:
+take Ev's suggestion, withdraw D1 and D2, keep D3. Both found that
+the first round missed PR 7075 (`[recipe.doors]`), where Ev approved
+that a crossed profile's edit lands and "the outline goes red"; I
+checked the 7075 comments before acting on it. No further round was
+needed. The PR was revised in place: the README's live-edit rule went
+back to main's text plus one sentence citing `[recipe.doors]`, and the
+item narrowed to the stand-in. The fork-log row records the round, and
+the body carries C's and D's `For Ev` sections. Ev has been asked to
+confirm D3 alone.
+
+Since Ev had approved D3 itself, its build is dispatched now:
+`ux/failed-profile-loops` (session_013mPGJ3VxQ6QEebdmbjT7Qk), based on
+the lane base plus `ux/ev-draft-holds`. It attaches to
+`ux/failure-at-site`'s callout rather than writing a second one, and
+both lanes were told.
+
+Filed from the designers' side findings:
+`placement-hold-predates-the-door-rule` (P3, design) and
+`a-door-refused-draft-has-three-stale-behaviours` (P3).
