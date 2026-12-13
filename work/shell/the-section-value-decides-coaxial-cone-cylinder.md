@@ -23,7 +23,7 @@ Cone × cylinder is the one pair whose readers still choose a method by kind. `g
 3. **Answering `Elsewhere` for the coaxial pose breaks the booleans.** The section table would hold no entry, so the join's frame (`join.rs` `conic_section_frame_at`) answers `NoArm`, as `the-cone-poses-read-elsewhere-have-no-germ-frame` names for cone × sphere and cone × torus. These rows read a coaxial cone × cylinder on the value today:
    - `a_rod_unions_with_what_ends_on_its_rim::a_rod_unions_with_a_frustum_on_its_cap`
    - `a_closed_rider_lying_in_a_face_refuses_its_slit_form::a_closed_rim_in_a_bore_refuses_its_slit_form`
-   - `a_curved_keel_on_the_floor_refuses_its_slit_form`
+   - `a_curved_keel_on_the_floor_builds_its_slit_form`
    - `pi_seam_and_kiss_through_the_boolean::a_cap_abutting_on_the_rim_glues_a_seam_or_a_continuation_undeclared`
    - `cone_operand_rows::a_tangent_plane_refuses_and_a_sector_on_the_cone_face_builds_where_it_certifies`
    - `germ_cone_section_rows::the_coaxial_pin_clears_by_w2`

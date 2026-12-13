@@ -818,7 +818,9 @@ impl Body {
     }
 
     /// Geometric validation only — tier 3, the verdict and nothing
-    /// else.
+    /// else. Two edges leaving a vertex along one line or one curve are
+    /// a coincidence, which the at-rest gate refuses where no record
+    /// backs it; this door runs tier 3 alone and refuses none.
     ///
     /// Its +V check runs a certified quadrature and this door drops
     /// it. A caller that wants the volume as well should take
