@@ -36,7 +36,7 @@ edge's span, read that rate's sign off its enclosure:
 
 The sites and their counts are in
 `five-more-injectivity-margins-are-levered-at-a-cell-of-the-sweep`.
-That row's note of 2026-11-24 kept `ray_inside`'s lever as "a face's
+That row's note of 2026-11-23 (ruled 2026-11-24) kept `ray_inside`'s lever as "a face's
 own extent"; the sentence above is later and governs.
 
 ## Not this unit
