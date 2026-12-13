@@ -85,13 +85,20 @@ dual's arm becomes the base's read, `certify_role` is the interval arm
 and nothing else. Until then it could be split so each is typed for
 its scalar (PR 9016's review, S8).
 
-## 2026-12-12: the dual's role is its base's read (BOXFINISH, `boxfinish/piece-sort`)
+## 2026-12-13: the dual's role is its base's read (BOXFINISH, `boxfinish/piece-sort`)
 
-`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` puts the base read in the reader, as this row asks: `role_walk_set` (`topo::props`) first asks `AtRestPolicy::role_walk_at_base`. At a dual (`base_role_walk`), that hook copies the members' one body out (`copy_out::copied_out`), reads each member's faces again at round 0 at the base, through the base's lane and under the budget the member was asked (`SignCertificate`'s new `asked` field), and walks them there. Every caller inherits it: `shell_role`, so the sort, check 10, the census gate and the shell door; `role_walk`, so `solid_contain::at_infinity_side` and the mass-props door; check 7's member set; and `settle_on`.
+`the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` puts the base read in the reader, as this row asks: `AtRestPolicy::roles_at_base` (`topo::props`, sealed by a crate token), whose dual arm `base_roles` copies the body out (`copy_out::copied_out`), reads each selection's faces at round 0 at the base through the base's lane under `Budget::KERNEL`, and walks them as one set. Where the base refuses the copy, every selection refuses `MassPropsError::BaseUncopied`, carrying the copy's reason: at a dual no copy is no role, and nothing falls back to the dual's own walk.
 
-What that leaves of this row's evidence, all at ε 1e-9 unless noted:
+Who asks it:
 
-- `brick ∖ needle`, the needle turned, builds at `Dual64`, and its structural classification reads `[Outer, Void]` at the dual as at `f64`. The pin is `refusal_concision_chains::every_escalated_check_finding_ends_in_its_decisions_recourse`, rewritten; the `SignUnresolved { Scalar }` words it renders are now pinned on the refusal built directly.
-- `far brick ∪ needle` (unturned) builds two solids at `Dual64` as at `f64`. The pin is `pieces_dual_rows::a_union_with_a_needle_builds_at_a_dual_as_at_f64`, which is red with the dual arm deleted. No guard line in `at_infinity_side` was needed.
-- `role_battery_tests::a_duals_structural_door_names_the_scalar_limit` became `a_duals_structural_door_reads_a_needle_as_its_base`: the needle validates at `Dual64`.
-- The stated rounding bound (`certify_role`'s `None` arm, `rounding`, `lane_free`) is no longer reached at a dual, except on a body whose copy the base refuses, where the dual's own walk stands (the ruling). It is not deleted; that is this row's.
+- before any round at the dual: `shell_volume_role` (so `shell_role`: the sort, check 10, the census gate, the shell door) and `solid_contain::at_infinity_side`;
+- with certificates already read: `role_walk_set`, for check 7, a shell classification and a structural certificate's continuation (`settle_on(Sign)`).
+
+`mass_properties` excludes a dual by type, so the mass-props door asks nothing at a dual.
+
+What that leaves of this row's evidence, at ε 1e-9 unless noted:
+
+- `brick ∖ needle` with the needle turned builds at `Dual64`, and its structural classification reads `[Outer, Void]` at the dual, as at `f64`. The pin is `refusal_concision_chains::every_escalated_check_finding_ends_in_its_decisions_recourse`, rewritten; its `SignUnresolved { Scalar }` literal is gone, because no door produces that refusal at a dual any more.
+- `far brick ∪ needle` builds two solids at `Dual64` (`pieces_dual_rows::a_union_with_a_needle_builds_at_a_dual_as_at_f64`); no guard line in `at_infinity_side` was needed.
+- `role_battery_tests::a_duals_structural_door_names_the_scalar_limit` became `a_duals_structural_door_reads_a_needle_as_its_base`. `a_duals_poisoned_sign_refuses_as_poisoned` became `a_duals_poisoned_sign_refuses_on_its_copy`. The `#[ignore]`d print `a_duals_volume_roles_against_its_base` this row cites is deleted; `a_duals_volume_roles_are_its_bases_on_the_battery` asserts what it printed.
+- The stated rounding bound (`certify_role`'s `None` arm, `rounding`, `lane_free`, `SignLimit::Scalar`) is reached by no role read at a dual, since the dual's own walk (`own_role_walk_set`) runs there only for the rows that ask whether it would decide. It is not deleted; that is this row's.

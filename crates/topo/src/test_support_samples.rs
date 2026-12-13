@@ -1103,6 +1103,16 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::Corrupt {
             what: "a face's loop does not close",
         },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::Unlinked {
+                what: "a curve no edge names",
+            }),
+        },
+        MassPropsError::BaseUncopied {
+            source: Box::new(crate::copy_out::CopyOutError::ApproxUnfitted {
+                surface: crate::geometry::SurfaceKey::default(),
+            }),
+        },
         MassPropsError::NullScaffoldEdge {
             edge: EdgeKey::default(),
         },

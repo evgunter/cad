@@ -26,8 +26,9 @@
 //! What it is at each scalar: at a dual the value channel, the base
 //! certifying every record again; at a scalar that is its own value
 //! channel (`f64`, `Interval`) a copy whose every certificate is derived
-//! again. Nothing calls it yet but tests: the finish that will gate the
-//! copy is the next unit's.
+//! again. Its caller in the kernel is a dual's role read
+//! ([`crate::props::AtRestPolicy::roles_at_base`]); the finish that will
+//! gate the copy is the switch's.
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the

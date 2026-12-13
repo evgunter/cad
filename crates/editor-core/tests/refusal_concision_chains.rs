@@ -6778,10 +6778,7 @@ fn every_check_finding_renders_within_the_budget() {
 /// (each meets a wedge). At `f64` both doors read its role off the
 /// interval re-derivation of its volume, which decides it a void. At a
 /// dual the same cavity builds and reads so, its role read at the base on
-/// the body copied out. A volume read off a dual's own sums within their
-/// stated rounding is unresolved in that scalar (`SignLimit::Scalar`): a
-/// capability limit of the measurement, with no tolerance offered and no
-/// defect claimed. A
+/// the body copied out. A
 /// poisoned enclosure is the kernel's or the file's, pinned at topo's own
 /// door (`pieces::tests::a_poisoned_role_beside_two_pieces_offers_no_tolerance`).
 /// No row the window writes itself advises lowering the tolerance.
@@ -6862,29 +6859,6 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
                 .map(|c| c.role)
                 .collect();
         assert_eq!(dual_roles, want, "the dual's roles are f64's");
-        // The scalar's limit, which a dual meets only where its base
-        // refuses the body's copy, ends in its own recourse.
-        let shell = plain.shells().nth(1).expect("the cavity").0;
-        let source = topo::ShellClassifyError::SignUnresolved {
-            shell,
-            limit: topo::SignLimit::Scalar,
-        };
-        let words = "the sign of a shell's volume cannot be read: a dual carries no interval \
-                     to certify its sums, and the volume lies within their stated rounding";
-        let ending = geom_core::NOT_YET_ENDING;
-        assert_eq!(
-            source.render(geom_brep::recourse::Reading::Build),
-            format!("{words}. {ending}")
-        );
-        let text = render(CheckEvidence::Unsupported {
-            source: source.clone(),
-        });
-        assert!(text.starts_with(head), "{text}");
-        assert!(text.ends_with(&format!("{words}. {ending}")), "{text}");
-        assert!(
-            !text.contains("tolerance") && !text.contains("defect"),
-            "{text}"
-        );
     }
     // A band failure is the run's configuration, not the shell-role
     // decision: the finding forwards its payload and adds no lever.
@@ -6892,6 +6866,7 @@ fn every_escalated_check_finding_ends_in_its_decisions_recourse() {
     let unowned = render(CheckEvidence::Escalated {
         source: topo::ShellClassifyError::Band { error },
     });
+    assert!(unowned.starts_with(head), "{unowned}");
     assert!(unowned.ends_with(&error.to_string()), "{unowned}");
     assert!(!unowned.contains("thicken"), "{unowned}");
     for (name, finding) in &check_findings() {

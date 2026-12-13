@@ -2387,10 +2387,11 @@ pub fn assert_copies_alike<T: crate::props::AtRestPolicy>(
 ) where
     T::Value: crate::props::AtRestPolicy,
 {
-    let copy = crate::copy_out::copied_out(dual, tol)
-        .unwrap_or_else(|e| panic!("{what}: the dual body copies out: {e:?}"));
-    let own = crate::copy_out::copied_out(plain, tol)
-        .unwrap_or_else(|e| panic!("{what}: the plain body copies out: {e:?}"));
+    let copy = crate::copy_out::copied_out(dual, tol);
+    assert!(copy.is_ok(), "{what}: the dual body copies out: {copy:?}");
+    let own = crate::copy_out::copied_out(plain, tol);
+    assert!(own.is_ok(), "{what}: the plain body copies out: {own:?}");
+    let (copy, own) = (copy.unwrap(), own.unwrap());
     let differ = crate::copy_out::stored_differences(&copy, &own);
     assert!(
         differ.is_empty(),

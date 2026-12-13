@@ -8,11 +8,11 @@ priority: P1
 blocked_on: [a-replay-finish-admits-a-body-the-builds-own-finish-refuses]
 ---
 
-Found by `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` (`boxfinish/piece-sort`). That unit made a dual's role its base's read: `role_walk_set`'s dual arm, `AtRestPolicy::role_walk_at_base` (`topo::props`), copies the body out and walks the members there.
+Found by `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel` (`boxfinish/piece-sort`). That unit made a dual's role its base's read: `AtRestPolicy::roles_at_base` (`topo::props`) copies the body out and walks the selections there; `role_walk_set` asks it for certificates already read at the dual.
 
 ## The doors
 
-These are `validate_geometric_structural`, `validate_geometric_certificate_structural`, `validate_pseudomanifold_structural` and `validate_pseudomanifold_certificate_structural` (`validate.rs`). Each takes any `T: Decide + Bounds + AtRestPolicy`, so each takes a dual.
+The four doors are `validate_geometric_structural`, `validate_geometric_certificate_structural`, `validate_pseudomanifold_structural` and `validate_pseudomanifold_certificate_structural` (`validate.rs`). Each is public and takes any `T: Decide + Bounds + AtRestPolicy`, so each takes `Dual64`. At a dual each now certifies every edge of the body at `f64`, on the copy its check 7 reads the sign on.
 
 ## What check 7 does there today
 
@@ -25,15 +25,13 @@ So a second finding reads as one. A certificate-returning structural door has no
 
 ## Who reaches it
 
-No production door does: a dual's finish is tier 2. These tests do:
+No finish does: a dual's finish is tier 2. But the four doors are public at `Dual64`, and these tests and examples reach the arm through them:
 
-- `topo` `tier3_tests::a_structural_certificate_continues_at_a_dual_to_the_closed_form`;
-- `role_battery_tests::a_duals_structural_door_reads_a_needle_as_its_base` and `a_dual_reads_the_far_anchored_slab`;
-- `tests/geometric_cube.rs` (the dual through `validate_geometric_structural`, and `every_structural_door_judges_orientation_at_any_scalar`);
-- `tests/review_m2_pr3.rs` (`triangle_prism::<Dual64>` through the `_structural` twin);
-- `tests/mate9_crossing_rung.rs::the_structural_door_at_a_dual_refuses_the_declared_seat_typed_and_backs_no_crossing`;
-- `examples/lane2_e2e.rs` (`validate_pseudomanifold_structural` at a dual).
+- sweep: `cert_m2r1_passes::m2r1_passes_dual64`, `cert_m2r1_head::m2r1_structural_dual_matches…`, `extrude_acceptance::dual_lane_value_channel_matches_f64_bitwise`;
+- topo: `geometric_cube` (three rows), `mate9_crossing_rung::the_structural_door_at_a_dual_refuses_the_declared_seat_typed_and_backs_no_crossing`, `review_m2_pr3::e2e_prism_dual_lane_matches_f64`, and `tier3_tests::a_structural_certificate_continues_at_a_dual_to_the_closed_form`;
+- topo, `role_battery_tests`: `a_duals_structural_door_reads_a_needle_as_its_base`, `a_dual_reads_the_far_anchored_slab`, `a_duals_volume_roles_are_its_bases_on_the_battery`;
+- `topo/examples/lane2_e2e.rs`.
 
 ## How it closes
 
-By bound, in the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, unit 5). The dual finish becomes copy-out-and-run-the-base, so nothing runs tier 3 at a dual, and the structural doors' bound then excludes a dual. Not by a check; and not by handing the base's brackets back with the roles, which would make a second finding look like one.
+By bound, in the switch (`a-replay-finish-admits-a-body-the-builds-own-finish-refuses`, unit 5). The dual finish becomes copy-out-and-run-the-base, so nothing runs tier 3 at a dual, and the structural doors' bound then excludes a dual. It is not closed by a check, and not by handing the base's brackets back with the roles, which would make a second finding look like one.

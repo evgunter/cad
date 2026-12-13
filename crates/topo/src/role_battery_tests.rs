@@ -420,7 +420,7 @@ fn predicates_on_a_structural_certificate_settle_to_the_volume() {
 /// **A dual's structural door reads a needle as its base does**: no
 /// aimed ray reads the needle and its sums at the dual do not decide its
 /// sign, so its role is read at the base on the body copied out
-/// ([`crate::props::AtRestPolicy::role_walk_at_base`]), and the needle
+/// ([`crate::props::AtRestPolicy::roles_at_base`]), and the needle
 /// validates at both scalars. Red with the dual's base reading gone: the
 /// dual refuses `VolumeSignUnresolved { Scalar }`.
 #[test]
@@ -542,22 +542,6 @@ fn the_certificate_is_open_where_the_sum_decides() {
         shell_volume_role(&body, shell, band, tol, None).is_err(),
         "the certificate decides it now: re-state this row"
     );
-}
-
-/// **A dual's volume role against its base's**, shell by shell: printed
-/// for the record of what a dual reads where no ray does.
-#[test]
-#[ignore = "a measurement: cargo nextest run -p topo --all-features --run-ignored only -E 'test(a_duals_volume_roles_against_its_base)' --no-capture"]
-fn a_duals_volume_roles_against_its_base() {
-    let tol = Tol::witness();
-    let (plain, _) = volume_roles::<f64>(tol, Some(QuadLane::certified()));
-    let (dual, _) = volume_roles::<Dual64>(tol, None);
-    assert_eq!(plain.len(), dual.len(), "one row per shell at each scalar");
-    for ((name, shell, _, base, _), (_, _, own, _, _)) in plain.into_iter().zip(dual) {
-        let (base, own) = (word(&base), word(&own));
-        let mark = if base == own { "same" } else { "DIFFERS" };
-        println!("dual\t{name}\tshell {shell}\tf64 {base}\tDual64 {own}\t{mark}");
-    }
 }
 
 /// **A dual's volume role is its base's on every shell of the battery**,

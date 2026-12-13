@@ -5446,6 +5446,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
         function: "mass_props_error_tag",
         values: &[
             "band",
+            "base_uncopied",
             "budget",
             "corrupt",
             "empty_contains",

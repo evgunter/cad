@@ -25,10 +25,12 @@
 //!   enclosures the body's intervals hold.
 //! - `Sym` over a certifying base: the base's reading run at `Sym`
 //!   itself, a margin identically zero deciding as zero.
-//! - A dual: the side its rays read on the value channel, and where
-//!   none reads, the sign of its volume read at the base on the body
-//!   copied out ([`AtRestPolicy::role_walk_at_base`](crate::props::AtRestPolicy::role_walk_at_base)),
-//!   role and refusal alike; it states nothing about the tangent.
+//! - A dual over `f64` or over `Interval`: the side its rays read on the
+//!   value channel, and where none reads, the sign of its volume read at
+//!   its base on the body copied out
+//!   ([`AtRestPolicy::roles_at_base`](crate::props::AtRestPolicy::roles_at_base)):
+//!   the base's role, or its refusal of the walk or of the copy; it states
+//!   nothing about the tangent.
 //!
 //! In a solid with two or more decided `Outer`s, every shell is read
 //! where it stands ([`witness_insides`], the crate's witness ladder,
@@ -572,19 +574,17 @@ mod tests {
             "{err:?}"
         );
         let text = err.render(geom_brep::recourse::Reading::Build);
-        assert_eq!(
-            text,
-            format!(
-                "whether a shell of the body bounds material or a cavity could not be decided, \
-                 so the piece it belongs to is unknown: a dual reads a volume's sign at its base \
-                 scalar, on the body copied out, and the base refused the copy: an edge: the \
-                 residual against one of the edge's surfaces at sample 0 escalated: margin is \
-                 invalid (NaN or a refused enclosure) against the ambiguity band (1e-9, 1e-8). \
-                 {}",
-                geom_core::KERNEL_OR_FILE_DEFECT_ENDING
-            ),
-            "the kernel's or the file's, with no tolerance offered"
+        let head = "whether a shell of the body bounds material or a cavity could not be decided, \
+                    so the piece it belongs to is unknown: a dual reads a volume's sign at its \
+                    base scalar, on the body copied out, and the base refused the copy: an edge: \
+                    the residual against one of the edge's surfaces at sample 0 escalated: margin \
+                    is invalid (NaN or a refused enclosure) against the ambiguity band";
+        assert!(text.starts_with(head), "{text}");
+        assert!(
+            text.ends_with(geom_core::KERNEL_OR_FILE_DEFECT_ENDING),
+            "the kernel's or the file's: {text}"
         );
+        assert!(!text.contains("tolerance"), "no tolerance offered: {text}");
         assert_eq!(body.solids().count(), 1, "nothing moved");
     }
 

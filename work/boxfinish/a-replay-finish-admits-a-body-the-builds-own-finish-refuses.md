@@ -423,3 +423,12 @@ Both designers who signed the text were asked for a cut, independently, and gave
 Where the two cuts differed, and what I took: the door's value views ride the door's unit, not the map's (the map is already the largest unit) and not a unit of their own; the door and the request take two reviewers (a soundness door; published surface), the sort one. Each unit's PR names the design-page sentences it makes true; none makes a true sentence false.
 
 **The window's cost, known in advance** (a designer's addendum, `probe/briefs/fork-replay-finish/build-cut-fable-addendum.md`; computed from the probe's sums, not measured). Today's driver runs the record, one unseeded dual base and n seeded passes, and a seeded pass costs 57 to 100% of the base. Once the switch lands, each of those n + 1 dual runs also gates its copied-out bases, and the gate is about three quarters of a plain build: a request costs roughly n + 2 plain builds in the window, against 1.3 to 2 today. Only sensitivity tests and the tour's three stack-up calls pay it; no production caller exists. So: the slots are MERGED and the request unit WRITTEN before the switch merges, and the switch's review is told this figure, so a slow sensitivity suite in the window is read as expected and not repaired inside the switch.
+
+## 2026-12-13: the piece sort's copy per role read (from `the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel`)
+
+A dual reads a role its rays leave undecided at its base (`AtRestPolicy::roles_at_base`). Each such read copies the whole body out, re-certifying every edge and chart row of it, for one shell's sign, and nothing memoises the copy across one Boolean's selections. Measured by that unit's reviewer (best of 5, opt-0):
+
+- `far brick ∪ needle` builds in 17–18 ms, against 11.4 ms with no copy. That is 6 copy-outs per Boolean, 5 of them of the same 6-face operand.
+- With a 9-brick far body: 302 ms against 263 ms.
+
+The switch removes it: one copy per finish, read by the base's own passes. No memo was built in that unit.

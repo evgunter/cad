@@ -1809,9 +1809,9 @@ impl SignLimit {
 ///   as the enclosure `[V − b, V + b]`, `b` the stated bound on their
 ///   rounding (`rounding`, [`rounding_bound`]); one that holds zero is
 ///   [`SignLimit::Scalar`], a capability limit. Never `V/A` against the
-///   run's band. A dual's role is owed its base's read on the value
-///   channel, which needs the body at its base scalar
-///   (`work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`).
+///   run's band. No role read reaches this arm: a dual reads its roles at
+///   its base ([`AtRestPolicy::roles_at_base`]); its deletion is
+///   `work/oneround/a-duals-role-is-its-bases-read-and-the-stated-rounding-bound-goes.md`'s.
 ///
 /// `interval(tight)` is read in two stages, so a decision costs one read
 /// of each face wherever one suffices. Untight (`false`), a quadrature
@@ -7309,21 +7309,23 @@ pub(crate) enum RoleWalkRefusal {
 ///   walk's refusal of a face it needed (`VolumeUncomputable`);
 /// - point containment's side at infinity (`solid_contain`'s
 ///   `at_infinity_side`): the selection's faces, measured in closed form
-///   only, under its own names (`bool_point_in_solid_infinity`), so its decisions log apart.
+///   only (at a dual, at its base through its lane), under its own names
+///   (`bool_point_in_solid_infinity`), so its decisions log apart.
 ///
 /// What the certificate it hands back claims, beside the role:
 ///
 /// - at a certifying scalar (`f64`, the probe, `Interval`, `Sym` over
-///   one), the walk the role was read off: its enclosure is the one the
-///   role's sign was certified from;
+///   one), the walk the role was read off, whose rounds' interval
+///   re-derivations ([`Round::certify`]) the role's sign was certified
+///   from;
 /// - at a dual, its own round 0 at the dual and nothing more: the role
 ///   was read at the base on the body copied out
-///   ([`AtRestPolicy::role_walk_at_base`]), whose certificate is not
-///   kept, so its enclosure is no evidence for the role. Check 7 at a
-///   dual (its `_structural` doors) assembles these round-0 parts into
-///   the body certificate it hands on, and reads an unresolved sign's
-///   bracket off them beside the base's refusal: there the two read as
-///   one finding.
+///   ([`AtRestPolicy::roles_at_base`]), whose certificate is not kept, so
+///   its enclosure is no evidence for the role. Check 7 at a dual (the
+///   public `_structural` doors) assembles these round-0 parts into the
+///   body certificate it hands on, and reads an unresolved sign's bracket
+///   off them beside the base's refusal: there the two read as one
+///   finding (`work/boxfinish/check-7-at-a-dual-hands-on-its-own-round-zero-beside-roles-read-at-the-base.md`).
 ///
 /// # Errors
 ///
@@ -8615,8 +8617,8 @@ pub trait AtRestPolicy:
     /// sign read at the scalar is certified through, whatever lane its
     /// door measured with ([`Round::certify`]): no door hands one in. A
     /// dual's holder has no values, so `None` is the only answer its type
-    /// has, and its roles are read off the walk's sums against their
-    /// stated rounding ([`certify_role`]). As a measuring lane a door may
+    /// has, and its roles are read at its base
+    /// ([`AtRestPolicy::roles_at_base`]). As a measuring lane a door may
     /// pass it or `None` (closed forms only); certification rights, as
     /// [`AtRestPolicy::shell_door`].
     fn quad_lane() -> Option<Self::QuadLane>;
