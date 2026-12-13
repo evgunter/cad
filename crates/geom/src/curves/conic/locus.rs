@@ -535,6 +535,52 @@ mod tests {
         assert_ne!(a.same_plane(&b), Some(true));
     }
 
+    /// **Two statements of one locus read a pairing gap of exactly zero**
+    /// ([`Conic::pairing_gap`], both orders), so a same-circle reading
+    /// that decides the bare gap (`ring_path`'s `misses_in_plane`) needs
+    /// no exact door before it. The partners are every kind an exact pair
+    /// of a circle can take: its half turn, run back, its exact quarter
+    /// turn, the ellipse of its radius twice held at its centre (on its
+    /// frame and a quarter turned) and held on its arc, about a near and a
+    /// far centre, in an axis-aligned and a tilted frame, radius `1` to
+    /// `1e12`. Every one the door reads one is asserted. A circle has no
+    /// exact unit seam off the axes (no power of two is the hypotenuse of
+    /// a Pythagorean triple), so a pair one exactly and not a restatement
+    /// is axis-aligned, where the gap's arithmetic rounds nothing. Red if
+    /// the gap stops reading zero on one locus, which would make the
+    /// reading at a large radius escalate on a circle against itself.
+    #[test]
+    fn one_locus_reads_a_pairing_gap_of_exactly_zero() {
+        let mut pairs = 0;
+        for r in [1.0, 1e6, 1e9, 1e12] {
+            for c in [Point3::new(1.0, 2.0, 3.0), Point3::new(-1e6, 3e5, 7.0)] {
+                for (n, u) in [
+                    (Vec3::unit_z(), Vec3::unit_x()),
+                    (Vec3::new(0.3, -0.4, 0.86), Vec3::new(0.7, 0.2, 0.1)),
+                ] {
+                    let f = Frame::new(c, n, u);
+                    let circle = Circle::new(f, size(r));
+                    let partners: [&dyn Conic<f64>; 6] = [
+                        &Circle::new(f.half_turned(), size(r)),
+                        &Circle::new(f.reversed(), size(r)),
+                        &Circle::new(f.quarter_turned(), size(r)),
+                        &Ellipse::new(f, size(r), size(r)),
+                        &Ellipse::new(f.quarter_turned(), size(r), size(r)),
+                        &Ellipse::anchored_on(f.with_origin(c + f.u_ref() * r), size(r), size(r)),
+                    ];
+                    for p in partners {
+                        if circle.same_locus(p) == Some(true) {
+                            pairs += 1;
+                            let gaps = (circle.pairing_gap(p), p.pairing_gap(&circle));
+                            assert_eq!(gaps, (0.0, 0.0), "r = {r:e}, {c:?}, {n:?}: {p:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(pairs >= 40, "the sweep met {pairs} exact pairs");
+    }
+
     /// **An enclosure wider than a point decides nothing**: the same
     /// ellipse with a semi-axis widened reads `None` against itself
     /// unwidened, and its point lift reads as its `f64` does.

@@ -2317,11 +2317,11 @@ fn segment_misses<T: Decide>(
 ///   inequality, so the reading holds whatever the planes: a parallel
 ///   against its plane's other loop on a torus, a meridian against the
 ///   one across the axis; or
-/// - they are one circle (one locus exactly, [`geom::Conic::same_locus`],
-///   with no band; else **`split_ring_path_same_circle`**: the conics'
+/// - they are one circle (**`split_ring_path_same_circle`**: the conics'
 ///   bound on how far a point of either lies from the other,
 ///   [`geom::Conic::pairing_gap`], a tilt out of one plane included, read
-///   as computed) and the arcs are decided disjoint on it:
+///   as computed, which reads exactly zero on two statements of one locus)
+///   and the arcs are decided disjoint on it:
 ///   each end of either lies outside the other's span
 ///   ([`span_readings`]). Two arcs of one circle overlap only where one
 ///   holds an end of the other.
@@ -2338,12 +2338,9 @@ fn misses_in_plane<T: Decide>(
         return Ok(true);
     }
     let conic = arc.conic();
-    let exact = geom::Conic::same_locus(&p.circle, conic) == Some(true);
-    if !exact {
-        let differ = geom::Conic::pairing_gap(&p.circle, conic);
-        if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
-            return Ok(false);
-        }
+    let differ = geom::Conic::pairing_gap(&p.circle, conic);
+    if decide("split_ring_path_same_circle", Margin::of(differ), band)? != Sign::Zero {
+        return Ok(false);
     }
     // An end lies outside a span when either of its two readings is
     // decided outside; an escalation counts only where neither is.
@@ -3497,8 +3494,8 @@ mod tests {
     /// **A piece on an arc's own circle misses it where their spans are
     /// disjoint, at every radius** (reviewer row, PR 9157): the stored
     /// circle itself, to the bit, the piece over `(1.2, 2)` and the arc
-    /// over `(0.5, 1)`, radius `1` to `1e7`. The exact door reads the two
-    /// one circle with no band ([`geom::Conic::same_locus`]). Red where the
+    /// over `(0.5, 1)`, radius `1` to `1e7`. The uncharged gap reads the
+    /// two one circle ([`geom::Conic::pairing_gap`]). Red where the
     /// same-circle reading charges a rounding the run's admission covers
     /// (`3.6e-15·r` passes `ε = 1e-9` near `r = 2.8e5`) and so escalates or
     /// reads "not one circle" on the circle itself.
