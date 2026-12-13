@@ -3350,6 +3350,12 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # `FaceClearanceUncertified`'s fit and its room, and the levers
+    # `BlendError::story` answers: interior as every blend payload is,
+    # since `BlendError` projects no arm into Python.
+    "ClearanceFit": INTERIOR,
+    "Room": INTERIOR,
+    "BlendLever": INTERIOR,
     "SegmentKind": INTERIOR,
     "StepArg": INTERIOR,
     "StepSegmentsError": f"{GAP}: B-STEP-SEGMENTS the refusal of the door "
