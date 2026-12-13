@@ -1611,8 +1611,7 @@ pub trait Construct<T: geom_core::Real> {
     /// no angular placement, is the parent's restricted to the
     /// sub-interval. Either is certified through the door that states
     /// it (`PcurveCache::certify_stated_image`: `PcurveCache::certify` for an exact row,
-    /// `certify_projected`, `certify_fitted` or `certify_general` for
-    /// the rest, the last three through the scalar's
+    /// the fitted door for the rest, through the scalar's
     /// [`crate::AtRestPolicy::fitted_lane`]). Both children are
     /// certified in the plan phase
     /// ([`crate::pcurves::split_cache`]), so a face this op touches is

@@ -3241,17 +3241,17 @@ impl<'a, T: geom_core::CertifiedEnclosure> Schedule<'a, T> {
 /// interpolated (not approximated, so the image is exact at every foot)
 /// at [`PXN_IMAGE_DEGREE`] on the carrier's own parameter: the OQ4
 /// identity, `P(t)` and `C(t)` the same `t` by construction. The
-/// interpolation runs in C6's `f64` structure lane and is lifted to
-/// `T`; nothing here is certified, and nothing here needs to be — the
-/// image is EVIDENCE, and what makes it sound is that its consumer
-/// bounds `sup_t |S(P(t)) − C(t)|` over the whole span (module docs).
+/// interpolation runs in C6's `f64` structure lane and the image stays
+/// `f64`: it is a proposal, and its consumer enters it at `T` through the
+/// net entry ([`geom_core::solved::admit_net`]) and bounds
+/// `sup_t |S(P(t)) − C(t)|` over the whole span there (module docs).
 ///
 /// **Two consumers, one producer.** [`plane_nurbs_limbs`] certifies the
 /// image as part of the plane × NURBS edge certificate at ADOPT time;
-/// [`crate::FittedLane::general_image`] hands the same image to the pcurve mint
-/// wherever its miss asks for no finer rung, where it becomes a stored
-/// [`crate::Pcurve::General`] cache certified through
-/// [`crate::PcurveCache::certify_general`]. They are the same bits, so
+/// [`crate::FittedLane::general_image`] hands the same image to its door,
+/// [`crate::PcurveCache::certify_general`], wherever its miss asks for no
+/// finer rung, and the pcurve mint stores the admitted
+/// [`crate::Pcurve::General`] row. They are the same bits, so
 /// there the row the edge certificate read is the row the body stores.
 ///
 /// `per_sample` is a hook run at every schedule sample in order, with

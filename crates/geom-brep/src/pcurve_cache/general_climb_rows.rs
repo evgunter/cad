@@ -30,7 +30,7 @@ use geom_core::spline::KnotVector;
 use geom_core::{Decide, Interval, Point3, Vec3};
 
 use super::spline_door_rows::band;
-use super::{LaneGap, Pcurve, PcurveCache, PcurveCertifyError, minted_refusal};
+use super::{LaneGap, PcurveCertifyError};
 use crate::FittedLane;
 use crate::edge_nurbs::{GENERAL_IMAGE_DEGREE, PXN_FIT_SAMPLES, PXN_IMAGE_DEGREE};
 use crate::recourse::Reading;
@@ -129,10 +129,11 @@ fn flat_wall() -> NurbsSurface<f64> {
 }
 
 /// What the mint does with `carrier` on `wall` over `span` at `T`: the
-/// image `general_image_lane` derives, and its certificate's refusal as
-/// the mint ends it ([`minted_refusal`]).
-struct Minted<T: geom_core::Real> {
-    image: NurbsCurve2<T>,
+/// image `general_image_lane` fits, and the lane's verdict on it, the
+/// fitted image admitted by its door or its refusal as the mint ends it
+/// ([`minted_refusal`]).
+struct Minted {
+    image: NurbsCurve2<f64>,
     certified: Result<(), PcurveCertifyError>,
 }
 
@@ -141,33 +142,18 @@ fn mint<T: geom_core::Certifies>(
     carrier: &Curve3<f64>,
     span: (f64, f64),
     wall: &NurbsSurface<f64>,
-) -> Minted<T> {
+) -> Minted {
     let lift = |x: f64| T::from_f64(x);
     let carrier = carrier.map_scalar(geom_core::lift::Stated(lift));
     let wall = wall.map_scalar(lift);
     let (t0, t1) = (lift(span.0), lift(span.1));
     let image = lane
-        .general_image(&carrier, (t0, t1), &wall, band())
+        .fit(&carrier, (t0, t1), &wall, band())
         .unwrap_or_else(|e| panic!("the producer images the carrier at {}: {e:?}", T::NAME));
     let surface = Surface::Nurbs(Arc::new(wall));
-    let certified = PcurveCache::certify_general(
-        Arc::new(image.clone()),
-        t0,
-        t1,
-        &carrier,
-        &surface,
-        band(),
-        Some(lane),
-    )
-    .map(|_| ())
-    .map_err(|e| {
-        minted_refusal(
-            e,
-            &Pcurve::General(Arc::new(image.clone())),
-            &carrier,
-            &surface,
-        )
-    });
+    let certified = lane
+        .general_image(&carrier, (t0, t1), &surface, band())
+        .map(|_| ());
     Minted { image, certified }
 }
 
@@ -181,7 +167,7 @@ fn degree_one<T: geom_core::Real>(image: &NurbsCurve2<T>) -> bool {
 /// refusal ends the lane's gap, "not yet" ([`LaneGap::Image`], or the
 /// same check escalated in band), never a tolerance offer.
 /// It climbs to the curved rung of `rung` nodes.
-fn bends_and_climbs<T: Decide>(name: &str, minted: &Minted<T>, rung: usize, certifies: bool) {
+fn bends_and_climbs<T: Decide>(name: &str, minted: &Minted, rung: usize, certifies: bool) {
     if let Err(got) = &minted.certified {
         let ending = got.ending(Reading::Build);
         assert!(
@@ -220,7 +206,7 @@ fn the_bending_carriers_climb<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // The rung each reaches at the ε rows the suite runs: a finer band
     // asks a finer one.
     let zero = band().zero();
-    bends_and_climbs(
+    bends_and_climbs::<T>(
         "the ring's spline arc",
         &mint::<T>(lane, &ring_arc(), (0.0, 1.0), &ring_wall()),
         if zero >= 1e-9 { 33 } else { 65 },
@@ -229,7 +215,7 @@ fn the_bending_carriers_climb<T: geom_core::Certifies>(lane: FittedLane<T>) {
     // Below `ε = 1e-10` the hull over-reads the climbed image's miss on
     // this stretched chart (`a-climbed-general-image-on-a-stretched-chart-
     // reads-its-hull-wide-at-fine-eps`), which ends the lane's gap.
-    bends_and_climbs(
+    bends_and_climbs::<T>(
         "a line on the uneven wall",
         &mint::<T>(lane, &uneven_line(), (0.0, 1.2), &uneven_wall()),
         if zero >= 1e-6 { 129 } else { 257 },
@@ -281,7 +267,7 @@ fn straight_feet_keep_degree_one<T: geom_core::Certifies>(lane: FittedLane<T>) {
         geom::stated_direction(Vec3::new(0.6, 0.0, 0.8)),
     );
     let image = lane
-        .general_image(
+        .fit(
             &off.map_scalar(geom_core::lift::Stated(|x: f64| T::from_f64(x))),
             (T::from_f64(0.0), T::from_f64(1.0)),
             &flat_wall().map_scalar(|x: f64| T::from_f64(x)),
@@ -315,7 +301,7 @@ fn straight_feet_keep_degree_one_at_interval() {
 fn chord_miss(carrier: &Curve3<f64>, l: f64, wall: &NurbsSurface<f64>) -> f64 {
     let wide = geom_core::Band::new(1e3, 2e3).unwrap();
     let image = FittedLane::<f64>::certified()
-        .general_image(carrier, (0.0, l), wall, wide)
+        .fit(carrier, (0.0, l), wall, wide)
         .unwrap();
     assert!(degree_one(&image), "a band of a kilometre keeps degree 1");
     let gap = |t: f64| {
@@ -365,7 +351,7 @@ fn the_threshold_is_the_rungs_share<T: geom_core::Certifies>(lane: FittedLane<T>
         let l = uneven_line_at(r * share);
         let lift = |x: f64| T::from_f64(x);
         let image = lane
-            .general_image(
+            .fit(
                 &uneven_line().map_scalar(geom_core::lift::Stated(lift)),
                 (lift(0.0), lift(l)),
                 &uneven_wall().map_scalar(lift),
@@ -407,7 +393,7 @@ fn a_chord_miss_beside_a_standoff_climbs<T: geom_core::Certifies>(lane: FittedLa
     );
     let lift = |x: f64| T::from_f64(x);
     let image = lane
-        .general_image(
+        .fit(
             &off.map_scalar(geom_core::lift::Stated(lift)),
             (lift(0.0), lift(l)),
             &uneven_wall().map_scalar(lift),

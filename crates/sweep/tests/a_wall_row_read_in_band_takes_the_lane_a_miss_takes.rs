@@ -104,7 +104,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         );
         let at_joint = carrier.eval(t0).x.lo() > 2.5;
         let got = derived(&lifted, h);
-        let general = matches!(got, Ok(Pcurve::General(_)));
+        let general = takes_the_general_lane(&got);
         let foot = matches!(got, Ok(Pcurve::IsoLine { .. }));
         assert!(
             if at_joint { foot } else { general },
@@ -160,7 +160,7 @@ fn a_rim_in_the_band_takes_its_general_image<
         );
         let got = derived(&near, h);
         assert!(
-            matches!(got, Ok(Pcurve::General(_))),
+            takes_the_general_lane(&got),
             "{h:?}: a rim in the band takes its General image, at {}: {got:?}",
             T::NAME
         );
@@ -204,4 +204,21 @@ fn a_rim_in_the_band_takes_its_general_image_at_f64() {
 #[test]
 fn a_rim_in_the_band_takes_its_general_image_at_interval() {
     a_rim_in_the_band_takes_its_general_image::<geom_core::Interval>();
+}
+
+/// Whether `got` is the general lane's answer: its admitted `General` row,
+/// or, for a carrier in band of its wall, its door's refusal, which ends
+/// as the wall's incidence read in band (undecided, never definite). The
+/// lane admits its fit where it derives it, so an image its door refuses
+/// is never handed back unadmitted.
+fn takes_the_general_lane<T: geom_core::Real>(
+    got: &Result<geom_brep::Pcurve<T>, topo::PcurveMintError>,
+) -> bool {
+    match got {
+        Ok(geom_brep::Pcurve::General(_)) => true,
+        Err(topo::PcurveMintError::Certify { error, .. }) => {
+            geom_brep::IncidenceRead::of(error).is_some_and(|read| !read.is_definite())
+        }
+        _ => false,
+    }
 }
