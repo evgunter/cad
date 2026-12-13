@@ -2,10 +2,13 @@
 id: a-native-plane-wall-section-on-a-level-row-is-described-as-an-intersection
 kind: issue
 title: A native plane × spline-wall section that is the wall's own iso is described as an Intersection (moved faces) or marched (booleans), so its row is minted General as the import's was
-status: open
+status: closed
 opened: 2026-12-10
 priority: P2
 cost: M
+branch: embedsmooth/native-iso
+pr: 9132
+closed: 2026-12-13
 refs: [an-imported-plane-wall-section-on-a-level-row-is-cut-into-a-general-intersection]
 ---
 
