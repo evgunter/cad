@@ -1873,11 +1873,15 @@ mod tests {
         );
     }
 
-    /// The approximating variant lifts as its payload too — the fit IS
-    /// the geometry, so the lifted surface evaluates to the source —
-    /// and the description, window and certificate ride along verbatim.
+    /// **An approximating surface at a dual projects to its spec, and its
+    /// view reads its fit**: the projection keeps the description, the
+    /// fit and the window and leaves the certificate behind (a spec has no
+    /// field for one), and the view at the dual is the fit, evaluating to
+    /// the base surface bit for bit. No certificate crosses: the base
+    /// earns its own. Red with the view carrying the approximating variant,
+    /// or the projection a value other than the base's.
     #[test]
-    fn approx_lifts_as_its_payload_with_its_record() {
+    fn approx_projects_to_its_spec_and_its_view_reads_its_fit() {
         let Surface::Nurbs(fit) = arch_sheet_nurbs() else {
             panic!("fixture is a NURBS");
         };
@@ -1900,19 +1904,28 @@ mod tests {
             window: ApproxWindow::of(&*fit),
         };
         let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
-        let s = Surface::Approx(Arc::new(approx));
-        let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
-        let Surface::Approx(lifted) = &sd else {
-            panic!("an approximating surface lifted to another variant");
+        let s = Surface::Approx(Arc::new(approx.clone()));
+        let sd: Surface<Dual64> =
+            Surface::Approx(Arc::new(approx.stated_fixture_at(Dual::constant)));
+        let crate::SurfaceImage::Approx(spec) = geom_core::scalar_map::MapScalar::projected(&sd)
+        else {
+            panic!("an approximating surface projects to its spec");
         };
-        assert_eq!(lifted.window(), ApproxWindow::of(&*fit));
-        assert_eq!(lifted.certificate().hull_sup, certificate.hull_sup);
-        assert_eq!(lifted.certificate().rounds, certificate.rounds);
-        let SurfaceDescription::Offset { d, .. } = lifted.description();
-        assert_eq!(d.value, 0.25);
+        assert_eq!(spec.window, ApproxWindow::of(&*fit), "the window is kept");
+        let SurfaceDescription::Offset { d, .. } = spec.description;
+        assert_eq!(d.to_bits(), 0.25f64.to_bits(), "the distance's value");
+        let view = sd.value_view();
+        assert!(
+            matches!(&*view, Surface::Nurbs(_)),
+            "a dual's view of an approximating surface is its fit"
+        );
         for (u, v) in [(0.0, 0.0), (0.3, 0.6), (1.0, 1.0)] {
-            let p = sd.eval(Dual::constant(u), Dual::constant(v));
+            let p = view.eval(u, v);
             let q = s.eval(u, v);
+            assert_eq!(p.x.to_bits(), q.x.to_bits(), "(u, v) = ({u}, {v}): x");
+            assert_eq!(p.y.to_bits(), q.y.to_bits(), "(u, v) = ({u}, {v}): y");
+            assert_eq!(p.z.to_bits(), q.z.to_bits(), "(u, v) = ({u}, {v}): z");
+            let p = sd.eval(Dual::constant(u), Dual::constant(v));
             assert_eq!(p.x.value.to_bits(), q.x.to_bits(), "(u, v) = ({u}, {v}): x");
             assert_eq!(p.y.value.to_bits(), q.y.to_bits(), "(u, v) = ({u}, {v}): y");
             assert_eq!(p.z.value.to_bits(), q.z.to_bits(), "(u, v) = ({u}, {v}): z");

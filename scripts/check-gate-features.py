@@ -20,9 +20,10 @@ import re
 import subprocess
 import sys
 
-# `name vX.Y.Z (/abs/path) [f1,f2]` for a path package; a registry package
-# has no parenthesised path. `(*)` marks a repeat and is dropped.
-LINE = re.compile(r"^(\S+) v\S+ \((/[^)]*)\) \[([^\]]*)\]")
+# `name vX.Y.Z (/abs/path) [f1,f2]` for a path package, with `(proc-macro)`
+# before the path for a proc macro; a registry package has no
+# parenthesised path. `(*)` marks a repeat and is dropped.
+LINE = re.compile(r"^(\S+) v\S+ (?:\(proc-macro\) )?\((/[^)]*)\) \[([^\]]*)\]")
 
 
 def members_features(tree_text: str) -> dict[str, set[str]]:
@@ -67,8 +68,13 @@ def selftest() -> None:
         "geom-core v0.0.0 (/r/crates/geom-core) [sym-revalue-testing,test-support]\n"
         "topo v0.0.0 (/r/crates/topo) [sweep-testing,test-support]\n"
         "syn v2.0.119 [derive,full]\n"
+        "scalar-map-derive v0.0.0 (proc-macro) (/r/crates/scalar-map-derive) []\n"
     )
-    if ws != {"geom-core": {"sym-revalue-testing,test-support"}, "topo": {"sweep-testing,test-support"}}:
+    if ws != {
+        "geom-core": {"sym-revalue-testing,test-support"},
+        "topo": {"sweep-testing,test-support"},
+        "scalar-map-derive": {""},
+    }:
         raise SystemExit(f"check-gate-features selftest FAILED: parse: {ws}")
     agree = members_features(
         "topo v0.0.0 (/r/crates/topo) [sweep-testing,test-support]\n"

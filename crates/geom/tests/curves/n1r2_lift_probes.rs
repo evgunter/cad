@@ -204,8 +204,12 @@ fn n1r2_surface_dual_lift_evaluates_to_source_on_adversarial_nets() {
     }
 }
 
+/// **A stated approximating fixture carries the record its row states**:
+/// no door carries a certificate across scalars, so the row states it
+/// (`ApproxSurface::stated_fixture_at`), and the fixture evaluates to its
+/// source bit for bit in the value channel.
 #[test]
-fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
+fn n1r2_a_stated_approx_fixture_carries_its_stated_record_and_evaluates_to_source() {
     let fit = Arc::new(surfaces()[0].1.clone());
     let certificate = OffsetCertificate {
         distance: 0.5,
@@ -226,8 +230,10 @@ fn n1r2_approx_lift_carries_record_and_evaluates_to_source() {
         window: ApproxWindow::of(&*fit),
     };
     let approx = ApproxSurface::certify(spec, |_, _, _| Ok::<_, ()>(certificate)).unwrap();
+    let sd: Surface<Dual64> = Surface::Approx(Arc::new(
+        approx.stated_fixture_at(geom_core::Dual::constant),
+    ));
     let s = Surface::Approx(Arc::new(approx));
-    let sd: Surface<Dual64> = s.fixture_at(geom_core::lift::Stated(geom_core::Dual::constant));
     let Surface::Approx(l) = &sd else {
         panic!("variant")
     };
