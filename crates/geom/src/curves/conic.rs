@@ -140,7 +140,10 @@
 //!   parameter there is near zero. On an ellipse held at its centre, or
 //!   on its arc at that vertex, the parameter then resolves to the scale
 //!   of that part; held on its arc elsewhere, a point there holds to the
-//!   semi-axis's rounding ("Where a conic is held").
+//!   semi-axis's rounding ("Where a conic is held"). Arcs that must read
+//!   as one conic (a section's) are seamed instead at an end of one axis
+//!   the ellipse decides ([`Ellipse::seamed_across`]): a quarter turn
+//!   rounds, so two arcs seamed a quarter apart state two curves.
 //! - **One branch rule.** A point's parameter is its direction
 //!   ([`Conic::azimuth`]) read within half a turn of a reference
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
