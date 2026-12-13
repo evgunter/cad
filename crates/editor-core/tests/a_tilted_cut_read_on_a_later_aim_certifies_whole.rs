@@ -138,10 +138,11 @@ fn a_tilted_cut_certifies_whole_at_narrow_widths() {
 /// **At ±0.2 the tilted cut certifies whole though some side reads answer
 /// on a later aim**: no leaf is refused, and at least one side read in
 /// the drive answered on an aim after its first (the door watch), so the
-/// row cannot go vacuous. Red where an abandoned attempt's steps reach the
-/// record (the door's mutants M1 and M5): a leaf whose earlier ray was
-/// read over the box and abandoned holds that ray's verdicts, which its
-/// witness's record does not, and is refused as parted.
+/// row cannot go vacuous, in 25 leaves (24 splits; 3 of 207 side reads on
+/// a later aim). Red where an abandoned attempt leaves the leaf's record
+/// something its witness's does not: an escalation the leaf bisects on
+/// (more splits), or a verdict its certifying vector reads (a parted
+/// leaf, refused).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
     let half = 0.2;
@@ -168,5 +169,12 @@ fn a_tilted_cut_read_on_a_later_aim_certifies_whole() {
             .iter()
             .map(|l| (span(&l.box_), format!("{:?}", l.reason)))
             .collect::<Vec<_>>()
+    );
+    let r = v.receipt();
+    assert_eq!(
+        (r.certified, r.splits),
+        (25, 24),
+        "±{half}: the leaves the side read leaves ({later} of {} side reads on a later aim)",
+        side.len()
     );
 }
