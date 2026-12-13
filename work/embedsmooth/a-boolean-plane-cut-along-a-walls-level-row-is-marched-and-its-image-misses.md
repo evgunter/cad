@@ -53,3 +53,12 @@ Keep `level_row`'s band concession as `level_iso`'s doc states it.
 Pin with the witness above (red on main) and a C-shaped cut through a
 spline top (the C-prism's top built natively), whose reflex corners
 `corner_cut` reads only on isos.
+
+## The split door shares the path
+
+`crates/topo/src/splitting/finish.rs:2587` (a split's section edge,
+read transverse) mints through the same `pcurves::seam_intersection`
+as the boolean, so a split by a plane along a wall's level row is the
+same statement and wants the same level-row question; not witnessed
+separately. `boolean/slit.rs:3171` restates a floor × wall edge from a
+line's chord or a kept arc, not a spline row, and is out of this class.

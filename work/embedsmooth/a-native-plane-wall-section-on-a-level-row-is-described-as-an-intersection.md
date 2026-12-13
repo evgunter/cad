@@ -120,7 +120,7 @@ unchanged.
 (P2): the tapered loft minus a brick at `z = 1.3` refuses on main at
 the march's image (`ImageMiss`, 1.5e-4). A non-level wall's boundary
 row a moved plane holds is
-`a-moved-plane-holding-a-rational-boundary-row-of-an-unlevel-wall-is-a-section`
+`the-offset-doors-other-plane-wall-rows-are-stated-as-sections`
 (P3), and the import's straight level rows, which still take the line
 rung, are EXCH's
 `an-imported-straight-level-row-is-a-line-section-where-a-native-move-states-the-walls-iso`.
