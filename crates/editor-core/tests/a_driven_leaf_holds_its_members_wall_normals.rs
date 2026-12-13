@@ -21,16 +21,15 @@
 //! at a point; over a box a deferring session proves nothing as it
 //! decides, so the profile's simplicity gates escalate there).
 //!
-//! The mutants, each run: the quotient row goes red when `profile`'s
-//! axis mint (`seg::axis_or`) takes an escalated component as the zero
-//! of an axis — the whole leaf certifies with the hop's wall normal
-//! stored exactly, and a corner member's leans by `2e-10`; the identity
-//! row goes red when the proven axis takes `+1` whatever the sign the
-//! other component read, but through its first assertion, not a member:
-//! the box lane stores the side `(w, 1) → (0, 1)` running the wrong way
-//! and the drive certifies no leaf (16 refused). No lane-dependent
-//! mutant of the identity hop reaches a certified leaf that a member
-//! then reads; that row holds the proven axis's lane, not a mutant's.
+//! Each wall is turned onto its side's recorded director
+//! (`profile::Stride`), so the walls read what validation minted. Both
+//! rows go red when the proven axis takes `+1` whatever the sign the
+//! other component read (`profile`'s `seg::axis_of`), through their
+//! first assertion: the box lane stores the side `(w, 1) → (0, 1)`
+//! running the wrong way and the drive certifies no leaf (16 refused).
+//! The quotient row was written against an axis minted for an escalated
+//! component, under which the whole leaf certifies with the hop's wall
+//! normal stored exactly while a corner member's leans by `2e-10`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

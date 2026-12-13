@@ -2007,6 +2007,54 @@ mod tests {
         }
     }
 
+    /// **A run of collinear lines joined into one takes its first
+    /// member's director and the members' lengths summed**
+    /// ([`Traversed::continued`]), traversed either way: the second
+    /// member's director is a hair off the first's, as the cosurface
+    /// verdict admits, and the run keeps the first's bit for bit. Red when
+    /// the run keeps its first member's stride whole, or takes the last
+    /// member's director.
+    #[test]
+    fn a_run_of_lines_takes_its_first_director_and_its_summed_length() {
+        let (a, b, c) = (
+            Point2::new(0.0, 0.0),
+            Point2::new(2.0, 0.0),
+            Point2::new(3.0, 1e-13),
+        );
+        let first = Traversed::forward(line_from(a, b));
+        let second = Traversed::forward(line_from(b, c));
+        let SegmentKind::Line { stride: s1 } = first.get() else {
+            unreachable!("a line")
+        };
+        let SegmentKind::Line { stride: s2 } = second.get() else {
+            unreachable!("a line")
+        };
+        let bits = |v: geom_core::Vec2<f64>| [v.x.to_bits(), v.y.to_bits()];
+        for (what, run, lead, lengths) in [
+            ("forward", first.continued(second), s1, [s1, s2]),
+            (
+                "backward",
+                second.reversed().continued(first.reversed()),
+                s2.reversed(),
+                [s2, s1],
+            ),
+        ] {
+            let SegmentKind::Line { stride } = run.get() else {
+                panic!("{what}: a run of lines is a line")
+            };
+            assert_eq!(
+                bits(stride.director().get()),
+                bits(lead.director().get()),
+                "{what}: the run's director is its first member's"
+            );
+            assert_eq!(
+                stride.length().to_bits(),
+                (lengths[0].length() + lengths[1].length()).to_bits(),
+                "{what}: the run's length is its members' summed"
+            );
+        }
+    }
+
     /// **A must-carry escalation keeps which question escalated**: the
     /// first-order arm and wedge each at its rung, read off the rule.
     #[test]

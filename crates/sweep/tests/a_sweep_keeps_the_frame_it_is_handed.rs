@@ -527,11 +527,11 @@ fn rect<T: geom_core::Decide>(w: T) -> ProfileLoop<T> {
 /// side's stride is the one validation mints: the axis wherever the
 /// tier proves the other component zero (`0 − 0` and `1 − 1` as
 /// literals, and the moving side `(W, 0) → (W, 1)`'s `W − W` as an
-/// identity), and the walls read it through the frame. Red when a
-/// door's line arm reads the chord again (`sweep::swept::sketch_direction`
-/// or `extrude::side_surface` dividing `b − a` by its own length): the
-/// three walls the box moves then store the box's width in the sketch
-/// plane. The box is a leaf's, as for every profile-vertex box here.
+/// identity), and the walls read it through the frame. Red when the
+/// line wall reads its chord again (`extrude::side_surface` turned onto
+/// `b − a` over its own length): the three walls the box moves then
+/// store the box's width in the sketch plane. The box is a leaf's, as
+/// for every profile-vertex box here.
 #[test]
 fn a_slab_over_a_width_box_stores_its_fixed_faces_exact_and_holds_the_moving_walls() {
     let (lo, hi) = (1.0 - vertex_box(), 1.0 + vertex_box());
