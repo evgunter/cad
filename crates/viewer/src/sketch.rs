@@ -1276,11 +1276,16 @@ impl ProfilePreview {
     pub fn hold(&self) -> Option<PreviewHold<'_>> {
         if let Some(refused) = self.loops.iter().find_map(|drawn| drawn.end.refusal()) {
             Some(PreviewHold::Refusal(refused))
-        } else if let Some(open) = self.loops.iter().find(|drawn| drawn.end.is_unfinished()) {
+        } else if let Some((at, open)) = self
+            .loops
+            .iter()
+            .enumerate()
+            .find(|(_, drawn)| drawn.end.is_unfinished())
+        {
             Some(
                 open.end
                     .unfinished_refusal()
-                    .map_or(PreviewHold::OpenChain, PreviewHold::Unfinished),
+                    .map_or(PreviewHold::OpenChain(at), PreviewHold::Unfinished),
             )
         } else {
             self.invalid.as_ref().map(PreviewHold::Invalid)
@@ -1297,8 +1302,8 @@ pub enum PreviewHold<'a> {
     /// is written; what it is not yet is a loop, and the commit door
     /// refuses a program that does not close. Its sentence says which
     /// of the two this is, rather than leaving a disabled button with
-    /// a lattice refusal beside it.
-    OpenChain,
+    /// a lattice refusal beside it. The loop's index.
+    OpenChain(usize),
     /// What is drawn of a loop is the prefix before a written step's
     /// refusal ([`LoopEnd::Refused`]), and the sentence is that
     /// refusal's own.
@@ -1328,7 +1333,7 @@ impl PreviewHold<'_> {
     #[must_use]
     pub fn tone(&self) -> Tone {
         match self {
-            Self::OpenChain | Self::Unfinished(_) => Tone::Advisory,
+            Self::OpenChain(_) | Self::Unfinished(_) => Tone::Advisory,
             Self::Refusal(refused) => refused.tone(),
             Self::Invalid(_) => Tone::Actionable,
         }
@@ -1344,12 +1349,33 @@ impl core::fmt::Display for PreviewHold<'_> {
 impl Tell for PreviewHold<'_> {
     fn tell(&self, notation: Notation, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::OpenChain => {
-                f.write_str("the chain does not close yet — its last step has to target the start")
-            }
+            Self::OpenChain(loop_) => not_closed(f, *loop_, None),
             Self::Refusal(refused) | Self::Unfinished(refused) => refused.tell(notation, f),
             Self::Invalid(invalid) => write!(f, "does not validate: {invalid}"),
         }
+    }
+}
+
+/// **What a loop that does not close says**, in the editor's words: the
+/// row, and the end its target picker names ([`START_LABEL`]). The one
+/// sentence for it, whether the preview drew the chain or could not.
+/// `state` is the tip the program ended at, where it is known: a loop
+/// that has no rows yet is told to get them.
+fn not_closed(
+    f: &mut core::fmt::Formatter<'_>,
+    loop_: usize,
+    state: Option<TipState>,
+) -> core::fmt::Result {
+    if state == Some(TipState::Entry) {
+        write!(
+            f,
+            "loop {loop_} is not closed: it has no rows yet, and its last row has to end at {START_LABEL:?}"
+        )
+    } else {
+        write!(
+            f,
+            "loop {loop_} is not closed: its last row has to end at {START_LABEL:?}"
+        )
     }
 }
 
@@ -1456,18 +1482,7 @@ impl Tell for PreviewError {
                     "loop {loop_} step {step}: {}",
                     not_well_typed(verb, *state)
                 ),
-                // Said in the editor's words: the row, and the end its
-                // target picker names.
-                None if matches!(state, TipState::Entry) => write!(
-                    f,
-                    "loop {loop_} is not closed: add a row after its start whose end is {:?}",
-                    START_LABEL
-                ),
-                None => write!(
-                    f,
-                    "loop {loop_} is not closed: its last row has to end at {:?}",
-                    START_LABEL
-                ),
+                None => not_closed(f, *loop_, Some(*state)),
             },
             Self::Unflattenable { loop_, vertex } => write!(
                 f,
@@ -3038,7 +3053,7 @@ impl Standing {
             Err(error) if error.is_unfinished() => Self::Clean,
             Err(_) => Self::Refused,
             Ok(drawn) => match drawn.hold() {
-                None | Some(PreviewHold::OpenChain | PreviewHold::Unfinished(_)) => Self::Clean,
+                None | Some(PreviewHold::OpenChain(_) | PreviewHold::Unfinished(_)) => Self::Clean,
                 Some(PreviewHold::Invalid(_)) => Self::Invalid,
                 Some(PreviewHold::Refusal(_)) => Self::Refused,
             },
@@ -3999,11 +4014,11 @@ mod tests {
     fn a_drawn_previews_hold_is_read_off_one_partition() {
         let open_and_invalid = planted(false, Some(ProfileError::PlaneNotFinite));
         let hold = open_and_invalid.hold();
-        assert!(matches!(hold, Some(PreviewHold::OpenChain)), "{hold:?}");
+        assert!(matches!(hold, Some(PreviewHold::OpenChain(_))), "{hold:?}");
         assert_eq!(hold.map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let open = planted(false, None);
-        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain)));
+        assert!(matches!(open.hold(), Some(PreviewHold::OpenChain(_))));
         assert_eq!(open.hold().map(|hold| hold.tone()), Some(Tone::Advisory));
 
         let invalid = planted(true, Some(ProfileError::PlaneNotFinite));
@@ -4401,7 +4416,7 @@ mod tests {
         };
         assert_eq!(
             said(vec![two_legs(0.0, 0.1), unclosable.clone()]),
-            Some(PreviewHold::OpenChain.to_string())
+            Some(PreviewHold::OpenChain(0).to_string())
         );
         let named = PreviewError::Transition {
             loop_: 0,
