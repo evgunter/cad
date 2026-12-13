@@ -324,8 +324,8 @@ drive(doc, box) -> ParamBoxVerdict {
                | FlipCrossing { flipped predicates, never none }  // no-flips v1
                | Parted { node, at }  // the vectors differ, no decision turned:
                  // a kernel defect whose known cause is still open. `at` says
-                 // what parted: the choices, the checks, the standings alone,
-                 // or one run holding no record of the node
+                 // where the two built records part: in the choices or the
+                 // checks; at a query's mark, another step, or one's end
                | Bifurcation(WitnessBifurcation) | Infeasible  // E8
                | Budget { depth/work bound hit }
                | ReadsNoVariable { node, undecided | failed } } ],
