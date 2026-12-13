@@ -694,8 +694,8 @@ mod far_clear_rows {
     ///   across the plane through the segment's start along the reader's
     ///   in-plane normal `m`. It is wrong unless the belly is definitely
     ///   negative.
-    fn far_segment_clears(far: f64) -> (usize, usize) {
-        let band = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();
+    fn far_segment_clears(far: f64, eps: f64) -> (usize, usize) {
+        let band = Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
         let mut rng = test_utils::fuzz::start("section_loops::far_segment_clears");
         let (mut wrong, mut clears) = (0, 0);
         for _ in 0..test_utils::fuzz::scaled(2000) {
@@ -755,13 +755,19 @@ mod far_clear_rows {
 
     /// **A segment clears a far-centred conic only where it is clear**
     /// ([`edges_clear`]): no clear where the exact belly is not definitely
-    /// negative ([`far_segment_clears`]).
+    /// negative ([`far_segment_clears`]), at ε 1e-12, where every far here
+    /// lies past the band's rounding reach and the reader refuses
+    /// (`geom_brep::curve_pair::read_within_rounding_reach`), and at
+    /// ε 1e-9, where it reads.
     #[test]
     fn a_segment_clears_a_far_centred_conic_only_where_it_is_clear() {
-        let got: Vec<_> = [1e4, 1e5, 1e6]
-            .map(|far| (far, far_segment_clears(far)))
-            .to_vec();
-        println!("(far, (wrong, clears)): {got:?}");
+        let mut got = Vec::new();
+        for eps in [1e-12, 1e-9] {
+            for far in [1e4, 1e5, 1e6] {
+                got.push(((eps, far), far_segment_clears(far, eps)));
+            }
+        }
+        println!("((ε, far), (wrong, clears)): {got:?}");
         assert!(
             got.iter().all(|g| g.1.0 == 0),
             "cleared wrongly: {got:?}; {}",

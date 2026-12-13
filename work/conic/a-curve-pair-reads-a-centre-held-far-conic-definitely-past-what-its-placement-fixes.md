@@ -4,8 +4,9 @@ kind: issue
 title: curve_pair::meet answers definitely on a centre-held conic whose placement fixes its arc only past the band
 status: open
 opened: 2026-12-13
-priority: P2
+priority: P1
 cost: M
+branch: conic/far-touch
 ---
 
 
@@ -48,3 +49,19 @@ sweep's trial carrier). If one does, this row is P1. Once
 `a-construction-whose-centre-runs-off-still-stores-a-centre` lands, no kernel
 construction mints such a conic, and only a caller's own `Ellipse::new` with a
 far centre reaches the door.
+
+## Found out (conic/far-touch, 2026-12-13)
+
+**Yes: four production paths hand `curve_pair::meet` a conic that no certificate has read.** That makes this row P1.
+
+- topo's glued coaxial-tangent locus (`Locus::Rim`, a circle computed from the operand surfaces and never an edge). It reaches `meet` through `boolean/reduce.rs` `touch_on_glued_locus`, and through `boolean/mod.rs` `boundary_cuts` via `curve_face::located`.
+- topo's ring path (`ring_path.rs` `spline_crossings`): fresh path-piece circles against spline arcs.
+- sweep's loft (`loft/stacking.rs` `arc_pair_meets`): profile arcs placed in the user's sketch plane, never certified.
+- step-import (`knot_split.rs` `split_face_once`, `normalize/singularity.rs` `first_hit`): the file's raw CIRCLE and ELLIPSE carriers, before any certify.
+
+Even a certified edge reaches the certificate's `KernelLimit` only on the `Intersection` description arm (`certify.rs` → `analytic_edge_limbs`).
+
+**The door, and why it is not the certificate's reading.** `curve_pair::read_within_rounding_reach` (PR 9160) refuses a pair past the band's rounding reach. It reads R through `Tolerance::rounding_reach` at the band's own ε and K, against the farther span's reach, and refuses with the existing typed `Unsettled::KernelLimit`.
+
+The certificate keeps its limb-2 reading. It builds its net in the operand surface's frame and asks whether the carrier lies on that surface within the band. That is a different question, read re-posed, and adding the R predicate there could refuse edges it certifies today.
+
