@@ -2344,3 +2344,7 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
     - P2 `a-slab-whose-cap-and-thickness-are-both-near-k-eps-spends-the-pair-budget-at-its-end-specks` (A's measured specks);
     - P3 design `the-bands-edge-reads-more-than-k-eps-in-one-clause-and-at-least-in-another`: the one text question, optional, for Ev.
   - Both designers are archived.
+- 2026-12-13 06:55Z — **EMBED's `embed/corner-order-up` moved** (06:29Z, `79b73784fd`: widths-as-signs merged in, census `injective.rs` 377/160). It also carries `3b6b60477e`, "rows at 1e-6: the acute corners' in-band legs read not presented …", which likely clears the four base reds our stacked PRs listed.
+  - **PR 9076 now conflicts with its base**, in `work/embedcorner/` rows only (add/add on `a-plane-corner-is-read-whatever-the-pair-shares` and `valid-fillet-junction-boxes-…`, plus `a-plane-cell-holding-a-line-arc-vertex-…`); the code merges clean.
+  - PR 9069 merges clean.
+  - No action while the base is still moving. Both lanes merge their base, or main, once 9110 lands, and the census is re-run then.
