@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-30
 priority: P1
 cost: H
-blocked_on: [a-bodys-stored-numbers-map-to-the-base-scalar-by-one-total-map, the-storing-door-admits-at-a-dual-on-the-value-channel, the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
+blocked_on: [the-storing-door-admits-at-a-dual-on-the-value-channel, the-piece-sort-reads-shell-roles-at-a-dual-on-the-value-channel]
 ---
 
 
