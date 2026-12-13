@@ -1477,6 +1477,17 @@ impl<T: Real> Ellipse<T> {
         self.frame_turned_where(f.v_ref().dot(axis).abs() - f.u_ref().dot(axis).abs())
     }
 
+    /// **This ellipse with its larger semi-axis first**: its principal
+    /// frame a quarter turn on where the second is the larger, as
+    /// [`Conic::major_frame`] reads it, and as it is otherwise. Its point
+    /// at each parameter is this ellipse's on an ellipse held on its arc,
+    /// and at the parameter a quarter turn on where it turned on one held
+    /// at its centre ([`Self::quarter_turned_where`]).
+    #[must_use]
+    pub fn major_first(&self) -> Self {
+        self.quarter_turned_where(self.semi_v.get() - self.semi_u.get())
+    }
+
     /// The frame as stored where `turn ≤ 0`, else
     /// [quarter-turned](Self::quarter_turned_where), at its phase.
     fn frame_turned_where(&self, turn: T) -> MajorFrame<T> {

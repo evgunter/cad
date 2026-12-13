@@ -911,10 +911,7 @@ impl<T: Decide + Bounds> CapSliver<T> {
                         SectionShape::Circle(circle.centred_at(origin)),
                     ),
                     Curve3::Ellipse(the_ellipse) => {
-                        // Turned where the major semi-axis is the second,
-                        // as `Conic::major_frame` reads it.
-                        let (semi_u, semi_v) = the_ellipse.semi_axes();
-                        let major_first = the_ellipse.quarter_turned_where(semi_v - semi_u);
+                        let major_first = the_ellipse.major_first();
                         (
                             the_ellipse.frame().origin(),
                             the_ellipse.axis(),
