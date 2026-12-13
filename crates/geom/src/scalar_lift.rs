@@ -258,7 +258,7 @@ impl<T: Real> Surface<T> {
 /// door ([`Curve3::map_scalar`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Curve3<T> {
     type At<U: Real> = Curve3<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Curve3<U> {
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> Curve3<W::To> {
         Curve3::map_scalar(self, lift)
     }
 }
@@ -280,7 +280,7 @@ pub enum SurfaceImage<T: Real> {
 /// certificate dropped ([`SurfaceImage::Approx`]).
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for Surface<T> {
     type At<U: Real> = SurfaceImage<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> SurfaceImage<U> {
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> SurfaceImage<W::To> {
         match self {
             Surface::Approx(a) => SurfaceImage::Approx(Box::new(a.spec_at(|x| lift.of(x)))),
             Surface::Nurbs(_)

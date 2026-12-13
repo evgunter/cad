@@ -1,11 +1,13 @@
-//! **A record's every scalar, carried to another scalar by one total
-//! map** (DUAL-DESIGN DL3's copy-out: a body at a dual is copied out as
-//! a body at its base scalar by the one map every stored record
-//! derives).
+//! **A record's projection: every scalar it holds read on its value
+//! channel by one total map** (DUAL-DESIGN DL3's copy-out: a body at a
+//! dual is copied out as a body at its base scalar by the one map every
+//! stored record derives).
 //!
-//! [`MapScalar<T>`] is a record at scalar `T` rebuilt at scalar `U`:
-//! every scalar it holds crossed by a sealed [`Lift`], every structure
-//! kept. It is total by the compiler, two ways:
+//! [`MapScalar<T>`] is a record at scalar `T` rebuilt at `T::Value`
+//! ([`MapScalar::projected`]): every scalar it holds read on its value
+//! channel, every structure kept. The target is fixed by the record's
+//! scalar and the map takes no argument, so no caller's closure crosses
+//! a record. It is total by the compiler, two ways:
 //!
 //! - **derived** (`#[derive(MapScalar)]`): every field is bound by
 //!   pattern and rebuilt; a field whose type names `T` goes through its
@@ -51,10 +53,8 @@
 //! struct Speed<T: Copy> {
 //!     bound: T,
 //! }
-//! let image = geom_core::scalar_map::mapped(
-//!     &Speed { bound: geom_core::Dual64::new(2.0, 1.0) },
-//!     &geom_core::lift::ValueChannel,
-//! );
+//! use geom_core::scalar_map::MapScalar;
+//! let image = Speed { bound: geom_core::Dual64::new(2.0, 1.0) }.projected();
 //! assert_eq!(image.bound, 2.0);
 //! ```
 //!
@@ -115,45 +115,45 @@
 //! `geom::Surface::same_content_by`) keeps that sharing in its own map
 //! (`topo::copy_out`'s surface slots).
 //!
-//! The families that already crossed scalars by their own doors
-//! (`geom::Curve3::map_scalar`, `geom::Surface::map_scalar`, the NURBS
-//! nets', a chart row's image) are this map's leaves: their impls of
-//! [`MapScalar`] call those doors.
+//! The geometry families (`geom::Curve3`, `geom::Surface`, the NURBS
+//! nets, a chart row's image) write their impls by hand over the same
+//! walk; an approximating surface projects to its spec
+//! (`geom::SurfaceImage::Approx`), whose target certifies it again.
 //!
-//! **What it is at each lift**: the image means what the lift says.
-//!
-//! - **[`crate::lift::ValueChannel`]**: at `f64`, `Interval` and `Probe`
-//!   the identity on every scalar, a copy only of the structure. At a
-//!   dual it is the value channel, bit for bit (a dual of one slot or
-//!   many alike: each slot is tangent, none crosses). At `Sym` the image
-//!   is `Sym<T::Value>`, node for node.
-//! - **[`crate::lift::Embed`]**: an `f64` record embedded at another
-//!   scalar, each number its exact image there (a point enclosure, a
-//!   constant jet).
-//! - **[`crate::lift::Certified`]**: a record read as the enclosure of
-//!   its brackets, a sign decided on a bracket decided on the image.
-//! - **`Stated`** (test-support): the row's own map, answered for by
-//!   the row (`stored_numbers` records each number through it).
+//! **What the projection is at each scalar**: at `f64`, `Interval` and
+//! `Probe` the identity on every scalar, a copy only of the structure.
+//! At a dual it is the value channel, bit for bit (a dual of one slot or
+//! many alike: each slot is tangent, none crosses). At `Sym` the image
+//! is `Sym<T::Value>`, node for node.
 
 use std::sync::Arc;
 
 use crate::Real;
-use crate::lift::Lift;
+use crate::lift::{ValueChannel, Walk};
 
-/// **A record at scalar `T`, rebuilt at any scalar `U`** (the module
-/// docs). Derive it (`#[derive(MapScalar)]`) or write it with every
-/// field destructured by name.
+/// **A record at scalar `T`, and its projection to `T::Value`** (the
+/// module docs). Derive it (`#[derive(MapScalar)]`) or write it with
+/// every field destructured by name.
 ///
-/// The method's name is no inherent door's: a geometry type's own
-/// `map_scalar` may carry what this map drops (an approximating
-/// surface's certificate), and method syntax would pick it silently.
+/// The one door is [`MapScalar::projected`]: its target is `T::Value`,
+/// fixed by the record's scalar, and it takes no map.
 pub trait MapScalar<T: Real> {
     /// The record at scalar `U`.
     type At<U: Real>;
 
-    /// This record with every scalar crossed by `lift`, every structure
-    /// kept.
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U>;
+    /// The record walked by `walk`, every structure kept: the derive's
+    /// half, which [`MapScalar::projected`] and a test build's reading
+    /// ([`stored_numbers`]) call. Its walk is sealed ([`Walk`]), so the
+    /// target is the walk's and no caller's closure reaches a record.
+    #[doc(hidden)]
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To>;
+
+    /// **This record at its scalar's value scalar**: a dual's value
+    /// channel bit for bit, every other scalar's record a copy (a `Sym`
+    /// node for node over its numeric channel's read).
+    fn projected(&self) -> Self::At<T::Value> {
+        self.walked(&ValueChannel)
+    }
 }
 
 /// **A type that holds no scalar and no proof**: a key, a flag, a count,
@@ -214,22 +214,22 @@ impl<A: HoldsNoScalar, B: HoldsNoScalar> HoldsNoScalar for (A, B) {}
 /// A scalar is its own record: the lift's image.
 impl<T: Real> MapScalar<T> for T {
     type At<U: Real> = U;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> U {
-        lift.of(*self)
+    fn walked<W: Walk<T>>(&self, walk: &W) -> W::To {
+        walk.of(*self)
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Option<X> {
     type At<U: Real> = Option<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        self.as_ref().map(|x| x.crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        self.as_ref().map(|x| x.walked(walk))
     }
 }
 
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
     type At<U: Real> = Vec<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        self.iter().map(|x| x.crossed_to(lift)).collect()
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        self.iter().map(|x| x.walked(walk)).collect()
     }
 }
 
@@ -240,31 +240,31 @@ impl<T: Real, X: MapScalar<T>> MapScalar<T> for Vec<X> {
 /// An `Arc`'s payload mapped into a new `Arc` (the module docs).
 impl<T: Real, X: MapScalar<T>> MapScalar<T> for Arc<X> {
     type At<U: Real> = Arc<X::At<U>>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        Arc::new((**self).crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        Arc::new((**self).walked(walk))
     }
 }
 
 impl<T: Real, X: MapScalar<T>, const N: usize> MapScalar<T> for [X; N] {
     type At<U: Real> = [X::At<U>; N];
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        core::array::from_fn(|i| self[i].crossed_to(lift))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        core::array::from_fn(|i| self[i].walked(walk))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>> MapScalar<T> for (A, B) {
     type At<U: Real> = (A::At<U>, B::At<U>);
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
         let (a, b) = self;
-        (a.crossed_to(lift), b.crossed_to(lift))
+        (a.walked(walk), b.walked(walk))
     }
 }
 
 impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> for (A, B, C) {
     type At<U: Real> = (A::At<U>, B::At<U>, C::At<U>);
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
         let (a, b, c) = self;
-        (a.crossed_to(lift), b.crossed_to(lift), c.crossed_to(lift))
+        (a.walked(walk), b.walked(walk), c.walked(walk))
     }
 }
 
@@ -272,22 +272,17 @@ impl<T: Real, A: MapScalar<T>, B: MapScalar<T>, C: MapScalar<T>> MapScalar<T> fo
 /// which says what it is between witness kinds.
 impl<T: Real> MapScalar<T> for crate::UnitVec3<T> {
     type At<U: Real> = crate::UnitVec3<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        (*self).map_scalar(|x| lift.of(x))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        (*self).map_scalar(|x| walk.of(x))
     }
 }
 
 /// A placement crosses by its own door ([`crate::RigidMotion::map_scalar`]).
 impl<T: Real> MapScalar<T> for crate::RigidMotion<T> {
     type At<U: Real> = crate::RigidMotion<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn Lift<T, U>) -> Self::At<U> {
-        (*self).map_scalar(|x| lift.of(x))
+    fn walked<W: Walk<T>>(&self, walk: &W) -> Self::At<W::To> {
+        (*self).map_scalar(|x| walk.of(x))
     }
-}
-
-/// `x` at `U` through `lift` ([`MapScalar::crossed_to`]).
-pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -> X::At<U> {
-    x.crossed_to(lift)
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**
@@ -297,11 +292,7 @@ pub fn mapped<T: Real, U: Real, X: MapScalar<T>>(x: &X, lift: &dyn Lift<T, U>) -
 #[cfg(any(test, feature = "test-support"))]
 pub fn stored_numbers<T: Real, X: MapScalar<T>>(x: &X) -> Vec<String> {
     let seen = core::cell::RefCell::new(Vec::new());
-    let record = crate::lift::Stated(|t: T| {
-        seen.borrow_mut().push(format!("{t:?}"));
-        t
-    });
-    let _ = x.crossed_to(&record);
+    let _ = x.walked(&crate::lift::Recording(&seen));
     seen.into_inner()
 }
 
@@ -368,61 +359,51 @@ mod tests {
     /// parameter is. Red with a scalar crossed doubled.
     #[test]
     fn every_shape_the_derive_takes_maps() {
-        let lift = crate::lift::ValueChannel;
         let d = |v: f64| Dual64::new(v, 9.0);
-        let Pair(a, b) = super::mapped(&Pair(d(1.0), d(2.0)), &lift);
+        let Pair(a, b) = MapScalar::projected(&Pair(d(1.0), d(2.0)));
         assert_eq!((a, b), (1.0, 2.0), "a tuple struct");
         assert!(
-            matches!(super::mapped(&Shaped::<Dual64>::Unit, &lift), Shaped::Unit),
+            matches!(MapScalar::projected(&Shaped::<Dual64>::Unit), Shaped::Unit),
             "a unit variant"
         );
         assert!(
-            matches!(super::mapped(&Shaped::Tuple(d(3.0), 7), &lift), Shaped::Tuple(x, 7) if x == 3.0),
+            matches!(MapScalar::projected(&Shaped::Tuple(d(3.0), 7)), Shaped::Tuple(x, 7) if x == 3.0),
             "a tuple variant, its count cloned"
         );
-        let Shaped::Named { at, flag } = super::mapped(
-            &Shaped::Named {
-                at: Point3::new(d(4.0), d(5.0), d(6.0)),
-                flag: true,
-            },
-            &lift,
-        ) else {
+        let Shaped::Named { at, flag } = MapScalar::projected(&Shaped::Named {
+            at: Point3::new(d(4.0), d(5.0), d(6.0)),
+            flag: true,
+        }) else {
             panic!("a named variant maps to itself")
         };
         assert_eq!((at.x, at.z, flag), (4.0, 6.0, true), "a named variant");
         assert_eq!(
-            super::mapped(
-                &Rows {
-                    rows: [d(1.5), d(2.5)]
-                },
-                &lift
-            )
+            MapScalar::projected(&Rows {
+                rows: [d(1.5), d(2.5)]
+            })
             .rows,
             [1.5, 2.5],
             "a const generic"
         );
         assert_eq!(
-            super::mapped(&Bounded { at: d(8.0) }, &lift).at,
+            MapScalar::projected(&Bounded { at: d(8.0) }).at,
             8.0,
             "a where-clause"
         );
         assert_eq!(
-            super::mapped(&Named { at: d(0.5) }, &lift).at,
+            MapScalar::projected(&Named { at: d(0.5) }).at,
             0.5,
             "a named scalar"
         );
         assert_eq!(
-            super::mapped(&Defaulted { at: d(0.25) }, &lift).at,
+            MapScalar::projected(&Defaulted { at: d(0.25) }).at,
             0.25,
             "a defaulted scalar"
         );
-        let s = super::mapped(
-            &Shadowing {
-                by: d(1.0),
-                lift: d(2.0),
-            },
-            &lift,
-        );
+        let s = MapScalar::projected(&Shadowing {
+            by: d(1.0),
+            lift: d(2.0),
+        });
         assert_eq!(
             (s.by, s.lift),
             (1.0, 2.0),
@@ -447,8 +428,7 @@ mod tests {
             name: "kept",
             net: [Arc::clone(&net), net],
         };
-        let lift = crate::lift::Tangentless(|d: Dual64| d.without_tangent());
-        let image: Held<f64> = held.crossed_to(&lift);
+        let image: Held<f64> = held.projected();
         assert_eq!(image.at.x.to_bits(), 1.0f64.to_bits(), "a point's x");
         assert_eq!(
             image.at.y.to_bits(),

@@ -179,6 +179,20 @@ impl<T: Real> Lift<T, T::Value> for ValueChannel {
     }
 }
 
+/// **The walk a record map takes** ([`crate::scalar_map::MapScalar`]):
+/// a sealed lift whose target is fixed by its type, so a record's map
+/// names no target and takes no caller's closure. Its walks are
+/// [`ValueChannel`] (the projection, `T` to `T::Value`) and, in a test
+/// build, the reading that records each number and keeps it.
+pub trait Walk<T: Real>: Lift<T, Self::To> {
+    /// The scalar the walk lands on.
+    type To: Real;
+}
+
+impl<T: Real> Walk<T> for ValueChannel {
+    type To = T::Value;
+}
+
 /// **A value without its tangent** ([`Real::view`]): the value channel
 /// a decision at the scalar reads, which this crate's scalars state for
 /// themselves.
@@ -190,6 +204,28 @@ impl<T, U, F: Fn(T) -> U> Lift<T, U> for Tangentless<F> {
     fn of(&self, x: T) -> U {
         (self.0)(x)
     }
+}
+
+/// **A test build's reading of a record's numbers**
+/// ([`crate::scalar_map::stored_numbers`]): each number kept, its
+/// `Debug` recorded in the walk's order.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) struct Recording<'a>(pub(crate) &'a core::cell::RefCell<Vec<String>>);
+
+#[cfg(any(test, feature = "test-support"))]
+impl sealed::Sealed for Recording<'_> {}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> Lift<T, T> for Recording<'_> {
+    fn of(&self, x: T) -> T {
+        self.0.borrow_mut().push(format!("{x:?}"));
+        x
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> Walk<T> for Recording<'_> {
+    type To = T;
 }
 
 /// **A test's own map as a lift**: the row states the map and answers

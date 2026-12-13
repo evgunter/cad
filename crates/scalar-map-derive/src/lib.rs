@@ -3,8 +3,9 @@
 //!
 //! The derive writes `MapScalar<T>` for a struct or enum generic over one
 //! scalar `T` (its type parameter, or the one `#[map_scalar(scalar = S)]`
-//! names). Every field is bound by pattern, never by `..`, and the value
-//! is rebuilt field by field:
+//! names): the sealed walk its projection takes, with no map parameter.
+//! Every field is bound by pattern, never by `..`, and the value is
+//! rebuilt field by field:
 //!
 //! - a field whose type names `T` crosses through its own `MapScalar<T>`,
 //!   so a type with no map (a certificate generic in the scalar) does not
@@ -43,7 +44,8 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
     refuse_other_parameters(&input.generics, &scalar)?;
     let name = &input.ident;
     let target = Ident::new("__MapScalarTarget", Span::call_site());
-    let lift = Ident::new("__map_scalar_lift", Span::mixed_site());
+    let walk_ty = Ident::new("__MapScalarWalk", Span::call_site());
+    let lift = Ident::new("__map_scalar_walk", Span::mixed_site());
     // The impl is bounded on the scalar's `Real`, which the map needs,
     // whatever the type itself asks of it: a type bounded only on what
     // its own methods read (`T: Copy`) derives with no bound added to it.
@@ -93,10 +95,10 @@ fn expand(input: &DeriveInput) -> syn::Result<Tokens> {
             type At<#target: ::geom_core::Real> = #name #at_args;
 
             #[allow(clippy::clone_on_copy, clippy::needless_borrow)]
-            fn crossed_to<#target: ::geom_core::Real>(
+            fn walked<#walk_ty: ::geom_core::lift::Walk<#scalar>>(
                 &self,
-                #lift: &dyn ::geom_core::lift::Lift<#scalar, #target>,
-            ) -> #name #at_args {
+                #lift: &#walk_ty,
+            ) -> Self::At<<#walk_ty as ::geom_core::lift::Walk<#scalar>>::To> {
                 #body
             }
         }
@@ -198,7 +200,7 @@ fn substituted_args(generics: &Generics, scalar: &Ident, target: &Ident) -> Toke
 fn fields(fields: &Fields, scalar: &Ident, lift: &Ident) -> syn::Result<(Tokens, Tokens)> {
     let crossed = |binding: &Ident, ty: &Type| {
         if names(ty, scalar) {
-            quote! { ::geom_core::scalar_map::MapScalar::<#scalar>::crossed_to(#binding, #lift) }
+            quote! { ::geom_core::scalar_map::MapScalar::<#scalar>::walked(#binding, #lift) }
         } else {
             quote! { ::geom_core::scalar_map::no_scalar::<#ty>(#binding) }
         }

@@ -4173,8 +4173,8 @@ fn restated_description<T: Real>(
 /// the target.
 impl<T: Real> geom_core::scalar_map::MapScalar<T> for EdgeCurve<T> {
     type At<U: Real> = EdgeCurveSpec<U>;
-    fn crossed_to<U: Real>(&self, lift: &dyn geom_core::lift::Lift<T, U>) -> EdgeCurveSpec<U> {
-        geom_core::scalar_map::MapScalar::crossed_to(&self.restated_spec(), lift)
+    fn walked<W: geom_core::lift::Walk<T>>(&self, lift: &W) -> EdgeCurveSpec<W::To> {
+        geom_core::scalar_map::MapScalar::walked(&self.restated_spec(), lift)
     }
 }
 
