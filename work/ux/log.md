@@ -323,3 +323,21 @@ together (draws on `analysis/design-fork/<id>`, protocol 97a6ab3606):
 - `a-loft-between-a-rectangle-and-a-circle-refuses`: three.
 
 Each was handed the problem and where to look, not options.
+
+## 2026-12-13: 9033 reviewed; the part fork goes to Ev
+
+**PR 9033 (`ux/editing`).** The review was FULL tier, on Opus: the unit is mostly chrome, so it can be read and believed, but it fixes reflow, where a driven picture was needed. The reviewer reported 4 MAJOR, 7 should-fix and 6 nits, and every one is accepted. The MAJORs:
+- the hold does not cover a status line leaving with the pane at the top;
+- a new circle lands at the origin whenever the preview is an Err;
+- inline notes reflow the rows mid-pane;
+- the zero exclusion narrows GUI-DESIGN G4.
+
+For the last one the fix pass conforms to G4 as written (defaults are never offered) rather than asking Ev. The reviewer's tests are on `ux/editing-reviewer-tests`; seven fail at 106e40b355 by design. The fix pass runs on `ux/editing` in its own session, session_013mPGJ5C2CdCGKMSgPWbtaN. Its brief weighs reserved space against scroll compensation: one criterion, no row under the pointer moves on any frame, covers M1, M3, S1 and S2. The inspector and profile-rows lanes were told about the shared functions. The "hides the part" half of `a-half-typed-value-hides-the-part-and-moves-the-pane` is carried by 9035's D3, not by 9033.
+
+**PR 8981 (`ux/viewport`).** CI on 7c586260d8 is red on `review_gui2_r2::cursors_across_the_pane_never_disagree_with_the_id_map`. The test expects no refusal from random cursors, but a cursor on a box edge gets the documented `Ambiguous` refusal. Seed: CAD_FUZZ_SEED=0x2f0e96e2580253ad. It is likely the test's own fault, but not yet reproduced on main. The reviewer was given it and the driven face-pick miss (`a-visible-face-reads-nothing-under-the-cursor`) as claims to falsify.
+
+**Drive 2 follow-up** (f17d908b3d, cherry-picked). It unelided the findings and drove three variants. It filed `subtracting-a-pattern-takes-only-the-member-clicked` (P1) and `a-visible-face-reads-nothing-under-the-cursor` (P2).
+
+**Part fork → `[ev]` PR 9149** (`ux/ev-part-product`, protocol 97a6ab3606). The three designers converged after two rounds. Fork-log row 9149 holds the recommendation half; labels and tokens are kept privately for the second commit. The row's file exists on both this branch and the PR branch, so expect a trivial add/add conflict when the second of them merges: take 9149's version.
+
+**Loft and holes forks.** Both are in round 2. Each crossed in round 1, so round 2 asks the question beneath each split.
