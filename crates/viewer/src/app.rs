@@ -12855,6 +12855,49 @@ mod properties_pane_tests {
         );
     }
 
+    /// REVIEWER (PR 9151 delta): **the placement editor's pending line
+    /// spells no tag** (GUI-DESIGN G4) when the placement it edits is
+    /// deleted under it — the node the landed document no longer holds
+    /// is written `node <tag>` as words, which `tree::said` passes
+    /// through. FAILS at 0f06c0b470.
+    #[test]
+    fn reviewer_a_deleted_placements_pending_line_spells_no_tag() {
+        let (mut driven, open) = gated();
+        driven.app.perform_batch(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("base"),
+        }]);
+        driven.settle();
+        driven.app.tools.open(crate::tools::ToolKind::Place);
+        driven.click_through(vec![
+            Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
+            Selection::Face(cap_of(pncad::prelude::CapEnd::End)),
+            Selection::Face(cap_of(pncad::prelude::CapEnd::Start)),
+            Selection::None,
+        ]);
+        open.store(false, std::sync::atomic::Ordering::SeqCst);
+        driven.app.perform_batch(vec![SessionOp::SetLabel {
+            node: placement(),
+            label: label("plinth"),
+        }]);
+        driven
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: placement() }]);
+        driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let shown: Vec<String> = driven
+            .frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)])
+            .into_iter()
+            .map(|(text, _)| text)
+            .collect();
+        let tag = test_utils::refusal::tag(placement().0.digest());
+        assert!(
+            !shown.iter().any(|t| t.contains(&tag)),
+            "the placement's tag {tag} in plain view: {:?}",
+            shown.iter().filter(|t| t.contains(&tag)).collect::<Vec<_>>()
+        );
+    }
+
     /// **Where the scene draws `node`**: the box of its corners.
     fn drawn_box(driven: &Driven, node: RecipeNodeId) -> bvh::Aabb {
         let ids: std::collections::BTreeSet<u32> =

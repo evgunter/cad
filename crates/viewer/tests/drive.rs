@@ -585,3 +585,152 @@ mod inspector_surfaces {
         );
     }
 }
+
+/// REVIEWER (PR 9151 delta review): probes and rows for the fix pass.
+#[cfg(feature = "app")]
+mod reviewer_9151_delta {
+    use crate::common;
+    use viewer::app::drive::Driver;
+
+    fn empty(label: &str, size: egui::Vec2) -> Driver {
+        let mut d = Driver::start(
+            common::tempdir(label).join("prefs.toml"),
+            pncad::tolerance::witness(),
+        )
+        .expect("starts");
+        d.resize(size);
+        d.settle().expect("settles");
+        d
+    }
+
+    fn profile_with(d: &mut Driver, loop_button: &str) {
+        d.click("Add", 0).expect("Add");
+        d.click("New profile", 0).expect("New profile");
+        d.settle().expect("settles");
+        d.click(loop_button, 0).expect("a loop");
+        d.settle().expect("settles");
+    }
+
+    /// The centre of the first visible run right of `label` on its line.
+    fn right_of(d: &Driver, label: &str) -> egui::Pos2 {
+        let at = d.find(label, 0).expect("the label");
+        d.screen()
+            .iter()
+            .filter_map(|l| Some((l.visible()?, l.text.clone())))
+            .filter(|(r, t)| (r.center().y - at.y).abs() < 6.0 && r.center().x > at.x + 5.0 && !t.trim().is_empty())
+            .min_by(|(a, _), (b, _)| a.center().x.total_cmp(&b.center().x))
+            .map(|(r, _)| r.center())
+            .expect("a run right of the label")
+    }
+
+    /// The run painted exactly `text`, nth, whole: its allocated rect
+    /// and the part of it on screen.
+    fn painted(d: &Driver, text: &str) -> (egui::Rect, Option<egui::Rect>) {
+        let run = d
+            .screen()
+            .iter()
+            .find(|l| l.text == text)
+            .unwrap_or_else(|| panic!("{text} painted: {}", d.dump_all()));
+        (run.allocated, run.visible())
+    }
+
+    /// **A refusal arriving in a profile row, in the inspector, moves
+    /// no door under the pointer** (the 9033 delta's MAJOR, as merged
+    /// into 9151): the rectangle row's `range` line sits in the same
+    /// hold block as the refused sentence above it
+    /// (`pane/profile.rs:1442`, the block wraps the fields and
+    /// `args.under`), so a pointer on the line counts as on what
+    /// changed and is not held. FAILS at 0f06c0b470.
+    #[test]
+    fn reviewer_a_refusal_in_a_profile_row_moves_no_range_door_under_the_pointer() {
+        let mut d = empty("rev-d-hold-profile", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        let width = right_of(&d, "width = ");
+        d.click_at(width, egui::PointerButton::Primary, egui::Modifiers::default(), 1)
+            .expect("the width field");
+        d.key(egui::Key::A, egui::Modifiers { ctrl: true, command: true, ..Default::default() })
+            .expect("select all");
+        // The pointer on the range line's `height` door, under the row.
+        let door = d.find("height", 0).expect("the range line's height door");
+        d.move_to(door);
+        d.settle().expect("settles");
+        let before = d.find("height", 0).expect("still there");
+        d.type_text("zz").expect("types");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE).expect("commits");
+        let after = d.find("height", 0).expect("the door, after");
+        assert!(
+            (after.y - before.y).abs() <= 1.0,
+            "the door under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            d.dump()
+        );
+    }
+
+    /// **The contrast: a slot row's refused note is a block of its
+    /// own** (`pane/properties.rs:1525`), so the fold under an
+    /// extrude's distance row is held when a refusal arrives above it.
+    /// Passes at 0f06c0b470.
+    #[test]
+    fn reviewer_a_refusal_in_a_slot_row_moves_no_fold_under_the_pointer() {
+        let mut d = empty("rev-d-hold-slot", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        d.click("Extrude", 0).expect("extrude");
+        d.settle().expect("settles");
+        let field = right_of(&d, "distance");
+        d.click_at(field, egui::PointerButton::Primary, egui::Modifiers::default(), 1)
+            .expect("the distance field");
+        d.key(egui::Key::A, egui::Modifiers { ctrl: true, command: true, ..Default::default() })
+            .expect("select all");
+        let fold = d.find("Reads (Profile 1)", 0).expect("the Reads fold");
+        d.move_to(fold);
+        d.settle().expect("settles");
+        let before = d.find("Reads (Profile 1)", 0).expect("still there");
+        d.type_text("zz").expect("types");
+        d.key(egui::Key::Enter, egui::Modifiers::NONE).expect("commits");
+        let after = d.find("Reads (Profile 1)", 0).expect("the fold, after");
+        assert!(
+            (after.y - before.y).abs() <= 1.0,
+            "the fold under the pointer stayed put: {before:?} -> {after:?}\n{}",
+            d.dump()
+        );
+    }
+
+    /// **S5's pinned header keeps its Delete reachable in a narrow
+    /// pane**: the header is drawn outside the pane's scroll, so a
+    /// Delete wider than the pane is cut and cannot be scrolled to.
+    /// FAILS at 0f06c0b470 (about 32 of 187 points shown at 600).
+    #[test]
+    fn reviewer_the_pinned_delete_is_whole_in_a_narrow_pane() {
+        let mut d = empty("rev-d-s5", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add rectangle loop");
+        d.click("Revolve", 0).expect("revolve");
+        d.settle().expect("settles");
+        d.click("Profile 1", 0).expect("the profile's box");
+        d.settle().expect("settles");
+        d.resize(egui::vec2(600.0, 900.0));
+        d.settle().expect("settles");
+        let label = "Delete and 1 dependent feature";
+        let (whole, shown) = painted(&d, label);
+        let shown = shown.unwrap_or(egui::Rect::NOTHING);
+        assert!(
+            shown.width() + 1.0 >= whole.width(),
+            "{label} is whole on screen: {shown:?} of {whole:?}\n{}",
+            d.dump_all()
+        );
+    }
+
+    /// **S2 as the first review reported it**: a new profile whose
+    /// only loop is an open path greys Extrude with the editor's own
+    /// reason, not "no loop yet". FAILS at 0f06c0b470.
+    #[test]
+    fn reviewer_an_open_path_only_profile_greys_the_sweep_with_the_editors_reason() {
+        let mut d = empty("rev-d-s2", egui::vec2(1400.0, 900.0));
+        profile_with(&mut d, "Add path loop");
+        assert!(d.dump().contains("loop 0 is not closed"), "premise: {}", d.dump());
+        d.hover("Extrude", 0).expect("the inspector's Extrude");
+        let dump = d.dump();
+        assert!(
+            !dump.contains("the profile has no loop yet"),
+            "Extrude says the editor's reason, not no loop: {dump}"
+        );
+    }
+}
