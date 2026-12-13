@@ -18063,7 +18063,7 @@ enum Pencil {
 /// pencil's own read of a conic's centre, beside [`planes_through`]'s.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "the pencil's plane through a conic edge's centre, merged by one exact centre value (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn arc_plane(r: &Rim) -> Option<(Point3<Interval>, Vec3<Interval>)> {
     match r.arc.as_ref()? {
@@ -18626,7 +18626,7 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// these are tried among the other separators is [`departure`]'s list.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "the pencil's plane through a conic edge's centre, merged by one exact centre value, and a circle's sphere on its axis (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn planes_through(
     x: &Piece<'_>,

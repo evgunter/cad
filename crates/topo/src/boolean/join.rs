@@ -2795,7 +2795,7 @@ fn germ_loops<T: crate::props::AtRestPolicy>(
 /// pair's crossing).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a section loop's turning axis, a datum (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn germ_section_loops<T: crate::props::AtRestPolicy>(
     sections: &super::section_table::SectionTable<T>,
@@ -4110,7 +4110,7 @@ pub(super) enum PkSection<T: geom_core::Real> {
 /// lines are no lines.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a section loop's turning axis, a datum (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 pub(super) fn pk_section<T: Decide>(
     plane: &geom::Surface<T>,

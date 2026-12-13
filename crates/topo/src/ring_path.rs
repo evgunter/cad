@@ -1597,7 +1597,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a meridian circle's stored centre, the point the crest's plane is minted through: a datum (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
@@ -2264,7 +2264,7 @@ fn resolution<T: Real>(points: &[Point3<T>]) -> T {
 /// rounding its stored semi-axes and far centre amplify.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "stored circle centres among the terms a path's readings are charged the spread of, while those readings read them (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn path_resolution<T: Decide>(path: &Path<T>, arcs: &[LoopArc<T>]) -> T {
     let mut points = Vec::with_capacity(3 * path.pieces.len() + arcs.len());
@@ -2341,7 +2341,7 @@ fn segment_misses<T: Decide>(
 /// are charged `slack` ([`charge`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "two conics' centres compared for one circle: the same-locus door's (work/conic/two-conics-are-compared-through-three-doors.md)"
 )]
 fn misses_in_plane<T: Decide>(
     p: &CircleArc<T>,
@@ -4165,6 +4165,51 @@ mod tests {
             }
         }
         assert!(asked > 1000, "{asked} paths");
+    }
+
+    /// **A section arc's plane stands on the arc, not at its derived
+    /// centre** ([`LoopArc::plane`]): an ellipse held on its arc at a
+    /// tilted anchor `S`, semi-axes up to the edge certificate's size
+    /// limit, a short arc beside the anchor. The plane's origin lies off
+    /// the conic's true plane (through `S`, normal to the stored axis) by
+    /// its exact height over it ([`Expansion::difference_dot`]); a point
+    /// of the arc rounds at the arc's scale and the anchor's coordinates,
+    /// the derived centre at the semi-axis's. Red where the plane is read
+    /// from `Conic::frame`: its origin stands 1e-13 m off at `a = 1e4`,
+    /// and 4e-11 m at `1.7e6`, where a point of the arc stands 2e-16 m.
+    #[test]
+    fn a_section_arcs_plane_stands_on_its_arc() {
+        use geom_core::exact::Expansion;
+        let anchor = Point3::new(40.3, -7.1, 3.7);
+        let axis = Vec3::new(0.3, -0.7, 0.648_074_069_840_786);
+        let toward = Vec3::new(0.7, 0.3, 0.0);
+        for a in [1e2, 1e3, 1e4, 1e5, 1e6, 1.7e6] {
+            let carrier = geom::Curve3::ellipse_anchored(
+                anchor,
+                axis,
+                toward,
+                (
+                    geom_core::Size::fixture(a),
+                    geom_core::Size::fixture(0.6 * a),
+                ),
+            )
+            .expect("an ellipse");
+            let n = carrier.conic().expect("a conic").axis();
+            let arc = LoopArc::of(&carrier, (-3.0 / a, 2.0 / a)).expect("a conic arc");
+            let o = arc.plane().expect("a conic arc has a plane").plane.origin();
+            let off = Expansion::difference_dot(
+                [o.x, o.y, o.z],
+                [anchor.x, anchor.y, anchor.z],
+                [n.x, n.y, n.z],
+            )
+            .estimate()
+            .abs();
+            let scale = (anchor - Point3::origin()).norm() + 3.0;
+            assert!(
+                off <= 8.0 * f64::EPSILON * scale,
+                "a = {a:e}: the plane's origin stands {off:e} off the arc's plane"
+            );
+        }
     }
 }
 

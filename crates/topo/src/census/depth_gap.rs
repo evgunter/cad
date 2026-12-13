@@ -172,7 +172,7 @@ impl<T: geom_core::Real> Read<T> {
 /// ([`face_read`]).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a boundary conic's axis line proposed as a depth site, whose gaps are charged their rounding at the faces' reach: Centre::axis_line's (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 fn read_under<T: geom_brep::ScalarLanes>(body: &Body<T>, f: FaceKey, cover: Cover<T>) -> Read<T> {
     let face = body.proven_face(f);

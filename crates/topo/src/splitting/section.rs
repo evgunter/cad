@@ -286,7 +286,7 @@ impl<T: Real> std::error::Error for SectionError<T> {}
 /// reads of the same loops).
 #[expect(
     clippy::disallowed_methods,
-    reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
+    reason = "a reporter charting a section conic in centre form (work/conic/topos-reporters-and-turning-axes-of-a-conic-read-its-centre-and-wait-on-the-centre-datum.md)"
 )]
 pub fn plane_section<F: crate::FinishedBody>(
     operand: &F,
