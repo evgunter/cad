@@ -99,7 +99,7 @@ use geom_core::{
 use crate::krawczyk::{
     det3, image, inverse3, mag, meet3, midpoint, midpoints, norm, solution_reach,
 };
-use crate::roots::{Unsettled, unadmitted};
+use crate::roots::Unsettled;
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
 
 /// Why [`isolate`] or [`settle`] gave no answer.
@@ -1135,43 +1135,53 @@ fn held(found: &[Found], ends: &[Cell], x: Cell) -> bool {
 /// A meeting's box that does not hold its own middle: the walk's fault.
 const BOX_MISSES_ITS_MIDDLE: &str = "spline face: a meeting's box does not hold its middle";
 
-/// What [`admit_in_box`] admits: the parameter with the check's reach,
-/// and the carrier's point there.
+/// **The enclosure a meeting's stored parameter is admitted inside**
+/// (`geom_core::solved::Encloses`): the carrier's parameters of the box
+/// [`isolate`] proved holds the meeting as the one solution, and an upper
+/// bound on the carrier's speed wherever the walk read it. Only
+/// [`settle`] makes one, from the walk's own [`Isolated`].
+#[derive(Clone, Copy, Debug)]
+struct MeetingBox {
+    within: (f64, f64),
+    speed: f64,
+}
+
+impl geom_core::solved::Encloses for MeetingBox {
+    fn over(&self) -> (f64, f64) {
+        self.within
+    }
+
+    /// The span's length over the box: its speed times its width.
+    fn length(&self) -> f64 {
+        (exact(self.speed) * (exact(self.within.1) - exact(self.within.0))).hi()
+    }
+}
+
+/// What [`admit_in_box`] admits: the parameter with its reach, and the
+/// carrier's point there.
 type InBox<T> = (Admitted<T>, Point3<T>);
 
 /// **The check a meeting's stored parameter is admitted by**
-/// ([`settle`]): `candidate` lies in `within`, the parameters of the box
-/// the walk proved the meeting the one solution of, and the carrier's
+/// ([`settle`]): `candidate` lies in the meeting's box, and the carrier's
 /// point there is within the band's zero of `foot`, the chart's point at
-/// the box's middle (`spline_face_root_on`).
-///
-/// The reach it states is the span's length over the box, `speed` times
-/// its width, and it is the check's own: no parameter outside the box is
-/// admitted, whatever its point reads, so every candidate the check
-/// admits lies within that length of any other. `None` for a candidate
-/// outside the box, which is no candidate of this meeting.
+/// the box's middle (`spline_face_root_on`). The reach is the box's
+/// length along the span.
 fn admit_in_box<T: geom_core::Certifies>(
     carrier: &Curve3<T>,
     foot: Point3<T>,
-    within: (f64, f64),
-    speed: f64,
+    held: MeetingBox,
     candidate: f64,
     band: Band,
-) -> Option<Result<InBox<T>, Unadmitted>> {
-    if !(within.0 <= candidate && candidate <= within.1) {
-        return None;
-    }
-    let along = (exact(speed) * (exact(within.1) - exact(within.0))).hi();
+) -> Result<InBox<T>, Unadmitted> {
     // Definitely off at the located meeting: the enclosure's point is not
     // resolved to the band.
-    Some(decide_admit("spline_face_root_on", candidate, band, |t| {
+    decide_admit("spline_face_root_on", candidate, &held, band, |t| {
         let point = carrier.eval(t);
         Checked {
             residual: Margin::of((point - foot).norm()),
-            reach: along,
             witness: point,
         }
-    }))
+    })
 }
 
 /// **The meetings strictly inside the span**, ascending, from what
@@ -1181,8 +1191,8 @@ fn admit_in_box<T: geom_core::Certifies>(
 /// parameter whose point reads ON the chart, with the chart point it was
 /// found at, not an enclosure of the true meeting.
 ///
-/// The stored parameter is the middle of the meeting's box, and its
-/// check admits no parameter outside the box ([`admit_in_box`]), so each
+/// The stored parameter is the middle of the meeting's box, and the
+/// door admits no parameter outside the box ([`MeetingBox`]), so each
 /// placing is decided for all the box holds
 /// ([`geom_core::solved::decide_reaching`]): the span's length over the
 /// box is the meeting's reach, and a meeting is apart from an end, or
@@ -1213,9 +1223,17 @@ pub fn settle<T: geom_core::Certifies>(
         }
         let [tm, um, vm] = root.mid();
         let foot = chart.eval_at(um, vm);
-        let (t, point) = admit_in_box(carrier, foot, root.0[0], isolated.speed, tm, band)
-            .ok_or(SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE))?
-            .map_err(|refused| unadmitted(refused, SplineFaceRefusal::Escalated))?;
+        let held = MeetingBox {
+            within: root.0[0],
+            speed: isolated.speed,
+        };
+        let (t, point) =
+            admit_in_box(carrier, foot, held, tm, band).map_err(|refused| match refused {
+                Unadmitted::Outside { .. } => SplineFaceRefusal::Fault(BOX_MISSES_ITS_MIDDLE),
+                Unadmitted::Off { row, .. } => Unsettled::Meter { row }.into(),
+                Unadmitted::Unbounded { .. } => Unsettled::Reach.into(),
+                Unadmitted::Undecided(diag) => SplineFaceRefusal::Escalated(diag),
+            })?;
         let (t, reach) = t.into_parts();
         let along = reach.along();
         let mut at_end = false;

@@ -150,9 +150,6 @@ pub enum ValueAnswer {
 /// Why a moved corner is not a root of a surface along an edge.
 #[derive(Clone, Debug)]
 pub enum CornerVerdict<T: Real> {
-    /// The spline root's section refused, verbatim — a graze among
-    /// them ([`SsiError::BoundaryGraze`]).
-    Ssi(SsiError),
     /// The surface meets the edge's carrier at a vanishing angle: the
     /// sine between the carrier and the surface is decided zero.
     Graze {
@@ -161,6 +158,17 @@ pub enum CornerVerdict<T: Real> {
     },
     /// The surface does not meet the carrier near the corner.
     NoRoot,
+    /// A stretch of the carrier the crossing table did not read, away
+    /// from its ends, or meetings read beside an unread end.
+    Unread {
+        /// Why the stretch was not read.
+        why: geom_brep::curve_face::CrossWhy,
+    },
+    /// The storing door refused the crossing the table proposed.
+    Unstored {
+        /// The door's refusal.
+        why: geom_brep::curve_face::StoreRefusal,
+    },
     /// The door does not solve this root, in its own words.
     Unsupported {
         /// What the door could not do.
@@ -171,28 +179,33 @@ pub enum CornerVerdict<T: Real> {
 impl<T: Real> core::fmt::Display for CornerVerdict<T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Ssi(e) => write!(f, "the corner's section refused: {e}"),
             Self::Graze { sine } => write!(
                 f,
                 "the moved surface grazes the edge (the sine between them is {sine:?})"
             ),
             Self::NoRoot => f.write_str("the moved surface does not meet the edge near the corner"),
+            Self::Unread { why } => write!(
+                f,
+                "the edge's crossing with the moved surface was not read: {why:?}"
+            ),
+            Self::Unstored { why } => write!(
+                f,
+                "the edge's crossing with the moved surface could not be kept: {}",
+                why.said()
+            ),
             Self::Unsupported { what } => f.write_str(what),
         }
     }
 }
 
-/// A spline root's answer at the lane's scalar `T`: the parameter, or
-/// where the carrier stops short of the surface. The one lane is
-/// [`SectionLane::f64`], so the root a run stores is the `f64` solver's
-/// own number, admitted by no check at `T` (the corner's pairwise
-/// agreement is its check). The type does not hold this: a
-/// `SplineRoot<T>` can be built at any `T`
-/// (`work/scalar/stored-solved-values-whose-check-differs-in-kind-are-not-behind-the-door.md`).
+/// A spline root's answer at the lane's scalar `T`: the crossing the
+/// storing door admitted (`geom_brep::curve_face::StoresCrossing`), its
+/// parameter held beside the reach its enclosure bounds, or where the
+/// carrier stops short of the surface.
 #[derive(Clone, Copy, Debug)]
-pub enum SplineRoot<T> {
-    /// The surface meets the carrier at this parameter.
-    At(T),
+pub enum SplineRoot<T: Real> {
+    /// The surface meets the carrier at this stored crossing.
+    At(geom_brep::curve_face::Stored<T>),
     /// No root on the carrier's domain. `near_gap` is the distance from
     /// the carrier's end nearer the seed to the surface, and `near` is
     /// whether that end is the closer of the two to it — the surface
@@ -227,9 +240,8 @@ pub struct SectionLane<T: geom_core::Certifies> {
     ) -> Result<Result<NurbsCurve3<T>, SectionVerdict>, Indeterminate>,
     root: fn(
         &Surface<T>,
-        &NurbsCurve3<T>,
+        &std::sync::Arc<NurbsCurve3<T>>,
         T,
-        geom_core::Lever<T>,
         Band,
     ) -> Result<SplineRoot<T>, CornerVerdict<T>>,
     pair: for<'w, 's> fn(
@@ -384,9 +396,8 @@ pub trait SectionLaneOf<T: Real>:
     fn root(
         self,
         plane: &Surface<T>,
-        carrier: &NurbsCurve3<T>,
+        carrier: &std::sync::Arc<NurbsCurve3<T>>,
         seed: T,
-        extent: geom_core::Lever<T>,
         band: Band,
     ) -> Result<SplineRoot<T>, CornerVerdict<T>>;
 }
@@ -421,12 +432,11 @@ impl<T: geom_core::Certifies> SectionLaneOf<T> for SectionLane<T> {
     fn root(
         self,
         plane: &Surface<T>,
-        carrier: &NurbsCurve3<T>,
+        carrier: &std::sync::Arc<NurbsCurve3<T>>,
         seed: T,
-        extent: geom_core::Lever<T>,
         band: Band,
     ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
-        (self.root)(plane, carrier, seed, extent, band)
+        (self.root)(plane, carrier, seed, band)
     }
 }
 
@@ -460,9 +470,8 @@ impl<T: Real> SectionLaneOf<T> for geom_core::NoLane {
     fn root(
         self,
         _plane: &Surface<T>,
-        _carrier: &NurbsCurve3<T>,
+        _carrier: &std::sync::Arc<NurbsCurve3<T>>,
         _seed: T,
-        _extent: geom_core::Lever<T>,
         _band: Band,
     ) -> Result<SplineRoot<T>, CornerVerdict<T>> {
         match self {}
@@ -1078,19 +1087,13 @@ pub fn root_along(
     band: Band,
 ) -> Result<Result<f64, CornerVerdict<f64>>, Indeterminate> {
     match (surface, carrier) {
-        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => Ok(
-            match SectionLane::f64().root(
-                surface,
-                spline,
-                seed,
-                crate::replace_face::corner_arm(region.0, region.1.0, region.1.1),
-                band,
-            ) {
-                Ok(SplineRoot::At(t)) => Ok(t),
+        (Surface::Plane { .. }, Curve3::Nurbs(spline)) => {
+            Ok(match SectionLane::f64().root(surface, spline, seed, band) {
+                Ok(SplineRoot::At(stored)) => Ok(stored.into_parts().0),
                 Ok(SplineRoot::Short { .. }) => Err(CornerVerdict::NoRoot),
                 Err(verdict) => Err(verdict),
-            },
-        ),
+            })
+        }
         _ => analytic_root(surface, carrier, seed, region, band),
     }
 }
@@ -1612,72 +1615,84 @@ fn certified_speed(c: &NurbsCurve3<f64>) -> f64 {
     )
 }
 
-/// **The plane's root along a spline carrier** nearest `seed`: the
-/// boundary section's isolated root, refined in its bracket, or where
-/// the carrier stops short of the plane. A graze refuses by the
-/// section's own name ([`SsiError::BoundaryGraze`]).
-fn plane_spline_root(
+/// **The plane's root along a spline carrier** nearest `seed`: a
+/// crossing the curve × face table proposes over the carrier's whole
+/// domain (the ring composite, a spline against a plane), stored through
+/// the storing door (`geom_brep::curve_face::StoresCrossing`), which
+/// admits it inside the bracket its walk proved and hands it on with that
+/// bracket's reach. Where the carrier meets the plane nowhere it reads,
+/// or only within the band of one of its ends, where it stops short of
+/// the plane: the corner holds that end to ε (`corner_of_root`).
+///
+/// A carrier lying in the plane, or touching it, is refused, as is an
+/// unread stretch away from the ends ([`CornerVerdict::Unread`]) and a
+/// crossing the door does not admit ([`CornerVerdict::Unstored`]).
+pub(crate) fn plane_spline_root(
     plane: &Surface<f64>,
-    carrier: &NurbsCurve3<f64>,
+    spline: &std::sync::Arc<NurbsCurve3<f64>>,
     seed: f64,
-    extent: geom_core::Lever<f64>,
     band: Band,
 ) -> Result<SplineRoot<f64>, CornerVerdict<f64>> {
-    let Surface::Plane { frame, .. } = *plane else {
+    use geom_brep::curve_face::{Meeting, Pose, cross};
+    let Surface::Plane { frame } = *plane else {
         return Err(CornerVerdict::Unsupported {
             what: "a moved surface's root along a spline edge is solved for a plane only",
         });
     };
-    let (origin, normal) = (frame.origin(), frame.axis());
-    let speed = certified_speed(carrier);
-    let section = geom_brep::boundary_section(
-        carrier,
-        &frame,
-        SupSpeed::new(speed),
-        band.zero(),
-        extent.length(),
-        band,
-    )
-    .map_err(CornerVerdict::Ssi)?;
-    let roots = match section {
-        BoundarySection::Roots {
-            interior,
-            at_start,
-            at_end,
-        } => at_start
-            .into_iter()
-            .chain(interior)
-            .chain(at_end)
-            .collect::<Vec<_>>(),
-        BoundarySection::On { .. } => {
-            return Err(CornerVerdict::Unsupported {
-                what: "the edge lies in the moved plane",
-            });
-        }
+    let carrier = Curve3::Nurbs(std::sync::Arc::clone(spline));
+    let domain = spline.knot_values().domain();
+    let span = geom_brep::curve_pair::Span::new(&carrier, domain);
+    let (found, windows) = match cross(&span, plane, band) {
+        Ok(read) => match read.pose {
+            Pose::Lies(_) => {
+                return Err(CornerVerdict::Unsupported {
+                    what: "the edge lies in the moved plane",
+                });
+            }
+            Pose::Tangent(_) => return Err(CornerVerdict::Graze { sine: 0.0 }),
+            Pose::Apart | Pose::Isolated(_) | Pose::Through(_) => (read.meetings, Vec::new()),
+        },
+        Err(refusal) => (refusal.found, refusal.windows),
     };
-    let near = |r: &&geom_brep::ssi::SectionRoot| {
-        let (a, b) = r.bracket;
-        (geom::mid_param(a, b) - seed).abs()
-    };
-    if let Some(root) = roots.iter().min_by(|a, b| near(a).total_cmp(&near(b))) {
-        return Ok(SplineRoot::At(bisect(
-            carrier,
-            origin,
-            normal,
-            root.bracket,
-        )));
+    // A window that reaches an end holds the end's own reading, which the
+    // corner decides at ε; any other is an unread stretch of the carrier.
+    if let Some(unread) = windows
+        .iter()
+        .find(|w| w.window.0 > domain.0 && w.window.1 < domain.1)
+    {
+        return Err(CornerVerdict::Unread { why: unread.why });
     }
-    let (lo, hi) = carrier.domain();
-    let (near_end, far_end) = if (seed - lo).abs() <= (seed - hi).abs() {
-        (lo, hi)
+    let off = |v: f64| (seed - v).abs();
+    if windows.is_empty()
+        && let Some(nearest) = found.iter().min_by(|a, b| {
+            let at = |m: &Meeting<f64>| off(m.place.value());
+            at(a).total_cmp(&at(b))
+        })
+    {
+        return nearest
+            .place
+            .stored(&span, plane, band)
+            .map(SplineRoot::At)
+            .map_err(|why| CornerVerdict::Unstored { why });
+    }
+    if !found.is_empty() {
+        // Meetings read beside a window at an end: which the corner takes
+        // is not read.
+        return Err(CornerVerdict::Unread {
+            why: windows[0].why,
+        });
+    }
+    let (origin, normal) = (frame.origin(), frame.axis());
+    let gap = |t: f64| geom::plane_offset(origin, normal, carrier.eval(t)).abs();
+    let (near_end, far_end) = if off(domain.0) <= off(domain.1) {
+        (domain.0, domain.1)
     } else {
-        (hi, lo)
+        (domain.1, domain.0)
     };
-    let phi = |t: f64| geom::plane_offset(origin, normal, carrier.eval(t)).abs();
     Ok(SplineRoot::Short {
         end: near_end,
-        near_gap: phi(near_end),
-        near: phi(near_end) <= phi(far_end),
+        near_gap: gap(near_end),
+        near: gap(near_end) <= gap(far_end),
     })
 }
 
@@ -1695,7 +1710,7 @@ mod wiring {
         ) {
             return Err("section is not `plane_wall_section`");
         }
-        if !std::ptr::fn_addr_eq(lane.root, plane_spline_root as fn(_, _, _, _, _) -> _) {
+        if !std::ptr::fn_addr_eq(lane.root, plane_spline_root as fn(_, _, _, _) -> _) {
             return Err("root is not `plane_spline_root`");
         }
         if !std::ptr::fn_addr_eq(lane.pair, pair_section as fn(_, _, _, _, _, _) -> _) {
@@ -2201,14 +2216,10 @@ mod rational_carriers {
         let plane = Surface::Plane {
             frame: geom::Frame::new(Point3::new(0.5, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
-        match plane_spline_root(
-            &plane,
-            &arc,
-            0.6,
-            geom_core::test_support::fixture_lever(1.0),
-            band(),
-        ) {
-            Ok(SplineRoot::At(t)) => {
+        let arc = std::sync::Arc::new(arc);
+        match plane_spline_root(&plane, &arc, 0.6, band()) {
+            Ok(SplineRoot::At(stored)) => {
+                let (t, _, _) = stored.into_parts();
                 let p = arc.eval(t);
                 assert!(
                     (p.x - 0.5).abs() <= 1e-9 && (p.y - 0.75f64.sqrt()).abs() <= 1e-9,

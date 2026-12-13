@@ -576,7 +576,13 @@ fn a_stored_crossing_is_admitted_by_its_check_at_interval() {
 /// its reach is a float step, so the crossing reads inside: `t*` stands
 /// two hundred zero bands from the end, past its escalation. The other
 /// two parameters lie outside that bracket and are no candidates of the
-/// root: the door refuses them ([`crate::curve_face::StoreRefusal::OutsideBracket`]).
+/// root: the door refuses them (`geom_core::solved::Unadmitted::Outside`),
+/// as it does the scalars either side of the bracket. The stored
+/// crossing's reach is the bracket's length.
+///
+/// Mutants: the door widening the enclosure by the band's zero (the
+/// reach moves, and the scalars beside it are admitted), or admitting a
+/// candidate within a band outside it.
 /// The same crossing at the span's middle is inside.
 #[test]
 fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
@@ -637,12 +643,29 @@ fn admissible_candidates_of_one_shallow_crossing_place_one_way_or_refuse() {
     let Place::Proposed(found) = meeting.place else {
         panic!("a searched crossing is proposed");
     };
-    for candidate in &candidates[1..] {
+    // The search's own candidate is stored with the bracket's length for
+    // its reach, and the scalars beside the bracket are no candidates.
+    let Ok(stored) = meeting.place.stored(&span, &ground(), band()) else {
+        panic!("the door stores the search's own candidate");
+    };
+    let crate::curve_face::Candidates::Within(reach) = stored.into_parts().2 else {
+        panic!("a searched crossing is stored with its reach");
+    };
+    assert!(
+        reach.along().to_bits() == along.metres().to_bits(),
+        "the reach is the bracket's length: {} against {}",
+        reach.along(),
+        along.metres()
+    );
+    let beside = [lo.next_down(), hi.next_up()];
+    for candidate in candidates[1..].iter().chain(&beside) {
         let moved = Place::Proposed(found.moved_to(&carrier, *candidate));
         assert!(
             matches!(
                 moved.stored(&span, &ground(), band()),
-                Err(StoreRefusal::OutsideBracket { .. })
+                Err(StoreRefusal::Unadmitted(
+                    geom_core::solved::Unadmitted::Outside { .. }
+                ))
             ),
             "{candidate} lies outside the bracket: no candidate of the root"
         );

@@ -2549,7 +2549,8 @@ fn rooted(
                 Ok(Err(
                     topo::CornerVerdict::NoRoot
                     | topo::CornerVerdict::Graze { .. }
-                    | topo::CornerVerdict::Ssi(_),
+                    | topo::CornerVerdict::Unread { .. }
+                    | topo::CornerVerdict::Unstored { .. },
                 )) => decided = true,
                 Err(source) => {
                     unsettled.get_or_insert(source);

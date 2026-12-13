@@ -4792,9 +4792,12 @@ fn gap_within_eps_reaching<T: Decide>(
 /// than the face reaches past the edge. On any other carrier the
 /// verdict refuses the corner.
 ///
-/// The root and a short root's end are the lane's own numbers
-/// ([`crate::offset_derive::SplineRoot`]); the lane measures its gap in
-/// `f64`, so the gap enters as a computed value.
+/// The root is the crossing the storing door admitted, and a short
+/// root's end the carrier's own end knot
+/// ([`crate::offset_derive::SplineRoot`]); whether either is the corner
+/// is decided at it, by the corner's pairwise agreement within ε. The
+/// lane measures a short root's gap as an `f64` bound, so the gap enters
+/// as a computed value.
 #[allow(clippy::type_complexity)]
 fn corner_of_root<T: Decide>(
     root: Result<crate::offset_derive::SplineRoot<T>, crate::offset_derive::CornerVerdict<T>>,
@@ -4805,7 +4808,7 @@ fn corner_of_root<T: Decide>(
 ) -> Result<Result<T, crate::offset_derive::CornerVerdict<T>>, ReplaceFaceError<T>> {
     use crate::offset_derive::SplineRoot;
     match root {
-        Ok(SplineRoot::At(t)) => Ok(Ok(t)),
+        Ok(SplineRoot::At(stored)) => Ok(Ok(stored.into_parts().0)),
         Ok(SplineRoot::Short {
             end,
             near_gap,
@@ -5013,13 +5016,7 @@ fn solve_corners<T: Decide>(
                                         scalar: T::NAME,
                                     })?;
                                 match corner_of_root(
-                                    lane.root(
-                                        surface,
-                                        spline,
-                                        seed,
-                                        corner_arm(&inc.carrier, inc.span.0, inc.span.1),
-                                        band,
-                                    ),
+                                    lane.root(surface, spline, seed, band),
                                     (vertex, edge, inc.derived),
                                     d,
                                     band,
@@ -7092,7 +7089,7 @@ mod pair_over_its_span_rows {
 /// `(-1, 0, 0) → (0, 0, 0)` on `[0, 1]`: where a plane past its end is
 /// taken as the corner, and what a surface the lane does not root does.
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod spline_corner {
     use geom::{NurbsCurve3, Surface};
     use geom_core::spline::KnotVector;
@@ -7127,9 +7124,14 @@ mod spline_corner {
     ) -> Result<Result<f64, CornerVerdict<f64>>, ReplaceFaceError<f64>> {
         let tol = Tol::witness();
         let (spline, band) = (segment(), Band::linear(tol).unwrap());
-        let extent = geom_core::test_support::fixture_lever(1.0);
         corner_of_root(
-            SectionLaneOf::root(SectionLane::f64(), surface, &spline, 1.0, extent, band),
+            SectionLaneOf::root(
+                SectionLane::f64(),
+                surface,
+                &std::sync::Arc::new(spline),
+                1.0,
+                band,
+            ),
             (VertexKey::default(), EdgeKey::default(), derived),
             0.1,
             band,
@@ -7186,6 +7188,97 @@ mod spline_corner {
                 "derived {derived}: a gap of {gap:e} refuses, got {got:?}"
             );
         }
+    }
+
+    /// **A corner's root inside the carrier is a crossing the storing door
+    /// admitted, at `f64` and at `Interval`.** The plane `x = −0.3` crosses
+    /// the segment at `t = 0.7`. The ring composite proposes the crossing,
+    /// the door admits it inside the bracket its walk closed on, and the
+    /// corner stores the admitted parameter: at `f64` the root a bisection
+    /// to adjacent scalars gives, its point on the plane; at `Interval` one
+    /// number for the family, inside the same bracket. Its reach is the
+    /// bracket's length, far inside the band's zero.
+    ///
+    /// Mutants: the door widening the enclosure by the band's zero (the
+    /// reach is a band long), or the root stored outside the door (no
+    /// reach is handed on).
+    #[test]
+    fn a_corner_root_inside_the_carrier_is_admitted_through_the_crossing_door() {
+        use crate::offset_derive::{SplineRoot, plane_spline_root};
+        use geom_brep::curve_face::Candidates;
+        use geom_core::{Bounds, Interval};
+        let (tol, band) = (Tol::witness(), band());
+        let spline = std::sync::Arc::new(segment());
+        let carrier = geom::Curve3::Nurbs(std::sync::Arc::clone(&spline));
+        let plane = across(-0.3);
+        let at_f64 = match plane_spline_root(&plane, &spline, 1.0, band) {
+            Ok(SplineRoot::At(stored)) => stored,
+            other => panic!("the plane crosses the segment inside: {other:?}"),
+        };
+        let (t, point, candidates) = at_f64.into_parts();
+        let Candidates::Within(reach) = candidates else {
+            panic!("a searched crossing is stored with its reach: {candidates:?}");
+        };
+        assert!(
+            (t - 0.7).abs() <= 1e-15 && (point.x + 0.3).abs() <= 1e-15,
+            "the root at 0.7, its point on the plane: {t} at {point:?}"
+        );
+        assert!(
+            reach.along() < 1e-6 * band.zero(),
+            "the reach is the bracket's length, a few scalars: {}",
+            reach.along()
+        );
+        let stored = corner_of_root(
+            plane_spline_root(&plane, &spline, 1.0, band),
+            (VertexKey::default(), EdgeKey::default(), false),
+            0.1,
+            band,
+            tol,
+        );
+        assert!(
+            matches!(stored, Ok(Ok(s)) if s.to_bits() == t.to_bits()),
+            "the corner stores the admitted root: {stored:?}"
+        );
+
+        // At `Interval`, the same crossing door: the table's proposal
+        // stored through the door, and the corner storing what it admits.
+        let point = |x: f64| Interval::from_bounds(x, x);
+        let carrier = carrier.map_scalar(geom_core::lift::Stated(&point));
+        let plane = plane.map_scalar(geom_core::lift::Stated(&point));
+        let span = geom_brep::curve_pair::Span::new(&carrier, (point(0.0), point(1.0)));
+        let read = geom_brep::curve_face::cross(&span, &plane, band).expect("the crossing reads");
+        let [meeting] = &read.meetings[..] else {
+            panic!("one crossing at Interval: {:?}", read.meetings);
+        };
+        let at_interval = meeting
+            .place
+            .stored(&span, &plane, band)
+            .expect("the door admits it at Interval");
+        let (ti, _, candidates) = at_interval.into_parts();
+        let Candidates::Within(reach_i) = candidates else {
+            panic!("stored with its reach: {candidates:?}");
+        };
+        assert!(
+            ti.lo().to_bits() == ti.hi().to_bits()
+                && (ti.lo() - t).abs() <= reach_i.along() + reach.along(),
+            "one number, within the two reaches of the f64 root {t}: {ti:?}"
+        );
+        assert!(
+            reach_i.along() < 1e-6 * band.zero(),
+            "a family of points spreads no further: {}",
+            reach_i.along()
+        );
+        let stored = corner_of_root(
+            Ok(SplineRoot::At(at_interval)),
+            (VertexKey::default(), EdgeKey::default(), false),
+            point(0.1),
+            band,
+            tol,
+        );
+        assert!(
+            matches!(stored, Ok(Ok(s)) if s.lo().to_bits() == ti.lo().to_bits()),
+            "the corner stores the admitted root at Interval: {stored:?}"
+        );
     }
 
     /// A cylinder, which the lane roots no spline against: a derived
