@@ -1886,7 +1886,7 @@ transition_table! {
     }
 
     #[doc = " Spelled `.to(anchor)` on a bound direction: the far-end anchor."]
-    verb FarEndTo(Point2<T>) = "to (far end)"
+    verb FarEndTo(Point2<T>) = "to"
         means "Ends a fillet's straight arrival side at an anchor point on it, and refuses at the entry, where no fillet is open."
         bind (anchor) rows {
         row {
@@ -1951,7 +1951,7 @@ transition_table! {
     }
 
     #[doc = " Spelled `.to(Start)`: the seam-fillet close (entry vertex retrimmed)."]
-    verb CloseTo = "to Start (close)"
+    verb CloseTo = "to(Start)"
         means "Closes the loop with the open fillet, which rounds the corner onto the chain's first side."
         bind {} rows {
         row {

@@ -11,9 +11,9 @@ use pncad::document::{
 };
 use pncad::geom_core::{Tell, Tol};
 use pncad::profile::{Step, Target, TipState, Verb};
-use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
+use pncad::quantity::{AngleUnit, LengthUnit};
 
-use crate::app::{GLYPH_DOWN, GLYPH_REMOVE, GLYPH_UP, ViewerBehavior};
+use crate::app::{GLYPH_HANDLE, ViewerBehavior};
 use crate::drafts::{Change, HeldEntry, ProfileEdit, Row, RowEdit};
 use crate::forms::ShapeKind;
 use crate::frame;
@@ -83,6 +83,7 @@ impl ViewerBehavior<'_> {
                 .expr_target
                 .filter(|(at, slot)| *at == node && matches!(slot, SlotId::Profile { .. }))
                 .map(|(_, slot)| (slot, self.drafts.expr_text.clone())),
+            focus: self.drafts.step_focus,
             ..FieldNews::default()
         };
         let held = news.standing.is_some();
@@ -101,6 +102,8 @@ impl ViewerBehavior<'_> {
             &mut news,
         );
         self.drafts.profile_edit = Some(edit);
+        self.drafts.step_focus = news.focus;
+        self.drafts.step_lit = news.lit;
         if let Some(op) = formed {
             self.ops.push(op);
         }
@@ -160,8 +163,9 @@ struct PaneSlots<'p, 'a> {
 }
 
 impl SlotDoors for PaneSlots<'_, '_> {
-    fn unit(&mut self, ui: &mut egui::Ui, rows: &[SlotRow]) {
-        self.pane.slot_unit_ui(ui, self.node, rows);
+    fn doors(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]) {
+        self.pane
+            .held_slot_door_menu_ui(ui, self.node, rows, self.untouched);
     }
 
     fn under(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]) {
@@ -170,16 +174,18 @@ impl SlotDoors for PaneSlots<'_, '_> {
     }
 }
 
-/// **What a committed slot's field has beside it** at the edit door:
+/// **What a committed slot's field has behind it** at the edit door:
 /// the doors an argument of a kept step has because it is a slot,
 /// each handed the committed slot's row — the slot every op they emit
 /// acts on, so what a door judges is what it acts on. Behind a trait
 /// so a row can drive [`edit_door_ui`] with no pane.
 pub(crate) trait SlotDoors {
-    /// The written-unit picker `rows` share, after their fields.
-    fn unit(&mut self, ui: &mut egui::Ui, rows: &[SlotRow]);
-    /// The doors and notes of `rows`, each with its field's name,
-    /// under the row that drew them.
+    /// The doors of `rows`, each with its field's name, in the menu
+    /// the row's handle opens: the unit each is written in, its range
+    /// and its name.
+    fn doors(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]);
+    /// A door opened from that menu, and the notes of `rows`, under
+    /// the row that drew them.
     fn under(&mut self, ui: &mut egui::Ui, rows: &[(SlotRow, String)]);
 }
 
@@ -345,39 +351,30 @@ impl ArgDoors for HeldArgs<'_, '_> {
         ) {
             self.typed.push((row, arg, entry));
         }
+        // The editor's `written in` row says the unit a bare number is
+        // read in; a value written in another unit says its own.
+        let unit = |written| props::rendering_unit(held.dimension, written, self.notation);
+        if let Some(own) = unit(held.unit).filter(|own| Some(*own) != unit(None)) {
+            ui.weak(own.symbol());
+        }
         if let Some(committed) = of(&self.committed) {
             self.drawn.push((row, committed, name.to_owned()));
         }
     }
 
-    fn unit(&mut self, ui: &mut egui::Ui, row: usize, args: &[StepArg]) {
-        let rows: Vec<SlotRow> = self
+    fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
+        let rows: Vec<(SlotRow, String)> = self
             .drawn
             .iter()
-            .filter(|(at, committed, _)| {
-                *at == row
-                    && matches!(committed.slot, SlotId::Profile { arg, .. } if args.contains(&arg))
-            })
-            .map(|(_, committed, _)| committed.clone())
+            .filter(|(at, _, _)| *at == row)
+            .map(|(_, committed, name)| (committed.clone(), name.clone()))
             .collect();
-        if let Some(doors) = self.slots.as_deref_mut()
-            && !rows.is_empty()
-        {
-            doors.unit(ui, &rows);
-            return;
-        }
-        // No committed slot to re-write yet: the units the fields are
-        // written in, said after them, as a picker would say them.
-        let held = self.rows.get(row).map_or_else(Vec::new, |held| {
-            held.iter()
-                .filter(|(arg, _)| args.contains(arg))
-                .filter_map(|(_, row)| {
-                    props::rendering_unit(row.dimension, row.unit, self.notation)
-                })
-                .collect::<Vec<_>>()
-        });
-        if let Some(said) = held_units(&held) {
-            ui.weak(said);
+        match self.slots.as_deref_mut() {
+            Some(doors) if !rows.is_empty() => {
+                doors.doors(ui, &rows);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -397,22 +394,6 @@ impl ArgDoors for HeldArgs<'_, '_> {
             doors.under(ui, &rows);
         }
     }
-}
-
-/// **What a held row says of its fields' units** where no picker can
-/// re-write them: the one unit they share, else each field's, in field
-/// order. Nothing for fields with no unit.
-fn held_units(units: &[UnitDef]) -> Option<String> {
-    let (first, rest) = units.split_first()?;
-    Some(if rest.iter().all(|unit| unit == first) {
-        first.symbol().to_owned()
-    } else {
-        units
-            .iter()
-            .map(|unit| unit.symbol())
-            .collect::<Vec<_>>()
-            .join(", ")
-    })
 }
 
 /// **What the edit door's fields hand the pane**, beside the op a
@@ -435,6 +416,12 @@ pub(crate) struct FieldNews {
     /// draft keeps it as a committed step ([`ProfileEdit::ids`]): the
     /// step whose walls the picture lights.
     pub(crate) edited: Option<StepId>,
+    /// In: a step (loop, place) to bring into view and put the keyboard
+    /// in — a segment clicked in the viewport. Out: `None` once done.
+    pub(crate) focus: Option<(usize, usize)>,
+    /// The step (loop, place) the picture lights on the drawn loop: the
+    /// one being edited, else the one whose row the pointer is over.
+    pub(crate) lit: Option<(usize, usize)>,
 }
 
 /// **The edit door's body, over its draft**: one step list
@@ -610,12 +597,25 @@ pub(crate) fn edit_door_ui(
             })
             .collect();
         let shown = list.clone();
-        let mut held = None;
-        if let Some(row) = step_rows_ui(ui, (&salt, within), tol, &mut args, &mut list, &mut held) {
+        let mut focus = RowsFocus {
+            focus: news
+                .focus
+                .filter(|(at, _)| *at == index)
+                .map(|(_, step)| step),
+            ..RowsFocus::default()
+        };
+        if let Some(row) = step_rows_ui(ui, (&salt, within), tol, &mut args, &mut list, &mut focus)
+        {
             rows.push((index, row));
         }
-        if let Some(row) = held {
+        if focus.focus.is_none() && news.focus.is_some_and(|(at, _)| at == index) {
+            news.focus = None;
+        }
+        if let Some(row) = focus.held {
             news.edited = edit.ids().get(index).and_then(|ids| *ids.get(row)?);
+        }
+        if let Some(step) = focus.lit {
+            news.lit = Some((index, step));
         }
         if unclosed(preview, index)
             && let Some((row, closed)) = closing_row(&shown)
@@ -1054,87 +1054,90 @@ impl StepRow {
     }
 }
 
-/// What a row with no verb yet shows in its verb picker.
-pub(crate) const PICK_A_VERB: &str = "pick a verb";
-
-/// **The path editor's step list**: one row per verb, plus the
-/// control that appends another — the list the profile editor draws
-/// for each loop.
+/// **The path editor's step list**: one row per step, plus the
+/// control that starts a list with none — the list the profile editor
+/// draws for each loop.
 ///
 /// **The list's shape is the caller's to change.** Fields write their
 /// numbers in place; a row inserted, removed, moved or re-verbed, or
 /// the list cleared, is answered as a [`RowEdit`] for the caller to
 /// apply — the edit door carries which committed step each row is
-/// through it ([`ProfileEdit::edit_row`]). One per frame: two buttons
-/// clicked in one frame do not compound into a move nobody asked for.
+/// through it ([`ProfileEdit::edit_row`]). One per frame: two
+/// gestures in one frame do not compound into a move nobody asked for.
 ///
 /// **Drawing it never writes a value.** A field writes back only on
 /// its own edit, and a bounded field does not pull a document value it
 /// was handed into its authoring range (`widgets::path_step_fields`'s
 /// split-circle count).
 ///
-/// Each row is `N [x] [up] [down] <verb> <the verb's fields>` — a
-/// list a person edits in place, because a chain IS a list and its
-/// order is the whole content. Changing a row's verb replaces the
-/// step with a fresh one of that verb rather than carrying
-/// numbers across: two verbs' fields mean different things (a
-/// `line`'s length is not a `turn`'s angle), so a carried number
-/// would be a guess the editor cannot check.
+/// **A step is one row**: `☰ N <verb> <its fields>`, wrapping onto a
+/// second line only where the pane is too narrow for its fields.
+/// The verb is said as a person's phrase ([`sketch::verb_phrase`]).
+/// Changing a row's verb replaces the step with a fresh one of that
+/// verb rather than carrying numbers across: two verbs' fields mean
+/// different things (a `line`'s length is not a `turn`'s angle), so a
+/// carried number would be a guess the editor cannot check.
 ///
-/// **The row number is the one the refusals use**: the step's place
-/// in its loop's program. A preview refusal reads "loop 0 step 2", and
-/// a list with nothing written on it left a reader counting rows to
-/// find which one that was. It is therefore zero-based, matching the
-/// sentence rather than matching what a list of things usually looks
-/// like, and a row with no verb yet ([`StepRow::Blank`]) has none: it
-/// is no step of the program, so the rows after it keep the numbers
-/// the program gives their steps.
+/// **The handle (`☰`) is the row's one control.** Dragging it onto
+/// another row moves the step there; clicking it opens the row's menu:
+/// insert a step after, remove it, move it a place earlier or later,
+/// and its fields' doors ([`ArgDoors::doors`]). Nothing follows a
+/// loop's close, so a closing row's menu offers no insert after it.
 ///
-/// **`+` and "Add step" add a row with no verb yet**, and picking its
-/// verb makes it a step whose numbers are placed where the row stands
+/// **The row number is the one the refusals use** and the one the
+/// viewport draws at the step's vertex: the step's place in its loop's
+/// program. A preview refusal reads "loop 0 step 2", so it is
+/// zero-based, matching the sentence. A row with no verb yet
+/// ([`StepRow::Blank`]) has none: it is no step of the program, so the
+/// rows after it keep the numbers the program gives their steps.
+///
+/// **Insert adds a row with no verb yet**, and picking its verb makes
+/// it a step whose numbers are placed where the row stands
 /// ([`sketch::placed_step`]): a leg in the middle of a loop bends out
 /// off the leg it splits rather than doubling back on it, and one at
 /// the open end of a chain turns a corner off it, at the size of what
 /// is drawn around it (`within`, the profile's drawn extent, where the
-/// loop has none of its own). A row's own picker is where it becomes
-/// something else.
+/// loop has none of its own).
 ///
-/// **The verb combo offers only what the lattice admits at that
-/// tip**, and shows the rest greyed with the tip's state as their
-/// hover text. The tip comes from replaying the rows before it
-/// ([`sketch::tip_state_at`]); what it admits is read off the
-/// kernel's own transition table ([`sketch::admits_at`]) and, for
-/// an arc spec, off its dispatcher's forms — both projected from
-/// the declarations the replay runs, so the editor keeps no copy of
-/// the lattice. A verb picked lands in the first arc form its row
-/// takes.
+/// **The verb menu offers only what the lattice admits at that
+/// tip**, each phrase beside its sentence ([`Verb::meaning`]), and
+/// shows the rest greyed with the tip's state as their hover text. The
+/// tip comes from replaying the rows before it
+/// ([`sketch::tip_state_at`]); what it admits is read off the kernel's
+/// own transition table ([`sketch::admits_at`]) and, for an arc spec,
+/// off its dispatcher's forms — both projected from the declarations
+/// the replay runs, so the editor keeps no copy of the lattice. A verb
+/// picked lands in the first arc form its row takes.
 ///
-/// Rows shown as written ([`StepRow::Written`]) keep their row's
-/// controls. The tip after one is the evaluation's, so a row past one
-/// has no tip state and admits every verb ([`sketch::admits_at`]).
+/// Rows shown as written ([`StepRow::Written`]) keep their handle. The
+/// tip after one is the evaluation's, so a row past one has no tip
+/// state and admits every verb ([`sketch::admits_at`]).
 ///
-/// The fields' doors (`args`) and `held` name a row by its step's
+/// The fields' doors (`args`) and `rows.held` name a row by its step's
 /// place in the program: `held` is set to the step whose widgets hold
 /// the keyboard focus or the drag, the doors under it included: the
-/// step being edited.
-#[must_use = "a row edit the caller drops is a click that did nothing"]
+/// step being edited. `rows.lit` is set to that step, else to the step
+/// whose row the pointer is over: the step the viewport lights.
+/// `rows.focus` is a step to bring into view and put the keyboard in
+/// (a segment clicked in the viewport); it is taken once done.
+#[must_use = "a row edit the caller drops is a gesture that did nothing"]
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
     (salt, within): (&str, Option<[[f64; 2]; 2]>),
     tol: Tol,
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
-    held: &mut Option<usize>,
+    rows: &mut RowsFocus,
 ) -> Option<RowEdit> {
     // The row edits are COLLECTED during the loop and answered after
     // it: a list cannot be reordered or shortened while it is being
     // iterated.
     let mut remove: Option<usize> = None;
-    let mut swap: Option<(usize, usize)> = None;
-    // A verb chosen in a row's combo, applied after the loop for
-    // the same reason the moves are: the probe that decides which
-    // verbs a combo may offer reads the WHOLE list, and it cannot
-    // borrow it while a row holds a mutable slice of it.
+    let mut moved: Option<(usize, usize)> = None;
+    // A verb chosen in a row's menu, applied after the loop for the
+    // same reason the moves are: the probe that decides which verbs a
+    // menu may offer reads the WHOLE list, and it cannot borrow it
+    // while a row holds a mutable slice of it.
     let mut reverb: Option<(usize, Verb, Option<TipState>)> = None;
     let mut insert: Option<usize> = None;
     // Each row's step's place in the program; a blank row's is the
@@ -1148,7 +1151,7 @@ pub(crate) fn step_rows_ui(
         })
         .collect();
     // The tip each row's step lands on, read off the replay of the
-    // steps before it. Every frame rather than only while a combo is
+    // steps before it. Every frame rather than only while a menu is
     // open, because the arc pickers grey their refused modes from
     // it too; a replay per row of a hand-authored path is cheap.
     let viewed: Vec<Step<f64>> = steps
@@ -1168,6 +1171,7 @@ pub(crate) fn step_rows_ui(
         })
         .collect();
     let last = steps.len().saturating_sub(1);
+    let list = egui::Id::new((salt, "step_rows"));
     // The held widget, and whether it has been drawn yet this pass:
     // the row it is first drawn in is the one it sits in.
     let holding = ui
@@ -1181,133 +1185,206 @@ pub(crate) fn step_rows_ui(
         })
     };
     let mut was_drawn = drawn(ui);
+    let mut hovered: Option<usize> = None;
     for (index, &state) in states.iter().enumerate() {
         let row_salt = format!("{salt}_step_{index}");
         let place = places[index];
-        let has_fields = ui
-            .horizontal(|ui| {
-                // Zero-based, because "loop 0 step 2" is; a row with
-                // no verb is no step, and has no number.
-                match &steps[index] {
-                    StepRow::Blank => ui.weak("·"),
-                    StepRow::Step(_) | StepRow::Written(..) => ui.weak(format!("{place}")),
-                };
-                if step_control(ui, GLYPH_REMOVE, "remove this step", None) {
-                    remove = Some(index);
-                }
-                let earlier_reason = (index == 0).then_some(STEP_IS_FIRST);
-                if step_control(ui, GLYPH_UP, "move this step earlier", earlier_reason) {
-                    swap = Some((index, index - 1));
-                }
-                let later_reason = (index == last).then_some(STEP_IS_LAST);
-                if step_control(ui, GLYPH_DOWN, "move this step later", later_reason) {
-                    swap = Some((index, index + 1));
-                }
-                // **Insert after this row.** A chain is written in the
-                // middle as often as at the end, so every row carries
-                // the control, and the last row's is the append. It sits
-                // in the row's own control cluster: a row's width is its
-                // verb's, so at the far end the `+` would move from row
-                // to row and, on the widest, sit past the edge of a pane
-                // that does not scroll sideways.
-                // Nothing follows a loop's close, so its row offers no
-                // insert after it.
-                let closes = !steps[index].is_blank()
-                    && sketch::tip_state_at(&viewed, (place + 1).min(viewed.len()), tol)
-                        == Some(TipState::Closed);
-                let after_reason = closes.then_some(STEP_CLOSES);
-                if step_control(ui, "+", "insert a step after this one", after_reason) {
-                    insert = Some(index + 1);
-                }
-                let verb = match &mut steps[index] {
-                    StepRow::Step(step) => Some(step.verb()),
-                    StepRow::Blank => None,
-                    StepRow::Written(words, verb) => {
-                        let label = ui.label(words.as_str());
-                        if let Some(verb) = verb {
-                            label.on_hover_text(sketch::verb_hover(*verb));
-                        }
-                        return false;
+        let blank = steps[index].is_blank();
+        // A step the viewport asked for: its row is scrolled to and its
+        // first field takes the keyboard.
+        let focusing = !blank && rows.focus == Some(place);
+        if focusing {
+            rows.focus = None;
+        }
+        let mut first = None;
+        let row = ui.horizontal_wrapped(|ui| {
+            let handle = ui
+                .add(egui::Label::new(GLYPH_HANDLE).sense(egui::Sense::click_and_drag()))
+                .on_hover_text(HANDLE_HOVER);
+            if handle.drag_started() {
+                handle.dnd_set_drag_payload(RowDrag { list, index });
+            }
+            if handle.dragged() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if handle.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
+            // Zero-based, because "loop 0 step 2" is; a row with no
+            // verb is no step, and has no number.
+            if blank {
+                ui.weak("·");
+            } else {
+                ui.weak(format!("{place}"));
+            }
+            let verb = match &mut steps[index] {
+                StepRow::Step(step) => Some(step.verb()),
+                StepRow::Blank => None,
+                StepRow::Written(words, verb) => {
+                    let label = ui.label(words.as_str());
+                    if let Some(verb) = verb {
+                        label.on_hover_text(sketch::verb_hover(*verb));
                     }
-                };
-                let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
-                    .selected_text(
-                        verb.map_or_else(|| PICK_A_VERB.to_owned(), |verb| verb.to_string()),
-                    )
-                    .width(120.0)
-                    .show_ui(ui, |ui| {
-                        for &option in Verb::ALL {
-                            let refusal = sketch::admits_at(state, option).err();
+                    return handle;
+                }
+            };
+            let combo = egui::ComboBox::from_id_salt((salt, "verb", index))
+                .selected_text(verb.map_or(PICK_A_VERB, sketch::verb_phrase))
+                .width(VERB_WIDTH)
+                // Every verb in view at once, as far as the window
+                // allows: a list scrolled past half its verbs hides the
+                // ones a person is choosing between.
+                .height(VERB_MENU_HEIGHT)
+                .show_ui(ui, |ui| {
+                    ui.set_min_width(VERB_MENU_WIDTH);
+                    ui.set_max_width(VERB_MENU_WIDTH);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    for &option in Verb::ALL {
+                        let refusal = sketch::admits_at(state, option).err();
+                        ui.horizontal(|ui| {
                             // `add_enabled` on the widget itself, not
-                            // an `add_enabled_ui` around it: the
-                            // reason a choice is greyed out is told
-                            // through `on_disabled_hover_text`, and
-                            // that is a `Response`'s door — a region's
-                            // response shows nothing.
-                            let row = ui.add_enabled(
+                            // an `add_enabled_ui` around it: the reason
+                            // a choice is greyed out is told through
+                            // `on_disabled_hover_text`, and that is a
+                            // `Response`'s door.
+                            let choice = ui.add_enabled(
                                 refusal.is_none(),
-                                egui::Button::selectable(Some(option) == verb, option.to_string()),
+                                egui::Button::selectable(
+                                    Some(option) == verb,
+                                    sketch::verb_phrase(option),
+                                )
+                                .min_size(egui::vec2(VERB_WIDTH, 0.0)),
+                            );
+                            // One line per verb, so the whole list is in
+                            // view; the sentence in full is the hover.
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(option.meaning()).weak().small(),
+                                )
+                                .truncate(),
                             );
                             match refusal {
                                 Some(state) => {
-                                    // The verb's `Display`, which is
-                                    // the word the combo shows.
-                                    row.on_disabled_hover_text(sketch::refused_verb_hover(
+                                    choice.on_disabled_hover_text(sketch::refused_verb_hover(
                                         option, state,
                                     ));
                                 }
                                 None => {
-                                    let row = row.on_hover_text(sketch::verb_hover(option));
-                                    if row.clicked() && Some(option) != verb {
+                                    let choice = choice.on_hover_text(sketch::verb_hover(option));
+                                    if choice.clicked() && Some(option) != verb {
                                         reverb = Some((index, option, state));
                                     }
                                 }
                             }
-                        }
-                    });
-                if let Some(verb) = verb {
-                    combo.response.on_hover_text(sketch::verb_hover(verb));
-                }
-                verb.is_some()
-            })
-            .inner;
-        // **The step's arguments on their own line(s)**, under its
-        // controls: each field has the pane's width rather than what
-        // the index, the controls and the verb leave, and a field the
-        // line has no room left for goes onto the next line whole —
-        // before its expression is cut (`widgets::FieldRoom::Wrapping`).
-        if has_fields && let StepRow::Step(step) = &mut steps[index] {
-            let was = *step;
-            ui.horizontal_wrapped(|ui| {
+                        });
+                    }
+                });
+            if let Some(verb) = verb {
+                combo.response.on_hover_text(sketch::verb_hover(verb));
+            }
+            if let StepRow::Step(step) = &mut steps[index] {
+                let was = *step;
+                let before = widgets_so_far(ui);
                 path_step_fields(ui, &row_salt, (&mut *args, place), state, step);
-            });
-            // A target or an arc switched to another form is placed
-            // where the row stands, as a picked verb is, rather than
-            // at the form's fixed starting numbers.
-            let around = (
-                &viewed[..place.min(viewed.len())],
-                &viewed[(place + 1).min(viewed.len())..],
-            );
-            if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
-                *step = placed;
+                first = first_field_after(ui, before);
+                // A target or an arc switched to another form is placed
+                // where the row stands, as a picked verb is, rather than
+                // at the form's fixed starting numbers.
+                let around = (
+                    &viewed[..place.min(viewed.len())],
+                    &viewed[(place + 1).min(viewed.len())..],
+                );
+                if let Some(placed) = sketch::replaced(&was, step, around, within, tol) {
+                    *step = placed;
+                }
+            }
+            handle
+        });
+        let handle = row.inner;
+        let row = row.response;
+        if focusing {
+            row.scroll_to_me(Some(egui::Align::Center));
+            if let Some(field) = first {
+                ui.memory_mut(|memory| memory.request_focus(field));
             }
         }
-        if !steps[index].is_blank() {
+        // Nothing follows a loop's close, so its row offers no insert
+        // after it.
+        let closes = !blank
+            && sketch::tip_state_at(&viewed, (place + 1).min(viewed.len()), tol)
+                == Some(TipState::Closed);
+        egui::Popup::menu(&handle)
+            .id(egui::Id::new((salt, "step_menu", index)))
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                let act = |ui: &mut egui::Ui, label: &str, blocked: Option<&str>| {
+                    let button = ui.add_enabled(blocked.is_none(), egui::Button::new(label));
+                    let clicked = match blocked {
+                        None => button.clicked(),
+                        Some(why) => button.on_disabled_hover_text(why).clicked(),
+                    };
+                    if clicked {
+                        ui.close();
+                    }
+                    clicked
+                };
+                if act(ui, INSERT_AFTER, closes.then_some(STEP_CLOSES)) {
+                    insert = Some(index + 1);
+                }
+                if act(ui, REMOVE_STEP, None) {
+                    remove = Some(index);
+                }
+                if act(ui, MOVE_EARLIER, (index == 0).then_some(STEP_IS_FIRST)) {
+                    moved = Some((index, index - 1));
+                }
+                if act(ui, MOVE_LATER, (index == last).then_some(STEP_IS_LAST)) {
+                    moved = Some((index, index + 1));
+                }
+                if !blank {
+                    ui.separator();
+                    if !args.doors(ui, place) {
+                        ui.weak(NO_DOORS);
+                    }
+                }
+            });
+        // A handle dropped on this row moves its step here; a row the
+        // drag is over draws where it would land.
+        if let Some(from) = row.dnd_hover_payload::<RowDrag>()
+            && from.list == list
+            && from.index != index
+        {
+            let y = if from.index < index {
+                row.rect.bottom()
+            } else {
+                row.rect.top()
+            };
+            ui.painter()
+                .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
+        }
+        if let Some(from) = row.dnd_release_payload::<RowDrag>()
+            && from.list == list
+            && from.index != index
+        {
+            moved = Some((from.index, index));
+        }
+        if row.contains_pointer() && !blank {
+            hovered = Some(place);
+        }
+        if !blank {
             args.under(ui, place);
             let now = drawn(ui);
             if now && !was_drawn {
-                *held = Some(place);
+                rows.held = Some(place);
             }
             was_drawn = now;
         }
     }
+    rows.lit = rows.held.or(hovered);
     let whole = ui
         .horizontal(|ui| {
             // **"Add step" only when there is no row to insert after.**
-            // Once the list has rows, every one of them carries a `+`
-            // that inserts after it — including the last, which is the
-            // append — so a second control at the bottom would be the
-            // same move spelled twice.
+            // Once the list has rows, every row's menu inserts after it
+            // — the last row's being the append — so a second control
+            // at the bottom would be the same move spelled twice.
             if steps.is_empty() {
                 ui.button("Add step").clicked().then_some(RowEdit::Blank(0))
             } else {
@@ -1334,9 +1411,77 @@ pub(crate) fn step_rows_ui(
     replace
         .or(remove.map(RowEdit::Remove))
         .or(insert.map(RowEdit::Blank))
-        .or(swap.map(|(from, to)| RowEdit::Swap(from, to)))
+        .or(moved.map(|(from, to)| RowEdit::Move(from, to)))
         .or(whole)
 }
+
+/// **Which step the list is about**, beside the list itself: in, a
+/// step to bring into view; out, the step being edited and the step
+/// the viewport lights ([`step_rows_ui`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RowsFocus {
+    /// A step to scroll to and put the keyboard in, taken once done.
+    pub(crate) focus: Option<usize>,
+    /// The step whose widgets hold the keyboard or the drag.
+    pub(crate) held: Option<usize>,
+    /// The held step, else the step whose row the pointer is over.
+    pub(crate) lit: Option<usize>,
+}
+
+/// What a dragged handle carries: which list, and which row in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RowDrag {
+    list: egui::Id,
+    index: usize,
+}
+
+/// How many widgets `ui`'s layer holds so far this pass.
+fn widgets_so_far(ui: &egui::Ui) -> usize {
+    let layer = ui.layer_id();
+    ui.ctx()
+        .viewport(|vp| vp.this_pass.widgets.get_layer(layer).count())
+}
+
+/// **The first field `ui`'s layer drew after its first `from`
+/// widgets**: the first that takes a drag, which a number or text
+/// field does and a button or menu does not.
+fn first_field_after(ui: &egui::Ui, from: usize) -> Option<egui::Id> {
+    let layer = ui.layer_id();
+    ui.ctx().viewport(|vp| {
+        vp.this_pass
+            .widgets
+            .get_layer(layer)
+            .skip(from)
+            .find(|widget| widget.sense.senses_drag())
+            .map(|widget| widget.id)
+    })
+}
+
+/// What a row with no verb yet shows in its verb menu.
+pub(crate) const PICK_A_VERB: &str = "pick a verb";
+
+/// What the handle says on hover.
+const HANDLE_HOVER: &str = "drag to move this step; click for insert, remove and its values' doors";
+
+/// The handle menu's insert.
+pub(crate) const INSERT_AFTER: &str = "Insert step after";
+/// The handle menu's remove.
+pub(crate) const REMOVE_STEP: &str = "Remove step";
+/// The handle menu's move a place earlier.
+pub(crate) const MOVE_EARLIER: &str = "Move earlier";
+/// The handle menu's move a place later.
+pub(crate) const MOVE_LATER: &str = "Move later";
+/// What the handle menu says of a row whose values have no doors yet:
+/// none of its values is a slot of the document.
+const NO_DOORS: &str = "its values get their doors once it is in the document";
+
+/// How wide the verb menu's button is, and its phrases' column.
+const VERB_WIDTH: f32 = 130.0;
+/// How wide the verb menu opens: a phrase and its sentence.
+const VERB_MENU_WIDTH: f32 = 640.0;
+/// The tallest the verb menu opens before it scrolls: past any window,
+/// so the window's height is what bounds it.
+const VERB_MENU_HEIGHT: f32 = 4000.0;
 
 /// Why a row's move-earlier control is not live.
 const STEP_IS_FIRST: &str = "it is already the first step";
@@ -1346,27 +1491,6 @@ const STEP_IS_LAST: &str = "it is already the last step";
 
 /// Why a closing row's insert-after control is not live.
 const STEP_CLOSES: &str = "this step closes the loop: insert before it";
-
-/// **One of a step row's glyph controls**, live unless `blocked`
-/// names why not.
-///
-/// The glyph is the control's only label, so `action` — what a click
-/// does — is its hover in both states, and a blocked control adds the
-/// reason on the line under it. Every reason is a draft gate's (a row
-/// with nothing past it to move over): no
-/// operation is formed to be refused, so the words are the caller's.
-/// Each state's words ride the hook egui shows in that state.
-///
-/// Answers whether it was clicked, which a blocked control never is.
-fn step_control(ui: &mut egui::Ui, glyph: &str, action: &str, blocked: Option<&str>) -> bool {
-    let button = ui.add_enabled(blocked.is_none(), egui::Button::new(glyph).small());
-    match blocked {
-        None => button.on_hover_text(action).clicked(),
-        Some(why) => button
-            .on_disabled_hover_text(format!("{action}\n{why}"))
-            .clicked(),
-    }
-}
 
 /// The control that drops a pending draft.
 pub(crate) const DISCARD: &str = "Discard pending changes";
@@ -1412,16 +1536,16 @@ mod tests {
         .collect();
         let mut held = Vec::new();
         let painted = crate::pane::headless::painted_after_clicking("0.0577", |ui| {
-            let mut row = None;
+            let mut focus = super::RowsFocus::default();
             let _ = super::step_rows_ui(
                 ui,
                 ("held", None),
                 pncad::geom_core::Tol::witness(),
                 &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
                 &mut rows,
-                &mut row,
+                &mut focus,
             );
-            held.push(row);
+            held.push(focus.held);
         });
         assert_eq!(
             held,
@@ -1441,7 +1565,14 @@ mod tests {
     ) -> Option<crate::drafts::RowEdit> {
         let mut rows: Vec<super::StepRow> =
             steps.iter().copied().map(super::StepRow::Step).collect();
-        let edit = super::step_rows_ui(ui, (salt, None), tol, args, &mut rows, &mut None);
+        let edit = super::step_rows_ui(
+            ui,
+            (salt, None),
+            tol,
+            args,
+            &mut rows,
+            &mut super::RowsFocus::default(),
+        );
         for (step, row) in steps.iter_mut().zip(rows) {
             if let super::StepRow::Step(drawn) = row {
                 *step = drawn;
@@ -1456,11 +1587,11 @@ mod tests {
     use pncad::profile::{PathErrorKind, ProfileError, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
-    use crate::app::{GLYPH_DOWN, GLYPH_REMOVE, GLYPH_UP};
+    use crate::app::GLYPH_HANDLE;
     use crate::drafts::Drafts;
     use crate::pane::headless::{
         Landed, Voices, find, find_opening, landed_voiced, painted_while_hovering,
-        painted_while_hovering_opened,
+        painted_while_hovering_opened, painted_while_hovering_opened_nth,
     };
     use crate::props::Notation;
     use crate::sketch::{self, LoopEnd, PreviewError, PreviewHold, PreviewLoop, ProfilePreview};
@@ -1617,11 +1748,11 @@ mod tests {
         sketch::fresh_step(if at == 0 { Verb::At } else { Verb::LineTo })
     }
 
-    /// What a pointer resting on the `nth` painting of `glyph` reads,
-    /// over a list of `rows` fresh steps.
-    fn hovering_step_control(rows: usize, glyph: &str, nth: usize) -> String {
+    /// What a pointer resting on `target` reads once the `nth` row's
+    /// handle has opened its menu, over a list of `rows` fresh steps.
+    fn hovering_in_menu(rows: usize, nth: usize, target: &str) -> String {
         let mut steps: Vec<Step<f64>> = (0..rows).map(fresh_row).collect();
-        painted_while_hovering(glyph, nth, |ui| {
+        painted_while_hovering_opened_nth((GLYPH_HANDLE, nth), target, 0, |ui| {
             let _hovered_only = path_steps_ui(
                 ui,
                 "probe",
@@ -1663,7 +1794,7 @@ mod tests {
     #[test]
     fn a_verb_says_what_it_does_and_what_it_follows_on_hover() {
         let mut steps = vec![fresh_row(0)];
-        let closed = painted_while_hovering("at", 0, |ui| {
+        let closed = painted_while_hovering("start at", 0, |ui| {
             let _hovered_only = path_steps_ui(
                 ui,
                 "probe",
@@ -1673,7 +1804,7 @@ mod tests {
             );
         });
         says_its_hover(&closed, Verb::At, "the closed combo");
-        let offered = hovering_a_choice(vec![fresh_row(0)], "at", "angle");
+        let offered = hovering_a_choice(vec![fresh_row(0)], "start at", "head at angle");
         says_its_hover(&offered, Verb::Angle, "an offered choice");
         let mut rows = vec![
             super::StepRow::Step(fresh_row(0)),
@@ -1686,10 +1817,45 @@ mod tests {
                 Tol::witness(),
                 &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                 &mut rows,
-                &mut None,
+                &mut super::RowsFocus::default(),
             );
         });
         says_its_hover(&written, Verb::LineTo, "a row shown as written");
+    }
+
+    /// **The verb menu lists every verb by its phrase, its sentence
+    /// beside it** — opened on a lone `start at` row, every verb of
+    /// `Verb::ALL` is offered (greyed or live) under
+    /// [`sketch::verb_phrase`], and its [`Verb::meaning`] is painted with
+    /// it (cut to the row with `…`, whole on hover), so a person
+    /// choosing reads what each does without hovering.
+    #[test]
+    fn the_verb_menu_says_each_verbs_phrase_and_sentence() {
+        let mut steps = vec![fresh_row(0)];
+        let opened = crate::pane::headless::painted_after_clicking_in(&[("start at", 0)], |ui| {
+            let _clicked_only = path_steps_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut steps,
+            );
+        });
+        for &verb in Verb::ALL {
+            let phrase = sketch::verb_phrase(verb);
+            assert!(
+                opened.lines().any(|line| line == phrase),
+                "{verb:?}: the menu does not say {phrase:?}: {opened}"
+            );
+            let meaning = verb.meaning();
+            assert!(
+                opened.lines().any(|line| line == meaning
+                    || line
+                        .strip_suffix('…')
+                        .is_some_and(|cut| cut.len() > 20 && meaning.starts_with(cut))),
+                "{verb:?}: the menu does not say {meaning:?}: {opened}"
+            );
+        }
     }
 
     /// **Both pickers grey a refused choice with the one sentence** —
@@ -1698,9 +1864,12 @@ mod tests {
     /// the text [`sketch::not_well_typed`] composes, word for word.
     #[test]
     fn both_pickers_say_a_refused_choice_is_not_well_typed_in_one_sentence() {
-        let verb = hovering_a_choice(vec![fresh_row(0)], "at", "line_to");
-        let said = "line_to is not well-typed here — the tip is at the entry, before any verb";
-        assert_eq!(sketch::not_well_typed(Verb::LineTo, TipState::Entry), said);
+        let verb = hovering_a_choice(vec![fresh_row(0)], "start at", "line to");
+        let said = "line to is not well-typed here — the tip is at the entry, before any verb";
+        assert_eq!(
+            sketch::not_well_typed(sketch::verb_phrase(Verb::LineTo), TipState::Entry),
+            said
+        );
         assert!(verb.lines().any(|line| line == said), "verb combo: {verb}");
         says_its_hover(&verb, Verb::LineTo, "refused choice");
 
@@ -1715,57 +1884,86 @@ mod tests {
         assert!(mode.lines().any(|line| line == said), "mode picker: {mode}");
     }
 
-    /// **A list's end rows say which end they are at** — a lone
-    /// row is both, and neither arrow has a row to move past.
+    /// **A row's menu stops a move past an end of the list and says
+    /// which end** — a lone row is both; on two rows, only row 0's
+    /// earlier and row 1's later are stopped.
     #[test]
-    fn a_lone_rows_arrows_say_it_is_first_and_last() {
-        let up = hovering_step_control(1, GLYPH_UP, 0);
-        assert!(
-            up.contains("move this step earlier\nit is already the first step"),
-            "{up}"
-        );
-        let down = hovering_step_control(1, GLYPH_DOWN, 0);
-        assert!(
-            down.contains("move this step later\nit is already the last step"),
-            "{down}"
-        );
+    fn a_rows_menu_says_which_end_stops_a_move() {
+        for (rows, nth, target, why) in [
+            (1, 0, super::MOVE_EARLIER, super::STEP_IS_FIRST),
+            (1, 0, super::MOVE_LATER, super::STEP_IS_LAST),
+            (2, 0, super::MOVE_EARLIER, super::STEP_IS_FIRST),
+            (2, 1, super::MOVE_LATER, super::STEP_IS_LAST),
+        ] {
+            let hovered = hovering_in_menu(rows, nth, target);
+            assert!(
+                hovered.lines().any(|line| line == why),
+                "{rows} rows, row {nth}, {target}: {hovered}"
+            );
+        }
+        for (nth, target) in [(1, super::MOVE_EARLIER), (0, super::MOVE_LATER)] {
+            let hovered = hovering_in_menu(2, nth, target);
+            for why in [super::STEP_IS_FIRST, super::STEP_IS_LAST] {
+                assert!(
+                    !hovered.lines().any(|line| line == why),
+                    "row {nth}'s live {target} carried a reason: {hovered}"
+                );
+            }
+        }
     }
 
-    /// **Live, each control's hover is what a click does, and nothing
-    /// else** — on a two-row list, where row 0's down arrow and row
-    /// 1's up arrow both move.
+    /// **Each row's menu acts on its own row**: on three rows, the
+    /// second row's insert, remove and moves answer edits at row 1.
     #[test]
-    fn a_lists_live_step_controls_say_what_a_click_does() {
-        for (glyph, nth, action) in [
-            (GLYPH_REMOVE, 0, "remove this step"),
-            (GLYPH_UP, 1, "move this step earlier"),
-            (GLYPH_DOWN, 0, "move this step later"),
-            ("+", 0, "insert a step after this one"),
+    fn a_rows_menu_acts_on_its_own_row() {
+        use crate::drafts::RowEdit;
+        for (target, want) in [
+            (super::INSERT_AFTER, RowEdit::Blank(2)),
+            (super::REMOVE_STEP, RowEdit::Remove(1)),
+            (super::MOVE_EARLIER, RowEdit::Move(1, 0)),
+            (super::MOVE_LATER, RowEdit::Move(1, 2)),
         ] {
-            let hovered = hovering_step_control(2, glyph, nth);
-            assert!(hovered.contains(action), "{glyph}: {hovered}");
-            assert!(
-                !hovered.contains(&format!("{action}\n")),
-                "a live control carried a reason: {hovered}"
+            let mut steps: Vec<Step<f64>> = (0..3).map(fresh_row).collect();
+            let mut edits = Vec::new();
+            let _ = crate::pane::headless::painted_after_clicking_in(
+                &[(GLYPH_HANDLE, 1), (target, 0)],
+                |ui| {
+                    edits.extend(path_steps_ui(
+                        ui,
+                        "probe",
+                        Tol::witness(),
+                        &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                        &mut steps,
+                    ));
+                },
+            );
+            assert_eq!(
+                format!("{edits:?}"),
+                format!("{:?}", [want]),
+                "{target} on row 1"
             );
         }
     }
 
-    /// **On a list of more than one row, only the ends are stopped** —
-    /// row 0's up arrow and row 1's down arrow on two rows, each
-    /// saying which end it is at. A lone row is both ends, so it
-    /// cannot tell an end-of-list gate from a one-row gate.
+    /// **A row's handle dragged onto another row moves its step there**:
+    /// on four rows, row 0's handle dropped on row 2 answers
+    /// `Move(0, 2)`.
     #[test]
-    fn a_two_row_lists_end_arrows_say_which_end() {
-        let up = hovering_step_control(2, GLYPH_UP, 0);
-        assert!(
-            up.contains("move this step earlier\nit is already the first step"),
-            "{up}"
-        );
-        let down = hovering_step_control(2, GLYPH_DOWN, 1);
-        assert!(
-            down.contains("move this step later\nit is already the last step"),
-            "{down}"
+    fn a_handle_dragged_onto_a_row_moves_its_step_there() {
+        let mut steps: Vec<Step<f64>> = (0..4).map(fresh_row).collect();
+        let mut edits = Vec::new();
+        crate::pane::headless::dragged_between((GLYPH_HANDLE, 0), (GLYPH_HANDLE, 2), |ui| {
+            edits.extend(path_steps_ui(
+                ui,
+                "probe",
+                Tol::witness(),
+                &mut crate::widgets::WrittenIn(Notation::CANONICAL),
+                &mut steps,
+            ));
+        });
+        assert_eq!(
+            format!("{edits:?}"),
+            format!("{:?}", [crate::drafts::RowEdit::Move(0, 2)])
         );
     }
 
@@ -2196,8 +2394,36 @@ mod tests {
         target: &str,
         nth: usize,
     ) -> (String, Option<crate::session::SessionOp>) {
+        click_door_in(session, drafts, profile, &[(target, nth)])
+    }
+
+    /// [`click_door`] on `target` in the menu the `row`th step row's
+    /// handle opens, counted over every loop's rows.
+    fn click_row_menu(
+        session: &crate::session::DocSession,
+        drafts: &mut Drafts,
+        profile: pncad::document::RecipeNodeId,
+        target: &str,
+        row: usize,
+    ) -> (String, Option<crate::session::SessionOp>) {
+        click_door_in(
+            session,
+            drafts,
+            profile,
+            &[(GLYPH_HANDLE, row), (target, 0)],
+        )
+    }
+
+    /// [`click_door`] over a sequence of clicks, each found in the
+    /// frame after the one before.
+    fn click_door_in(
+        session: &crate::session::DocSession,
+        drafts: &mut Drafts,
+        profile: pncad::document::RecipeNodeId,
+        clicks: &[(&str, usize)],
+    ) -> (String, Option<crate::session::SessionOp>) {
         let mut formed = None;
-        let painted = crate::pane::headless::painted_after_clicking_nth(target, nth, |ui| {
+        let painted = crate::pane::headless::painted_after_clicking_in(clicks, |ui| {
             let edit = drafts
                 .profile_edit(session.committed_doc(), profile)
                 .expect("the editor holds the profile");
@@ -2320,7 +2546,7 @@ mod tests {
         let (mut session, profile, carrier, wall) = named_square(2);
         let before = session.committed_doc().clone();
         let mut drafts = Drafts::default();
-        let (_, inserted) = click_door(&session, &mut drafts, profile, "+", 0);
+        let (_, inserted) = click_row_menu(&session, &mut drafts, profile, super::INSERT_AFTER, 0);
         assert!(
             inserted.is_none(),
             "a blank row is no change to the document"
@@ -2544,7 +2770,7 @@ mod tests {
             );
         }
         assert!(
-            !painted.iter().any(|text| text.contains("line_to")),
+            !painted.iter().any(|text| text.contains("line to")),
             "the door draws no corner leg: {painted:?}"
         );
         let doc = session.committed_doc().clone();
@@ -2643,7 +2869,7 @@ mod tests {
             );
         });
         assert!(
-            painted.iter().any(|t| t.contains("line_to")),
+            painted.iter().any(|t| t.contains("line to")),
             "the door draws the corner legs: {painted:?}"
         );
         assert!(
@@ -2694,7 +2920,7 @@ mod tests {
 
         let (mut session, profile, carrier, wall) = named_square(2);
         let mut drafts = Drafts::default();
-        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_REMOVE, 2);
+        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 2);
         let op = formed.expect("the removal formed the op");
         let before = session.committed_doc().clone();
         let out = session.perform(op.clone());
@@ -3067,7 +3293,7 @@ mod tests {
         drafts: &mut Drafts,
         profile: pncad::document::RecipeNodeId,
     ) -> (String, Option<crate::session::SessionOp>) {
-        click_door(session, drafts, profile, GLYPH_UP, 4)
+        click_row_menu(session, drafts, profile, super::MOVE_EARLIER, 4)
     }
 
     /// **A click that waited on an op is made over what that op wrote,
@@ -3084,7 +3310,8 @@ mod tests {
         use crate::session::SessionOp;
 
         let waiting = |session: &crate::session::DocSession, drafts: &mut Drafts| {
-            let (_, formed) = click_door(session, drafts, profile_of(session), GLYPH_REMOVE, 1);
+            let (_, formed) =
+                click_row_menu(session, drafts, profile_of(session), super::REMOVE_STEP, 1);
             let op = formed.expect("the removal formed its op");
             let edit = drafts.profile_edit.as_mut().expect("open");
             assert!(
@@ -3172,7 +3399,7 @@ mod tests {
             "the draft is pending"
         );
         assert_eq!(session.history().current(), state, "nothing in history");
-        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_REMOVE, 4);
+        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 4);
         let out = session.perform(formed.expect("the closing change formed the op"));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         assert!(
@@ -3198,7 +3425,7 @@ mod tests {
     fn only_a_refusal_for_not_closing_is_left_to_the_preview() {
         let (session, profile) = square_session();
         let mut drafts = Drafts::default();
-        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_REMOVE, 4);
+        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 4);
         assert!(formed.is_none(), "the open chain is refused");
         let pending = drafts.profile_edit.as_ref().and_then(|edit| edit.pending());
         assert!(
@@ -3259,12 +3486,12 @@ mod tests {
         let (mut session, profile) = square_session();
         let square = session.committed_doc().clone();
         let mut drafts = Drafts::default();
-        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_REMOVE, 1);
+        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::REMOVE_STEP, 1);
         let out = session.perform(formed.expect("the removal formed the op"));
         assert!(out.refusal.is_none(), "{:?}", out.refusal);
         let landed = session.committed_doc().clone();
         drafts.sync_profile_edit(session.committed_doc(), Some(profile));
-        let (_, formed) = click_door(&session, &mut drafts, profile, GLYPH_UP, 3);
+        let (_, formed) = click_row_menu(&session, &mut drafts, profile, super::MOVE_EARLIER, 3);
         assert!(formed.is_none(), "the second change is pending");
         assert!(session.perform(SessionOp::Undo).refusal.is_none());
         drafts.sync_profile_edit(session.committed_doc(), Some(profile));
@@ -3436,8 +3663,8 @@ mod tests {
     struct Handed(Vec<crate::props::SlotRow>);
 
     impl super::SlotDoors for Handed {
-        fn unit(&mut self, _: &mut egui::Ui, rows: &[crate::props::SlotRow]) {
-            self.0.extend_from_slice(rows);
+        fn doors(&mut self, _: &mut egui::Ui, rows: &[(crate::props::SlotRow, String)]) {
+            self.0.extend(rows.iter().map(|(row, _)| row.clone()));
         }
 
         fn under(&mut self, _: &mut egui::Ui, rows: &[(crate::props::SlotRow, String)]) {
@@ -3590,8 +3817,6 @@ mod tests {
         ) {
             self.0.push(arg);
         }
-
-        fn unit(&mut self, _: &mut egui::Ui, _: usize, _: &[pncad::document::StepArg]) {}
 
         fn under(&mut self, _: &mut egui::Ui, _: usize) {}
     }

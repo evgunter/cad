@@ -590,7 +590,7 @@ impl HeldStep {
                     }
                 ),
                 [step] => {
-                    let mut said = self.shape().verb().to_string();
+                    let mut said = verb_phrase(self.shape().verb()).to_owned();
                     for target in step_targets(step) {
                         if let Some(words) = trace_target_words(target) {
                             said.push_str(&format!(" {words}"));
@@ -600,7 +600,7 @@ impl HeldStep {
                 }
                 _ => unreachable!("a held step is a one-step program"),
             },
-            _ => self.shape().verb().to_string(),
+            _ => verb_phrase(self.shape().verb()).to_owned(),
         };
         for (arg, formula) in self.args() {
             let label = arg.label();
@@ -1421,7 +1421,7 @@ impl Tell for PreviewError {
                 Some(verb) => write!(
                     f,
                     "loop {loop_} step {step}: {}",
-                    not_well_typed(verb, *state)
+                    not_well_typed(verb_phrase(*verb), *state)
                 ),
                 // Said in the editor's words: the row, and the end its
                 // target picker names.
@@ -2664,6 +2664,38 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
     )
 }
 
+/// **The phrase a person reads for a path verb**: the menu, the rows
+/// and the viewer's refusals all name a verb through this match, so a
+/// verb cannot be offered under one name and refused under another. It
+/// is exhaustive, so a verb the kernel's table gains does not compile
+/// here until it has a phrase. The kernel's own `Display` is the
+/// method name, for API readers.
+pub fn verb_phrase(verb: Verb) -> &'static str {
+    match verb {
+        Verb::At => "start at",
+        Verb::Angle => "head at angle",
+        Verb::Toward => "head toward",
+        Verb::Tangent => "continue smoothly",
+        Verb::Cusp => "turn back (cusp)",
+        Verb::Turn => "turn by",
+        Verb::Line => "line of length",
+        Verb::LineTo => "line to",
+        Verb::ContinueTo => "continue straight to",
+        Verb::ArcTo => "arc",
+        Verb::TangentArcTo => "tangent arc to",
+        Verb::ArcOnto => "arc onto",
+        Verb::Fillet => "fillet corner",
+        Verb::FilletArc => "fillet corner onto arc",
+        Verb::ArcFillet => "arc, then fillet corner",
+        Verb::ArcFilletArc => "arc, fillet corner, arc",
+        Verb::FarEndTo => "end fillet side at",
+        Verb::CloseTo => "close with the fillet",
+        Verb::Circle => "circle",
+        Verb::CircleSplit => "split circle",
+        Verb::Rectangle => "rectangle",
+    }
+}
+
 /// **A verb on hover**: what it does ([`Verb::meaning`]), then which
 /// tips it follows ([`verb_follows`]) — one line each, the same two
 /// lines wherever a verb is offered.
@@ -2676,7 +2708,11 @@ pub fn verb_hover(verb: Verb) -> String {
 /// ([`verb_hover`]), so a greyed-out choice still says what it is
 /// and what would take it.
 pub fn refused_verb_hover(verb: Verb, state: TipState) -> String {
-    format!("{}\n{}", not_well_typed(verb, state), verb_hover(verb))
+    format!(
+        "{}\n{}",
+        not_well_typed(verb_phrase(verb), state),
+        verb_hover(verb)
+    )
 }
 
 /// **The tip states `verb` follows, as one sentence**: every state the
@@ -3657,6 +3693,37 @@ mod tests {
     /// for [`super::NOTHING_DRAWN`], each after it turns a quarter left
     /// off the leg before and runs as long, and the fourth, landing on
     /// the start, closes on it: the loop previews whole and valid.
+    /// **Every verb has its own phrase, and it is neither the method
+    /// name nor the variant identifier** — over `Verb::ALL`, so a verb
+    /// the table gains arrives checked (the match itself makes it
+    /// compile only with a phrase). Two verbs sharing a phrase would
+    /// make the menu and a refusal ambiguous about which step they
+    /// name; a phrase equal to the method name is the code the editor
+    /// stopped showing. `continue_to` and `circle`s are words a person
+    /// says too, so only a phrase that SPELLS a method (an underscore,
+    /// or the bare `at`/`to`) is held against.
+    #[test]
+    fn every_verb_has_its_own_phrase_and_none_is_code() {
+        let mut said: Vec<(&str, Verb)> = Vec::new();
+        for &verb in Verb::ALL {
+            let phrase = super::verb_phrase(verb);
+            assert_ne!(phrase, format!("{verb:?}"), "{verb:?} says its identifier");
+            let method = verb.to_string();
+            assert!(
+                !(phrase == method && (method.contains('_') || method.len() <= 2)),
+                "{verb:?} says its method name {method:?}"
+            );
+            assert!(
+                !phrase.contains('_'),
+                "{verb:?} says {phrase:?}, which is code"
+            );
+            if let Some((_, other)) = said.iter().find(|(each, _)| *each == phrase) {
+                panic!("{verb:?} and {other:?} both say {phrase:?}");
+            }
+            said.push((phrase, verb));
+        }
+    }
+
     #[test]
     fn line_to_rows_picked_at_the_open_end_draw_a_square() {
         let tol = Tol::witness();
@@ -4258,11 +4325,11 @@ mod tests {
 
     /// **A path whose last corner is a fillet closes from the form.**
     /// The rounded square from mid-side anchors, each corner a
-    /// `fillet`, the last one closed by `to Start (close)`: the form
+    /// `fillet`, the last one closed by `to(Start)`: the form
     /// admits every step at the tip it lands on, and the preview draws
     /// the loop closed and valid, all four corners rounded.
     ///
-    /// Red if the table drops `to Start (close)` after a fillet, or if
+    /// Red if the table drops `to(Start)` after a fillet, or if
     /// the seam fillet stops closing or validating.
     #[test]
     fn a_final_fillet_closes_from_the_form() {

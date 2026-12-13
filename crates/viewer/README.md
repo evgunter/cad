@@ -140,7 +140,7 @@ field shows and takes. Its doors (name its variable, set a range, pick
 a unit) sit behind the `⋯`, which a right-click on the field also
 opens. A door that has not been used draws nothing; one that has
 shows its state on the row (`= t`, `5..20 mm`). A profile's path is
-one row per step, `⠿ 1  line to  [10 mm] [0 mm]`: the verb is the
+one row per step, `☰ 1  line to  [10 mm] [0 mm]`: the verb is the
 viewer's phrase for it (one exhaustive match on `profile::Verb`), the
 verb menu shows each verb's sentence beside it, the step's number is
 drawn at its vertex, and the handle drags the step or opens a menu of

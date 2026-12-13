@@ -114,7 +114,11 @@ mod driven {
         driver.settle().expect("settles");
         let pick = |driver: &mut Driver, add: Option<usize>, verb: &str| {
             if let Some(after) = add {
-                driver.click("+", after).expect("a blank row added");
+                driver.click("☰", after).expect("the row's menu");
+                driver.settle().expect("settles");
+                driver
+                    .click("Insert step after", 0)
+                    .expect("a blank row added");
                 driver.settle().expect("settles");
             }
             driver
@@ -124,8 +128,8 @@ mod driven {
             driver.click(verb, 0).expect("the verb picked");
             driver.settle().expect("settles");
         };
-        pick(&mut driver, None, "at");
-        pick(&mut driver, Some(0), "arc_to");
+        pick(&mut driver, None, "start at");
+        pick(&mut driver, Some(0), "arc");
         driver.click("0.5", 0).expect("the arc's bulge");
         driver.type_text("1").expect("typed");
         driver
@@ -134,7 +138,7 @@ mod driven {
         driver.settle().expect("settles");
         // The line is placed a quarter turn off the arc's end and as
         // long as its chord, which is the start: it closes on it.
-        pick(&mut driver, Some(1), "line_to");
+        pick(&mut driver, Some(1), "line to");
         assert!(
             driver.shows("Start (close)"),
             "the line placed off the arc's end closes on the start"

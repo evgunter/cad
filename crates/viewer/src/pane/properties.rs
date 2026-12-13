@@ -1091,23 +1091,21 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **The doors under a row of a profile editor's held fields**
-    /// (`pane::profile`'s `held_field`), each tagged by its field's
-    /// name: one line of `range?` and naming buttons
-    /// ([`Self::tagged_doors`], the vector group's) and offers
-    /// ([`Self::offer_doors`]), one line of doors to the variables the
+    /// **What stands under a row of a profile editor's held fields**
+    /// (`pane::profile`'s `held_field`): a door opened from the row's
+    /// menu ([`Self::held_slot_door_menu_ui`]) to the variables the
     /// row's fields read ([`edit_doors`]), then each slot's notes
     /// ([`Self::slot_notes_ui`]): its refused text, its reading, its
-    /// range reading and its naming field. Each row is the
-    /// committed slot's, as the document holds it: the slot every door
-    /// here acts on.
+    /// range reading and its naming field. Each row is the committed
+    /// slot's, as the document holds it: the slot every door here acts
+    /// on.
     ///
     /// **Naming and offers wait on held edits**: naming an argument's
     /// variable, or taking an offer, makes the slot read a named
     /// variable in the document, which moves the program the draft was
     /// loaded from, and the draft would reload over what it holds.
-    /// While the draft is not `untouched` the name buttons and the
-    /// offers are not drawn.
+    /// While the draft is not `untouched` the menu draws no name
+    /// buttons and no offers, and the notes are only readings.
     pub(crate) fn held_slot_doors_ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -1115,23 +1113,6 @@ impl ViewerBehavior<'_> {
         rows: &[(SlotRow, String)],
         untouched: bool,
     ) {
-        let tagged: Vec<(&SlotRow, &str)> = rows
-            .iter()
-            .map(|(row, name)| (row, name.as_str()))
-            .collect();
-        ui.horizontal(|ui| {
-            self.tagged_doors(ui, node, &tagged, SlotDoor::Range);
-            if untouched
-                && rows
-                    .iter()
-                    .any(|(row, _)| self.unnamed(node, row).is_some())
-            {
-                self.tagged_doors(ui, node, &tagged, SlotDoor::Name);
-            }
-            if untouched {
-                self.offer_doors(ui, node, &tagged);
-            }
-        });
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
         for (row, _) in rows {
             if untouched {
@@ -1139,6 +1120,62 @@ impl ViewerBehavior<'_> {
             } else {
                 self.slot_readings_ui(ui, node, row);
             }
+        }
+    }
+
+    /// **The doors of a profile step's held fields, in its handle's
+    /// menu**: the unit each quantity is written in, one picker per
+    /// dimension the row's fields share ([`Self::slot_unit_ui`]), then
+    /// a line of `range?` and one of naming buttons
+    /// ([`Self::tagged_doors`]) and the offers ([`Self::offer_doors`]).
+    /// Naming and offers wait on held edits, as
+    /// [`Self::held_slot_doors_ui`] says.
+    pub(crate) fn held_slot_door_menu_ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: RecipeNodeId,
+        rows: &[(SlotRow, String)],
+        untouched: bool,
+    ) {
+        let mut dimensions: Vec<Dimension> = Vec::new();
+        for (row, _) in rows {
+            if !dimensions.contains(&row.dimension) {
+                dimensions.push(row.dimension);
+            }
+        }
+        for dimension in dimensions {
+            let shared: Vec<SlotRow> = rows
+                .iter()
+                .filter(|(row, _)| row.dimension == dimension)
+                .map(|(row, _)| row.clone())
+                .collect();
+            if crate::widgets::unit_choices(dimension).is_empty() {
+                continue;
+            }
+            let names: Vec<&str> = rows
+                .iter()
+                .filter(|(row, _)| row.dimension == dimension)
+                .map(|(_, name)| name.as_str())
+                .collect();
+            ui.horizontal(|ui| {
+                ui.weak(format!("{} written in", names.join(", ")));
+                self.slot_unit_ui(ui, node, &shared);
+            });
+        }
+        let tagged: Vec<(&SlotRow, &str)> = rows
+            .iter()
+            .map(|(row, name)| (row, name.as_str()))
+            .collect();
+        ui.horizontal(|ui| self.tagged_doors(ui, node, &tagged, SlotDoor::Range));
+        if untouched
+            && rows
+                .iter()
+                .any(|(row, _)| self.unnamed(node, row).is_some())
+        {
+            ui.horizontal(|ui| self.tagged_doors(ui, node, &tagged, SlotDoor::Name));
+        }
+        if untouched {
+            ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
         }
     }
 
@@ -1275,7 +1312,24 @@ impl ViewerBehavior<'_> {
             written.join(", "),
             skipped.join(", "),
         );
+        let choices = |ui: &mut egui::Ui| {
+            let mut picked = None;
+            for option in options {
+                let selected = common == Some(option);
+                if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
+                    picked = Some(option);
+                }
+            }
+            picked
+        };
         let picker = ui.add_enabled_ui(!writable.is_empty(), |ui| {
+            // Inside a menu (a profile step's handle menu) the choices
+            // open as its submenu: a combo's list there is a second
+            // popup the menu takes a click in as a click outside it.
+            if egui::containers::menu::is_in_menu(ui) {
+                let open = ui.menu_button(label, choices);
+                return egui::InnerResponse::new(open.inner, open.response);
+            }
             // `id_salt` off the first component's slot: two vectors on
             // one node (a plane's origin and its normal) draw two
             // pickers, and egui identifies a popup by its id.
@@ -1285,16 +1339,7 @@ impl ViewerBehavior<'_> {
                 // this combo draws the same table's symbols and cannot
                 // be narrower than they are.
                 .width(UNIT_PICKER_WIDTH)
-                .show_ui(ui, |ui| {
-                    let mut picked = None;
-                    for option in options {
-                        let selected = common == Some(option);
-                        if ui.selectable_label(selected, option.symbol()).clicked() && !selected {
-                            picked = Some(option);
-                        }
-                    }
-                    picked
-                })
+                .show_ui(ui, choices)
         });
         let combo = picker.inner;
         if !refused.is_empty() {

@@ -568,16 +568,15 @@ pub(crate) fn apply_polarity(ctx: &egui::Context, polarity: Polarity) {
 ///
 /// They are named here rather than spelled at each use so the rule has
 /// somewhere to be written down: **a glyph added to this list must
-/// exist in that stack.** `×` is Latin-1 and lives in Ubuntu-Light;
-/// `⬆`, `⬇` and `»` are in the emoji fonts and Ubuntu-Light
-/// respectively.
-pub(crate) const GLYPH_REMOVE: &str = "×";
-/// Move a list row earlier — see [`GLYPH_REMOVE`] for the font rule.
-pub(crate) const GLYPH_UP: &str = "⬆";
-/// Move a list row later — see [`GLYPH_REMOVE`] for the font rule.
-pub(crate) const GLYPH_DOWN: &str = "⬇";
+/// exist in that stack**, which the graph pane's
+/// `every_glyph_the_graph_draws_is_in_the_bundled_fonts` checks. `☰`
+/// and `»` are in the emoji-icon font and Ubuntu-Light respectively.
+///
+/// A step row's handle: drag it to move the step, click it for the
+/// row's menu (`pane::profile`'s `step_rows_ui`).
+pub(crate) const GLYPH_HANDLE: &str = "☰";
 /// The world badge: marks a body the world places, on its recipe graph
-/// box — see [`GLYPH_REMOVE`].
+/// box — see [`GLYPH_HANDLE`].
 pub(crate) const GLYPH_WORLD: &str = "»";
 
 /// One docked pane.
@@ -13388,7 +13387,7 @@ mod properties_pane_tests {
                 ("remove heading row 1", crate::drafts::RowEdit::Remove(1)),
                 (
                     "swap trace row 2 up with 1",
-                    crate::drafts::RowEdit::Swap(1, 2),
+                    crate::drafts::RowEdit::Move(1, 2),
                 ),
                 (
                     "remove the trace run row 2",
@@ -14334,6 +14333,13 @@ mod properties_pane_tests {
             }
         }
 
+        /// Open the first step row's menu, where its values' doors are.
+        fn open_first_row_menu(driven: &mut Driven) {
+            let painted = driven.quiet();
+            driven.click_at(nth(&painted, |run| run == crate::app::GLYPH_HANDLE, 0));
+            driven.quiet();
+        }
+
         /// Where the `nth` run `wanted` accepts was painted.
         fn nth(
             painted: &[(String, egui::Rect)],
@@ -14452,8 +14458,8 @@ mod properties_pane_tests {
         /// turn: Ev's ordinary `w / 2`, and three long ones from the
         /// review of PR 8174. On every held step row of the startup
         /// plate — the `line_to` points and the circle's centre and
-        /// radius — every field's head and value, and every unit picker,
-        /// is painted inside the pane. `w / 2` is said whole. A head
+        /// radius — every field's head and value is painted inside the
+        /// pane. `w / 2` is said whole. A head
         /// cut short with `…` begins its line: a field whose equation
         /// does not fit what is left of a line starts the next one
         /// (`widgets::FieldRoom::Wrapping`).
@@ -14469,11 +14475,6 @@ mod properties_pane_tests {
         /// the pane's edge.
         #[test]
         fn every_held_row_fits_the_pane_and_an_ordinary_expression_is_said_whole() {
-            let units: Vec<&str> = crate::props::unit_options(pncad::document::Dimension::Length)
-                .iter()
-                .map(|unit| unit.symbol())
-                .chain(["computed", "mixed"])
-                .collect();
             let sum = |term: &str, n: usize| vec![term; n].join(" + ");
             let expressions = [
                 "w / 2".to_owned(),
@@ -14542,22 +14543,7 @@ mod properties_pane_tests {
                                     );
                                 }
                             }
-                            // A point's `y` and the circle's `radius`
-                            // end their argument group: the unit picker
-                            // follows their value.
                             if *head == "y = " || *head == "radius = " {
-                                let picker = view.get(i + 2).unwrap_or_else(|| {
-                                    panic!("{at}: `{head}` has its picker after it: {texts:?}")
-                                });
-                                assert!(
-                                    units.contains(&picker.text.as_str()) && inside(picker),
-                                    "{at}: `{head}` {} is followed by its unit picker, inside \
-                                     the pane: `{}` {:?} against {:?}",
-                                    value.text,
-                                    picker.text,
-                                    picker.rows,
-                                    picker.clip
-                                );
                                 seen.push(format!("{head}{}", value.text));
                             }
                         }
@@ -15216,6 +15202,8 @@ mod properties_pane_tests {
             let named = |painted: &[(String, egui::Rect)]| {
                 painted.iter().filter(|(run, _)| run == "name").count()
             };
+            // The doors are in the anchor row's menu.
+            open_first_row_menu(&mut driven);
             let untouched = named(&driven.quiet());
             assert!(
                 untouched > 0,
@@ -15232,11 +15220,12 @@ mod properties_pane_tests {
                     (0, 3),
                     Step::LineTo(Target::Point(pncad::geom_core::Point2::new(0.0, 0.05))),
                 );
-            assert_eq!(
-                named(&driven.quiet()),
-                0,
-                "held edits hold every row's naming door"
+            let held = driven.quiet();
+            assert!(
+                held.iter().any(|(run, _)| run == "range"),
+                "the menu is still open: {held:?}"
             );
+            assert_eq!(named(&held), 0, "held edits hold every row's naming door");
         }
 
         /// **A unit change and a `range?` made at the editor's field
@@ -15257,7 +15246,8 @@ mod properties_pane_tests {
                 },
                 SessionOp::Select(Selection::Node(profile())),
             ]);
-            driven.quiet();
+            // The unit and range doors are in the anchor row's menu.
+            open_first_row_menu(&mut driven);
             driven.click("mixed");
             driven.click("cm");
             driven.settle();
@@ -15276,8 +15266,18 @@ mod properties_pane_tests {
                 .into_iter()
                 .filter(|(_, rect)| rect.center().x > 120.0)
                 .collect();
-            // The row's range buttons are tagged by field: the first
+            // The menu's range buttons are tagged by field: the first
             // `x` run that is a button alone is the anchor's.
+            let painted = if painted.iter().any(|(run, _)| run == "range") {
+                painted
+            } else {
+                open_first_row_menu(&mut driven);
+                driven
+                    .quiet()
+                    .into_iter()
+                    .filter(|(_, rect)| rect.center().x > 120.0)
+                    .collect()
+            };
             let at = nth(&painted, |run| run == "x", 0);
             driven.click_at(at);
             driven.settle();
@@ -15514,8 +15514,11 @@ mod properties_pane_tests {
             let mut driven = with_w();
             // Insert a leg after the anchor: its row is the draft's own.
             let painted = driven.quiet();
-            let plus = nth(&painted, |run| run == "+", 0);
-            driven.click_at(plus);
+            let handle = nth(&painted, |run| run == crate::app::GLYPH_HANDLE, 0);
+            driven.click_at(handle);
+            let painted = driven.quiet();
+            let insert = nth(&painted, |run| run == crate::pane::profile::INSERT_AFTER, 0);
+            driven.click_at(insert);
             driven.quiet();
             // The inserted row's x is the second `x =` run.
             let x = |driven: &Driven| match held_step(driven, 1) {

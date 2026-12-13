@@ -1713,12 +1713,14 @@ pub(crate) trait ArgDoors {
     /// Argument `arg` of row `row`, named `name` in its field, its
     /// number `value` held canonical.
     fn field(&mut self, ui: &mut egui::Ui, row: usize, arg: StepArg, name: &str, value: &mut f64);
-    /// The written-unit picker for `args` of row `row` — one
-    /// quantity, a point's two coordinates or one number — drawn
-    /// after their fields.
-    fn unit(&mut self, ui: &mut egui::Ui, row: usize, args: &[StepArg]);
-    /// What row `row`'s arguments say and offer under the row, once
-    /// it is drawn.
+    /// The doors of row `row`'s arguments, in the menu its handle
+    /// opens: answers whether it drew any. The unit a field is written
+    /// in is one of them: the row itself has no unit picker.
+    fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
+        false
+    }
+    /// What row `row`'s arguments say under the row once it is drawn:
+    /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
 }
 
@@ -1756,13 +1758,10 @@ impl ArgDoors for WrittenIn {
         );
     }
 
-    fn unit(&mut self, _: &mut egui::Ui, _: usize, _: &[StepArg]) {}
-
     fn under(&mut self, _: &mut egui::Ui, _: usize) {}
 }
 
-/// A point's two coordinates as arguments `x` and `y` of row `row`,
-/// then the one picker they are written in.
+/// A point's two coordinates as arguments `x` and `y` of row `row`.
 fn point_args(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1772,10 +1771,9 @@ fn point_args(
 ) {
     args.field(ui, row, x, "x", &mut point.x);
     args.field(ui, row, y, "y", &mut point.y);
-    args.unit(ui, row, &[x, y]);
 }
 
-/// One number as argument `arg` of row `row`, then its picker.
+/// One number as argument `arg` of row `row`.
 fn number_arg(
     ui: &mut egui::Ui,
     args: &mut dyn ArgDoors,
@@ -1785,7 +1783,6 @@ fn number_arg(
     value: &mut f64,
 ) {
     args.field(ui, row, arg, name, value);
-    args.unit(ui, row, &[arg]);
 }
 
 /// The incoming spec's role, or the arrival spec's twin of it — a
