@@ -1223,9 +1223,9 @@ reparents only within one shell (`EulerOpError::CrossShell`).
   stores what the must-carry rule reads over its span. The iso-family
   arm and the carrier reading each read a carrier, so a boolean whose
   join makes two of its input edges one on either records that
-  reading's Zero, the most a carrier misses its family or the other
-  carrier by, as one coincidence row naming the two
-  (`DecisionSite::CarrierJoin`, one carrier
+  reading's Zero, the largest its class gates decided on the family or
+  the most a carrier misses the other carrier by, as one coincidence
+  row naming the two (`DecisionSite::CarrierJoin`, one carrier
   continuing) for the `unproven-coincidence` lint ([coincidence]); a
   join of two pieces of one input edge is that edge read twice, and a
   join of two edges whose descriptions name one surface pair that
