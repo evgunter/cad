@@ -6,6 +6,8 @@ status: open
 opened: 2026-12-13
 priority: P1
 cost: M
+design: true
+refs: [a-chart-rows-certificate-and-an-edges-locus-are-held-bare-at-a-dual, a-sensitivity-request-is-one-gated-build-and-the-record-goes]
 ---
 
 
