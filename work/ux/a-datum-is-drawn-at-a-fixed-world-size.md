@@ -26,3 +26,14 @@ the pick has to use the screen-sized outline too, which is the
 non-trivial half: the index is built off the frame today. A plane
 datum might also be drawn as large as the bodies' extent instead;
 either way not a constant in metres.
+
+## Landed (`ux/viewport`)
+
+A datum is drawn at `sketch::DATUM_HALF_PX` (36 px) half side at its
+origin's depth, recomputed with the camera (`sketch::ShownDatum::sized`).
+The committed drawing is a unit square; the viewport sizes it after the
+frame's camera fold (`pane::viewport::frame_camera`, beside the step
+marks), the pick index sizes it against the picking camera
+(`PickIndex::near`), and the selection marks against the view the
+viewport sets on `DisplayView::screen`. A fit frames the datum's origin
+only, and the free-move session box reads only its origin.

@@ -1134,10 +1134,12 @@ type DrawnOutline<'a> = (RecipeNodeId, bool, Cow<'a, [Vec<Point3<f64>>]>);
 #[derive(Debug)]
 struct Outline {
     node: RecipeNodeId,
+    /// A profile's loops, in its space; empty for a datum.
     loops: Vec<Vec<Point3<f64>>>,
-    /// Whether the outline is a datum's square ([`PickedKind::Datum`])
-    /// rather than a profile's.
-    datum: bool,
+    /// A datum's drawing ([`PickedKind::Datum`]), which is sized on
+    /// screen where it is measured ([`crate::sketch::ShownDatum`]);
+    /// `None` for a profile's outline.
+    datum: Option<crate::sketch::CommittedProfile>,
     /// The picture it is drawn in
     /// ([`crate::sketch::CommittedProfile::frame`]).
     frame: crate::display::FrameKey,
@@ -1148,17 +1150,23 @@ struct Outline {
 
 impl Outline {
     fn of(profile: crate::sketch::CommittedProfile) -> Self {
-        let loops = profile
-            .loops
-            .iter()
-            .map(|lp| lp.drawn_on(&profile.plane))
-            .collect();
+        // A datum's loops are sized where it is measured, so none are
+        // kept in metres here.
+        let loops = if profile.datum {
+            Vec::new()
+        } else {
+            profile
+                .loops
+                .iter()
+                .map(|lp| lp.drawn_on(&profile.plane))
+                .collect()
+        };
         Self {
             node: profile.node,
             loops,
-            datum: profile.datum,
             frame: profile.frame,
             copy: profile.copy,
+            datum: profile.datum.then_some(profile),
         }
     }
 }
@@ -2466,7 +2474,8 @@ impl PickIndex {
         // measuring it would need clipping, and a line running through
         // the eye is not something a cursor is aiming at.
         let mut candidates: Vec<(Line, Candidate)> = Vec::new();
-        let outlines = self.drawn_outlines(display);
+        // A datum is measured at the size this camera draws it.
+        let outlines = self.drawn_outlines(display, crate::screen::view_of(camera, viewport).ok());
         if lines.outlines || lines.datums {
             for (rank, (node, datum, loops)) in outlines.iter().enumerate() {
                 let (node, datum) = (*node, *datum);
@@ -2619,13 +2628,15 @@ impl PickIndex {
     /// outline as `display` shows it ([`DisplayView::outline`]: none
     /// where it is hidden, under its space's frame where that is
     /// moved). What the pick measures a cursor against and what the
-    /// profile marks light.
+    /// profile marks light. A datum's is sized against `screen`
+    /// ([`crate::sketch::ShownDatum::sized`]), and is empty without one.
     pub fn drawn_outline<'a>(
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
     ) -> Cow<'a, [Vec<Point3<f64>>]> {
-        self.drawings_of(node, display)
+        self.drawings_of(node, display, screen)
             .into_iter()
             .next()
             .unwrap_or(Cow::Borrowed(&[][..]))
@@ -2639,8 +2650,9 @@ impl PickIndex {
         &'a self,
         node: RecipeNodeId,
         display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
     ) -> Vec<Cow<'a, [Vec<Point3<f64>>]>> {
-        self.drawn_outlines(display)
+        self.drawn_outlines(display, screen)
             .into_iter()
             .filter(|(drawn, _, _)| *drawn == node)
             .map(|(_, _, loops)| loops)
@@ -2650,8 +2662,13 @@ impl PickIndex {
     /// **Every profile outline the picture draws**, by node
     /// ([`PickIndex::drawn_outline`]): the committed ones in document
     /// order, the previewed node's in its committed one's place, or
-    /// last where the index holds no committed outline of it.
-    fn drawn_outlines<'a>(&'a self, display: &'a DisplayView) -> Vec<DrawnOutline<'a>> {
+    /// last where the index holds no committed outline of it. A datum's
+    /// is sized against `screen`, and drawn nowhere without one.
+    fn drawn_outlines<'a>(
+        &'a self,
+        display: &'a DisplayView,
+        screen: Option<crate::screen::View>,
+    ) -> Vec<DrawnOutline<'a>> {
         // Each committed outline is its own drawing: a profile or datum
         // shown through two copies is drawn, and picked, at both.
         // The edit preview is drawn by the preview lane, as it stands.
@@ -2659,6 +2676,10 @@ impl PickIndex {
             .outlines
             .iter()
             .filter_map(|outline| {
+                if let Some(datum) = &outline.datum {
+                    let sized = crate::sketch::shown_datum(datum, display)?.sized(screen)?;
+                    return Some((outline.node, true, Cow::Owned(sized)));
+                }
                 let loops = match &display.previewed_profile {
                     Some(previewed) if previewed.node == outline.node => {
                         Cow::Borrowed(previewed.outline.as_slice())
@@ -2670,7 +2691,7 @@ impl PickIndex {
                         &outline.loops,
                     )?,
                 };
-                Some((outline.node, outline.datum, loops))
+                Some((outline.node, false, loops))
             })
             .collect();
         if let Some(previewed) = &display.previewed_profile

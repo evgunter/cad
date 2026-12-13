@@ -118,6 +118,47 @@ fn a_boss_drawn_extruded_and_combined_writes_no_placement() {
     );
 }
 
+/// **A profile drawn on a face with no loop yet evaluates**, as an empty
+/// profile on its own `xy` does: the chart's turn carries nothing of it,
+/// so there is no extent to refuse a lever over — on the box's top, off
+/// the space's origin, and on its bottom, whose plane runs through the
+/// origin, where the chart's arm is zero and decides nothing
+/// (`work/doctail/an-empty-outline-on-a-face-refuses-with-a-recourse-about-mating-a-part.md`).
+/// It is what the form's commit inserts before any loop is added.
+#[test]
+fn an_empty_profile_on_a_face_evaluates() {
+    let tol = Tol::witness();
+    for end in [CapEnd::End, CapEnd::Start] {
+        let (doc, cube) = boxed(tol);
+        let mut session = DocSession::inline(doc, tol);
+        session.pump();
+        let face = FaceSelection {
+            name: StableName {
+                kind: EntityKind::Face,
+                node: cube,
+                path: vec![RoleSeg::Cap(end)],
+            },
+            node: cube,
+            body: 0,
+        };
+        let outcome = session.perform(SessionOp::DrawOnFace {
+            face,
+            traced: Vec::new(),
+            chains: Vec::new(),
+        });
+        assert!(outcome.refusal.is_none(), "{end:?}: {:?}", outcome.refusal);
+        let profile = outcome.made.expect("the op makes the profile");
+        session.pump();
+        let (_, eval) = session.landed_pair().expect("landed");
+        assert_eq!(
+            eval.built(profile),
+            Ok(()),
+            "the empty profile on the box's {end:?} cap stands, quietly: {:?}",
+            eval.node_error(profile).map(|e| e.kind.to_string())
+        );
+    }
+}
+
 /// **The face is read through the body the ray met, not through the
 /// feature that minted it.** A flat swept by the extrude and shrunk by
 /// the chamfer is picked on the CHAMFER's body; the pick's `feature()`
@@ -472,4 +513,82 @@ fn a_drawn_profiles_face_re_picks_and_the_boss_moves_with_it() {
     tools.close();
     common::stand_as_the_tool_does(&mut session, &tools);
     common::saves_and_reloads_bit_for_bit(&mut session, "repick-frame");
+}
+
+/// **A profile drawn on a side face is drawn on that face, and a
+/// revolve of it draws its axis there**: the loops stand on the frame
+/// the profile is drawn on (`sketch::drawn_plane`), not on its space's
+/// `xy`, and the revolve's axis — answered in the space, through that
+/// frame — lies in the same plane, across the drawn loop.
+#[test]
+fn a_profile_on_a_side_face_and_its_revolve_axis_are_drawn_on_the_face() {
+    let tol = Tol::witness();
+    let (doc, cube) = boxed(tol);
+    let mut session = DocSession::inline(doc, tol);
+    session.pump();
+    let side = {
+        let ev = session.evaluation().expect("the box evaluated");
+        all_faces(ev, cube)
+            .into_iter()
+            .find(|name| matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
+            .expect("a side of the box")
+    };
+    let profile = common::session_insert(
+        &mut session,
+        footprint_on(FaceSelection {
+            name: side,
+            node: cube,
+            body: 0,
+        }),
+    );
+    let revolve = common::session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: pncad::document::Formula::turn_over(4).expect("a quarter turn"),
+            angle: common::ang(-std::f64::consts::FRAC_PI_2),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    let drawn = viewer::sketch::committed(doc, ev, 1e-4, None)
+        .drawn
+        .into_iter()
+        .find(|drawing| drawing.node == profile)
+        .expect("the profile is drawn");
+    let normal = drawn.plane.normal().get();
+    assert!(
+        normal.z.abs() < 1e-9,
+        "a side face's plane is upright, not the space's xy: {normal:?}"
+    );
+    let edited = viewer::sketch::drawn_plane(Some(ev), profile);
+    assert!(
+        (edited.origin() - drawn.plane.origin()).norm() < 1e-12
+            && (edited.normal().get() - normal).norm() < 1e-12,
+        "its edit preview is drawn on the same plane: {edited:?}"
+    );
+    let points: Vec<_> = drawn.loops[0].drawn_on(&drawn.plane);
+    for p in &points {
+        assert!(
+            (-1e-9..=HEIGHT + 1e-9).contains(&p.z),
+            "the loop stands on the box's side, within its height: {p:?}"
+        );
+    }
+    let display = session.display_view();
+    let [axis] = &viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol)[..] else {
+        panic!("one axis while the revolve is selected");
+    };
+    assert!(!axis.right_handed, "a negative angle turns left-handed");
+    for end in axis.ends {
+        assert!(
+            (end - drawn.plane.origin()).dot(normal).abs() < 1e-9,
+            "the axis lies in the drawn plane: {end:?}"
+        );
+    }
+    assert!(
+        axis.normal.cross(normal).norm() < 1e-9,
+        "the axis is drawn square to the drawn plane: {:?}",
+        axis.normal
+    );
 }

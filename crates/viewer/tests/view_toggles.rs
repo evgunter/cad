@@ -102,7 +102,7 @@ fn row(session: &DocSession, node: RecipeNodeId) -> (BodyToggle, bool) {
 /// a part of the index that no hide drops and a shown drawing of `node`
 /// covers; or, for a profile or a datum, an outline the pick measures.
 fn visible(index: &PickIndex, view: &DisplayView, node: RecipeNodeId) -> bool {
-    !index.drawn_outline(node, view).is_empty()
+    !index.drawn_outline(node, view, None).is_empty()
         || index.parts().iter().any(|part| {
             !view.hides(part.node(), part.body())
                 && view
@@ -200,11 +200,16 @@ fn picked_at(
     drawing: &viewer::sketch::CommittedProfile,
 ) -> bool {
     let at = corner_under(view, drawing);
-    index.drawings_of(drawing.node, view).iter().any(|loops| {
-        loops.first().and_then(|lp| lp.first()).is_some_and(|p| {
-            (p.x - at[0]).abs() < 1e-9 && (p.y - at[1]).abs() < 1e-9 && (p.z - at[2]).abs() < 1e-9
+    index
+        .drawings_of(drawing.node, view, None)
+        .iter()
+        .any(|loops| {
+            loops.first().and_then(|lp| lp.first()).is_some_and(|p| {
+                (p.x - at[0]).abs() < 1e-9
+                    && (p.y - at[1]).abs() < 1e-9
+                    && (p.z - at[2]).abs() < 1e-9
+            })
         })
-    })
 }
 
 /// The document as it would be saved.
@@ -919,7 +924,9 @@ fn two_copies_into_one_space_draw_an_outline_under_one_row() {
         },
     );
     assert!(
-        index.drawings_of(drawn, &session.display_view()).is_empty(),
+        index
+            .drawings_of(drawn, &session.display_view(), None)
+            .is_empty(),
         "the space's hide drops both"
     );
     assert_toggles_agree(&session, index, "T hidden");
@@ -962,7 +969,9 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
     assert_eq!(listed_sorted, want, "a row under each space it is drawn in");
     let index = cache.index().expect("indexed");
     assert_eq!(
-        index.drawings_of(drawn, &session.display_view()).len(),
+        index
+            .drawings_of(drawn, &session.display_view(), None)
+            .len(),
         2,
         "the premise: drawn twice"
     );
@@ -975,7 +984,9 @@ fn two_copies_into_two_spaces_draw_an_outline_in_each() {
         },
     );
     assert_eq!(
-        index.drawings_of(drawn, &session.display_view()).len(),
+        index
+            .drawings_of(drawn, &session.display_view(), None)
+            .len(),
         1,
         "T's hide drops T's drawing alone"
     );

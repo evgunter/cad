@@ -94,14 +94,20 @@ fn a_new_plane_is_a_datum_its_editor_mates_flush_on_a_picked_face() {
     assert!(session.doc().node(datum).is_none(), "the datum deletes");
 }
 
-/// **A datum is drawn as a display aid in its space**: its xy plane's
-/// square about its origin, which the pick index measures a cursor
-/// against as it measures a committed profile's outline, so a pick on it
-/// selects the datum.
+/// **A datum is drawn as a display aid in its space, a fixed size on
+/// screen**: its xy plane's square about its origin, at
+/// [`viewer::sketch::DATUM_HALF_PX`] at the origin's depth whatever the
+/// zoom, which the pick index measures a cursor against at the size
+/// drawn, so a pick on it selects the datum from near and from far.
 #[test]
-fn a_datum_is_drawn_as_a_square_on_its_xy_plane() {
+fn a_datum_is_drawn_and_picked_at_a_fixed_size_on_screen() {
+    use pncad::geom_core::Point3;
+    use viewer::camera::Camera;
+    use viewer::input::ViewportSize;
+    use viewer::pickindex::{PickIndex, PickKinds, PictureKey};
+    use viewer::session::Hovered;
     let tol = Tol::witness();
-    let (doc, _, _) = viewer::test_support::boss_on_block("datum-drawn", tol);
+    let doc = pncad::document::Doc::empty_derived("datum-drawn", tol);
     let mut session = DocSession::inline(doc, tol);
     let datum = session
         .perform(SessionOp::AddDatum {
@@ -117,20 +123,76 @@ fn a_datum_is_drawn_as_a_square_on_its_xy_plane() {
         .iter()
         .find(|d| d.node == datum)
         .expect("the datum is drawn");
-    let h = viewer::sketch::DATUM_HALF;
-    let square = datum_drawn.loops[0].drawn_on(&datum_drawn.plane);
-    let corners: Vec<[f64; 3]> = square.iter().map(|p| [p.x, p.y, p.z]).collect();
+    let display = session.display_view();
+    let shown = viewer::sketch::shown_datum(datum_drawn, &display).expect("shown");
     assert_eq!(
-        corners,
-        vec![
-            [-h, -h, 0.0],
-            [h, -h, 0.0],
-            [h, h, 0.0],
-            [-h, h, 0.0],
-            [-h, -h, 0.0]
-        ],
-        "a datum at the world's origin is drawn on the world's xy plane"
+        [shown.origin.x, shown.origin.y, shown.origin.z],
+        [0.0; 3],
+        "a datum at the world's origin is shown there"
     );
+    let index = PickIndex::build(
+        doc,
+        ev,
+        PictureKey::of(
+            session.generation(),
+            viewer::test_support::plate_delta(),
+            viewer::world::Shown::none(),
+        ),
+        tol,
+    )
+    .expect("the datum indexes");
+    let pane = ViewportSize {
+        width_px: 1280.0,
+        height_px: 720.0,
+    };
+    let aspect = pane.aspect().expect("a positive aspect");
+    let px = |camera: &Camera, at: Point3<f64>| {
+        let ndc = camera
+            .project(at, aspect)
+            .expect("projects")
+            .expect("in front of the eye");
+        pane.cursor_of([ndc[0], ndc[1]]).expect("a positive area")
+    };
+    let origin = Point3::new(0.0, 0.0, 0.0);
+    for distance in [0.05, 50.0] {
+        let camera = Camera::new(
+            origin,
+            distance,
+            std::f64::consts::FRAC_PI_6,
+            std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_4,
+            distance,
+        )
+        .expect("a camera");
+        let view = viewer::screen::view_of(&camera, pane).expect("a view");
+        let half = view
+            .screen_metres_at(origin, viewer::sketch::DATUM_HALF_PX)
+            .expect("a length");
+        let square = &shown.sized(Some(view)).expect("sized")[0];
+        let corner = square[2];
+        assert!(
+            (corner.x - half).abs() < 1e-12 * half && (corner.y - half).abs() < 1e-12 * half,
+            "from {distance} m the square's corner is {corner:?}, at {half} m: \
+             DATUM_HALF_PX at the origin's depth"
+        );
+        let hovered = |at: Point3<f64>| {
+            index
+                .hovered_for(ev, &camera, pane, px(&camera, at), &display, PickKinds::Any)
+                .expect("the pick answers")
+        };
+        let on_its_axis = Point3::new(0.9 * half, 0.0, 0.0);
+        assert_eq!(
+            hovered(on_its_axis),
+            Some(Hovered::Datum(datum)),
+            "from {distance} m a cursor on the drawn x axis picks the datum"
+        );
+        let past_it = Point3::new(4.0 * half, 0.0, 0.0);
+        assert_eq!(
+            hovered(past_it),
+            None,
+            "from {distance} m a cursor well past the drawn square picks nothing"
+        );
+    }
 }
 
 /// **A copy rests on a datum picked whole**: the placement editor on the

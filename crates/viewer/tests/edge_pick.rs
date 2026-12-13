@@ -528,13 +528,14 @@ fn the_overlay_marks_the_selected_and_hovered_edges_and_nothing_else() {
         body: 0,
     };
 
-    let empty = marks::edge_overlay(&index, &DisplayView::none(), &Selection::None, None);
+    let empty = marks::edge_overlay(&index, &DisplayView::none(), None, &Selection::None, None);
     assert!(empty.is_empty(), "nothing selected marks nothing");
 
     session.perform(SessionOp::Select(Selection::Edge(selection.clone())));
     let marked = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
@@ -549,6 +550,7 @@ fn the_overlay_marks_the_selected_and_hovered_edges_and_nothing_else() {
     let both = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
@@ -561,6 +563,7 @@ fn the_overlay_marks_the_selected_and_hovered_edges_and_nothing_else() {
     let once = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
@@ -593,6 +596,7 @@ fn a_preview_is_carried_beside_the_marks_and_derived_from_no_pick() {
     let marked = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         &Selection::Edge(selection),
         None,
     );
@@ -632,7 +636,13 @@ fn a_face_selection_marks_no_edge_and_an_edge_selection_marks_no_patch() {
         .face_at(eval_of(&session), &common::down_at(0.005, 0.005))
         .expect("no refusal")
         .expect("a ray onto the plate hits it");
-    let overlay = marks::edge_overlay(&index, &DisplayView::none(), &Selection::Face(face), None);
+    let overlay = marks::edge_overlay(
+        &index,
+        &DisplayView::none(),
+        None,
+        &Selection::Face(face),
+        None,
+    );
     assert!(overlay.is_empty(), "a face selection marks no edge");
 }
 
@@ -712,6 +722,7 @@ fn a_hover_on_the_selection_is_kept_by_the_face_mark_and_dropped_by_the_edge_mar
     let elsewhere = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
@@ -724,6 +735,7 @@ fn a_hover_on_the_selection_is_kept_by_the_face_mark_and_dropped_by_the_edge_mar
     let on_it = marks::edge_overlay(
         &index,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
@@ -791,6 +803,7 @@ fn deleting_the_feature_leaves_the_edge_selection_unresolved() {
     let overlay = marks::edge_overlay(
         &after,
         &DisplayView::none(),
+        None,
         session.selection(),
         session.hover(),
     );
