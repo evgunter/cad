@@ -948,3 +948,15 @@ Usage, per `get_session` at each phase's end:
 - **Usage**, as the harness reports it:
   - implementer and fix pass, Opus 5.5: 200,514 output tokens, $36.75;
   - review, Fable 5.2: 69,247 output tokens, $15.73.
+
+### 2026-12-13 21:58Z — check-in
+
+- **Main merged** into `scalar/orchestrator`, cleanly. `incoming` listed 10 commits: 9136's and 9148's rows, and the new P2 row `a-dual-seam-reads-no-spline-arm-where-its-base-reads-one`, filed by 9148's sweep.
+- **9181** has no answer from Ev yet.
+- **Lanes:**
+  - 9142, 9147, 9170 and 9200 are in their fix passes.
+  - 9203's pair is running.
+  - 9176 is idle until 9147's F1 head.
+  - The fitted chart image lane is building its first half.
+- **The mint's-fit designers are in round 2.** B moved to A's answer for this unit and proposes a later `[ev]` on U2. A's round 2 is pending.
+- Next check-in at 22:39Z (`trig_01HXy6ceuWkYPgWQHRmZLWxf`).
