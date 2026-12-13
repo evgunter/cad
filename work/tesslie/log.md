@@ -172,3 +172,19 @@ The four P1 rows and what each gets:
   Merged over three inherited slow-set reds, each held:
   - `section_end_poses`' torus row (`green/main-red-three-sweep-slow-rows-no-row-holds-at-de72f1dfce`);
   - `a_vertex_on_a_grazing_plane`'s boolean and `bisector_nodes`' near node (`green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`).
+- 2026-12-13 — (TESSLIE orchestrator) **Sitting closed and the track handed back (`ready`).** Every P0/P1 row is done. Merged this sitting: 8832 (walk rows), 8836 (`[ev]` `[mesh.ties]`), 8837 (horn cusp), 9046 (tie ids), 8835 (`trig_at`), 9054 (finished body), 9103 (the CHORD digest re-pin, main red). Tracker PRs: 8838, 8841, 9040.
+
+  Two rows were closed at hand-back as dissolved by merged work:
+  - `planar-chart-u-ref-normalizes-an-undecided-rejection`, by CHORD's 9073: the frame comes from `gram_schmidt` and refuses typed.
+  - `tessellator-panics-on-a-self-slit-face-every-validator-passes`, by 9054: the finish refuses the plate, and the validators' half stays on RESTFRONT.
+
+  Left for a successor:
+  - P2: `a-ties-edges-are-chorded-alike-from-its-contact-records` (gates HELDRECORDS' curved ring; it also retires `TieChainsApart`), `mesh-coverage-lost-with-the-gate-refused-fixtures`, and the rest of the P2/P3 tail.
+  - Worth re-reading against finished bodies, as 9054's refusals row names: `an-unminted-rimless-band-now-refuses-where-it-meshed`, `apex-crossing-branch-premise-has-no-body-level-witness` and `missing-pcurve-cache-refusal-has-five-spellings-and-a-wrong-noun`.
+
+  Friction:
+  - The weekly usage limit stopped every lane and reviewer from 12-10 ~05:00 to 12-12 15:00. The sessions resumed cleanly by message.
+  - Cross-session messages arrived late or crossed, more than once. A lane reported "waiting on R2" after R2 had been sent, and a report crossed my instruction to add step 3. Re-sending in short form was enough.
+  - A main red introduced by another program's merge (CHORD 9073's digest pins, unrun by its gate because the slow set runs only the rows a diff edits) surfaced on this track's PR. It was fixed in a separate small PR with its own evidence rather than inside the unit.
+  - Main moved under 9054 three times. Each merge brought in new callers that had to be re-checked (8844's gate refusing a bare re-finish).
+  - Opus only (Fable usage was out, per Ev), so a dual tier was two Opus reviewers. No experiment rows this sitting.
