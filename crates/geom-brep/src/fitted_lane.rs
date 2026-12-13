@@ -39,7 +39,7 @@
 //! pcurve mint (`topo::mint_pcurves`, its general-image derivation,
 //! its chart-foot rim arms and its `certify_general` and
 //! `certify_projected` calls), the row carry
-//! ([`crate::PcurveCache::restated`]) and the tier-3 pcurve pass
+//! ([`crate::PcurveCache::restating`]) and the tier-3 pcurve pass
 //! (`topo::pcurves::validate_pcurves`) for the rows it derives on a
 //! face missing some. The pass's re-certification of a stored row does
 //! not read the seam: it is a certify half ([`crate::RowAtRest`]) that
@@ -54,16 +54,19 @@
 //! image the caller already holds, that is check 4 of the fitted lane's
 //! four checks, where every fitted cache's certificate is derived — in
 //! [`crate::PcurveCache::certify_general`] and
-//! [`crate::PcurveCache::recertify`], the two doors that take the
-//! `Option` because a caller reaches them at every scalar (the mint
-//! with a construction's stated `General` image, the row carry with a
-//! row it restates; the tier-3 pass's stored rows reach `recertify`
-//! through [`crate::RowAtRest`], with the door, where the scalar
-//! certifies). Checks 1–3 read no door, so an image they refuse draws
-//! the same verdict at every scalar, and no `Fitted` or `General`
-//! cache is built without the door; a spline carrier's projected image
-//! on an analytic chart refuses at the same check 4
-//! ([`crate::PcurveCache::certify_projected`]). For an image the mint
+//! [`crate::PcurveCache::recertify`], which take the `Option` so that
+//! a caller where the scalar certifies may withhold the door (the
+//! tier-3 pass's stored rows reach `recertify` through
+//! [`crate::RowAtRest`], with the door). Checks 1–3 read no door, so an
+//! image they refuse draws the same verdict with the door held or
+//! withheld, and no `Fitted` or `General` cache is built without the
+//! door; a spline carrier's projected image on an analytic chart
+//! refuses at the same check 4
+//! ([`crate::PcurveCache::certify_projected`]). Those doors are declared
+//! over [`geom_core::Certifies`]: at a scalar whose policy holds no
+//! door, construction refuses an image only the door certifies before
+//! it hands the scalar any checks (`topo::pcurves`'
+//! `without_fitted_door`), and runs none. For an image the mint
 //! must DERIVE (a general image on a spline chart) it is the
 //! derivation, which refuses before any check runs; the mint leaves
 //! such a face rowless at a scalar with no door, since that scalar is

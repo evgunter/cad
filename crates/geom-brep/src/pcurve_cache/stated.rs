@@ -118,6 +118,38 @@ impl<T: Decide> PcurveCache<T> {
     /// ends a refusal by the carrier's incidence read, so a carrier off
     /// its face ends as that read.
     ///
+    /// Declared over [`geom_core::Certifies`], so it is no function at a
+    /// dual (construction hands [`super::RowCertify::stated`] to the
+    /// scalar instead):
+    ///
+    /// ```compile_fail,E0277
+    /// fn certifies(
+    ///     pcurve: geom_brep::Pcurve<geom_core::Dual64>,
+    ///     carrier: &geom::Curve3<geom_core::Dual64>,
+    ///     surface: &geom::Surface<geom_core::Dual64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <geom_core::Dual64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify_stated_image(
+    ///         &pcurve, (t(0.0), t(1.0)), carrier, surface, band, None::<geom_core::NoLane>,
+    ///     );
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// fn certifies(
+    ///     pcurve: geom_brep::Pcurve<f64>,
+    ///     carrier: &geom::Curve3<f64>,
+    ///     surface: &geom::Surface<f64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <f64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify_stated_image(
+    ///         &pcurve, (t(0.0), t(1.0)), carrier, surface, band, None::<geom_core::NoLane>,
+    ///     );
+    /// }
+    /// ```
+    ///
     /// # Errors
     ///
     /// The door's refusal; [`PcurveCertifyError::FittedLaneUnsupported`]

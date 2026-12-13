@@ -8,8 +8,9 @@
 //! edge's) is read at a dual as at its base.
 //!
 //! This is about stored rows only. On a face that is missing rows the
-//! same pass derives and certifies them at every scalar, a dual
-//! included (`derive_face`), which these rows do not exercise.
+//! same pass derives them at every scalar and hands their checks to the
+//! scalar (`derive_face`, `geom_brep::RowCertify`), which these rows do
+//! not exercise.
 //!
 //! The fixtures are a minted cylinder wall sheet with one boundary
 //! edge's row transplanted onto the opposite edge (a row its

@@ -6252,6 +6252,33 @@ impl<T: Decide> PcurveCache<T> {
     ///    harmonic lane. Every lane decides its verdict once
     ///    (`envelope_verdict`).
     ///
+    /// Declared over [`geom_core::Certifies`], so it is no function at a
+    /// dual:
+    ///
+    /// ```compile_fail,E0277
+    /// fn certifies(
+    ///     pcurve: geom_brep::Pcurve<geom_core::Dual64>,
+    ///     carrier: &geom::Curve3<geom_core::Dual64>,
+    ///     surface: &geom::Surface<geom_core::Dual64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <geom_core::Dual64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify(pcurve, t(0.0), t(1.0), carrier, surface, band);
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// fn certifies(
+    ///     pcurve: geom_brep::Pcurve<f64>,
+    ///     carrier: &geom::Curve3<f64>,
+    ///     surface: &geom::Surface<f64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <f64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify(pcurve, t(0.0), t(1.0), carrier, surface, band);
+    /// }
+    /// ```
+    ///
     /// # Errors
     ///
     /// The first failing check, as a typed [`PcurveCertifyError`];
@@ -6501,6 +6528,37 @@ impl<T: Decide> PcurveCache<T> {
     /// verdict log), and no `General` cache is built without the door,
     /// since check 4 derives its certificate.
     ///
+    /// Declared over [`geom_core::Certifies`], so it is no function at a
+    /// dual:
+    ///
+    /// ```compile_fail,E0277
+    /// fn certifies(
+    ///     image: std::sync::Arc<geom::NurbsCurve2<geom_core::Dual64>>,
+    ///     carrier: &geom::Curve3<geom_core::Dual64>,
+    ///     surface: &geom::Surface<geom_core::Dual64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <geom_core::Dual64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify_general(
+    ///         image, t(0.0), t(1.0), carrier, surface, band, None::<geom_core::NoLane>,
+    ///     );
+    /// }
+    /// ```
+    ///
+    /// ```
+    /// fn certifies(
+    ///     image: std::sync::Arc<geom::NurbsCurve2<f64>>,
+    ///     carrier: &geom::Curve3<f64>,
+    ///     surface: &geom::Surface<f64>,
+    ///     band: geom_core::Band,
+    /// ) {
+    ///     let t = <f64 as geom_core::Real>::from_f64;
+    ///     let _ = geom_brep::PcurveCache::certify_general(
+    ///         image, t(0.0), t(1.0), carrier, surface, band, None::<geom_core::NoLane>,
+    ///     );
+    /// }
+    /// ```
+    ///
     /// # Errors
     ///
     /// The first failing check, as a typed [`PcurveCertifyError`].
@@ -6636,9 +6694,9 @@ impl<T: Decide> PcurveCache<T> {
     /// incidence ending instead.
     ///
     /// `lane` is the fitted door: the at-rest half names it
-    /// ([`RowAtRest`]), and a caller at a bare bound hands on what its
-    /// scalar's policy holds, which at a dual is `None`
-    /// ([`PcurveCache::restated`], reached from `topo`'s row carry). The arms whose check 4 reads it are those of
+    /// ([`RowAtRest`]), and the restated door hands on what its caller's
+    /// policy holds ([`PcurveCache::restating`]). The arms whose check 4
+    /// reads it are those of
     /// [`Pcurve::needs_fitted_door`]: the `Fitted | General` arm, where
     /// [`PcurveCache::certify_general`] does, and a projected net on a
     /// curved chart ([`PcurveCache::certify_projected`]). There `None`

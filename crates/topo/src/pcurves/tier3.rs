@@ -256,8 +256,9 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    [`geom_brep::EdgeCurve::recertify`] reads an edge's locus. A
 ///    stored row's re-certification is a certify half
 ///    ([`geom_brep::RowAtRest`]): a scalar that does not certify runs
-///    none for a stored row. (A face missing rows is still derived and
-///    certified at every scalar, `derive_face`.) A row is its placed image
+///    none for a stored row. A face missing rows is derived at every
+///    scalar and its rows' checks handed to the scalar the same way
+///    (`derive_face`, [`geom_brep::RowCertify`]). A row is its placed image
 ///    (C4), or on a sphere its involution twin; where a loop's walk reads
 ///    it a whole period over, that is the row with its joint's deck
 ///    element, never a stored row of its own.

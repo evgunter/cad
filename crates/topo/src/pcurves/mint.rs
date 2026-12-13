@@ -2060,11 +2060,11 @@ pub(super) fn derive_face<T: AtRestPolicy>(
 /// **The fitted door a face's derived images certify through**
 /// ([`certify_walked`]), shared by the mint and completion.
 ///
-/// It goes in as the scalar's policy answers it, `None` and all: the
+/// It goes in as the scalar's policy answers it ([`stated_row`]): the
 /// own-chart arm of `nurbs_iso_derive` hands a construction's STATED
-/// `General` image here at every scalar, a dual included, and an absent
-/// door refuses at check 4, so an image that fails checks 1–3 draws
-/// those checks' verdict at every scalar.
+/// `General` image here at every scalar, a dual included, and where the
+/// policy holds no door such an image refuses before any check runs
+/// ([`without_fitted_door`]).
 pub(super) fn fitted_door<T: AtRestPolicy>(
     w: &Walked<T>,
     surface: &Surface<T>,
