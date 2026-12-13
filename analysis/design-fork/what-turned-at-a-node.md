@@ -25,3 +25,11 @@ states were not handed on).
 
 Served models (`get_session`'s `last_served_model`) are added when the
 first reports are in.
+
+## First reports, as delivered (before any reconciliation)
+
+Raw reports are kept privately (`~/.local/share/cad-work/fork-turn-raw/`) and on the briefs branch once all three are in.
+
+- **A** (00:56Z). Answer: one question; one record per node (standing, decisions, marks, failed nodes included) and one comparison that reads what steers first (choices and their marks), a check only where every choice agrees; each reader takes the part its sentence can say. Where a check and a later choice both turn, the drive names the CHOICE (today: the check). Separable third point: the certificate should compare marks too (a leaf whose marks differ certifies today). Argument: a check steers nothing, so the choice is what took the leaf to another build. Confidence: likely (order: sure; marks in the certificate: likely, pending a measurement). Rejected the framing: partly (says the brief's three alternatives are each true in one place). Ratified text: yes (one sentence added to E6 on which decision is named; E6's compared record to include marks).
+- **B** (00:57Z). Answer: two questions, one comparison computed once (`standing`, the path reading over choices and their candidates, and the list of checks answered otherwise on the stretch both runs built alike); each reader a projection. Where a check and a later choice both turn, the drive names BOTH in record order; the resolver the choice. Marks stay out of the certificate (not scalar-independent). `Parted { node, step }` should say what parted. Argument: E6 asks which decisions were answered with the other sign, plural; the resolver asks why a name is gone, which only a choice can cause. Confidence: likely (two-question reading: sure). Rejected the framing: corrected three of the brief's cases. Ratified text: yes (E6's `Parted { node, step }` signature line reworded).
+- **C**: pending.
