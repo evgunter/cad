@@ -181,7 +181,11 @@ mod r1_mesh2_review_probes {
                 Revolution::Full,
                 tol,
             );
-            match pncad::mesh::tessellate(&body, 1e-2, tol) {
+            match pncad::mesh::tessellate(
+                &demo_tour::booleans::at_rest(&body, pncad::geom_core::Tol::witness()),
+                1e-2,
+                tol,
+            ) {
                 Ok(m) => println!(
                     "R1PROBE cell ({alpha_deg}, {rim}): MESHED {} triangles",
                     pncad::mesh::validate::triangle_count(&m)
