@@ -405,3 +405,11 @@ become typed or one checked door; if that is too big for the pass, it
 is filed. The mate-picks lane (PR 9155) was told to ship the
 `reconcile` fix and to file item 5 (a body inside another) as a
 design row rather than pick a fix.
+
+## 2026-12-13: 9155 (mate-picks) review tier
+
+PR 9155: FULL, Opus. The own change is about 209 lines, but its
+claim is that one per-frame path was the only one rewriting a side,
+which takes more than a read to believe. The lane reports one root
+(`reconcile` via `seat_mut`) for drive items 1–4, and files item 5 as
+a design row, `a-copy-moved-into-a-bodys-space-lands-inside-it`.
