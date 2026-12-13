@@ -1,0 +1,360 @@
+//! **Two conics compared through the conic** ([`Conic::same_content_by`],
+//! [`Conic::restates`], [`Conic::same_locus`]): the same stored content,
+//! and the same locus in either sense, exactly. Each is read from the
+//! statements the two conics store ([`Statement`]), and neither hands a
+//! reader a centre or a frame.
+//!
+//! **The same locus, exactly.** A conic is the curve its stored numbers
+//! state ([module docs](super), "Where a conic is held"): the image of
+//! the unit circle `x = (cos θ, sin θ)` under `P(x) = c + L·x`,
+//! `L = [a·û, b·(n̂ × û)]` with the stored seam `û`, axis `n̂` and
+//! semi-axes `(a, b)`, `n̂ × û` the real cross product, and `c` the
+//! stored centre, or for an ellipse held on its arc the stored anchor
+//! less `L·(cos θ₀, sin θ₀)`. Two maps of the unit circle have one image
+//! exactly where their constants are one and `L₁ = L₂·Q` for an
+//! orthogonal `Q` (the polar factor of `L₂⁺·L₁`), that is where
+//! `L₁·L₁ᵀ = L₂·L₂ᵀ`; `Q` a reflection is the other sense. So two
+//! statements state one locus in either sense exactly where `c` and the
+//! symmetric `L·Lᵀ = a²·ûûᵀ + b²·v̂v̂ᵀ` are one in ℝ, which this module
+//! decides in exact arithmetic ([`Expansion`]) on the stored numbers.
+//! A statement rounded from another (a seam turned a quarter turn, a
+//! centre derived from an anchor) states another curve and reads two
+//! wherever its rounding moved a bit of `c` or `L·Lᵀ`; it reads one only
+//! where the rounding happened to be exact.
+
+use geom_core::exact::Expansion;
+use geom_core::spline::SpanLocate;
+use geom_core::{Point3, Real, Vec3};
+
+use crate::frame::Frame;
+
+/// **A conic's statement as it stores it**: its placement (the stored
+/// point, which is its centre or a point of its arc, and the stored
+/// rigid frame there), an arc anchor's phase, and its semi-axes in
+/// stored order. Opaque: it is read only by the comparisons of this
+/// module, so no reader takes a position from it.
+#[derive(Clone, Copy, Debug)]
+pub struct Statement<T: Real> {
+    /// The stored placement.
+    pub(super) at: Frame<T>,
+    /// `(cos θ₀, sin θ₀)` of an anchor held on the arc; `None` at the
+    /// centre.
+    pub(super) phase: Option<(T, T)>,
+    /// `(semi_u, semi_v)`: a circle's radius twice.
+    pub(super) semi: (T, T),
+    /// Whether the statement is a circle's: the kind is part of what a
+    /// conic stores, and no part of its locus.
+    pub(super) circle: bool,
+}
+
+impl<T: Real> Statement<T> {
+    /// **The four statements the stored numbers reach by exact
+    /// negation**: itself; its seam a half turn on (`u`, `v` and an
+    /// anchor's phase negated, `θ ↦ θ + π`); run back (`v`, `w` and an
+    /// anchor's `sin θ₀` negated, `θ ↦ −θ`); both. Each rounds nothing and
+    /// keeps the point set as an identity of the evaluator in the stored
+    /// numbers, at every scalar and through every lift of the frame (the
+    /// polar factor of `M·D` is `M`'s times `D`).
+    fn restatements(&self) -> [Self; 4] {
+        let half = Self {
+            at: self.at.half_turned().with_origin(self.at.origin()),
+            phase: self.phase.map(|(c0, s0)| (-c0, -s0)),
+            ..*self
+        };
+        let back = |s: &Self| Self {
+            at: s.at.reversed(),
+            phase: s.phase.map(|(c0, s0)| (c0, -s0)),
+            ..*s
+        };
+        [*self, half, back(self), back(&half)]
+    }
+
+    /// **The same stored content, each value read by `same`**: one
+    /// kind, one placement (the stored point, its axis and seam), held at
+    /// one point and phase, one pair of semi-axes. The stored `v` is not
+    /// read: it is `axis × u_ref` to the frame's rounding, and the
+    /// evaluator crosses it.
+    pub(super) fn same_content_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        let vec = |v: Vec3<T>, w: Vec3<T>| same(v.x, w.x) && same(v.y, w.y) && same(v.z, w.z);
+        let point = |p: Point3<T>, q: Point3<T>| same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z);
+        self.circle == other.circle
+            && point(self.at.origin(), other.at.origin())
+            && vec(self.at.axis(), other.at.axis())
+            && vec(self.at.u_ref(), other.at.u_ref())
+            && match (self.phase, other.phase) {
+                (None, None) => true,
+                (Some(p), Some(q)) => same(p.0, q.0) && same(p.1, q.1),
+                (None, Some(_)) | (Some(_), None) => false,
+            }
+            && same(self.semi.0, other.semi.0)
+            && same(self.semi.1, other.semi.1)
+    }
+
+    /// [`Self::same_content_by`] with the stored `v` beside, each value
+    /// one plain constant: every number the conic stores, so every
+    /// reading of the two at any scalar, a lift's included, is one.
+    fn same_whole(&self, other: &Self) -> bool
+    where
+        T: SpanLocate,
+    {
+        let same = |a: T, b: T| matches!((a.plain_constant(), b.plain_constant()), (Some(x), Some(y)) if x == y);
+        let v = |s: &Self| s.at.motion().v().get();
+        let (p, q) = (v(self), v(other));
+        self.same_content_by(other, same) && same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z)
+    }
+
+    /// Whether `other` is one of this statement's exact restatements
+    /// ([`Conic::restates`]).
+    pub(super) fn restated_as(&self, other: &Self) -> bool
+    where
+        T: SpanLocate,
+    {
+        self.restatements().iter().any(|r| r.same_whole(other))
+    }
+
+    /// **The locus this statement states, in exact arithmetic**: the
+    /// constant `c` and the six entries of `L·Lᵀ` (module docs), each an
+    /// [`Expansion`] of the stored numbers. `None` where a stored number
+    /// is no plain `f64` constant (an enclosure wider than a point, a
+    /// symbol), is not finite, or is a nonzero factor of a product
+    /// outside `[2⁻⁹⁰, 2⁹⁰]` in magnitude: within that range the deepest
+    /// product (`b²·v̂ᵢ·v̂ⱼ`, six factors, each `v̂ᵢ` a difference of two
+    /// products) has every partial product and residual above `2⁻⁹⁰⁰`
+    /// and below `2⁵⁴⁰`, so no product underflows or overflows and every
+    /// expansion is the real value.
+    fn exact(&self) -> Option<Locus>
+    where
+        T: SpanLocate,
+    {
+        let x = |t: T| t.plain_constant().filter(|v| v.is_finite());
+        let factor = |t: T| {
+            let v = x(t)?;
+            let m = v.abs();
+            (v == 0.0 || (m >= 2f64.powi(-90) && m <= 2f64.powi(90))).then_some(v)
+        };
+        let vec = |v: Vec3<T>| Some([factor(v.x)?, factor(v.y)?, factor(v.z)?]);
+        let o = self.at.origin();
+        let origin = [x(o.x)?, x(o.y)?, x(o.z)?];
+        let (u, n) = (vec(self.at.u_ref())?, vec(self.at.axis())?);
+        let (a, b) = (factor(self.semi.0)?, factor(self.semi.1)?);
+        let (c0, s0) = match self.phase {
+            None => (0.0, 0.0),
+            Some((c0, s0)) => (factor(c0)?, factor(s0)?),
+        };
+        // `v̂ = n̂ × û` in ℝ.
+        let cross = |i: usize, j: usize| {
+            let mut e = Expansion::product(n[i], u[j]);
+            e.add_expansion(&Expansion::product(n[j], u[i]).negated());
+            e.compressed()
+        };
+        let v = [cross(1, 2), cross(2, 0), cross(0, 1)];
+        // `c = stored − a·c₀·û − b·s₀·v̂`.
+        let centre = core::array::from_fn(|i| {
+            let mut e = Expansion::default();
+            e.add(origin[i]);
+            e.add_expansion(&Expansion::product(a, c0).scaled(u[i]).negated());
+            e.add_expansion(&v[i].scaled(b).scaled(s0).negated());
+            e.compressed()
+        });
+        let (aa, bb) = (Expansion::product(a, a), Expansion::product(b, b));
+        let shape = core::array::from_fn(|k| {
+            let (i, j) = PAIRS[k];
+            let mut e = aa.times(&Expansion::product(u[i], u[j]));
+            e.add_expansion(&bb.times(&v[i].times(&v[j]).compressed()));
+            e.compressed()
+        });
+        let locus = Locus { centre, shape };
+        locus.is_finite().then_some(locus)
+    }
+
+    /// **Whether this statement and `other` state one locus, in either
+    /// sense, exactly** ([`Conic::same_locus`]).
+    pub(super) fn same_locus(&self, other: &Self) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        if self.restated_as(other) {
+            return Some(true);
+        }
+        Some(self.exact()?.is(&other.exact()?))
+    }
+}
+
+/// The six entries of a symmetric 3×3, upper triangle by rows.
+const PAIRS: [(usize, usize); 6] = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)];
+
+/// A statement's locus in exact arithmetic: `c` and `L·Lᵀ`'s upper
+/// triangle (module docs).
+struct Locus {
+    centre: [Expansion; 3],
+    shape: [Expansion; 6],
+}
+
+impl Locus {
+    fn is_finite(&self) -> bool {
+        self.centre
+            .iter()
+            .chain(&self.shape)
+            .all(Expansion::is_finite)
+    }
+
+    /// Every entry one real number: their difference exactly zero.
+    fn is(&self, other: &Self) -> bool {
+        let zero = |a: &Expansion, b: &Expansion| {
+            let mut d = a.clone();
+            d.add_expansion(&b.negated());
+            d.compressed().components().is_empty()
+        };
+        self.centre
+            .iter()
+            .zip(&other.centre)
+            .all(|(a, b)| zero(a, b))
+            && self.shape.iter().zip(&other.shape).all(|(a, b)| zero(a, b))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use geom_core::{Interval, Point3, Real, Size, Vec3};
+
+    use crate::curves::conic::{Circle, Conic, Ellipse};
+    use crate::frame::Frame;
+
+    fn size(x: f64) -> Size<f64> {
+        Size::fixture(x)
+    }
+
+    /// A tilted frame whose stored numbers are no rigid basis to the bit.
+    fn tilted(at: Point3<f64>) -> Frame<f64> {
+        Frame::new(at, Vec3::new(0.3, -0.4, 0.86), Vec3::new(0.7, 0.2, 0.1))
+    }
+
+    /// **An ellipse is one locus with each of its exact restatements,
+    /// and with nothing a bit away.** Its four restatements, held at its
+    /// centre and on its arc, read one by both doors; a semi-axis or the
+    /// stored point an ulp off reads two.
+    #[test]
+    fn an_ellipse_is_one_locus_with_its_restatements_only() {
+        let at = Point3::new(1e3, -2e3, 5e2);
+        for e in [
+            Ellipse::new(tilted(at), size(3.0), size(2.0)),
+            Ellipse::anchored_on(tilted(at), size(3.0), size(2.0)),
+        ] {
+            for r in e.restatements() {
+                assert!(e.restates(&r), "{e:?} restates {r:?}");
+                assert_eq!(e.same_locus(&r), Some(true), "{e:?} against {r:?}");
+                assert_eq!(r.same_locus(&e), Some(true), "{r:?} against {e:?}");
+            }
+            let off = Ellipse::new(tilted(at), size(3.0_f64.next_up()), size(2.0));
+            let moved = Ellipse::new(
+                tilted(Point3::new(1e3, -2e3, 5e2_f64.next_up())),
+                size(3.0),
+                size(2.0),
+            );
+            for other in [off, moved] {
+                assert!(!e.restates(&other));
+                assert_eq!(e.same_locus(&other), Some(false), "{e:?} against {other:?}");
+            }
+        }
+    }
+
+    /// **An ellipse held at its centre and the same one held on its arc
+    /// are one locus where the centre the anchor states is the stored
+    /// one in ℝ, and two an ulp away.** Axis-aligned, every product is
+    /// exact: the anchor `(5, 0, 0)` less `2·x̂` is `(3, 0, 0)`.
+    #[test]
+    fn a_centre_held_and_an_arc_held_ellipse_are_one_where_their_centres_are() {
+        let frame = |x: f64| Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x());
+        let held = Ellipse::anchored_on(frame(5.0), size(2.0), size(1.0));
+        let centred = Ellipse::new(frame(3.0), size(2.0), size(1.0));
+        assert!(!held.restates(&centred), "different stored data");
+        assert_eq!(held.same_locus(&centred), Some(true));
+        assert_eq!(centred.same_locus(&held), Some(true));
+        let off = Ellipse::new(frame(3.0_f64.next_up()), size(2.0), size(1.0));
+        assert_eq!(held.same_locus(&off), Some(false));
+        // Tilted, the derived centre rounds: the centre-held ellipse at
+        // it states another curve.
+        let held = Ellipse::anchored_on(tilted(Point3::new(1e6, 0.0, 0.0)), size(1e6), size(4e5));
+        let centred = Ellipse::new(Conic::frame(&held), size(1e6), size(4e5));
+        assert_eq!(
+            held.same_locus(&centred),
+            Some(false),
+            "a rounded centre: {centred:?}"
+        );
+    }
+
+    /// **A quarter turn is one locus only where it rounded nothing.**
+    /// Axis-aligned, the turned seam and swapped semi-axes state the same
+    /// ellipse exactly; tilted, the turned seam rounds and states another.
+    #[test]
+    fn a_quarter_turn_is_one_locus_only_where_it_rounded_nothing() {
+        let square = Ellipse::new(
+            Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+            size(3.0),
+            size(2.0),
+        );
+        assert_eq!(
+            square.same_locus(&square.quarter_turned_where(1.0)),
+            Some(true)
+        );
+        let tilt = Ellipse::new(tilted(Point3::new(1.0, 2.0, 3.0)), size(3.0), size(2.0));
+        let turned = tilt.quarter_turned_where(1.0);
+        assert!(!tilt.restates(&turned));
+        assert_eq!(tilt.same_locus(&turned), Some(false), "{turned:?}");
+    }
+
+    /// **Two circles are one locus by their plane, centre and radius
+    /// where their frames are rigid**, whatever their seams; a circle and
+    /// the ellipse of its radius twice on its frame are one locus and not
+    /// one content.
+    #[test]
+    fn circles_are_one_locus_whatever_their_seams_where_rigid() {
+        let c = |u: Vec3<f64>, r: f64| {
+            Circle::new(
+                Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), u),
+                size(r),
+            )
+        };
+        let (a, b) = (c(Vec3::unit_x(), 2.0), c(Vec3::unit_y(), 2.0));
+        assert!(!a.restates(&b));
+        assert_eq!(a.same_locus(&b), Some(true));
+        assert_eq!(a.same_locus(&c(Vec3::unit_y(), 2.5)), Some(false));
+        let e = Ellipse::new(Conic::frame(&a), size(2.0), size(2.0));
+        assert_eq!(a.same_locus(&e), Some(true));
+        assert!(
+            !a.same_content_by(&e, &|x, y| x == y),
+            "a circle stores no ellipse"
+        );
+    }
+
+    /// **An enclosure wider than a point decides nothing**: the same
+    /// ellipse with a semi-axis widened reads `None` against itself
+    /// unwidened, and its point lift reads as its `f64` does.
+    #[test]
+    fn a_wide_enclosure_decides_no_locus() {
+        let f = Frame::new(Point3::new(1.0, 2.0, 3.0), Vec3::unit_z(), Vec3::unit_x());
+        let point = |e: &Ellipse<f64>| {
+            e.map_scalar(
+                |f: &Frame<f64>| f.map_scalar(Interval::from_f64),
+                &geom_core::lift::Embed,
+            )
+        };
+        let held = point(&Ellipse::anchored_on(f, size(2.0), size(1.0)));
+        let centred = point(&Ellipse::new(
+            f.with_origin(Point3::new(-1.0, 2.0, 3.0)),
+            size(2.0),
+            size(1.0),
+        ));
+        assert_eq!(held.same_locus(&centred), Some(true));
+        let wide = Ellipse::new(
+            f.map_scalar(Interval::from_f64).with_origin(Point3::new(
+                Interval::from_f64(-1.0),
+                Interval::from_f64(2.0),
+                Interval::from_f64(3.0),
+            )),
+            Size::fixture(Interval::from_bounds(2.0, 2.0_f64.next_up())),
+            Size::fixture(Interval::from_f64(1.0)),
+        );
+        assert_eq!(held.same_locus(&wide), None);
+    }
+}

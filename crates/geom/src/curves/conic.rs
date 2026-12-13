@@ -146,6 +146,19 @@
 //!   ([`Azimuth::near`]): a parameter the caller holds, or a span's middle
 //!   ([`Conic::param_in`]).
 //!
+//! # Two conics compared
+//!
+//! Code comparing two conics asks one of three questions, each a door of
+//! the conic and none a read of two centres or frames:
+//!
+//! - **the same content** ([`Conic::same_content_by`]): the two store
+//!   one conic, value for value; [`Curve3::same_content`] reads it;
+//! - **the same locus, in either sense, exactly** ([`Conic::same_locus`]):
+//!   the curves the two sets of stored numbers state are one point set,
+//!   decided in exact arithmetic ([`Statement`]), and
+//!   [`Conic::restates`] where one is the other's exact negation;
+//! - **one's level along the other's position**, read as a sign pattern.
+//!
 //! [`speed_floor`]: crate::carrier_speed::speed_floor
 
 #![allow(
@@ -155,6 +168,7 @@
 
 use geom_core::k_stats::{Pick, choose};
 use geom_core::lift::{Lift, TryLift};
+use geom_core::spline::SpanLocate;
 use geom_core::{Decide, Margin, Point3, Real, Rounded, Size, StoredHarmonic, UnitVec3, Vec3};
 
 use crate::azimuth::{self, Azimuth};
@@ -162,6 +176,9 @@ use crate::cover::{Cover, EllipseGauge, ParamWindow, Pieced};
 use crate::curves::Curve3;
 use crate::curves::boxes::ArcWindow;
 use crate::frame::Frame;
+
+mod locus;
+pub use locus::Statement;
 
 /// **A full circle**, `P(θ) = center + (u_ref·cos θ + v_ref·sin θ)·radius`.
 ///
@@ -313,6 +330,50 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// half-angle square and the two differences with the anchor's phase
     /// their own.
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
+
+    /// **The conic's statement as it stores it** ([`Statement`]): opaque,
+    /// read only by the comparisons of two conics below.
+    fn statement(&self) -> Statement<T>;
+
+    /// **Whether `other` stores the same conic, each value read by
+    /// `same`** (the first of the three comparisons of two conics, module
+    /// docs "Two conics compared"): one kind, one placement (the stored
+    /// point, its axis and seam), held at one point and phase, one pair of
+    /// semi-axes. It answers whether the two are one stored value, never
+    /// whether two statements describe one locus.
+    fn same_content_by(&self, other: &dyn Conic<T>, same: &dyn Fn(T, T) -> bool) -> bool {
+        self.statement().same_content_by(&other.statement(), same)
+    }
+
+    /// **Whether `other` is this conic restated by exact negation**: this
+    /// conic itself, its seam a half turn on, run back, or both, every
+    /// number it stores (the stored frame's `v` too) one plain constant
+    /// equal to its counterpart. Such a pair is one locus at every
+    /// scalar and through every lift of its frame, as it is stated.
+    fn restates(&self, other: &dyn Conic<T>) -> bool
+    where
+        T: SpanLocate,
+    {
+        self.statement().restated_as(&other.statement())
+    }
+
+    /// **Whether this conic and `other` are one locus, in either sense,
+    /// exactly** (module docs, "Two conics compared"): the curves their
+    /// stored numbers state are one point set in ℝ, whatever their kinds,
+    /// placements, seams or senses. `Some(true)` where they are, decided
+    /// in exact arithmetic on the stored numbers, or by [`Self::restates`];
+    /// `Some(false)` where they are not. `None` where a number either
+    /// stores is no plain `f64` constant (an enclosure wider than a point)
+    /// or lies outside the range the exact arithmetic is exact over
+    /// ([`Statement`]). A statement rounded from the other (a seam turned
+    /// a quarter turn, a centre derived from an anchor) states another
+    /// curve, and reads `Some(false)` wherever the rounding moved a bit.
+    fn same_locus(&self, other: &dyn Conic<T>) -> Option<bool>
+    where
+        T: SpanLocate,
+    {
+        self.statement().same_locus(&other.statement())
+    }
 
     /// **The centre**: the frame's origin. Stored where the conic is
     /// held at it; derived from the anchor where it is held on its arc,
@@ -530,6 +591,9 @@ impl<T: Real, C: Conic<T> + ?Sized> Conic<T> for &C {
     }
     fn running_point(&self, theta: T) -> [Rounded<T>; 3] {
         (**self).running_point(theta)
+    }
+    fn statement(&self) -> Statement<T> {
+        (**self).statement()
     }
     fn center(&self) -> Point3<T> {
         (**self).center()
@@ -939,6 +1003,15 @@ fn vector<T: Real>(v: Vec3<T>) -> [T; 3] {
 impl<T: Real> Conic<T> for Circle<T> {
     fn frame(&self) -> Frame<T> {
         self.at
+    }
+
+    fn statement(&self) -> Statement<T> {
+        Statement {
+            at: self.at,
+            phase: None,
+            semi: (self.radius.get(), self.radius.get()),
+            circle: true,
+        }
     }
 
     fn height_along(&self, o: Point3<T>, n: Vec3<T>) -> Height<T> {
@@ -1398,25 +1471,6 @@ impl<T: Real> Ellipse<T> {
         }
     }
 
-    /// Whether `other` is held as this ellipse is, on a placement `same`
-    /// reads as this one's and, on its arc, at a phase `same_scalar`
-    /// reads as this one's ([`Curve3::same_content`]).
-    pub(super) fn same_placement(
-        &self,
-        other: &Self,
-        same: impl Fn(&Frame<T>, &Frame<T>) -> bool,
-        same_scalar: impl Fn(T, T) -> bool,
-    ) -> bool {
-        same(&self.at, &other.at)
-            && match (self.held, other.held) {
-                (Held::Centre, Held::Centre) => true,
-                (Held::Arc { phase: p }, Held::Arc { phase: q }) => {
-                    same_scalar(p.0, q.0) && same_scalar(p.1, q.1)
-                }
-                (Held::Centre, Held::Arc { .. }) | (Held::Arc { .. }, Held::Centre) => false,
-            }
-    }
-
     /// **This ellipse moved so that its centre stands at `center`**: a
     /// translation of its one placement, exact on an ellipse held at its
     /// centre.
@@ -1634,6 +1688,18 @@ impl<T: Real> Ellipse<T> {
 }
 
 impl<T: Real> Conic<T> for Ellipse<T> {
+    fn statement(&self) -> Statement<T> {
+        Statement {
+            at: self.at,
+            phase: match self.held {
+                Held::Centre => None,
+                Held::Arc { phase } => Some(phase),
+            },
+            semi: (self.semi_u.get(), self.semi_v.get()),
+            circle: false,
+        }
+    }
+
     fn belly_along(&self, o: Point3<T>, n: Vec3<T>) -> T {
         let phase = match self.held {
             Held::Centre => (T::zero(), T::zero()),
