@@ -272,9 +272,22 @@ impl<'a> Writer<'a> {
         frame: &geom::Frame<f64>,
         [origin_context, axis_context, ref_context]: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
-        let cp = self.cartesian_point(frame.origin(), origin_context)?;
-        let a = self.direction(frame.axis(), axis_context)?;
-        let r = self.direction(frame.u_ref(), ref_context)?;
+        self.placement(
+            (frame.origin(), frame.axis(), frame.u_ref()),
+            [origin_context, axis_context, ref_context],
+        )
+    }
+
+    /// The one `AXIS2_PLACEMENT_3D` printer: a location, an axis and a
+    /// reference direction, each verbatim ([`Self::axis2_placement`]).
+    fn placement(
+        &mut self,
+        (origin, axis, u_ref): (Point3<f64>, Vec3<f64>, Vec3<f64>),
+        [origin_context, axis_context, ref_context]: [&'static str; 3],
+    ) -> Result<u64, StepExportError> {
+        let cp = self.cartesian_point(origin, origin_context)?;
+        let a = self.direction(axis, axis_context)?;
+        let r = self.direction(u_ref, ref_context)?;
         Ok(self.emit(&format!("AXIS2_PLACEMENT_3D('', #{cp}, #{a}, #{r})")))
     }
 
@@ -287,13 +300,10 @@ impl<'a> Writer<'a> {
     fn conic_placement(
         &mut self,
         conic: &dyn geom::Conic<f64>,
-        [origin_context, axis_context, ref_context]: [&'static str; 3],
+        contexts: [&'static str; 3],
     ) -> Result<u64, StepExportError> {
         let geom::Line { origin, dir } = conic.centre().axis_line();
-        let cp = self.cartesian_point(origin, origin_context)?;
-        let a = self.direction(dir.get(), axis_context)?;
-        let r = self.direction(conic.u_ref(), ref_context)?;
-        Ok(self.emit(&format!("AXIS2_PLACEMENT_3D('', #{cp}, #{a}, #{r})")))
+        self.placement((origin, dir.get(), conic.u_ref()), contexts)
     }
 
     /// `VERTEX_POINT` for a kernel vertex (first encounter mints, later

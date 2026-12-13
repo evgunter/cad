@@ -350,9 +350,13 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// their own.
     fn running_point(&self, theta: T) -> [Rounded<T>; 3];
 
-    /// **The centre**: the frame's origin. Stored where the conic is
-    /// held at it; derived from the anchor where it is held on its arc,
-    /// and then rounded at the semi-axes' own scale.
+    /// **The centre as a bare point**: the frame's origin. Stored where
+    /// the conic is held at it; derived from the anchor where it is held
+    /// on its arc, and then rounded at the semi-axes' own scale. A gated
+    /// read (`clippy.toml`), each caller owed a reading through the
+    /// conic's position; the centre as a datum, for a reporter or a mint
+    /// of a new entity's datum, is [`Self::centre`], spelt one letter
+    /// apart.
     fn center(&self) -> Point3<T> {
         self.frame().origin()
     }
@@ -361,6 +365,8 @@ pub trait Conic<T: Real>: core::fmt::Debug {
     /// held at it; derived from the stored point where it is held on its
     /// arc, and then rounded at the semi-axes' own scale. Never panics: a
     /// reader does not choose the placement, so it may not fail by it.
+    /// Not [`Self::center`], one letter apart: that hands out the bare
+    /// point, a gated read owed a reading through the position.
     fn centre(&self) -> Centre<T> {
         let frame = self.frame();
         Centre {
@@ -1934,6 +1940,57 @@ mod tests {
                 geom_core::Size::fixture(0.9),
             )),
         ]
+    }
+
+    /// **A conic's centre as a datum is its frame's origin and its stored
+    /// axis, to the bit, however the conic is held** ([`super::Centre`]):
+    /// through both doors, on a circle, on ellipses held at their centre
+    /// and on one held on its arc, as minted and re-seamed. The arc-held
+    /// one's is derived, a semi-axis back from its anchor, and asking for
+    /// it does not fail by the placement.
+    #[test]
+    fn a_centre_datum_is_the_frames_origin_and_stored_axis_however_the_conic_is_held() {
+        use super::{Ellipse, Frame};
+        let bits = |v: [f64; 3]| v.map(f64::to_bits);
+        let (anchor, n) = (
+            Point3::new(1.0e6, -3.0, 2.0),
+            Vec3::new(2.0, 2.0, 1.0) / 3.0,
+        );
+        let u = Vec3::new(1.0, -2.0, 2.0) / 3.0;
+        let arc = Ellipse::anchored_on(
+            Frame::new(anchor, n, u),
+            geom_core::Size::fixture(1.0e6),
+            geom_core::Size::fixture(0.4),
+        );
+        let held = [Curve3::Ellipse(arc), Curve3::Ellipse(arc.seamed_near(3.0))];
+        for curve in carriers().iter().chain(&held) {
+            let conic = curve.conic().unwrap();
+            let frame = conic.frame();
+            let line = conic.centre().axis_line();
+            let at = conic.centre().coordinates();
+            let origin = frame.origin();
+            assert_eq!(
+                bits([line.origin.x, line.origin.y, line.origin.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the axis line stands at the frame's origin"
+            );
+            assert_eq!(
+                bits([at.x, at.y, at.z]),
+                bits([origin.x, origin.y, origin.z]),
+                "{curve:?}: the coordinates are the frame's origin"
+            );
+            let (dir, axis) = (line.dir.get(), conic.axis());
+            assert_eq!(
+                bits([dir.x, dir.y, dir.z]),
+                bits([axis.x, axis.y, axis.z]),
+                "{curve:?}: the axis line runs along the stored axis"
+            );
+        }
+        let back = (anchor - arc.centre().coordinates()).norm();
+        assert!(
+            (back - 1.0e6).abs() <= 1.0e6 * 4.0 * f64::EPSILON,
+            "an arc-held ellipse's centre is derived a semi-axis back from its anchor, not {back}"
+        );
     }
 
     /// The D9 evaluators written out, independent of the trait: a

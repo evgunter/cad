@@ -3641,10 +3641,6 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
 /// own azimuth and still out of the plane — a sketch plane that does
 /// not contain the axis — refuses typed. Refuses also an arc
 /// whose moved carrier is no circle to subtend at.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
-)]
 fn reauthor<T: Decide>(
     mapped: geom_brep::MappedCurve<T>,
     carrier: &Curve3<T>,
@@ -3675,8 +3671,17 @@ fn reauthor<T: Decide>(
                             ));
                         };
                         let radius = circle.radius();
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a reporter into a centre-form format: a sketch arc written back is an `Arc2` about its centre"
+                        )]
                         let centre = flat(circle.centre().coordinates());
-                        let (u, v) = (a - centre, b - centre);
+                        #[expect(
+                            clippy::disallowed_methods,
+                            reason = "a decision on the circle's stored centre (the turn the arc keeps, `keep_turn`), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+                        )]
+                        let about = flat(circle.frame().origin());
+                        let (u, v) = (a - about, b - about);
                         let covered = range.span().map_or(was.sweep, |span| was.sweep * span);
                         geom_brep::SketchSegment::Arc {
                             a,

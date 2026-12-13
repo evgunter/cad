@@ -1585,7 +1585,7 @@ impl<T: Decide> Quadric<T> {
 ///   decided arc length away can still be inside its reach.)
 #[expect(
     clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores, for where a ruling meets a circle's plane: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md); and a mint of a new entity's datum, the plane through a meridian circle's centre square to the core's radial"
+    reason = "a decision on the circle's stored centre (the meridian crest's radial and plane, a ruling's crossing of the circle's plane), owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
     path: &Path<T>,
@@ -1713,7 +1713,7 @@ pub(crate) fn path_parity<T: geom_brep::ScalarLanes>(
                     // `ê`, decided (**`split_ring_path_crest_radial`**): a
                     // meridian centred on the core line names no radial,
                     // and is no path ([`PathRefusal::Frame`]).
-                    let centre = p.circle.centre().coordinates();
+                    let centre = p.circle.frame().origin();
                     let e = decided_direction(
                         geom::Line { origin: c, dir: a }.offset(centre),
                         "split_ring_path_crest_radial",
