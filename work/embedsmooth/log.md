@@ -239,3 +239,9 @@ The iso-mint lane applied all seven dual-review fixes (head 744fe2eb0b): `bisect
 ## 2026-12-12 — reflex carrier: PR 9049 to dual review
 
 The lane built a ring-torus carrier (`implicit_of`: ψ = √((ρ−R)²+h²) − r; `second` → `None`) and found no live torus reflex refusal waiting on a carrier; the one row it moves (bar less the fat ring, embedded in all ten poses) is a convex corner. Spindles have no buildable witness (every apple/lemon box refused at the operand gate); spline stopped at the separator fork. The row stays open. PR 9049 to two Opus reviewers (A soundness, B claims and record). The lane's main probe saw 31 slow rows red on main and the nightly red since 12-11; those belong to the green program's main-red rows, not filed again here. The lane filed `the-tie-bar-turned-refuses-departure-on-main` (P1) on its branch.
+- 2026-12-13 — (EMBEDSMOOTH lane `embedsmooth/wedge-end`) **Closed `at-a-wedge-0-rulings-end-vertex-the-second-order-arm-reads-undecided-at-every-depth`: PR 8900 moved it.** Re-measured on main `ff5ac60ca9` with EMBEDWALK's gate-log instrument, applied locally and not committed.
+  - `a_box_along_an_inflection_ruling` no longer refuses `SecondOrder` on any ask. The row's two pairs, asked over their two faces alone, read `Embedded`.
+  - Under the cylinder's carrier, `end_parted` reads the plane's corner piece at `25v1` by `cornered`, an arm 8900 added. It is decided by about the fifth split.
+  - Under the plane's carrier, the cylinder's cell running past the vertex (`Zero::Past`) is rightly not read.
+  - With that arm forced off, the `5v3`/`6v1` ask spends the pair budget (`Budget { Pairs }`), and two existing `injective` rows go red.
+  - No code change. The eight asks now end on EMBEDCORNER's `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, where evidence is added.

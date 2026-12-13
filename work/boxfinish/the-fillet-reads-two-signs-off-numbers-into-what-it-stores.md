@@ -2,8 +2,11 @@
 id: the-fillet-reads-two-signs-off-numbers-into-what-it-stores
 kind: issue
 title: The fillet reads two signs off numbers into what it stores: tangent_point's copysign(rho) and the line×line setback's half_tan.abs()
-status: open
+status: parked
 opened: 2026-11-24
+priority: P1
+cost: M
+blocked_on: [a-retrying-drives-ladder-closes-no-decision-on-main]
 ---
 
 
@@ -53,3 +56,12 @@ enclosure `[−3.1, 1.3]`).
   the same tangent point at either sign of ρ, or refuses typed.
 - A line×line fillet over a box on its corner stores trimmed ends whose
   forms hold no `abs` of the half-turn tangent.
+
+## Where it stands (2026-12-13)
+
+`boxfinish/fillet-radials` (the row this one is parked on) removes
+site 2: the line×line setback no longer takes `half_tan.abs()`. Site
+1, `Leg::tangent_point`'s `copysign(rho)`, is still there on that
+branch. It is handed to that lane's fix pass as one item (the same
+file and the same gate); if the lane says it is not its ground, this
+row opens again for site 1 alone.

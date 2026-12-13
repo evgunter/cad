@@ -833,3 +833,214 @@ fn a_brick_floating_in_a_cavity_whose_wedges_overlap_refuses_on_that_crossing() 
         "arm 2 refuses the pair on the host's own crossing: {what}"
     );
 }
+
+/// The finish gate refuses `body` handed `records` with one
+/// `UnrecordedContact { EdgeEdgeOverlap }` alone, naming `pair`.
+fn gate_refuses_unrecorded(
+    what: &str,
+    body: &Body<f64>,
+    records: ContactRecords,
+    pair: [EdgeKey; 2],
+) {
+    let refusal = topo::finish(topo::Built::of(body.clone()).recording(records), t())
+        .map(|done| done.bar())
+        .expect_err(&format!(
+            "{what}: the gate refuses the unrecorded coincidence"
+        ));
+    let [
+        ValidationError::UnrecordedContact {
+            contact: CensusContact::EdgeEdgeOverlap { a, b },
+            ..
+        },
+    ] = refusal.as_slice()
+    else {
+        panic!("{what}: only the unrecorded coincidence refuses at the gate, got {refusal:?}");
+    };
+    let mut named = [*a, *b];
+    let mut want = pair;
+    named.sort();
+    want.sort();
+    assert_eq!(named, want, "{what}: the refusal names the coincident pair");
+}
+
+/// **The one-end slit's keel, its record withheld, refuses at the gate.**
+/// Its two edges leave the meeting point along one line: tier 3 finds a
+/// coincidence there, keeps no fact of it, and hands it to the gate,
+/// which refuses it unrecorded, as it refuses the same keel reverted
+/// ([`slit_reverted`]), whose wedges overlap. Red if tier 3 passes two
+/// lines along one ray silently, or the gate reads a coincidence's
+/// shared bounds as its record.
+#[test]
+fn the_slit_keel_handed_no_record_refuses_unrecorded_at_the_gate() {
+    for pose in poses() {
+        let what = pose.label;
+        let slit = slit_body(&pose);
+        let pair = keel(what, &slit, &pose);
+        gate_refuses_unrecorded(
+            &format!("{what}, the slit"),
+            &slit,
+            ContactRecords::default(),
+            pair,
+        );
+        let (body, _) = slit_reverted(what, &pose);
+        let pair = keel(what, &body, &pose);
+        gate_refuses_unrecorded(
+            &format!("{what}, the slit reverted"),
+            &body,
+            ContactRecords::default(),
+            pair,
+        );
+        // A record of one keel edge with an edge it does not meet backs
+        // nothing: it refuses stale, and the keel still refuses unrecorded.
+        let [a, b] = keel(what, &slit, &pose);
+        let ends = |e| {
+            let (v0, v1) = slit.edge_vertices(e).unwrap();
+            [v0, v1]
+        };
+        let far = slit
+            .edges()
+            .map(|(k, _)| k)
+            .find(|&k| ends(k).iter().all(|v| !ends(a).contains(v)))
+            .unwrap();
+        let refusal = topo::finish(
+            topo::Built::of(Body::clone(&slit)).recording(topo::test_support::records(
+                &slit,
+                [(Cell::Edge(a), Cell::Edge(far))],
+            )),
+            t(),
+        )
+        .map(|done| done.bar())
+        .expect_err(&format!(
+            "{what}: the gate finished the keel on a record of one of its edges"
+        ));
+        assert!(
+            refusal.iter().any(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { a: x, b: y },
+                    ..
+                } if [*x, *y] == [a.min(b), a.max(b)]
+            )),
+            "{what}: the keel stands unrecorded beside a record of one of its edges: {refusal:?}"
+        );
+    }
+}
+
+/// The one-end slit reverted, grafted as a cavity into the larger of two
+/// bricks a union pinches along a line, at `pose`: the union's records
+/// with it, each a right-sided touch of the pinch, and the slit's keel,
+/// its wedges overlapping, unrecorded.
+fn slit_reverted_in_a_pinch(what: &str, pose: &Pose) -> (Body<f64>, ContactRecords) {
+    let q1 = posed_box(what, [(-1.0, 5.0), (-2.0, 4.0), (-1.0, 3.0)], pose, t());
+    let q3 = posed_box(what, [(-3.0, -1.0), (-4.0, -2.0), (-1.0, 2.5)], pose, t());
+    let BooleanResult::Body(pinch) = topo::union(&q1, &q3, t()).unwrap() else {
+        panic!("{what}: the pinch is empty");
+    };
+    let records = pinch.body.records().clone();
+    assert_eq!(
+        topo::finish(
+            topo::Built::of(Body::clone(&pinch.body)).recording(records.clone()),
+            t()
+        )
+        .map(|done| done.bar()),
+        Ok(topo::Bar::Tier3Prime),
+        "{what}: the pinch finishes at tier 3′ on its records"
+    );
+    let host = pinch.body.into_body();
+    let corner = pose.at([5.0, 4.0, 3.0]);
+    let solid = host
+        .vertices()
+        .find(|(_, v)| host.get_point(v.point).unwrap().distance(corner) < 1e-9)
+        .and_then(|(v, _)| host.faces_of_vertex(v))
+        .and_then(|faces| host.solid_of_face(faces[0]))
+        .unwrap_or_else(|| panic!("{what}: the larger brick"));
+    let slit = slit_body(pose);
+    let body = topo::test_support::grafted_reverted_unrefused(&host, solid, &slit);
+    (body, records)
+}
+
+/// **A wrong-side pair beside a confirmed record does not finish at tier
+/// 3′.** [`slit_reverted_in_a_pinch`]: the keel's two edges leave the
+/// meeting point along one line with overlapping wedges, and the body is
+/// handed only the pinch's records, which confirm. Tier 3 hands the keel
+/// to the gate, which refuses it `UnrecordedContact`, where the gate
+/// once finished the body at tier 3′ having read no side of it. Red if
+/// tier 3 stops handing the coincidence on.
+#[test]
+fn a_wrong_side_pair_beside_a_confirmed_record_refuses_unrecorded_at_the_gate() {
+    for pose in poses() {
+        let what = pose.label;
+        let (body, records) = slit_reverted_in_a_pinch(what, &pose);
+        assert!(!records.is_empty(), "{what}: the pinch holds its records");
+        let pair = keel(what, &body, &pose);
+        gate_refuses_unrecorded(what, &body, records, pair);
+    }
+}
+
+/// The prism over `(0, 0), (2, 0), (2, 1), (0, 1)` and a fifth corner
+/// `arm·ε` from the origin at `deg` degrees, its faces described as
+/// intersections, handed to `finish` with no record: its bar, or its
+/// refusal.
+fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let tol = t();
+    let th = deg.to_radians();
+    let a = (arm * tol.eps() * th.cos(), arm * tol.eps() * th.sin());
+    let profile = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0), a];
+    let mut b = Body::<f64>::new();
+    prism_ops(
+        &mut b,
+        &profile,
+        (0.0, 1.0),
+        Point3::new,
+        FaceGeometry::Certified,
+        tol,
+    );
+    describe_as_intersections(&mut b, tol);
+    topo::finish(topo::Built::of(b), tol).map(|done| done.bar())
+}
+
+/// **A sliver corner: one line within the band refuses unrecorded; an
+/// angle the band does not decide finishes at tier 3.** The prism of
+/// [`sliver_corner`], hand-built (the profile door refuses the same
+/// corner `NonSimple` first), its short side leaving the origin decided
+/// the same way as the long side `(0, 0)–(2, 0)`:
+///
+/// - **Its far end within the band of the long side** (15 ε at 3°,
+///   30 ε at 1°, 100 ε at 0.3°, 1000 ε at 0.03°): the two are one line
+///   overlapping along the short side, a coincidence no record backs, and
+///   the gate refuses it `UnrecordedContact` at both ends of the corner's
+///   wall edge. Main finished it at tier 3: a shape that built there
+///   refuses until something records the contact, and no producer makes
+///   it.
+/// - **Its far end in band** (15 ε at 30°, 30 ε at 15°, 100 ε at 4°):
+///   decided the same way, but the census reads no overlap along a
+///   length, so tier 3 passes it as not one line and the gate finishes it
+///   at tier 3.
+///
+/// Red if the census's line reading is dropped (the in-band corner is
+/// handed on and refuses), or the coincidence passes unrecorded.
+#[test]
+fn a_sliver_corner_refuses_unrecorded_on_one_line_and_finishes_at_an_in_band_angle() {
+    for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
+        let got = sliver_corner(arm, deg);
+        assert!(
+            matches!(&got, Err(f) if !f.as_slice().is_empty()
+            && f.as_slice().iter().all(|f| matches!(
+                f,
+                ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeEdgeOverlap { .. },
+                    ..
+                }
+            ))),
+            "one line: arm {arm} ε at {deg}°: {got:?}"
+        );
+    }
+    for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
+        assert_eq!(
+            sliver_corner(arm, deg).map_err(topo::NotFinished::into_findings),
+            Ok(topo::Bar::Tier3),
+            "in band: arm {arm} ε at {deg}°"
+        );
+    }
+}
