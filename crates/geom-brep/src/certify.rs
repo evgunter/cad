@@ -3123,7 +3123,7 @@ pub struct SplineFoot<T: geom_core::Certifies> {
         &geom::NurbsCurve3<T>,
         Point3<T>,
         T,
-        Band,
+        (Band, f64),
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>,
 }
 
@@ -3161,12 +3161,12 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds + geom::StoresFoot> Sp
         carrier: &geom::NurbsCurve3<T>,
         point: Point3<T>,
         seed: T,
-        band: Band,
+        (band, rounding_reach): (Band, f64),
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
         use geom::one_foot::Settled;
         let domain = carrier.knot_values().domain();
         let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(carrier.clone()));
-        match carrier.settle_foot(point, seed, Some(domain), band) {
+        match carrier.settle_foot(point, seed, Some(domain), band, rounding_reach) {
             Settled::Admitted { t, along } => Ok(SplineFootAt::Admitted { t, along }),
             Settled::End(end) => Ok(SplineFootAt::End(end)),
             Settled::Unsettled(why) => Err(why),
@@ -3343,6 +3343,9 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
     ///
     /// # Errors
     ///
+    /// `rounding_reach` is the run's `R` ([`geom_core::Tol::rounding_reach`]),
+    /// which the foot is posed against at `f64`.
+    ///
     /// [`geom::one_foot::FootUnsettled`]: no enclosure proved, or the
     /// candidate refused.
     pub fn carrier_foot(
@@ -3351,8 +3354,9 @@ impl<T: geom_core::Certifies> SplineFoot<T> {
         point: Point3<T>,
         seed: T,
         band: Band,
+        rounding_reach: f64,
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
-        (self.foot)(carrier, point, seed, band)
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3558,6 +3562,7 @@ impl<T: Real> NurbsLaneOf<T> for geom_core::NoLane {
 ///         _p: Point3<f64>,
 ///         _seed: f64,
 ///         _band: geom_core::Band,
+///         _rounding_reach: f64,
 ///     ) -> Result<geom_brep::SplineFootAt<f64>, geom::one_foot::FootUnsettled> {
 ///         unimplemented!()
 ///     }
@@ -3574,6 +3579,7 @@ pub trait SplineFootOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Sync {
         point: Point3<T>,
         seed: T,
         band: Band,
+        rounding_reach: f64,
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled>;
 }
 
@@ -3584,8 +3590,9 @@ impl<T: geom_core::Certifies> SplineFootOf<T> for SplineFoot<T> {
         point: Point3<T>,
         seed: T,
         band: Band,
+        rounding_reach: f64,
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
-        (self.foot)(carrier, point, seed, band)
+        (self.foot)(carrier, point, seed, (band, rounding_reach))
     }
 }
 
@@ -3596,6 +3603,7 @@ impl<T: Real> SplineFootOf<T> for geom_core::NoLane {
         _point: Point3<T>,
         _seed: T,
         _band: Band,
+        _rounding_reach: f64,
     ) -> Result<SplineFootAt<T>, geom::one_foot::FootUnsettled> {
         match self {}
     }
@@ -6615,7 +6623,13 @@ mod foot_rows {
         let target = carrier.eval(0.9);
         let foot = SplineFoot::<f64>::certified();
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-        let at = |seed: f64| match foot.carrier_foot(&carrier, target, seed, band) {
+        let at = |seed: f64| match foot.carrier_foot(
+            &carrier,
+            target,
+            seed,
+            band,
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        ) {
             Ok(super::SplineFootAt::Admitted { t, .. }) => (t, (carrier.eval(t) - target).norm()),
             other => panic!("an admitted foot from {seed}: {other:?}"),
         };

@@ -209,18 +209,20 @@ fn mid<V: Decide>(x: V) -> f64 {
 /// slope, and its lever is `L ÷ s`. `L` is the carrier's farthest from
 /// the origin plus the point's, from above; `s` the least of
 /// `|g′| ÷ |C′|²` at the bracket's two ends, `g′ = C″·(q − C) − |C′|²`.
-/// Steep where `L ÷ s` is within the session box
-/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]): every admitted run's
-/// rounding reach `R` is at least the box, so there `f64` residuals are
-/// read as real numbers. `R` replaces the box here once a `Tol` reaches
-/// the foot. A slope that is not a number, or zero, is shallow.
-fn steep(lever: f64, slope: f64) -> bool {
-    slope > 0.0 && lever <= geom_core::tolerance::SESSION_BOX_EXTENT * slope
+/// Steep where `L ÷ s` is within `reach`, the run's rounding reach `R`
+/// ([`geom_core::Tol::rounding_reach`], read by the caller through that
+/// one door): there `f64` residuals are read as real numbers. A caller
+/// that holds only a band passes the session box
+/// ([`geom_core::tolerance::SESSION_BOX_EXTENT`]), which every admitted
+/// run's `R` reaches. A slope that is not a number, or zero, is shallow.
+fn steep(lever: f64, slope: f64, reach: f64) -> bool {
+    slope > 0.0 && lever <= reach * slope
 }
 
 /// **The one search of a foot** (module docs): from `seed`, held to
 /// `hold` where there is one, on the carrier `reads` reads at places,
-/// its shallow brackets' ends decided against `band`.
+/// its shallow brackets' ends decided against `band`, and posed at `f64`
+/// against `rounding_reach` ([`steep`]).
 #[must_use]
 pub fn search<V: Decide<Value = V>>(
     reads: &Reads<'_, V>,
@@ -228,6 +230,7 @@ pub fn search<V: Decide<Value = V>>(
     seed: f64,
     hold: Option<(f64, f64)>,
     band: Band,
+    rounding_reach: f64,
 ) -> FootSearch {
     let jet = reads.jet;
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
@@ -267,7 +270,7 @@ pub fn search<V: Decide<Value = V>>(
     }
     match V::WITNESS {
         geom_core::Witness::Exact => proved(reads, q, t, hold),
-        geom_core::Witness::Inexact => posed(reads, q, t, hold, band),
+        geom_core::Witness::Inexact => posed(reads, q, t, hold, (band, rounding_reach)),
     }
 }
 
@@ -414,7 +417,7 @@ fn posed<V: Decide<Value = V>>(
     q: Point3<V>,
     t: f64,
     hold: Option<(f64, f64)>,
-    band: Band,
+    (band, rounding_reach): (Band, f64),
 ) -> FootSearch {
     let clamp = |t: f64| hold.map_or(t, |(lo, hi)| t.clamp(lo, hi));
     let g = |x: f64| mid(residual_at(reads, q, x));
@@ -427,7 +430,7 @@ fn posed<V: Decide<Value = V>>(
         let (gp, s2) = (mid(d2.dot(q - c) - d1.dot(d1)), mid(d1.dot(d1)));
         if gp < 0.0 { -gp / s2 } else { f64::NAN }
     };
-    let pose_at = |a: f64, b: f64| steep(lever, slope(a).min(slope(b)));
+    let pose_at = |a: f64, b: f64| steep(lever, slope(a).min(slope(b)), rounding_reach);
     // A residual in metres decided past the band, under `row`.
     let decided = |x: f64, row| {
         let (c, d1, _) = (reads.jet)(x);

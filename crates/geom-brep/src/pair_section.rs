@@ -3995,7 +3995,10 @@ impl<T: Decide> CarriedComponent<T> {
                 (self.span.1, self.span.0)
             }
         });
-        let (at, along) = match self.carrier.settle_foot(p, t, hold, band) {
+        // A section site holds only a band: the session box stands for the
+        // run's `R` until a `Tol` reaches it.
+        let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        let (at, along) = match self.carrier.settle_foot(p, t, hold, band, box_reach) {
             Settled::Admitted { t, along } => (t, along),
             // The span's own end, held at `T`.
             Settled::End(end) => {

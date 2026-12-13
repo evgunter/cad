@@ -4273,12 +4273,13 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                                     edge,
                                     scalar: T::NAME,
                                 })?;
-                            let found =
-                                carrier_foot(foot.carrier_foot(spline, point, t_old, band), spline)
-                                    .map_err(|error| ReplaceFaceError::ReanchorInconclusive {
-                                        edge,
-                                        error,
-                                    })?;
+                            let found = carrier_foot(
+                                foot.carrier_foot(spline, point, t_old, band, tol.rounding_reach()),
+                                spline,
+                            )
+                            .map_err(|error| {
+                                ReplaceFaceError::ReanchorInconclusive { edge, error }
+                            })?;
                             (found.t, found.clamped, found.along)
                         }
                         // An edge is read on its clamped view, a spline.
@@ -4314,7 +4315,13 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                         };
                         let foot_of = |t: T| {
                             carrier_foot(
-                                foot.carrier_foot(spline, carrier.eval(t), t, band),
+                                foot.carrier_foot(
+                                    spline,
+                                    carrier.eval(t),
+                                    t,
+                                    band,
+                                    tol.rounding_reach(),
+                                ),
                                 spline,
                             )
                             .map(|p| p.place)
@@ -5316,9 +5323,12 @@ fn read_ends<T: Decide>(
             })?;
             let (lo, hi) = seeds.unwrap_or_else(|| spline.knot_values().domain());
             let foot = |p, seed| {
-                carrier_foot(lane.carrier_foot(spline, p, seed, band), spline)
-                    .map(|found| (found.t, found.along))
-                    .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
+                carrier_foot(
+                    lane.carrier_foot(spline, p, seed, band, tol.rounding_reach()),
+                    spline,
+                )
+                .map(|found| (found.t, found.along))
+                .map_err(|error| ReplaceFaceError::ReanchorInconclusive { edge, error })
             };
             let ((t0, r0), (t1, r1)) = (foot(p_start, lo)?, foot(p_end, hi)?);
             alongs = (r0, r1);
@@ -7522,7 +7532,13 @@ mod from_computed_rows {
             let foot = geom_brep::SplineFoot::certified();
             let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
             let found = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5), band),
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();
@@ -7562,7 +7578,13 @@ mod from_computed_rows {
             let foot = geom_brep::SplineFoot::certified();
             let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
             let found = carrier_foot(
-                foot.carrier_foot(&segment, point, S::from_f64(0.5), band),
+                foot.carrier_foot(
+                    &segment,
+                    point,
+                    S::from_f64(0.5),
+                    band,
+                    geom_core::tolerance::SESSION_BOX_EXTENT,
+                ),
                 &segment,
             )
             .unwrap();

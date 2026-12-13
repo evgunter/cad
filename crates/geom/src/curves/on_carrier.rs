@@ -722,7 +722,10 @@ impl<T: Decide> Curve3<T> {
         T: StoresFoot,
     {
         use super::one_foot::{HeldEnd, Settled};
-        match self.settle_foot(q, from.t, hold, band) {
+        // A carrier's own foot holds only a band: the session box stands
+        // for the run's `R` until a `Tol` reaches it.
+        let box_reach = geom_core::tolerance::SESSION_BOX_EXTENT;
+        match self.settle_foot(q, from.t, hold, band, box_reach) {
             Settled::Admitted { t, along } => Foot {
                 held: Held::Admitted(along),
                 ..self.foot_at(q, t)
@@ -751,8 +754,10 @@ impl<T: Decide> Curve3<T> {
 
     /// **The one foot of `q` on this carrier** ([`super::one_foot`]):
     /// searched at `f64` on the value channel from `seed`'s place, held
-    /// to `hold` where there is one, posed and bracketed, and admitted at
-    /// `T` through [`StoresFoot`]. The one assembly of the search and the
+    /// to `hold` where there is one, posed against `rounding_reach` (the
+    /// run's `R`, read through [`geom_core::Tol::rounding_reach`], or the
+    /// session box where the caller holds only a band) and bracketed, and
+    /// admitted at `T` through [`StoresFoot`]. The one assembly of the search and the
     /// admission every stored foot on a carrier takes (a carrier's own
     /// foot, a section site's, a re-anchored end's).
     pub fn settle_foot(
@@ -761,6 +766,7 @@ impl<T: Decide> Curve3<T> {
         seed: T,
         hold: Option<(T, T)>,
         band: Band,
+        rounding_reach: f64,
     ) -> super::one_foot::Settled<T>
     where
         T: StoresFoot,
@@ -776,7 +782,7 @@ impl<T: Decide> Curve3<T> {
         };
         let hold_at = hold.map(|(lo, hi)| (place(lo), place(hi)));
         let found = super::one_foot::with_reads(&view, |reads| {
-            search(reads, qv, place(seed), hold_at, band)
+            search(reads, qv, place(seed), hold_at, band, rounding_reach)
         });
         let found = match found {
             FootSearch::Root(found) => found,

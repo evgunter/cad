@@ -106,7 +106,16 @@ where
     let q = case
         .q
         .map(|x| geom_core::lift::Lift::<f64, V>::of(&geom_core::lift::Embed, x));
-    let found = super::with_reads(&carrier, |reads| search(reads, q, case.seed, None, band()));
+    let found = super::with_reads(&carrier, |reads| {
+        search(
+            reads,
+            q,
+            case.seed,
+            None,
+            band(),
+            geom_core::tolerance::SESSION_BOX_EXTENT,
+        )
+    });
     let speed_hi = |a: f64, b: f64| {
         carrier
             .speed_hi_between_at(a, b)
