@@ -478,25 +478,25 @@ pub(crate) enum Settled<T: geom_core::Real> {
     /// Two sides along one carrier: a coincidence, not a tie, handed on
     /// to the at-rest gate with no fact kept.
     Coincident,
-    /// Two straight sides alike that are not read as one line: their
-    /// sense, levered at the shorter arm, is not decided the same way
-    /// ([`same_way`]), or the census reads no overlap along a length. Neither kept nor refused,
-    /// nor handed on. This is the sub-band pass tier 3 made before the
-    /// coincidence was the gate's, not a coincidence; whether it is legal
-    /// is `work/embedcorner/a-short-arm-straight-pair-passes-tier-3-silently-though-its-sense-is-undecided.md`.
-    SubBand,
+    /// Two straight sides alike, at any arm, that are not read as one
+    /// line: their sense, levered at the shorter arm, is not decided the
+    /// same way ([`same_way`]), or the census reads no overlap along a
+    /// length between them. Neither kept, nor refused, nor handed on.
+    StraightNotOneLine,
     /// Refused, typed.
     Refused(TieRefused),
 }
 
 /// **What tier 3 does with a tie `x`, `y` read as `decided`**: keeps a
-/// decided one; hands on a coincidence; refuses every other but the
-/// sub-band straight pair ([`Settled::SubBand`]). A coincidence is a
+/// decided one; hands on a coincidence; refuses every other but a
+/// straight pair alike that is not one line
+/// ([`Settled::StraightNotOneLine`]). A coincidence is a
 /// pair that curves alike ([`TieRefused::CurveAlike`]) and that
 /// `one_carrier` reads as one carrier: two lines leaving the vertex
 /// decided the same way and overlapping along a length, or two arcs of
-/// one curve. It is asked only of two sides alike
-/// of one kind, both straight or both curved.
+/// one curve. It is asked only of two sides alike of one kind, both
+/// straight or both curved. A curved coincidence is any one-curve
+/// overlap of the two edges, whichever way each leaves the vertex.
 pub(crate) fn settle<T: geom_core::Real>(
     x: &Leaving<T>,
     y: &Leaving<T>,
@@ -509,7 +509,7 @@ pub(crate) fn settle<T: geom_core::Real>(
             if one_carrier() {
                 Settled::Coincident
             } else {
-                Settled::SubBand
+                Settled::StraightNotOneLine
             }
         }
         Err(TieRefused::CurveAlike) if !x.straight && !y.straight && one_carrier() => {
@@ -531,6 +531,7 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
     body: &Body<T>,
     band: Band,
     facts: &mut Tier3Facts<T>,
+    handed: &mut crate::rest_facts::Coincidences,
     errors: &mut Vec<crate::ValidationError>,
 ) {
     let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
@@ -606,14 +607,10 @@ pub(crate) fn tied_vertex_errors<T: Decide>(
                 };
                 match settle(x, y, decided, one_carrier) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
-                    Settled::SubBand => {}
-                    Settled::Coincident => facts.hand_on(crate::rest_facts::Coincident {
+                    Settled::StraightNotOneLine => {}
+                    Settled::Coincident => handed.hand_on(crate::rest_facts::Coincident {
                         vertex,
-                        edges: if x.edge < y.edge {
-                            [x.edge, y.edge]
-                        } else {
-                            [y.edge, x.edge]
-                        },
+                        edges: crate::census::ordered(x.edge, y.edge),
                     }),
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
@@ -1084,15 +1081,14 @@ mod rows {
         }
     }
 
-    /// **A pair along one carrier is a coincidence, handed on.** Two
-    /// straight sides along one ray read `CurveAlike`: handed on where
-    /// the census reads one line overlapping along a length, and passed
-    /// as the sub-band pair where it does not. Two arcs of one circle
-    /// along one ray read the same and are handed on where the one-curve
-    /// reading reads them as one curve, and refuse `CurveAlike` where it
-    /// does not; a line and an arc that part decide and are kept. Red if
-    /// the one-carrier reading is skipped, or the coincidence is refused
-    /// or kept.
+    /// **`settle`'s arms, given the one-carrier reading.** Two
+    /// straight sides alike are handed on where the reading says one
+    /// carrier, and pass as [`Settled::StraightNotOneLine`] where it
+    /// does not; two arcs alike are handed on, or refuse `CurveAlike`;
+    /// a line and an arc that part decide and are kept. The closure
+    /// stands in for the reading, so this row pins the arms and not what
+    /// `tied_vertex_errors` composes into it: the keel, K-probe and
+    /// sliver-corner rows pin that. Red if an arm is swapped.
     #[test]
     fn a_pair_along_one_carrier_is_handed_on_and_two_curves_refuse() {
         let straight = |mut s: Leaving<f64>| {
@@ -1109,7 +1105,7 @@ mod rows {
         ));
         assert!(matches!(
             settle(&a, &b, read_tie(&a, &b, None, band()), || false),
-            Settled::SubBand
+            Settled::StraightNotOneLine
         ));
         let (c, d) = (
             side::<f64>(3, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], 1.0),

@@ -110,15 +110,19 @@ pub(crate) fn unbacked<T: geom_core::Real>(
             let [a, b] = c.edges;
             !recorded
                 .iter()
-                .any(|&pair| pair == (a, b) || pair == (b, a))
+                .any(|&(x, y)| super::ordered(x, y) == [a, b])
         })
         .map(|c| {
             let [a, b] = c.edges;
+            let Some(vertex) = body.get_vertex(c.vertex) else {
+                unreachable!(
+                    "tier 3 handed on a coincidence at {:?}, which the body it read does not hold",
+                    c.vertex
+                )
+            };
             ValidationError::UnrecordedContact {
                 contact: super::CensusContact::EdgeEdgeOverlap { a, b },
-                witness: body
-                    .get_vertex(c.vertex)
-                    .map_or_else(String::new, |v| super::witness(body.point_of(c.vertex, v))),
+                witness: super::witness(body.point_of(c.vertex, vertex)),
                 margin: None,
             }
         })

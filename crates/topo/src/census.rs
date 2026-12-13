@@ -5667,18 +5667,23 @@ fn sweep_curved_edge_edge<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether pass 5 reads line edges `a` and `b` overlapping along a
-/// length**: [`ee_meeting`]'s collinear overlap, the line twin of
-/// [`curved_overlap`]. Tier 3 asks it of two straight sides that leave a
-/// vertex alike (`crate::tied_vertex::settle`). A reading that
+/// length**: [`parallel_overlap`], the reading pass 5 and
+/// [`collinear_overlaps`] make of a pair, read in key order
+/// ([`ordered`]) so it answers one way for the pair whichever is named
+/// first. It is meaningful only beside a decided sense: two edges near
+/// the band's length read parallel at any angle, so tier 3 asks it only
+/// of two straight sides already decided to leave their vertex the same
+/// way (`crate::tied_vertex::tied_vertex_errors`). A reading that
 /// escalates, or an edge that is not a line, is `false`.
 pub(crate) fn line_overlap<T: Decide>(body: &Body<T>, a: EdgeKey, b: EdgeKey, band: Band) -> bool {
+    let [a, b] = ordered(a, b);
     let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
     let (Some(ea), Some(eb)) = (line(a), line(b)) else {
         return false;
     };
     matches!(
-        ee_meeting(&ea, &eb, band, &mut Vec::new()),
-        Some(Some(Meeting::Overlap(..)))
+        parallel_overlap(&ea, &eb, band, &mut Vec::new()),
+        Some(Some(_))
     )
 }
 
@@ -6740,7 +6745,7 @@ fn ee_overlap_sides<T: Decide>(
 }
 
 /// `a` and `b` in key order, as a pair's findings name them.
-fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
+pub(crate) fn ordered(a: EdgeKey, b: EdgeKey) -> [EdgeKey; 2] {
     if a < b { [a, b] } else { [b, a] }
 }
 
