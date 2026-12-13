@@ -47,7 +47,7 @@ use crate::common::len;
 use pncad::document::{Doc, Evaluation, Node, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::{Point3, Tol};
 use pncad::prelude::StableName;
-use pncad::select::{Ray, Resolution};
+use pncad::select::{HitTestError, Ray, Resolution};
 use viewer::camera::Camera;
 use viewer::display::DisplayView;
 use viewer::evalseam::{EvalDone, EvalRequest, EvalService, InlineEvaluator};
@@ -742,8 +742,17 @@ fn cursors_across_the_pane_never_disagree_with_the_id_map() {
     });
     for cursor in witness.iter().copied().chain(random) {
         let ray = camera.ray_through(cursor, pane).expect("un-projects");
-        let Some(hit) = index.pick(evaluation(&session), &ray).expect("no refusal") else {
-            continue;
+        // A cursor on an edge between two faces meets both inside the
+        // ordering band: the kernel's documented tie, which names no
+        // patch and so has no id to disagree with. Every other refusal
+        // is a defect.
+        let hit = match index.pick(evaluation(&session), &ray) {
+            Ok(Some(hit)) => hit,
+            Ok(None) | Err(HitTestError::Ambiguous { .. }) => continue,
+            Err(refusal) => panic!(
+                "the pick refused at {cursor:?}: {refusal:?} ({})",
+                test_utils::fuzz::replay()
+            ),
         };
         hits += 1;
         let ids = index.ids_of(&hit.name);
@@ -898,14 +907,7 @@ fn a_held_face_marks_the_placement_it_was_picked_on_not_its_twin() {
         edges: None,
         entities: [None, None],
     };
-    let (marked, _) = marks::compose(
-        &index,
-        &DisplayView::none(),
-        None,
-        &Selection::None,
-        None,
-        &held,
-    );
+    let (marked, _) = marks::compose(&index, &DisplayView::none(), &Selection::None, None, &held);
     assert_eq!(marked.selected, IdMap::NOTHING, "nothing is selected");
     let [empty, right, left] = marked.held;
     assert_eq!(empty, IdMap::NOTHING, "an empty slot marks nothing");
@@ -947,14 +949,7 @@ fn a_held_face_whose_body_is_not_drawn_marks_nothing() {
         edges: None,
         entities: [None, None],
     };
-    let (marked, _) = marks::compose(
-        &index,
-        &DisplayView::none(),
-        None,
-        &Selection::None,
-        None,
-        &held,
-    );
+    let (marked, _) = marks::compose(&index, &DisplayView::none(), &Selection::None, None, &held);
     assert_eq!(
         marked.held,
         [IdMap::NOTHING; marks::HELD_FACES],

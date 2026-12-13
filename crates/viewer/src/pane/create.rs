@@ -1989,13 +1989,13 @@ impl ViewerBehavior<'_> {
             return;
         }
         match self.drafts.trace_shown.as_ref().map(|shown| &shown.read) {
-            Some(Ok(marks)) => {
+            Some(Ok(trace)) => {
                 crate::widgets::message(
                     ui,
                     format!(
                         "the trace: {} points drawn, {} rays refused",
-                        marks.marks.len(),
-                        marks.refused
+                        trace.marks.marks.len(),
+                        trace.marks.refused
                     ),
                 );
             }
