@@ -482,3 +482,26 @@ This is a friction finding: on this box, four concurrent local
 builds of the viewer's test targets do not fit in one session's
 allowance. Local reviews run at most three at a time, and a
 workspace-wide fix pass counts as two.
+
+## 2026-12-13: 9164 reviewed; fix pass sent
+
+PR 9164 (draw-on-datum) FULL review on Opus at 727451b750. The
+review's viewer probes never compiled because the disk filled, so its
+viewer-side findings are read from code. Findings:
+- Draw free on a profile that reads a traced face commits, then fails
+  at evaluation, while four docs, the Python stub among them, promise
+  a refusal at the door. Treated as MAJOR.
+- Draw on seats a datum picked in the graph with no dry run, so a
+  frame the door will refuse is offered (G6).
+- Three new plain-text sites spell node tags (G4); 9164 now stacks on
+  ux/inspector to go through its one door.
+- The README was not updated.
+- An issue the PR body claims to have filed is not in the tree.
+- A datum in the boss's own space is admitted, though cascade delete
+  and the graph read it as a read.
+
+Everything is accepted. A class shows twice (9155 and 9164): new
+plain-text lines keep spelling tags while the inspector fix is in
+flight. Both lanes now stack on it; the class door itself is in the
+9151 fix pass. The reviewer's tests are on
+`ux/draw-on-datum-reviewer-tests`.
