@@ -5553,19 +5553,28 @@ fn stated_refusal<T: Real>(
 /// a carrier shown off its face ends as the read ([`mint_refusal`]). How
 /// much of the span the read bounds is its class's
 /// (`work/pcert/a-closed-conics-and-a-spline-nets-incidence-on-an-analytic-chart-is-sampled.md`).
+/// A spline net's read in band is not an ending: the certificate bounds
+/// the net over the span ([`stated_analytic_bound`]), which settles it,
+/// so the mint ends only a read that shows the net off its face.
 fn stated_analytic_read<T: Decide>(
     spec: &EdgeCurveSpec<T>,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), CertifyError> {
-    crate::read_incidence(
+    match crate::read_incidence(
         &spec.carrier,
         spec.param_start,
         spec.param_end,
         surface,
         band,
-    )
-    .map_err(|e| mint_refusal(e, surface, &spec.carrier))
+    ) {
+        Err(PcurveCertifyError::Incidence(read))
+            if spec.carrier.kind() == geom::CurveKind::Nurbs && !read.read().is_definite() =>
+        {
+            Ok(())
+        }
+        read => read.map_err(|e| mint_refusal(e, surface, &spec.carrier)),
+    }
 }
 
 /// **A stated chart image's read on an analytic chart, at the
