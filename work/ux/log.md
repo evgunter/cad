@@ -1280,3 +1280,25 @@ was split out of `step_rows_ui`.
 wrong in two rounds, so it gets a brute-force check over small step
 lists in both directions, plus a judgement on Q8 (the eight shared
 mutable bindings).
+
+## 2026-12-13: 9033 round 4 back; delta review 4 on Fable
+
+Round 4 is at 4472f5be2f. Checked against the round-4 brief item by
+item (the delta-3 lesson), every item is answered:
+- Status pieces are blocks keyed by what each is. Placement's and the
+  product's sentences sit blocks apart from their buttons, and the
+  outer blocks are gone.
+- `Formula::is_zero` is the one zero rule, and `reads_lone_zero` is
+  deleted. A count's typed 0 is the integer constant, with a test.
+- The closing-arc row is deleted, and the D test is replaced by the
+  reviewer's slot test.
+- `last_moves` carries the last pass's correction into the next
+  frame's base.
+- The nits are fixed.
+
+**Tier:** delta review 4 runs on Fable 5.2, in its own cloud session
+(session_013mPGJ2YGWx5eZCycCQrBxs), for the same cross-model reason as
+delta 3. The hold logic is the tricky part, and every other UX PR
+stacks on this one. Two claims are checked beyond the lane's own list:
+every `hold::block` call site against the rule, and positional status
+keys under an arrival at the front.
