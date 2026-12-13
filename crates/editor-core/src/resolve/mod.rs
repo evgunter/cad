@@ -80,8 +80,7 @@ pub use vdiff::{
     Comparison, FirstDifference, FirstTurn, FlipSet, NodeComparison, NodeVerdictDelta,
     NodeVerdicts, Parting, Path, RecordStep, RunStatus, SummaryDelta, SummaryDiff,
     SummaryDivergence, SummaryShift, VerdictFlip, VerdictRow, VerdictSummary, VerdictVector,
-    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, first_turn,
-    verdict_summary,
+    VerdictVectorKey, compare, compare_at, diff_summaries, diff_verdicts, verdict_summary,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

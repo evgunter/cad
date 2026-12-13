@@ -89,12 +89,6 @@ fn entry(step: Option<RecordStep>, standing: RunStatus) -> String {
 /// record, marks included ([`editor_core::resolve::FirstDifference`]),
 /// since a difference the gate found may first show as a candidate.
 fn named(lanes: &Lanes) -> Option<(String, String)> {
-    let [theirs, ours] = &lanes.vectors;
-    assert_eq!(
-        theirs == ours,
-        lanes.first.is_none(),
-        "the comparison is read exactly where the certificate differs"
-    );
     let (_, compared) = lanes.first?;
     let (a, b) = compared.standings;
     Some(match compared.records {

@@ -26,7 +26,7 @@
 //! runs are read along their choices in decision order, and the flip is
 //! the FIRST choice they take differently: after an identical stretch of
 //! choices, the same predicate decided with the other sign
-//! ([`Comparison::branch`], [`first_turn`]). Up to that choice the two
+//! ([`Comparison::branch`]). Up to that choice the two
 //! runs took one path, so the turn is where they parted, and everything
 //! after it — however it is permuted, whatever it counts — is downstream
 //! of it and is not read. Two runs whose choices part any other way
@@ -153,7 +153,7 @@ pub struct Path<'a> {
 /// handed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordStep {
-    /// A definite decision.
+    /// A definite decision, its role among its fields.
     Decision(Verdict),
     /// A candidate a query handed on, or a marked test's answer.
     Candidate {
@@ -161,29 +161,37 @@ pub enum RecordStep {
         site: Site,
         /// What it handed on.
         item: MarkItem,
+        /// The role of the decisions it feeds.
+        role: Role,
     },
 }
 
+impl RecordStep {
+    /// The role of the decisions the step is, or feeds.
+    #[must_use]
+    pub fn role(self) -> Role {
+        match self {
+            Self::Decision(v) => v.role,
+            Self::Candidate { role, .. } => role,
+        }
+    }
+}
+
 impl Path<'_> {
-    /// Every step, each with the role of the decisions it feeds, in the
-    /// order the run met them.
-    fn walk(self) -> Vec<(RecordStep, Role)> {
+    /// Every step in the order the run met them.
+    fn walk(self) -> Vec<RecordStep> {
         let mut marks = self.marks.iter().peekable();
         let mut out = Vec::with_capacity(self.verdicts.len() + self.marks.len());
-        let candidate = |m: &Mark| {
-            (
-                RecordStep::Candidate {
-                    site: m.site,
-                    item: m.item,
-                },
-                m.role,
-            )
+        let candidate = |m: &Mark| RecordStep::Candidate {
+            site: m.site,
+            item: m.item,
+            role: m.role,
         };
         for (k, v) in self.verdicts.iter().enumerate() {
             while let Some(m) = marks.next_if(|m| m.before <= k) {
                 out.push(candidate(m));
             }
-            out.push((RecordStep::Decision(*v), v.role));
+            out.push(RecordStep::Decision(*v));
         }
         out.extend(marks.map(candidate));
         out
@@ -314,46 +322,52 @@ pub struct FirstDifference {
 
 /// **The comparison of two runs' records** ([`Comparison`]): one walk of
 /// each record, split by role.
+///
+/// The checks' first difference is a turn only where it is also where
+/// the whole records first differ: a check behind an earlier difference
+/// (one that changed sides of a choice, say) follows a stretch the two
+/// runs did not take alike, so it may answer another question, and the
+/// checks part there instead.
 #[must_use]
 pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
     let (old, new) = (old.walk(), new.walk());
-    let first = match old.iter().zip(&new).position(|(a, b)| a != b) {
-        Some(step) => Some(step),
-        None if old.len() == new.len() => None,
-        None => Some(old.len().min(new.len())),
-    }
-    .map(|step| FirstDifference {
+    let first = first_index(&old, &new).map(|step| FirstDifference {
         step,
-        old: old.get(step).map(|&(e, _)| e),
-        new: new.get(step).map(|&(e, _)| e),
+        old: old.get(step).copied(),
+        new: new.get(step).copied(),
     });
-    let of = |walk: &[(RecordStep, Role)], role: Role| -> Vec<RecordStep> {
+    // One role's steps, each beside its index along the whole record.
+    let of = |walk: &[RecordStep], role: Role| -> Vec<(usize, RecordStep)> {
         walk.iter()
-            .filter(|&&(_, r)| r == role)
-            .map(|&(e, _)| e)
+            .copied()
+            .enumerate()
+            .filter(|&(_, e)| e.role() == role)
             .collect()
     };
     let (branch, at) = first_of(&of(&old, Role::Choice), &of(&new, Role::Choice));
-    // A run's steps before its `at`-th choice step, every step where the
-    // branch agrees.
-    let stretch = |walk: &[(RecordStep, Role)]| -> Vec<(RecordStep, Role)> {
-        let Some(at) = at else {
-            return walk.to_vec();
-        };
-        let mut choices = 0;
-        walk.iter()
-            .take_while(|&&(_, r)| {
-                let before = choices < at || r != Role::Choice;
-                choices += usize::from(r == Role::Choice);
-                before
+    // A run's checks before its `at`-th choice step; every check where
+    // the branch agrees.
+    let stretch = |walk: &[RecordStep]| -> Vec<(usize, RecordStep)> {
+        let end = at
+            .and_then(|at| {
+                walk.iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.role() == Role::Choice)
+                    .nth(at)
+                    .map(|(k, _)| k)
             })
-            .copied()
-            .collect()
+            .unwrap_or(walk.len());
+        of(&walk[..end], Role::Check)
     };
-    let (checks, _) = first_of(
-        &of(&stretch(&old), Role::Check),
-        &of(&stretch(&new), Role::Check),
-    );
+    let (old_checks, new_checks) = (stretch(&old), stretch(&new));
+    let checks = match first_of(&old_checks, &new_checks) {
+        (FirstTurn::Turned(_), Some(k))
+            if [old_checks[k].0, new_checks[k].0] != [first.map_or(usize::MAX, |f| f.step); 2] =>
+        {
+            FirstTurn::Parted(Parting::Step { step: k })
+        }
+        (read, _) => read,
+    };
     Comparison {
         branch,
         checks,
@@ -362,36 +376,43 @@ pub fn compare(old: Path<'_>, new: Path<'_>) -> Comparison {
     }
 }
 
-/// **The branch of two runs' records** ([`Comparison::branch`]): the
-/// view of [`compare`] a reader of choices alone takes.
-#[must_use]
-pub fn first_turn(old: Path<'_>, new: Path<'_>) -> FirstTurn {
-    compare(old, new).branch
+/// The first index at which two sequences differ: where an entry
+/// differs, or the shorter's end; `None` where they are equal.
+fn first_index<E: PartialEq>(old: &[E], new: &[E]) -> Option<usize> {
+    match old.iter().zip(new).position(|(a, b)| a != b) {
+        Some(k) => Some(k),
+        None if old.len() == new.len() => None,
+        None => Some(old.len().min(new.len())),
+    }
 }
 
-/// The first difference of two runs' steps of one role, and its index.
-fn first_of(old: &[RecordStep], new: &[RecordStep]) -> (FirstTurn, Option<usize>) {
-    let Some(step) = old.iter().zip(new).position(|(a, b)| a != b) else {
-        if old.len() == new.len() {
-            return (FirstTurn::Agree, None);
-        }
-        let step = old.len().min(new.len());
-        return (FirstTurn::Parted(Parting::Ended { step }), Some(step));
+/// The first difference of two runs' steps of one role (each beside its
+/// index along the whole record), and its index along the role's steps.
+fn first_of(
+    old: &[(usize, RecordStep)],
+    new: &[(usize, RecordStep)],
+) -> (FirstTurn, Option<usize>) {
+    let entries = |w: &[(usize, RecordStep)]| w.iter().map(|&(_, e)| e).collect::<Vec<_>>();
+    let (o, n) = (entries(old), entries(new));
+    let Some(step) = first_index(&o, &n) else {
+        return (FirstTurn::Agree, None);
     };
-    let read = match (old[step], new[step]) {
-        (RecordStep::Decision(a), RecordStep::Decision(b)) if a.predicate == b.predicate => {
+    let read = match (o.get(step), n.get(step)) {
+        (Some(RecordStep::Decision(a)), Some(RecordStep::Decision(b)))
+            if a.predicate == b.predicate =>
+        {
             FirstTurn::Turned(VerdictFlip {
                 predicate: a.predicate,
                 from: a.sign,
                 to: b.sign,
             })
         }
-        (RecordStep::Candidate { site, .. }, RecordStep::Candidate { site: other, .. })
-            if site == other =>
-        {
-            FirstTurn::Parted(Parting::Mark { site, step })
-        }
-        _ => FirstTurn::Parted(Parting::Step { step }),
+        (
+            Some(&RecordStep::Candidate { site, .. }),
+            Some(&RecordStep::Candidate { site: other, .. }),
+        ) if site == other => FirstTurn::Parted(Parting::Mark { site, step }),
+        (Some(_), Some(_)) => FirstTurn::Parted(Parting::Step { step }),
+        _ => FirstTurn::Parted(Parting::Ended { step }),
     };
     (read, Some(step))
 }
@@ -918,6 +939,26 @@ impl VerdictVector {
             })
             .collect();
         Self { rows }
+    }
+
+    /// **The nodes whose rows differ** between `self` and `other`, in row
+    /// order: rows that differ at one index, then the rows one vector
+    /// holds past the other's end. Empty exactly where the vectors are
+    /// equal.
+    #[must_use]
+    pub fn differing(&self, other: &Self) -> Vec<RecipeNodeId> {
+        let (long, short) = if self.rows.len() >= other.rows.len() {
+            (self, other)
+        } else {
+            (other, self)
+        };
+        self.rows
+            .iter()
+            .zip(&other.rows)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.node)
+            .chain(long.rows[short.rows.len()..].iter().map(|r| r.node))
+            .collect()
     }
 
     /// The vector's content key — the `verdict_vector_key` a certified

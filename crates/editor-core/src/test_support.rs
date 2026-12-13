@@ -1974,19 +1974,13 @@ pub fn lanes_at_the_nominal(
             _: geom_core::SymCounts,
         ) -> Self::Out {
             let ours = crate::drive::certifying_vector(self.doc, leaf);
-            let theirs = self.vector;
-            let rows = theirs.rows.len().max(ours.rows.len());
-            let first = (0..rows)
-                .find(|&k| theirs.rows.get(k) != ours.rows.get(k))
-                .map(|k| {
-                    let node = theirs
-                        .rows
-                        .get(k)
-                        .map_or_else(|| ours.rows[k].node, |r| r.node);
-                    (node, crate::resolve::compare_at(self.witness, leaf, node))
-                });
+            let first = self
+                .vector
+                .differing(&ours)
+                .first()
+                .map(|&node| (node, crate::resolve::compare_at(self.witness, leaf, node)));
             Lanes {
-                vectors: [theirs.clone(), ours],
+                vectors: [self.vector.clone(), ours],
                 first,
             }
         }

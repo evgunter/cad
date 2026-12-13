@@ -392,6 +392,7 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
     let verdict = editor_core::drive::drive(&derived.doc, &analyzed, &level, &stop, tol())
         .expect("the notched square builds");
     let mut flips = 0;
+    let mut both = 0;
     let mut parted = 0;
     for leaf in verdict.refused() {
         match &leaf.reason {
@@ -401,7 +402,9 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                 // (`dihedral_sign` before `bool_point_in_solid_denom`), the
                 // choice is named first: the checks are read beside the
                 // branch, never ahead of it.
-                for node in flipped.turns().map(editor_core::Turn::node) {
+                let nodes: std::collections::BTreeSet<_> =
+                    flipped.turns().map(editor_core::Turn::node).collect();
+                for node in nodes {
                     let roles: Vec<_> = flipped
                         .turns()
                         .filter_map(|t| match t {
@@ -411,11 +414,16 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
                             _ => None,
                         })
                         .collect();
-                    assert!(
-                        !roles.contains(&geom_core::k_stats::Role::Choice)
-                            || roles[0] == geom_core::k_stats::Role::Choice,
-                        "a node that turned a choice names it first: {roles:?}"
-                    );
+                    if roles.contains(&geom_core::k_stats::Role::Check)
+                        && roles.contains(&geom_core::k_stats::Role::Choice)
+                    {
+                        both += 1;
+                        assert_eq!(
+                            roles[0],
+                            geom_core::k_stats::Role::Choice,
+                            "a node that turned a check and a choice names the choice first"
+                        );
+                    }
                 }
             }
             RefusalReason::Parted { .. } => parted += 1,
@@ -427,5 +435,9 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         "no leaf short of the crossing certifies"
     );
     assert!(flips > 0, "no leaf past the crossing is a flip");
+    assert!(
+        both > 0,
+        "no node turned both a check and a choice: the order is not exercised"
+    );
     assert_eq!(parted, 0, "a leaf parts from its witness");
 }

@@ -248,11 +248,54 @@ fn the_first_difference_holds_each_runs_entry_at_its_step() {
             step: 1,
             old: Some(RecordStep::Candidate {
                 site: QUERY.site(),
-                item: MarkItem::End
+                item: MarkItem::End,
+                role: Role::Check,
             }),
             new: None,
         })
     );
     assert_eq!(c.branch, FirstTurn::Agree);
     assert_eq!(c.checks, FirstTurn::Parted(Parting::Ended { step: 0 }));
+}
+
+/// **An entry carries what was compared, its role included**: one
+/// query's candidate, with one item, handed to a check in one run and to
+/// a choice in the other, is where the records first differ, and the two
+/// entries there differ.
+///
+/// Red with the role dropped from a candidate's entry.
+#[test]
+fn a_candidate_handed_to_another_role_is_two_entries() {
+    let c = compared(
+        &(
+            vec![],
+            vec![candidate(0, MarkItem::Candidate(0), Role::Check)],
+        ),
+        &(
+            vec![],
+            vec![candidate(0, MarkItem::Candidate(0), Role::Choice)],
+        ),
+    );
+    let first = c.first.expect("the records differ");
+    assert_eq!(first.step, 0);
+    assert_ne!(first.old, first.new, "the entries say what differed");
+}
+
+/// **A check's turn is named only where the records agree up to it**:
+/// the reviewer's pair, a check that changed sides of a choice with the
+/// other sign. The choices agree, but the whole records first differ at
+/// step 0, before the check's turn, so the checks part.
+///
+/// Red with the condition dropped (a check's turn named wherever the
+/// checks first differ).
+#[test]
+fn a_check_that_changed_sides_of_a_choice_parts() {
+    let c = compared(
+        &(vec![check("k", true), choice("a", true)], vec![]),
+        &(vec![choice("a", true), check("k", false)], vec![]),
+    );
+    assert_eq!(c.branch, FirstTurn::Agree);
+    assert_eq!(c.first.map(|f| f.step), Some(0));
+    assert_eq!(c.checks, FirstTurn::Parted(Parting::Step { step: 0 }));
+    assert_eq!(c.checks.flip(), None);
 }
