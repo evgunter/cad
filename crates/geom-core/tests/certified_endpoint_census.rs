@@ -857,11 +857,13 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
     ),
     (
         "crates/topo/src/injective.rs",
-        364,
-        141,
+        368,
+        143,
         "the reads that ask are each read behind their own `is_certified()`: the side \
          parameters (`iso_params`, `segment_params`), the placements and clips \
-         (`present_plane`, `lines_within`, `along`, `forward`), a plane part's cuts \
+         (`present_plane`, `lines_within`, `along`, `forward`; a strip middle's cap height \
+         read behind its rise, decided at the funnel, and the cell's far side beside it, \
+         behind the span's ask of the same frame), a plane part's cuts \
          (`face_side_of`'s curve reach and `clip_to_cell`'s frame ranges, each cutting \
          nothing where it does not certify), the pose's (`on_sphere`, \
          `posed_cell`, `posed_extent`, and `at_its_pole`'s longitudes, apart only where their \
@@ -890,7 +892,7 @@ const ROSTER: &[(&str, usize, usize, &str)] = &[
          `within_touch`, `vacuous`, `present_line_corner` and `wall_past` of a placed line; \
          `joints` and `run_on` read behind `forward`'s and `along`'s asks; `corner_cut` reads \
          only the lines `chart_corners` admits (a corner whose line does not certify is no \
-         corner); `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
+         corner), both where it cuts and where `within` holds the other line in the cell; `move_side` moves a side to a clip's line `placed_line` admits or a corner's \
          line `rect_corners` asks; `continues`, \
          `lies_back` and `alone_run` read `away_product`, which answers only a certified \
          product, and `lies_back` reads an undecided one as lying back, its callers' \

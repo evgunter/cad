@@ -69,6 +69,9 @@ pub(super) enum Got {
     /// `FoldedTriangle` on a face of this chart, from the chart lane's
     /// winding census.
     Folded(SurfaceKind),
+    /// `OuterLoopEnclosesNoArea` on a face of this chart, from the
+    /// planar lane's frame.
+    NoArea(SurfaceKind),
     /// Anything else, spelled out.
     Other(String),
 }
@@ -154,6 +157,7 @@ pub(super) fn got_enclosing(body: &Body<f64>, solid: &Body<f64>, delta: f64) -> 
         Err(E::CertificateExceeded { face, .. }) => Got::CertificateExceeded(kind_of(body, face)),
         Err(E::FoldedTriangle { face }) => Got::Folded(kind_of(body, face)),
         Err(E::UnresolvedWinding { face, .. }) => Got::Unresolved(kind_of(body, face)),
+        Err(E::OuterLoopEnclosesNoArea { face, .. }) => Got::NoArea(kind_of(body, face)),
         Err(e) => Got::Other(format!("{e:?}")),
     }
 }
