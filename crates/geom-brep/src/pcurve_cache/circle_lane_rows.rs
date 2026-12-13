@@ -1703,8 +1703,8 @@ fn torus_form_tightness(
 /// the axis of a torus with `R` 605.5 and `r` 589.1. `R² − r²`, about
 /// 19613, cancels about 18 to 1, and the form's constant carries the
 /// rounding of `R²` and `r²` into its square once. The values hold the
-/// exact form within their bounds, and spend a share of them the window
-/// below pins (measured TIGHT_FAT); a charge three times looser fails it.
+/// exact form within their bounds and spend 0.30 of them at most; the
+/// window `[1/8, 1]` fails a charge three times looser.
 #[test]
 fn a_fat_toruss_coefficients_charge_its_radii_whole() {
     let carrier = Curve3::circle(
@@ -1723,9 +1723,8 @@ fn a_fat_toruss_coefficients_charge_its_radii_whole() {
         605.5159837781142,
         589.0976035691452,
     );
-    eprintln!("TIGHT_FAT {tight}");
     assert!(
-        (1.0 / 32.0..=1.0).contains(&tight),
+        (1.0 / 8.0..=1.0).contains(&tight),
         "the fat torus's form spends {tight} of its bound"
     );
 }
@@ -1734,8 +1733,8 @@ fn a_fat_toruss_coefficients_charge_its_radii_whole() {
 /// centred 10 m from the centre of a torus of `R` 10 and `r` 0.01 and
 /// tilted to its axis. `R² − r²` cancels nothing, and the form's terms
 /// are of `(|S| + R²)²`'s size. The values hold the exact form within
-/// their bounds, and spend a share of them the window below pins
-/// (measured TIGHT_THIN); a charge three times looser fails it.
+/// their bounds and spend 0.044 of them at most; the window `[1/32, 1]`
+/// fails a charge three times looser.
 #[test]
 fn a_thin_toruss_coefficients_charge_their_scale() {
     let (at, axis) = (Point3::new(0.3, -0.7, 0.2), Vec3::new(0.48, 0.6, 0.64));
@@ -1751,7 +1750,6 @@ fn a_thin_toruss_coefficients_charge_their_scale() {
         unreachable!("a circle")
     };
     let tight = torus_form_tightness(conic, at, axis, 10.0, 0.01);
-    eprintln!("TIGHT_THIN {tight}");
     assert!(
         (1.0 / 32.0..=1.0).contains(&tight),
         "the thin torus's form spends {tight} of its bound"
