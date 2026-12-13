@@ -1004,3 +1004,26 @@ Two class findings:
 - **A lane's account that silently omits an item from its brief**
   (the addendum) is a gap the orchestrator has to check against the
   brief, item by item, before dispatching the next review.
+
+## 2026-12-13: 9168 fix pass, delta review on Fable 5.2
+
+Failure-at-site's fix pass is at cb979d5e51, `gate ok` green. MAJOR 1
+is fixed. `battery::ClearanceScreen` meters the pairwise screen and the
+strip meter whole and returns the least bound. A failing pair that
+states no bound returns the first failure unbounded. Each caller claims
+only what it measured: `ClearanceFit`, `Room`.
+
+Every frame holds the working notation, and told runs are said in it.
+Message is gone, and there is one failure value per row. Anchors and
+callouts are reworked, so callouts stack and can be put away.
+
+Items 4 (the site said as its kernel address) and 5 (a profile failure
+cites no site) are filed, not fixed, and so are a Python door and a
+verb row. I checked the lane's account against the brief item by item,
+the check the 9033 entry above calls for. Nothing from the brief is
+missing.
+
+The delta review runs on Fable 5.2, the same tier as the FULL review,
+a cross-model read chosen because the bound is kernel correctness that
+the user sees as a number. It is told to judge each filed row as a
+deferral.
