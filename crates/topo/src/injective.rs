@@ -10449,12 +10449,17 @@ fn side_at_order_two(
 /// chart tangent `τ = (τ_a, τ_b)` and second derivative `κ` (`a` the column
 /// axis), the graph's slope `g′ = τ_b/τ_a` and its second derivative
 /// `g″ = (τ_a·κ_b − τ_b·κ_a)/τ_a³`, and the sign of `τ_a`. `None` where
-/// `τ_a` is not decided one sign.
+/// an enclosure does not certify or `τ_a` is not decided one sign.
 fn graph_jet(
     (tau_a, tau_b): (Interval, Interval),
     (kappa_a, kappa_b): (Interval, Interval),
 ) -> Option<(Interval, Interval, f64)> {
-    let sign = if tau_a.lo() > 0.0 {
+    let certified = [tau_a, tau_b, kappa_a, kappa_b]
+        .iter()
+        .all(|x| x.is_certified());
+    let sign = if !certified {
+        return None;
+    } else if tau_a.lo() > 0.0 {
         1.0
     } else if tau_a.hi() < 0.0 {
         -1.0
@@ -12298,7 +12303,7 @@ fn present_line_corner<'a>(
     // none at a lens, whose line runs from the vertex both ways.
     let line_away = {
         let d = vm_far - vm;
-        if c.lens {
+        if c.lens || !d.is_certified() {
             None
         } else if d.lo() > 0.0 {
             Some(1.0)
@@ -13909,7 +13914,7 @@ fn leaves_line(
     let rate = h.rate(held, at(t_v)) * up;
     let straight = line_away.is_some_and(|w| {
         let along = h.rate(held.other(), at(t_v)) * at(end.away() * w);
-        along.hi() < 0.0
+        along.is_certified() && along.hi() < 0.0
     });
     let order_two = |t: Interval| {
         let bend = || h.second_rate(held, t) * at(sigma);
