@@ -58,18 +58,22 @@ fn seeds() -> Vec<BlendError> {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
-            fit: Told::computed(&0.25, Dimension::Length)
-                .beside(&Told::computed(&0.2, Dimension::Length)),
-            fits_under: None,
+            fit: Box::new(sweep::blend::ClearanceFit {
+                setback_beside_gap: Told::computed(&0.25, Dimension::Length)
+                    .beside(&Told::computed(&0.2, Dimension::Length)),
+                fits_under: None,
+            }),
             cross_chain: false,
         },
         BlendError::FaceClearanceUncertified {
             face: FaceKey::default(),
             margin: decided("fillet3_face_clearance", -1e-3, Sign::Negative),
             gap: MarginDiag::value(0.2),
-            fit: Told::computed(&0.25, Dimension::Length)
-                .beside(&Told::computed(&0.2, Dimension::Length)),
-            fits_under: None,
+            fit: Box::new(sweep::blend::ClearanceFit {
+                setback_beside_gap: Told::computed(&0.25, Dimension::Length)
+                    .beside(&Told::computed(&0.2, Dimension::Length)),
+                fits_under: None,
+            }),
             cross_chain: true,
         },
         BlendError::WedgeUnsettled {

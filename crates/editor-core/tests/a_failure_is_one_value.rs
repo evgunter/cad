@@ -129,11 +129,16 @@ fn an_oversized_fillet_says_its_setback_against_the_face_in_the_radius_unit() {
         ),
         "the bound is one a radius under it passes: a 49 mm fillet on the plate builds"
     );
-    let whole = failed(&ev, fillet).spoken(&doc, &ev).to_string();
     assert_eq!(
-        whole.matches("Extrude").count(),
+        failure.line.to_string().matches("Extrude").count(),
         0,
-        "the refusal spells no site address of its own; the site lines say it: {whole}"
+        "the value spells no site address of its own; the site lines say it: {}",
+        failure.line
+    );
+    let whole = failed(&ev, fillet).spoken(&doc, &ev).to_string();
+    assert!(
+        whole.contains("refused at "),
+        "a text door, which draws no site lines, still says where: {whole}"
     );
 }
 

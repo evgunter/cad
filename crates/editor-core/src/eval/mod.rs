@@ -3102,14 +3102,29 @@ impl crate::spoken::Say for NodeErrorKind {
                 e.render(geom_brep::recourse::Reading::Build)
             ),
             Self::ContactCarry { refusal } => refusal.write_at_a_door(f),
-            // Its site is carried whole and said once, on the site's
-            // own lines (`NodeErrorKind::site`), so the sentence spells
-            // none.
-            Self::Blend { verb, error, .. } => say!(
-                f,
-                format_args!("the {verb} op refused: "),
-                crate::spoken::ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
-            ),
+            // Said at the first entry of its site that has a name: the
+            // site puts the entity the refusal is about first, and an
+            // entry with no name has nothing to say it by. A surface that
+            // draws the site on lines of its own draws the failure value
+            // instead (`NodeError::failure`), whose headline spells none.
+            Self::Blend { verb, error, site } => {
+                let told = crate::spoken::ToldText::new(
+                    error.told_at(geom_brep::recourse::Reading::Build),
+                );
+                match site.entries.iter().find_map(|e| match &e.cited {
+                    SiteName::Named(name) => Some(name),
+                    _ => None,
+                }) {
+                    Some(name) => say!(
+                        f,
+                        format_args!("the {verb} op refused at "),
+                        by.name(name),
+                        ": ",
+                        told
+                    ),
+                    None => say!(f, format_args!("the {verb} op refused: "), told),
+                }
+            }
             // No cause is guessed here: the kernel's refusal names its
             // own, and a coincidence refusal carries its own recourse.
             Self::Boolean { error: e, .. } => write!(

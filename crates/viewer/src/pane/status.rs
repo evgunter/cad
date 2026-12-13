@@ -186,7 +186,7 @@ const WHY: &str = "why:";
 /// The lead of a failure's site.
 const WHERE: &str = "where:";
 
-/// `said` under a weak `lead`, one step in.
+/// `said` after its `lead`, one step in, as one sentence that wraps.
 fn labelled_at(
     ui: &mut egui::Ui,
     lead: &str,
@@ -194,12 +194,8 @@ fn labelled_at(
     on_screen: &Doc<ProfileProgram>,
     theme: &Theme,
 ) -> Option<Selection> {
-    ui.horizontal_wrapped(|ui| {
-        ui.add_space(nested_indent(ui, 1));
-        ui.weak(lead);
-        crate::widgets::sentence(ui, said, on_screen, Some((theme, frame::Tone::Advisory)))
-    })
-    .inner
+    let led = pncad::document::sentence!(lead, " ", said);
+    said_at(ui, 1, &led, on_screen, theme)
 }
 
 /// **The status line's verdict**: the badge of a node that is not

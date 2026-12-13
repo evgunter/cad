@@ -225,7 +225,8 @@ impl fmt::Debug for ToldText {
 
 impl PartialEq for ToldText {
     fn eq(&self, other: &Self) -> bool {
-        format!("{:?}", self.0) == format!("{:?}", other.0)
+        let (Self(this), Self(that)) = (self, other);
+        format!("{this:?}") == format!("{that:?}")
     }
 }
 

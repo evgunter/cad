@@ -9765,6 +9765,58 @@ mod properties_pane_tests {
         );
     }
 
+    /// **A failure is drawn at its site** (GUI-DESIGN G6): a fillet of
+    /// one of the plate's vertical edges wider than the plate refuses at
+    /// the clearance screen, and the viewport draws, on the picture, the
+    /// node that failed, the decision's headline in the radius's terms
+    /// with the radius lever and the size that fits, and the caption
+    /// naming the stand-in drawn in its place. Red if any is missing, or
+    /// if the headline is painted in words the failure value does not
+    /// hold.
+    #[test]
+    fn a_failure_is_drawn_at_its_site_with_its_lever_and_its_stand_in_captioned() {
+        let mut driven = Driven::with(Vec::new());
+        driven.settle();
+        let lateral = {
+            let eval = driven.app.session.evaluation().expect("landed");
+            pncad::select::all_edges(eval, extrude())
+                .into_iter()
+                .find(|name| format!("{name:?}").contains("LateralEdge"))
+                .expect("the plate has a vertical edge")
+        };
+        driven.perform(SessionOp::AddFillet {
+            target: extrude(),
+            radius: crate::test_support::len(10.0),
+            selection: vec![lateral],
+        });
+        let fillet = driven.the_one(|node| matches!(node, Node::Fillet { .. }));
+        driven.settle();
+        let painted = driven.quiet();
+        let said = |text: &str| painted.iter().any(|(run, _)| run.contains(text));
+        let failure = match driven.app.session.node_row(fillet).map(|row| row.status) {
+            Some(crate::tree::RowStatus::Failed { failure, .. }) => failure,
+            other => panic!("the premise: the oversized fillet fails, got {other:?}"),
+        };
+        let headline = failure.headline(driven.app.session.notation()).to_string();
+        assert!(
+            headline.contains("setback does not fit across this face"),
+            "the premise: the clearance screen refuses: {headline}"
+        );
+        assert!(
+            said(&headline),
+            "the callout paints the failure value's headline: {painted:?}"
+        );
+        assert!(
+            said(" failed") && said("radius…") && said("under "),
+            "the callout names the node, offers the radius lead and states the size that fits: \
+             {painted:?}"
+        );
+        assert!(
+            said("showing ") && said(" in place of "),
+            "the stand-in drawn for the fillet is captioned: {painted:?}"
+        );
+    }
+
     /// **A stranded product's recourse is painted beside its badge**,
     /// on the toolbar's second row with the other reads: the node the
     /// plate's product reads deleted under the slot, the product badge

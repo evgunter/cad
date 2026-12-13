@@ -703,27 +703,6 @@ pub fn face_clearance<T: Decide + Bounds>(
     )
 }
 
-/// [`face_clearance`], stating the blend size under which the face
-/// clears where the caller can ([`face_clearance_margin`]).
-fn face_clearance_sized<T: Decide + Bounds>(
-    face: FaceKey,
-    gap: T,
-    setback_here: T,
-    setback_there: T,
-    cross_chain: bool,
-    fits_under: Option<geom_core::Told>,
-    band: Band,
-) -> Result<(), BlendError> {
-    face_clearance_margin(
-        face,
-        gap - setback_here - setback_there,
-        gap,
-        fits_under,
-        cross_chain,
-        band,
-    )
-}
-
 /// **The size of a link whose setbacks scale with it**: a plane–plane
 /// link's setback on each planar support is its size times a factor of
 /// the dihedral alone, the fillet's radius for its cylinder and the
@@ -734,29 +713,6 @@ pub(crate) fn scaling_size<T: Real>(arm: BlendArm, record: &ArmRecord<T>) -> Opt
         (BlendArm::PlanePlaneStrip, _) => Some(record.trim_a.setback),
         _ => None,
     }
-}
-
-/// **The blend size under which a pair of boundary features clears**:
-/// the request's one size scaled by `gap` over the setbacks the pair
-/// sums, where every setback in the sum scales with it (a feature the
-/// request does not blend sets back nothing). `None` where one does not,
-/// or the pair has no blended feature.
-fn fitting_size<T: Decide + Bounds>(
-    gap: T,
-    pair: [EdgeKey; 2],
-    face: FaceKey,
-    look: &impl Fn(EdgeKey, FaceKey) -> T,
-    sized: &[(EdgeKey, T)],
-    chain_ix: impl Fn(EdgeKey) -> Option<usize>,
-) -> Option<geom_core::Told> {
-    let mut size = None;
-    for edge in pair.into_iter().filter(|e| chain_ix(*e).is_some()) {
-        size = Some(sized.iter().find(|(e, _)| *e == edge)?.1);
-    }
-    let size = size?;
-    let total = look(pair[0], face) + look(pair[1], face);
-    (gap.lo() > 0.0 && total.lo() > 0.0)
-        .then(|| geom_core::Told::at_most(&(size * gap / total), geom_core::Dimension::Length))
 }
 
 /// [`face_clearance`] with its margin already formed: the door the
@@ -791,10 +747,17 @@ pub(crate) fn face_clearance_margin<T: Decide + Bounds>(
             face,
             margin: classified(BlendDecision::FaceClearance, margin, band, sign),
             gap: measured(gap),
-            fit: geom_core::Told::computed(&(gap - margin), geom_core::Dimension::Length).beside(
-                &geom_core::Told::computed(&gap, geom_core::Dimension::Length),
-            ),
-            fits_under,
+            fit: Box::new(super::ClearanceFit {
+                setback_beside_gap: geom_core::Told::computed(
+                    &(gap - margin),
+                    geom_core::Dimension::Length,
+                )
+                .beside(&geom_core::Told::computed(
+                    &gap,
+                    geom_core::Dimension::Length,
+                )),
+                fits_under,
+            }),
             cross_chain,
         }),
     }
@@ -3397,16 +3360,32 @@ fn consumption_sweep<T: Decide + Bounds>(
                     (Some(a), Some(b)) => a != b,
                     _ => false,
                 };
-                let fits_under = (!cross_chain)
-                    .then(|| fitting_size(gap, [*ei, *ej], face, &look, &sized, chain_ix))
-                    .flatten();
-                face_clearance_sized(
+                let (here, there) = (look(*ei, face), look(*ej, face));
+                // The request's one size scaled by the gap over the
+                // setbacks the pair sums, where each blended feature's
+                // setback scales with it (a feature the request does not
+                // blend sets back nothing): the size under which the pair
+                // clears.
+                let size = [*ei, *ej]
+                    .into_iter()
+                    .filter(|e| chain_ix(*e).is_some())
+                    .map(|e| sized.iter().find(|(s, _)| *s == e).map(|(_, size)| *size))
+                    .collect::<Option<Vec<T>>>()
+                    .and_then(|sizes| sizes.first().copied());
+                let fits_under = size
+                    .filter(|_| !cross_chain && gap.lo() > 0.0 && (here + there).lo() > 0.0)
+                    .map(|size| {
+                        geom_core::Told::at_most(
+                            &(size * gap / (here + there)),
+                            geom_core::Dimension::Length,
+                        )
+                    });
+                face_clearance_margin(
                     face,
+                    gap - here - there,
                     gap,
-                    look(*ei, face),
-                    look(*ej, face),
-                    cross_chain,
                     fits_under,
+                    cross_chain,
                     band,
                 )?;
             }

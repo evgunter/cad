@@ -170,7 +170,16 @@ impl NodeError {
                         .map(|lever| blend_lever(self.node, *verb, lever))
                         .collect(),
                 ),
-                None => whole(&self.kind, by, self.node),
+                // Its site is drawn on lines of its own beside the value,
+                // so the headline spells none.
+                None => (
+                    crate::sentence!(
+                        format_args!("the {verb} op refused: "),
+                        ToldText::new(error.told_at(geom_brep::recourse::Reading::Build))
+                    ),
+                    None,
+                    Vec::new(),
+                ),
             },
             NodeErrorKind::ProfileReplay {
                 loop_,
@@ -194,7 +203,9 @@ impl NodeError {
                                 step: error.step(),
                             }),
                             profile::PathLever::Geometry => {
-                                Some(FailureLever::Words("move the geometry at the junction"))
+                                Some(FailureLever::Words(geom_core::move_lever!(
+                                    "so the path turns at the junction rather than reversing"
+                                )))
                             }
                         })
                         .collect(),

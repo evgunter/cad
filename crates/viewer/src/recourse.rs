@@ -666,9 +666,9 @@ fn lever_offer(
 }
 
 /// The control's label for a lever that opens a field: the slot's name
-/// and the mark of a lead.
+/// and the ellipsis every control that opens a form wears.
 fn lever_label(lever: &FailureLever) -> String {
-    format!("{} \u{25b8}", lever.words())
+    format!("{}…", lever.words())
 }
 
 /// The label of the control that declares a cusp a failure names.
