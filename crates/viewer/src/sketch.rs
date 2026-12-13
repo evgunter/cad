@@ -43,9 +43,9 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    NodeErrorKind, NodeResult, SpokenNode, StepArg, StepId, StepShape, TraceCrossing,
+    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, NodeErrorKind, NodeResult,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    RecordedProgramError, SlotId, SpokenNode, StepArg, StepId, StepShape, TraceCrossing,
     TracePassage, TraceRefusal, TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault,
     WrittenLoops, resolve_written_loops,
 };

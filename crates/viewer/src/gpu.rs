@@ -393,7 +393,7 @@ fn lane_colour_wgsl(lane: EdgeLane) -> &'static str {
         EdgeLane::Selected => "tint(base, uniforms.selected)",
         EdgeLane::Hovered => "tint(base, uniforms.hovered)",
         EdgeLane::Held => "tint(base, uniforms.held)",
-        EdgeLane::Site => "tint(base, uniforms.site)",
+        EdgeLane::Site | EdgeLane::StandInSite => "tint(base, uniforms.site)",
         // A failed profile's loops stand in for what it did not make,
         // in the mark a stand-in body wears, over the same base.
         EdgeLane::StandIn => "tint(base, uniforms.stand_in)",
@@ -515,6 +515,7 @@ fn lane_style(lane: EdgeLane) -> LaneStyle {
         | EdgeLane::Construction
         | EdgeLane::Preview
         | EdgeLane::Site
+        | EdgeLane::StandInSite
         | EdgeLane::Hovered
         | EdgeLane::Selected => LaneStyle {
             half_width_points: EDGE_MARK_HALF_WIDTH_POINTS,
@@ -2152,7 +2153,7 @@ mod tests {
     /// free-moved instance, and only its vertices may carry the probe
     /// flag.
     #[test]
-    fn the_lanes_are_emitted_in_draw_order_with_the_selection_last() {
+    fn the_lanes_are_emitted_in_draw_order_with_the_selection_last_of_the_marks() {
         let segment = |x: f32| vec![[x, 0.0, 0.0], [x, 1.0, 0.0]];
         let overlay = EdgeOverlay {
             selected: segment(5.0),
@@ -2167,9 +2168,10 @@ mod tests {
             construction: segment(1.5),
             profiles: segment(1.0),
             stand_ins: segment(1.25),
+            stand_in_site: segment(6.0),
         };
         let (positions, marks) = edge_vertices(&overlay);
-        assert_eq!(positions.len(), 8 * QUAD_CORNERS.len());
+        assert_eq!(positions.len(), 9 * QUAD_CORNERS.len());
         assert_eq!(marks.len(), positions.len());
         let codes: Vec<u32> = marks.iter().map(|word| word & EDGE_LANE_MASK).collect();
         assert!(
@@ -2190,7 +2192,12 @@ mod tests {
             );
         }
         assert_eq!(codes.first(), Some(&lane_code(EdgeLane::Profile)));
-        assert_eq!(codes.last(), Some(&lane_code(EdgeLane::Selected)));
+        assert_eq!(codes.last(), Some(&lane_code(EdgeLane::StandInSite)));
+        assert_eq!(
+            codes[codes.len() - QUAD_CORNERS.len() - 1],
+            lane_code(EdgeLane::Selected),
+            "the selection is the last pick mark, under only a stand-in's site"
+        );
     }
 
     /// **The output encode follows the surface, both ways.**

@@ -725,9 +725,11 @@ pub struct EdgeOverlay {
     pub profiles: Vec<[f32; 3]>,
     /// **Profiles with no value, drawn as the loops they wrote**
     /// (`crate::sketch::StandIn`), in the stand-in mark: in the
-    /// document, and standing in for what it failed to make. Their
-    /// failing place is in [`Self::site`].
+    /// document, and standing in for what it failed to make.
     pub stand_ins: Vec<[f32; 3]>,
+    /// **The failing place on those loops** (`crate::sketch::StandIn::lit`),
+    /// in the site's mark, over every other lane.
+    pub stand_in_site: Vec<[f32; 3]>,
 }
 
 vocabulary! {
@@ -745,7 +747,7 @@ vocabulary! {
     ///   placed against.
     /// - A failed profile's loops are with the committed profiles,
     ///   under all the rest: they are the document's, in the stand-in
-    ///   mark, and their failing place is lit in the site's lane.
+    ///   mark.
     /// - A construction is over the committed profiles and under the
     ///   preview: it is what the preview's kept pieces were cut from.
     /// - A preview is over the committed profiles: it is what the person
@@ -753,9 +755,13 @@ vocabulary! {
     /// - A failure's site is over the preview and under the marks of a
     ///   pick: it stands for as long as the failure does, and a pick on
     ///   a site edge must still read as picked.
-    /// - The marks are last, in [`Held`]'s precedence: a mark is the
+    /// - The marks are next, in [`Held`]'s precedence: a mark is the
     ///   answer to "which one is that", and it is worthless where
     ///   something else covers it.
+    /// - A failed profile's failing place is last: a pick of the
+    ///   profile marks its whole outline, so a site under the marks
+    ///   would be hidden exactly while the profile is selected to be
+    ///   fixed, and the rest of the outline still reads as picked.
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     pub enum EdgeLane {
         /// [`EdgeOverlay::profiles`].
@@ -774,6 +780,8 @@ vocabulary! {
         Hovered,
         /// [`EdgeOverlay::selected`].
         Selected,
+        /// [`EdgeOverlay::stand_in_site`].
+        StandInSite,
     }
 
     /// **Every lane, lowest priority first** — the order the edge pass
@@ -808,6 +816,7 @@ impl EdgeOverlay {
             EdgeLane::Held => &self.held,
             EdgeLane::Hovered => &self.hovered,
             EdgeLane::Selected => &self.selected,
+            EdgeLane::StandInSite => &self.stand_in_site,
         }
     }
 
@@ -826,7 +835,8 @@ impl EdgeOverlay {
             | EdgeLane::StandIn
             | EdgeLane::Construction
             | EdgeLane::Preview
-            | EdgeLane::Site => false,
+            | EdgeLane::Site
+            | EdgeLane::StandInSite => false,
         }
     }
 }
@@ -938,6 +948,7 @@ pub fn edge_overlay(
         construction: Vec::new(),
         profiles: Vec::new(),
         stand_ins: Vec::new(),
+        stand_in_site: Vec::new(),
     }
 }
 

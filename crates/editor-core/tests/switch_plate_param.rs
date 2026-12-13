@@ -19,12 +19,12 @@ use corpus::plate_param::{
     HOLE_CENTRES, HOLE_R, HOLE_R_VALUE, PLATE, PLATE_DEPTH, hole_loop, plate_profile,
 };
 use corpus::{body_of, eval};
+use editor_core::WrittenLoop;
 use editor_core::{
     Dimension, DocEdit, EvalOutcome, FreeVar, Node, NodeErrorKind, NodeResult, ProfileDoc,
     RecipeNodeId, SlotId, StepArg, VarName, apply,
 };
 use geom_core::Tol;
-use editor_core::WrittenLoop;
 use profile::{ContactKind, PathError, ProfileError, ReplayErrorKind};
 
 /// The document, plus the ids the rows address.

@@ -255,7 +255,10 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         panic!("the fixture: the circle crosses the outline");
     };
     assert!(
-        matches!(failed.kind, NodeErrorKind::Profile(ProfileError::NonSimple { .. })),
+        matches!(
+            failed.kind,
+            NodeErrorKind::Profile(ProfileError::NonSimple { .. })
+        ),
         "the fixture fails as a crossing: {:?}",
         failed.kind
     );
@@ -275,14 +278,17 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
         .stand_in
         .as_ref()
         .expect("drawn in the stand-in mark");
-    assert_eq!(mark.lit.len(), 2, "the two crossing segments: {:?}", mark.lit);
-    let on_right_side = |polyline: &Vec<[f64; 2]>| {
-        polyline.iter().all(|[x, _]| (x - 0.04).abs() < 1.0e-9)
-    };
+    assert_eq!(
+        mark.lit.len(),
+        2,
+        "the two crossing segments: {:?}",
+        mark.lit
+    );
+    let on_right_side =
+        |polyline: &Vec<[f64; 2]>| polyline.iter().all(|[x, _]| (x - 0.04).abs() < 1.0e-9);
     let around_the_centre = |polyline: &Vec<[f64; 2]>| {
         polyline.len() > 8
-            && (polyline.iter())
-                .all(|[x, y]| ((x - 0.04).hypot(*y) - 0.0125).abs() < 1.0e-6)
+            && (polyline.iter()).all(|[x, y]| ((x - 0.04).hypot(*y) - 0.0125).abs() < 1.0e-6)
     };
     assert!(
         mark.lit.iter().any(on_right_side) && mark.lit.iter().any(around_the_centre),
@@ -292,5 +298,8 @@ fn a_crossed_profile_stands_in_as_its_loops_with_the_crossing_lit() {
     let site = mark
         .site_on(&stand_in.plane)
         .expect("the callout has a place");
-    assert!(site.z.abs() < 1.0e-12, "on the profile's own plane: {site:?}");
+    assert!(
+        site.z.abs() < 1.0e-12,
+        "on the profile's own plane: {site:?}"
+    );
 }

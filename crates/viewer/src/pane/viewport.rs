@@ -106,14 +106,14 @@ fn drawn_extent(
 /// ([`push_committed`]): the profiles that validated and the datums,
 /// the failed profiles standing in as the loops they wrote
 /// (`sketch::StandIn`), and the place on those loops each failure
-/// names, which joins the site's lane.
+/// names.
 #[derive(Debug, Default)]
 pub(crate) struct CommittedLanes {
     /// The validated profiles' loops, and the datums' origins.
     pub(crate) profiles: marks::LegLane,
     /// The failed profiles' loops ([`marks::EdgeOverlay::stand_ins`]).
     pub(crate) stand_ins: marks::LegLane,
-    /// Their failing places ([`marks::EdgeOverlay::site`]).
+    /// Their failing places ([`marks::EdgeOverlay::stand_in_site`]).
     pub(crate) lit: marks::LegLane,
 }
 
@@ -190,13 +190,7 @@ pub(crate) fn frame_camera(frame: CameraFrame<'_>) -> FramedCamera {
         events,
     } = frame;
     let mut preview = marks::LegLane::default();
-    let loops = ProfileDoors {
-        create: previews.create.as_ref(),
-        edit: previews.edit.as_ref().filter(|_| edit_in_place),
-    };
-    for drawn in (loops.into_array().into_iter()).filter_map(|p| p?.as_ref().ok()) {
-        push_preview(&mut preview, drawn);
-    }
+    push_previews(&mut preview, previews, edit_in_place);
     let fit = viewport.aspect().filter(|_| fit).map(|aspect| {
         let op = CameraOp::Frame {
             extent: drawn_extent(scene, &profiles, &preview),
@@ -367,7 +361,9 @@ pub(crate) fn push_committed(
                 let lit: Vec<_> = (stand_in.lit.iter())
                     .map(|polyline| {
                         (polyline.iter())
-                            .map(|&[x, y]| profile.plane.to_world(pncad::geom_core::Point2::new(x, y)))
+                            .map(|&[x, y]| {
+                                profile.plane.to_world(pncad::geom_core::Point2::new(x, y))
+                            })
                             .collect::<Vec<_>>()
                     })
                     .collect();
@@ -718,9 +714,15 @@ fn drawn_previews(previews: &Previews) -> impl Iterator<Item = &sketch::ProfileP
 /// is not in the document (`EdgeOverlay::preview`). A loop whose replay
 /// refused a step draws the prefix before it, and one that replayed
 /// but does not VALIDATE draws whole: both are cases where looking at
-/// it is the whole point.
-pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews) {
-    for drawn in drawn_previews(previews) {
+/// it is the whole point. The edit door's preview draws only while it
+/// stands `edit_in_place` ([`CameraFrame::edit_in_place`]): otherwise
+/// its node is drawn as the document has it.
+pub(crate) fn push_previews(lane: &mut marks::LegLane, previews: &Previews, edit_in_place: bool) {
+    let loops = ProfileDoors {
+        create: previews.create.as_ref(),
+        edit: previews.edit.as_ref().filter(|_| edit_in_place),
+    };
+    for drawn in (loops.into_array().into_iter()).filter_map(|p| p?.as_ref().ok()) {
         push_preview(lane, drawn);
     }
 }
@@ -814,15 +816,21 @@ mod composed {
         /// composes itself.
         pub(crate) fn with_lanes(
             mut self,
-            (profiles, stand_ins, lit): (Vec<[f32; 3]>, Vec<[f32; 3]>, Vec<[f32; 3]>),
+            profiles: Vec<[f32; 3]>,
             preview: Vec<[f32; 3]>,
             construction: Vec<[f32; 3]>,
         ) -> Self {
             self.edges.profiles = profiles;
-            self.edges.stand_ins = stand_ins;
-            self.edges.site.extend(lit);
             self.edges.preview = preview;
             self.edges.construction = construction;
+            self
+        }
+
+        /// Add the failed profiles' lanes: the loops they wrote, and
+        /// the place on them each failure names ([`CommittedLanes`]).
+        pub(crate) fn with_stand_ins(mut self, loops: Vec<[f32; 3]>, lit: Vec<[f32; 3]>) -> Self {
+            self.edges.stand_ins = loops;
+            self.edges.stand_in_site = lit;
             self
         }
 
@@ -1573,11 +1581,9 @@ impl ViewerBehavior<'_> {
             .map(|refused| frame::Spelled::in_landed(refused, landed));
         let mut construction = framed.construction;
         construction.extend(self.revolve_axes_lane(viewport));
-        let marks = composed.with_lanes(
-            (framed.profiles, framed.stand_ins, framed.lit),
-            framed.preview,
-            construction,
-        );
+        let marks = composed
+            .with_lanes(framed.profiles, framed.preview, construction)
+            .with_stand_ins(framed.stand_ins, framed.lit);
 
         // **Held, not said.** A view matrix that cannot be formed is
         // true of this camera on every frame until it moves somewhere
@@ -1787,9 +1793,9 @@ mod tests {
     use eframe::egui;
 
     use super::{
-        CommittedLanes, RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index, egui_buttons,
-        frame_camera, land, pointer_events, push_committed, push_loop, push_preview, push_previews,
-        push_segment, push_step_marks, ray_asked_at, viewer_button,
+        CommittedLanes, RayQuestion, configure_input, cursor_news, drawn_extent, drawn_index,
+        egui_buttons, frame_camera, land, pointer_events, push_committed, push_loop, push_preview,
+        push_previews, push_segment, push_step_marks, ray_asked_at, viewer_button,
     };
     use crate::camera::{self, Camera, CameraOp, fold_recorded};
     use crate::display::DisplayView;
@@ -4016,7 +4022,7 @@ mod tests {
         super::push_constructions(&mut lane, &constructions, None);
         let built = lane.extent().expect("constructed");
         let mut kept = marks::LegLane::default();
-        super::push_previews(&mut kept, &previews);
+        super::push_previews(&mut kept, &previews, true);
         let kept = kept.extent().expect("kept");
         assert!(
             built.max_x > kept.max_x + 0.5 && built.min_y < kept.min_y - 0.5,
@@ -4461,7 +4467,7 @@ mod tests {
             let committed = committed.profiles;
             assert_eq!(undrawn, 0, "the square draws when it is drawn at all");
             let mut drawn = marks::LegLane::default();
-            push_previews(&mut drawn, &previews);
+            push_previews(&mut drawn, &previews, true);
             (preview, segments(&committed), segments(&drawn))
         };
 

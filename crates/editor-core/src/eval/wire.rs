@@ -2019,11 +2019,12 @@ pub(crate) fn written_loops<T: crate::mate::SolveScalar>(
     written
 }
 
-/// How far from the profile's origin its written loops reach: every
-/// vertex, and every arc's carrier whole.
+/// How far from the profile's origin its written loops reach, bounded
+/// above (each point's `|x| + |y|`): every vertex, and every arc's
+/// carrier whole.
 fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
     use profile::ConstructedSegment as S;
-    let point = |p: geom_core::Point2<f64>| p.x.hypot(p.y);
+    let point = |p: geom_core::Point2<f64>| p.x.abs() + p.y.abs();
     let segment = |s: &S<f64>| match s {
         S::Line { .. } => 0.0,
         S::Arc { arc, .. } => point(arc.centre) + arc.radius.abs(),
@@ -2034,8 +2035,11 @@ fn written_reach(loops: &[super::WrittenLoop]) -> f64 {
             .fold(0.0, f64::max),
         super::WrittenLoop::Cut { drawn, .. } => (drawn.iter())
             .flat_map(|chain| {
-                core::iter::once(point(chain.start()))
-                    .chain(chain.legs().flat_map(|leg| [point(leg.to), segment(&leg.segment)]))
+                core::iter::once(point(chain.start())).chain(
+                    chain
+                        .legs()
+                        .flat_map(|leg| [point(leg.to), segment(&leg.segment)]),
+                )
             })
             .fold(0.0, f64::max),
     };
