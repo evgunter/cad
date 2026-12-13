@@ -123,6 +123,50 @@ mod chrome {
         }
     }
 
+    /// REVIEW (9146 delta 2), claims 3 and 4: as the lane states them.
+    #[test]
+    fn rev_names_as_the_lane_states_them() {
+        assert_eq!(
+            document_name(&Backing::Named("a.pncad.pncad".to_owned())),
+            "a.pncad"
+        );
+        assert_eq!(
+            document_name(&Backing::File(PathBuf::from("/d/a.pncad.pncad"))),
+            "a.pncad",
+            "and the same once saved at what Save As offers"
+        );
+        assert_eq!(
+            save_as_file_name(&Backing::Named("a.pncad.pncad".to_owned())),
+            Some("a.pncad.pncad".to_owned())
+        );
+        assert!(matches!(
+            Refusal::new_document_name("con.txt"),
+            Err(Refusal::NotAFileName(FileNameFault::Reserved))
+        ));
+        assert!(matches!(
+            Refusal::new_document_name("CON .txt"),
+            Err(Refusal::NotAFileName(FileNameFault::Reserved))
+        ));
+        for passes in ["console", ".x", "..pncad", "COM0x"] {
+            assert!(Refusal::new_document_name(passes).is_ok(), "{passes:?}");
+        }
+        // `..pncad` passes, and reads as `.` before and after a save.
+        assert_eq!(document_name(&Backing::Named("..pncad".to_owned())), ".");
+    }
+
+    /// REVIEW (9146 delta 2): names that are not one file's name on
+    /// every system, which pass at head (each a nit).
+    #[test]
+    fn rev_names_that_pass_and_are_not_one_files_on_every_system() {
+        let long = "a".repeat(300);
+        let passing: Vec<String> = ["COM\u{b9}", "LPT\u{b2}", long.as_str()]
+            .into_iter()
+            .filter(|typed| Refusal::new_document_name(typed).is_ok())
+            .map(|typed| typed.chars().take(8).collect())
+            .collect();
+        assert!(passing.is_empty(), "these pass: {passing:?}");
+    }
+
     #[test]
     fn the_starting_layout_stacks_the_graph_over_properties() {
         let tree = initial_layout();
