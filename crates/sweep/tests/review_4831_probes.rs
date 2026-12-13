@@ -659,10 +659,13 @@ fn p10_the_sliver_family() {
 /// refuses at its gate, per ε row as measured: elsewhere it records the
 /// pair and finishes at tier 3′, or refuses as [`sliver_refusal`] pins.
 fn seams_unrecorded_at(h: f64) -> bool {
-    let at: &[f64] = match tol().eps() {
-        e if e == 1e-6 => &[1e-3, 1e-4, 3e-5],
-        e if e == 1e-12 => &[1e-6],
-        _ => &[3e-5, 1e-5, 3e-6, 1e-6],
+    let eps = tol().eps();
+    let at: &[f64] = if eps == 1e-6 {
+        &[1e-3, 1e-4, 3e-5]
+    } else if eps == 1e-12 {
+        &[1e-6]
+    } else {
+        &[3e-5, 1e-5, 3e-6, 1e-6]
     };
     at.contains(&h)
 }
