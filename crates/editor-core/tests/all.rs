@@ -341,6 +341,8 @@ mod review_gather_taker_census;
 mod rv_dm7_probes;
 #[path = "takeover_door.rs"]
 mod takeover_door;
+#[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
+mod the_comparison_reads_its_checks_before_the_branch_parts;
 #[path = "the_lanes_record_alike_at_the_nominal_interval.rs"]
 mod the_lanes_record_alike_at_the_nominal_interval;
 
