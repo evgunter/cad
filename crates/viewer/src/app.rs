@@ -12855,13 +12855,12 @@ mod properties_pane_tests {
         );
     }
 
-    /// REVIEWER (PR 9151 delta): **the placement editor's pending line
-    /// spells no tag** (GUI-DESIGN G4) when the placement it edits is
-    /// deleted under it — the node the landed document no longer holds
-    /// is written `node <tag>` as words, which `tree::said` passes
-    /// through. FAILS at 0f06c0b470.
+    /// **The placement editor's pending line spells no tag**
+    /// (GUI-DESIGN G4) when the placement it edits is deleted under it:
+    /// the node the landed document no longer holds is said without its
+    /// tag.
     #[test]
-    fn reviewer_a_deleted_placements_pending_line_spells_no_tag() {
+    fn a_deleted_placements_pending_line_spells_no_tag() {
         let (mut driven, open) = gated();
         driven.app.perform_batch(vec![SessionOp::SetLabel {
             node: placement(),
