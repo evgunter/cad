@@ -185,6 +185,13 @@ fn two_takers_of_one_gather_hold_the_witness_record_at_every_lane() {
 /// `a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`,
 /// for a `⊔`'s gate; the read's own session-box ask is still its first
 /// reader's).
+///
+/// The gate runs are counted on this thread (`topo::gates_on_this_thread`,
+/// a per-thread instrument). That is every run here: the evaluation is
+/// sequential (`EvalOptions::default`), and the read and the take run on
+/// this thread, so a run either of them caused is counted. In a build
+/// without debug assertions the counter is absent, and the row says so
+/// from inside.
 #[test]
 fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
     let tol = Tol::witness();
@@ -211,8 +218,6 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
                 .finished(tol)
                 .expect("the gather is taken finished");
             let taken = take.finish().verdicts;
-            // The count is a debug counter; this workspace's release
-            // profile keeps debug assertions.
             #[cfg(debug_assertions)]
             let gates = Some(topo::gates_on_this_thread() - before);
             #[cfg(not(debug_assertions))]
@@ -220,11 +225,19 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
             (read, taken.len(), gates)
         }};
     }
+    // The gate runs counted, where the counter is built.
+    let runs = |lane: &str, gates: Option<u64>, expected: u64| match gates {
+        Some(n) => assert_eq!(
+            n, expected,
+            "{lane}: the gate runs between the read and the take"
+        ),
+        None => test_utils::vacuity::stood_down(
+            lane,
+            "the gate-run count (`topo::gates_on_this_thread` is built with debug assertions)",
+        ),
+    };
     let (read, witness, none) = read_then_take!(f64);
-    assert!(
-        none.is_none_or(|n| n == 0),
-        "f64: the gather's door finished it; no gate runs after"
-    );
+    runs("f64", none, 0);
     assert!(
         !read.iter().any(|v| v.contains("pm_census")),
         "f64: the census verdict read asks no census question: {read:?}"
@@ -234,17 +247,19 @@ fn a_census_verdict_read_of_a_gather_logs_nothing_and_its_gate_runs_once() {
         "f64: the taker relogs the door's finish record"
     );
     let (at_interval, taken, gates) = read_then_take!(Interval);
+    runs("Interval", gates, 1);
     assert_eq!(
-        (&at_interval, taken, gates.unwrap_or(1)),
-        (&read, witness, 1),
+        (&at_interval, taken),
+        (&read, witness),
         "Interval: the read logs what f64's does, and one gate run serves the read and the \
          taker, its record relogged whole"
     );
     let budget = DriveConfig::default().symbolic.budget();
     let (symbolic, _) = geom_core::sym::with_session(budget, || read_then_take!(Sym<Interval>));
+    runs("Sym<Interval>", symbolic.2, 1);
     assert_eq!(
-        (&symbolic.0, symbolic.1, symbolic.2.unwrap_or(1)),
-        (&read, witness, 1),
+        (&symbolic.0, symbolic.1),
+        (&read, witness),
         "Sym<Interval>: the read logs what f64's does, and one gate run serves the read and \
          the taker, its record relogged whole"
     );

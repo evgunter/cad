@@ -1000,6 +1000,65 @@ pub struct Replay<T: AtRestPolicy> {
     gate: std::sync::OnceLock<GateRun<T>>,
 }
 
+/// **The box scalars' leaf, in one home** for the `Interval` and `Sym`
+/// arms of [`AtRestPolicy`] (the switch's box-scalar arm,
+/// [`AtRestPolicy::leaf`]): a [`Replay`], tier 2 alone.
+pub(crate) mod box_leaf {
+    use super::{
+        AtRestPolicy, Built, CensusedLeaf, Completed, CompletedAssembled, ContactRecords,
+        LeafCensus, NotFinished, Replay, Tol,
+    };
+    use std::sync::Arc;
+
+    /// [`AtRestPolicy::leaf_completed`]: tier 2 over the body.
+    pub(crate) fn completed<T: AtRestPolicy>(
+        body: Completed<T>,
+        records: ContactRecords,
+    ) -> Result<Replay<T>, NotFinished> {
+        Replay::of(Built::completed(body, records))
+    }
+
+    /// [`AtRestPolicy::leaf_assembled_completed`]: tier 2 over the graft;
+    /// its gate runs where it is first read ([`Replay::gate`]).
+    pub(crate) fn assembled<T: AtRestPolicy<Leaf = Replay<T>>>(
+        assembled: CompletedAssembled<T>,
+    ) -> Result<CensusedLeaf<T>, NotFinished> {
+        Ok(CensusedLeaf {
+            leaf: Replay::of_assembled(assembled.into_assembled())?,
+            rows: Vec::new(),
+            findings: Vec::new(),
+        })
+    }
+
+    /// [`AtRestPolicy::take`]: a `⊔`'s leaf through its gate's one run,
+    /// that run's record relogged here; any other leaf finished here.
+    pub(crate) fn take<T: AtRestPolicy<Leaf = Replay<T>>>(
+        leaf: &Arc<Replay<T>>,
+        tol: Tol,
+    ) -> Result<Arc<T::Finished>, NotFinished> {
+        match leaf.gate(|assembled| T::finish_assembled(assembled, tol)) {
+            Some(run) => {
+                geom_core::k_stats::relog(&run.record);
+                run.outcome
+                    .as_ref()
+                    .map(|census| Arc::clone(&census.body))
+                    .map_err(Clone::clone)
+            }
+            None => T::finish(leaf.built(), tol).map(Arc::new),
+        }
+    }
+
+    /// [`AtRestPolicy::leaf_census`]: a `⊔`'s gate run, read and not
+    /// logged.
+    pub(crate) fn census<T: AtRestPolicy<Leaf = Replay<T>>>(
+        leaf: &Arc<Replay<T>>,
+        tol: Tol,
+    ) -> Option<Result<LeafCensus<T>, NotFinished>> {
+        leaf.gate(|assembled| T::finish_assembled(assembled, tol))
+            .map(|run| run.outcome.clone())
+    }
+}
+
 /// **What a `⊔`'s gate decided over its replay at a box scalar**
 /// ([`AtRestPolicy::leaf_census`]): the finished body, the census's rows
 /// and its findings ([`Censused`]).
@@ -1141,6 +1200,19 @@ impl<T: AtRestPolicy> Replay<T> {
     /// that reader's log; each taker relogs them ([`AtRestPolicy::take`]),
     /// and a reader of the census's verdict logs none
     /// ([`AtRestPolicy::leaf_census`]). `None` for any other leaf.
+    ///
+    /// The run is keyed by the value alone, and that is the whole key: the
+    /// gate reads the replay, its scalar's lanes (`CertifiedLanes::held`, a
+    /// function of the scalar) and the run's tolerance, and [`Tol`] has one
+    /// inhabitant in a process, so no reader can ask at another. A drive's
+    /// node store serves no value that carries a census, so no two leaves
+    /// read one replay's run.
+    ///
+    /// `gate` nests no parallel work. A reader that arrives while another
+    /// is running it waits on this `OnceLock`, so `gate` must not wait on
+    /// a rayon pool: a pool thread blocked here, holding a task the running
+    /// gate waits on, would never wake (`editor_core`'s `eval/store.rs`
+    /// says why a claim holder is never waited on under rayon).
     pub(crate) fn gate(
         &self,
         gate: impl FnOnce(Assembled<T>) -> Result<Censused<T>, NotFinished>,
@@ -1187,13 +1259,13 @@ impl<T: AtRestPolicy> Replay<T> {
     /// census pins read (the symbolic and numeric tallies per predicate,
     /// which count every decision made, logged or not). The ask always
     /// runs, so it always counts: the `+1 numeric` session-box decision per
-    /// move the pins carry, whichever log it reaches. Where this scalar's taker runs tier 3
+    /// move the pins carry, whichever log it reaches. Where this scalar's taker finishes the leaf
     /// ([`AtRestPolicy::TAKE_FINISHES`], the box scalars) it asks the box
     /// of the same image and logs it there, so the ask is held off this
     /// node's verdict log, as the `f64` and `Probe` leaf's moved finish is
     /// ([`AtRestPolicy::leaf`], `docs/predicate-dimension-audit.md` F34),
     /// and both lanes log the box once, at the taker. Where it does not
-    /// (`f64`, `Probe` and a dual, whose taker runs no tier 3), nothing
+    /// (`f64`, `Probe` and a dual, whose taker finishes nothing), nothing
     /// else would log it, so the ask is logged here. A refusal has no
     /// taker: its record is relogged here at every scalar.
     ///
@@ -1538,8 +1610,9 @@ impl<T: AtRestPolicy<Leaf = Self>> LeafBody for Replay<T> {
 /// **The one taker door** ([`AtRestPolicy::take`]): a scalar's leaf as
 /// the finished body a door that takes finished bodies takes. The same
 /// `Arc` where the leaf is the finished body (at `f64` and `Probe`, its
-/// held finish record relogged here; at a dual, as it is); tier 3 run
-/// here, logged, at the box scalars.
+/// held finish record relogged here; at a dual, as it is); at the box
+/// scalars a sweep's leaf finished here, logged, and a `⊔`'s gate run
+/// once per value, its record relogged here at every take.
 ///
 /// # Errors
 ///
@@ -1558,9 +1631,12 @@ thread_local! {
 }
 
 /// **The `⊔` gates run over a box scalar's replay on this thread so
-/// far** ([`Replay`]'s one gate run per value), as
-/// [`finishes_on_this_thread`] counts finishes. A caller reads a
-/// DIFFERENCE across the operation it asks about.
+/// far** ([`Replay::gate`]), as [`finishes_on_this_thread`] counts
+/// finishes: a per-thread instrument, not a per-value count. A run is
+/// counted on the thread that first read the value. A caller reads a
+/// DIFFERENCE across an operation that runs on its own thread (a
+/// sequential evaluation's reads), and holds one value's runs to one by
+/// reading them all there.
 #[cfg(debug_assertions)]
 #[must_use]
 pub fn gates_on_this_thread() -> u64 {

@@ -8569,9 +8569,11 @@ pub trait AtRestPolicy:
     /// (`Interval`, `Sym`). See [`AtRestPolicy::leaf`].
     type Leaf: crate::LeafBody<Scalar = Self>;
 
-    /// **Whether [`AtRestPolicy::take`] runs tier 3 on a leaf**, and so
-    /// logs the session box where it takes one: `true` at the box scalars
-    /// (`Interval`, `Sym`), whose leaf is tier 2 alone; `false` at `f64`
+    /// **Whether [`AtRestPolicy::take`] finishes a leaf**, and so logs the
+    /// session box where it takes one: `true` at the box scalars
+    /// (`Interval`, `Sym`), whose leaf is tier 2 alone (a sweep's leaf
+    /// finished at each take, a `⊔`'s gate run once per value and its
+    /// record relogged at each take, [`crate::Replay`]); `false` at `f64`
     /// and `Probe`, whose taker relogs the leaf's held finish, and at a
     /// dual, whose taker runs nothing. A move's session-box ask
     /// ([`crate::Replay::moved_by`]) is held off the moving node's verdict
@@ -8600,8 +8602,9 @@ pub trait AtRestPolicy:
     /// Boolean result is a finished value and stays finished, with no
     /// finish. At the box
     /// scalars the leaf is tier 2 alone ([`crate::Replay`]): it does not
-    /// run tier 3, and the consumer that takes a finished body runs it
-    /// there, at the one taker door ([`crate::take`]): a Boolean's, a
+    /// run tier 3, and the consumer that takes a finished body has it run
+    /// there, at the one taker door ([`crate::take`]; a `⊔`'s gate once per
+    /// value, its record relogged at each take): a Boolean's, a
     /// split's, a shell's and a blend's operand, the product's
     /// aggregate, an at-rest check, the STEP writer. That is the one
     /// exception to "doors take finished bodies; none re-gates". Every
@@ -8685,7 +8688,9 @@ pub trait AtRestPolicy:
     /// body a door that takes finished bodies takes. At `f64` and `Probe`
     /// the same `Arc`, its held finish record relogged
     /// ([`AtRestPolicy::leaf`]); at a dual the same `Arc`; at the box
-    /// scalars tier 3, run here and logged.
+    /// scalars a sweep's leaf finished here and logged, and a `⊔`'s leaf
+    /// through its gate's one run per value, that run's record relogged
+    /// here at every take ([`crate::Replay`]).
     ///
     /// # Errors
     ///
@@ -9308,18 +9313,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         records: crate::ContactRecords,
         _tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::finish::box_leaf::completed(body, records)
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::finish::box_leaf::assembled(assembled)
     }
 
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9330,24 +9331,14 @@ impl AtRestPolicy for geom_core::interval::Interval {
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.gate(|assembled| Self::finish_assembled(assembled, tol)) {
-            Some(run) => {
-                geom_core::k_stats::relog(&run.record);
-                run.outcome
-                    .as_ref()
-                    .map(|census| std::sync::Arc::clone(&census.body))
-                    .map_err(Clone::clone)
-            }
-            None => Self::finish(leaf.built(), tol).map(std::sync::Arc::new),
-        }
+        crate::finish::box_leaf::take(leaf, tol)
     }
 
     fn leaf_census(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        leaf.gate(|assembled| Self::finish_assembled(assembled, tol))
-            .map(|run| run.outcome.clone())
+        crate::finish::box_leaf::census(leaf, tol)
     }
 
     fn census_at_rest(
@@ -9526,18 +9517,14 @@ where
         records: crate::ContactRecords,
         _tol: Tol,
     ) -> Result<Self::Leaf, crate::NotFinished> {
-        crate::Replay::of(crate::Built::completed(body, records))
+        crate::finish::box_leaf::completed(body, records)
     }
 
     fn leaf_assembled_completed(
         assembled: crate::CompletedAssembled<Self>,
         _tol: Tol,
     ) -> Result<crate::CensusedLeaf<Self>, crate::NotFinished> {
-        Ok(crate::CensusedLeaf {
-            leaf: crate::Replay::of_assembled(assembled.into_assembled())?,
-            rows: Vec::new(),
-            findings: Vec::new(),
-        })
+        crate::finish::box_leaf::assembled(assembled)
     }
 
     fn leaf_as_finished(_leaf: &Self::Leaf) -> Option<&Self::Finished> {
@@ -9548,24 +9535,14 @@ where
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Result<std::sync::Arc<Self::Finished>, crate::NotFinished> {
-        match leaf.gate(|assembled| Self::finish_assembled(assembled, tol)) {
-            Some(run) => {
-                geom_core::k_stats::relog(&run.record);
-                run.outcome
-                    .as_ref()
-                    .map(|census| std::sync::Arc::clone(&census.body))
-                    .map_err(Clone::clone)
-            }
-            None => Self::finish(leaf.built(), tol).map(std::sync::Arc::new),
-        }
+        crate::finish::box_leaf::take(leaf, tol)
     }
 
     fn leaf_census(
         leaf: &std::sync::Arc<Self::Leaf>,
         tol: Tol,
     ) -> Option<Result<crate::LeafCensus<Self>, crate::NotFinished>> {
-        leaf.gate(|assembled| Self::finish_assembled(assembled, tol))
-            .map(|run| run.outcome.clone())
+        crate::finish::box_leaf::census(leaf, tol)
     }
 
     fn census_at_rest(

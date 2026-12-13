@@ -39,6 +39,7 @@ pub(crate) mod slots;
 pub(crate) mod store;
 pub(crate) use results::Results;
 mod wire;
+pub(crate) use wire::Arrivals as GraftArrivals;
 pub(crate) use wire::pose::{read_directly_off, read_off_cell, read_pose};
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use wire::projected_table;
@@ -2486,7 +2487,7 @@ pub enum NodeErrorKind {
     /// **An operand that does not finish where this operation takes a
     /// finished body**: a leaf ([`topo::AtRestPolicy::leaf`], the switch:
     /// tier 2 alone at the box scalars); the operation that takes it
-    /// runs tier 3 on it ([`super::Held::finished`]).
+    /// finishes it ([`super::Held::finished`]).
     ///
     /// Where the operation placed the operand in another operand's frame
     /// (a union's or an intersect's fold, or a subtract, computes in one

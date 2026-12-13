@@ -958,7 +958,8 @@ pub mod test_support {
     /// A replay is a dual's finished body and a box scalar's leaf
     /// ([`crate::AtRestPolicy::leaf`]): taken through the one taker door
     /// ([`crate::take`]), which at a dual passes it through and at the
-    /// box scalars runs tier 3.
+    /// box scalars finishes it (a `⊔`'s gate once per value, relogged at
+    /// each take).
     impl<T: crate::AtRestPolicy<Leaf = crate::Replay<T>>> Finishing for crate::Replay<T>
     where
         T::Finished: Clone,
