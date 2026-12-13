@@ -663,3 +663,24 @@ Usage, per `get_session` at each phase's end:
   - **The leg-section lane:** at Interval, `decide_each` answers `Stretch` on every composite crossing, and at f64 near parameter zero as well. Build on the contract, refuse `Reach` on `Stretch`, and do not work around it.
   - **The door lane:** the door's sign re-read at the bracket's outer f64 points refuses the walk's own Interval bracket. Leave the re-read at the caller; 9147's fix pass changes it.
 - Neither lane talks to R2, so the pair's isolation holds.
+
+### 2026-12-13 10:35Z — 9147's pair adjudicated; the f64 root goes to designers
+
+- R2 delivered 10:08:12Z, APPROVE-WITH-FIXES with no MAJOR, 12 s after R1. Both reports are recorded on `analysis/second-reviewer/scalar-composite` with the correspondence pre-note. A blind coder (a local agent) codes the attribution-stripped pair. R1 is archived. R2 is still running the demo tour after its report, its own choice, and anything it sends later is recorded as an addendum outside the pair.
+- **The split.** R1's F1 (MAJOR, demonstrated) says that at f64 the stored root stands bands from the model's root with reach about zero: 55.9 bands at ε 1e-12 on a 1 km cylinder at sine 1e-3, and 5.4 bands at the default ε at sine 1e-5. Main's lever reach covered that. R2 held, on fixtures at the default ε with sines of at least 1e-3, that the miss is the real-number reading `[simple.conditioned]` prescribes. Both measurements stand; they cover different ranges.
+- **My reading, not yet a ruling.** The tree's practice and its text pull two ways:
+  - The conic doors carry root-slack rungs, and the same omission on circle × torus was a P0.
+  - The rounding charges those rungs carry are a class being retired (`work/oneround/site-rounding-charges-owed-a-re-posing.md`, P1).
+  - geom-core's "Float rounding" says a quantity singular at its pose has its pose's band reach as far as the quotient's lever passes the run's rounding reach. ONEROUND has ruled how that reach reaches a walk: handed down from where a `Tol` is held. That ruling is parked behind open `[ev]` 9001, on GERM, SPLICE and topo ground.
+  - So the answer is a class answer on another program's ground, and the two reviews read ratified text differently. Treated as a fork: designers weigh it before anything goes to Ev.
+- **Designers**: the draw (bytes 56, 54) gave three. They run as local agents, concurrently, on one brief (`briefs/designer-a-searched-roots-place-at-f64.md` @ `1c830134f`), and are recorded on `analysis/design-fork/scalar-searched-root-f64`. If they agree it is a faithful elaboration, it is built without an `[ev]` PR. Otherwise an `[ev]` PR carries their `For Ev` sections.
+- **Fix pass** for everything else, sent at 10:30Z to the unarchived implementer (`briefs/fix-the-composite-states-its-enclosure.md` @ `c8ad1f2208`):
+  - F2: the door reads each end where the walk proved it.
+  - F3: f64 halving to adjacent floats, in one bisection home with `piece::sign_change`.
+  - F4's text, and F5 pinned by R2's row.
+  - `changes_sign` reads each end's sign apart.
+  - The `Meter` arm's doc and pin, and fixtures that can go red.
+  - `end_rule`'s one reading, the stale causes, and `settle`'s dead arm.
+  - SPLICE's row on the deleted fallback, the PR body, and the uv render drift.
+  - The f64 bracket's meaning is held out until the designers report.
+- The legs and door lanes are told what moves under them. The legs lane is told not to assume an f64 crossing never refuses.
