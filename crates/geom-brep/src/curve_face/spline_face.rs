@@ -288,16 +288,9 @@ fn exact(x: f64) -> Interval {
 /// through its own evaluator (about the point it stores), or a NURBS
 /// carrier read off its ruled sheet ([`sheet`]).
 enum Path<'a, T: CertifiedBounds> {
-    Line {
-        o: [Interval; 3],
-        d: [Interval; 3],
-    },
-    Conic {
-        curve: Box<Curve3<Interval>>,
-    },
-    Spline {
-        boxes: Box<NurbsBoxes<'a, T>>,
-    },
+    Line { o: [Interval; 3], d: [Interval; 3] },
+    Conic { curve: Box<Curve3<Interval>> },
+    Spline { boxes: Box<NurbsBoxes<'a, T>> },
 }
 
 impl<'a, T: CertifiedBounds> Path<'a, T> {
@@ -381,11 +374,10 @@ impl<'a, T: CertifiedBounds> Path<'a, T> {
     fn speeds(&self, domain: (f64, f64)) -> (f64, f64) {
         let (a, b) = match self {
             Self::Line { d, .. } => (norm(*d), norm(*d)),
-            Self::Conic { curve } => curve
-                .conic()
-                .map_or((Interval::from_bounds(f64::NAN, f64::NAN), Interval::zero()), |c| {
-                    (c.speed_hi(), c.speed_lo())
-                }),
+            Self::Conic { curve } => curve.conic().map_or(
+                (Interval::from_bounds(f64::NAN, f64::NAN), Interval::zero()),
+                |c| (c.speed_hi(), c.speed_lo()),
+            ),
             Self::Spline { boxes } => {
                 let fast =
                     window(domain, (0.0, 0.0)).map_or(f64::NAN, |w| boxes.speed_sup(w, true));

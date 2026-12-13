@@ -151,9 +151,7 @@ use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
 use super::circle_roots::CircleRoots;
 #[cfg(test)]
 use super::circle_roots::DoorRefusal;
-use crate::half_angle::{
-    HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame,
-};
+use crate::half_angle::{HalfAngleFrame, HalfAngleRows, Local, RootSlack, SubdivisionFrame};
 #[cfg(test)]
 use crate::roots::{OnCarrier, Roots};
 use crate::roots::{RootRefusal, Unsettled};
