@@ -141,12 +141,19 @@ mod driven {
     fn an_unreadable_header_beside_a_part_leaves_the_part_addable() {
         let dir = common::tempdir("rv-part-bad-header");
         let _pin = part_with_a_product(&dir, &dir.join("pin.pncad"));
-        std::fs::write(dir.join("empty.pncad"), "").expect("the empty file writes");
-
+        // Written after the plate's save: a write door still refuses a
+        // folder holding a head it cannot read
+        // (`work/versions/a-save-is-refused-beside-a-file-whose-header-does-not-read.md`),
+        // and this row's subject is the chooser.
         let mut plate = started(&dir, "plate");
         plate
             .save(&dir.join("plate.pncad"))
             .expect("the plate saves");
+        assert!(
+            plate.session().path().is_some(),
+            "the premise: the plate saved"
+        );
+        std::fs::write(dir.join("empty.pncad"), "").expect("the empty file writes");
         click(&mut plate, "Assemble parts", 0);
         click(&mut plate, "Add part…", 0);
         assert!(
