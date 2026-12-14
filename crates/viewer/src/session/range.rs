@@ -120,10 +120,7 @@ impl RangeReading {
     /// **The reading's lines**, each a sentence on its own, with the
     /// document's nodes and variables said as `doc` speaks them.
     pub fn lines(&self, doc: &Doc<ProfileProgram>) -> Vec<String> {
-        self.said_lines(doc)
-            .iter()
-            .map(ToString::to_string)
-            .collect()
+        self.said_lines(doc).iter().map(crate::tree::said).collect()
     }
 
     /// [`Self::lines`] as sentences, each node and variable a mention

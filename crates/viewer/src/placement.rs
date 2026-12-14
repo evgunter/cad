@@ -135,8 +135,8 @@ use pncad::document::say;
 use pncad::document::{
     Constraint, ConstraintId, ConstraintKind, Dimension, Doc, Evaluation, Formula, Mate, MateRef,
     MateSense, MateSide, Node, Operand, Orientation, Placed, ProfileProgram, RecipeNodeId, Said,
-    Say, Sensed, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId, VarKind,
-    member_of, pose,
+    Say, Sensed, Sentence, SitedRef, SlideAxes, SlotKind, Speaker, SpokenNode, Value, VarId,
+    VarKind, member_of, pose, sentence,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -1182,6 +1182,11 @@ pub struct PlacementChoice {
 #[derive(Debug, Clone, PartialEq)]
 struct PlaceDraft {
     door: PlaceDoor,
+    /// **The placement as the editor last saw it spoken**: respoken
+    /// while the document holds it, kept once it does not, so a notice
+    /// about a placement deleted under the editor says the label it had
+    /// (a holder speaks what it held, never a tag).
+    said: SpokenNode,
     rows: Vec<MateRow>,
     /// The rows as the bundle loaded them: what the draft differs from.
     loaded_rows: Vec<MateRow>,
@@ -1560,11 +1565,9 @@ impl core::fmt::Display for PlacementError {
                 "{node} is no placement",
                 node = crate::tree::spelled(node)
             ),
-            Self::NotAMate { mate } => write!(
-                f,
-                "constraint {} of node {} is no mate of its bundle",
-                mate.id, mate.placement
-            ),
+            Self::NotAMate { .. } => {
+                f.write_str("the constraint is no mate of its placement's bundle")
+            }
             Self::KindNotOffered { kind } => write!(
                 f,
                 "the editor reads a {}, not a {kind}",
@@ -1597,6 +1600,9 @@ impl core::fmt::Display for PlacementError {
         }
     }
 }
+
+/// Its nodes are said by [`crate::tree::spelled`].
+impl crate::tree::Plain for PlacementError {}
 
 impl core::error::Error for PlacementError {}
 
@@ -1649,7 +1655,7 @@ pub const NOTHING_OPEN: &str = "pick a body to place it, or a copy to edit its p
 /// mirror tool's (`crate::combine::PlaneEvent`).
 pub(crate) fn pick_lost<P: PickedEntity>(
     f: &mut pncad::document::Sentence,
-    role: impl core::fmt::Display,
+    role: impl crate::tree::Plain,
     pick: &HeldPick<P>,
     by: Speaker<'_>,
 ) -> core::fmt::Result {
@@ -1770,13 +1776,13 @@ impl core::fmt::Display for PlacementEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::PickLost { pick, .. } => {
-                pncad::document::display_said(self, Speaker::held(pick.said()), f)
+                crate::tree::display_said(self, Speaker::held(pick.said()), f)
             }
             Self::Reloaded { .. }
             | Self::PlacementGone { .. }
             | Self::NotPlaceable { .. }
             | Self::ChangeDropped { .. }
-            | Self::NotADatum { .. } => pncad::document::display_said(self, Speaker::TAG, f),
+            | Self::NotADatum { .. } => crate::tree::display_said(self, Speaker::TAG, f),
         }
     }
 }
@@ -1874,11 +1880,10 @@ struct DraftInputs {
 pub fn said_target(doc: &Doc<ProfileProgram>, target: &PlaceTarget) -> String {
     match target {
         PlaceTarget::NewSpace => "a new space".to_owned(),
-        PlaceTarget::Space(space) => {
-            (pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::TAG)
-                .sentence())
-            .to_string()
-        }
+        PlaceTarget::Space(space) => crate::tree::said(
+            &pncad::document::Said(&doc.spoken_space(*space), pncad::document::Speaker::of(doc))
+                .sentence(),
+        ),
     }
 }
 
@@ -2202,21 +2207,43 @@ fn quarter_turns(q: i32) -> Option<Result<Formula, pncad::document::DimensionErr
 /// on it, and every other formula, is its source as written.
 #[must_use]
 pub fn value_text(doc: &Doc<ProfileProgram>, by: &Formula) -> String {
+    let shown = |unit: pncad::quantity::UnitDef, value: f64| {
+        (unit.as_length().is_some() || unit.as_angle().is_some())
+            .then(|| crate::props::shown_value(Some(unit), value).ok())
+            .flatten()
+            .map(|number| format!("{} {}", number.seed(), unit.symbol()))
+    };
     let field = by
         .as_quantity()
         .filter(|quantity| quantity.distribution().is_none())
-        .filter(|quantity| {
-            let unit = quantity.unit();
-            unit.as_length().is_some() || unit.as_angle().is_some()
+        .and_then(|quantity| shown(quantity.unit(), quantity.value()));
+    // A value read from a variable of its own (VR2: one reader, no
+    // name) reads as that variable's value, or as the definition the
+    // document writes for it; its id is the formula text's, never a
+    // person's. One `doc` does not hold yet — a change still landing —
+    // reads as a value still to come.
+    let anonymous = |var| match doc.var(var).map(|held| held.def().free()) {
+        None => Some(VALUE_TO_COME.to_owned()),
+        Some(Some(pncad::document::FreeVar::Continuous {
+            value,
+            display_unit,
+            distribution: None,
+            ..
+        })) => shown(display_unit.def(), *value),
+        Some(_) => None,
+    };
+    field
+        .or_else(|| {
+            by.as_var()
+                .filter(|&var| doc.var_name(var).is_none())
+                .and_then(anonymous)
         })
-        .and_then(|quantity| {
-            let unit = quantity.unit();
-            crate::props::shown_value(Some(unit), quantity.value())
-                .ok()
-                .map(|number| format!("{} {}", number.seed(), unit.symbol()))
-        });
-    field.unwrap_or_else(|| doc.unparse(by))
+        .unwrap_or_else(|| doc.unparse(by))
 }
+
+/// What a value field shows for a value whose variable the document
+/// does not hold yet: a change that writes it is still landing.
+pub(crate) const VALUE_TO_COME: &str = "…";
 
 /// **What a person typed in `coord`'s field, as its value**: the text
 /// read by the one parse every text door runs
@@ -2313,6 +2340,8 @@ impl core::fmt::Display for TypedValueError {
     }
 }
 
+impl crate::tree::Plain for TypedValueError {}
+
 impl core::error::Error for TypedValueError {}
 
 impl PlacementEditor {
@@ -2366,6 +2395,7 @@ impl PlacementEditor {
                 target: PlaceTarget::Space(space),
                 loaded_target: PlaceTarget::Space(space),
                 door: PlaceDoor { placement, base },
+                said: doc.spoken(placement),
                 loaded_rows: rows.clone(),
                 rows,
                 typed: Vec::new(),
@@ -3535,27 +3565,30 @@ impl PlacementEditor {
     /// tools' line (`seats::picks_line`), each seat a role, a side as
     /// the bundle wrote it said so.
     #[must_use]
-    pub fn line(&self, row: usize, by: Speaker<'_>) -> String {
+    pub fn line(&self, row: usize, by: Speaker<'_>) -> Sentence {
         let Some(mate) = self.rows().get(row) else {
-            return crate::seats::picks_line(core::iter::empty::<(String, Option<String>)>());
+            return crate::seats::picks_line(core::iter::empty::<(String, Option<Sentence>)>());
         };
         let mut roles = Vec::new();
         for side in [MateSide::On, MateSide::To] {
             let drafted = mate.side(side);
             if let MateSideDraft::Datum(_, said) = drafted {
-                roles.push((side.name().to_owned(), Some(crate::tree::spelled(said))));
+                roles.push((side.name().to_owned(), Some(sentence!(by.mention(said)))));
                 continue;
             }
             if side == MateSide::On && self.draft.as_ref().is_some_and(|d| d.datum) {
-                roles.push((side.name().to_owned(), Some(datum_side_said(mate.kind))));
+                roles.push((
+                    side.name().to_owned(),
+                    Some(Sentence::from(datum_side_said(mate.kind))),
+                ));
                 continue;
             }
             for &seat in MateSeat::of(mate.kind) {
                 let role = seat_role(side, seat);
                 let said = drafted
                     .pick(seat)
-                    .map(|pick| Said(pick, by).sentence().to_string())
-                    .or_else(|| drafted.is_written().then(|| "as written".to_owned()));
+                    .map(|pick| Said(pick, by).sentence())
+                    .or_else(|| drafted.is_written().then(|| Sentence::from("as written")));
                 roles.push((role, said));
             }
         }
@@ -3645,6 +3678,13 @@ impl PlacementEditor {
         {
             draft.offer.changed();
         }
+        // The placement as the document speaks it now, while it holds it:
+        // what a notice says of it once it is gone.
+        if let Some(draft) = self.draft.as_mut()
+            && committed.node(draft.door.placement).is_some()
+        {
+            draft.said = committed.spoken(draft.door.placement);
+        }
         // A change landing is judged when it has landed (`Self::landed`).
         if let Some(PlaceDoor { placement, base }) =
             self.door().filter(|_| self.landing().is_none())
@@ -3654,15 +3694,9 @@ impl PlacementEditor {
             let held = crate::session::held_placement(doc, placement);
             match held {
                 None => {
-                    let kept = self
-                        .rows()
-                        .iter()
-                        .flat_map(|row| row.on.picks().chain(row.to.picks()))
-                        .map(|pick| pick.said().spoken(placement))
-                        .find(|kept| kept.kind().is_some());
-                    self.draft = None;
+                    let said = self.draft.take().map(|draft| draft.said);
                     events.push(PlacementEvent::PlacementGone {
-                        placement: kept.unwrap_or_else(|| doc.spoken(placement)),
+                        placement: said.unwrap_or_else(|| doc.spoken(placement)),
                     });
                     return events;
                 }
@@ -3836,6 +3870,7 @@ impl PlacementEditor {
         ProposalInputs(self.draft.as_ref().map(|draft| {
             let PlaceDraft {
                 door,
+                said: _,
                 rows,
                 loaded_rows: _,
                 typed,

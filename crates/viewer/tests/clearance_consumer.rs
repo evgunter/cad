@@ -300,7 +300,7 @@ fn each_certified_verdict_reads_as_its_equation_in_the_documents_words() {
     let (mut session, left, right) = scene(tol, None);
     let said = |id| viewer::tree::spelled(&session.doc().spoken(id));
     let (l, r) = (said(left), said(right));
-    assert!(l.contains("\"left\""), "the premise: {l}");
+    assert_eq!(l, "left", "the premise: the left block by its label");
     let cases = [
         (
             ClearanceBounds::AtLeast(len(0.005)),
@@ -380,13 +380,15 @@ fn a_face_seat_reads_as_the_face_the_document_names() {
     session.pump();
     let row = cleared(&session, id);
     let doc = session.doc();
-    let wall = editor_core::test_support::text(pncad::document::Speaker::of(doc).name(&face.name));
+    let wall = viewer::tree::said(&pncad::document::sentence!(
+        pncad::document::Speaker::of(doc).name(&face.name)
+    ));
     assert_eq!(
         row.equation(IN_MM),
         format!(
             "clearance({wall}, {}) ≥ 5 mm",
             viewer::tree::spelled(&doc.spoken(right)),
-            wall = pncad::document::sentence!(wall)
+            wall = viewer::tree::said(&pncad::document::sentence!(wall))
         ),
     );
     assert_eq!(row.state(), "Holds", "{:?}", row.answer);

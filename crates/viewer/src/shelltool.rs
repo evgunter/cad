@@ -218,10 +218,12 @@ fn faces_said(count: usize) -> String {
     format!("{count} picked {noun}")
 }
 
-/// The sentence where no document is at hand: each node by its tag.
+/// The sentence where no document is at hand, as the viewer writes
+/// plain text ([`crate::tree::display_said`]): a node no document says
+/// is words, its tag never shown.
 impl core::fmt::Display for ShellEvent {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        pncad::document::display_said(self, Speaker::TAG, f)
+        crate::tree::display_said(self, Speaker::TAG, f)
     }
 }
 
@@ -265,30 +267,29 @@ impl ShellTool {
     /// **The panel's held-picks line**: the body, then the faces it
     /// opens in their order, each said by `by` as the chrome says a
     /// pick; with no face, that the shell is the sealed hollow.
-    pub fn line(&self, by: Speaker<'_>) -> String {
+    pub fn line(&self, by: Speaker<'_>) -> pncad::document::Sentence {
+        use pncad::document::{Sentence, sentence};
         let Some(target) = self.target() else {
-            return crate::seats::open_pick(Seat::ShelledBody.name());
+            return Sentence::from(crate::seats::open_pick(Seat::ShelledBody.name()));
         };
-        let body = Said(&target, by).sentence().to_string();
+        let body = Said(&target, by).sentence();
         if self.faces.is_empty() {
-            return format!("a sealed hollow of {body}: no face picked to open");
+            return sentence!("a sealed hollow of ", body, ": no face picked to open");
         }
-        let faces: Vec<String> = self
-            .faces
-            .iter()
-            .enumerate()
-            .map(|(i, face)| {
-                format!(
-                    "{}. {}",
-                    i + 1,
+        let faces = Sentence::joined(
+            self.faces.iter().enumerate().map(|(i, face)| {
+                sentence!(
+                    format_args!("{}. ", i + 1),
                     Said(&PickedName::face(face), by).sentence()
                 )
-            })
-            .collect();
-        format!(
-            "{} to open on {body}, in this order: {}",
-            faces_said(self.faces.len()),
-            faces.join("; ")
+            }),
+            "; ",
+        );
+        sentence!(
+            format_args!("{} to open on ", faces_said(self.faces.len())),
+            body,
+            ", in this order: ",
+            faces
         )
     }
 
