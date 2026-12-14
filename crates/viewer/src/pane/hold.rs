@@ -19,8 +19,9 @@
 //! Either way the pass that saw the change is discarded and drawn
 //! again with the room taken up, so no frame paints a row displaced. A
 //! pointer inside a block is on what changed, and is not held. Once the
-//! pointer leaves the pane's rows (the pane, or the room past its end),
-//! or the selection changes, the reserved room
+//! pointer leaves the pane's rows (the pane, or the room past its end;
+//! a menu open over the pane is one of its rows, since a row opened it
+//! and moves it), or the selection changes, the reserved room
 //! and the held scroll are given back: what the person is not pointing
 //! at lays out as it would with no hold. That pass too is drawn again,
 //! so the frame the pointer leaves on shows the rows where a pointer
@@ -112,12 +113,12 @@ struct Hold {
     last_moves: f32,
     /// Each block as this pass places it.
     now: Vec<(egui::Id, Placed)>,
-    /// The pane's rows as `base` lays them out: a pointer on them is
-    /// on the layout the frame started from, though a block above it
-    /// shrank on this pass and the rows now end above it.
-    rows: Option<egui::Rect>,
-    /// The pane's rows as the latest pass drew them.
-    last_rows: Option<egui::Rect>,
+    /// The pane's rows and the menus open over it as `base` lays them
+    /// out: a pointer on them is on the layout the frame started from,
+    /// though a change above it on this pass moved them from under it.
+    rows: Vec<egui::Rect>,
+    /// The pane's rows and menus as the latest pass drew them.
+    last_rows: Vec<egui::Rect>,
     /// The change above the pointer this frame's passes have taken up
     /// since `base`.
     taken: f32,
@@ -222,10 +223,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         // layout this frame starts from is that pass's moved by it.
         let moves = hold.last_moves;
         hold.base = shifted(core::mem::take(&mut hold.last), moves);
-        hold.rows = hold
-            .last_rows
-            .take()
-            .map(|rows| rows.translate(egui::vec2(0.0, moves)));
+        hold.rows = shifted_rects(core::mem::take(&mut hold.last_rows), moves);
         hold.taken = 0.0;
     }
     hold.last = now.clone();
@@ -237,11 +235,16 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     let was = hold.base.clone();
     // On the pane's rows: in the pane and within what it draws, past
     // whose end or beside whose widest row no row comes under the
-    // pointer — as this pass draws them, or as the frame started.
-    let rows = ui.min_rect();
+    // pointer, or on a menu open over the pane, which a row opened and
+    // which moves with it — as this pass draws them, or as the frame
+    // started.
+    let rows = rows_and_menus(ui);
     let pointer = ui.ctx().pointer_hover_pos().filter(|pointer| {
         ui.clip_rect().contains(*pointer)
-            && (rows.contains(*pointer) || hold.rows.is_some_and(|was| was.contains(*pointer)))
+            && rows
+                .iter()
+                .chain(&hold.rows)
+                .any(|rect| rect.contains(*pointer))
     });
     if hold.selection != *selection || pointer.is_none() {
         // Given back: nothing the person points at is held. The pass is
@@ -257,7 +260,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
         // room given back moves it.
         let moves = hold.scrolled - hold.reserved;
         hold.base = shifted(now, moves);
-        hold.rows = Some(rows.translate(egui::vec2(0.0, moves)));
+        hold.rows = shifted_rects(rows.clone(), moves);
         hold.reserved = 0.0;
         hold.scrolled = 0.0;
         hold.selection = selection.clone();
@@ -290,7 +293,7 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     // The reserve stands above every block and the scroll moves them
     // all: what this pass asked for moves each block by the difference.
     hold.last_moves = (hold.reserved - reserved) - (hold.scrolled - scrolled);
-    hold.last_rows = Some(rows);
+    hold.last_rows = rows;
     let scrolled = hold.scrolled;
     store(ui.ctx(), hold);
     // A held scroll needs content to scroll over: while one is held,
@@ -300,6 +303,31 @@ pub(crate) fn settle(ui: &mut egui::Ui, selection: &Selection) {
     if scrolled > 0.0 && short > 0.0 {
         ui.add_space(short);
     }
+}
+
+/// **The pane's rows, and each menu open over the pane**: a menu is a
+/// popup (egui's `Foreground` order) that overlaps the pane's clip.
+fn rows_and_menus(ui: &egui::Ui) -> Vec<egui::Rect> {
+    let clip = ui.clip_rect();
+    let menus = ui.ctx().memory(|memory| {
+        memory
+            .areas()
+            .visible_layer_ids()
+            .into_iter()
+            .filter(|layer| layer.order == egui::Order::Foreground)
+            .filter_map(|layer| memory.area_rect(layer.id))
+            .filter(|rect| rect.intersects(clip))
+            .collect::<Vec<_>>()
+    });
+    core::iter::once(ui.min_rect()).chain(menus).collect()
+}
+
+/// `rects` each moved down by `by`.
+fn shifted_rects(rects: Vec<egui::Rect>, by: f32) -> Vec<egui::Rect> {
+    rects
+        .into_iter()
+        .map(|rect| rect.translate(egui::vec2(0.0, by)))
+        .collect()
 }
 
 /// `layout` with every block moved down by `by`.
@@ -772,6 +800,67 @@ mod tests {
         assert!(
             moved.is_empty(),
             "the row moves under the arriving pointer: {moved:#?}"
+        );
+    }
+
+    /// **A menu a row opened, past the pane's rows, is on the pane**:
+    /// the pointer rests on its item, which lies under the pane's last
+    /// row (a short pane), and block `a` above grows by 40 (`grows`) or
+    /// shrinks by 40. The menu moves with the row that opened it, so
+    /// the hold keeps the item where the pointer is. Red where a pointer
+    /// on such a menu is read as off the pane: the change is not held,
+    /// or a room held while the pointer was on the row is given back as
+    /// it moves onto the menu.
+    #[test]
+    fn a_menu_a_row_opened_past_the_rows_is_held_with_them() {
+        use std::cell::Cell;
+        let mut moved = Vec::new();
+        for grows in [true, false] {
+            let ctx = egui::Context::default();
+            ctx.options_mut(|options| options.max_passes = PASSES);
+            let frame = Cell::new(0u32);
+            let item = Cell::new(egui::Rect::NOTHING);
+            let run = |pointer: egui::Pos2| {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(400.0, 300.0),
+                    )),
+                    events: vec![egui::Event::PointerMoved(pointer)],
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    let changed = frame.get() >= 6;
+                    let a = if grows == changed { 60.0 } else { 20.0 };
+                    egui::ScrollArea::both()
+                        .auto_shrink([false, false])
+                        .animated(false)
+                        .show(ui, |ui| {
+                            reserved(ui);
+                            block(ui, "a", |ui| ui.add_space(a));
+                            let row = ui.label("ROW ROW ROW ROW");
+                            egui::Area::new(egui::Id::new("menu"))
+                                .order(egui::Order::Foreground)
+                                .fixed_pos(row.rect.left_bottom() + egui::vec2(0.0, 60.0))
+                                .show(ui.ctx(), |ui| item.set(ui.label("ITEM").rect));
+                            settle(ui, &Selection::None);
+                        });
+                });
+                output.textures_delta.clear();
+                frame.set(frame.get() + 1);
+                item.get()
+            };
+            run(egui::pos2(390.0, 290.0));
+            let at = run(egui::pos2(390.0, 290.0));
+            let pointer = at.center();
+            let tops: Vec<f32> = (2..12).map(|_| run(pointer).top()).collect();
+            if tops.iter().any(|top| (top - at.top()).abs() >= 1.0) {
+                moved.push(format!("grows {grows}: {} then {tops:?}", at.top()));
+            }
+        }
+        assert!(
+            moved.is_empty(),
+            "the menu's item moves under the pointer: {moved:#?}"
         );
     }
 
