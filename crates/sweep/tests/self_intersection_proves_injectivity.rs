@@ -4095,8 +4095,10 @@ fn flapped<T: Scalar>(
     (body, face, flap)
 }
 
-/// The face and the flap of [`flapped`] cross: `Violated` at both
-/// scalars.
+/// The face and the flap of [`flapped`] cross: told so at both scalars,
+/// `Violated` where distance finds a coincidence first, `Crossed` where
+/// the change of side does (`topo::injective::shown_to_cross`, read on a
+/// pair the certificate splits beside the shared vertex).
 fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f64; 3]; 2]) {
     // The flap on its struts is construction state tier 3 refuses
     // (scaffold edges at rest), so the pair is asked on fixture facts:
@@ -4113,7 +4115,10 @@ fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f
     println!("[pieces] {what}: {:?} {:?}", report.verdict, report.receipt);
     for r in [&report, &ireport] {
         assert!(
-            matches!(r.verdict, BoundVerdict::Violated(_)),
+            matches!(
+                r.verdict,
+                BoundVerdict::Violated(_) | BoundVerdict::Crossed(_)
+            ),
             "{what}: the flap crosses the face at the vertex: {:?} {:?}",
             r.verdict,
             r.receipt
@@ -4154,7 +4159,8 @@ fn a_flap_through_a_run_at_its_vertex_never_holds() {
 /// reach the crossing: a wrong certificate there hides it, and the pair
 /// then runs out of depth with no witness.
 ///
-/// Red (`Refused(Budget { Depth })` in place of `Violated`, measured)
+/// Told `Crossed` by a change of side in a cell beside the vertex.
+/// Red (`Refused(Budget { Depth })` in place of a crossing, measured)
 /// if one piece pair parted certifies the face pair, if a carrier that
 /// signs one piece of the other face certifies it, or if either piece
 /// of a two-piece corner is dropped.
