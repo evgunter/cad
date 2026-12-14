@@ -400,3 +400,36 @@ crossed.
   line in the PR body.
 - Same final state, two wordings. B was sent A's text for yes or the
   fewest words (`addendum-17-other-for-B.md`) as B's own crossed it.
+
+## The sentence has no open words between the designers (recorded 2026-12-14T22:19Z)
+
+B answered `addendum-17-other-for-B.md`: A's text stands, yes as written (`…-add17b-B.md`, 22:18Z). The text as it now stands, assembled by the orchestrator from the pieces both signed (round 12's composite; round 14's end rule; addendum 15's count; addendum 17's origin):
+
+> The rims a face's lattice reads along one of its chart's axes, and
+> that lattice, divide that axis as one: no line of the lattice falls
+> inside a rim chord's span, where a triangle on that chord can be
+> wound against the face. Today's means: the run's rims are divided
+> once, at the finest step anything in its run asks, rims and lattices
+> alike (a run being the lattice faces joined through shared rims), and
+> every face of the run reads that one division in its own chart; each
+> rim takes the division's points inside its arc, together with its own
+> ends; a division point that the fold read cannot tell from a rim's
+> end is not laid, and the end serves; and the lattice's lines across
+> that axis are its run's division points. A face with no such rim
+> keeps its lattice's own columns.
+
+Means beneath it, for the unit's docs and the PR body: the division is
+laid in one face's chart, chosen from the body's geometry and keys and
+never by the order faces are visited, and carried into each other
+face's chart through the fixed offset and direction its shared rim has
+between the two charts; a run in which two routes to one face give
+different offsets is counted, and the rule does not claim it. A
+division point is not laid where its distance in space from the rim's
+end is within the fold read's rounding allowance at those coordinates
+(`cert::rounding_allowance`, the factor `validate::normal_bound`
+applies), or a coarser resolution if a laid sliver above it refuses.
+No ε is read. A rim along a chart axis: a boundary edge of the face, of
+nonzero length, whose curve on the face's chart holds one coordinate
+fixed while the other runs along the axis.
+
+Open, and not between the designers: the corrected arm's run (the count from steps; the division carried through shared rims; the end rule in space), the two-rim cells and the tube-0.02 cell (if a fold comes back: A ranks keep-the-signed-removal, then ends as lines on their own face, then ends shared; B ranks ends on own face, ends shared, the removal last), the sliver cells, the ci set and pole map, the count of runs whose routes disagree, and the memo statement. The removal: strike, provisional on those.
