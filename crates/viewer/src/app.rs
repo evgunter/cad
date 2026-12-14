@@ -10698,8 +10698,10 @@ mod properties_pane_tests {
             other => panic!("the premise: the oversized fillet fails, got {other:?}"),
         };
         let notation = driven.app.session.notation();
-        let headline = failure.headline(notation).to_string();
-        let title = failure.title.to_string();
+        // As the viewer writes them (`tree::said`): a node no name says
+        // is painted in words, its tag on hover.
+        let headline = crate::tree::said(&failure.headline(notation));
+        let title = crate::tree::said(&failure.title);
         assert!(
             headline.contains("does not fit in the"),
             "the premise: the clearance screen refuses: {headline}"
@@ -10789,9 +10791,9 @@ mod properties_pane_tests {
             if let Some(crate::tree::RowStatus::Failed { failure, .. }) =
                 driven.app.session.node_row(id).map(|row| row.status)
             {
-                titles.push(failure.title.to_string());
-                words.push(failure.title.to_string());
-                words.push(failure.headline(notation).to_string());
+                titles.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.title));
+                words.push(crate::tree::said(&failure.headline(notation)));
             }
         }
         let drawn: Vec<_> = painted
@@ -10923,8 +10925,8 @@ mod properties_pane_tests {
                 driven.app.session.node_row(id).map(|row| row.status)
             {
                 failures.push((
-                    failure.title.to_string(),
-                    failure.headline(notation).to_string(),
+                    crate::tree::said(&failure.title),
+                    crate::tree::said(&failure.headline(notation)),
                     crate::tree::spelled(&doc.spoken(id)),
                 ));
             }
@@ -10963,21 +10965,30 @@ mod properties_pane_tests {
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, window);
                 let mut words: Vec<(String, egui::Rect)> = Vec::new();
                 let mut callouts = 0;
+                let mut counted: Vec<&String> = Vec::new();
                 for (title, headline, _) in &failures {
+                    if counted.contains(&title) {
+                        continue;
+                    }
+                    counted.push(title);
                     let titles: Vec<_> = painted.iter().filter(|(run, _)| run == title).collect();
                     let headlines: Vec<_> =
                         painted.iter().filter(|(run, _)| run == headline).collect();
-                    // Identical headlines (two extrudes of no length) are
-                    // counted over all the failures that say them.
+                    // Identical titles (two nodes no name says, painted by
+                    // their noun) and identical headlines (two extrudes of
+                    // no length) are counted over all the failures that
+                    // say them.
+                    let titled = failures.iter().filter(|(t, _, _)| t == title).count();
                     let same = failures.iter().filter(|(_, h, _)| h == headline).count();
-                    if titles.len() > 1 || headlines.len() > same {
+                    if titles.len() > titled || headlines.len() > same {
                         broken.push(format!(
-                            "{at}: {title:?} painted {} times, its headline {} of {same}",
+                            "{at}: {title:?} painted {} times of {titled}, its headline {} of \
+                             {same}",
                             titles.len(),
                             headlines.len()
                         ));
                     }
-                    if let Some(drawn) = titles.first() {
+                    for drawn in &titles {
                         callouts += 1;
                         if !screen.contains_rect(drawn.1) {
                             broken.push(format!("{at}: {title:?} at {:?} off the window", drawn.1));
