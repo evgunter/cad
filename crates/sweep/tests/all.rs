@@ -136,6 +136,12 @@ mod a_keel_tree_in_the_plane;
 mod a_line_contact_band_is_minted_whatever_its_seams;
 #[path = "a_line_contact_carves_alike_whatever_its_seams.rs"]
 mod a_line_contact_carves_alike_whatever_its_seams;
+#[path = "rr4_probes.rs"]
+mod rr4_probes;
+#[path = "rr3a_probes.rs"]
+mod rr3a_probes;
+#[path = "rr3b_probes.rs"]
+mod rr3b_probes;
 #[path = "a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
 mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
