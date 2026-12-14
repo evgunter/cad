@@ -66,17 +66,31 @@ Line numbers are as of `b173f9a63a`.
     whose Krawczyk image lay strictly inside it.
   - So it cost no verdict and no cell on those rows. Nothing guards
     that; it is a measurement, recorded here.
-- **Site 9 is fixed.** An analytic carrier's `Surface::rect_enclosure`
-  (`crates/geom/src/surfaces.rs`) meets its evaluation at the
-  rectangle's two intervals, per world axis, with its cover over the
-  rectangle (`Surface::cover_over`, `crates/geom/src/cover/readings.rs`),
-  through the chart's own coordinate meet (`surfaces/nurbs.rs`
-  `meet_vec`).
-  - Over 0.05 × 0.05 rectangles of every analytic fixture, tilted: up
-    to 11× the sampled range on main (the torus), within 1.05× met.
-  - The row is `surfaces::tests::an_analytic_rect_enclosure_is_about_its_range`.
-  - Its readers are `topo`'s clearance, `cell_region` and `injective`;
-    their rows are measured on PR 9288.
+- **Site 9: measured, not taken.** Built: an analytic carrier's
+  `Surface::rect_enclosure` (`crates/geom/src/surfaces.rs`) met with its
+  cover over the rectangle (`Surface::cover_over`,
+  `crates/geom/src/cover/readings.rs`), per world axis, through
+  `surfaces/nurbs.rs` `meet_vec`. No verdict moved, and one reader's row
+  runs about 50× slower, so it is not taken.
+  - Width: over 0.05 × 0.05 rectangles of every analytic fixture,
+    tilted, up to 11× the sampled range on main (the torus; 4–9× the
+    others), within 1.05× met.
+  - Cost: one `Cover::patch` (or ruled cover) and six supports per
+    `rect_enclosure` call. Over the 731 `topo` clearance, `cell_region`
+    and `injective` rows, all pass on both sides with the same verdicts;
+    debug, on a shared box:
+
+    | ε | 731 rows | `injective::tied_rows::a_bend_one_band_either_side_of_the_band_is_read_by_its_true_sign` | `injective::presentation_rows::mirrored_and_recharted_wedges_never_certify_a_meeting` |
+    |---|---|---|---|
+    | 1e-6 | 57 → 70 s | 0.04 → 2.3 s | 2.5 → 5.1 s |
+    | 1e-12 | 487 → 472 s | 0.03 → 3.4 s | 2.3 → 6.7 s |
+
+    The 1e-12 total is dominated by one spline-lamina row (404 → 373 s).
+    At the default ε the branch read 2.4 s and 4.8 s on the same two
+    rows; main's default run could not be built here (its compiler was
+    killed for memory).
+  - A cover cached once per surface would likely remove the cost; that
+    is the route to take if a verdict ever needs the tighter bound.
 - **Site 10 is fixed, both halves.** A conic's point and tangent over a
   parameter window are each met, per axis, with that axis's first
   harmonic read over the window whole (`ConicPoly::extent` for the
@@ -89,6 +103,10 @@ Line numbers are as of `b173f9a63a`.
     takes a circle, an ellipse held at its centre and one held on its
     arc, near the origin and 1.2 km out, over windows inside a quarter
     turn, past `π` and past `2π`.
+  - Cost: over the 426 `curve_face` lib rows, 59 of which walk, the
+    cells walked are 136 127, 71 558 and 149 853 at the default ε, 1e-6
+    and 1e-12 on main and here alike. No row's count moved and no
+    verdict moved; the time is within the box's noise.
 
 ## Sites 2 and 4: measured, not taken
 
@@ -133,3 +151,28 @@ touch them. The regularity sweep's two items
 (`the-spline-sweeps-cell-budget-is-per-piece`,
 `the-sweep-visits-every-cell-of-a-nearly-osculating-nodes-disc`) read
 `φ` there.
+
+## Site 3: measured, not taken
+
+`sweep_pair`'s 4-D exclusion met with `four::mean_value_excludes`, as
+built on PR 9281's met box: about 10 % fewer cells, 1.5–2× the time,
+no verdict moved. **Not taken.**
+
+- Rows: the 30 NURBS × NURBS pair rows (`ssi::exhaust`, `ssi::pair`,
+  `ssi::four`, `nurbs_nurbs_section`), at the default ε, 1e-6 and
+  1e-12. All pass on both sides, with the same verdicts.
+- Cells examined on the small loops of
+  `ssiedge/the-nurbs-pair-all-exhausts-its-cell-budget-on-a-small-loop`,
+  `r` from 1e-1 to 1e-3 (every one reads one loop on both sides):
+
+  | ε | PR 9281 | + site 3 |
+  |---|---|---|
+  | default | 907, 935, 1695, 1507, 1995 | 827, 863, 1473, 1409, 1783 |
+  | 1e-6 | 879, 911, 1633, 2215, 1959 | 799, 839, 1411, 1905, 1747 |
+  | 1e-12 | 907, 957, 1203, 1543, 2007 | 827, 885, 1157, 1445, 1795 |
+
+- Time, debug, on a shared box: the millimetre loop 5.8 → 11.5 s, the
+  trough cut twice 10.5 → 22.6 s; the 30 rows together 116 → 171 s at
+  the default ε, 195 → 170 s at 1e-6 and 148 → 183 s at 1e-12.
+- The item it was to bind is answered by PR 9281's met box, which
+  reads every small loop within its budget.

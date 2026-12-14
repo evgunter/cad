@@ -289,10 +289,11 @@ fn exact(x: f64) -> Interval {
 /// **A conic's first harmonic per world axis, read over the window
 /// `t`**: `read` of the conic's height along each axis
 /// ([`Conic::height_along`], `c + p·cos θ + q·sin θ` about the point it
-/// stores) over the window's [`ArcWindow`], hulled. The point and the
-/// tangent along an axis are each such a harmonic, which an evaluation at
-/// the interval `t` reads as two independent enclosures of `cos θ` and
-/// `sin θ`. Refused (meeting nothing) on a point window.
+/// stores) over the window's [`ArcWindow`], from the low end's floor to
+/// the high end's ceiling. The point and the tangent along an axis are
+/// each such a harmonic, which an evaluation at the interval `t` reads as
+/// two independent enclosures of `cos θ` and `sin θ`. Refused (meeting
+/// nothing) on a point window.
 fn window_harmonics(
     c: &dyn Conic<Interval>,
     t: Interval,
@@ -304,7 +305,12 @@ fn window_harmonics(
     };
     [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()].map(|n| {
         let (lo, hi) = read(&c.height_along(Point3::origin(), n), &window);
-        <Interval as geom_core::interval::certification::Certification>::hull(lo, hi)
+        // Each end certified, so the rebuild carries no refusal away.
+        if lo.is_certified() && hi.is_certified() {
+            Interval::from_bounds(lo.lo(), hi.hi())
+        } else {
+            poison()[0]
+        }
     })
 }
 
