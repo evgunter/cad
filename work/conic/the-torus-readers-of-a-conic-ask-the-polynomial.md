@@ -2,7 +2,9 @@
 id: the-torus-readers-of-a-conic-ask-the-polynomial
 kind: unit
 title: the torus family and the remaining certified-lane readers of a conic ask the polynomial along it
-status: dispatched
+status: closed
+closed: 2026-12-14
+pr: 9167
 opened: 2026-12-13
 priority: P1
 cost: H
@@ -37,3 +39,17 @@ arc-held and centre-held, semi-axes up to the edge certificate's size limit.
 
 Review tier: single, FULL (Fable 5.2). Certified-lane coefficients are
 re-formed, and a wrong verdict there is silent.
+
+## Closed (2026-12-14, PR 9167)
+
+The torus family (`circle_torus`, `ellipse_torus` through `conic_torus_jet`),
+the carrier net and the spline face read a conic through its position and
+the polynomial along it. The reach door (`pose::within_reach`,
+`STORED_FRAME_REACH`) refuses typed `PastReach` past the session box's reach. What remains:
+
+- the reach is read against the session box until the rounding reach is
+  handed down: `the-reach-doors-read-the-session-box-until-the-rounding-reach-is-handed-down` (P2);
+- 12 band-edge answers lost at f64, each a sound refusal, unpinned:
+  `the-torus-jets-centre-held-bound-carries-the-heights-flat-charge` (P2);
+- `a-curve-face-reader-reads-a-surfaces-stored-axis-over-a-lever-with-no-reach-check` (P2).
+

@@ -1344,7 +1344,9 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
 /// cap edge its `IsoLine` image on the patch's chart.
 fn spline_capped_box() -> (Body<f64>, FaceKey) {
     use crate::common::approx::{box_with_spline_cap, planar_patch};
-    box_with_spline_cap(geom::Surface::Nurbs(std::sync::Arc::new(planar_patch(1.0))))
+    box_with_spline_cap(crate::common::approx::plain(geom::Surface::Nurbs(
+        std::sync::Arc::new(planar_patch(1.0)),
+    )))
 }
 
 /// The spline chart an edge is a row or column of, and the line: a
@@ -1549,4 +1551,31 @@ fn a_spline_caps_row_beside_a_tilted_side_is_their_section() {
         }
     }
     assert_eq!(sections, 1, "one cap edge lies on the tilted side");
+}
+
+/// **Review row (red at `d46e362660`, green at its base `4c9c76dfdd`):
+/// a twisted loft's cap moves inward by a few ε.** Each seam's moved
+/// corner is a root of the moved cap plane a few ε inside the seam
+/// carrier's end. Since a corner's root became a crossing, the crossing
+/// table's window at that end is read as "the carrier stops short", and
+/// the offset refuses (`offset_vertex_agreement` escalated, or the
+/// description uncertified at the moved end).
+///
+/// Disabled red: the corner is the root now, and the offset still
+/// refuses at the seam edge's iso-boundary reading, on `origin/main`
+/// itself (work/shell/a-twisted-lofts-cap-moved-inward-a-few-eps-escalates-at-its-seams-iso-boundary.md).
+#[test]
+#[ignore = "disabled red: work/shell/a-twisted-lofts-cap-moved-inward-a-few-eps-escalates-at-its-seams-iso-boundary"]
+fn review_a_twisted_lofts_cap_moves_inward_by_a_few_eps() {
+    let body = twisted_loft(0.3);
+    for k in [0.5, 1.5, 3.0, 5.0, 8.0] {
+        let mut moved = body.clone();
+        let d = -k * 1e-9;
+        let got = topo::replace_face_offset(&mut moved, top_cap(&body), d, Tol::witness());
+        assert!(
+            got.is_ok(),
+            "d = {d:e}: the cap moved at the base, got {:?}",
+            got.as_ref().err()
+        );
+    }
 }

@@ -2599,6 +2599,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     // ---- the node roles ----
     carries(&E::UnknownNode { id: sp(1) }, &["node"]);
     carries(&E::WouldCycle { at: sp(1) }, &["node"]);
+    carries(&E::ReadsItsReader { at: sp(1) }, &["node"]);
     carries(&E::ReadSiteMissingNode { at: sp(1) }, &["node"]);
     carries(&E::SetMembersOnNonList { node: sp(1) }, &["node"]);
     carries(&E::SetLoftSectionsOnNonLoft { node: sp(1) }, &["node"]);
@@ -2617,6 +2618,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         &["node", "index"],
     );
     carries(&E::SetProgramOnNonProfile { node: sp(1) }, &["node"]);
+    carries(&E::SetDrawnOnNonProfile { node: sp(1) }, &["node"]);
     carries(
         &E::StepIdsRefused {
             node: sp(1),
@@ -3469,7 +3471,8 @@ fn a_blend_escalation_reads_as_prose_for_every_decision() {
     for decision in BlendDecision::ALL {
         let refused = BlendError::Escalated {
             site: BlendSite::Link {
-                edge: EdgeKey::default(),
+                meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+                crescent: sweep::blend::Crescent::First,
             },
             decision,
             source: Indeterminate {
@@ -4717,6 +4720,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "chain_not_g1",
             "chamfer_arm_unsupported",
             "computed_size",
+            "contact_unbuilt",
             "convexity_sign_flip",
             "escalated",
             "face_clearance",
@@ -4784,6 +4788,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "join_partners_tied",
             "join_undecided",
             "junction_end_unread",
+            "known_row_uncertified",
             "line_material_unread",
             "line_wedges",
             "lineage_row",
@@ -5084,6 +5089,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "product_read",
             "profile_program_refused",
             "read_site_missing_node",
+            "reads_its_reader",
             "rebind_appearance_collision",
             "rebind_identity",
             "rebind_kind_mismatch",
@@ -5095,6 +5101,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
             "section_ids_refused",
             "selection_name_kind",
             "selection_shape",
+            "set_drawn_on_non_profile",
             "set_loft_sections_on_non_loft",
             "set_members_on_non_list",
             "set_program_on_non_profile",
@@ -5751,6 +5758,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     TagEntry {
         function: "param_box_error_tag",
         values: &[
+            "axis_needs_session",
             "axis_unrepresentable",
             "symbols_over_a_box",
             "unknown_param",
@@ -6603,7 +6611,7 @@ const TAG_INVENTORY: &[TagEntry] = &[
     },
     TagEntry {
         function: "transform_error_tag",
-        values: &["corrupt", "null_scaffold"],
+        values: &["corrupt", "null_scaffold", "unrestated"],
         delegates: &[],
     },
     TagEntry {

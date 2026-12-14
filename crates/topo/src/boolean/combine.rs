@@ -35,7 +35,7 @@
 //!   inside `dst` to the root it reached in `src`.
 //! - **Every certified carrier is re-certified against `dst`'s
 //!   surfaces** ([`Bridge::Recertify`]), through the scalar's edge door
-//!   ([`crate::props::AtRestPolicy::attach_edge`]): the operands have
+//!   ([`geom_brep::EdgeCurve::attach`]): the operands have
 //!   been through surgery, and a refusal is
 //!   [`BooleanError::GraftRecertify`]. The disjoint grafts
 //!   ([`graft_solids_disjoint`], [`graft_solids_minted`]) carry each
@@ -202,7 +202,7 @@ impl crate::provenance::ForwardKeys for Forward<'_> {
 /// (module docs). `src` is only read: its arenas are walked in slot
 /// order, and nothing of it is shared with `dst`. It re-attaches every
 /// grafted carrier ([`Bridge::Recertify`]) through `T`'s edge door
-/// ([`crate::props::AtRestPolicy::attach_edge`]).
+/// ([`geom_brep::EdgeCurve::attach`]).
 pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
     dst: &mut Body<T>,
     dst_solid: SolidKey,
@@ -223,8 +223,8 @@ pub(crate) fn graft_solid<T: crate::props::AtRestPolicy>(
 
 /// The scalar's edge door as a graft's re-certifying bridge runs it,
 /// under the graft's [`crate::policy_lane::Origin`], reading the source
-/// edge's `locus` where the copy keeps its support.
-#[allow(clippy::too_many_arguments)] // the door's inputs, plus the source's locus
+/// edge's certificate's locus where the copy keeps its support.
+#[allow(clippy::too_many_arguments)] // the door's inputs, plus the source's certificate
 fn graft_door<T: crate::props::AtRestPolicy>(
     spec: geom_brep::EdgeCurveSpec<T>,
     start: Point3<T>,
@@ -232,10 +232,10 @@ fn graft_door<T: crate::props::AtRestPolicy>(
     surfaces: &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     reach: geom_brep::ReachBounds<'_, T>,
     band: geom_core::Band,
-    locus: &[&geom_brep::LocusCertificate<T>],
+    kept: &[&T::Carries<geom_brep::Certificate<T>>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError> {
     let origin = crate::policy_lane::Origin::Kernels(crate::policy_lane::KernelSite::Graft);
-    crate::policy_lane::certify_stated(origin, spec, start, end, surfaces, reach, band, None, locus)
+    crate::policy_lane::attach(origin, spec, start, end, surfaces, reach, band, None, kept)
 }
 
 /// [`Bridge::Recertify`]'s door: the scalar's edge door, monomorphised.
@@ -246,7 +246,7 @@ pub(crate) type GraftDoor<T> = fn(
     &dyn Fn(SurfaceKey) -> Result<geom::Surface<T>, crate::SurfaceMiss>,
     geom_brep::ReachBounds<'_, T>,
     geom_core::Band,
-    &[&geom_brep::LocusCertificate<T>],
+    &[&<T as geom_core::Real>::Carries<geom_brep::Certificate<T>>],
 ) -> Result<geom_brep::EdgeCurve<T>, geom_brep::CertifyError>;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -344,8 +344,9 @@ pub(crate) fn graft_solids_disjoint<T: geom_brep::ScalarLanes>(
 /// **Why a placed source did not graft** ([`graft_placed`]).
 #[derive(Debug)]
 pub enum PlacedGraftError {
-    /// The source's data did not map through its motion, or its image
-    /// reaches past the session box ([`crate::MoveError`]).
+    /// The source's data did not map through its motion, its image
+    /// reaches past the session box, or a row the move derives again
+    /// refuses ([`crate::MoveError`]).
     Move(crate::MoveError),
     /// The graft refused ([`crate::graft_disjoint_all_keyed`]).
     Graft(BooleanError),
@@ -980,7 +981,7 @@ fn graft_solids_impl<T: geom_brep::ScalarLanes>(
             &surfaces,
             reach,
             band,
-            curve.locus_certificate().as_slice(),
+            &[curve.certificate()],
         )
         .map_err(BooleanError::GraftRecertify)?;
         *proven_mut(&mut dst.curves, dk, GeomRef::Curve) = CurveGeom::Certified(recert);

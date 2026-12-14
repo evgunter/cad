@@ -605,11 +605,13 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
         "the profile's row is an ordinary row"
     );
     match common::status_of(&rows, extrude) {
-        viewer::tree::RowStatus::Failed { message, .. } => assert!(
-            message
+        viewer::tree::RowStatus::Failed { failure, .. } => assert!(
+            failure
+                .line
                 .to_string()
                 .contains("profile has no loops — nothing to sweep"),
-            "the extrude's badge says it: {message}"
+            "the extrude's badge says it: {}",
+            failure.line
         ),
         other => panic!("the extrude's row is its own failure: {other:?}"),
     }
@@ -1101,7 +1103,10 @@ fn a_viewport_picked_revolve_is_its_body_not_a_split_half() {
     let doc = session.committed_doc().clone();
     let mut tool = PatternTool::new();
     tool.pick_at(&doc, revolve, Some(0));
-    let line = viewer::seats::seat_line(tool.seats(), pncad::document::Speaker::of(&doc));
+    let line = viewer::tree::said(&viewer::seats::seat_line(
+        tool.seats(),
+        pncad::document::Speaker::of(&doc),
+    ));
     assert!(
         !line.contains("half"),
         "a revolve is said as a split half: {line}"
@@ -2009,6 +2014,55 @@ fn an_extrudes_profile_re_picks_and_the_solid_follows() {
     tools.close();
     common::stand_as_the_tool_does(&mut session, &tools);
     common::saves_and_reloads_bit_for_bit(&mut session, "repick-profile");
+}
+
+/// **A revolve over a profile that failed draws no axis, and its
+/// profile stands in.** The axis drawn is the revolve's own `axis`
+/// output (`revolve_axes`, through `bound_pose`), which a revolve
+/// poisoned by its profile never answers, so there is no axis to draw;
+/// the profile is drawn as the loops it wrote all the same
+/// (`sketch::committed`). Two circles crossing fail the profile.
+///
+/// *Breaks if* an axis is drawn from a value the revolve never made, or
+/// the failed profile is not drawn in its place.
+#[test]
+fn a_revolve_over_a_failed_profile_draws_no_axis_and_its_profile_stands_in() {
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let profile = session_insert(
+        &mut session,
+        SessionOp::AddProfile {
+            loops: vec![circle_at([R, 0.0], RO), circle_at([R, RO], RO)],
+        },
+    );
+    let revolve = session_insert(
+        &mut session,
+        SessionOp::AddRevolve {
+            profile,
+            axis_through: [len(0.0), len(0.0)],
+            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            angle: ang(TAU / 4.0),
+        },
+    );
+    session.pump();
+    let (doc, ev) = session.landed_pair().expect("landed");
+    assert!(
+        ev.value(profile).is_none(),
+        "the premise: the two circles cross and the profile fails"
+    );
+    let display = session.display_view();
+    assert!(
+        viewer::sketch::revolve_axes(doc, ev, revolve, &display, 1e-4, tol).is_empty(),
+        "no axis: the revolve answered none"
+    );
+    let drawn = viewer::sketch::committed(doc, ev, 1e-4, None);
+    assert!(
+        (drawn.drawn.iter()).any(|outline| outline.node == profile
+            && matches!(outline.kind, viewer::sketch::OutlineDrawing::StandIn(_))
+            && outline.loops.len() == 2),
+        "the profile stands in as its two circles: {:?}",
+        drawn.drawn
+    );
 }
 
 /// **A revolve's axis is drawn while it or its profile is selected**:

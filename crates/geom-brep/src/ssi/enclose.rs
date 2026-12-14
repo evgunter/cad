@@ -2014,14 +2014,7 @@ impl CellNet {
             // Exact points: the pair form reads equal points with equal
             // weights as an exact zero, which differencing their
             // translated channels would not.
-            cell_first_quotients(
-                axes,
-                CellBlock::Points {
-                    points: &pts,
-                    weights: &ws,
-                    origin: c,
-                },
-            )
+            cell_first_quotients(axes, CellBlock::points_about(&pts, &ws, c))
         };
         // Both axes or neither: a refusal of either refuses the cell.
         let splits = (BLOCK_PIECE_SPLITS, BLOCK_PIECE_SPLITS);
@@ -2189,18 +2182,19 @@ fn inside(span: Span<'_>, w: ParamRange) -> Option<AxisCut> {
 
 /// A block's channels in the frame of its first point's lower bracket
 /// end `c`: `(w·(P − c), w)`, from the homogeneous channels `hom` where
-/// the block holds them, and `c`.
+/// the block holds them, and `c`, an exact point on the data.
 fn translate(
     pts: &[[Interval; 3]],
     wts: &[Interval],
     hom: Option<&[[Interval; 4]]>,
-) -> Option<([Interval; 3], Vec<[Interval; 4]>)> {
-    let c = pts.first()?.map(Interval::lo).map(Interval::point);
+) -> Option<([f64; 3], Vec<[Interval; 4]>)> {
+    let c = pts.first()?.map(Interval::lo);
+    let at_c = c.map(Interval::point);
     let h = match hom {
         Some(hom) => hom
             .iter()
             .map(|h| {
-                let at = |k: usize| h[k] - c[k] * h[3];
+                let at = |k: usize| h[k] - at_c[k] * h[3];
                 [at(0), at(1), at(2), h[3]]
             })
             .collect(),
@@ -2208,7 +2202,7 @@ fn translate(
             .iter()
             .zip(wts)
             .map(|(p, &w)| {
-                let at = |k: usize| w * (p[k] - c[k]);
+                let at = |k: usize| w * (p[k] - at_c[k]);
                 [at(0), at(1), at(2), w]
             })
             .collect(),

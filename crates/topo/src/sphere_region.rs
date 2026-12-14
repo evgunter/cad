@@ -355,7 +355,10 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// hull of both steps. A face narrower than the rounding there steps
     /// nowhere and aims at `m`; the aim only steers either way. `None`
     /// for a face with no boundary arc, which offers no aim.
-    pub(crate) fn aim(&self) -> Option<Point3<T>> {
+    pub(crate) fn aim(&self) -> Option<Point3<T>>
+    where
+        T: geom::StoresFoot,
+    {
         let half = T::from_f64(0.5);
         let k = self.edges.iter().position(|e| !e.slit).unwrap_or(0);
         let arc = self.edges.get(k)?;
@@ -438,7 +441,7 @@ enum Probe<T: geom_core::Real> {
 /// axis through `p` itself: its "meridians" are the great circles through
 /// `p`, and its "parallels" the circles about that axis, which cross
 /// every great circle through `p` at a right angle.
-impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Paths<T> for SphereFaceRegion<T> {
     /// The door's single legs are its rays ([`SphereFaceRegion::contains`]),
     /// read there; none is read here.
     fn single(
@@ -519,7 +522,7 @@ impl<T: Decide> Paths<T> for SphereFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Region<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Region<T> for SphereFaceRegion<T> {
     fn edges(&self) -> &[Arc<T>] {
         &self.edges
     }
@@ -541,7 +544,7 @@ impl<T: Decide> Region<T> for SphereFaceRegion<T> {
     }
 }
 
-impl<T: Decide> Legs<T> for SphereFaceRegion<T> {
+impl<T: geom::StoresFoot> Legs<T> for SphereFaceRegion<T> {
     type Course = Round<T>;
 
     const AT: &'static str = "bool_sphere_region_at";
@@ -1461,7 +1464,7 @@ mod tests {
     /// to the south pole, a vertex of the face, and its parallel arc is
     /// framed about `−z` from `−y`, as a box row's carve frames it.
     fn pole_lune<T: Decide>(
-        turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+        turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> SphereFaceRegion<T> {
         let lift = T::from_f64;
         let v = |x: f64, y: f64, z: f64| Vec3::new(lift(x), lift(y), lift(z));
@@ -1515,7 +1518,7 @@ mod tests {
     fn the_door_settles_a_pole_at_the_certified_scalar() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1552,7 +1555,7 @@ mod tests {
     fn a_slits_two_edges_bound_nothing() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1661,7 +1664,7 @@ mod tests {
     fn a_slit_beside_real_edges_is_crossed_as_nothing() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
             let lift = T::from_f64;
@@ -1737,7 +1740,7 @@ mod tests {
     fn a_root_opposite_its_arcs_middle_or_on_its_phase_cut_reads_tight() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
             hi: fn(T::Value) -> f64,
         ) {
             let band = Band::new(1e-9, 1e-8).unwrap();
@@ -1763,7 +1766,7 @@ mod tests {
                 let (y, _, sideless) = landings[0];
                 let want = Point3::new(rim * az.cos(), rim * az.sin(), 1f64.cos());
                 let want = Point3::new(lift(want.x), lift(want.y), lift(want.z));
-                let miss = (y - want.map(T::without_tangent)).norm();
+                let miss = (y.into_parts().0 - want.map(T::without_tangent)).norm();
                 assert!(
                     hi(miss) < 1e-12 && sideless == end,
                     "azimuth {az} at {scalar}: {y:?} sideless {sideless}"
@@ -1784,7 +1787,7 @@ mod tests {
     /// blend4 fillet corner's pose (`blend4_r1_probes::p2_slim_skews…`).
     fn slim_lune<T: Decide>(
         w_deg: f64,
-        turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+        turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
     ) -> (SphereFaceRegion<T>, faces::Shape) {
         let shape = faces::lune(1.0, w_deg.to_radians(), core::f64::consts::FRAC_PI_2, false);
         let region = faces::build::<T>(&shape.specs, 0.0, SLIM_CENTRE, SLIM_RADIUS, true, turn);
@@ -1816,7 +1819,7 @@ mod tests {
     fn a_slim_lunes_far_pole_reads_out_by_the_two_leg_path() {
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-6, 1e-5).unwrap();
             for w in [1.0, 2.0] {
@@ -1847,7 +1850,7 @@ mod tests {
         use core::f64::consts::{FRAC_PI_2, PI, TAU};
         fn read<T: geom_brep::ScalarLanes>(
             scalar: &str,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) {
             let band = Band::new(1e-6, 1e-5).unwrap();
             let mut shapes = Vec::new();
@@ -1971,7 +1974,7 @@ mod tests {
             c: V,
             r: f64,
             sense: bool,
-            turn: fn(f64, f64) -> Option<geom_brep::CertifiedTurn<T>>,
+            turn: fn(f64, f64) -> Option<geom_brep::SpanTurn<T>>,
         ) -> SphereFaceRegion<T> {
             let l = T::from_f64;
             let p3 = |v: V| Point3::new(l(v[0]), l(v[1]), l(v[2]));
@@ -2182,7 +2185,7 @@ mod tests {
                 if let Ok(got) = region::landings(&region, &arc, &leg, b)
                     && !got
                         .iter()
-                        .any(|l| (l.0 - at(polar, az)).norm() <= b.escalate())
+                        .any(|l| (l.0.into_parts().0 - at(polar, az)).norm() <= b.escalate())
                 {
                     lost.push(format!("{d:e} from the {end}: landings {got:?}"));
                 }

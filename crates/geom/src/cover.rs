@@ -770,7 +770,7 @@ impl<T: Real> Cover<T> {
         let stored = ellipse.point_at(window.lo) - Point3::origin();
         (finite_vec(stored)
             && finite_vec(ellipse.axis())
-            && finite_vec(ellipse.u_ref())
+            && finite_vec(ellipse.plane_basis().0)
             && finite(&[semi_u, semi_v])
             && window.finite())
         .then(|| Self::piece(Piece::HeldArc(HeldArc { ellipse, window })))

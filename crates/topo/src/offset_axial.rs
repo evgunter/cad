@@ -960,7 +960,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         }
         charts.push(crate::replace_face::offset_rechart(
             &work,
-            c.new.clone(),
+            crate::SurfaceSlot::of(crate::replace_face::exact_offset(first, c.new.clone())?),
             &m.faces,
         )?);
     }
@@ -3078,6 +3078,7 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
         | A::Escalated { .. }
         | A::Limb { .. }
         | A::KernelLimit { .. }
+        | A::PastReach { .. }
         | A::Stalled { .. }
         | A::NoOffsetBound { .. }
         | A::CarrierEnclosure(_)

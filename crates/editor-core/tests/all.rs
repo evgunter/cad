@@ -75,6 +75,8 @@ mod a_dual_corpus_copies_out_to_its_plain_build;
 mod a_dual_is_bound_to_its_build_of_record;
 #[path = "a_dual_stores_a_searched_crossing_as_its_record_does.rs"]
 mod a_dual_stores_a_searched_crossing_as_its_record_does;
+#[path = "a_failure_is_one_value.rs"]
+mod a_failure_is_one_value;
 #[path = "a_gather_carries_its_finished_members.rs"]
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
@@ -205,6 +207,10 @@ mod docm8_flat_merged;
 mod docm9_range;
 #[path = "door_step_order.rs"]
 mod door_step_order;
+#[path = "draw_on_datum_doors.rs"]
+mod draw_on_datum_doors;
+#[path = "draw_on_datum_doors_3.rs"]
+mod draw_on_datum_doors_3;
 #[path = "dsc_checks.rs"]
 mod dsc_checks;
 #[path = "dual_slots.rs"]
@@ -251,6 +257,8 @@ mod edit_planar_carve;
 mod edit_recorded_notation;
 #[path = "edit_ruled_carve.rs"]
 mod edit_ruled_carve;
+#[path = "edit_set_drawn_on.rs"]
+mod edit_set_drawn_on;
 #[path = "edit_set_program.rs"]
 mod edit_set_program;
 #[path = "edit_step_segments.rs"]
@@ -339,6 +347,8 @@ mod revalue_corpus;
 mod review_gather_taker_census;
 #[path = "rv_dm7_probes.rs"]
 mod rv_dm7_probes;
+#[path = "set_drawn_on_doors.rs"]
+mod set_drawn_on_doors;
 #[path = "takeover_door.rs"]
 mod takeover_door;
 #[path = "the_comparison_reads_its_checks_before_the_branch_parts.rs"]
@@ -743,8 +753,6 @@ mod switch_program_key;
 mod switch_program_vocabulary;
 #[path = "switch_slots.rs"]
 mod switch_slots;
-#[path = "the_rules_off_pair_decides_as_a_run_with_no_session.rs"]
-mod the_rules_off_pair_decides_as_a_run_with_no_session;
 #[path = "the_tours_die_with_two_pips_run_together_builds.rs"]
 mod the_tours_die_with_two_pips_run_together_builds;
 #[path = "trim_3_windows_interval.rs"]
@@ -876,10 +884,18 @@ mod a_keel_ring_names_its_two_edges;
 mod a_mate_on_a_full_turn_bore_names;
 #[path = "a_mirror_is_a_construction.rs"]
 mod a_mirror_is_a_construction;
+#[path = "a_range_stated_is_a_range_that_builds.rs"]
+mod a_range_stated_is_a_range_that_builds;
+#[path = "a_refusals_record_is_its_own_sizes.rs"]
+mod a_refusals_record_is_its_own_sizes;
+#[path = "a_stated_bound_is_a_size_that_builds.rs"]
+mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
 mod a_subtract_cuts_by_every_tool;
 #[path = "a_subtract_of_tools_meeting_on_a_rim.rs"]
 mod a_subtract_of_tools_meeting_on_a_rim;
+#[path = "a_zero_budget_is_the_rules_off_baseline.rs"]
+mod a_zero_budget_is_the_rules_off_baseline;
 #[path = "datum_carriage.rs"]
 mod datum_carriage;
 #[path = "datum_review_a.rs"]
@@ -1010,6 +1026,8 @@ mod member_read_shapes;
 mod review_binders_a;
 #[path = "review_datum_b.rs"]
 mod review_datum_b;
+#[path = "review_named_span_rows.rs"]
+mod review_named_span_rows;
 #[path = "review_s5b_r2_probes.rs"]
 mod review_s5b_r2_probes;
 #[path = "review_subtract_bodies.rs"]

@@ -185,9 +185,9 @@ fn ellipse(
         let e = Ellipse::anchored(anchor, n, u, size(a), size(b));
         let ie = Ellipse::anchored(ipt(anchor), ivec(n), ivec(u), isize(a), isize(b));
         let oval = Oval {
-            c: anchor - e.u_ref() * a,
-            a: e.u_ref() * a,
-            b: e.axis().normalize().cross(e.u_ref()) * b,
+            c: anchor - e.plane_basis().0 * a,
+            a: e.plane_basis().0 * a,
+            b: e.axis().normalize().cross(e.plane_basis().0) * b,
         };
         (Curve3::Ellipse(e), Curve3::Ellipse(ie), oval)
     } else {
@@ -877,7 +877,7 @@ fn minor_vertex_offset(e: &Ellipse<f64>, site: Point3<f64>) -> f64 {
     use crate::Conic;
     use geom_core::exact::{two_product, two_sum};
     let (a, b) = e.semi_axes();
-    let (u, v) = (e.u_ref(), e.v_ref());
+    let (u, v) = (e.plane_basis().0, e.plane_basis().1);
     let anchor = e.point_at(0.0);
     let along = |x: f64, ux: f64, vx: f64, s: f64| {
         let (p, pe) = two_product(-ux, a);

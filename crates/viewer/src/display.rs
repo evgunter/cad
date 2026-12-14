@@ -45,8 +45,9 @@
 //!
 //! A committed outline — a profile's loops or a datum's square
 //! ([`crate::world::draws_an_outline`]) — has a toggle too, read by the
-//! same key: the picture draws every outline whose value landed, so its
-//! toggle reads on until the author turns it off, and a hide drops its
+//! same key: the picture draws every outline whose value landed, and a
+//! failed profile as the loops it wrote, so its toggle reads on until
+//! the author turns it off, and a hide drops its
 //! drawings from the outline lane and from the pick
 //! ([`DisplayView::outline`]). A space's hide drops the outlines drawn
 //! in it with its bodies. Each toggle is admitted on any live node the
@@ -252,8 +253,10 @@ pub enum AdmissionFault {
     /// drawing stands in. A free-move opened on one of the copies moves
     /// that copy's space.
     DrawnInSpaces(crate::world::InSpaces),
-    /// The node has no picture: its value did not evaluate (it refused,
-    /// or an input it reads failed), so there is nothing of it to move.
+    /// The node's value did not evaluate (it refused, or an input it
+    /// reads failed), so it has no place of its own for a free-move to
+    /// move. A failed profile drawn as the loops it wrote is among them:
+    /// its drawing moves with the space it is drawn in.
     NoSpace {
         /// The node, as the document held it.
         node: SpokenNode,
@@ -334,7 +337,9 @@ impl core::fmt::Display for AdmissionFault {
                 write!(
                     f,
                     "{space} is not a space of the document",
-                    space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                    space = crate::tree::said(
+                        &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                    )
                 )
             }
             Self::NotDrawn { node } => write!(
@@ -364,7 +369,7 @@ impl core::fmt::Display for AdmissionFault {
             ),
             Self::NoSpace { node } => write!(
                 f,
-                "{node} has no picture: it did not evaluate, so there is nothing of it to \
+                "{node} did not evaluate, so it has no place of its own for a free-move to \
                  move",
                 node = crate::tree::spelled(node)
             ),
@@ -376,7 +381,9 @@ impl core::fmt::Display for AdmissionFault {
                 "{node} is now drawn on a frame in {into}, so its own free-move is gone. It \
                  moves with {into} now",
                 node = crate::tree::spelled(node),
-                into = pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                into = crate::tree::said(
+                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                )
             ),
             Self::DrawnOnAFrame { node, into: None } => write!(
                 f,
@@ -388,20 +395,26 @@ impl core::fmt::Display for AdmissionFault {
                 "{node} is now in {into}, not the space the free-move was drawn for, so \
                  that free-move is gone. A free-move of {node} moves the space it is in now",
                 node = crate::tree::spelled(node),
-                into = pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                into = crate::tree::said(
+                    &pncad::document::Said(&into, pncad::document::Speaker::TAG).sentence()
+                )
             ),
             Self::NoSuchSpace { node, space } => write!(
                 f,
                 "{node} was free-moved in {space}, which is not in the document, so that \
                  free-move is gone",
-                space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence(),
+                space = crate::tree::said(
+                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                ),
                 node = crate::tree::spelled(node)
             ),
             Self::NotShown { node, space } => write!(
                 f,
                 "{node}'s free-move moves {space}, which is not shown — every body in it is \
                  read by an operation and drawn there — so there is no picture of it to move",
-                space = pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence(),
+                space = crate::tree::said(
+                    &pncad::document::Said(&space, pncad::document::Speaker::TAG).sentence()
+                ),
                 node = crate::tree::spelled(node)
             ),
         }
@@ -779,7 +792,9 @@ impl FrameKey {
 /// it, so it is a handle on the picture it is drawn in.
 ///
 /// What has no value has no picture to move, so the test also asks
-/// an evaluation (DI3): `eval` answers `doc`, the session's
+/// an evaluation (DI3) — a failed profile drawn as the loops it wrote
+/// among them: it is moved with the space it is drawn in, never alone
+/// ([`AdmissionFault::NoSpace`]) — `eval` answers `doc`, the session's
 /// [`crate::session::DocSession::space_evaluation`], or is `None` when
 /// none has landed that does ([`AdmissionFault::NotEvaluated`]). What
 /// the picture draws is read under the landed run's `standing`.
@@ -941,9 +956,13 @@ impl Unheld {
             Unstanding::NotShown => Self::NotShown,
             Unstanding::Framed(into) => Self::Framed {
                 into: into.map(|into| {
-                    pncad::document::Said(&doc.spoken_space(into), pncad::document::Speaker::TAG)
-                        .sentence()
-                        .to_string()
+                    crate::tree::said(
+                        &pncad::document::Said(
+                            &doc.spoken_space(into),
+                            pncad::document::Speaker::of(doc),
+                        )
+                        .sentence(),
+                    )
                 }),
             },
         }
@@ -1183,9 +1202,10 @@ impl From<BoxRefusal> for DisplayFault {
 ///   ([`pncad::topo::points_in_session_box`]) at a reach bounded from
 ///   above ([`outline_reach_points`]).
 ///
-/// What evaluated to no value, or to no body at an index the recipe
-/// counts (an empty half or an empty family member), draws nothing, so
-/// there is nothing of it to ask.
+/// A body that evaluated to no value, or to no body at an index the
+/// recipe counts (an empty half or an empty family member), draws
+/// nothing, so there is nothing of it to ask; a failed profile drawn
+/// as the loops it wrote is asked as it is drawn.
 fn box_check(
     doc: &Doc<ProfileProgram>,
     eval: &Evaluation<f64>,
@@ -1247,52 +1267,67 @@ fn box_check(
 /// radius along each world axis, since every point of the arc lies in
 /// that cube. A datum is its origin alone.
 ///
-/// A profile is drawn only from its profile value
-/// ([`crate::sketch::committed`]), so a drawing whose node holds none
-/// is refused ([`BoxRefusal::OutlineUnread`]) rather than read without
-/// its arcs.
+/// A validated profile's arcs are read from its profile value, so a
+/// drawing whose node holds none is refused
+/// ([`BoxRefusal::OutlineUnread`]) rather than read without its arcs; a
+/// failed profile standing in as the loops it wrote carries their arcs
+/// ([`crate::sketch::StandIn::arcs`]).
 fn outline_reach_points(
     eval: &Evaluation<f64>,
     drawing: &crate::sketch::CommittedProfile,
     map: &Affine3<f64>,
 ) -> Result<Vec<pncad::geom_core::Point3<f64>>, BoxRefusal> {
+    use crate::sketch::OutlineDrawing;
     use pncad::geom_core::{Point3, Vec3};
-    // A datum's square is sized on screen, not in the document
-    // ([`crate::sketch::ShownDatum`]): only its origin is a place.
-    if drawing.datum {
-        return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
-    }
-    let mut points: Vec<Point3<f64>> = drawing
-        .loops
-        .iter()
+    let arcs: Vec<pncad::geom_core::Arc2<f64>> = match &drawing.kind {
+        // A datum's square is sized on screen, not in the document
+        // ([`crate::sketch::ShownDatum`]): only its origin is a place.
+        OutlineDrawing::Datum => {
+            return Ok(vec![map.transform_point(drawing.plane.frame().origin())]);
+        }
+        OutlineDrawing::StandIn(mark) => mark.arcs.clone(),
+        OutlineDrawing::Profile => {
+            let Some(pncad::document::ValuePayload::Profile(profile)) =
+                eval.value(drawing.node).map(|value| &value.payload)
+            else {
+                return Err(BoxRefusal::OutlineUnread);
+            };
+            (profile.validated.loops().iter())
+                .flat_map(|lp| lp.segments())
+                .filter_map(|segment| match segment.kind {
+                    pncad::profile::SegmentKind::Arc { arc, .. } => Some(arc),
+                    pncad::profile::SegmentKind::Line { .. } => None,
+                })
+                .collect()
+        }
+    };
+    let lit = match &drawing.kind {
+        OutlineDrawing::StandIn(mark) => mark.points().collect(),
+        OutlineDrawing::Profile | OutlineDrawing::Datum => Vec::new(),
+    };
+    let mut points: Vec<Point3<f64>> = (drawing.loops.iter())
         .flat_map(|lp| lp.drawn_on(&drawing.plane))
+        .chain(
+            (lit.into_iter())
+                .map(|[x, y]| drawing.plane.to_world(pncad::geom_core::Point2::new(x, y))),
+        )
         .map(|p| map.transform_point(p))
         .collect();
-    let Some(pncad::document::ValuePayload::Profile(profile)) =
-        eval.value(drawing.node).map(|value| &value.payload)
-    else {
-        return Err(BoxRefusal::OutlineUnread);
-    };
     let plane = drawing.plane.frame();
-    for lp in profile.validated.loops() {
-        for segment in lp.segments() {
-            let pncad::profile::SegmentKind::Arc { arc, .. } = segment.kind else {
-                continue;
-            };
-            let centre = map.transform_point(plane.transform_point(Point3::new(
-                arc.centre.x,
-                arc.centre.y,
-                0.0,
-            )));
-            let r = arc.radius;
-            for axis in [
-                Vec3::new(r, 0.0, 0.0),
-                Vec3::new(0.0, r, 0.0),
-                Vec3::new(0.0, 0.0, r),
-            ] {
-                points.push(centre + axis);
-                points.push(centre - axis);
-            }
+    for arc in arcs {
+        let centre = map.transform_point(plane.transform_point(Point3::new(
+            arc.centre.x,
+            arc.centre.y,
+            0.0,
+        )));
+        let r = arc.radius;
+        for axis in [
+            Vec3::new(r, 0.0, 0.0),
+            Vec3::new(0.0, r, 0.0),
+            Vec3::new(0.0, 0.0, r),
+        ] {
+            points.push(centre + axis);
+            points.push(centre - axis);
         }
     }
     Ok(points)
@@ -2136,12 +2171,13 @@ impl DisplayState {
                             .filter(|node| drawn.contains(node) && stands(node))
                             .or_else(|| drawn.iter().copied().find(stands))
                             .unwrap_or(held.node);
-                        let said = pncad::document::Said(
-                            &doc.spoken_space(space),
-                            pncad::document::Speaker::TAG,
-                        )
-                        .sentence()
-                        .to_string();
+                        let said = crate::tree::said(
+                            &pncad::document::Said(
+                                &doc.spoken_space(space),
+                                pncad::document::Speaker::of(doc),
+                            )
+                            .sentence(),
+                        );
                         let witness_said = crate::tree::spelled(&doc.spoken(witness));
                         (
                             SavedKey::Space {

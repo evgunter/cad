@@ -366,13 +366,19 @@ where
                         .conic()
                         .unwrap_or_else(|| unreachable!("a conic half's carrier is a conic"));
                     let c = chart(conic.centre().coordinates() - plane.origin);
-                    let (a, b) = conic.semi_axis_vectors();
+                    // The semi-axis vectors, and the span in the principal
+                    // anomaly: the parameter itself save on an ellipse
+                    // held on its arc, where it is the anchor's anomaly on.
+                    // A conjugate pair's cross would cancel off a vertex.
+                    let ((u_p, v_p), (sa, sb)) = (conic.plane_basis(), conic.semi_axes());
+                    let (s0, c0) = conic.principal_anomaly(F::Scalar::zero());
+                    let turn = geom::Azimuth::of(s0, c0).near(F::Scalar::zero());
                     SectionEdge::Arc {
                         center: Point2::new(c.x, c.y),
-                        a: chart(a),
-                        b: chart(b),
-                        start: *start,
-                        end: *end,
+                        a: chart(u_p * sa),
+                        b: chart(v_p * sb),
+                        start: *start + turn,
+                        end: *end + turn,
                     }
                 }
                 // The split's carrier gate admits no spiric or NURBS edge,

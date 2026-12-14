@@ -52,7 +52,8 @@ const WAIST_R: f64 = 0.05;
 fn rim_link(body: &Body<f64>, arcs: &[EdgeKey], r: f64) -> sweep::blend::Link<f64> {
     let req = BlendRequest {
         body,
-        edges: arcs.to_vec(),
+        records: &topo::ContactRecords::default(),
+        meets: sweep::blend::Meet::edges(arcs.to_vec()),
         size: geom_core::Size::fixture(r),
     };
     let verdict = run_battery(&req, band()).unwrap_or_else(|e| panic!("the battery passes: {e:?}"));

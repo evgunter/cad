@@ -280,6 +280,16 @@ impl<T: Real> ExtentBall<T> {
         Self { center, radius }
     }
 
+    /// This ball on the value channel ([`Real::without_tangent`] of its
+    /// centre and radius), for a reading that decides there.
+    #[must_use]
+    pub fn without_tangent(self) -> ExtentBall<T::Value> {
+        ExtentBall {
+            center: self.center.map(Real::without_tangent),
+            radius: self.radius.without_tangent(),
+        }
+    }
+
     /// **A ball no geometry is named for**: `radius` about `center`, a
     /// length a call site vouches for. Each reference is pinned with its
     /// reason by `scripts/gates/lever-sources.sh`, a list that only

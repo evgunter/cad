@@ -38,14 +38,17 @@ fn toleranced(name: &'static str) -> DocEdit<ProfileProgram> {
     }
 }
 
-/// A tolerance narrow enough that the slab builds over its box with no
-/// identity seen through: `every_replay_of_one_document_has_one_key_per_node`
-/// replays it under no session, which reads no expression, and from ε/4
-/// that replay no longer builds (measured 2026-12-13). The width moves
-/// with that replay
-/// (`work/boxfinish/a-named-span-of-width-at-the-pair-binds-with-no-session-installed.md`).
+/// **The tolerance: ±1 cm on the slab's 1 m depth**, a width at the
+/// part's own scale. No row guards it, and none needs to: the width only
+/// has to let the slab build over its box, and no row's verdict depends
+/// on it (each compares keys of one document across replays, or across
+/// two spellings of one depth). As a dated measurement (2026-12-13):
+/// every row here held to about ±0.5 m and failed from about ±2 m, where
+/// the depth can reach zero. It was ε/64 while one replay ran with no
+/// session over the box, which a span of width no longer binds at the
+/// pair.
 fn half_width() -> f64 {
-    Tol::witness().eps() / 64.0
+    0.01
 }
 
 fn reads(name: &'static str) -> Formula {
@@ -170,24 +173,62 @@ fn equal_numbers_under_two_expressions_are_one_key_at_a_number_and_two_at_a_symb
 /// names are the session's inside one and the thread's outside, and no
 /// key feeds one.
 ///
+/// Over the box of width the two replays are two sessions': with none
+/// installed the pair binds no span of width, and every node refuses at
+/// the axis door (`ParamBoxError::AxisUnbound`, `NeedsSession`). The replay under
+/// no session is taken at the box's nominal, a box of no width, against
+/// a session's replay of that same box.
+///
 /// Mutant: a word of the session fed beside the id (whether one is
 /// installed) makes the replay under no session key apart.
 #[test]
 fn every_replay_of_one_document_has_one_key_per_node() {
     let doc = holed_slab();
-    let opts = over_the_box(&doc);
-    let replay = || {
-        let ev = run::<Sym<Interval>>(&doc, None, &opts);
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let over = |box_: ParamBox| EvalOptions {
+        param_box: Some(Arc::new(box_)),
+        ..EvalOptions::default()
+    };
+    let (wide, nominal) = (
+        over(ParamBox::of(&analyzed)),
+        over(ParamBox::of(&analyzed).at_nominal()),
+    );
+    let replay = |opts: &EvalOptions| {
+        let ev = run::<Sym<Interval>>(&doc, None, opts);
         ev.order.iter().map(|&id| keys(&ev, id)).collect::<Vec<_>>()
     };
-    let first = session(replay);
+    let first = session(|| replay(&wide));
     assert_eq!(first.len(), 2, "the profile and the extrude");
     assert_eq!(
-        session(replay),
+        session(|| replay(&wide)),
         first,
         "a second session: every node, both keys"
     );
-    assert_eq!(replay(), first, "no session: every node, both keys");
+    assert_eq!(
+        replay(&nominal),
+        session(|| replay(&nominal)),
+        "no session at the nominal: every node, both keys"
+    );
+    let unbound = run::<Sym<Interval>>(&doc, None, &wide);
+    for id in &unbound.order {
+        assert!(
+            matches!(
+                unbound.result(*id),
+                Some(editor_core::NodeResult::Failed(e)) if matches!(
+                    &e.kind,
+                    editor_core::NodeErrorKind::ParamBox {
+                        source: editor_core::analysis::ParamBoxError::AxisUnbound {
+                            why: editor_core::analysis::SpanRefusal::NeedsSession,
+                            ..
+                        }
+                    }
+                )
+            ),
+            "no session over the width: node {} refuses at the axis door: {:?}",
+            id.0,
+            unbound.result(*id)
+        );
+    }
 }
 
 /// An evaluation at a symbolic scalar handed a prior whose node read an

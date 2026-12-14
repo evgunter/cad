@@ -42,3 +42,9 @@ fix is either a band-decided read (`Decide`, with the refusal naming
 the margin) or a stated headroom argument at each site.
 
 - 2026-11-02 — moved from FOREIGN to IMPORTGATE by `git mv` when FOREIGN merged into IMPORTGATE, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and FOREIGN had fallen far under it).
+
+## Evidence: the first site's sum is taken about the chart origin (2026-12-14, TESSLANE)
+
+A reviewer of TESSLANE's PR 8777 named `chart.rs`'s `signed_area` again, sweeping for the read that PR fixes in `mesh`. Read on main `a21071356c`: it sums `a.x·b.y − b.x·a.y` about the chart's origin, so each term is of the size of (distance from the origin)² and a thin ring far along its chart cancels to rounding. That is how `mesh`'s copy of this read came to call a retraced ring wound (`work/tesslane/shoelace2-sums-about-the-chart-origin-so-a-thin-face-far-up-a-chart-can-read-the-wrong-orientation.md`). Not run here.
+
+PR 8777 adds `geom_brep::PolygonOrientation::of_polygon`, the sign of the exact area of an `f64` polygon (`None` where it is exactly zero), which is a read this site could take in place of a band.

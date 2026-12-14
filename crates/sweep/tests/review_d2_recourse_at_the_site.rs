@@ -105,7 +105,7 @@ fn a_repeated_edge_refusal_gives_no_recourse_at_all() {
     )
     .expect_err("a repeated edge");
     assert!(
-        matches!(err.error, BlendError::RepeatedEdge { edge } if edge == edges[0]),
+        matches!(err.error, BlendError::Repeated { meet } if meet == sweep::blend::Meet::Edge(edges[0])),
         "expected the repeated-edge refusal naming the key, got {err:?}"
     );
     only_recourse(&err.error, None, "repeated edge");

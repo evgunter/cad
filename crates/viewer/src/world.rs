@@ -249,7 +249,9 @@ pub fn builds_a_body(node: &Node<ProfileProgram>) -> bool {
 /// dispatch [`crate::sketch::committed`] draws by and every display
 /// reader of an outline asks ([`draws_an_outline`]), so a new kind of
 /// outline added here is drawn, toggled, listed and free-moved at
-/// once. Drawn whenever its value landed, whatever reads it.
+/// once. It is drawn whatever reads it: from its value where that
+/// landed, and for a profile that failed, as the loops it wrote
+/// (`crate::sketch::StandIn`).
 pub fn outline_kind(node: &Node<ProfileProgram>) -> Option<OutlineKind> {
     if node.is_datum() {
         Some(OutlineKind::Datum)
@@ -1605,9 +1607,9 @@ impl core::fmt::Display for InSpaces {
             .spaces
             .iter()
             .map(|space| {
-                pncad::document::Said(space, pncad::document::Speaker::TAG)
-                    .sentence()
-                    .to_string()
+                crate::tree::said(
+                    &pncad::document::Said(space, pncad::document::Speaker::TAG).sentence(),
+                )
             })
             .collect();
         let spaces = match said.split_last() {

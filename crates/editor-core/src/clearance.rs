@@ -753,7 +753,8 @@ impl crate::spoken::Say for ClearanceRefusal {
                 f,
                 "a clearance is decided by the certified sweep, which the {scalar} scalar cannot \
                  run: a point search finds a near pair, not a verdict. Recourse: certify it at \
-                 Sym<Interval>, which certifies over a point and over a span of width alike"
+                 Sym<Interval> inside a symbolic session, which certifies over a point and over a \
+                 span of width alike"
             ),
             Self::ToleranceHasNoBand(error) => {
                 write!(f, "the run's tolerance admits no linear band: {error}")
