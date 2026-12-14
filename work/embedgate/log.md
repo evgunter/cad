@@ -246,3 +246,4 @@
   - engine-leaves.counts is retired on main, so the gate's 81 sites are marked with the onecopy row.
   - Locally green: fmt, clippy, gates, payload sweep, lint and the targeted tests.
   - CI runs only on PRs: PR 8781 takes this head, and its CI is the record. No gate→main PR is opened.
+- 2026-12-14 (orchestrator): PR 8781's fix pass (1c79a1179) restricts a slit to one overlap cell, so A's notch refuses EdgeFace. It rewrites the one-use comment, makes `slit_sides` fail loud, and pins two guards; it argues the other two (class_of on both sides, no outer walk), and the orchestrator accepts the arguments. The census is unchanged test by test. The lane was asked to merge gate 3bf72373dc before the CI of record.
