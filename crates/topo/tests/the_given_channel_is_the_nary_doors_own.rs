@@ -32,8 +32,9 @@ fn face_at_z(body: &Body<f64>, z: f64) -> FaceKey {
 
 /// A brick resting on a cube's top, beside a block far from both: the
 /// one judgement's one verdict is the touch it decided, and the step
-/// that joins the brick glues that pair as given and decides no face
-/// pair of its own.
+/// that joins the brick glues that pair as given, records its row as
+/// deciding it does, restating the judgement's, and decides no face pair
+/// of its own.
 #[test]
 fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
     let a = finished(
@@ -98,18 +99,36 @@ fn a_rest_touch_is_the_unions_one_verdict_and_glues_as_given() {
         "the verdict is the cube's top against the brick's bottom, opposed"
     );
     let step = &built.steps[0];
-    // The step still decides the brick's four bottom corners on the
-    // cube's top, by value.
+    // The step records the given touch's row, which restates the
+    // judgement's, and still decides the brick's four bottom corners on
+    // the cube's top, by value.
     let top = topo::RowCell::Input {
         input: topo::Operand::A,
         cell: topo::Cell::Face(face_at_z(&a, 1.0)),
     };
+    let judged_row = topo::JudgedRow {
+        judgement: 0,
+        row: judged
+            .body
+            .coincidences
+            .iter()
+            .position(|c| c.relation == Relation::SameOpposite)
+            .expect("the judgement records the touch's row"),
+    };
+    assert_eq!(
+        step.restated,
+        [(0, vec![judged_row])],
+        "the step's first row restates the judgement's touch: {:?}",
+        step.body.coincidences
+    );
+    assert_eq!(
+        step.body.coincidences[0], judged.body.coincidences[judged_row.row],
+        "the handed touch records the row deciding it does"
+    );
     assert!(
         step.member == 1
-            && step.body.verdicts.is_empty()
-            && step.restated.is_empty()
-            && step.body.coincidences.len() == 4
-            && step.body.coincidences.iter().all(|c| c.site == topo::DecisionSite::VertexFusion
+            && step.body.coincidences.len() == 5
+            && step.body.coincidences[1..].iter().all(|c| c.site == topo::DecisionSite::VertexFusion
                 && matches!(
                     c.cells,
                     [topo::RowCell::Input { input: topo::Operand::B, cell: topo::Cell::Vertex(_) }, t]

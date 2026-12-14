@@ -173,7 +173,7 @@ pub type MemberFace = (usize, FaceKey);
 /// it absorbed does, and a face of the joining member from that face.
 ///
 /// It routes the judgements' verdicts to the steps
-/// ([`given_pairs`], [`restated_rows`]), where a superset is harmless:
+/// ([`given_pairs`]), where a superset is harmless:
 /// a verdict decides a carrier pair, so handing it to a face that wears
 /// the carrier of a member face it lists but holds no area of decides
 /// the same pair. It grows along the fold. What a face holds
@@ -353,9 +353,8 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// The pair boolean's result: the accumulation after the step.
     pub body: BooleanBody<T>,
     /// Each row of the step's coincidences that restates a given pair's
-    /// decision (a tangency a face–face record cites), with the rows of
-    /// the judgements whose verdicts it stands for, in judgement order:
-    /// by the row's place, ascending.
+    /// decision, with the rows of the judgements whose verdicts it
+    /// stands for, in judgement order: by the row's place, ascending.
     pub restated: Vec<(usize, Vec<JudgedRow>)>,
     /// Per face of [`Self::body`], and per discard row of its naming,
     /// exactly the member faces whose area it holds, or why that could
@@ -845,12 +844,15 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let mut holdings = Holdings::of_member(0, members[0].body);
     for member in 1..members.len() {
         let acc = steps.last().map_or(members[0].body, |s| &s.body.body);
-        let given = match verdicts {
+        let handed = match verdicts {
             Some(verdicts) => {
                 Some(given_pairs(op, verdicts, member, &lineage, acc).map_err(refused)?)
             }
             None => None,
         };
+        let given: Option<Vec<GluedPair<T>>> = handed
+            .as_ref()
+            .map(|handed| handed.iter().map(|(pair, _)| pair.clone()).collect());
         let inputs = BooleanInputs::of(acc, members[member].body);
         let clones = super::CloneSlot::default();
         let stepped = boolean_op_given(
@@ -873,11 +875,9 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
         let BooleanResult::Body(body) = stepped else {
             return empty("fold step");
         };
-        let restated = match (&given, verdicts) {
-            (Some(given), Some(verdicts)) => {
-                restated_rows(&body.coincidences, given, verdicts, member, &lineage)
-            }
-            _ => Vec::new(),
+        let restated = match &handed {
+            Some(handed) => restated_rows(&body.coincidences, handed, member),
+            None => Vec::new(),
         };
         lineage = lineage.step(member, &body.naming, &body.body);
         let clone_a = clones
@@ -1333,12 +1333,18 @@ fn sides<T: Real>(v: &PairVerdict<T>, member: usize) -> Option<(MemberFace, Face
     }
 }
 
+/// A pair a fold step is given, with the judged rows of the verdicts
+/// it stands for ([`given_pairs`]).
+type Handed<T> = (GluedPair<T>, Vec<JudgedRow>);
+
 /// **The verdicts given to the step joining `member`**: each verdict
 /// one of whose faces is `member`'s, between that face and every
-/// accumulation face whose lineage holds the verdict's other face. The
-/// judgement's operand A may be either member, so either face may be
+/// accumulation face whose lineage holds the verdict's other face, its
+/// decision seated in the step's operands ([`GivenDecision::seated`]).
+/// The judgement's operand A may be either member, so either face may be
 /// `member`'s. One accumulation face and one member face are one pair,
-/// under the first verdict's decision.
+/// under the first verdict's decision, with the judged rows of every
+/// verdict on it, in judgement order.
 ///
 /// # Errors
 ///
@@ -1352,8 +1358,9 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
     member: usize,
     lineage: &MemberLineage,
     acc: &Body<T>,
-) -> Result<Vec<GluedPair<T>>, NaryRefusal> {
-    let mut given: BTreeMap<(FaceKey, FaceKey), GivenDecision<T>> = BTreeMap::new();
+) -> Result<Vec<Handed<T>>, NaryRefusal> {
+    let mut given: BTreeMap<(FaceKey, FaceKey), (GivenDecision<T>, Vec<JudgedRow>)> =
+        BTreeMap::new();
     for (f, _) in acc.faces() {
         let parents = lineage.of(f);
         for v in verdicts {
@@ -1368,15 +1375,23 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
             // junction has no reversed reading, so the step that would be
             // given one through a turned face refuses it, typed, rather
             // than glue a junction its own door would not.
+            let was = if v.b == member {
+                Operand::B
+            } else {
+                Operand::A
+            };
+            let seated = v.decision.seated(was);
             let decision = if op.holds_turned(at.0) {
-                v.decision.reversed().ok_or_else(|| NaryRefusal::Step {
+                seated.reversed().ok_or_else(|| NaryRefusal::Step {
                     member,
                     error: Box::new(BooleanError::TangencyUnsupported),
                 })?
             } else {
-                v.decision
+                seated
             };
-            let prior = given.entry((f, joining)).or_insert(decision);
+            let (prior, rows) = given
+                .entry((f, joining))
+                .or_insert_with(|| (decision, Vec::new()));
             if prior.class() != decision.class() {
                 return Err(NaryRefusal::VerdictsDisagree {
                     member,
@@ -1384,68 +1399,53 @@ fn given_pairs<T: geom_brep::ScalarLanes>(
                     joining,
                 });
             }
+            if let Some(row) = v.row
+                && !rows.contains(&row)
+            {
+                rows.push(row);
+            }
         }
     }
     Ok(given
         .into_iter()
-        .map(|((f, joining), decision)| GluedPair::given_as(f, joining, decision))
+        .map(|((f, joining), (decision, rows))| (GluedPair::given_as(f, joining, decision), rows))
         .collect())
 }
 
 /// **The judged rows each of a step's rows restates**, where it
-/// restates a given pair's decision ([`GluedPair::restated_by`], a
-/// tangency a face–face record cites): the row of every verdict on the
-/// pair, read through the same lineage as [`given_pairs`].
+/// restates a given pair's decision ([`GluedPair::restated_by`]): the
+/// rows of every verdict on the pair ([`given_pairs`]).
 ///
 /// # Panics
 ///
-/// Where a restated row's pair holds no verdict the step was handed. In
-/// debug builds, where a face-pair row restates no given pair: a step
-/// decides no carrier pair of its own.
+/// Where a restated row's pair holds no judged row: a record's meaning
+/// records no row. In debug builds, where a face-pair row restates no
+/// given pair: a step decides no carrier pair of its own.
 fn restated_rows<T: geom_brep::ScalarLanes>(
     rows: &[crate::Coincidence],
-    given: &[GluedPair<T>],
-    verdicts: &[PairVerdict<T>],
+    given: &[Handed<T>],
     member: usize,
-    lineage: &MemberLineage,
 ) -> Vec<(usize, Vec<JudgedRow>)> {
     let mut restated = Vec::new();
     for (k, row) in rows.iter().enumerate() {
         let Some((f, joining)) = row.face_pair() else {
             continue;
         };
-        if !given.iter().any(|g| g.restated_by(row)) {
+        let Some((_, judged)) = given.iter().find(|(g, _)| g.restated_by(row)) else {
             debug_assert!(
                 false,
                 "the fold step joining member {member} judged the carrier pair {f:?}/{joining:?} \
                  itself: its verdict is the pairwise judgement's, read through lineage"
             );
             continue;
-        }
-        let parents = lineage.of(f);
-        let mut judged: Vec<JudgedRow> = Vec::new();
-        for v in verdicts {
-            let Some((at, other)) = sides(v, member) else {
-                continue;
-            };
-            let Some(judged_row) = v.row else {
-                continue;
-            };
-            if other == joining
-                && v.decision.class().relation() == row.relation
-                && parents.contains(&at)
-                && !judged.contains(&judged_row)
-            {
-                judged.push(judged_row);
-            }
-        }
+        };
         if judged.is_empty() {
             unreachable!(
                 "the fold step joining member {member} restates a given pair on \
                  {f:?}/{joining:?} that no verdict it was handed holds"
             );
         }
-        restated.push((k, judged));
+        restated.push((k, judged.clone()));
     }
     restated
 }
@@ -1532,7 +1532,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
                 a: i,
                 b: j,
                 faces: (x, y),
-                decision: GivenDecision::Rest,
+                decision: GivenDecision::Rest { read: None },
                 row: None,
             }),
         }
@@ -1847,17 +1847,20 @@ mod tests {
             );
         }
         assert!(matches!(
-            GivenDecision::<f64>::Rest.reversed(),
-            Some(GivenDecision::Continuation)
+            GivenDecision::<f64>::Rest { read: None }.reversed(),
+            Some(GivenDecision::Continuation { read: None })
         ));
         assert!(matches!(
-            GivenDecision::<f64>::Continuation.reversed(),
-            Some(GivenDecision::Rest)
+            GivenDecision::<f64>::Continuation { read: None }.reversed(),
+            Some(GivenDecision::Rest { read: None })
         ));
         assert!(
-            GivenDecision::<f64>::Junction { rim: None }
-                .reversed()
-                .is_none(),
+            GivenDecision::<f64>::Junction {
+                margin: geom_core::MarginDiag::value(0.0),
+                rim: None
+            }
+            .reversed()
+            .is_none(),
             "a junction read through a turned face is no junction"
         );
     }

@@ -351,7 +351,9 @@ minted are that step's rows (above).
 **A decision has one form, and is made once.** A fold step handed a
 pair's verdicts builds the body and rows that deciding them would, so a
 decision reads the same whether a step made it or was handed it; today the
-verdict carries its deciding reading, the kept carrier included. A pair
+verdict carries the margin it was decided on and the side its reading kept,
+and a handed one-carrier pair's use is its orientation restated on the
+step's faces, read over none of them. A pair
 boolean the judgement already ran is not run again: the fold's first step is
 the one step whose two operands are both members, and where their judgement
 ran in list order (today, with member 0 as operand A) that judgement is the
