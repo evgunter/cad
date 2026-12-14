@@ -906,7 +906,8 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let mut contact_faces: Vec<(FaceKey, &ContactLink<T>)> = Vec::new();
     for (plan, carve) in contact_plans.iter().zip(&mut contact_carves) {
-        carve.carve_bands(&mut body, source, &sources, &mut rec, tol)?;
+        let records = topo::FinishedBody::records(operand);
+        carve.carve_bands(&mut body, (source, records), &sources, &mut rec, tol)?;
         contact_faces.extend(super::open::contact::band_links(plan, carve));
     }
     blend_rows.sort_by_key(|(o, _, _)| o.edge());
@@ -1056,6 +1057,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let mut body = blended;
     for (plan, carve) in contact_plans.iter().zip(&contact_carves) {
         rec.contact_fates.extend(carve.fates(&body, plan.ends()));
+        rec.contact_substitutions.extend(carve.substitutions());
     }
     let mut shells = shells;
     for &(fk, _) in &contact_faces {
@@ -1104,7 +1106,33 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             band,
             T::region_lane(),
         )
-        .map_err(|refusal| BlendError::Carry { refusal })?;
+        .map_err(|refusal| {
+            // A record the carve carried onto a merged face (another
+            // contact's touch on an edge step 6 merged across) that the
+            // carry cannot read there is the contact's, typed.
+            let rehomed_by = |record: u32| {
+                let row = topo::FinishedBody::records(operand)
+                    .rows()
+                    .get(record as usize)?;
+                contact_carves.iter().find_map(|carve| {
+                    carve
+                        .substitutions()
+                        .iter()
+                        .any(|(dead, _)| row.record.cells().contains(dead))
+                        .then(|| carve.contact())
+                })
+            };
+            match refusal {
+                topo::CarryRefusal::Unread { record, .. } => match rehomed_by(record) {
+                    Some(contact) => BlendError::ContactUnbuilt {
+                        contact,
+                        why: super::ContactUnbuilt::Held,
+                    },
+                    None => BlendError::Carry { refusal },
+                },
+                refusal => BlendError::Carry { refusal },
+            }
+        })?;
     let body = T::finish(topo::Built::of(body).recording(carried), tol)
         .map_err(|findings| BlendError::NotFinished { findings })?;
     Ok(Blended {
@@ -6717,6 +6745,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         // The fates name source cells by construction: each is a cell the
         // carve read off the source.
         contact_fates: _,
+        contact_substitutions: _,
         dead:
             super::naming::Retired {
                 faces: _,

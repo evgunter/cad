@@ -602,15 +602,22 @@ support's strip along its trimlines, joins the two caps across the line
 strips and end slivers into one annulus and splits it into the two
 bands; the piece sort at finish counts the solids. A foot is sought on
 the rim of every face on its support's surface facing the same way, so
-where a circle's chart is split changes nothing. What reaches the line
+where a circle's chart is split changes nothing. The rim also splits at
+the touch, so each side of each cut is told structurally: a trimline's
+new face is the run that leaves its foot along the cap's cycle toward
+the touch before the other crescent's foot, an end arc's the run that
+holds a touch vertex. Making a support one face again across an edge
+another contact's record holds carries that record onto the merged
+face, as the coplanar merge does. What reaches the line
 is read off the carve's own record, and a self-touching cap's two faces
 are told apart by `fillet3_contact_cap_ring`, each loop's turn about the
 cap's plane read as a length (twice its area over its length). The contact's cells and its
 end records' cells are read as removed in the source, so the carry
 consumes those records. A transverse touch, an oblique or curved cap, a
-touch that is not straight, a contact without two recorded ends, and a
-contact sharing a piece with another meet in the same request refuse
-`BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
+touch that is not straight, a contact without two recorded ends, a
+contact sharing a piece with another meet in the same request, a foot
+on a seam of its rim, and a carried record the census cannot read on
+the merged face refuse `BlendError::ContactUnbuilt`. A requested edge that lies on a contact is
 still a seam of its own solid, and its blend is the identity.
 
 **A rim's ball is decided to exist before any arm reads it.** At a

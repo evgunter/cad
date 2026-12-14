@@ -1020,6 +1020,15 @@ pub enum ContactUnbuilt {
     /// same request; the contact's carve is planned on the body as it
     /// stands, and is not built on a body another carve has changed.
     Shared,
+    /// A band's foot does not land strictly inside one rim of its
+    /// support at a cap: it falls on a vertex of the rim (a seam within
+    /// the tolerance of the foot), or off the support.
+    Foot,
+    /// Making a support one face again merges it across an edge another
+    /// contact's record holds a touch on, and that record cannot be read
+    /// on the merged face (a touch along a line of a cylinder's face by
+    /// another cylinder's edge is not recorded).
+    Held,
 }
 
 impl ContactUnbuilt {
@@ -1039,6 +1048,14 @@ impl ContactUnbuilt {
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
             Self::Caps => {
                 "does not end in one plane face on each side, both on one plane square to the line"
+            }
+            Self::Held => {
+                "would merge a support across an edge another contact's record holds, and that \
+                 record cannot be read on the merged face; blend that contact first"
+            }
+            Self::Foot => {
+                "has a band foot on a vertex of a support's rim (a seam within the tolerance of the \
+                 foot) or off the support, where no rim is split; move the seam or change the size"
             }
             Self::Shared => {
                 "shares a piece with another contact or edge in the same request; \

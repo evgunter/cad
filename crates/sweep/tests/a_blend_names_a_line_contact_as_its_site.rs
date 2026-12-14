@@ -319,37 +319,58 @@ fn a_contact_fillet_keeps_the_other_touch_on_its_support() {
 /// The foot lands past the seam, on the support's surface.
 #[test]
 fn a_seam_inside_the_crescent_changes_nothing() {
-    // Kissing tubes, one tube's seam 0.2 rad off the line (the feet stand
-    // 0.31 rad off it at r = 0.05).
-    let a = slab(vec![circle((0.0, 0.0), 1.0, 0.2)]);
-    let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
-    let kiss = union("a seam in the crescent", &a, &b);
-    let r = 0.05;
-    let (built, dv) = filleted("the tubes", &kiss, line_contact("the tubes", &kiss), r);
-    assert_close("the tubes", dv, 2.0 * tube_horn(r));
-    assert_eq!(built.solids().count(), 1, "the tubes: one solid");
-    // A rod on a plate, its seam 0.3 rad past the touch.
-    let plate = slab(vec![rect(-2.0, -1.0, 2.0, 0.0)]);
-    let rod = slab(vec![circle((0.0, 1.0), 1.0, -PI / 2.0 + 0.3)]);
-    let on = union("a rod's seam in the crescent", &plate, &rod);
-    let r = 0.2;
-    let (built, dv) = filleted("the rod", &on, line_contact("the rod", &on), r);
-    assert_close("the rod", dv, 2.0 * rod_horn(r));
-    assert_eq!(built.solids().count(), 1, "the rod: one solid");
-    // A rod in a bore, both seams square to the touch.
-    let block = slab(vec![
-        rect(-2.0, -2.0, 2.0, 2.0),
-        circle((0.0, 0.0), 1.0, PI / 2.0),
-    ]);
-    let inner = slab(vec![circle((0.5, 0.0), 0.5, PI / 2.0)]);
-    let inside = union("a rod in a bore", &block, &inner);
-    let contact = contact_about(&inside, (0.5, 0.0));
-    for r in [0.05, 0.2] {
-        let what = format!("the rod in the bore at r = {r}");
-        let want = 2.0 * horn((0.5, 0.0), 0.5, ((0.0, 0.0), 1.0, true), (1.0, 0.0), r);
-        let (built, dv) = filleted(&what, &inside, contact, r);
-        assert_close(&what, dv, want);
+    // Kissing tubes, one tube's seam 0.2 rad off the line either way (the
+    // feet stand 0.31 rad off it at r = 0.05).
+    for seam in [0.2, -0.2] {
+        let a = slab(vec![circle((0.0, 0.0), 1.0, seam)]);
+        let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
+        let kiss = union("a seam in the crescent", &a, &b);
+        let what = format!("the tubes, seam {seam}");
+        let contact = line_contact(&what, &kiss);
+        let r = 0.05;
+        let (built, dv) = filleted(&what, &kiss, contact, r);
+        assert_close(&what, dv, 2.0 * tube_horn(r));
         assert_eq!(built.solids().count(), 1, "{what}: one solid");
+        consumed(&what, &kiss, &built, contact);
+    }
+    // A rod on a plate, its seam 0.3 rad past the touch either way.
+    let plate = slab(vec![rect(-2.0, -1.0, 2.0, 0.0)]);
+    for seam in [0.3, -0.3] {
+        let rod = slab(vec![circle((0.0, 1.0), 1.0, -PI / 2.0 + seam)]);
+        let on = union("a rod's seam in the crescent", &plate, &rod);
+        let what = format!("the rod, seam {seam}");
+        let contact = line_contact(&what, &on);
+        let r = 0.2;
+        let (built, dv) = filleted(&what, &on, contact, r);
+        assert_close(&what, dv, 2.0 * rod_horn(r));
+        assert_eq!(built.solids().count(), 1, "{what}: one solid");
+        consumed(&what, &on, &built, contact);
+    }
+    // A rod in a bore: both seams square to the touch, then each piece's
+    // seam 0.3 rad off the touch either way, the feet past it at r = 0.2.
+    for (rod_seam, bore_seam) in [
+        (PI / 2.0, PI / 2.0),
+        (0.3, PI / 2.0),
+        (-0.3, PI / 2.0),
+        (PI / 2.0, 0.3),
+        (PI / 2.0, -0.3),
+    ] {
+        let block = slab(vec![
+            rect(-2.0, -2.0, 2.0, 2.0),
+            circle((0.0, 0.0), 1.0, bore_seam),
+        ]);
+        let inner = slab(vec![circle((0.5, 0.0), 0.5, rod_seam)]);
+        let inside = union("a rod in a bore", &block, &inner);
+        let contact = contact_about(&inside, (0.5, 0.0));
+        for r in [0.05, 0.2] {
+            let what =
+                format!("the rod in the bore, seams {rod_seam:.2} and {bore_seam:.2}, r = {r}");
+            let want = 2.0 * horn((0.5, 0.0), 0.5, ((0.0, 0.0), 1.0, true), (1.0, 0.0), r);
+            let (built, dv) = filleted(&what, &inside, contact, r);
+            assert_close(&what, dv, want);
+            assert_eq!(built.solids().count(), 1, "{what}: one solid");
+            consumed(&what, &inside, &built, contact);
+        }
     }
 }
 

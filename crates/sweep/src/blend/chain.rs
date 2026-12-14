@@ -194,6 +194,9 @@ pub struct ContactEnd<T: Real> {
     pub record: topo::Contact,
     /// Where the touch line ends.
     pub point: geom_core::Point3<T>,
+    /// The record's two cells in the contact's cell order: the boundary
+    /// cell of each side the touch ends on.
+    pub cells: [topo::Cell; 2],
     /// The plane face each side runs into here, in the contact's cell
     /// order: one stored plane, the band's cap.
     pub caps: [FaceKey; 2],

@@ -132,6 +132,10 @@ mod a_keel_on_a_bores_ruling;
 mod a_keel_ring_in_an_elliptic_section;
 #[path = "a_keel_tree_in_the_plane.rs"]
 mod a_keel_tree_in_the_plane;
+#[path = "a_line_contact_band_is_minted_whatever_its_seams.rs"]
+mod a_line_contact_band_is_minted_whatever_its_seams;
+#[path = "a_line_contact_carves_alike_whatever_its_seams.rs"]
+mod a_line_contact_carves_alike_whatever_its_seams;
 #[path = "a_loft_computes_its_walls_in_t.rs"]
 mod a_loft_computes_its_walls_in_t;
 #[path = "a_lofted_cylinder_less_a_ball_holds_its_volume.rs"]

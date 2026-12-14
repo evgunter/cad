@@ -252,6 +252,7 @@ fn contact_ends<T: Decide>(
         ends.push(ContactEnd {
             record: row.record,
             point,
+            cells: placed,
             caps,
         });
     }

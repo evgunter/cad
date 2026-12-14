@@ -293,6 +293,12 @@ pub struct BlendNaming {
     /// members are keys of the body before the strips and slivers died
     /// ([`Self::carry_contacts`]'s `removed`).
     pub contact_fates: Vec<(topo::Cell, topo::Fate)>,
+    /// Each edge a contact's carve merged two faces across (step 6 of
+    /// `open::contact`) that another record holds a touch on, with the
+    /// face holding its interior now: the record is carried onto that
+    /// face, as the coplanar merge carries one
+    /// ([`topo::MergedGroup::substitutions`]).
+    pub contact_substitutions: Vec<(topo::Cell, topo::Cell)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -335,6 +341,7 @@ impl BlendNaming {
             contact_arcs: Vec::new(),
             contact_feet: Vec::new(),
             contact_fates: Vec::new(),
+            contact_substitutions: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
@@ -444,6 +451,11 @@ impl BlendNaming {
         }
         for (cell, fate) in &self.contact_fates {
             lineage = remove(lineage, *cell, fate.clone());
+        }
+        for &(dead, by) in &self.contact_substitutions {
+            lineage = lineage
+                .with(dead, Fate::Substituted(by))
+                .unwrap_or_else(|e| unreachable!("a merged edge is stated once: {e:?}"));
         }
         lineage.from_source(self.source.clone())
     }

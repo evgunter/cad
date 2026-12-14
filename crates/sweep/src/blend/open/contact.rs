@@ -6,39 +6,49 @@
 //!
 //! 1. Two solids become one: the second side's solid is folded into the
 //!    first's ([`topo::construction::Construct::fold_solid_into`]).
-//! 2. Per crescent, end and side: the cap's rim splits at the foot, where
+//! 2. Per end and side: the rim splits at the touch where the side's end
+//!    cell is a rim edge, so the touch is a vertex of each side. Per
+//!    crescent, end and side: the cap's rim splits at the foot, where
 //!    the support's trimline crosses the cap's plane. The foot is sought
 //!    on the rim of every face on the support's stored surface facing the
 //!    same way, so a chart seam between the line and the foot changes
 //!    nothing.
 //! 3. Per crescent and side: the trimline `mef` along the ruling between
 //!    the two feet. The new face is the side toward the line, the STRIP;
-//!    the support keeps its key.
+//!    the support keeps its key. Which side that is is read on the cap's
+//!    cycle, which holds the whole rim: from the foot, the trimline's run
+//!    leaves along the rim the way that meets the touch before the other
+//!    crescent's foot.
 //! 4. Per end: the two caps become one face, a cross-shell `kfmrh`
 //!    fusing the shells where they are two faces; then per crescent the
 //!    end arc in that face between its two feet, an `mekr` where the feet
 //!    stand in two of its loops and an `mef` (its new face the side
-//!    toward the line, the SLIVER) where they stand in one. A face of the
+//!    toward the line, the SLIVER, the run of the cycle holding a touch
+//!    vertex) where they stand in one. A face of the
 //!    cap left beside the cap, a loop round the void a self-touching cap
 //!    enclosed, becomes the cap's ring (`kfmrh`).
 //! 5. The strips and slivers are one annulus between the two crescents'
-//!    bands, flooded from the faces holding a cell that reaches the line
-//!    across every edge but the trimlines and end arcs: every edge
+//!    bands, flooded from the faces about the touch vertices across every
+//!    edge but the trimlines and end arcs: every edge
 //!    between two of them dies (`kev` a spur, `kef` two faces, `kemr` one
 //!    face), and the annulus's ring becomes the second band's face
 //!    (`mfkrh`).
 //! 6. Each face left beside a band merges, transitively, with every
 //!    neighbour on its stored surface facing the same way that is not a
 //!    band (`kef` of the edge between them): a support the trimlines or a
-//!    seam left in pieces is one face again.
+//!    seam left in pieces is one face again. A record another contact
+//!    holds on such an edge is carried onto the merged face.
 //!
 //! Every new edge's carrier is described in the shared description pass:
 //! the trimlines as the band's tangent contact with its support, the end
 //! arcs as its transverse section by the cap. What the carve made of each
 //! source cell is stated in [`ContactCarve`]: a support or a cap divided,
 //! its strip or sliver removed; a rim divided at its feet, its middle
-//! removed; every edge and vertex on the line removed. The contact's
-//! records lie on removed members alone, and the carry consumes them.
+//! removed; every edge and vertex on the line removed. An edge another
+//! record holds a touch on that step 6 merges across is carried onto the
+//! face it merged into, so another contact's record moves with it. The
+//! contact's own records lie on removed members alone, and the carry
+//! consumes them.
 
 use std::collections::BTreeMap;
 
@@ -48,12 +58,14 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite};
 use topo::{Body, Cell, Contact, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 
+use crate::blend::battery::CHAIN_SAMPLES;
 use crate::blend::chain::{ContactEnd, ContactLink, Crescent, Meet};
 use crate::blend::naming::BlendNaming;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, disagrees, halves_of, op, open_trimline, point_of,
     unbuilt_geometry, unresolved,
 };
+use crate::blend::trihedron::faces_of;
 use crate::blend::{BlendDecision, BlendError};
 
 /// **Where a foot lands on a rim**: the parameter of `foot` on the
@@ -196,18 +208,24 @@ pub(in crate::blend) struct ContactCarve {
     caps: [FaceKey; 2],
     /// The source caps.
     source_caps: [[FaceKey; 2]; 2],
-    /// The faces step 5 merges into the bands: every face holding a cell
-    /// that reaches the line.
+    /// The faces step 5 merges into the bands: the region the trimlines
+    /// and end arcs enclose about the touch vertices.
     annulus: Vec<FaceKey>,
     /// Each face step 6 killed, with the face it merged into.
     merged_into: BTreeMap<FaceKey, FaceKey>,
+    /// The contact's own records, its line's and its two ends': the only
+    /// records a cell the carve kills may hold.
+    own: [Contact; 3],
+    /// Each edge step 6 merged across that another record holds a touch
+    /// on, with the face it merged into: the record is carried onto that
+    /// face ([`ContactCarve::substitutions`]).
+    rehomed: Vec<(EdgeKey, FaceKey)>,
+    /// The supports' sheets, each a stored surface and its sense: a source
+    /// face the annulus holds lies on one of them.
+    sheets: Vec<(topo::SurfaceKey, bool)>,
     /// The supports' rest faces step 6 merges.
     rest: Vec<FaceKey>,
 }
-
-/// What a line reach is read with: each split rim piece's source, and the
-/// door a point's landing on a rim is read by.
-type Cut<'c, T> = (&'c BTreeMap<EdgeKey, EdgeKey>, FootOnRim<'c, T>);
 
 /// Every half-edge whose face is `face`: its outer loop's, then each
 /// ring's, in loop order ([`topo::FaceView::half_edges`]).
@@ -252,49 +270,82 @@ fn loop_of<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Result<LoopKey, BlendE
     })
 }
 
-use crate::blend::trihedron::faces_of;
-
-impl<T: Decide> ContactPlan<'_, T> {
-    /// **Whether `edge` reaches the touch line**: an end of it is a
-    /// vertex the contact or an end record names (a seam on the line, or
-    /// its end), or it is an edge an end record names, or a piece the
-    /// carve split from one, whose span holds that end's point, read by
-    /// the cut-off's own door ([`FootOnRim`]).
-    fn reaches_line(
-        &self,
-        body: &Body<T>,
-        edge: EdgeKey,
-        cut: Cut<'_, T>,
-    ) -> Result<bool, BlendError> {
-        let Some((v0, v1)) = body.edge_vertices(edge) else {
-            return Err(unresolved(
-                EntityId::Edge(edge),
-                "an edge the contact carve walks",
-            ));
-        };
-        let on_line = |v: VertexKey| {
-            self.ends
-                .iter()
-                .any(|e| e.record.cells().contains(&Cell::Vertex(v)))
-                || self.contact.cells().iter().any(|c| match *c {
-                    Cell::Edge(e) => body.edge_vertices(e).is_some_and(|(a, b)| a == v || b == v),
-                    _ => false,
-                })
-        };
-        if on_line(v0) || on_line(v1) {
+/// **Whether the run leaving `foot` along its rim reaches `touch` before
+/// `other`** (the other crescent's foot on that rim): walked on `cap`'s
+/// cycle backward from `foot`, which is the way the rim runs from `foot`
+/// in the support face across the rim from the cap.
+fn toward_touch<T: Real>(
+    body: &Body<T>,
+    cap: FaceKey,
+    foot: VertexKey,
+    touch: VertexKey,
+    other: VertexKey,
+) -> Result<bool, BlendError> {
+    let out = he_from(body, cap, foot)?;
+    let unread = || {
+        unresolved(
+            EntityId::HalfEdge(out),
+            "a cap cycle the contact carve walks",
+        )
+    };
+    let mut h = body.get_half_edge(out).ok_or_else(unread)?.prev;
+    while h != out {
+        let he = body.get_half_edge(h).ok_or_else(unread)?;
+        if he.start == touch {
             return Ok(true);
         }
-        let source = *cut.0.get(&edge).unwrap_or(&edge);
-        for end in &self.ends {
-            if end.record.cells().contains(&Cell::Edge(source))
-                && (cut.1)(body, edge, end.point)?.is_some()
-            {
-                return Ok(true);
-            }
+        if he.start == other {
+            return Ok(false);
         }
-        Ok(false)
+        h = he.prev;
     }
+    Err(disagrees(
+        EntityId::Vertex(foot),
+        "a cap's cycle holds the touch and both crescents' feet",
+    ))
+}
 
+/// Whether the run of a cycle from `from` up to `to` (exclusive) passes
+/// one of `vertices`.
+fn run_holds<T: Real>(
+    body: &Body<T>,
+    from: HalfEdgeKey,
+    to: HalfEdgeKey,
+    vertices: &[VertexKey],
+) -> Result<bool, BlendError> {
+    let unread = || unresolved(EntityId::HalfEdge(from), "a cycle the contact carve walks");
+    let mut h = from;
+    loop {
+        let he = body.get_half_edge(h).ok_or_else(unread)?;
+        if h != from && vertices.contains(&he.start) {
+            return Ok(true);
+        }
+        h = he.next;
+        if h == to {
+            return Ok(false);
+        }
+        if h == from {
+            return Err(disagrees(
+                EntityId::HalfEdge(from),
+                "a cut's two feet stand in one cycle",
+            ));
+        }
+    }
+}
+
+/// Whether a cycle of `face` passes one of `vertices`.
+fn holds_any<T: Real>(
+    body: &Body<T>,
+    face: FaceKey,
+    vertices: &[VertexKey],
+) -> Result<bool, BlendError> {
+    Ok(half_edges_of(body, face)?.into_iter().any(|h| {
+        body.get_half_edge(h)
+            .is_some_and(|x| vertices.contains(&x.start))
+    }))
+}
+
+impl<T: Decide> ContactPlan<'_, T> {
     /// The face holding both `x` and `y`.
     fn common_face(
         &self,
@@ -319,9 +370,10 @@ impl<T: Decide> ContactPlan<'_, T> {
     /// # Errors
     ///
     /// [`BlendError::Op`] where an Euler operator refuses;
-    /// [`BlendError::UnbuiltEnd`]-class geometry refusals where a foot
-    /// lands on no rim of its cap; [`BlendError::BodyNotIntact`] where a
-    /// cycle read disagrees with the plan.
+    /// [`BlendError::ContactUnbuilt`] ([`crate::blend::ContactUnbuilt::Foot`])
+    /// where a foot does not land strictly inside a rim of its cap;
+    /// [`BlendError::BodyNotIntact`] where a cycle read disagrees with the
+    /// plan.
     pub(in crate::blend) fn carve_ends(
         &self,
         body: &mut Body<T>,
@@ -356,7 +408,65 @@ impl<T: Decide> ContactPlan<'_, T> {
                 .map_err(|e| op("contact solid fold", e))?;
         }
 
-        // ---- (2) The feet.
+        // ---- (2) The touch at each end, a vertex of each side; then the
+        // feet. Where a side's end cell is a rim edge, the rim splits at
+        // the touch, so which side of a cut holds the line is read off
+        // the cycles alone (steps 3 and 4).
+        let mut touch = [[VertexKey::default(); 2]; 2];
+        for (j, end) in self.ends.iter().enumerate() {
+            for k in 0..2 {
+                touch[j][k] = match end.cells[k] {
+                    Cell::Vertex(v) => v,
+                    Cell::Edge(e) => {
+                        let mut pieces = vec![e];
+                        pieces.extend(piece_of.iter().filter(|(_, s)| **s == e).map(|(p, _)| *p));
+                        let mut split = None;
+                        for piece in pieces {
+                            if let Some(t) = foot_on_rim(body, piece, end.point)? {
+                                split = Some((piece, t));
+                                break;
+                            }
+                        }
+                        let Some((piece, t)) = split else {
+                            return Err(disagrees(
+                                EntityId::Edge(e),
+                                "a contact's end touch lies inside its record's rim edge",
+                            ));
+                        };
+                        let created = body
+                            .split_edge(piece, t, tol)
+                            .map_err(|e| op("contact touch split", e))?;
+                        let source = *piece_of.get(&piece).unwrap_or(&piece);
+                        piece_of.insert(piece, source);
+                        piece_of.insert(created.new_edge, source);
+                        created.vertex
+                    }
+                    Cell::Face(f) => {
+                        return Err(disagrees(
+                            EntityId::Face(f),
+                            "a contact's end touch is on a cell of its sides' boundary",
+                        ));
+                    }
+                };
+            }
+        }
+        let touches: Vec<VertexKey> = touch.iter().flatten().copied().collect();
+        let mut sheets = Vec::new();
+        for c in 0..2 {
+            for k in 0..2 {
+                let f = support(c, k);
+                let d = body
+                    .get_face(f)
+                    .ok_or_else(|| unresolved(EntityId::Face(f), "a contact's support face"))?;
+                if !sheets.contains(&(d.surface, d.sense)) {
+                    sheets.push((d.surface, d.sense));
+                }
+            }
+        }
+        let foot_refused = || BlendError::ContactUnbuilt {
+            contact: self.contact,
+            why: crate::blend::ContactUnbuilt::Foot,
+        };
         let mut feet = [[[VertexKey::default(); 2]; 2]; 2];
         #[allow(clippy::needless_range_loop)] // `[crescent][end][side]`, three arrays read alike.
         for c in 0..2 {
@@ -390,16 +500,16 @@ impl<T: Decide> ContactPlan<'_, T> {
                             break;
                         }
                     }
+                    // A foot on a vertex of the rim (a seam at the foot) or
+                    // off the support is the user's geometry, not a defect.
                     let Some((rim, t)) = split else {
-                        return Err(unbuilt_geometry(
-                            at,
-                            "a contact band's foot lands on no rim of its cap: its trimline runs \
-                             into another face",
-                        ));
+                        return Err(foot_refused());
                     };
-                    let created = body
-                        .split_edge(rim, t, tol)
-                        .map_err(|e| op("contact rim split", e))?;
+                    let created = body.split_edge(rim, t, tol).map_err(|e| match e {
+                        topo::EulerOpError::SplitParamNotInterior { .. }
+                        | topo::EulerOpError::SplitParamEscalated { .. } => foot_refused(),
+                        e => op("contact rim split", e),
+                    })?;
                     let source = *piece_of.get(&rim).unwrap_or(&rim);
                     piece_of.insert(rim, source);
                     piece_of.insert(created.new_edge, source);
@@ -414,19 +524,37 @@ impl<T: Decide> ContactPlan<'_, T> {
             }
         }
 
-        // ---- (3) The trimlines, the strip the new face.
+        // ---- (3) The trimlines, the strip the new face. Which side of a
+        // trimline holds the line is read on its cap, whose loop holds the
+        // whole rim across every seam of the support: from the foot, the
+        // way the trimline's run leaves along the rim reaches the touch
+        // before the other crescent's foot exactly when it runs toward
+        // the line.
         let mut trims = [[EdgeKey::default(); 2]; 2];
         for c in 0..2 {
             for k in 0..2 {
                 let (x, y) = (feet[c][0][k], feet[c][1][k]);
                 let face = self.common_face(body, x, y)?;
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
-                let (he1, he2, from, to) =
-                    if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, foot_on_rim))? {
-                        (hx, hy, x, y)
-                    } else {
-                        (hy, hx, y, x)
-                    };
+                let toward = |j: usize, foot: VertexKey| {
+                    toward_touch(
+                        body,
+                        self.ends[j].caps[k],
+                        foot,
+                        touch[j][k],
+                        feet[1 - c][j][k],
+                    )
+                };
+                let (he1, he2, from, to) = match (toward(0, x)?, toward(1, y)?) {
+                    (true, false) => (hx, hy, x, y),
+                    (false, true) => (hy, hx, y, x),
+                    _ => {
+                        return Err(disagrees(
+                            at,
+                            "a trimline's one side runs toward the touch at both its ends",
+                        ));
+                    }
+                };
                 let (px, py) = (
                     point_of(body, from)
                         .ok_or_else(|| unresolved(EntityId::Vertex(from), "a foot"))?,
@@ -454,7 +582,9 @@ impl<T: Decide> ContactPlan<'_, T> {
             }
         }
 
-        // ---- (4) Per end: one cap, the arcs across it.
+        // ---- (4) Per end: one cap, the arcs across it. An arc that
+        // splits its face leaves the touch's side the new face (the
+        // sliver), read off which run of the cycle holds a touch vertex.
         let mut arcs = [[EdgeKey::default(); 2]; 2];
         let mut caps = [FaceKey::default(); 2];
         let mut source_caps = [[FaceKey::default(); 2]; 2];
@@ -475,12 +605,17 @@ impl<T: Decide> ContactPlan<'_, T> {
                 let face = self.common_face(body, x, y)?;
                 let (hx, hy) = (he_from(body, face, x)?, he_from(body, face, y)?);
                 let edge = if loop_of(body, hx)? == loop_of(body, hy)? {
-                    let (he1, he2, from, to) =
-                        if self.reaches_line(body, edge_of(body, hx)?, (&piece_of, foot_on_rim))? {
-                            (hx, hy, px, py)
-                        } else {
-                            (hy, hx, py, px)
-                        };
+                    let holds = |from, to| run_holds(body, from, to, &touch[j]);
+                    let (he1, he2, from, to) = match (holds(hx, hy)?, holds(hy, hx)?) {
+                        (true, false) => (hx, hy, px, py),
+                        (false, true) => (hy, hx, py, px),
+                        _ => {
+                            return Err(disagrees(
+                                at,
+                                "an end arc leaves the touch on one side of it",
+                            ));
+                        }
+                    };
                     let created = body
                         .mef(
                             MefSite::Chords { he1, he2 },
@@ -511,8 +646,7 @@ impl<T: Decide> ContactPlan<'_, T> {
                 rec.contact_arcs.push((edge, self.contact));
                 arcs[c][j] = edge;
                 for f in faces_of(body, edge)? {
-                    if !self.holds_line(body, f, (&piece_of, foot_on_rim))? && !beside.contains(&f)
-                    {
+                    if !holds_any(body, f, &touches)? && !beside.contains(&f) {
                         beside.push(f);
                     }
                 }
@@ -537,15 +671,17 @@ impl<T: Decide> ContactPlan<'_, T> {
         }
 
         // The annulus: the region the trimlines and end arcs enclose round
-        // the line. It is seeded by the faces holding an edge that reaches
-        // the line, and grows across every other edge: a seam of a support
-        // inside a crescent puts a piece of the strip beyond it.
+        // the line. It is seeded by the faces about the touch vertices, and
+        // grows across every other edge: a seam of a support inside a
+        // crescent puts a piece of the strip beyond it.
         let annulus: Vec<FaceKey> = {
             let walls: Vec<EdgeKey> = trims.iter().chain(arcs.iter()).flatten().copied().collect();
             let mut region: Vec<FaceKey> = Vec::new();
-            for (f, _) in body.faces() {
-                if !caps.contains(&f) && self.holds_line(body, f, (&piece_of, foot_on_rim))? {
-                    region.push(f);
+            for &v in &touches {
+                for f in body.faces_of_vertex(v).unwrap_or_default() {
+                    if !caps.contains(&f) && !region.contains(&f) {
+                        region.push(f);
+                    }
                 }
             }
             let mut next = 0;
@@ -585,6 +721,9 @@ impl<T: Decide> ContactPlan<'_, T> {
             source_caps,
             annulus,
             merged_into: BTreeMap::new(),
+            own: [self.contact, self.ends[0].record, self.ends[1].record],
+            rehomed: Vec::new(),
+            sheets,
             rest: Vec::new(),
         })
     }
@@ -617,7 +756,7 @@ impl<T: Decide> ContactPlan<'_, T> {
             let sign = crate::blend::classify(
                 site,
                 BlendDecision::ContactCapRing,
-                Margin::of(loop_turn(b, f, n)?),
+                Margin::of(loop_turn(b, f, n, (site, self.band))?),
                 self.band,
             )?;
             if sign == Sign::Zero {
@@ -638,31 +777,24 @@ impl<T: Decide> ContactPlan<'_, T> {
             )),
         }
     }
-
-    /// Whether `face` holds an edge that reaches the line.
-    fn holds_line(
-        &self,
-        body: &Body<T>,
-        face: FaceKey,
-        cut: Cut<'_, T>,
-    ) -> Result<bool, BlendError> {
-        for h in half_edges_of(body, face)? {
-            if self.reaches_line(body, edge_of(body, h)?, cut)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
 }
 
 /// **How `face`'s outer loop turns about `n`, as a length**: twice the
 /// signed area it encloses about `n` over its length, both read off the
-/// polygon through [`LOOP_SAMPLES`] places along each half-edge's own
-/// curve, in the half-edge's direction. Sampling each curve, not only
-/// its vertices, reads a loop of two arcs; dividing by the length makes
-/// the margin metres, so it decides on the linear tolerance at any
-/// scale. A face's loop has a length, so the division is not near zero.
-fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, BlendError> {
+/// polygon through the certification schedule's places along each
+/// half-edge's own curve ([`CHAIN_SAMPLES`], the places the battery reads
+/// a link at), in the half-edge's direction. Sampling each curve, not
+/// only its vertices, reads a loop of two arcs; dividing by the length
+/// makes the margin metres, so it decides on the linear tolerance at any
+/// scale. The length is decided positive first, on the same decision's
+/// band: a loop shorter than the tolerance refuses as geometry the
+/// surgery does not build, and nothing divides by an undecided length.
+fn loop_turn<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    n: Vec3<T>,
+    (site, band): (crate::blend::BlendSite, Band),
+) -> Result<T, BlendError> {
     let unread = || unresolved(EntityId::Face(face), "a cap face's outer loop");
     let first = body
         .get_face(face)
@@ -677,11 +809,11 @@ fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, 
         let e = edge_of(body, h)?;
         let plus = body.get_edge(e).ok_or_else(unread)?.he_plus == h;
         let (carrier, t0, t1) = crate::blend::battery::carrier_of(body, e)?;
-        // The schedule's places run 0..LOOP_SAMPLES, both ends included;
+        // The schedule's places run 0..CHAIN_SAMPLES, both ends included;
         // each half-edge contributes all but its last, the next one's first.
-        for i in 0..LOOP_SAMPLES - 1 {
-            let k = if plus { i } else { LOOP_SAMPLES - 1 - i };
-            points.push(carrier.eval(geom_brep::schedule_param(t0, t1, k, LOOP_SAMPLES)));
+        for i in 0..CHAIN_SAMPLES - 1 {
+            let k = if plus { i } else { CHAIN_SAMPLES - 1 - i };
+            points.push(carrier.eval(geom_brep::schedule_param(t0, t1, k, CHAIN_SAMPLES)));
         }
     }
     let Some(&o) = points.first() else {
@@ -693,12 +825,20 @@ fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, 
         twice = twice + (p - o).cross(q - o).dot(n);
         length = length + (q - p).norm();
     }
+    let decided = crate::blend::classify(
+        site,
+        BlendDecision::ContactCapRing,
+        Margin::of(length),
+        band,
+    )?;
+    if decided != Sign::Positive {
+        return Err(unbuilt_geometry(
+            EntityId::Face(face),
+            "a self-touching cap's loop is shorter than the tolerance",
+        ));
+    }
     Ok(twice / length)
 }
-
-/// The places [`loop_turn`] reads along each half-edge of a loop, its
-/// two ends included.
-const LOOP_SAMPLES: u32 = 16;
 
 /// **The next edge inside `annulus` to kill**: one between two of its
 /// faces or ending in a spur first, so the faces merge into one before
@@ -744,13 +884,45 @@ impl ContactCarve {
     pub(in crate::blend) fn carve_bands<T: Decide + topo::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
-        source: &Body<T>,
+        (source, records): (&Body<T>, &topo::ContactRecords),
         sources: &SourceFaces,
         rec: &mut BlendNaming,
         tol: Tol,
     ) -> Result<(), BlendError> {
         let at = Meet::Contact(self.contact).entity();
+        // An edge another record holds a touch on (another contact's line
+        // or end) that step 6 merges across is not retired: its interior
+        // is the merged face's, and the record is carried onto that face,
+        // as the coplanar merge carries one. A face at rest is maximal,
+        // so the merge cannot be left undone.
+        let held: Vec<EdgeKey> = records
+            .rows()
+            .iter()
+            .filter(|r| !self.own.contains(&r.record))
+            .flat_map(|r| r.record.cells())
+            .filter_map(|c| match c {
+                Cell::Edge(e) => Some(e),
+                _ => None,
+            })
+            .collect();
         let mut annulus = self.annulus.clone();
+        // The annulus may kill a source face only where it is a piece of a
+        // support's sheet lying wholly inside a crescent (beyond a seam):
+        // anything else the flood reached is a leak, which the reach is
+        // the guard against before construction.
+        for &f in &annulus {
+            if source.get_face(f).is_some() {
+                let on_sheet = body
+                    .get_face(f)
+                    .is_some_and(|d| self.sheets.contains(&(d.surface, d.sense)));
+                if !on_sheet {
+                    return Err(disagrees(
+                        EntityId::Face(f),
+                        "a contact's annulus holds a source face only on its supports' sheets",
+                    ));
+                }
+            }
+        }
         // ---- (5) Every edge between two annulus faces dies.
         while let Some(edge) = inner_edge(body, &annulus)? {
             let (hp, hm) = halves_of(body, edge)
@@ -770,13 +942,18 @@ impl ContactCarve {
                     rec.dead.vertices.push(killed.killed_vertex);
                 }
             } else if fp != fm {
-                // A strip's piece beyond a support's seam can keep the
-                // support's key: it lies wholly inside the annulus, which
-                // the carve's own trimlines and arcs enclose.
+                // A source face dies before a minted one, so the band left
+                // is a minted face. A source face here is a support's piece
+                // wholly inside a crescent, checked above.
+                let (he, dies) = if source.get_face(fp).is_none() && source.get_face(fm).is_some() {
+                    (hm, fm)
+                } else {
+                    (hp, fp)
+                };
                 sources
                     .allowing(&self.annulus)
-                    .kef_minted(body, hp, "contact annulus kef", tol)?;
-                annulus.retain(|f| *f != fp);
+                    .kef_minted(body, he, "contact annulus kef", tol)?;
+                annulus.retain(|f| *f != dies);
             } else if loop_of(body, hp)? == loop_of(body, hm)? {
                 body.kemr_minting(hp, hm, tol)
                     .map_err(|e| op("contact annulus kemr", e))?;
@@ -875,7 +1052,9 @@ impl ContactCarve {
             let Some((edge, he, dies, keeps)) = merge else {
                 break;
             };
-            if source.get_edge(edge).is_some() && !self.piece_of.contains_key(&edge) {
+            if held.contains(&edge) {
+                self.rehomed.push((edge, keeps));
+            } else if source.get_edge(edge).is_some() && !self.piece_of.contains_key(&edge) {
                 rec.dead.edges.push(edge);
             }
             sources.kef_merging(body, he, "contact rest kef", tol)?;
@@ -1036,6 +1215,12 @@ impl ContactCarve {
                 })
                 .map(|&v| Cell::Vertex(v))
                 .collect();
+            // A rim wholly inside the annulus (both feet beyond its ends,
+            // the touch split all that was in it) is removed whole.
+            if pieces.is_empty() && feet.is_empty() {
+                fates.push((Cell::Edge(rim), Fate::Removed));
+                continue;
+            }
             fates.push((
                 Cell::Edge(rim),
                 Fate::Divided(Division {
@@ -1046,6 +1231,30 @@ impl ContactCarve {
             ));
         }
         fates
+    }
+}
+
+impl ContactCarve {
+    /// The contact this carve is of.
+    pub(in crate::blend) fn contact(&self) -> Contact {
+        self.contact
+    }
+
+    /// **Each edge step 6 merged across that another record holds**, with
+    /// the face holding its interior now (through every later merge): the
+    /// record rows on it are carried onto that face
+    /// ([`BlendNaming::contact_substitutions`]).
+    pub(in crate::blend) fn substitutions(&self) -> Vec<(Cell, Cell)> {
+        let follow = |mut f: FaceKey| {
+            while let Some(&next) = self.merged_into.get(&f) {
+                f = next;
+            }
+            f
+        };
+        self.rehomed
+            .iter()
+            .map(|&(edge, keeps)| (Cell::Edge(edge), Cell::Face(follow(keeps))))
+            .collect()
     }
 }
 
