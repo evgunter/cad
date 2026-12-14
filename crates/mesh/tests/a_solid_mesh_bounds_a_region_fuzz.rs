@@ -8,7 +8,8 @@
 //! of each soup, whose verdict must not move: scales of 2¹²⁰ and 2⁻¹⁴⁹
 //! (into the subnormals), a unimodular shear to 24-bit coordinates (every
 //! product of three inexact in f64, so the exact arm decides) and the same
-//! at 2⁻¹²⁵, a mirror, a shuffle with corners rotated, and a shift.
+//! at 2⁻¹²⁵, a mirror, a shuffle with corners rotated, and a shift; under
+//! the scales and the shift the failure named must not move either.
 //!
 //! A counterexample search (`docs/prompts/implementer-discipline.md` §8):
 //! the seed varies and is logged; `CAD_FUZZ_SEED` replays it and
@@ -517,6 +518,15 @@ fn no_soup_passes_that_an_exact_oracle_refutes() {
                 (got == "ok", got == "edge"),
                 "case {case}: {name} reads {k} where the soup reads {got}: {tris:?}; {replay}"
             );
+            // A power of two scales every predicate by a positive power and
+            // a shift moves none, so the same choices are made and the same
+            // failure is named.
+            if ["at 2^120", "at 2^-149", "shifted"].contains(&name) {
+                assert_eq!(
+                    k, got,
+                    "case {case}: {name} names another failure: {tris:?}; {replay}"
+                );
+            }
         }
     }
     println!("[fuzz] bounds_oracle: {tally:?}");

@@ -46,8 +46,8 @@ def mesh_signed_volume(mesh):
     the positions' bounding-box centre: for a closed mesh the anchor
     cancels out over the reals, and a body-scale one keeps the products
     from cancelling against the body's distance from the world origin.
-    With the OUTWARD winding the patches promise this is positive for a
-    closed body, and it uses nothing but `positions` and `triangles` —
+    Where the mesh bounds a region (what the STL doors ask) this is that
+    region's volume, positive; it uses nothing but `positions` and `triangles` —
     no kernel measure, which is the whole point.
     """
     p = [tuple(q.meters for q in point) for point in mesh.positions]

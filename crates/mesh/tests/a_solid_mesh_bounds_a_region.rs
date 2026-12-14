@@ -669,3 +669,56 @@ fn f32_narrowing_turns_a_touch_at_a_point_into_a_crossing() {
         "at scale 0.1, narrowed into a crossing"
     );
 }
+
+/// **A refusal says where at every scale the read takes**: two boxes
+/// crossing in one solid, on integer corners scaled by `8 · 2⁻¹⁴⁹`
+/// (1.12e-44, f32's subnormals, where every coordinate is still exact).
+/// The scale multiplies every predicate the read takes by a positive
+/// power, so it names the same failure, its `at` the unscaled one scaled.
+#[test]
+fn a_refusal_says_where_at_subnormal_scale() {
+    let soup = |k: f64| {
+        let mut s = Soup::default();
+        s.cube(solid(1), [0.0; 3], [2.0 * k; 3]);
+        s.cube(solid(1), [k, 0.0, 0.0], [3.0 * k, 2.0 * k, 2.0 * k]);
+        s.mesh()
+    };
+    let at_of = |m: &Mesh| match failure(m) {
+        BoundaryFailure::Winding { at, winding, faces } => (at, winding, faces),
+        other => panic!("not a winding: {other:?}"),
+    };
+    let k = 8.0 * 2f64.powi(-149);
+    let (at, winding, faces) = at_of(&soup(1.0));
+    let (tiny, tiny_winding, tiny_faces) = at_of(&soup(k));
+    assert_eq!(
+        (tiny_winding, &tiny_faces),
+        (winding, &faces),
+        "the same failure"
+    );
+    for i in 0..3 {
+        assert!(
+            (tiny[i] - at[i] * k).abs() <= 1e-9 * at[i].abs().max(1.0) * k,
+            "`at` scales with the mesh: {tiny:?} against {at:?}·{k:e}"
+        );
+        assert!((0.0..=3.0 * k).contains(&tiny[i]), "on the mesh: {tiny:?}");
+    }
+    // At scales that are no power of two the corners round apart, and the
+    // read still names a point among them: these each named one near
+    // 1e-26 when the read chose its candidates by a float about the point.
+    for k in [1.12e-44, 1e-40, 3e-42, 5.0 * 2f64.powi(-149)] {
+        let mut s = Soup::default();
+        s.cube(solid(1), [0.0; 3], [k; 3]);
+        s.cube(
+            solid(1),
+            [0.5 * k, 0.25 * k, 0.25 * k],
+            [1.5 * k, 0.75 * k, 1.25 * k],
+        );
+        let (at, w, _) = at_of(&s.mesh());
+        assert_eq!(w, 2, "scale {k:e}: the crossing winds 2");
+        assert!(
+            at.iter()
+                .all(|&c| (0.0..=1.5 * k * (1.0 + 1e-6)).contains(&c)),
+            "scale {k:e}: `at` {at:?} lies among the corners"
+        );
+    }
+}
