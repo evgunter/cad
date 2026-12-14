@@ -362,10 +362,15 @@ impl<T: Real> Body<T> {
             out.write_joint(he_key, element);
         }
         for (_, slot) in out.surfaces.iter_mut() {
-            if let SurfaceSlot::Described(surface) = slot
+            if let Ok(surface) = slot.described()
                 && let Reversal::Chart(reversed) = Reversal::of(surface)
             {
-                *surface = reversed;
+                *slot = match SurfaceSlot::plain(reversed) {
+                    Ok(plain) => plain,
+                    Err(crate::UncertifiedApprox) => {
+                        unreachable!("revert: an approximating surface keeps its chart")
+                    }
+                };
             }
         }
         // The reversed charts' images and rows go with their frames
