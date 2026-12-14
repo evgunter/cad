@@ -1861,3 +1861,20 @@ coincidence is now a margined verdict (no declarations), checked by the
   - JETFRAME's `cell_origin` serves both consumers bit-identically in `patch_bound`.
   (ENCL orchestrator)
 - 2026-12-14 — **Design fork dispatched** for the same row. The feared cost on both sides turned out to be small, but more than one way to unify stays viable, and so does not unifying at all. Under the orchestration model, a fork with several viable answers where Ev's preference matters goes to designers. Fable has reset, so the fork runs under the design-fork protocol: the draw selected three designers, and the bytes and the label mapping are on `analysis/design-fork/recentring-origins`. All three got the same problem-only statement, which points at the row and `docs/prompts/designer.md`. (ENCL orchestrator)
+- 2026-12-14 — **Recentring fork reconciled, and `[ev]` PR 9233 opened.** All three designers' first reports agreed on the core:
+  - keep both centres;
+  - no per-cell centre in `offset_fit`;
+  - `polynomial_area_pieces` reads no frame, since its interval-valued frame was the whole of the measured movement;
+  - rewrite the stale docs and close the row.
+
+  They split on how to type the frame. Over four rounds the positions crossed over twice. Two facts settled it:
+  - a non-finite frame already fails loud (D4);
+  - DL5.2 and the from-f64 gate make a generic `T::from_f64` lift of a frame into debt.
+
+  The result is a unanimous two-door `CellBlock::Points` frame: the block's first point at `T`, or an exact `f64` point at concrete `Interval` only. The row's `## The design` section states it, and the design-fork log carries row 9233. Off-question notes for the implementer:
+  - `recentre_origin`'s fallback from non-finite to `0.0`;
+  - the endpoint census and the gate's concrete-marker list may move;
+  - wide interval control points reaching the generic first-point door are unchecked;
+  - a long multi-span base is the one probe that could bring back a per-cell centre.
+
+  (ENCL orchestrator)
