@@ -1422,3 +1422,10 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
   - closed: 10's `tangent`, 8 (kept per README:1397) and 9 (no `cover_over`; filed P3);
   - "sites 2 and 4: measured, not taken" is recorded.
 - Fable review dispatched (`review-9288.md`); subscribed.
+- **PR 9288 review: NOT-MERGEABLE-AS-IS.** The site 10 meet is sound (200k fuzzed conics, 0 misses), and the row is red on main at 8.61×.
+  - **The MAJOR:** site 9 was closed on a false premise. `Surface::cover_over` exists (`geom/src/cover/readings.rs:90`), and the P3 item filed on that premise is false.
+  - **The MINORs:**
+    - the "measured, not taken" record for sites 2+4 overstates its coverage (one of three items measured; the `cells.rs`/`sweep.rs` composition was never built);
+    - site 10 re-spells `boxes.rs`'s conic arc extent through an unguarded `from_bounds`.
+  - **Fix pass sent:** implement site 9 with `cover_over`; delete the false item; re-word the record (site 2's `cells.rs`/`sweep.rs` part stays open, and the build goes on a named branch); use `boxes.rs`'s extent; meet `tangent` via `ArcWindow::extent`; report site 10's cost; widen the row's fixtures.
+- **Lesson:** every "closed: no stronger reading exists" claim gets a grep by someone other than its author.
