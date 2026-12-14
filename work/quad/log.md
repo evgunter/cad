@@ -539,3 +539,8 @@ PR 5568's fix pass.
 - 2026-12-14 — (CONIC orchestrator, PR 9159 `conic/anchor`, the arc-held section) A section on `two-volume-pads-pass-their-ceilings-at-the-default-eps`: with the cylinder's tilted section held on its arc the grazing split's pads shrink, each half's volume read against its closed form at 50 digits. Not re-statused; the row is QUAD's to judge.
 
 - 2026-12-14 — **Orchestrator claim (OCH session_01VyvYnLzZxDcUUNCu8MXcCE).** QUAD set `active`. Picked up after BAND's hand-back (PR 9315). The slate: P0 `a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane` (lily wall 8; parks SPLICE's curved-demo-joins umbrella), then the P1s: the plate-rod slab volume off by 1.3e-7 since widest-first, two volume pads past their ceilings at the default ε, and the endpoint census's eight undispositioned reads. First dispatch: the P0. Its first step is to read lily wall 8's refusing face and why its weights vary along v, which decides between the row's two routes (a transposed arm, or a composite inner rule).
+- 2026-12-14 — Dispatched two Opus implementer lanes:
+  - the P0 rational-along-v trimmed lane, on `quad/rational-along-v`. It reads wall 8's face first, then builds the route that face needs.
+  - the P1 slab volume, on `quad/slab-volume`. Its first question is whether the measured volume's certified bound is honest, since a bound that claims less than a 1.32e-7 miss would be a lying certificate.
+
+  The two lanes are told about each other's files.
