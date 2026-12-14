@@ -347,7 +347,9 @@ pub(crate) enum Ends {
 /// stopped short of the resolution is held to `ceiling` as well, on
 /// purpose: the ceiling's derivation ([`pad_ceiling`]) covers a met
 /// run, and a stopped-short one under it still pins its volume as
-/// tightly. The run's line, its stop included, is printed.
+/// tightly. A run off on its guard alone says so first, ahead of its
+/// numbers ([`OVER_ITS_GUARD`]). The run's line, its stop included, is
+/// printed.
 pub(crate) fn at_its_volume(
     label: &str,
     got: Result<topo::BooleanResult<f64>, BooleanError>,
@@ -384,20 +386,27 @@ pub(crate) fn at_its_volume(
     let eps = tol.get().eps;
     let guard = guards.iter().find(|&&(at, _)| at == eps).map(|&(_, g)| g);
     let guarded = guard.is_none_or(|g| pad <= g);
-    let held = t2
+    let sound = t2
         && t3
         && cert
         && matches!(operand, Operand::Legal)
         && (v - want).abs() <= VOLUME_CLAIM + pad
-        && pad <= ceiling
-        && guarded;
-    (!held).then(|| {
-        format!(
+        && pad <= ceiling;
+    match (sound, guarded) {
+        (true, true) => None,
+        (true, false) => Some(format!(
+            "{label}: {OVER_ITS_GUARD} v={v} pad={pad} want={want} guard={guard:?}"
+        )),
+        (false, _) => Some(format!(
             "{label}: t2={t2} t3p as {ends:?}={t3} cert={cert} operand={operand:?} v={v} pad={pad} \
              want={want} ceiling={ceiling} guard={guard:?}"
-        )
-    })
+        )),
+    }
 }
+
+/// What [`at_its_volume`] says of a run that holds everything but its
+/// regression guard, ahead of its numbers.
+pub(crate) const OVER_ITS_GUARD: &str = "over its pad guard alone;";
 
 /// What a body's union with a far brick reads: legal, or refused.
 #[derive(Debug)]
@@ -463,6 +472,13 @@ const MEASURED_PAD: [f64; 9] = [
 /// two parts' curved faces apart now that the face door reads their
 /// spline chords.
 fn builds_at_its_volume_or_refuses_at_its_door(index: usize) {
+    let off = off_runs(index);
+    assert!(off.is_empty(), "{off:#?}");
+}
+
+/// What is off of pose `index`'s six runs
+/// ([`builds_at_its_volume_or_refuses_at_its_door`]), in [`runs`]' order.
+fn off_runs(index: usize) -> Vec<String> {
     let pose = &poses()[index];
     let (a, b) = pose.operands();
     let (va, vb, vi) = pose.volumes();
@@ -483,7 +499,7 @@ fn builds_at_its_volume_or_refuses_at_its_door(index: usize) {
             &[(1e-9, 4.0 * MEASURED_PAD[index])],
         ));
     }
-    assert!(off.is_empty(), "{off:#?}");
+    off
 }
 
 /// One test per pose, each its six runs, so the poses run side by side.
@@ -505,49 +521,44 @@ pose_rows! {
     a_ball_across_a_cylinder_wall_in_two_loops_turned: 6;
 }
 
-/// Pinned at every ε to main's one stop, B ∖ A refused at the slit's
-/// unread carrier, while its fix row is open
-/// (`work/sectarms/a-rim-ball-refuses-b-minus-a-at-the-slits-unread-carrier-since-the-periodic-loop.md`):
-/// the other five runs still build at their volumes, and any other stop
-/// is red. The pin is the whole `{off:#?}` list, keys included, so a
-/// second off run, another edge or face, or another gap is red
-/// (`work/green/a-pinned-red-row-passes-a-stop-that-says-more-than-main.md`).
-/// It reads the list's `{:#?}` layout (one element between the
-/// brackets), so a change of that format reds the pin too; the order of
-/// [`runs`] does not matter, since any second element sits inside the
-/// brackets.
+/// The r 0.1 rim pose, its six runs at their volumes at ε `1e-6` and
+/// `1e-12`. At `1e-9` it is pinned to main's stop: A ∪ B, B ∪ A and
+/// A ∖ B each hold everything but the pad guard, their enclosure
+/// wider than four times [`MEASURED_PAD`]'s entry
+/// (`work/spiricarm/the-cylinder-sphere-frame-pad-table-drifted-past-its-guard-on-main.md`).
+/// The pin is those three runs' labels and [`OVER_ITS_GUARD`], each
+/// cut where its numbers start, and nothing else: a fourth run off,
+/// any of them off another way, or the three holding, is red.
 #[test]
 fn a_ball_across_a_cylinder_wall_r_0_1_across_the_rim() {
+    let pose = "the row's ball r 0.1 across the rim";
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
+        &[1e-9],
         "the r 0.1 rim pose",
-        &[
-            "[\n    \"the row's ball r 0.1 across the rim, B ∖ A: refused at None: \
-           EdgeInFace { edge: EdgeKey(15v1), face: FaceKey(3v5), gap: CarrierUnread }\",\n]",
-        ],
-        || builds_at_its_volume_or_refuses_at_its_door(8),
+        &[&format!(
+            "{:#?}",
+            ["A ∪ B", "B ∪ A", "A ∖ B"].map(|op| format!("{pose}, {op}: {OVER_ITS_GUARD}"))
+        )],
+        || {
+            let off: Vec<String> = off_runs(8)
+                .into_iter()
+                .map(|run| match run.split_once(OVER_ITS_GUARD) {
+                    Some((head, _)) => format!("{head}{OVER_ITS_GUARD}"),
+                    None => run,
+                })
+                .collect();
+            assert!(off.is_empty(), "{off:#?}");
+        },
     );
 }
 
-/// The r 0.2 rim pose, pinned to the same stop as r 0.1 ([`a_ball_across_a_cylinder_wall_r_0_1_across_the_rim`]),
-/// B ∖ A refused at the slit's unread carrier, under the same fix row
-/// (`work/sectarms/a-rim-ball-refuses-b-minus-a-at-the-slits-unread-carrier-since-the-periodic-loop.md`).
-/// With the ball's wall one band (a full revolve, PR 7414) its slit
-/// meets the rim as r 0.1's does, where two half-bands built B ∖ A at
-/// its volume; the other five runs still build at their volumes.
+/// The r 0.2 rim pose: its slit meets the rim as r 0.1's does, along a
+/// section edge that ends on the drum's cut plane at both ends and
+/// clears it between, and all six runs build at their volumes.
 #[test]
 fn a_ball_across_a_cylinder_wall_r_0_2_across_the_rim() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::EVERY_ROW,
-        "the r 0.2 rim pose",
-        &[
-            "[\n    \"the row's ball r 0.2 across the rim, B ∖ A: refused at None: \
-           EdgeInFace { edge: EdgeKey(8v1), face: FaceKey(5v1), gap: CarrierUnread }\",\n]",
-        ],
-        || builds_at_its_volume_or_refuses_at_its_door(7),
-    );
+    builds_at_its_volume_or_refuses_at_its_door(7);
 }
 
 #[test]
