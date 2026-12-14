@@ -1258,3 +1258,8 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Addendum 33 (29aac8e041) to both: does it change a word / cured vs means vs send-back / the bracket. Next addendum = 34.
 - Lane asked: x100 on-point cell at delta 0.1 — round or not (after item 3).
 - PR still held on: designers on 33; lane items 3, 4; count of angle-holding edges.
+
+## 2026-12-14 23:22Z — addendum 33 answered: no word changes, no send-back; CAUSE read two ways (A: other axis, cured; B: clearance box from the gap not the division's step -> build defect, maybe four words in the clearance bullet). ev12/A-add33-2321Z.md, B-add33-2321Z.md.
+- Lane asked 23:21Z: trace which step DIV2 uses for the clearance box / cell bound on an end line; run cell A (c 0.8798) with u box at the division's step; controls + ci outcomes under it.
+- Addendum 34 (64040780ba) to both, each shown the other. Next addendum = 35.
+- For Ev v6 built: ev12/JOINT-ForEv-v6-2321Z.md (brackets left: likely|sure; 7 two-rim cells; from unbounded to 0.1; one fold round bracket; k angle-holding faces; 63 of 1,993; 21 laid once; k cuts on a divided rim; "as re-run"). NOTE: Why says three shapes, Confidence says "both kinds of fold" -> put to designers at final assembly.
