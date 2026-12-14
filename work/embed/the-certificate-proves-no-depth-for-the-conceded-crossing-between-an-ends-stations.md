@@ -55,3 +55,14 @@ as a distance over each cell, decided within ε, which is the lengths
 fork's question to Ev. If Ev takes it, the unit this row rides with
 builds it (its second part), and this row closes with it. The
 correction to what Ev was told is stated in that PR's body.
+
+## 2026-12-14: the depth is read (`embed/contact-depth`, PR 8634)
+
+`injective::contact_depth` reads, over each cell beside an `End` (and a
+`Seam`) edge, `sine² / (2·κ_least)` and decides it within ε through
+`order_two::depth_within`, the sine enclosed along the contact
+(`sine_along`), not over the cell; a corner point by `corner_depth`.
+The contact's point is read first and a failure there refuses at once
+(`EngineRefusal::TangentContact`). `curving` no longer stands alone:
+its strict sign is one of the two readings, and the run's sagitta is
+gone. The fix this row waited on is that unit's.

@@ -55,3 +55,32 @@ fixtures built to present one do. Every edge's-end reading (568) is
 in one body, the kiss. So the unit's first rows are bodies that reach
 a tie and an end in generic poses, with the neighbours that must
 still refuse.
+
+## 2026-12-14: built on `embed/contact-depth` (PR 8634, stacked on PR 8537)
+
+- **An edge's end** (`second_order_edge` → `end_parted` →
+  `contact_depth`, `crates/topo/src/injective.rs`): the relative
+  curvature across the contact decided one sign over the cell
+  (`curving`, `curves_off`), and the depth `sine² / (2·κ_least)` decided
+  within ε by `order_two::depth_within`, held on its own. The sine is
+  enclosed along the contact by a mean-value form anchored on each
+  piece of the zero side (`sine_along`), never over the cell's box. A
+  zero at a corner point is read by `corner_depth` (`cornered`'s bound,
+  the rate at the corner point itself), and a seam by `seam_parted` over
+  the same arm.
+- **A tied vertex** (`tied_apart` → `tied_parted`): the opening read
+  for its sign alone; the bends' difference decided one sign toward the
+  parting, and the depth from the slopes' difference at the vertex.
+  `Tie.arm`, `level` and the sagitta are gone.
+- **The lens** (`lens_bends`, and the pencil's sign at its node): the
+  pencil reads no depth; its residual holds the crossing within ε.
+- **The contact's point first** (decision 5): both readings at the
+  zero side's middle point (an end) or at the vertex's bends (a tie); a
+  failure there refuses at once, `EngineRefusal::TangentContact` with
+  the curvature's reciprocal as its radius.
+- **The cusp** reads a sign of the normals' sum at the presented side's
+  middle point, with no reach.
+- Not reached: decision 4 has no sum to pin
+  (`the-contact-depth-reads-no-edge-error-so-decision-4-has-no-sum-to-pin`),
+  and no body built through the engine reaches a reading and must
+  refuse there (`the-contact-depth-has-no-must-refuse-body-on-the-live-path`).
