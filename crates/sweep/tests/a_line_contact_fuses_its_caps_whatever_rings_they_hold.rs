@@ -10,7 +10,9 @@ use std::f64::consts::PI;
 
 use crate::line_contact_support::*;
 
+use geom_core::{Point3, Vec3};
 use sweep::blend::{BlendError, Meet, fillet_edges};
+use sweep::test_support::{extruded, finished, sketch_from_axes};
 use topo::{AtRestBody, Contact};
 
 /// Fillet the one line contact of `body` at `r`: it builds to `want`, one
@@ -436,15 +438,15 @@ fn a_row_of_rods_builds_in_every_union_association() {
     let (a, b, c) = (rod(0.0), rod(2.0), rod(4.0));
     let mut two_keys = 0;
     for (name, body) in [
-        ("(a+b)+c", u(&u(&a, &b), &c)),
-        ("c+(a+b)", u(&c, &u(&a, &b))),
-        ("c+(b+a)", u(&c, &u(&b, &a))),
-        ("(b+a)+c", u(&u(&b, &a), &c)),
-        ("a+(b+c)", u(&a, &u(&b, &c))),
-        ("a+(c+b)", u(&a, &u(&c, &b))),
-        ("(c+b)+a", u(&u(&c, &b), &a)),
-        ("(a+c)+b", u(&u(&a, &c), &b)),
-        ("b+(a+c)", u(&b, &u(&a, &c))),
+        ("(a+b)+c", union("ab, c", &union("ab", &a, &b), &c)),
+        ("c+(a+b)", union("c, ab", &c, &union("ab", &a, &b))),
+        ("c+(b+a)", union("c, ba", &c, &union("ba", &b, &a))),
+        ("(b+a)+c", union("ba, c", &union("ba", &b, &a), &c)),
+        ("a+(b+c)", union("a, bc", &a, &union("bc", &b, &c))),
+        ("a+(c+b)", union("a, cb", &a, &union("cb", &c, &b))),
+        ("(c+b)+a", union("cb, a", &union("cb", &c, &b), &a)),
+        ("(a+c)+b", union("ac, b", &union("ac", &a, &c), &b)),
+        ("b+(a+c)", union("b, ac", &b, &union("ac", &a, &c))),
     ] {
         let lcs = line_contacts(&body);
         if lcs.len() != 2 {
@@ -488,38 +490,74 @@ fn a_row_of_rods_builds_in_every_union_association() {
     );
 }
 
-/// **Two caps that are not one plane refuse**: two kissing rods, one a
-/// half unit taller, so at the top the line leaves one rod's face while
-/// the other runs on. That end's caps are parallel and apart along the
-/// line, no touch of the two rims bounds it, and the kiss refuses typed,
-/// in either union order, at every tolerance row.
-#[test]
-fn a_kiss_whose_caps_stand_apart_along_the_line_refuses() {
-    let short = slab(vec![circle((0.0, 0.0), 1.0, PI / 2.0)]);
-    let tall = slab_h(vec![circle((2.0, 0.0), 1.0, PI / 2.0)], 1.5);
-    for (order, body) in [
-        ("short, tall", u(&short, &tall)),
-        ("tall, short", u(&tall, &short)),
-    ] {
-        let lcs = line_contacts(&body);
-        assert_eq!(lcs.len(), 1, "{order}: one line contact");
-        let refused =
-            fillet_edges(&body, &[Meet::Contact(lcs[0])], 0.05, tol()).expect_err("the kiss");
-        assert!(
-            matches!(
-                refused.error,
-                BlendError::ContactUnbuilt {
-                    why: sweep::blend::ContactUnbuilt::Ends,
-                    ..
-                }
+/// A unit rod resting on a plate of half-width `half` (`y ≤ 0`), the
+/// rod's caps turned by `th` radians about the y axis, which keeps the
+/// plate's top face `y = 0` and so the touch exact.
+fn rod_tilted_on_a_plate(half: f64, th: f64) -> (AtRestBody<f64>, AtRestBody<f64>) {
+    let plate = slab(vec![rect(-half, -1.0, half, 0.0)]);
+    let rod = finished(
+        "a tilted rod",
+        extruded(
+            sketch_from_axes(
+                Point3::new(-0.5 * th, 0.0, 0.0),
+                Vec3::new(1.0, 0.0, -th),
+                Vec3::new(0.0, 1.0, 0.0),
+                tol(),
             ),
-            "{order}: refuses Ends: {:?}",
-            refused.error
-        );
-    }
+            vec![circle((0.0, 1.0), 1.0, 0.3)],
+            1.0,
+            tol(),
+        ),
+        tol(),
+    );
+    (plate, rod)
 }
 
-/// `x ∪ y`, which builds.
-fn u(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> AtRestBody<f64> {
-    try_union(x, y).expect("the union builds")
+/// **Two caps that are not one plane over their extent refuse typed**: a
+/// rod whose caps are tilted a few 1e-10 rad, resting on a plate 50 or
+/// 500 units wide. At the band's arm the tilt reads square, but the
+/// plate's cap reaches far enough that the rod's cap plane leaves it by
+/// more than the tolerance at the plate's far rim; the union leaves the
+/// four caps on four stored planes. Each end's caps are decided not one
+/// plane (`fillet3_contact_caps_one_plane`) and the kiss refuses
+/// `ContactUnbuilt::Caps`, in either union order (the plate's cap stays
+/// in one, the rod's in the other). On a plate 2 wide the same tilt is
+/// one plane within the tolerance, and builds.
+#[test]
+fn caps_tilted_apart_across_a_wide_plate_refuse_caps() {
+    let mut fails = Vec::new();
+    for (half, th, builds) in [
+        (50.0, 3e-10, false),
+        (500.0, 1e-10, false),
+        (500.0, 3e-10, false),
+        (2.0, 3e-10, true),
+    ] {
+        let (plate, rod) = rod_tilted_on_a_plate(half, th);
+        for (order, body) in [
+            ("plate, rod", union("plate, rod", &plate, &rod)),
+            ("rod, plate", union("rod, plate", &rod, &plate)),
+        ] {
+            let what = format!("half={half} th={th:e} {order}");
+            let [c] = line_contacts(&body)[..] else {
+                fails.push(format!("{what}: one line contact"));
+                continue;
+            };
+            let (o, bad) = fillet(&what, &body, &[Meet::Contact(c)], 0.2);
+            match (o, builds) {
+                (Outcome::Refused(v), false) if v == "ContactUnbuilt::Caps" => {}
+                (Outcome::Built(_, dv), true)
+                    if close(dv, 2.0 * rod_horn(0.2)) && bad.is_empty() => {}
+                (Outcome::Built(_, dv), _) => {
+                    fails.push(format!(
+                        "{what}: built dV {dv}, {bad:?}, want built={builds}"
+                    ));
+                }
+                (Outcome::Refused(v), _) => {
+                    fails.push(format!("{what}: refused {v}, want built={builds}"));
+                }
+            }
+        }
+    }
+    report("tilted caps", &fails);
+    assert!(fails.is_empty());
 }

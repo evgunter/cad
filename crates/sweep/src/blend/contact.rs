@@ -25,12 +25,14 @@
 //! ends are where the touch leaves the two pieces' faces, and the body
 //! records each as a touch of their boundary cells: the two records
 //! whose cells bound one side's cell each. Each end runs into one plane
-//! face per side, its cap, and the two caps are one plane by geometry,
-//! not by surface key: each holds its end cell, the two cells touch there,
-//! and each cap is decided square to the line (`battery::contact_caps_square`),
-//! so both are the plane square to the line through the touch. A union may
-//! leave them on two stored planes; the band is cut off there, as a ruled
-//! band is at its caps, and the surgery fuses the two caps across the line,
+//! face per side, its cap. The two caps are one plane by geometry, not
+//! by surface key: the battery decides each cap's plane through the
+//! touch and square to the line over the cap's whole extent
+//! (`battery::contact_caps_square`, `fillet3_contact_caps_one_plane`),
+//! so a union that left them on two coplanar stored planes builds as one
+//! that left them on one, and two caps that are not one plane refuse
+//! [`ContactUnbuilt::Caps`]. The band is cut off there, as a ruled band
+//! is at its caps, and the surgery fuses the two caps across the line,
 //! restating the rims of the one that goes on the plane of the one that
 //! stays.
 
@@ -261,11 +263,15 @@ fn contact_ends<T: Decide>(
 /// Where the line `(origin, dir)` (`dir` a unit) leaves `cell`: a
 /// vertex's point, or the foot on the line of an edge's start point.
 ///
-/// The foot is the crossing exactly when the edge lies in a plane square
-/// to the line, and an end that is built runs into such a plane: its
-/// caps are decided square ([`ContactUnbuilt::Caps`]) before the band is
-/// minted. So no crossing is solved, and nothing divides by a cosine
-/// that could vanish.
+/// The start point may stand far from the touch (a plate's rim runs the
+/// plate's width), so the foot is the crossing only where the whole cap
+/// the edge bounds lies in one plane square to the line through it. An
+/// end that is built does: before the band is minted, the battery
+/// decides each cap's plane through this point and square to the line
+/// at the cap's reach from it (`fillet3_contact_caps_one_plane`), which
+/// bounds the far start point's distance from that plane by the band,
+/// and refuses [`ContactUnbuilt::Caps`] otherwise. So no crossing is
+/// solved, and nothing divides by a cosine that could vanish.
 fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,

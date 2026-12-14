@@ -23,7 +23,9 @@
 //! 4. Per end: the two caps become one face, a cross-shell `kfmrh`
 //!    fusing the shells where they are two faces ([`fuse`]): the cap whose
 //!    touch lies on one of its rings (a bore the other piece rests in)
-//!    stays, and every ring of the cap that goes is carried across; then
+//!    stays, every ring of the cap that goes is carried across, and the
+//!    rims of the cap that goes are restated on the plane of the cap that
+//!    stays (its stored plane may be another key); then
 //!    per crescent the
 //!    end arc in that face between its two feet, an `mekr` where the feet
 //!    stand in two of its loops and an `mef` (its new face the side
