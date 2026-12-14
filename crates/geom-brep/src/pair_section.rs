@@ -4098,6 +4098,13 @@ impl<T: Decide> CarriedComponent<T> {
     /// widen the carrier's points within the reading of the site by twice
     /// itself, and only a fitted component has one, on a spline carrier,
     /// which returns above. A conic component with a pad is a desync.
+    ///
+    /// `along` is the foot's reach along the carrier, read at the stop end
+    /// alone: `t` is read in the turn at or above the span's start
+    /// (`at_or_above`), so a candidate within `along` below the start
+    /// stands a turn on, past the stop, where the stop end's readings meet
+    /// it. Owed: the start side read in its own right
+    /// (`work/scalar/readers-of-a-foots-place-along-do-not-take-its-reach.md`).
     fn within_span(&self, t: T, along: f64, band: Band) -> Result<Option<T>, SiteRefusal> {
         // An open conic component, read in its carrier's own period.
         let (Some(_), Some(turn), false) =
@@ -4902,6 +4909,46 @@ mod wiring {
             matches!(at(0.25, 0.1), Err(super::SiteRefusal::Desync(_))),
             "off every box: {:?}",
             at(0.25, 0.1)
+        );
+    }
+
+    /// **A site on a carrier past the session box is read for every
+    /// candidate its foot admits**: an arc along `+x` 2 km out, carried
+    /// with a pad. Its foot holds only a band, so it is posed against the
+    /// box standing in for the run's rounding reach `R`, and is shallow:
+    /// its reach is about twice the band's escalation, and the site's
+    /// along-residual with that reach is not in the zero
+    /// (`section_site_foot_along`), so a site on the arc escalates rather
+    /// than read at the one foot drawn. Red under
+    /// `ONE_FOOT_MUTANT=foot-along-without-reach`. `R` is owed to this
+    /// path (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
+    #[test]
+    fn a_site_on_a_carrier_past_the_box_is_read_for_every_candidate() {
+        use geom_core::Point3;
+        let origin = Point3::new(2000.0, 0.0, 0.0);
+        let component = super::CarriedComponent {
+            witness: Point3::new(2000.5, 0.0, 0.0),
+            boxes: vec![super::PadBox {
+                lo: [2000.4, -1e-2, -1e-2],
+                hi: [2000.6, 1e-2, 1e-2],
+                pad: 1e-3,
+                node: None,
+            }],
+            runs: Vec::new(),
+            carrier: geom::Curve3::line(origin, geom_core::UnitVec3::exact_x()),
+            span: (0.0, 1.0),
+            shape: super::ComponentShape::Open {
+                ends: super::ComponentEnds::default(),
+            },
+            certificate: None,
+            winds: [false, false],
+            pad: 1e-3,
+            reach: 0.0,
+        };
+        let got = component.reads(Point3::new(2000.5, 0.0, 0.0), band());
+        assert!(
+            matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(super::SITE_FOOT_ALONG)),
+            "{got:?}"
         );
     }
 
