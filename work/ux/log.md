@@ -1175,3 +1175,23 @@ Boolean tool's operand reading, but it can be checked by driving it.
 `a-profile-edit-that-fails-lands-anyway` is marked dispatched to
 `ux/failed-profile-loops`, which is building it as PR 9163. The board
 still showed it as open.
+
+## 2026-12-14 — 9212 merged
+
+PR 9212 (`ux/pattern-member-pick`) merged at 38d4d93da4 on a green
+gate, after the orchestrator's read of round 2:
+- "every member" now arrives last in the row, with a test that the
+  clicked button keeps its rect;
+- the row's answer goes through one door, `Tools::choose_members`;
+- `MemberRow` is a struct.
+
+Closes `subtracting-a-pattern-takes-only-the-member-clicked`.
+
+Review record:
+- FULL review on Opus. Its tests are on
+  `ux/pattern-member-pick-reviewer-tests`, merged into the branch.
+- Fix round 1 re-decides a clicked read at each re-seat (`Chosen`),
+  splits `Seat::IntersectMember` out (a click there reads the member
+  clicked, a unilateral call put to Ev as an FYI on 9153), and gives
+  back "every member".
+- Round 2 is the sideways-arrival fix.
