@@ -1,6 +1,6 @@
 # Designer B: round 5, as delivered (2026-12-14, about 01:50Z)
 
-Shown report A's round 4 by label (`~/.local/share/cad-work/scalar-fork-map-round5/report-A.md`), and asked to settle the reader facts by the calls, whether each representation can pay the rounding, one sentence, and a final representation. Harness usage is read from the task notification when it lands.
+Shown report A's round 4 by label (`~/.local/share/cad-work/scalar-fork-map-round5/report-A.md`), and asked to settle the reader facts by the calls, whether each representation can pay the rounding, one sentence, and a final representation. Harness usage, cumulative: 318,299 tokens (round 5 alone about 14,971 tokens, 4 tool uses, 64 s).
 
 ## For Ev
 
