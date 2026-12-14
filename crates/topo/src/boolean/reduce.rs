@@ -11998,17 +11998,15 @@ mod end_rule_rows {
         }
     }
 
+    /// A spline verdict and the refusal it carries, as the offset row reads it.
+    type R1Read = (SpanVerdict<f64>, Option<BooleanError>);
+
     /// Review r1 (delta): [`the_spline_count_reads_a_joined_end_through_the_trim`]'s
     /// cubic and brick, both moved `y` metres along the world's `y`. The
     /// geometry is the same: the cubic starts `18K·ε` outside the top
     /// face's edge at `x = 0`, on the plane within its zero, and its own
     /// zero stands `2K·ε` inside the edge. Its verdict, or its refusal.
-    fn r1_joined_cubic_at(
-        y: f64,
-    ) -> (
-        f64,
-        Result<(SpanVerdict<f64>, Option<BooleanError>), BooleanError>,
-    ) {
+    fn r1_joined_cubic_at(y: f64) -> (f64, Result<R1Read, BooleanError>) {
         use geom_core::spline::KnotVector;
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();

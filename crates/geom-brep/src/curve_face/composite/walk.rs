@@ -865,7 +865,7 @@ fn closed<T: Decide>(
         (Ok(Some(a @ (Sign::Positive | Sign::Negative))), Ok(None)) if joined == Some(false) => {
             (*a, Some(false))
         }
-        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(diag.clone())),
+        (Err(diag), _) | (_, Err(diag)) => return Err(CompositeRefusal::Escalated(*diag)),
         _ => return Err(Unsettled::Meter { row }.into()),
     };
     let read = |t: T| match side(t) {
