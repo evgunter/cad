@@ -142,7 +142,13 @@ pub(crate) fn sin_cos(x: f64) -> (Q, Q) {
         term = ((term * &fixed) >> FIX) / BigInt::from(k);
     }
     let one = BigInt::from(1) << FIX;
-    (Q { n: sin, d: one.clone() }, Q { n: cos, d: one })
+    (
+        Q {
+            n: sin,
+            d: one.clone(),
+        },
+        Q { n: cos, d: one },
+    )
 }
 
 /// `line`, the coefficients of a degree-`p` spline on `knots`, with
