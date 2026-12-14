@@ -3176,19 +3176,9 @@ fn loop_polygon(
             // `S(P(t_i))`: the envelope of a fit bounds how far another
             // admissible fit could lie, so the corner reads for every one
             // (DL5.2).
-            Pcurve::General(_) | Pcurve::Fitted(_) if nurbs_chart => {}
-            // Off a spline chart the class has no meaning: no mint
-            // produces a spline chart image for an analytic carrier.
-            // `EdgeDescriptionSpec::chart_image` is public and will
-            // ACCEPT one, so this arm is what meets a hand-declared
-            // cache rather than a shape the at-rest mint pass yields.
-            Pcurve::General(_) | Pcurve::Fitted(_) => {
-                return Err(TessellateError::UnsupportedCurve {
-                    edge: he.edge,
-                    note: "trimmed face half-edge carries a GENERAL or FITTED curve-in-UV \
-                           pcurve on an analytic chart — the class is a spline chart's \
-                           image and no mint produces it elsewhere",
-                });
+            net @ (Pcurve::General(_) | Pcurve::Fitted(_)) => {
+                net_walks(net, nurbs_chart)
+                    .map_err(|note| TessellateError::UnsupportedCurve { edge: he.edge, note })?;
             }
         }
         let ids = chords
@@ -3883,6 +3873,36 @@ fn walk_face(
     })
 }
 
+/// **Whether the trim walk takes a net image** (`Pcurve::General`, a
+/// stated net, or `Pcurve::Fitted`, a fit), and the refusal's note where
+/// not: on a spline chart both walk alike, since the walk reads `eval` at
+/// the shared chord parameters and the corner's `δ + ε` charges the row's
+/// envelope, which for a fit bounds how far another admissible fit could
+/// lie (DL5.2). Off a spline chart the class has no meaning: no mint
+/// produces a spline chart image for an analytic carrier, and
+/// `EdgeDescriptionSpec::chart_image` is public, so this is what meets a
+/// hand-declared cache.
+///
+/// No built body meshes a fit in the suites; the body that would is
+/// `a_lofted_cylinder_less_a_ball_holds_its_volume`'s, whose cut walls
+/// carry fits. Its row is `tests::a_fit_walks_as_a_stated_net_on_a_spline_chart`.
+fn net_walks<T: geom_core::Real>(net: &Pcurve<T>, nurbs_chart: bool) -> Result<(), &'static str> {
+    #[cfg(test)]
+    if matches!(net, Pcurve::Fitted(_))
+        && option_env!("PCERT_RADIAL_PAIR_MUTANT") == Some("mesh-fit-unwalked")
+    {
+        return Err("mutant: a fit refused by the trim walk");
+    }
+    let _ = net;
+    if nurbs_chart {
+        Ok(())
+    } else {
+        Err("trimmed face half-edge carries a GENERAL or FITTED curve-in-UV pcurve on an \
+             analytic chart — the class is a spline chart's image and no mint produces it \
+             elsewhere")
+    }
+}
+
 #[cfg(test)]
 #[path = "trimmed_collapsed_rows.rs"]
 mod collapsed_rows;
@@ -3890,6 +3910,48 @@ mod collapsed_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod tests {
+    /// **A fit walks as a stated net on a spline chart, and refuses off
+    /// one** ([`super::net_walks`]): the lane's fit of the diagonal of the
+    /// bilinear identity patch, and a stated net of its numbers. Built
+    /// with `PCERT_RADIAL_PAIR_MUTANT=mesh-fit-unwalked`, the fit refuses.
+    #[test]
+    fn a_fit_walks_as_a_stated_net_on_a_spline_chart() {
+        use geom_core::Point3;
+        use geom_core::spline::KnotVector;
+        use std::sync::Arc;
+        let unit = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let chart = geom::Surface::Nurbs(Arc::new(
+            geom::NurbsSurface::new(
+                unit(),
+                unit(),
+                [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)]
+                    .map(|(x, y)| Point3::new(x, y, 0.0))
+                    .to_vec(),
+                vec![1.0; 4],
+            )
+            .unwrap(),
+        ));
+        let carrier = geom::Curve3::line(
+            Point3::new(0.1, 0.1, 0.0),
+            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+                core::f64::consts::FRAC_1_SQRT_2,
+                core::f64::consts::FRAC_1_SQRT_2,
+                0.0,
+            )),
+        );
+        let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+        let row = geom_brep::FittedLane::<f64>::certified()
+            .general_image(&carrier, (0.0, 0.8), &chart, band)
+            .expect("the lane fits the diagonal");
+        let fit = row.pcurve();
+        assert!(matches!(fit, geom_brep::Pcurve::Fitted(_)), "{fit:?}");
+        let stated = geom_brep::Pcurve::General(Arc::clone(fit.net().unwrap()));
+        for net in [fit, &stated] {
+            assert_eq!(super::net_walks(net, true), Ok(()), "walks on a spline chart");
+            assert!(super::net_walks(net, false).is_err(), "refuses off one");
+        }
+    }
+
     use super::{
         ChordPass, Creases, FixedVertexHandle, Node, SpadePoint, TessellateError, TrimPolygon,
         chain_creases, one_location_per_branch,

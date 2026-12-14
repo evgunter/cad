@@ -17,8 +17,9 @@ use super::Pcurve;
 /// at the run's band, the one its readers are handed: the mint, the
 /// carried rows, a split's children and a row read at rest each check at
 /// the band of the pass that reads them, so the reader's band is the
-/// stored value's. Should a row be stored at another band, it carries it
-/// and this reads that one.
+/// stored value's. No reader is handed a row certified at another
+/// band; one that is would read the row's own band, which its certificate
+/// records, not its own.
 ///
 /// Read only off the arm ([`FitAllowance::of_image`]), so a reader asks
 /// the image what it is and no flag restates it.
