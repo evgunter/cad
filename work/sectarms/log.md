@@ -1305,3 +1305,17 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
     - the plane lane gives the same public answer.
   - **The lane:** states the change plainly in the body.
   - **The reviewer:** checks that the empty is truly certified, and that no consumer builds a wrong body from it.
+
+## 2026-12-14 — Join last layer: PR 9283 open; review dispatched; 7537 lane prodded
+
+- **PR 9283** (`sectarms/join-retire-plane-wall`, head `18b3589528`), hosted CI green.
+- **Measured on main:** no NURBS wall reaches `PlaneWall`/`WallPlane` at any ε.
+- **The remaining route:** a plane × spline edge germ along a curved edge reached the kind dispatch and refused `CurvedBooleanUnsupported` (8 census runs).
+  - It now rides the carried component (`plane_spline`).
+  - Those 8 runs stop at `Unminted(WallRegion)` instead.
+- **Tracker:**
+  - the unit is closed;
+  - filed `a-spline-walls-rim-flush-on-a-plane-face-mints-no-carried-arc` (P1; it refused on main too);
+  - filed `a-conic-edge-inside-a-spline-face-takes-the-edge-plane-lane…` (P2).
+- **Fable full review dispatched** (`review-9283.md`); subscribed to the PR.
+- **PR 7537:** its fix-pass lane went idle at 14:26 with hosted CI red (gate, kernel, app, slow set), so I prodded it at 15:20.
