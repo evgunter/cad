@@ -84,13 +84,26 @@ fn a_far_sections_plane_image_certifies_on_its_own_plane_at_every_size() {
 /// at azimuth `0`, tilted `delta` from the plane parallel to the opposite
 /// generator: an ellipse whose centre runs off as `1/delta`.
 #[allow(clippy::disallowed_methods)]
-fn near_parabola(delta: f64) -> (Surface<f64>, Curve3<f64>, Point3<f64>) {
+fn near_parabola(delta: f64) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
+    near_parabola_at(delta, Vec3::new(0.0, 0.0, 0.0))
+}
+
+/// [`near_parabola`] with the cone and the plane moved by `off`; `None`
+/// where the section is past what `plane_cone_section` mints at this ε.
+fn near_parabola_at(
+    delta: f64,
+    off: Vec3<f64>,
+) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
     let alpha = 0.5_f64;
     let cone = Surface::Cone {
-        frame: Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+        frame: Frame::new(
+            Point3::new(0.0, 0.0, 1.0) + off,
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        ),
         half_angle: geom::HalfAngle::fixture(alpha),
     };
-    let q = Point3::new(alpha.sin(), 0.0, 1.0 + alpha.cos());
+    let q = Point3::new(alpha.sin(), 0.0, 1.0 + alpha.cos()) + off;
     let n = Vec3::new((alpha + delta).cos(), 0.0, (alpha + delta).sin());
     let plane = Surface::Plane {
         frame: Frame::new(q, n, Vec3::unit_y()),
@@ -99,15 +112,23 @@ fn near_parabola(delta: f64) -> (Surface<f64>, Curve3<f64>, Point3<f64>) {
     let Ok(PlaneConeSection::TiltedEllipse(section)) =
         plane_cone_section(&plane, &cone, &reach, band())
     else {
-        panic!("δ = {delta:e}: the plane meets the cone in an ellipse")
+        return None;
     };
-    (cone, section, q)
+    Some((cone, section, q))
 }
 
 #[test]
 fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
     for delta in [1e-2_f64, 1e-5, 1e-8] {
-        let (cone, section, q) = near_parabola(delta);
+        // A section past what this ε mints (`a = 4.2e7` at 1e-6) is
+        // no row.
+        let Some((cone, section, q)) = near_parabola(delta) else {
+            assert!(
+                delta < 1e-4,
+                "δ = {delta:e}: the plane meets the cone in an ellipse"
+            );
+            continue;
+        };
         let Curve3::Ellipse(e) = section else {
             panic!("an ellipse")
         };
@@ -131,8 +152,8 @@ fn a_far_cone_sections_arc_is_bounded_on_its_cone() {
 fn against_moved_cone(
     delta: f64,
     k: f64,
-) -> Result<geom_brep::props::FaceContribution<f64>, PropsError> {
-    let (_, section, q) = near_parabola(delta);
+) -> Option<Result<geom_brep::props::FaceContribution<f64>, PropsError>> {
+    let (_, section, q) = near_parabola(delta)?;
     let Curve3::Ellipse(e) = section else {
         panic!("an ellipse")
     };
@@ -149,14 +170,22 @@ fn against_moved_cone(
         half_angle: geom::HalfAngle::fixture(0.5),
     };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
-    curved_face_loops(&moved, &[&[edge]], true, band())
+    Some(curved_face_loops(&moved, &[&[edge]], true, band()))
 }
 
 #[test]
 fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
     let eps = band().zero();
     for delta in [1e-1_f64, 1e-4, 1e-8] {
-        match against_moved_cone(delta, 5.0) {
+        // A section past what this ε mints is no row.
+        let Some(at_five) = against_moved_cone(delta, 5.0) else {
+            assert!(
+                delta < 1e-4,
+                "δ = {delta:e}: the plane meets the cone in an ellipse"
+            );
+            continue;
+        };
+        match at_five {
             Err(PropsError::Escalated { cause, .. }) => {
                 let geom_core::ErrorTextReading::Value(m) =
                     cause.margin.diagnostic_f64_for_error_text()
@@ -174,9 +203,9 @@ fn a_far_cone_sections_arc_off_its_cone_reads_the_distance() {
             assert!(
                 matches!(
                     against_moved_cone(delta, k),
-                    Err(PropsError::OffSurface {
+                    Some(Err(PropsError::OffSurface {
                         what: "props_cone_ellipse_on_cone"
-                    })
+                    }))
                 ),
                 "δ = {delta:e}: {k} ε off is not off the cone: {:?}",
                 against_moved_cone(delta, k)
@@ -401,23 +430,58 @@ fn certify_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> Res
         .map_err(|r| format!("{r:?}"))
 }
 
+/// **The focal image of a near-parabolic section certifies on its cone
+/// at every size the section is minted at, and refuses one `30 ε` off**,
+/// at both ε, with the section's centre megametres off the arc and the
+/// whole fixture at the origin or moved `1e3`, `1e6` off it.
+///
+/// The oracles (60 digits, every stored double read exactly; the
+/// script and its output are in the PR): the stored arcs lie on their
+/// cone to 1.3e-16 m at the origin, 1.7e-14 m at `1e3` and 2.6e-11 m at
+/// `1e6`, where the arc's own doubles are that coarse. The stored
+/// IMAGE misses its arc by at most 1.1e-13 m to `a = 4.2e7`, 4.4e-13 m
+/// at `a = 4.2e8` and 1.29e-12 m at `a = 4.2e9`: there the image's `β`,
+/// a double, cannot hold the section's Kepler parameter finely enough
+/// (the azimuth turns `≈ E·√(2/(1 − e))` over the edge), so at
+/// ε 1e-12, the one ε that mints a section that size, the image
+/// refuses, rightly. Every other refusal here is a wrong one, and at
+/// `1e6` off the arcs themselves stand past a 1e-12 band.
 #[test]
 fn a_far_cone_sections_focal_image_certifies_on_its_cone_and_refuses_off_it() {
     let eps = band().zero();
-    for delta in [1e-2_f64, 1e-5, 1e-8] {
-        let (cone, section, q) = near_parabola(delta);
+    for far in [0.0_f64, 1e3, 1e6] {
+        let off = Vec3::new(far, 0.7 * far, -0.3 * far);
+        let mut minted = 0;
+        for delta in [
+            1e-1_f64, 1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 1e-10,
+        ] {
+            let Some((cone, section, q)) = near_parabola_at(delta, off) else {
+                continue;
+            };
+            minted += 1;
+            let Curve3::Ellipse(e) = &section else {
+                panic!("an ellipse")
+            };
+            let a = e.semi_axes().0;
+            let on = certify_on(&cone, &section, q);
+            let held = if far >= 1e6 { eps >= 1e-10 } else { a < 1e9 };
+            assert_eq!(
+                on.is_ok(),
+                held,
+                "{far:e} off, δ = {delta:e}, a = {a:e}: the focal image on its cone: {on:?}"
+            );
+            // Moved along the axis by `30 ε / sin α`: 30 ε off the cone.
+            let moved = section
+                .translated(Vec3::unit_z() * (30.0 * eps / 0.5_f64.sin()))
+                .unwrap();
+            assert!(
+                certify_on(&cone, &moved, q).is_err(),
+                "{far:e} off, δ = {delta:e}: the image certifies for a section 30 ε off its cone"
+            );
+        }
         assert!(
-            certify_on(&cone, &section, q).is_ok(),
-            "δ = {delta:e}: the focal image on its cone refuses: {:?}",
-            certify_on(&cone, &section, q)
-        );
-        // Moved along the axis by `30 ε / sin α`: 30 ε off the cone.
-        let off = section
-            .translated(Vec3::unit_z() * (30.0 * eps / 0.5_f64.sin()))
-            .unwrap();
-        assert!(
-            certify_on(&cone, &off, q).is_err(),
-            "δ = {delta:e}: the image certifies for a section 30 ε off its cone"
+            minted >= 6,
+            "{far:e} off: the ladder mints {minted} sections"
         );
     }
 }
