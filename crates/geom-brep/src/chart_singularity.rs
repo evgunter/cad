@@ -720,16 +720,26 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
     }
 }
 
-/// Whether `a` is definitely below `b`, an exact order: a heuristic
-/// choice of which sample or vertex to decide, never a decision itself.
+/// Whether `a` is definitely below `b`, an exact order on the
+/// enclosure's sign read outside the log (ledger row F53). It only orders
+/// candidates to read (the vertex tested, the sample kept, a span halved
+/// or a step bisected), and each answer is decided and logged on the
+/// candidate's own reading (`chart_singularity_at_vertex`,
+/// `on_boundary`, `chart_singularity_sampled_clear`,
+/// `chart_singularity_loop_side`). So another order can change what is
+/// read, how far a walk refines, and whether the site answers or refuses
+/// (a farther corner refused in band where a nearer one is at the point,
+/// a span settled unclear where halving it again might clear it), never
+/// what a reading decides. A tie is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
     matches!(
-        decide(
+        geom_core::k_stats::choose_at(
             "chart_singularity_nearer",
             Margin::sign_of(a - b),
+            "F53",
             Band::enclosure_sign()
         ),
-        Ok(Sign::Negative)
+        geom_core::k_stats::Pick::Negative
     )
 }
 
@@ -1733,6 +1743,48 @@ mod refusal_rows {
         assert!(
             matches!(got, Climb::Undecided(Unread::Carrier { .. })),
             "{got:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod order_rows {
+    use geom_core::interval::Interval;
+
+    use super::below;
+
+    /// **The order that chooses what to read logs nothing, at either
+    /// lane** (ledger row F53): two corners at one distance, a tie `f64`
+    /// decides exactly and an enclosure straddles, leave no row in the
+    /// record, and a definite order still orders. Red where `below`
+    /// decides on a logged door (`f64` then logs
+    /// `chart_singularity_nearer` Zero that the box lane cannot).
+    #[test]
+    fn the_order_that_chooses_what_to_read_logs_nothing() {
+        let logged = |work: &dyn Fn() -> bool| {
+            let (out, record) = geom_core::k_stats::detached(work);
+            (out, record.recorded().verdicts.len())
+        };
+        let tie = Interval::from_bounds(0.25, 0.25 + 1e-16);
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.25)),
+            (false, 0),
+            "a tie at f64"
+        );
+        assert_eq!(
+            logged(&|| below(tie, tie)),
+            (false, 0),
+            "a straddle at Interval"
+        );
+        assert_eq!(
+            logged(&|| below(0.25_f64, 0.5)),
+            (true, 0),
+            "an order at f64"
+        );
+        assert_eq!(
+            logged(&|| below(tie, Interval::from_bounds(0.5, 0.5))),
+            (true, 0),
+            "an order at Interval"
         );
     }
 }

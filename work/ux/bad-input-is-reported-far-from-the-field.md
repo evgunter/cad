@@ -2,10 +2,11 @@
 id: bad-input-is-reported-far-from-the-field
 kind: issue
 title: an unparsable value is reported in the toolbar in parser words, the field keeps the bad text, and Escape does not revert it
-status: review
+status: closed
 opened: 2026-12-11
 priority: P2
 cost: M
+closed: 2026-12-14
 pr: 9033
 branch: ux/editing
 ---

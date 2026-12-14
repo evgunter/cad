@@ -4185,3 +4185,35 @@ Taken:
   - The delta read is sent to the reviewer.
 - **Main's reds:** three `sweep` rows red at 1e-12 on a clean main (`b1dd121d96`), whose holding rows are closed. Filed to GREEN as `main-red-three-sweep-sliver-and-section-end-rows-red-at-1e-12-on-b1dd121d96`.
 - **Main's CI:** "prime the build cache" keeps losing its runner to shutdown signals (runs 49169755523, 49175267477, 49180681788). That is infrastructure, not code.
+
+## 2026-12-14 00:33 UTC: lane-partings closes
+
+- **The delta read approved the fix head f3872fec390.**
+  - The reviewer measured the tour row's hosted 281 → 356 s as runner noise: run alone at opt 1, new and old take ~232 s.
+  - ISOTAIL's limb-2 row is a true home for M13's 51.
+  - `held_in` in the polish is sound.
+- **The short pass (b168e79e418), which I read myself:**
+  - The polish docs now say that an iterate held at an end is that end, an enclosure, read as an upper bound.
+  - `k_stats::choose_at(.., band)` is the one door, with `choose` on the least band; `below` reads F53 on `Band::enclosure_sign()`.
+  - `held_in` lives at `geom::curves::held_in`. It stays `pub` because geom-brep reads it, and its doc no longer points downstream.
+- **The main merge:**
+  - CONIC's PR 9138 took F52, so this PR's ledger row is now F53.
+  - Main's PR 9136 rewrote `cylinder_rim_axial`, which supersedes this PR's item 7.
+- **CI:** hosted `gate ok` is green, slow set included. The `each_arc_verbs…` row no longer reds on main.
+
+## 2026-12-14 02:13 UTC: approx-slot closes
+
+- **Delta read:** APPROVE on dbbc4b57d9.
+  - keep-always reds 11 and keep-never reds the identity-carry row.
+  - All three stale plants bite.
+  - `certify` cannot be forged from outside the crate.
+  - The lane's New/Slot reason was accepted as true.
+- **The last short pass** (35a6026b45, merged with main as 7792d6d8db), which I read myself, takes every item:
+  - D1: the certified case holds `Arc<ApproxSurface>`. A crate-level `Described` (plain | approx) is what the mint returns, so the five impossible arms are gone. An exact offset of Approx refuses as `ApproxNesting`.
+  - D2: the by-value compares are renamed `same_values`.
+  - D3: `chord_join`'s kind check spells out all eight arms.
+  - D4 and NOTE-B are fixed.
+  - NOTE-C: `SurfaceSlot` leaves `NOT_DOORS` entirely, since no production code calls `certify`.
+- **Filed:** the curve/surface `same_content` naming mismatch, as P3 row `same-content-means-by-value-on-a-curve-and-by-address-on-a-surface`.
+- **Hosted run 49194012915:** green except main's filed reds (three 1e-12 sweep rows, and fan-mev in the slow set).
+- **Two-doors (PR 9104):** at the reset it carries the coupling notes from the 22:15Z entry.

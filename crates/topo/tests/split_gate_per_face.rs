@@ -67,7 +67,7 @@ fn unarmed_tops() -> Vec<Surface<f64>> {
             ring: geom::RingTorus::fixture(0.2, 0.05, geom_core::Tol::witness()),
         },
         Surface::Nurbs(Arc::new(bowed_patch())),
-        Surface::Approx(approx),
+        Surface::Approx(Arc::clone(approx.surface())),
     ]
 }
 
@@ -77,14 +77,24 @@ fn cube_topped(surface: Surface<f64>) -> (Body<f64>, FaceKey) {
     let cube = common::geometric_cube::<f64>(Tol::witness());
     let mut body = cube.body;
     common::describe_as_intersections(&mut body, Tol::witness());
-    body.set_face_surface_unvouched_for_tests(
-        cube.seed.face,
-        FaceSurface::New {
+    // An approximating top goes on with the certificate its fit derives.
+    let spec = match &surface {
+        Surface::Approx(approx) => FaceSurface::Slot {
+            slot: topo::SurfaceSlot::certify(
+                approx.spec(),
+                geom_brep::OffsetFitLane::fit(),
+                Tol::witness(),
+            )
+            .expect("the bowed patch's offset certifies"),
+            sense: true,
+        },
+        _ => FaceSurface::New {
             surface,
             sense: true,
         },
-    )
-    .unwrap();
+    };
+    body.set_face_surface_unvouched_for_tests(cube.seed.face, spec)
+        .unwrap();
     assert!(
         topo::finish(topo::Built::of(body.clone()), Tol::witness()).is_err(),
         "the swapped top is not a finished body"
