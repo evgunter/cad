@@ -1362,7 +1362,7 @@ fn hair(t: (f64, f64), within: (f64, f64)) -> (f64, f64) {
         return t;
     }
     let a = t.0;
-    let w = 8.0 * f64::EPSILON * a.abs().max(1.0);
+    let w = few_ulps(a);
     if a + w <= within.1 {
         (a, a + w)
     } else if within.0 <= a - w {
