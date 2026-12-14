@@ -749,7 +749,9 @@ enum Accounted {
     Tube,
     /// A boundary contact's certified region.
     Contact,
-    /// The regularity sweep's: `∇φ` bounded off zero over it.
+    /// The regularity sweep's: `∇φ` bounded off zero over it, or the
+    /// cell inside a decided critical point's region, which holds `∇φ`'s
+    /// one zero.
     Regular,
 }
 
@@ -858,8 +860,6 @@ struct SweepTally {
     excluded: u32,
     accounted: u32,
     contact: u32,
-    /// Cells the regularity sweep read regular.
-    regular: u32,
     refined: u32,
     max_depth: u32,
 }
@@ -939,10 +939,7 @@ fn sweep<C: SweepCell>(
                     stats.contact += 1;
                     return Step::Settled;
                 }
-                Some(Accounted::Regular) => {
-                    stats.regular += 1;
-                    return Step::Settled;
-                }
+                Some(Accounted::Regular) => return Step::Settled,
                 None => {}
             }
             // (iii) refine, unless we are at the floor.
@@ -1101,11 +1098,6 @@ impl UvRect {
         self.u.0 <= o.u.1 && o.u.0 <= self.u.1 && self.v.0 <= o.v.1 && o.v.0 <= self.v.1
     }
 
-    /// Whether `o` lies in the rectangle, sides included.
-    pub(crate) fn covers(self, o: Self) -> bool {
-        self.u.0 <= o.u.0 && o.u.1 <= self.u.1 && self.v.0 <= o.v.0 && o.v.1 <= self.v.1
-    }
-
     /// The wider side; `NaN` when either side is, so a NaN side fails
     /// the floor test rather than dropping out of it.
     fn width(self) -> f64 {
@@ -1147,7 +1139,8 @@ impl UvRect {
         }
     }
 
-    fn contained_in(self, o: Self) -> bool {
+    /// Whether the rectangle lies in `o`, sides included.
+    pub(crate) fn contained_in(self, o: Self) -> bool {
         o.u.0 <= self.u.0 && self.u.1 <= o.u.1 && o.v.0 <= self.v.0 && self.v.1 <= o.v.1
     }
 }
