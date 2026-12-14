@@ -142,7 +142,7 @@ fn a_fixture_past_the_session_box_is_refused_by_it() {
     crate::common::refused_by_the_box_or_limb_2(
         &format!("the {} ×700", f.name),
         (CY + R) * 700.0,
-        &[1e-12],
+        &[],
         revolved(&f, 700.0),
     );
 }

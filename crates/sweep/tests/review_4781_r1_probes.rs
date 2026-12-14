@@ -409,23 +409,10 @@ fn touch_pairs() -> Vec<(&'static str, Shape, Shape)> {
 /// [`past_f64_headroom`]. Prints each line; red on any other outcome.
 #[test]
 fn review_4781_touch_pairs_every_op() {
-    // Pinned since PR 5728 (limb 2 for every carrier): at ε = 1e-12 a
-    // cylinder fixture (extent 671, at its pair's far scale) refuses as
-    // limb 2's kernel limit, bound 1.33e-12
-    // (`work/shell/main-red-two-review-4781-rows-refuse-at-limb-2s-kernel-limit-since-5728`).
-    test_utils::pinned_red::row(
-        geom_core::Tol::witness().eps(),
-        &[1e-12],
-        "the review 4781 touch rows",
-        &[
-            "Op { source: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error: AnalyticRung3(KernelLimit { operand: Cylinder, bound: 1.333925562600302e-12",
-            "extent: 670.8203932499385",
-        ],
-        review_4781_touch_pairs_every_op_row,
-    );
+    review_4781_touch_pairs_every_op_row();
 }
 
-/// The row [`review_4781_touch_pairs_every_op`] runs, under its pin.
+/// The row [`review_4781_touch_pairs_every_op`] runs.
 fn review_4781_touch_pairs_every_op_row() {
     let eps = tol().get().eps;
     let mut bad = Vec::new();
@@ -474,7 +461,7 @@ fn a_touch_pairs_cylinder_past_the_session_box_is_refused_by_it() {
     crate::common::refused_by_the_box_or_limb_2(
         "the cylinder reaching 1001 m",
         1001.0,
-        &[1e-12],
+        &[],
         extruded_cyl(c.0, c.1, r, z.0, z.1),
     );
 }
