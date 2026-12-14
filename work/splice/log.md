@@ -2566,3 +2566,9 @@ To tell Ev: subtract nodes now publish their tools' contact rows.
 2026-12-14 19:26Z — **Ev on 9292: "sounds good"** (option A, drop the step-1 reuse). The row is set to dispatched for decision 2 alone, `[ev]` is off the title, and the answer is in the body. Merging at 4caf65af0d once its gate is green.
 
 2026-12-14 19:30Z — **PR 9292 MERGED** (e71b100601) with a green gate. DM4 now reads "A decision has one form", without the step-1 reuse.
+
+2026-12-14 22:03Z — **PR 9310** (lane H, decision 2) is up at 1f648d671c.
+- **Scope:** built (a), (b) margin-only, (c), (e) and option (1). `publishes_judged` is gone. The one review pin that moved is renamed `…_publish_their_contact_in_every_order`.
+- **Gates:** hosted green except the `gate ok` slow set, red on one row, `offer_rows::every_withdrawn_tolerance_stays_withdrawn`. It is red on main and held by an open GREEN row. demo-tour 28/28.
+- **Filed by H:** the 5e-9 slab volume move reproduces on main 9d7ab2580, so H filed it as GREEN P1 `main-red-two-slab-rows-pin-a-volume-the-union-no-longer-reads` (GREEN's to assign). Also filed SPLICE P2 `a-handed-fold-step-records-no-section-rows`.
+- **Review:** dispatched a FULL dual review, both reviewers Opus. R1 is session_01BJC3B5DaueQZSoFr2Hn8jg and R2 is session_01BJC3B1oz1cxN8qyRmTC4uu, both briefed on the PR's seven claims and Ev's condition.
