@@ -2,11 +2,13 @@
 id: the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane
 kind: issue
 title: The hold's give-back is painted a frame late, so the rows move as the pointer arrives
-status: dispatched
+status: closed
 opened: 2026-12-14
 priority: P1
 cost: M
 branch: ux/hold-on-scroll
+closed: 2026-12-14
+pr: 9262
 ---
 
 
