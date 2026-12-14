@@ -75,7 +75,14 @@ pub mod edge_wedge;
 pub mod enters;
 #[cfg(test)]
 mod exact_dyadic;
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(
+    not(test),
+    allow(
+        dead_code,
+        reason = "`test-support` reads the oracle's residual sign alone"
+    )
+)]
 mod exact_q;
 pub mod extent;
 pub mod fitted_lane;

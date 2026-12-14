@@ -19460,12 +19460,15 @@ mod properties_pane_tests {
             .find(|(run, _)| run == "stop")
             .map(|(_, rect)| rect.center())
             .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
-        // Clicked where it stands once the pointer is on it, as a person
-        // clicks it: the pointer arriving on a pane taller than its window
-        // can move the rows under it
-        // (`work/ux/the-hold-moves-the-rows-when-the-pointer-arrives-on-a-scrolling-pane.md`).
+        // Pressed where the frame before the pointer's arrival drew it:
+        // the room the hold gave back as the pointer left the pane is
+        // given back on that frame, not the arrival's.
         let arrived = driven.frame(vec![egui::Event::PointerMoved(stop)]);
-        let stop = Driven::only(&arrived, "stop");
+        assert_eq!(
+            Driven::only(&arrived, "stop"),
+            stop,
+            "row 2's stop stands where it stood as the pointer arrives on it"
+        );
         driven.click_at(stop);
         let stopped = runs(driven.quiet());
         assert!(
