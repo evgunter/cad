@@ -2663,6 +2663,16 @@ impl<T: Real> ReplayError<T> {
         Self { vocabulary, ..self }
     }
 
+    /// **The decision's story** ([`PathError::story`]), where the
+    /// refusal is the geometry's and its story is written.
+    #[must_use]
+    pub fn story(&self) -> Option<geom_core::Story<crate::path::PathLever>> {
+        match &self.kind {
+            ReplayErrorKind::Path(source) => source.story(),
+            ReplayErrorKind::Transition { .. } => None,
+        }
+    }
+
     /// What the replay read the program as, which a lattice refusal's
     /// sentence is said in ([`TipState::refused`]).
     #[must_use]

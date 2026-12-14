@@ -50,3 +50,7 @@ crates/viewer/src/sketch.rs :: tell :: source
 #
 # A `&dyn Display` its two callers pass already told in the notation.
 crates/profile/src/path.rs :: read_back_sentence :: miss
+#
+# What a clearance screen's room is measured to, in fixed words.
+crates/sweep/src/blend/mod.rs :: tell :: words
+crates/sweep/src/blend/mod.rs :: tell :: fit.room.words()

@@ -49,7 +49,7 @@ fn names_node<T: pncad::document::Say + ?Sized>(value: &T, node: RecipeNodeId) -
         .any(|run| match run {
             Run::ByTag(ByTag::Absent(_, id)) => *id == node,
             Run::Mention(mention) => mention.node().is_some_and(|said| said.id() == node),
-            Run::Words(_) | Run::ByTag(_) => false,
+            Run::Words(_) | Run::Told(_) | Run::ByTag(_) => false,
         })
 }
 

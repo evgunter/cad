@@ -950,7 +950,7 @@ impl<'a> Current<'a> {
     /// `None` where the node did not fail itself (`tree::own_error`).
     pub fn node(self, id: RecipeNodeId) -> Option<crate::recourse::Ran<'a>> {
         let error = tree::own_error(id, &self.run.evaluation)?;
-        Some(crate::recourse::Ran::node(self, &error.kind))
+        Some(crate::recourse::Ran::node(self, error))
     }
 
     /// The part files the session's current read names
@@ -2125,13 +2125,36 @@ impl DocSession {
         Some(row)
     }
 
+    /// **Each failed node's row, built once for the frame**: the rows
+    /// drawn `Failed` ([`tree::failed_rows`]) of the landed run, in the
+    /// rows' order, each with its offers. What the viewport's callouts,
+    /// the status section and the fields a failure's leads open all
+    /// read, so one failure is said from one row.
+    pub fn failed_rows(&self) -> Vec<(RecipeNodeId, TreeRow)> {
+        let Some(run) = &self.derived.landed else {
+            return Vec::new();
+        };
+        tree::failed_rows(&run.doc, &run.evaluation)
+            .into_iter()
+            .filter_map(|id| Some((id, self.node_row(id)?)))
+            .collect()
+    }
+
     /// **The recipe graph of the shown document** ([`RecipeGraph`]),
     /// each box wearing its node's row ([`Self::tree_rows`]).
     pub fn recipe_graph(&self) -> RecipeGraph {
+        self.recipe_graph_sharing(&[])
+    }
+
+    /// [`Self::recipe_graph`], each node among `built` wearing the row
+    /// the frame already built and dressed for it ([`Self::failed_rows`]),
+    /// as it is: the rest are built and dressed here.
+    pub fn recipe_graph_sharing(&self, built: &[(RecipeNodeId, TreeRow)]) -> RecipeGraph {
         let (doc, run) = self.rows_pair();
         let evaluation = run.map(|run| &*run.evaluation);
-        let mut graph = RecipeGraph::of(doc, evaluation, self.part_files());
-        self.dress(run, graph.rows_mut());
+        let mut graph = RecipeGraph::sharing(doc, evaluation, self.part_files(), built);
+        let shared = |row: &TreeRow| built.iter().any(|(id, _)| *id == row.id);
+        self.dress(run, graph.rows_mut().filter(|row| !shared(row)));
         graph
     }
 
@@ -2187,14 +2210,14 @@ impl DocSession {
         // run, and what it offers is read only off a current one.
         let current = self.current();
         for row in &mut rows {
-            row.offers = match current.and_then(|current| current.node(row.id)) {
-                Some(ran) => crate::recourse::offers(crate::recourse::Failure::Run(ran)).drawn,
-                None => tree::own_error(row.id, &run.evaluation)
-                    .map(|error| crate::recourse::node_words(&error.kind))
-                    .into_iter()
-                    .flatten()
-                    .map(crate::recourse::Offer::Unoffered)
-                    .collect(),
+            // Off the failure value the row already holds: one build of it
+            // per row per frame.
+            row.offers = match (&row.status, tree::own_error(row.id, &run.evaluation)) {
+                (tree::RowStatus::Failed { failure, .. }, Some(error)) => {
+                    let ran = current.filter(|current| current.node(row.id).is_some());
+                    crate::recourse::failure_offers(ran, failure, &error.kind)
+                }
+                _ => Vec::new(),
             };
             let Some(Node::InstantiatePart { doc_ref, .. }) = run.doc.node(row.id) else {
                 continue;
