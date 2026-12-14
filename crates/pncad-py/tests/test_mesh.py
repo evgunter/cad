@@ -71,7 +71,7 @@ def mesh_signed_volume(mesh):
 def unmatched_half_edges(mesh):
     """Directed triangle edges with no opposite twin.
 
-    A closed 2-manifold's triangles pair up: every directed edge
+    A mesh `check_mesh` passes pairs its triangles up: every directed edge
     `(i, j)` is matched by exactly one `(j, i)`. Empty means watertight
     AND consistently oriented — and it is decided on INDICES, which is
     what the shared position buffer buys: two faces meeting along a

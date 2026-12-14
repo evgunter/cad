@@ -2,8 +2,7 @@
 id: a-unions-fold-re-runs-the-pair-booleans-its-contact-judgement-already-ran
 kind: issue
 title: A union's fold re-runs every pair boolean its contact judgement already ran, so the joined teapot costs twice its joins
-status: parked
-blocked_on: [8684]
+status: open
 opened: 2026-12-06
 priority: P1
 cost: M
@@ -76,3 +75,22 @@ This is now a design fork for Ev. Two designers are weighing it before an `[ev]`
 - sharing sections across booleans is rejected (about 4 s of a 90 s boolean).
 
 The next cost is the per-step gate, filed as `a-unions-fold-gates-the-whole-accumulation-at-every-step`.
+
+## Ruled (Ev, PR 8684, 2026-12-14)
+
+DM4 (`crates/editor-core/REFERENCES.md`, "A decision has one form, and is
+made once") now holds both decisions of PR 8684:
+
+1. **The fold's first step is its list-order judgement.** Ev: "yes but
+   only if it doesn't require weird information flow or weird special
+   cases". The build must meet that condition. If the reuse needs a
+   channel the fold does not already have (a body routed around the
+   door, a second spelling of the step), or a special case beyond "the
+   first step's judgement ran in list order", stop and raise it on an
+   `[ev]` PR rather than land it.
+2. **A handed verdict builds what deciding it builds.** Ev: "sounds
+   good". This is the code-health change: the verdict carries its
+   deciding reading, so the three handed-vs-decided branches (section
+   rows, one-carrier glue, the handed-only rim guard) become one.
+
+2 is separable from 1 and can land first; 1 reads simplest on top of it.

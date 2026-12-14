@@ -67,7 +67,7 @@ curved porous parts measure it — the resumable per-shell sign walk above.
 
   Profile (callgrind, `sweep` `tangent_charts_shell_onto_their_closed_forms`):
   `point_in_faces` 81% of the solid's validate, within it `cast_ray` 52%
-  and `selection_reach` + `loop_extent_from` ≈40% — all per-(witness,
+  and `selection_ball` (then `selection_reach`) + `loop_extent_from` ≈40% — all per-(witness,
   shell) and q-dependent, so not cacheable across a shell's witnesses.
   Three `sweep` tests crossed the 0.5 s line and moved to the slow set in
   that PR: `tangent_charts_shell_onto_their_closed_forms` (0.43 → 1.17 s),

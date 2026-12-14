@@ -403,13 +403,17 @@ pub struct SplitReduction<T: Real> {
 /// and the margin of each curved edge the crossing reading found lying in
 /// the plane (`Pose::Lies`); and the operand's line edges lying in the
 /// plane, read before the null edges re-hang them on copies
-/// ([`on_lines`]).
+/// ([`on_lines`]); and each operand vertex decided ON at a margin
+/// whose neighbourhood leaves fewer than two runs on a side, with that
+/// margin, which a side holding it inside one of its section faces
+/// records a touch of ([`finish::Sides::minted_contacts`]).
 #[derive(Debug)]
 pub struct ReducedRows {
     rows: Vec<crate::Coincidence>,
     on_margins: SecondaryMap<VertexKey, MarginDiag>,
     lies: std::collections::BTreeMap<EdgeKey, MarginDiag>,
     on_lines: Vec<OnLine>,
+    one_run: Vec<(VertexKey, MarginDiag)>,
 }
 
 impl ReducedRows {
@@ -497,8 +501,9 @@ pub(in crate::splitting) struct OnLine {
 
 /// **The split's `SplitOn` row of operand cell `key` ON the plane**
 /// (the tool), decided at `margin`, in `rows`: a vertex whose
-/// neighbourhood leaves two runs on a side, or an edge lying in the
-/// plane a coincident pair of the split's runs over. Its index, the
+/// neighbourhood leaves two runs on a side, or one a side holds inside
+/// its section face, or an edge lying in the plane a coincident pair of
+/// the split's runs over. Its index, the
 /// cell's row once however many records cite it.
 pub(in crate::splitting) fn split_on_row<K: crate::lineage::LineageKey>(
     rows: &mut Vec<crate::Coincidence>,
@@ -1240,6 +1245,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
     let mut null_edges = Vec::new();
     let mut apex_germs = SecondaryMap::new();
     let mut coincidences = Vec::new();
+    let mut one_run = Vec::new();
     for &v in &on_vertices {
         let hood = neighborhood::classify(&body, plane, &sides, v, &tips, band)?;
         let members = hood.star.moved(|k| hood.classes[k] == PlaneSide::Above);
@@ -1247,9 +1253,15 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
         // An operand vertex decided ON whose neighbourhood leaves two or
         // more runs on a side: pieces of the solid touch there. A
         // crossing's vertex was minted on the plane, so no margin
-        // decided it, and one run is a cut, not a touch.
-        if let (true, Some(&margin)) = (runs.len() >= 2, on_margins.get(v)) {
-            split_on_row(&mut coincidences, v, margin);
+        // decided it. One run is a cut, not a touch, unless its side's
+        // section face runs on round it, which the finish reads
+        // (`finish::Sides::minted_contacts`).
+        match (runs.len() >= 2, on_margins.get(v)) {
+            (true, Some(&margin)) => {
+                split_on_row(&mut coincidences, v, margin);
+            }
+            (false, Some(&margin)) => one_run.push((v, margin)),
+            (_, None) => {}
         }
         let hood = insert::Neighborhood {
             vertex: v,
@@ -1281,6 +1293,7 @@ pub(crate) fn reduce<T: geom_core::Decide + crate::props::AtRestPolicy>(
             on_margins,
             lies,
             on_lines: lines,
+            one_run,
         },
         edge_pieces,
     })
@@ -1466,9 +1479,13 @@ pub(crate) fn through_the_join<T: geom_core::Decide + crate::props::AtRestPolicy
 /// that [`crate::validate_geometric`] refuses. A pinch side's pieces
 /// touching at a vertex need no contact record, since their copies of
 /// the pinched vertex share its point key, and the ON verdict that
-/// pinched them is in [`SplitResult::coincidences`]. Two coincident
+/// pinched them is in [`SplitResult::coincidences`]. An operand vertex
+/// decided ON with one run on its side, which that side's section face
+/// runs on round (a pit's apex), is recorded on it, a vertex–face record
+/// citing its ON row. Two coincident
 /// edges the split mints over an operand edge lying in the plane, a
-/// slit's (straight or curved) or a straight pinch's, are recorded on
+/// slit's (straight or curved), a straight pinch's or a curved keel's
+/// two pieces' (`finish::keel_pairs`), are recorded on
 /// their side, an edge–edge record citing that edge's ON row there
 /// ([`crate::DecisionSite::SplitOn`]). Where the cut
 /// crosses two line edges that are one segment (their ends on one pair
@@ -1544,15 +1561,14 @@ where
         <F::Scalar as crate::props::AtRestPolicy>::region_lane(),
     )
     .map_err(|refusal| SplitError::from(SplitFinishError::Carry { refusal }))?;
-    // The coincident edge pairs the split minted, each recorded on the
-    // side holding it, citing the operand edge ON the plane.
-    let minted = finish::Sides {
+    // What the split minted on the plane, each recorded on the side
+    // holding it, citing the operand cell's ON row.
+    let sides = finish::Sides {
         above: above.as_ref(),
         below: below.as_ref(),
         naming: &naming,
-    }
-    .minted_contacts(&mints, &mut coincidences)
-    .map_err(|d| SplitError::from(SplitFinishError::Desync(d)))?;
+    };
+    let minted = sides.minted_contacts(&mints, &mut coincidences, band)?;
     let at_rest = |side, part: Option<Body<F::Scalar>>, records, minted| match part {
         Some(body) => <F::Scalar as crate::props::AtRestPolicy>::finish(
             crate::Built::of(body).recording(records).recording(minted),

@@ -5,28 +5,21 @@ priority-seam cut across the infra group (`work/green/log.md`).
 
 ## State
 
-No orchestrator holds the track (`status: ready`, 2026-12-03). The sitting
-of 2026-12-02/03 closed its P0s and worked two batches of P1s. A batch
-held each failing test with `test_utils::pinned_red::row` and filed the
-actual fix as a row on the owning program, at P1, or at P2 where the miss
-is only at 1e-12 or marginal (PRs 8085 and 8086). The sitting also cut CI
-cost:
-- the speed-class scaling of fast-set costs (PR 7739);
-- `probe.yml`, a one-job probe, and cache priming for the PR-only jobs (PR 8103);
-- the slow-set comment scoping in `ci-filter.py` (PR 8080);
-- the python suite's teapot rows moved to the nightly, taking that job
-  from 38 to 9 minutes (PRs 8101 and 8115);
-- Ev's rulings: lanes hold tracker commits while a run is in flight, and
-  probe with `probe.yml` (PR 8099).
+No orchestrator holds the track (`status: ready`, 2026-12-09). The sitting
+of 2026-12-09 closed every P0 and P1 row, including a P0 filed mid-sitting
+(the near-square rod minus a box): the tiered closure gate (seen
+firing with its scope), three closure.yml reds (one pncad doctest, fixed
+on main), and four sweep reds, by re-pin where main's new reading is
+right and by `pinned_red::row` with the fix filed on its owner where it
+is a miss (PRs 8793, 8802, 8805, 8845). What a pin of a typed escalation owes:
+its margin and band, not the decision's name alone
+(`crates/sweep/tests/common/escalation.rs`, `in_band_on`); the rows
+still pinned by name are `three-pierce-curvature-pins-read-the-decision-and-not-its-margin`.
 
 **Open at handback:**
-- **P0:** `main-red-a-cones-frame-census-reads-30-against-its-pin-of-29`.
-  It reds only on the hosted runner, and is fixed by the open
-  PR 7985 plus a `hypot` swap; no pin fits, because the counts differ
-  between machines.
-- **P1s:** the rows that reached main after the batches were cut (the
-  sphere-face flip and four census arrivals). The next sitting takes
-  them the same way.
+- **P2 and below only.** The board has them; the nightly-health rows
+  (`the-nightly-is-red-on-nineteen-of-twenty-scheduled-runs`, the full
+  suite's build budget) are the ones that hide new reds.
 - **The endpoint census:** `topo/injective.rs` moves with each
   EMBEDCHART merge. EMBEDCHART's P1 owns it.
 - **Ev's 20% rule:** a fuzzer that fails under about 20% of its runs is

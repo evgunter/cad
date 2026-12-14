@@ -35,7 +35,7 @@ const FILES: [&str; 5] = [
 /// added since holds the product it had when it joined. A row moves
 /// only with what its product is, and the PR that moves one says which
 /// points moved and why.
-const PRE_C: [(&str, &str); 39] = [
+const PRE_C: [(&str, &str); 40] = [
     ("die", "18a00a4411472694/532"),
     ("corner_table", "1b26e7ae1ba4a066/100"),
     ("heat_sink", "986dd0b900fe3d32/268"),
@@ -71,6 +71,7 @@ const PRE_C: [(&str, &str); 39] = [
     ("axis_projection", "9856d0ed9ba36a20/40"),
     ("blocks_on_one_floor", "0a11e01c369a8633/52"),
     ("revolves_on_one_axis", "17170d0ebb164176/22"),
+    ("path_sweeps", "4cde75dffc05c42b/112"),
     (FILES[0], "8853ddff30bcec28/154"),
     (FILES[1], "9db486ac369af200/64"),
     (FILES[2], "7a8c9d89d460ec3b/265"),

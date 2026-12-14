@@ -12,8 +12,8 @@
 //! continuous free variable a symbol, twice — at its nominal (`p0`) and
 //! with each variable moved by its own small offset (`p1`). Each
 //! decision the `p0` build took has its margin's DAG re-valued at `p1`
-//! (`geom_core::sym::revalue`), op by op as `f64` performs it, and
-//! compared bit for bit with the margin the `p1` build decided. Where
+//! (`geom_core::sym::revalue`), each node numbered as `Sym<f64>`
+//! numbered it (EX2), and compared bit for bit with the margin the `p1` build decided. Where
 //! the DAG is the computation the two are the same bits; a constant
 //! that should have moved stays where `p0` put it, and they differ.
 //!
@@ -394,7 +394,7 @@ fn holds(
     assert_eq!(
         found.drifted, 0,
         "{name}: a decision's DAG re-valued at p0 is not the p0 build's own bits — revalue no \
-         longer computes an op as Sym builds it ({found:?})"
+         longer computes an op as Sym builds it (EX2) ({found:?})"
     );
     assert_eq!(
         found.mode,
@@ -512,7 +512,7 @@ fn holds_until_parting(
     }
     assert_eq!(
         found.drifted, 0,
-        "{name}: a DAG re-valued at p0 is not the p0 build's own bits ({found:?})"
+        "{name}: a DAG re-valued at p0 is not the p0 build's own bits (EX2) ({found:?})"
     );
     assert_eq!(
         found.escalated, 0,
@@ -569,7 +569,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        (3204, 7228),
+        (3251, 7448),
         PerRow {
             at_1e6: 1951,
             at_1e9: 1989,
@@ -601,7 +601,7 @@ fn revalue_boss_union_apart_to_its_parting() {
     // more).
     holds_until_parting(
         "boss_union",
-        (2372, 3856),
+        (2557, 4030),
         PerRow {
             at_1e6: 1414,
             at_1e9: 1406,
@@ -965,10 +965,14 @@ fn a_decision_answered_with_another_sign_keeps_what_follows_apart() {
     );
 }
 
-/// Every op `revalue` mirrors, re-valued at `p1` against `Sym<f64>`'s own
+/// Every op `revalue` reads, re-valued at `p1` against `Sym<f64>`'s own
 /// build there: one decision per op, over two parameters, each inside
-/// its op's domain at both points. A drifted arm is a false laundering
-/// on every corpus row that reaches the op; this row names the op.
+/// its op's domain at both points. Build and re-valuation number a node
+/// by one function (EX2), so this row does not see a mis-numbered op
+/// (the point row's op table does, against `Interval`'s own ops); it
+/// names an op re-valuation declines, or one whose node at `p0` is not
+/// its node at `p1`, either of which reads as a laundering on every
+/// corpus row that reaches the op.
 #[test]
 fn revalue_mirrors_every_op_as_sym_builds_it() {
     use geom_core::Real;
@@ -1246,7 +1250,10 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     );
     let found = compare("a chart on a cap tilted at zero", &doc);
     eprintln!("REVALUE zero tilt: {found:?}");
-    assert_eq!(found.drifted, 0, "{found:?}");
+    assert_eq!(
+        found.drifted, 0,
+        "a DAG re-valued at p0 is not the p0 build's own bits (EX2) ({found:?})"
+    );
     assert_eq!(found.mode, Some(Move::Apart), "{found:?}");
     assert!(found.laundered.is_empty(), "{found:?}");
     assert!(found.flips.is_empty(), "{found:?}");

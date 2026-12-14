@@ -187,10 +187,10 @@ class TestAMissIsNotAFailure(unittest.TestCase):
         self.assertIsNone(self.ev.pick_face([], straight_down()))
 
     def test_a_poisoned_ray_misses_rather_than_refusing(self):
-        # A non-finite ray is legal input and fail-safe: it can only
-        # LOSE constraints in the slab test, so it prunes nothing, every
-        # exact test misses, and the answer is the typed miss. It is
-        # emphatically not a refusal.
+        # A non-finite ray is legal input and fail-safe: a NaN ray is
+        # poison and prunes nothing, an infinite one goes through the
+        # slab arithmetic, every exact test misses, and the answer is
+        # the typed miss. It is emphatically not a refusal.
         nan = float("nan")
         for ray in (
             Ray((nan * m, 0.5 * m, 3 * m), (0.0, 0.0, -1.0)),

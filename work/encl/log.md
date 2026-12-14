@@ -1830,3 +1830,88 @@ coincidence is now a margined verdict (no declarations), checked by the
 - 2026-10-29 — **Seam (FOREIGN):** filed `the-import-door-has-no-ending-for-a-margin-between-eps-in-and-k-eps-in` here from PR 6007: a reading at the file's band past ε_in has no shared in-file ending, so `step-import`'s pole door ends it in a hand-written lever-only constant until one exists. (FOREIGN orchestrator)
 - 2026-11-20 — (tracker sweep) **STACK merged in.** It held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size). Its 6 live rows moved here by `git mv`, ids and bodies unchanged, each with a dated Moved note; its charter and plan are the `## From STACK` sections of `program.md` and `plan.md` (`docs/doc-ledger/stack-merges-into-encl.md`). (tracker sweep)
 - 2026-12-07 — (TESSLANE unit 6, PR 8613) `crates/mesh/src/walk.rs` is the crate-private `mesh::boundary` (`loop_edges`, `loop_half_edges`, `edge_key`, `sides`, `overused_identified_edge_in`, `edge_curve`); retired outright with the curved lane: `loop_polygon`, `wrap_strip`, `band_columns`, `strip_columns`, `unwrap_tie`, `pinches`, `require_a_meridian`, `require_two_columns`, `splits_a_straight_side`, `iso_side_starts`, `walk_anchor`, `closing_side`, `traversals`, `lifted_rows`, `side_of`, `singular_point_at`, `one_opening_key` and `gap_is_noise`. This program's open rows that cite `walk.rs` or `mesh::walk`: `a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids`. Not edited by unit 6.
+
+- 2026-12-11 — **Track picked up (`active`).** The slate's P0 and P1 rows: `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` (P0, H) and `patch-bound-offset-fit-recentring-origins` (P1, M, `design: true`).
+  - **The P0 goes first.** Its §2 operand is no longer SHELL's: the curved loft now shells as far as a top rim's at-rest certificate, which is ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`. §1's open question is the sample cap: `bowed()` at 1e-12 wants 2401 samples, and the cap is 2304.
+  - **The P1 waits on designers.** Fable usage is exhausted this sitting, and the designer weighing needs one Fable designer, so it is not dispatched until Fable resets.
+  - **Review posture.** Fable is out. Per `memories/orchestration-model.md`, a single review the orchestrator judges low-risk runs on Opus, and the unit's log says so; any other review waits for Ev.
+  (ENCL orchestrator)
+- 2026-12-11 — **Dispatched** `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` (P0) to an Opus 5.5 lane on `encl/offset-fit-tight-cap`. The lane measures first: `bowed()` and the curved loft's saddle wall at 1e-9 and 1e-12, under today's cap and under raised ones. It then either changes `OFFSET_FIT_SAMPLE_CAP` and re-baselines the pins that move, or writes the measured case for keeping it into the row. §2 splits into its own P2 row, parked on ISOTAIL's `a-moved-lofts-top-rim-refuses-its-at-rest-certificate`, where the shelled loft now stops.
+  - **Review tier: single STYLE review, on Opus 5.5.** The change is a constant and re-baselined pins, or no code at all, and each claim it makes is a measurement a reader can re-take. Fable is exhausted, and the orchestrator judges this low-risk (`memories/orchestration-model.md`). If the lane finds a floor or changes the fit's arithmetic, the tier is reconsidered at adjudication.
+- 2026-12-11 — **Merged PR 8973; the P0 `offset-fit-at-tight-eps-refuses-every-curved-nurbs-chart` closes.** No code changes. Measured at 1e-12:
+  - **No floor.** The certified bound falls every round on both fixtures, at about the bicubic rate, so the tight end is a question of cost only.
+  - **`bowed()`** certifies one round past the cap, on 49², with a 2.4 s mint and 0.87 s per re-certification.
+  - **The saddle wall** certifies only on 78,959 samples, with a 31 s mint and 9.6 s per re-certification, for each of the curved loft's four walls.
+  - **Decision: the cap (48²) and the work budget stay.** A raise admits one gentle fixture and makes every refusing face pay more before it refuses. Every pin re-read unchanged. The tables are in the row's close.
+  - **§2 split** to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured` (P2), parked on ISOTAIL's rim row. It records that the curved loft's shell at 1e-9 runs 47.8 s before refusing at that rim, and only about 5 s of that is the four walls' fits.
+  - **Review tier, revised at adjudication: orchestrator's read.** The dispatch named a single Opus STYLE review. The diff turned out to be tracker text only, with measurements and a recorded cost judgement, and no code for a reviewer to falsify.
+  (ENCL orchestrator)
+- 2026-12-14 — **Fable has reset; `patch-bound-offset-fit-recentring-origins` (P1) is dispatched to a measurement lane first** (Opus 5.5, `encl/recentring-measure`, no production code). The row names the choice "a measured decision, not a refactor", and that measurement is still owed:
+  - (A) a per-cell centre's cost in `offset_fit`;
+  - (B) the certificate widening if `patch_bound` gives up its per-cell centre;
+  - (C) whether JETFRAME's `cell_origin` could serve both.
+  Fixtures are `bowed()` and the saddle wall at 1e-9 and 1e-12, each also on far translates. The designers, one Opus and one Fable (`docs/DESIGN-FORK-PROTOCOL.md`), weigh the fork once the numbers are in, unless the numbers leave one answer dominant.
+  (ENCL orchestrator)
+
+- 2026-12-14 — **Merged PR 9230, the recentring measurement.** It adds tracker text only: a `## Measured` section on `patch-bound-offset-fit-recentring-origins`. Merged on the orchestrator's read, since there is no code for a reviewer to falsify. Findings:
+  - The row's premise is stale: `window_tilde_hull` is gone, and `patch_bound`'s rational arm uses one point frame per knot span.
+  - A whole-patch centre for `patch_bound` widens no certificate on any fixture.
+  - A per-cell shift in `offset_fit` costs nothing measurable and gains at most about 1e-6 relative.
+  - Far-translate growth comes from the `f64` fit itself, which no centre can reach.
+  - JETFRAME's `cell_origin` serves both consumers bit-identically in `patch_bound`.
+  (ENCL orchestrator)
+- 2026-12-14 — **Design fork dispatched** for the same row. The feared cost on both sides turned out to be small, but more than one way to unify stays viable, and so does not unifying at all. Under the orchestration model, a fork with several viable answers where Ev's preference matters goes to designers. Fable has reset, so the fork runs under the design-fork protocol: the draw selected three designers, and the bytes and the label mapping are on `analysis/design-fork/recentring-origins`. All three got the same problem-only statement, which points at the row and `docs/prompts/designer.md`. (ENCL orchestrator)
+- 2026-12-14 — **Recentring fork reconciled, and `[ev]` PR 9233 opened.** All three designers' first reports agreed on the core:
+  - keep both centres;
+  - no per-cell centre in `offset_fit`;
+  - `polynomial_area_pieces` reads no frame, since its interval-valued frame was the whole of the measured movement;
+  - rewrite the stale docs and close the row.
+
+  They split on how to type the frame. Over four rounds the positions crossed over twice. Two facts settled it:
+  - a non-finite frame already fails loud (D4);
+  - DL5.2 and the from-f64 gate make a generic `T::from_f64` lift of a frame into debt.
+
+  The result is a unanimous two-door `CellBlock::Points` frame: the block's first point at `T`, or an exact `f64` point at concrete `Interval` only. The row's `## The design` section states it, and the design-fork log carries row 9233. Off-question notes for the implementer:
+  - `recentre_origin`'s fallback from non-finite to `0.0`;
+  - the endpoint census and the gate's concrete-marker list may move;
+  - wide interval control points reaching the generic first-point door are unchecked;
+  - a long multi-span base is the one probe that could bring back a per-cell centre.
+
+  (ENCL orchestrator)
+- 2026-12-14 — **Ev answered PR 9233 and it merged.** Ev took the agreed recommendation: keep both centres; `polynomial_area_pieces` reads no frame; a two-door `CellBlock::Points` frame with its `f64` door only at `Interval`. Ev called the `Interval`-only door "a little weird/uneven" but pragmatic: if similar one-off lifts accumulate, unify them then. The row's design section records that. The design-fork row 9233 is complete.
+  - **Implementation dispatched** to an Opus 5.5 lane on `encl/recentring-frame`. It carries out the row's design, re-baselines only in the predicted direction, and closes the row.
+  - **Review tier: single FULL review, on Fable.** The change is a public type at geom-core's cell-quotient door, plus pins that move with certified widths. One reviewer can read and falsify it, but believing the re-baselines takes more than reading. It is not a broad architectural decision; that was made in PR 9233.
+  (ENCL orchestrator)
+- 2026-12-14 — **The recentring frame implementation is up as PR 9253** (`encl/recentring-frame`). It is open, and CI is green on its head.
+  - `polynomial_area_pieces` now reads no frame.
+  - `CellBlock::Points(PointBlock)` takes its frame through two doors only: `CellBlock::points`, which uses the block's first point at `T`, and `CellBlock::<Interval>::points_about`, which takes an exact `f64` point (marked `from_f64: concrete`).
+  - `recentre_origin`'s fallback from non-finite to `0.0` is gone.
+  - No committed pin moved. The rational arm is bit-identical; the integral arm tightens at every station, by +4.4e-7 on the 1e6 floor.
+  - One residue is filed: `first-point-frame-on-wide-interval-points-is-unmeasured` (P3).
+  - The lane's local default-eps run failed four census rows over files the diff doesn't touch. Their kind is already filed under GREEN, and the review is told to flag them only if the diff moves them.
+  - The single FULL review has been dispatched on Fable, per the tier logged at dispatch.
+  (ENCL orchestrator)
+- 2026-12-14 — **PR 9253's single FULL review returned MERGEABLE-WITH-NITS.** The review found no MAJOR, and all seven claims held. It probed 144k sampled `S_u`, `S_v` and `S_u × S_v` values against the pieces' ratio boxes, with every point wide, including the first. It ran non-finite and near-overflow input through `fit_offset_at`, and every case refused with a typed error. It also ran sweep's saddle pin, which passes. One fix pass is sent to the implementer, and I'll read its delta myself.
+  - **The three MINORs are taken:**
+    - the surface path, `NurbsSurface::pieces` → `stretch_pieces`, also reaches the generic first-point door; correct the PR body and the residue;
+    - `PointBlock`'s doc claimed both doors give exact points, but at a wide `P₀` only `P₀ − P₀` is exact;
+    - pin the exact zero; at present no row goes red without it.
+  - **Style taken:**
+    - one home for the first-point rule;
+    - the history-tense prose in `offset_fit` rewritten;
+    - the non-finite doc made precise, since public doors refuse at `meter_patch` first;
+    - the double lift in `enclose::translate` removed if that is trivial.
+  - **Declined:**
+    - `derive_pairs`' two-slice form;
+    - renaming the `recentre_origin` vocabulary;
+    - `PointBlock` being exported with no constructor.
+  - **Logged, not taken:** three spellings of an exact `f64` lift sit around this seam: `from_f64`, `Interval::point` and `from_bounds(x, x)`, the last at about ten sites under `curve_face/` and `net::homogeneous_about`. This is the class Ev's PR 9233 note covers ("unified then"). It is not this unit's, and it is recorded here as a candidate if a further one-off lift appears.
+  (ENCL orchestrator)
+- 2026-12-14 — **Merged PR 9253: the recentring frame is an exact point.** Before merging I read the fix pass's delta myself. Its changes:
+  - **One helper.** `from_first` is now the single home of the first-point rule. Both the curve side (`HomogeneousSpan::of`) and `PointBlock::relative` read it.
+  - **The exact-zero pin.** The row `a_wide_first_point_reads_its_own_term_as_an_exact_zero` sets `P₀ = [0.9, 1.1]³` and pins the zero on both sides. Mutation-checked: removing the zero, or bypassing the helper, turns it red.
+  - **Docs.** `PointBlock`'s doc now says a wide `P₀` carries its width into every other difference. The history-tense prose in `offset_fit` is present tense. The non-finite note on `recentre_origin` names `meter_patch` as the public doors' first refusal.
+  - **Residue and PR body.** Both now name the surface path, and the residue records the reviewer's ratio measurements as a first data point.
+
+  CI was green on `07fe75d2f1`. The double lift in `enclose::translate` stays: lifting once needs an interval-taking door, which the design rules out. `patch-bound-offset-fit-recentring-origins` is closed with `pr: 9253`.
+- 2026-12-14 — **ENCL is handed back (`status: ready`).** No open P0 or P1 row remains. The open rows are P2 and below, including the new P3, `first-point-frame-on-wide-interval-points-is-unmeasured`. The next orchestrator starts from this log and STATUS.md. (ENCL orchestrator)

@@ -4,6 +4,8 @@ kind: issue
 title: The plate's largest symbolic form tripled, 38 terms to 111, with arcs' radii stored as decided, and the operation that builds it is not identified
 status: open
 opened: 2026-11-28
+priority: P3
+cost: M
 ---
 
 

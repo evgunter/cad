@@ -83,9 +83,10 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
 - **Account identifiers stay off GitHub** (Ev, #355): no email addresses or
   personal identifiers in issues, PRs, comments, commits or committed
   files — with the exception of Ev's own public identity, the account
-  `evgunter` and the address `evgunter@gmail.com`, which signs every commit
-  already and is the contact address `.github/workflows/nightly.yml`
-  publishes. Hazards around the rest of the merge-only workflow:
+  `evgunter` and the address `evgunter@gmail.com`, the contact address
+  `.github/workflows/nightly.yml` publishes. Agents commit under the
+  session's default identity; nothing requires a commit to carry Ev's.
+  Hazards around the rest of the merge-only workflow:
   `memories/git-workflow.md`.
 
 ## Working style
@@ -93,6 +94,13 @@ question — is a PR titled `[ev] ...` ("Ev's channel" in
 Design decisions get discussed in chat, refined through Ev's pushback,
 then ratified into `docs/DESIGN.md` and committed — keep the doc synced.
 Details: `memories/cad-working-style.md`, `memories/ev-profile.md`.
+
+**Ratified text states a principle; a detail in it is the current
+means** (Ev, PR 9181, 2026-12-14). Where a ratified sentence names a
+detail (a bracket's form, a constant, a mechanism), read the detail as
+how the principle is met today, not as a rule of its own that cannot
+change. Write new ratified text the same way: the principle first, and
+each detail marked as its current means. Never call a sentence final.
 
 **Ignore 7-day usage warnings.** They currently fire when 20% of the
 weekly usage remains, which is about enough for an entire program, so

@@ -1,6 +1,7 @@
-"""The measurement doors' test-only names, counted per crate.
+"""Door names counted, and each reference's reason checked.
 
-Read by `raw-measure-door-sites.sh` (the raw doors). Reads `gate_rust_code`'s
+Read by `raw-measure-door-sites.sh` (the raw doors) and `lever-sources.sh`
+(the unsourced and fixture levers). Reads `gate_rust_code`'s
 `path:line:code` records on stdin (comments and string literals already
 stripped) and counts every REFERENCE to one of the names: a call, a
 turbofish, a fn pointer, a `(path)(…)` call and a `use … as` rename
@@ -11,7 +12,9 @@ are not references.
     measure_door_census.py BASELINE NAME... [--reasons] [--marker=TEXT] [--per-file]
 
 Prints `ROSE key: was -> now` / `FELL key: was -> now` per key that
-moved, then `TOTAL n`. With `--reasons`, also prints `UNREASONED
+moved, then `TOTAL n`. A BASELINE of `-` pins nothing and prints no
+moves: the census then only counts, and with `--reasons` checks each
+site's reason. With `--reasons`, also prints `UNREASONED
 path:line` for each reference with no `// Raw door:` comment (or the
 `--marker` text, for another gate's census) on its own
 line or above it in the same statement (read from the file itself, since
@@ -35,12 +38,13 @@ word = re.compile(r'\b(' + '|'.join(map(re.escape, names)) + r')\b')
 decl = re.compile(r'\bas\s+(' + '|'.join(map(re.escape, names)) + r')\s*;')
 
 base = {}
-with open(baseline, encoding='utf-8') as fh:
-    for line in fh:
-        line = line.split('#', 1)[0].strip()
-        if line:
-            key, n = line.split()
-            base[key] = int(n)
+if baseline != '-':
+    with open(baseline, encoding='utf-8') as fh:
+        for line in fh:
+            line = line.split('#', 1)[0].strip()
+            if line:
+                key, n = line.split()
+                base[key] = int(n)
 
 
 def key_of(path):
@@ -63,7 +67,7 @@ for rec in sys.stdin:
         counts[key_of(path)] = counts.get(key_of(path), 0) + hits
         refs.append((path, int(ln)))
 
-for key in sorted(set(counts) | set(base)):
+for key in sorted(set(counts) | set(base)) if baseline != '-' else []:
     now, was = counts.get(key, 0), base.get(key, 0)
     if now > was:
         print(f'ROSE {key}: {was} -> {now}')
