@@ -2044,7 +2044,7 @@ fn replay_provisionally_closed(steps: &[Step<f64>], tol: Tol) -> Result<Closed, 
         } else {
             Step::LineTo(start)
         });
-        replay_recording(&closed, tol).map(|(replayed, structure)| Closed {
+        counted(|| replay_recording(&closed, tol)).map(|(replayed, structure)| Closed {
             replayed,
             structure,
             steps: closed,
@@ -2902,8 +2902,9 @@ pub fn not_well_typed(choice: impl core::fmt::Display, state: TipState) -> Strin
 
 #[cfg(test)]
 thread_local! {
-    /// calls of
-    /// [`replayable_prefix`] on this thread, read by the perf test.
+    /// Replays run on this thread by [`replayable_prefix`] and
+    /// [`open_prefix`], the provisional close's included (each spelling
+    /// it tries is one), read by the perf test.
     pub(crate) static PREFIX_REPLAYS: core::cell::Cell<usize> =
         const { core::cell::Cell::new(0) };
     /// calls of [`tip_state_at`] on this thread.
@@ -2911,20 +2912,43 @@ thread_local! {
         const { core::cell::Cell::new(0) };
 }
 
-/// **How many of `steps` replay as an open path before one is
-/// refused** — [`replayable_prefix`] for steps that are not the whole
-/// path: the rows before one shown as written, which the path goes on
-/// past. No close is asked of them, provisional or written: a step is
-/// counted built when the replay takes it, and a path that only stops
-/// short of a leg end is not refused for that.
+/// One replay the move check runs, counted for the perf test.
+fn counted<R>(replay: impl FnOnce() -> R) -> R {
+    #[cfg(test)]
+    PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
+    replay()
+}
+
+/// **How many of `steps` an open replay decides** —
+/// [`replayable_prefix`] for steps that are not the whole path: the
+/// rows before one shown as written, which the path goes on past. No
+/// close is asked of them, provisional or written: a step is counted
+/// when the replay takes it, and a path that only stops short of a leg
+/// end is not refused for that (the one unfinished test,
+/// [`PreviewError::is_unfinished`]).
+///
+/// **Never less than what the whole path through these steps builds.**
+/// A refusal raised before the last step is the whole path's too; a
+/// step pending on the rows after them (a fillet whose arrival they
+/// end) and a geometric refusal the last step raises (which the next
+/// step can settle: a cusp's leg) are counted taken. So what the rows
+/// after them decide, it cannot see.
 #[must_use]
 pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
-    match replay_open(steps, tol) {
+    match counted(|| replay_open(steps, tol)) {
         Ok(_) => steps.len(),
-        Err(error) => match error.kind {
-            ReplayErrorKind::Transition { verb: None, .. } => steps.len(),
-            _ => error.step().min(steps.len()),
-        },
+        Err(error) if refusal(0, &error).is_unfinished() => steps.len(),
+        // A geometric refusal the last step raises may be the open end's
+        // own: the step after it can settle it (a cusp's leg, which the
+        // next leg takes off the one it doubled back over). Undecided
+        // here, so counted taken.
+        Err(error)
+            if matches!(error.kind, ReplayErrorKind::Path(_))
+                && error.raised_at() + 1 >= steps.len() =>
+        {
+            steps.len()
+        }
+        Err(error) => error.step().min(steps.len()),
     }
 }
 
@@ -2936,9 +2960,7 @@ pub fn open_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 /// refusal counts as a step order the lattice refuses does.
 #[must_use]
 pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
-    #[cfg(test)]
-    PREFIX_REPLAYS.with(|count| count.set(count.get() + 1));
-    match rung(steps, replay_recording(steps, tol), tol) {
+    match rung(steps, counted(|| replay_recording(steps, tol)), tol) {
         Rung::Closed(..) | Rung::Provisional(_) => steps.len(),
         Rung::Refused {
             close: Some(refused),

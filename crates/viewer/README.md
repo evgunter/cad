@@ -153,13 +153,42 @@ fewer of its steps than the path does: a move that repairs an order is
 offered, and one past the path's first refused step cannot be judged
 and is offered too. Moves are judged one at a time, so a reorder that
 passes through a worse order on its way to a better one is greyed at
-that move; remove the step and insert it where it goes instead. A row
-shown as written has no step of its own to replay (its lowered form
-depends on the pen of the rows before it), so a move before one is
-judged over those rows alone, as an open path, and a move touching it,
-or any row after it, is left to the draft's own refusal: a move that
-breaks only what the written row decides, such as a fillet whose
-arrival it binds, is offered. Each step's number
+that move; remove the step and insert it where it goes instead.
+
+A row shown as written has no step of its own to replay: its lowered
+form depends on the pen of the rows before it. A move touching it, or
+any row after it, is left to the draft's own refusal. A move before it
+is judged in two halves. What the path builds now is read off the
+landed run, which replays the whole path: the step its evaluation
+refuses, capped by what the rows before the written one build as an
+open path. Reading it replays nothing. While the draft is ahead of its
+run (an edit not landed yet, or a run owed), it counts no steps, so no
+such move is greyed until the run lands. What the moved path builds is
+the open replay of the moved rows before the written one. That count
+is never less than what the whole moved path builds:
+- a refusal the open replay raises before its last row is the whole
+  path's too;
+- a step left pending on the rows after them is counted taken (a
+  fillet whose arrival the written row ends);
+- so is a geometric refusal raised by their last row, which the row
+  after may settle (a cusp's leg, doubling back until the next leg
+  takes it off).
+
+So a greyed move always builds less than the path does: what the moved
+path builds ≤ its open count < what the path builds now. The moves let
+through that still break the path are the breaks the open replay
+cannot see:
+- at or past the written row;
+- at a fillet the rows from the written one on decide;
+- at a refusal the written row or a later step raises, though it names
+  an earlier step;
+- at or past where the rows before already stop;
+- at the last row before the written one, where its own geometric
+  refusal is one the open replay cannot tell from one the written row
+  settles: in the delta review's corpus, 2 of 55,309 moves, each a `line
+  to` doubling straight back over the leg before it.
+
+Each step's number
 is drawn in the viewport at its own point; clicking a segment of the
 edited profile opens that step's row with the keyboard in its first
 field, and the step being edited, or the row under the pointer, is

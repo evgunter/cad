@@ -18606,13 +18606,14 @@ mod properties_pane_tests {
         )
     }
 
-    /// **a row shown as written
-    /// that holds a slot offers that slot's doors.** The profile runs
-    /// `start at`, a heading, `line to` the point along it whose x is
-    /// 10 mm (`at_x`, a step the editor holds as written: it lowers
-    /// against the pen), then three legs. Row 2's handle menu asks no
-    /// doors though its x is a slot of the document with a unit, a
-    /// name and a range; row 3's, a plain leg, asks its doors.
+    /// **A row shown as written that holds a slot serves that slot's
+    /// doors, as a plain row does.** The profile runs `start at`, a
+    /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
+    /// a step the editor holds as written: it lowers against the pen),
+    /// then three legs. From row 2's handle menu, each door opens what it
+    /// opens on a plain row: `range…` its prover line and its stop,
+    /// `name…` the Name field and its cancel, and `unit` the units its
+    /// value can be written in. Row 3, a plain leg, is the control.
     #[test]
     fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
@@ -18625,17 +18626,29 @@ mod properties_pane_tests {
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
-        let (mut driven, profile) = with_profile_added(vec![
-            SessionOp::DeleteNode { node: placement() },
-            SessionOp::DeleteNode { node: extrude() },
-            SessionOp::DeleteNode {
-                node: startup_node(0),
-            },
-            SessionOp::AddProfile { loops: vec![chain] },
-        ]);
-        driven.quiet();
-        assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-        let menu = |driven: &mut Driven, nth: usize| -> Vec<String> {
+        let fresh = || {
+            let (mut driven, profile) = with_profile_added(vec![
+                SessionOp::DeleteNode { node: placement() },
+                SessionOp::DeleteNode { node: extrude() },
+                SessionOp::DeleteNode {
+                    node: startup_node(0),
+                },
+                SessionOp::AddProfile {
+                    loops: vec![chain.clone()],
+                },
+            ]);
+            driven.quiet();
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            driven
+        };
+        let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
+            painted.into_iter().map(|(run, _)| run).collect()
+        };
+        // Row `nth`'s handle menu opened, then each of `path` clicked in
+        // turn: what the pane paints after, less what it painted before.
+        let through = |nth: usize, path: &[&str]| -> Vec<String> {
+            let mut driven = fresh();
+            let before = runs(driven.quiet());
             let painted = driven.quiet();
             let handle = painted
                 .iter()
@@ -18645,38 +18658,48 @@ mod properties_pane_tests {
                 .unwrap_or_else(|| panic!("handle {nth}: {painted:?}"));
             driven.click_at(handle);
             driven.quiet();
-            let opened: Vec<String> = driven.quiet().into_iter().map(|(run, _)| run).collect();
-            driven.frame(vec![egui::Event::Key {
-                key: egui::Key::Escape,
-                physical_key: None,
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::default(),
-            }]);
-            driven.quiet();
-            opened
+            for &item in path {
+                let painted = driven.quiet();
+                let at = painted
+                    .iter()
+                    .find(|(run, _)| run == item)
+                    .map(|(_, rect)| rect.center())
+                    .unwrap_or_else(|| panic!("row {nth} offers {item}: {painted:?}"));
+                driven.click_at(at);
+                driven.quiet();
+            }
+            runs(driven.quiet())
+                .into_iter()
+                .filter(|run| !before.contains(run))
+                .collect()
         };
-        let doors = |opened: &[String]| {
-            opened
-                .iter()
-                .any(|run| run == crate::widgets::NAME_DOOR || run == crate::widgets::RANGE_DOOR)
-        };
-        let plain = menu(&mut driven, 3);
+        let written_shown = runs(fresh().quiet());
         assert!(
-            doors(&plain),
-            "control: a plain leg's menu asks its doors: {plain:?}"
-        );
-        let written = menu(&mut driven, 2);
-        assert!(
-            written
+            written_shown
                 .iter()
                 .any(|run| run.contains("line to") && run.contains("x")),
-            "premise: row 2 is shown as written: {written:?}"
+            "premise: row 2 is shown as written: {written_shown:?}"
         );
-        assert!(
-            doors(&written),
-            "a row shown as written, holding a slot, asks no doors: {written:?}"
-        );
+        for nth in [3, 2] {
+            let range = through(nth, &[crate::widgets::RANGE_DOOR]);
+            assert!(
+                range.iter().any(|run| run.contains("target x"))
+                    && range
+                        .iter()
+                        .any(|run| run == "stop" || run.contains("checked")),
+                "row {nth}'s range… opens its prover line and its stop: {range:?}"
+            );
+            let name = through(nth, &[crate::widgets::NAME_DOOR]);
+            assert!(
+                name.iter().any(|run| run == "Name") && name.iter().any(|run| run == "cancel"),
+                "row {nth}'s name… opens the Name field and its cancel: {name:?}"
+            );
+            let unit = through(nth, &[crate::widgets::UNIT_DOOR]);
+            assert!(
+                unit.iter().any(|run| run == "mm") && unit.iter().any(|run| run == "in"),
+                "row {nth}'s unit opens the units it can be written in: {unit:?}"
+            );
+        }
     }
 
     /// **delta-5 review (claim 2): each door a row shown as written

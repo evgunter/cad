@@ -411,21 +411,7 @@ impl ArgDoors for HeldArgs<'_, '_> {
     }
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
-        let mut rows: Vec<(SlotRow, String)> = self
-            .drawn
-            .iter()
-            .filter(|(at, _, _)| *at == row)
-            .map(|(_, committed, name)| (committed.clone(), name.clone()))
-            .collect();
-        // A row shown as written draws no field: its committed slots,
-        // each named by its role.
-        if rows.is_empty() {
-            rows = self.committed.get(row).map_or_else(Vec::new, |args| {
-                args.iter()
-                    .map(|(arg, committed)| (committed.clone(), arg.label().to_owned()))
-                    .collect()
-            });
-        }
+        let rows = self.slot_rows(row);
         match self.slots.as_deref_mut() {
             Some(doors) if !rows.is_empty() => {
                 doors.doors(ui, &rows);
@@ -455,17 +441,38 @@ impl ArgDoors for HeldArgs<'_, '_> {
                 crate::widgets::message_toned(ui, said, &self.theme, frame::Tone::Actionable);
             }
         });
-        let rows: Vec<(SlotRow, String)> = self
-            .drawn
-            .drain(..)
-            .filter(|(at, _, _)| *at == row)
-            .map(|(_, committed, name)| (committed, name))
-            .collect();
+        let rows = self.slot_rows(row);
+        self.drawn.retain(|(at, _, _)| *at != row);
         if let Some(doors) = self.slots.as_deref_mut()
             && !rows.is_empty()
         {
             doors.under(ui, &rows);
         }
+    }
+}
+
+impl HeldArgs<'_, '_> {
+    /// **Row `row`'s slots, as its doors serve them**: those its fields
+    /// drew this frame, each under the field's name; for a row that
+    /// drew none (one shown as written), its committed slots, each
+    /// named by its role. The menu's doors ([`ArgDoors::doors`]) and
+    /// what an opened door draws under the row ([`ArgDoors::under`])
+    /// read the one list, so a door a row offers is a door it serves.
+    fn slot_rows(&self, row: usize) -> Vec<(SlotRow, String)> {
+        let drawn: Vec<(SlotRow, String)> = self
+            .drawn
+            .iter()
+            .filter(|(at, _, _)| *at == row)
+            .map(|(_, committed, name)| (committed.clone(), name.clone()))
+            .collect();
+        if !drawn.is_empty() {
+            return drawn;
+        }
+        self.committed.get(row).map_or_else(Vec::new, |args| {
+            args.iter()
+                .map(|(arg, committed)| (committed.clone(), arg.label().to_owned()))
+                .collect()
+        })
     }
 }
 
@@ -576,6 +583,9 @@ pub(crate) fn edit_door_ui(
         crate::tree::spelled(&landed.spoken(node))
     ));
     let loops = edit.loops().len();
+    // Whether the draft is ahead of the landed run: it holds what the
+    // document does not, or the run that answers the document is owed.
+    let ahead = edit.differs_from_base() || session.busy();
     let views = edit.steps(landed, tol);
     let within = drawn_extent(preview);
     let mut rows = Vec::new();
@@ -706,8 +716,15 @@ pub(crate) fn edit_door_ui(
                 .map(|(_, step)| step),
             ..RowsFocus::default()
         };
-        if let Some(row) = step_rows_ui(ui, (&salt, within), tol, &mut args, &mut list, &mut focus)
-        {
+        let whole = landed_builds(session, edit, index, ahead);
+        if let Some(row) = step_rows_ui(
+            ui,
+            (&salt, within),
+            (tol, whole),
+            &mut args,
+            &mut list,
+            &mut focus,
+        ) {
             rows.push((index, row));
         }
         if focus.focus.is_none() && news.focus.is_some_and(|(at, _)| at == index) {
@@ -1352,7 +1369,7 @@ impl StepRow {
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
     (salt, within): (&str, Option<[[f64; 2]; 2]>),
-    tol: Tol,
+    (tol, whole): (Tol, usize),
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
     rows: &mut RowsFocus,
@@ -1409,10 +1426,12 @@ pub(crate) fn step_rows_ui(
     // counted: the whole path, or the rows before one shown as written
     // ([`move_refused`]).
     let judged_rows = &listed[..written_at];
-    let built: Built = if written_at == steps.len() {
-        sketch::replayable_prefix
+    let (built, cap): (Built, usize) = if written_at == steps.len() {
+        (sketch::replayable_prefix, usize::MAX)
     } else {
-        sketch::open_prefix
+        // The rows before a written one cannot see what the rows from
+        // it on decide; the whole path, as its landed run says, can.
+        (sketch::open_prefix, whole)
     };
     // What the list builds, replayed once and only when a move is asked
     // about (a menu open, a drag live).
@@ -1423,6 +1442,7 @@ pub(crate) fn step_rows_ui(
                 &judged_rows.iter().flatten().copied().collect::<Vec<_>>(),
                 tol,
             )
+            .min(cap)
         });
         move_refused(judged_rows, (from, to), (now, built), tol)
     };
@@ -1730,22 +1750,20 @@ fn row_drop_ui(
     (list, index): (egui::Id, usize),
     move_refusal: &dyn Fn(usize, usize) -> Option<String>,
 ) -> Option<RowEdit> {
-    let live = |from: &RowDrag| {
+    // The move under the pointer, judged once a frame: the frame it is
+    // released on reads the same judgement it drew its line by.
+    let live = row.dnd_hover_payload::<RowDrag>().filter(|from| {
         from.list == list && from.index != index && move_refusal(from.index, index).is_none()
+    })?;
+    let y = if live.index < index {
+        row.rect.bottom()
+    } else {
+        row.rect.top()
     };
-    if let Some(from) = row.dnd_hover_payload::<RowDrag>()
-        && live(&from)
-    {
-        let y = if from.index < index {
-            row.rect.bottom()
-        } else {
-            row.rect.top()
-        };
-        ui.painter()
-            .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
-    }
+    ui.painter()
+        .hline(row.rect.x_range(), y, ui.visuals().selection.stroke);
     row.dnd_release_payload::<RowDrag>()
-        .filter(|from| live(from))
+        .filter(|from| *from == live)
         .map(|from| RowEdit::Move(from.index, index))
 }
 
@@ -1760,6 +1778,45 @@ pub(crate) struct RowsFocus {
     pub(crate) held: Option<usize>,
     /// The held step, else the step whose row the pointer is over.
     pub(crate) lit: Option<usize>,
+}
+
+/// **How many of loop `loop_`'s steps the whole path builds, as the
+/// landed run says** — read off its evaluation, with no replay of its
+/// own: all of them where the profile has a value or the run refused a
+/// later loop, the refused step where it refused this one
+/// (`NodeErrorKind::ProfileReplay`), and none where it cannot say (an
+/// earlier loop refused, or the profile failed for another cause).
+///
+/// The run answers the draft only while the draft holds what the
+/// document does and that document's run has landed. While the draft is
+/// `ahead` of it (an edit not yet landed, a run owed), it says none: a
+/// cap that greys no move a row shown as written could make, which the
+/// draft's own refusal then speaks for. So it is never more than the
+/// whole path builds.
+fn landed_builds(session: &DocSession, edit: &ProfileEdit, loop_: usize, ahead: bool) -> usize {
+    use pncad::document::NodeErrorKind;
+    if ahead {
+        return 0;
+    }
+    let Some(run) = session.evaluation() else {
+        return 0;
+    };
+    if run.built(edit.node).is_ok() {
+        return usize::MAX;
+    }
+    match run.node_error(edit.node) {
+        Some(error) if error.node == edit.node => match &error.kind {
+            NodeErrorKind::ProfileReplay {
+                loop_: at, error, ..
+            } => match usize::try_from(*at).map(|at| at.cmp(&loop_)) {
+                Ok(core::cmp::Ordering::Equal) => error.step(),
+                Ok(core::cmp::Ordering::Greater) => usize::MAX,
+                Ok(core::cmp::Ordering::Less) | Err(_) => 0,
+            },
+            _ => 0,
+        },
+        _ => 0,
+    }
 }
 
 /// How many of a list's steps replay before one is refused
@@ -1778,11 +1835,14 @@ type Built = fn(&[Step<f64>], Tol) -> usize;
 /// `rows` is the whole path ([`sketch::replayable_prefix`]), or the rows
 /// before one shown as written ([`sketch::open_prefix`]): such a row's
 /// step lowers against the pen its prefix leaves, so what it becomes
-/// after a move is known only to an evaluation of the moved draft. A
-/// move before it is refused for a step it breaks before it; what the
-/// move does to the written row and the rows after it is the draft's
-/// own refusal to say. A move of a row at or past `rows`' end is not
-/// judged here.
+/// after a move is known only to an evaluation of the moved draft. There
+/// `now` is what the whole path builds as its landed run says, capped by
+/// the open count of `rows` ([`landed_builds`]), never more than the
+/// whole path builds; and the open count of the moved rows is never
+/// less than what the whole moved path builds (`sketch::open_prefix`).
+/// So a move greyed builds less than the path does; the breaks let
+/// through are the ones the open replay cannot see (the README's
+/// list). A move of a row at or past `rows`' end is not judged here.
 ///
 /// Answers the sentence for the step the moved list stops at: the
 /// lattice's where the step order is what it refuses, else that its
@@ -1906,7 +1966,7 @@ mod tests {
             let _ = super::step_rows_ui(
                 ui,
                 ("held", None),
-                pncad::geom_core::Tol::witness(),
+                (pncad::geom_core::Tol::witness(), usize::MAX),
                 &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
                 &mut rows,
                 &mut focus,
@@ -1934,7 +1994,7 @@ mod tests {
         let edit = super::step_rows_ui(
             ui,
             (salt, None),
-            tol,
+            (tol, usize::MAX),
             args,
             &mut rows,
             &mut super::RowsFocus::default(),
@@ -2180,7 +2240,7 @@ mod tests {
             let _hovered_only = super::step_rows_ui(
                 ui,
                 ("probe", None),
-                Tol::witness(),
+                (Tol::witness(), usize::MAX),
                 &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                 &mut rows,
                 &mut super::RowsFocus::default(),
@@ -2332,7 +2392,7 @@ mod tests {
                 edits.extend(super::step_rows_ui(
                     ui,
                     ("probe", None),
-                    Tol::witness(),
+                    (Tol::witness(), usize::MAX),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
                     &mut super::RowsFocus::default(),
@@ -4376,6 +4436,10 @@ mod tests {
             None
         }
 
+        fn written_doors(&self, _: usize) -> bool {
+            false
+        }
+
         fn under(&mut self, _: &mut egui::Ui, _: usize) {}
     }
 
@@ -5319,14 +5383,15 @@ mod tests {
     }
 
     /// **A move before a row shown as written is greyed only for what it
-    /// breaks before that row** ([`super::move_refused`] over the rows
-    /// before it, counted as an open path, [`sketch::open_prefix`]).
-    /// Over every place a written row could stand in the sampled lists
-    /// (its step known here, as the evaluation knows it), no move is
-    /// greyed that does not shorten what the whole list builds. The
-    /// moves let through that do shorten it break the path only where
-    /// the written row's step decides (a fillet before it whose arrival
-    /// it is): that zone is the draft's own refusal, and counted here.
+    /// breaks, and every break it lets through is one the open replay
+    /// cannot see** ([`super::move_refused`] over the rows before it,
+    /// counted as an open path and capped by what the whole path builds,
+    /// [`sketch::open_prefix`]). Over every place a written row could
+    /// stand in the sampled lists (its step known here, as the
+    /// evaluation knows it, and the whole path's count the evaluation's
+    /// stand-in): no move is greyed that does not shorten what the whole
+    /// list builds, and every move let through that does breaks it at
+    /// or past the written row, or at a fillet.
     #[test]
     fn a_move_before_a_row_shown_as_written_is_greyed_only_for_what_breaks_before_it() {
         let tol = Tol::witness();
@@ -5343,7 +5408,9 @@ mod tests {
                 }
                 let before = &rows[..written];
                 let steps: Vec<Step<f64>> = before.iter().flatten().copied().collect();
-                let now = sketch::open_prefix(&steps, tol);
+                let open_now = sketch::open_prefix(&steps, tol);
+                let now = open_now.min(whole_now);
+                let w = steps.len();
                 for from in (0..written).filter(|&from| rows[from].is_some()) {
                     for to in (0..written).filter(|&to| to != from) {
                         judged += 1;
@@ -5353,15 +5420,43 @@ mod tests {
                             (now, sketch::open_prefix),
                             tol,
                         );
-                        let after = sketch::replayable_prefix(&moved(rows, (from, to)), tol);
+                        let moved_whole = moved(rows, (from, to));
+                        let after = sketch::replayable_prefix(&moved_whole, tol);
                         let say = || {
                             format!(
                                 "{rows:?}, row {written} written, move {from}->{to}: {got:?}; \
                                  the whole list builds {whole_now} then {after}"
                             )
                         };
+                        // Let through, and outside the zone the README
+                        // names: a break before the written row, raised
+                        // before it too (a refusal the written row, a
+                        // step after it or the close raises may name an
+                        // earlier step, a fillet's above all, yet only
+                        // they decide it), and before where the rows
+                        // before it already stop (past that no move is
+                        // judged).
+                        let raised_past =
+                            match pncad::profile::path::program::replay(&moved_whole, tol) {
+                                Ok(_) => true,
+                                Err(error) => error.raised_at() >= w,
+                            };
+                        // A geometric refusal the last row before the
+                        // written one raises: the open replay cannot
+                        // tell its own end's from one the written row
+                        // settles, so it counts the row taken.
+                        let at_the_open_end = after + 1 == w
+                            && matches!(
+                                pncad::profile::path::program::replay_open(&moved_whole[..w], tol),
+                                Err(error) if matches!(
+                                    error.kind,
+                                    pncad::profile::path::program::ReplayErrorKind::Path(_)
+                                ) && error.raised_at() + 1 >= w
+                            );
+                        let undisclosed =
+                            after < w && !raised_past && after < open_now && !at_the_open_end;
                         match (got.is_some(), after < whole_now) {
-                            (false, true) => let_through.push(say()),
+                            (false, true) if undisclosed => let_through.push(say()),
                             (true, false) => greyed_for_the_close.push(say()),
                             _ => {}
                         }
@@ -5370,8 +5465,8 @@ mod tests {
             }
         }
         eprintln!(
-            "{judged} moves before a written row; {} let through that shorten the whole list, \
-             {} greyed that do not",
+            "{judged} moves before a written row; {} let through outside the disclosed zone, \
+             {} greyed that do not shorten the whole list",
             let_through.len(),
             greyed_for_the_close.len()
         );
@@ -5382,9 +5477,11 @@ mod tests {
             eprintln!("greyed: {line}");
         }
         assert!(
-            greyed_for_the_close.is_empty(),
-            "{} greyed that do not shorten the whole list, of {judged}",
-            greyed_for_the_close.len()
+            greyed_for_the_close.is_empty() && let_through.is_empty(),
+            "{} greyed that do not shorten the whole list, {} let through outside the \
+             disclosed zone, of {judged}",
+            greyed_for_the_close.len(),
+            let_through.len()
         );
     }
 
@@ -5411,7 +5508,7 @@ mod tests {
                 let _hovered_only = super::step_rows_ui(
                     ui,
                     ("probe", None),
-                    Tol::witness(),
+                    (Tol::witness(), usize::MAX),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
                     &mut super::RowsFocus::default(),
@@ -5429,10 +5526,12 @@ mod tests {
 
     /// **no move is replayed on a frame with no
     /// menu open and no drag live, and a live one replays a bounded
-    /// number per frame.** Six rows: per frame, the count of whole-list
-    /// replays the move check runs (`replayable_prefix`), and of tip
-    /// replays (`tip_state_at`), while the rows are laid out, while a
-    /// row's menu is opened and open, and through a drag.
+    /// number per frame.** Six rows: per frame, the count of every
+    /// replay the move check runs (`sketch::PREFIX_REPLAYS`: the whole
+    /// list's, the open replays of the rows before a written one, and
+    /// each spelling of the provisional close), and of tip replays
+    /// (`tip_state_at`), while the rows are laid out, while a row's menu
+    /// is opened and open, and through a drag.
     #[test]
     fn no_move_replays_without_a_menu_or_a_drag() {
         use std::cell::{Cell, RefCell};
@@ -5606,7 +5705,8 @@ mod tests {
         let flat = |rows: &[Option<Step<f64>>]| -> Vec<Step<f64>> {
             rows.iter().flatten().copied().collect()
         };
-        let now = sketch::open_prefix(&flat(before), tol);
+        let now = sketch::open_prefix(&flat(before), tol)
+            .min(sketch::replayable_prefix(&flat(&rows), tol));
         let moved_before = moved(before, (2, 3));
         eprintln!(
             "written at row 4: the rows before it build {now} of 4, moved {}; the whole list {} then {}",
@@ -5632,6 +5732,169 @@ mod tests {
         assert!(
             sketch::same_step(&steps[1], &steps[2]),
             "the two rows are one step"
+        );
+    }
+
+    /// **The same move before a written row is greyed or offered by what
+    /// the written row decides.** The rows before it, `start at (30, 0)
+    /// mm, head at 0°, fillet 6 mm, anchor side at (60, 20) mm`, and the
+    /// fillet moved a place later, are the same both times. Written
+    /// `head at 90°` next, the fillet builds and the whole path builds 8,
+    /// then 2: the move breaks it and is greyed. Written `head at 0°`,
+    /// parallel to the first side, the fillet has no corner and the
+    /// whole path builds 2 before and after: the move breaks nothing and
+    /// is offered. No reading of the rows before alone can answer both,
+    /// so the check reads what the whole path builds.
+    #[test]
+    fn the_same_move_before_a_written_row_is_greyed_or_offered_by_the_whole_path() {
+        use core::f64::consts::{FRAC_PI_2, PI};
+        let tol = Tol::witness();
+        let p = Point2::new;
+        let fillet = Step::Fillet { radius: 0.006 };
+        let before: Vec<Option<Step<f64>>> = [
+            Step::At(p(0.03, 0.0)),
+            Step::Angle(0.0),
+            fillet,
+            Step::At(p(0.06, 0.02)),
+        ]
+        .into_iter()
+        .map(Some)
+        .collect();
+        let judge = |written: Step<f64>| {
+            let mut rows = before.clone();
+            rows.push(Some(written));
+            rows.extend(
+                [
+                    fillet,
+                    Step::At(p(0.03, 0.04)),
+                    Step::Angle(PI),
+                    fillet,
+                    Step::CloseTo,
+                ]
+                .into_iter()
+                .map(Some),
+            );
+            let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+            let whole_now = sketch::replayable_prefix(&whole, tol);
+            let after = sketch::replayable_prefix(&moved(&rows, (2, 3)), tol);
+            let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
+            let now = sketch::open_prefix(&open, tol).min(whole_now);
+            let got = super::move_refused(&before, (2, 3), (now, sketch::open_prefix), tol);
+            (whole_now, after, got)
+        };
+        let (builds, then, got) = judge(Step::Angle(FRAC_PI_2));
+        assert_eq!(
+            (builds, then),
+            (8, 2),
+            "premise: written 90°, the move breaks the path"
+        );
+        assert!(got.is_some(), "written 90°: the move is greyed");
+        let (builds, then, got) = judge(Step::Angle(0.0));
+        assert_eq!(
+            (builds, then),
+            (2, 2),
+            "premise: written 0°, the path is refused already"
+        );
+        assert_eq!(got, None, "written 0°: the move is offered");
+    }
+
+    /// **A repair whose rows end on a refusal only the written row
+    /// settles is offered.** `start at, line to (30, 20) mm, cusp, line
+    /// 10 mm`, then `line to (30, 0) mm` written: the open replay of the
+    /// four rows refuses the cusp's leg, doubling back over the leg
+    /// before it, at their end, and the written row takes it off again.
+    /// Swapping `line 10 mm` and the cusp the other way round is the
+    /// list, refused at the written row (4), its repair building 6. The
+    /// open end's refusal is not counted, so the repair is not greyed.
+    #[test]
+    fn a_repair_ending_on_a_refusal_the_written_row_settles_is_offered() {
+        let tol = Tol::witness();
+        let p = Point2::new;
+        let rows: Vec<Option<Step<f64>>> = [
+            Step::At(p(0.0, 0.0)),
+            line_to(0.03, 0.02),
+            Step::Line(0.01),
+            Step::Cusp,
+            line_to(0.03, 0.0),
+            Step::Angle(core::f64::consts::FRAC_PI_2),
+        ]
+        .into_iter()
+        .map(Some)
+        .collect();
+        let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+        let whole_now = sketch::replayable_prefix(&whole, tol);
+        let after = sketch::replayable_prefix(&moved(&rows, (2, 3)), tol);
+        assert_eq!(
+            (whole_now, after),
+            (4, 6),
+            "premise: the move repairs the path"
+        );
+        let before = &rows[..4];
+        let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
+        let now = sketch::open_prefix(&open, tol).min(whole_now);
+        assert_eq!(
+            super::move_refused(before, (2, 3), (now, sketch::open_prefix), tol),
+            None,
+            "the repair is offered"
+        );
+    }
+
+    /// **A move ending the rows before a written one on a leg doubling
+    /// back is let through, in the README's open-end class.** `start at,
+    /// line to (0, 20) mm, line to (30, 20) mm, line to (0, 0) mm, line
+    /// to (0, 20) mm`, then `line 10 mm` written. Moving the second row a
+    /// place later leaves the last row before the written one doubling
+    /// straight back over the leg before it: the whole path builds 7,
+    /// then 4. The open replay raises that refusal at its last row,
+    /// where it cannot tell it from one the written row would settle,
+    /// so the move is offered, and its break is that class's: the row
+    /// before the written one, refused on its geometry at the open end.
+    #[test]
+    fn a_leg_doubling_back_before_a_written_row_is_let_through_at_the_open_end() {
+        let tol = Tol::witness();
+        let rows: Vec<Option<Step<f64>>> = [
+            Step::At(Point2::new(0.0, 0.0)),
+            line_to(0.0, 0.02),
+            line_to(0.03, 0.02),
+            line_to(0.0, 0.0),
+            line_to(0.0, 0.02),
+            Step::Line(0.01),
+            Step::Fillet { radius: 0.004 },
+        ]
+        .into_iter()
+        .map(Some)
+        .collect();
+        let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
+        let moved_whole = moved(&rows, (1, 2));
+        let (whole_now, after) = (
+            sketch::replayable_prefix(&whole, tol),
+            sketch::replayable_prefix(&moved_whole, tol),
+        );
+        assert_eq!(
+            (whole_now, after),
+            (7, 4),
+            "premise: the move breaks the path at 4"
+        );
+        let w = 5;
+        let before = &rows[..w];
+        let open: Vec<Step<f64>> = before.iter().flatten().copied().collect();
+        let now = sketch::open_prefix(&open, tol).min(whole_now);
+        assert_eq!(
+            super::move_refused(before, (1, 2), (now, sketch::open_prefix), tol),
+            None,
+            "the move is let through"
+        );
+        let refused = pncad::profile::path::program::replay_open(&moved_whole[..w], tol)
+            .expect_err("the moved rows before the written one refuse");
+        assert!(
+            after + 1 == w
+                && matches!(
+                    refused.kind,
+                    pncad::profile::path::program::ReplayErrorKind::Path(_)
+                )
+                && refused.raised_at() + 1 >= w,
+            "the open-end class: the row before the written one, a geometric refusal raised \
+             at the last row: {refused:?}"
         );
     }
 
@@ -5689,6 +5952,7 @@ mod tests {
             );
         }
         let (mut judged, mut at_or_past, mut fillet_bound_later) = (0, 0, 0);
+        let mut at_the_open_end = 0;
         let (mut undisclosed, mut greyed_keeping) = (Vec::new(), Vec::new());
         for rows in &lists {
             let whole: Vec<Step<f64>> = rows.iter().flatten().copied().collect();
@@ -5700,7 +5964,7 @@ mod tests {
                 let before = &rows[..written];
                 let w = before.iter().flatten().count();
                 let steps: Vec<Step<f64>> = before.iter().flatten().copied().collect();
-                let now = sketch::open_prefix(&steps, tol);
+                let now = sketch::open_prefix(&steps, tol).min(whole_now);
                 for from in (0..written).filter(|&from| rows[from].is_some()) {
                     for to in (0..written).filter(|&to| to != from) {
                         judged += 1;
@@ -5726,6 +5990,19 @@ mod tests {
                                 at_or_past += 1;
                             } else if matches!(moved_whole[after], Step::Fillet { .. }) {
                                 fillet_bound_later += 1;
+                            } else if after + 1 == w
+                                && matches!(
+                                    pncad::profile::path::program::replay_open(&moved_whole[..w], tol),
+                                    Err(error) if matches!(
+                                        error.kind,
+                                        pncad::profile::path::program::ReplayErrorKind::Path(_)
+                                    ) && error.raised_at() + 1 >= w
+                                )
+                            {
+                                // The README's open-end class: the row
+                                // before the written one refused on its
+                                // geometry, raised at the open end.
+                                at_the_open_end += 1;
                             } else {
                                 undisclosed.push(say());
                             }
@@ -5736,8 +6013,8 @@ mod tests {
         }
         eprintln!(
             "{} lists, {judged} moves before a written row; let through: {at_or_past} breaking \
-             at or past the written row, {fillet_bound_later} at a fillet, {} in no disclosed \
-             class; {} greyed that keep the whole list's prefix",
+             at or past the written row, {fillet_bound_later} at a fillet, {at_the_open_end} at \
+             the open end, {} in no disclosed class; {} greyed that keep the whole list's prefix",
             lists.len(),
             undisclosed.len(),
             greyed_keeping.len()
@@ -5790,7 +6067,10 @@ mod tests {
         let got = super::move_refused(
             before,
             (2, 3),
-            (sketch::open_prefix(&open, tol), sketch::open_prefix),
+            (
+                sketch::open_prefix(&open, tol).min(now),
+                sketch::open_prefix,
+            ),
             tol,
         );
         assert_eq!(

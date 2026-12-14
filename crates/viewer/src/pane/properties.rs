@@ -1311,18 +1311,24 @@ impl ViewerBehavior<'_> {
         self.edit_doors_ui(ui, rows.iter().map(|(row, _)| row));
         // The offers stand on the row's doors line, as a slot row's do,
         // so taking one moves no row (README, `same value as`); a row
-        // with none draws no line.
-        if untouched
-            && rows
-                .iter()
-                .any(|(row, _)| !self.session.offered(node, row.slot).is_empty())
-        {
-            let tagged: Vec<(&SlotRow, &str)> = rows
-                .iter()
-                .map(|(row, name)| (row, name.as_str()))
-                .collect();
-            ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
-        }
+        // with none draws no line. The line comes and goes with the
+        // draft (offered only while it is untouched), so it is a block
+        // of its own (`pane::hold`), keyed by the slots it offers for,
+        // as its neighbour the row's refusal is keyed by its step.
+        let slots: Vec<SlotId> = rows.iter().map(|(row, _)| row.slot).collect();
+        super::hold::block(ui, ("offers", node, slots), |ui| {
+            if untouched
+                && rows
+                    .iter()
+                    .any(|(row, _)| !self.session.offered(node, row.slot).is_empty())
+            {
+                let tagged: Vec<(&SlotRow, &str)> = rows
+                    .iter()
+                    .map(|(row, name)| (row, name.as_str()))
+                    .collect();
+                ui.horizontal(|ui| self.offer_doors(ui, node, &tagged));
+            }
+        });
         // The refused text is said by the held row, once, under its
         // fields (`pane::profile`): here, the readings and the naming
         // field.

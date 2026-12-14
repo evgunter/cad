@@ -875,6 +875,12 @@ fn every_standing_door_in_the_viewer_reads_the_trees_answer() {
              whether the landing owes a certified answer; one that refused is its own row's \
              failure, which the tree draws",
         ),
+        (
+            "profile.rs",
+            ".built(",
+            "`landed_builds` asks whether the landed run built the edited profile, to cap the \
+             move check before a row shown as written; it draws nothing",
+        ),
     ];
 
     /// The end of the statement a call at `at` belongs to: the first
@@ -1556,6 +1562,12 @@ fn a_failures_words_have_one_drawer() {
             "pane/graph.rs",
             1,
             "`status_glyph` reads which glyph a box's indicator is; it says no word",
+        ),
+        (
+            "pane/profile.rs",
+            1,
+            "`landed_builds` reads which step the landed run refused the edited profile at, \
+             to cap the move check before a row shown as written; it says no word",
         ),
         (
             "pane/status.rs",
