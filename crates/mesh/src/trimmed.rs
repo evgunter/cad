@@ -821,7 +821,12 @@ pub(crate) fn tessellate_trimmed(
                 let near_cols = before_dedup - us.len();
                 let note = |what: &str| crate::lane_probe::with(|f| f.colnote = what.to_string());
                 let div = if std::env::var_os("LANE_DIV").is_some() { crate::lane_div::face_n(fk) } else { None };
-                if let Some(n) = div {
+                let div2 = if std::env::var_os("LANE_DIV2").is_some() { crate::lane_div2::face_cols(fk) } else { None };
+                if let Some(c) = div2 {
+                    let d: Vec<f64> = c.into_iter().filter(|&u| u > u0 && u < u1).collect();
+                    note(&format!("div2 cols {}", d.len() + 1));
+                    Some(d)
+                } else if let Some(n) = div {
                     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
                     let off = crate::lane_div::face_off(fk);
                     let (k0, k1) = (((u0 - off) / std::f64::consts::TAU * n as f64).floor() as i64 - 1, ((u1 - off) / std::f64::consts::TAU * n as f64).ceil() as i64 + 1);
@@ -8100,8 +8105,12 @@ mod lane_scratch {
     fn torus_less(r: f64, c: f64, ylo: f64) -> Option<topo::AtRestBody<f64>> {
         let tol = Tol::witness();
         std::panic::catch_unwind(|| {
+            let b4 = (std::f64::consts::PI / 8.0).tan();
+            let prof = if std::env::var_os("LANE_QUARTER").is_some() {
+                vec![(Point2::new(1.0, -r), b4), (Point2::new(1.0 - r, 0.0), b4), (Point2::new(1.0, r), b4), (Point2::new(1.0 + r, 0.0), b4)]
+            } else { vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)] };
             let body = sweep::test_support::revolved_about_y(
-                vec![(Point2::new(1.0, -r), 1.0), (Point2::new(1.0, r), 1.0)],
+                prof,
                 sweep::Revolution::Full,
                 tol,
             );
@@ -8172,7 +8181,7 @@ mod lane_scratch {
             .unwrap();
         pool.install(|| {
             for &(r, c) in &cells {
-                let Some(body) = torus_less(r, c, ylo) else {
+                let Some(body) = torus_less(r, c, std::env::var("LANE_YLO_R").map(|m| m.parse::<f64>().unwrap() * r).unwrap_or(ylo)) else {
                     println!("CELL r {r} c {c}: boolean panics");
                     continue;
                 };

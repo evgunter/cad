@@ -1026,7 +1026,7 @@ fn lcm(a: usize, b: usize) -> usize {
 }
 
 /// The radius of a circle carrier (caller guarantees the variant).
-fn circle_radius(carrier: &Curve3<f64>) -> f64 {
+pub(crate) fn circle_radius(carrier: &Curve3<f64>) -> f64 {
     match *carrier {
         Curve3::Circle(circle) => circle.radius(),
         _ => f64::NAN,

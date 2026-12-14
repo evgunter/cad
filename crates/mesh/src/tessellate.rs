@@ -461,6 +461,9 @@ fn tessellate_impl(
     if std::env::var_os("LANE_CUT").is_some() {
         crate::lane_cut::cut(body, band, &mut chords, &mut positions)?;
     }
+    if std::env::var_os("LANE_DIV2").is_some() {
+        crate::lane_div2::divide(body, band, chordal, &mut chords, &mut positions)?;
+    }
     if std::env::var_os("LANE_DIV").is_some() {
         crate::lane_div::divide(body, band, tol.get().eps, chordal, &mut chords, &mut positions)?;
     }
