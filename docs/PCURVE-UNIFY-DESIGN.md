@@ -89,8 +89,12 @@ Fitted consumers) on every wall.
 (PROPOSED).** `EdgeGeometry`'s conventional variants collapse to
 one form: **(surface, `Pcurve`)** — while `Pcurve` KEEPS its
 exact variants as certification lanes (Harmonic / IsoLine /
-IsoArc / Fitted) and gains a `General` curve-in-UV arm certified
-at the honest Fitted grade. `IsoCurve`, the M8-4 boundary-
+IsoArc) and has two curve-in-UV arms certified at the honest fitted
+grade: `General`, a curve in UV the description states (a
+construction's, an import's or a description's own net, data at the
+scalar), and `Fitted`, a fit to measured feet, which is a proposal
+(geom-core DL5.2) held as its door admitted it (`Real::Admits`, no
+values at a dual: DL5.3). `IsoCurve`, the M8-4 boundary-
 Intersection form, cap rims, and (likely) `Seam` become
 (surface, exact-lane pcurve) instances — the classes survive as
 what they really are: exactness certificates, not taxonomy.
@@ -114,8 +118,8 @@ and **M9-4 collapses into M9-3** (mark-wiring only). Lily wall
 8's `CurvedEdgeUnsupported` does NOT resolve here —
 `gate_operand_edges` refuses on the edge CARRIER's kind, which the
 migration never touches (PCURVE-PLAN P-3); #388 takes its option (a)
-unblocked; #498 inherits `General` as its named home when the
-migration lands.
+unblocked; #498's diagonal and interior loci, which are fits, take
+`Fitted` as their named home when the migration lands.
 
 ## Questions for Ev
 

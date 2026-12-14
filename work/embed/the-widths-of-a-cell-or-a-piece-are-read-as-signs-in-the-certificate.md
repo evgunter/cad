@@ -2,11 +2,13 @@
 id: the-widths-of-a-cell-or-a-piece-are-read-as-signs-in-the-certificate
 kind: unit
 title: the certificate reads a sign where it multiplied a rate by a cell's or a piece's width (decision 1 of PR 8533, the third kind of length)
-status: dispatched
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: M
 branch: embed/widths-as-signs
+closed: 2026-12-13
+pr: 9120
 ---
 
 
@@ -162,3 +164,7 @@ turns, and every measured comparison is head against main on one
 base. Main's changes land on both sides of each comparison. The
 delta reviewers spot-checked `3373a6ba31` and found no verdict move:
 the fillet pair, the sweep rows, 54+ narrow bodies and 48 tour bodies.
+
+## Closed
+
+Merged as PR 9120 (`7fdac0c493`, 2026-12-13). Residue is filed on its own rows: `a-two-line-corner-is-decided-acute-by-its-far-ends-leans-in-metres-at-the-band` (`in_quadrant`, P2/M), `a-narrow-face-a-few-bands-wide-reads-embedded-axis-aligned-and-refuses-turned` (P3, pose dependence), and the hourglass main-red on `work/green/`.

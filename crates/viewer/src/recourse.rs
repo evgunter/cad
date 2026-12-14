@@ -665,6 +665,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::OfferIsNamed(_)
         | Refusal::ConstantRefused { .. }
         | Refusal::EmptyName
+        | Refusal::NotAFileName(_)
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }

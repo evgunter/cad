@@ -38,6 +38,9 @@ use crate::widgets::{CANCEL, commit_row, count_field, door, form_door};
 /// off a picture that can change under it.
 pub(crate) const MIN_PART_INSTANCE: i64 = 0;
 
+/// The name field a Place that shares its source asks with.
+pub(crate) const PLACE_SHARE_FIELD: &str = "place-share-name";
+
 /// **What a projection does to the picture**, said on the panel
 /// before the click: the projected member is read alone, a body of its
 /// own drawn where it stands in the pattern, and the pattern draws the
@@ -166,15 +169,40 @@ fn boolean_pick_called(tool: &BooleanTool, i: usize) -> String {
 pub(crate) fn boolean_family_picks(
     tool: &BooleanTool,
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
-) -> Vec<(usize, String, Vec<Vec<i64>>)> {
+) -> Vec<MemberRow> {
     tool.family_picks()
         .into_iter()
         .map(|(i, family)| {
             let members = crate::world::members_of(doc, family).unwrap_or_default();
-            (i, boolean_pick_called(tool, i), members)
+            MemberRow {
+                pick: i,
+                called: boolean_pick_called(tool, i),
+                members,
+                widens: tool.widens(i),
+            }
         })
         .collect()
 }
+
+/// **One member row's matter.**
+pub(crate) struct MemberRow {
+    /// The pick's index in the tool.
+    pub(crate) pick: usize,
+    /// What the row calls the pick.
+    pub(crate) called: String,
+    /// The family's members, by their index values.
+    pub(crate) members: Vec<Vec<i64>>,
+    /// Whether the row offers "every member" back
+    /// ([`crate::combine::BooleanTool::widens`]).
+    pub(crate) widens: bool,
+}
+
+/// **What a member row's click chose**: the pick, and one member by its
+/// index values, or every member (`None`).
+pub(crate) type MemberChoice = (usize, Option<Vec<i64>>);
+
+/// The words of the member row's way back to the family whole.
+pub(crate) const EVERY_MEMBER: &str = "every member";
 
 /// **The most members a member row offers as one button each**: a
 /// larger family is offered as a member number and one read button,
@@ -184,36 +212,48 @@ pub(crate) const MEMBER_BUTTONS: usize = 8;
 /// **One row per pick reading a family**, offering its members by the
 /// indices a read of each spells (`[1]`): one button per member up to
 /// [`MEMBER_BUTTONS`], else the member's number among `members` (from
-/// zero, held in the row's own memory) and a button reading it. The
-/// answer is the pick and the member a click chose, which it then reads
-/// alone.
+/// zero, held in the row's own memory) and a button reading it; and
+/// where the row widens ([`MemberRow::widens`]), an [`EVERY_MEMBER`]
+/// button LAST, after every control that was there before it: it
+/// arrives on the frame after a member is clicked, so ahead of them it
+/// would slide the button just clicked from under the pointer. The
+/// answer is the pick and what a click chose, which it then reads.
 pub(crate) fn member_rows(
     ui: &mut egui::Ui,
-    waiting: impl IntoIterator<Item = (usize, String, Vec<Vec<i64>>)>,
-) -> Option<(usize, Vec<i64>)> {
+    waiting: impl IntoIterator<Item = MemberRow>,
+) -> Option<MemberChoice> {
     let mut chosen = None;
-    for (i, said, members) in waiting {
+    for MemberRow {
+        pick,
+        called,
+        members,
+        widens,
+    } in waiting
+    {
         ui.horizontal_wrapped(|ui| {
-            ui.label(format!("{said}: read member"));
+            ui.label(format!("{called}: read member"));
             if members.len() <= MEMBER_BUTTONS {
-                for at in members {
-                    if ui.button(crate::seats::member_said(&at)).clicked() {
-                        chosen = Some((i, at));
+                for at in &members {
+                    if ui.button(crate::seats::member_said(at)).clicked() {
+                        chosen = Some((pick, Some(at.clone())));
                     }
                 }
-                return;
+            } else {
+                let id = ui.id().with(("member row", pick));
+                let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
+                ui.add(count_field(&mut position).range(0..=members.len() - 1));
+                ui.data_mut(|d| d.insert_temp(id, position));
+                ui.label(format!("of {}", members.len()));
+                if let Some(at) = members.get(position)
+                    && ui
+                        .button(format!("read {}", crate::seats::member_said(at)))
+                        .clicked()
+                {
+                    chosen = Some((pick, Some(at.clone())));
+                }
             }
-            let id = ui.id().with(("member row", i));
-            let mut position = ui.data_mut(|d| *d.get_temp_mut_or(id, 0_usize));
-            ui.add(count_field(&mut position).range(0..=members.len() - 1));
-            ui.data_mut(|d| d.insert_temp(id, position));
-            ui.label(format!("of {}", members.len()));
-            if let Some(at) = members.get(position)
-                && ui
-                    .button(format!("read {}", crate::seats::member_said(at)))
-                    .clicked()
-            {
-                chosen = Some((i, at.clone()));
+            if widens && ui.button(EVERY_MEMBER).clicked() {
+                chosen = Some((pick, None));
             }
         });
     }
@@ -511,7 +551,8 @@ pub(crate) fn mate_offset_row(
 
 /// **The "Add part" chooser's window**, as wide as the pane its door
 /// is drawn in (`opener`) and never under
-/// [`crate::widgets::message_floor`].
+/// [`crate::widgets::message_floor`], and kept inside `room`, the
+/// floating windows' place below the toolbar.
 ///
 /// The width is given rather than left to egui's own default for a
 /// window, because it is what every sentence in the chooser wraps at:
@@ -524,11 +565,12 @@ pub(crate) fn mate_offset_row(
 /// there — so a chooser reopened after the pane narrowed would keep
 /// the old width. Pinning also follows a pane resized while the
 /// chooser is open.
-fn part_window(opener: &egui::Ui) -> egui::Window<'static> {
+fn part_window(opener: &egui::Ui, room: egui::Rect) -> egui::Window<'static> {
     let width = opener
         .available_width()
         .max(crate::widgets::message_floor(opener));
-    egui::Window::new("Add part")
+    crate::app::Floating::AddPart
+        .window(room)
         .collapsible(false)
         .resizable(false)
         .min_width(width)
@@ -1505,7 +1547,11 @@ impl ViewerBehavior<'_> {
                     let Some(text) = edited.name_text_mut() else {
                         return;
                     };
-                    let field = ui.add(egui::TextEdit::singleline(text).desired_width(120.0));
+                    let field = crate::widgets::door_field(
+                        ui,
+                        egui::TextEdit::singleline(text).desired_width(120.0),
+                        egui::Id::new(PLACE_SHARE_FIELD),
+                    );
                     let entered =
                         field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     let name = pncad::document::VarName::new(text.trim());
@@ -1682,7 +1728,7 @@ impl ViewerBehavior<'_> {
         // window draws: the chooser stays open, and no early return may
         // sit between this take and the put-back below.
         if let Some(chooser) = self.part_chooser.take() {
-            part_window(ui).show(ui.ctx(), |ui| {
+            part_window(ui, self.floating_room).show(ui.ctx(), |ui| {
                 self.creation_label_row(ui, INSTANCE_NOUN);
                 chosen = part_listing(ui, &self.theme, &chooser);
                 ui.horizontal(|ui| {
@@ -2141,7 +2187,7 @@ impl ViewerBehavior<'_> {
         }
         let waiting = boolean_family_picks(&tool, self.session.committed_doc());
         if let Some((pick, at)) = member_rows(ui, waiting) {
-            self.tools.choose_member(pick, at);
+            self.tools.choose_members(pick, at);
         }
         let Some(tool) = self.tools.boolean() else {
             return;
@@ -2938,8 +2984,77 @@ mod tests {
                 !drawn.contains("[9]"),
                 "a large family is not one button per member: {drawn}"
             );
-            assert_eq!(chosen, Some((0, want)), "{count} members: {drawn}");
+            assert_eq!(chosen, Some((0, Some(want))), "{count} members: {drawn}");
         }
+    }
+
+    /// **A narrowed read at a seat taking every member is offered every
+    /// member back**, and a click answers the pick with no member; a read
+    /// still whole is offered none.
+    #[test]
+    fn a_narrowed_member_row_offers_every_member_back() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-widen", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            2,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let whole = painted_after_clicking("[1]", |ui| {
+            let _ = super::member_rows(ui, super::boolean_family_picks(&tool, &doc));
+        });
+        assert!(
+            !whole.contains(super::EVERY_MEMBER),
+            "a read still whole has nothing to widen: {whole}"
+        );
+        tool.choose_member(0, vec![1]);
+        let mut chosen = None;
+        let drawn = painted_after_clicking(super::EVERY_MEMBER, |ui| {
+            if let Some(choice) = super::member_rows(ui, super::boolean_family_picks(&tool, &doc)) {
+                chosen = Some(choice);
+            }
+        });
+        assert_eq!(chosen, Some((0, None)), "{drawn}");
+    }
+
+    /// **A member clicked stays under the pointer**: the click narrows
+    /// the read, so the row gains [`super::EVERY_MEMBER`] on the next
+    /// frame, and that button arrives after the member buttons, which
+    /// keep their places.
+    #[test]
+    fn a_member_clicked_does_not_move_from_under_the_pointer() {
+        let tol = Tol::witness();
+        let (doc, block, _) = crate::test_support::boss_on_block("members-still", tol);
+        let (doc, row) = crate::test_support::row_of_copies(
+            &doc,
+            block,
+            3,
+            (pncad::document::TargetAxis::X, 0.1),
+            tol,
+        );
+        let mut tool = BooleanTool::new();
+        tool.pick(&doc, row);
+        let mut painted_every = false;
+        let [before, clicked, after] = crate::pane::headless::rects_around_clicking("[0]", |ui| {
+            let waiting = super::boolean_family_picks(&tool, &doc);
+            painted_every |= waiting.iter().any(|row| row.widens);
+            if let Some((pick, at)) = super::member_rows(ui, waiting) {
+                tool.choose_members(pick, at);
+            }
+        });
+        assert!(
+            painted_every,
+            "the click narrowed the read, so the row widens"
+        );
+        assert_eq!(clicked, before, "on the frame clicked");
+        assert_eq!(
+            after, before,
+            "and on the frame after, with every member offered"
+        );
     }
 
     /// The part form paints the index field with its numbering
@@ -3124,9 +3239,10 @@ mod layout_tests {
         let painted = landed_after(frames.len(), |ui| {
             if let Some(Some(width)) = frames.get(frame) {
                 ui.allocate_ui(egui::vec2(*width, 800.0), |opener| {
-                    let shown = part_window(opener).show(opener.ctx(), |ui| {
-                        crate::widgets::message(ui, sentence);
-                    });
+                    let shown =
+                        part_window(opener, opener.ctx().content_rect()).show(opener.ctx(), |ui| {
+                            crate::widgets::message(ui, sentence);
+                        });
                     let drawn = shown.map_or(f32::NAN, |shown| shown.response.rect.width());
                     widths.borrow_mut().push((*width, drawn));
                 });
