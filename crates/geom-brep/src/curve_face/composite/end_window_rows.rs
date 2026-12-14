@@ -207,3 +207,45 @@ fn a_refused_stop_loses_no_root_of_the_span() {
         walked.windows
     );
 }
+
+/// **The side a span leaves its stop to is read past the stop's run**
+/// ([`crate::curve_face::carrier_distance::departure`]): the straight
+/// cubic `0.002` long meeting a 1 km cylinder at the sine `10⁻⁴`, its stop
+/// within a float step of the crossing, at `10⁻⁹`. The composite refuses
+/// at the stop over its run, the end's meeting
+/// ([`crate::curve_face::end_meeting`]), and the stretch past it is read
+/// on the side its middle stands, the side the span leaves a stop well
+/// short of the crossing to. Red where `departure` reads the end's
+/// meeting by its own rule, which reads an escalated run as no end's.
+#[test]
+fn a_stops_departure_is_read_past_the_stops_run() {
+    use crate::curve_face::carrier_distance::{Leaves, departure};
+    use crate::curve_pair::SpanEnd;
+    let (net, wall) = straight(
+        ("cylinder", (1000.0, 0.0)),
+        1e-4,
+        (3, 0.002, 0.37),
+        (NEAR, Tol::witness()),
+    );
+    let carrier = geom::Curve3::Nurbs(std::sync::Arc::new(net));
+    let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+    let short = departure(&Span::new(&carrier, (0.0, 0.3)), SpanEnd::Stop, &wall, band);
+    assert!(
+        matches!(short, Ok(Leaves::Above | Leaves::Below)),
+        "a stop short of the crossing: {short:?}"
+    );
+    for t1 in [0.369_998_620_083_513_2, 0.369_998_620_083_514_3] {
+        let span = Span::new(&carrier, (0.0, t1));
+        let refused = crate::curve_face::cross(&span, &wall, band);
+        assert!(
+            matches!(&refused, Err(r) if r.windows.len() == 1 && r.end_runs.len() == 1),
+            "stop {t1}: the composite refuses over the stop's run: {refused:?}"
+        );
+        let left = departure(&span, SpanEnd::Stop, &wall, band);
+        assert_eq!(
+            left.ok(),
+            short.ok(),
+            "stop {t1}: the side past the stop's run"
+        );
+    }
+}

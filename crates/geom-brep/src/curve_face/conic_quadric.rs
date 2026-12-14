@@ -382,6 +382,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                         .iter()
                         .map(|&t| ((t - slack, t + slack), fault))
                         .collect(),
+                    end_runs: Vec::new(),
                 }
             }
         },

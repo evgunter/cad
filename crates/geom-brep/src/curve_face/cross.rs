@@ -1165,7 +1165,169 @@ pub struct CrossRefusal<T: Real> {
     /// [`Self::windows`], left as the placement made it, and carries that
     /// root. Empty where no window is one.
     pub beside_ends: Vec<BesideEnd<T>>,
+    /// The windows that are a span end's run ([`EndRun`]): each is one of
+    /// [`Self::windows`], left as the door's reading made it. Empty where
+    /// no window is one. Read through [`end_meeting`].
+    pub end_runs: Vec<EndRun<T>>,
 }
+
+/// **A refusal's window that is a span end's run**: the ring composite's,
+/// from the end to where its residual reads past the band on the end's
+/// monotone piece. That piece holds at most one root, so the run holds at
+/// most one, and it is the end's meeting wherever along the run it
+/// stands. Read through [`end_meeting`].
+#[derive(Clone, Copy, Debug)]
+pub struct EndRun<T: Real> {
+    /// Its index among [`CrossRefusal::windows`].
+    window: usize,
+    end: SpanEnd,
+    arc: Option<T>,
+}
+
+/// **An end's meeting with its allowance** ([`end_meeting`]): the end,
+/// and where along the carrier the meeting may stand. A reader decides
+/// for every candidate in the allowance, or refuses: none reads the
+/// meeting at the end's point alone (DL5.2).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AtEnd<V> {
+    /// The end.
+    pub end: SpanEnd,
+    /// The carrier's parameters, ascending, that hold every candidate
+    /// for the meeting, the end's own among them.
+    pub run: (V, V),
+    /// An upper bound on the carrier's length from the end to any
+    /// candidate, where the door bounded one: `None` where the run holds
+    /// every candidate, or the door proved the end the root itself.
+    pub arc: Option<V>,
+}
+
+/// What [`end_meeting`] is asked of.
+#[derive(Clone, Copy, Debug)]
+pub enum EndQuestion<'a, T: Real> {
+    /// A refusal's window, by its index among [`CrossRefusal::windows`].
+    Window(&'a CrossRefusal<T>, usize),
+    /// A meeting the reading found.
+    Meeting(&'a Meeting<T>),
+}
+
+/// **Whether a window or a meeting is a span end's, and with what
+/// allowance** ([`AtEnd`]): the one reading of an end's meeting, for
+/// every reader that holds a window or a meeting and asks whether it is
+/// the end's. `None`: not an end's.
+///
+/// - A meeting by its chord to an end is that end's, its allowance from
+///   the end over every candidate for its root; one by the end rule's run
+///   ([`OnSpan::Joined`]) is that end's, its allowance the run.
+/// - A window that is an end's run ([`EndRun`]) is that end's, its
+///   allowance the window, with the arc the walk bounded.
+/// - The plane-crossing door's placement window (a root in band of an
+///   end, or two roots in band of each other there), a band's reach
+///   about a root whose centre the span reads at an end or in band of
+///   one, is the end's the centre reads at (the nearer, read in band),
+///   its allowance the window.
+///
+/// No other window is an end's.
+#[must_use]
+pub fn end_meeting<T: Decide>(
+    span: &Span<'_, T>,
+    of: EndQuestion<'_, T>,
+    band: Band,
+) -> Option<AtEnd<T::Value>> {
+    let (t0, t1) = span.params();
+    let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
+    let at = |end: SpanEnd| match end {
+        SpanEnd::Start => t0,
+        SpanEnd::Stop => t1,
+    };
+    let hull = |a: T::Value, b: T::Value| (a.min(b), a.max(b));
+    let point = |end: SpanEnd, run: (T::Value, T::Value)| {
+        if END_MEETING_POINT {
+            (at(end), at(end))
+        } else {
+            run
+        }
+    };
+    let answer = match of {
+        EndQuestion::Meeting(m) => match m.on_span {
+            OnSpan::Inside => return None,
+            OnSpan::End(end) => {
+                // A searched root's candidates, and the arc its door says
+                // the meeting stands for ([`Held::reach`]); a closed form's
+                // is the model's own parameter, with no other candidate.
+                let ((lo, hi), arc) = match &m.place {
+                    Place::Proposed(found) => (
+                        found.bracket(),
+                        found.held.reach().map(Real::without_tangent),
+                    ),
+                    Place::Solved { .. } => ((m.place.value(), m.place.value()), None),
+                };
+                let (lo, hi) = hull(lo, hi);
+                AtEnd {
+                    end,
+                    run: (at(end).min(lo), at(end).max(hi)),
+                    arc,
+                }
+            }
+            OnSpan::Joined { end, run, .. } => AtEnd {
+                end,
+                run,
+                arc: None,
+            },
+        },
+        EndQuestion::Window(refusal, k) => {
+            let w = &refusal.windows[k];
+            let window = (w.window.0.without_tangent(), w.window.1.without_tangent());
+            if let Some(run) = refusal.end_runs.iter().find(|r| r.window == k) {
+                AtEnd {
+                    end: run.end,
+                    run: window,
+                    arc: run.arc.map(Real::without_tangent),
+                }
+            } else {
+                let CrossWhy::Method {
+                    door: Door::PlaneCrossing,
+                    fault: MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency),
+                } = w.why
+                else {
+                    return None;
+                };
+                let mid = geom::mid_param(w.window.0, w.window.1);
+                let end = match span.place_param(mid, band) {
+                    Ok(Standing::End(end)) => end,
+                    Ok(Standing::Inside | Standing::Past) => return None,
+                    Err(_) => {
+                        let (m, a, b) = (
+                            mid.value_channel(),
+                            span.params().0.value_channel(),
+                            span.params().1.value_channel(),
+                        );
+                        if (m - a).abs() <= (b - m).abs() {
+                            SpanEnd::Start
+                        } else {
+                            SpanEnd::Stop
+                        }
+                    }
+                };
+                AtEnd {
+                    end,
+                    run: window,
+                    arc: None,
+                }
+            }
+        }
+    };
+    Some(AtEnd {
+        run: point(answer.end, answer.run),
+        ..answer
+    })
+}
+
+/// The mutant that reads an end's meeting at the end's point alone, its
+/// allowance dropped, named at compile time (`END_MEETING_POINT_MUTANT`;
+/// `option_env!` because `scripts/gates/no-ambient-env.sh` forbids a
+/// runtime read). Its rows are topo's `splitting::classify`
+/// `end_window_rows`.
+const END_MEETING_POINT: bool = option_env!("END_MEETING_POINT_MUTANT").is_some();
 
 /// **A span-end window over one root a search found**: the window
 /// [`Self::window`] of [`CrossRefusal::windows`] is the end rule's (the
@@ -1250,6 +1412,23 @@ pub(super) struct Walked<T> {
     /// order ([`Held`]); empty where they are closed forms.
     pub(super) held: Vec<Held<T>>,
     pub(super) windows: Vec<((T, T), MeetFault)>,
+    /// The windows that are a span end's run ([`WalkedEnd`]).
+    pub(super) end_runs: Vec<WalkedEnd<T>>,
+}
+
+/// **A walk's window that is a span end's run**: the ring composite's,
+/// from the end to where the residual reads past the band on the end's
+/// monotone piece, so it holds at most one root, and that root is the
+/// end's meeting wherever along the run it stands.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct WalkedEnd<T> {
+    /// The window's index among [`Walked::windows`].
+    source: usize,
+    /// The end's parameter.
+    end: T,
+    /// The arc the end's meeting stands for, where the walk bounded one
+    /// (`composite::Bracket::reach`).
+    arc: Option<T>,
 }
 
 impl<T: Decide> Walked<T> {
@@ -1259,7 +1438,18 @@ impl<T: Decide> Walked<T> {
             roots,
             held: Vec::new(),
             windows: Vec::new(),
+            end_runs: Vec::new(),
         }
+    }
+
+    /// The window pushed next is the run of the span end at `end`, the
+    /// meeting it holds standing for `arc` ([`WalkedEnd`]).
+    pub(super) fn end_run(&mut self, end: T, arc: Option<T>) {
+        self.end_runs.push(WalkedEnd {
+            source: self.windows.len(),
+            end,
+            arc,
+        });
     }
 
     /// No root yet of a search: its roots are pushed each with its
@@ -1291,6 +1481,7 @@ impl<T: Decide> Walked<T> {
             roots: Vec::new(),
             held: Vec::new(),
             windows: vec![(super::ascending(params), fault)],
+            end_runs: Vec::new(),
         }
     }
 
@@ -1334,6 +1525,7 @@ impl<T: Decide> Walked<T> {
                         why => Ok((window, why.into())),
                     })
                     .collect::<Result<_, _>>()?,
+                end_runs: Vec::new(),
             }),
             Err(RootRefusal::Fault(fault)) => Err(fault.readings()),
             Err(why) => Ok(Self::whole(params, why.into())),
@@ -1365,32 +1557,6 @@ impl<T: Decide> Walked<T> {
     }
 }
 
-/// **Whether a crossing window is an end's**, for a reader that holds
-/// that end's own record of the meeting: the plane-crossing door's
-/// placement window (a root in band of an end, or two roots in band of
-/// each other there), a band's reach about a root, whose centre the span
-/// reads at an end or in band of one. No other door's window is: the
-/// ring composite's at an end is the end's run, which runs past the
-/// band's escalation into the span (`composite`'s `end_run`), and holds
-/// a meeting no end's record reads.
-pub fn window_at_an_end<T: Decide>(
-    span: &Span<'_, T>,
-    w: &Undecided<T, CrossWhy>,
-    band: Band,
-) -> bool {
-    let CrossWhy::Method {
-        door: Door::PlaneCrossing,
-        fault: MeetFault::Escalated(_) | MeetFault::Unsettled(Unsettled::Tangency),
-    } = w.why
-    else {
-        return false;
-    };
-    matches!(
-        span.place_param(geom::mid_param(w.window.0, w.window.1), band),
-        Ok(Standing::End(_)) | Err(_)
-    )
-}
-
 /// **The pose, then the door's one method** ([`super::cross()`]).
 ///
 /// Every root is placed by the span's end rule ([`place`]): a root a run
@@ -1413,6 +1579,7 @@ pub fn cross<T: crate::ScalarLanes>(
     let pose = super::pose::pose(span, surface, band).map_err(|undecided| CrossRefusal {
         found: Vec::new(),
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         windows: vec![Undecided {
             window: undecided.window,
             why: CrossWhy::Pose(undecided.why),
@@ -1508,7 +1675,43 @@ pub fn cross<T: crate::ScalarLanes>(
         windows.into_iter().chain(placed).collect(),
         band,
     )
-    .map_err(|(refusal, sources)| carrying(refusal, &sources, beside))
+    .map_err(|(refusal, sources)| {
+        let refusal = carrying(refusal, &sources, beside);
+        with_end_runs(refusal, &sources, span, &walked.end_runs)
+    })
+}
+
+/// **The refusal with the windows that are a span end's run**: each of
+/// `runs` whose own window the refusal holds as the walk made it
+/// (`sources`, [`finish_tracked`]), so it is that end's run and holds no
+/// other meeting. A run whose end is no end of the span is none.
+fn with_end_runs<T: Decide>(
+    mut refusal: CrossRefusal<T>,
+    sources: &[Option<usize>],
+    span: &Span<'_, T>,
+    runs: &[WalkedEnd<T>],
+) -> CrossRefusal<T> {
+    let (t0, t1) = span.params();
+    refusal.end_runs = runs
+        .iter()
+        .filter_map(|r| {
+            let at = sources.iter().position(|s| *s == Some(r.source))?;
+            let end = r.end.value_channel();
+            let end = if end == t0.value_channel() {
+                SpanEnd::Start
+            } else if end == t1.value_channel() {
+                SpanEnd::Stop
+            } else {
+                return None;
+            };
+            Some(EndRun {
+                window: at,
+                end,
+                arc: r.arc,
+            })
+        })
+        .collect();
+    refusal
 }
 
 /// **The refusal with the span-end windows that carry their root**: each
@@ -1550,6 +1753,7 @@ fn line_patch_method<T: Decide>(
     let whole = |fault| CrossRefusal {
         found: Vec::new(),
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         windows: vec![Undecided {
             window: super::ascending(span.params()),
             why: CrossWhy::Method { door, fault },
@@ -1667,6 +1871,7 @@ pub(super) fn finish_tracked<T: Decide>(
             found,
             windows,
             beside_ends: Vec::new(),
+            end_runs: Vec::new(),
         },
         sources,
     ))

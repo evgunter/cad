@@ -450,13 +450,12 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
             set_aside_unless(&windows, |w| match (read, w.why) {
                 // A root in band of the edge's end, the window's centre:
                 // no meeting off the leg's own section of its plane, or
-                // past the leg's own end. The ring composite's window at
-                // an end is the end's run instead (`composite`'s
-                // `end_run`, past the band's escalation into the edge): its
-                // meeting stands anywhere on it, so a leg whose end or
-                // section boundary falls inside the run reads the centre on
-                // one side while the meeting stands on the other. Its
-                // window is never read off its centre.
+                // past the leg's own end. This asks where a window's root
+                // stands against the leg, not whether it is the edge's
+                // end's meeting (`curve_face::end_meeting`), so a
+                // composite window, whose root may stand anywhere on a run
+                // reaching past the band's escalation into the edge, is
+                // never read off its centre.
                 (
                     Read::EdgeOverLeg,
                     CrossWhy::Method {

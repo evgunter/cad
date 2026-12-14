@@ -122,6 +122,7 @@ fn one_window(
 ) -> Result<geom_brep::curve_face::Crossings<f64>, CrossRefusal<f64>> {
     Err(CrossRefusal {
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window,
@@ -317,6 +318,7 @@ fn a_touch_whose_arc_reaches_the_boundary_is_held() {
     };
     let answer = Err(CrossRefusal {
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         found: vec![touch],
         windows: Vec::new(),
     });
@@ -345,6 +347,7 @@ fn a_fault_window_fails_loud() {
     let span = Span::new(&line, (-0.5, 0.5));
     let answer = Err(CrossRefusal {
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         found: Vec::new(),
         windows: vec![Undecided {
             window: (-0.01, 0.01),
@@ -895,6 +898,7 @@ fn a_crossing_past_the_first_the_face_holds_is_never_stored() {
     };
     let answer = Err(CrossRefusal {
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         found: vec![crossing(0.5), crossing(2.5)],
         windows: Vec::new(),
     });

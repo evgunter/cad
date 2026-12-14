@@ -478,9 +478,10 @@ pub enum DepartureRefusal {
 /// it shares with a face.
 ///
 /// The span is read against the surface by the crossing reading
-/// ([`super::cross()`]), end rule included. The end's meeting is its
-/// chord's or its run's ([`super::OnSpan::Joined`]); the stretch read is
-/// the span's from the far end of that run (or the end itself) to the
+/// ([`super::cross()`]), end rule included. The end's meeting, found or
+/// a window, is read with its allowance ([`super::end_meeting`]); the
+/// stretch read is the span's from the far end of that allowance (or the
+/// end itself, where the end has none) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
 /// by its [`distance`] (`curve_face_departure`): its far end where that
@@ -498,7 +499,6 @@ pub fn departure<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal> {
-    use super::OnSpan;
     use crate::curve_pair::SpanEnd;
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
@@ -511,7 +511,13 @@ pub fn departure<T: crate::ScalarLanes>(
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {
             let why = refused.leading().why;
-            (refused.found, refused.windows, Some(why))
+            // The end's own meeting among the windows, with its allowance.
+            let own = (0..refused.windows.len()).find_map(|k| {
+                super::end_meeting(span, super::EndQuestion::Window(&refused, k), band)
+                    .filter(|at| at.end == from)
+                    .map(|at| (k, at.run))
+            });
+            (refused.found, refused.windows, Some((why, own)))
         }
     };
     let (t0, t1) = span.params();
@@ -522,13 +528,9 @@ pub fn departure<T: crate::ScalarLanes>(
     let mut held: Vec<(T::Value, T::Value, bool)> = meetings
         .iter()
         .map(|m| {
-            let (lo, hi) = match m.on_span {
-                OnSpan::Joined { run, .. } => run,
-                OnSpan::End(SpanEnd::Start) => (t0, t0),
-                OnSpan::End(SpanEnd::Stop) => (t1, t1),
-                OnSpan::Inside => (m.place.value(), m.place.value()),
-            };
-            let own = m.on_span.end() == Some(from);
+            let at = super::end_meeting(span, super::EndQuestion::Meeting(m), band);
+            let (lo, hi) = at.map_or((m.place.value(), m.place.value()), |at| at.run);
+            let own = at.is_some_and(|at| at.end == from);
             if forward {
                 (lo, hi, own)
             } else {
@@ -547,46 +549,52 @@ pub fn departure<T: crate::ScalarLanes>(
         .map(|&(_, far, _)| far)
         .last()
         .unwrap_or(end);
-    // A touch or tangency window whose near end is within the band of the
-    // end's point is the end's meeting, and the stretch starts past it: a
-    // touch or a pair of roots the method could not tell apart there, or
-    // the ring composite's end run, which lies on the end's monotone piece
-    // and so holds at most one crossing, the end's own, wherever along the
-    // run it stands.
+    // A window that is the end's meeting ([`super::end_meeting`]) holds
+    // it anywhere on its allowance, and the stretch starts past that.
+    // Beside it, a touch or tangency window whose near end is within the
+    // band of the end's point is the end's here: this reader asks the side
+    // past the end's meetings, which such a window settles whether it
+    // holds one root or a pair the method could not tell apart, where a
+    // reader of the crossings themselves would lose the pair's second.
     let mut windows = windows;
     let mut start = start;
-    if let Some(why) = refused
+    if let Some((why, own)) = refused
         && !held.iter().any(|&(_, _, own)| own)
     {
-        let touch = matches!(
-            why,
-            super::CrossWhy::Method {
-                fault: MeetFault::Touch(_)
-                    | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
-                ..
+        if let Some((k, run)) = own {
+            windows.remove(k);
+            start = if forward { run.1 } else { run.0 };
+        } else {
+            let touch = matches!(
+                why,
+                super::CrossWhy::Method {
+                    fault: MeetFault::Touch(_)
+                        | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
+                    ..
+                }
+            );
+            let (carrier, end_point) = (
+                span.carrier().value_view(),
+                span.carrier().value_view().eval(end),
+            );
+            let at_end = windows.iter().position(|w| {
+                let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
+                matches!(
+                    decide(
+                        "curve_face_departure",
+                        Margin::of((carrier.eval(near) - end_point).norm()),
+                        band
+                    ),
+                    Ok(Sign::Zero)
+                )
+            });
+            match at_end {
+                Some(k) if touch => {
+                    let w = windows.remove(k).window;
+                    start = if forward { w.1 } else { w.0 }.without_tangent();
+                }
+                _ => return Err(DepartureRefusal::Cross(why)),
             }
-        );
-        let (carrier, end_point) = (
-            span.carrier().value_view(),
-            span.carrier().value_view().eval(end),
-        );
-        let at_end = windows.iter().position(|w| {
-            let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
-            matches!(
-                decide(
-                    "curve_face_departure",
-                    Margin::of((carrier.eval(near) - end_point).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
-        });
-        match at_end {
-            Some(k) if touch => {
-                let w = windows.remove(k).window;
-                start = if forward { w.1 } else { w.0 }.without_tangent();
-            }
-            _ => return Err(DepartureRefusal::Cross(why)),
         }
     }
     let next = held

@@ -535,6 +535,7 @@ fn a_tangency_window_wholly_inside_the_span_keeps_the_frontier() {
     let span = geom_brep::curve_pair::Span::new(&circle, (-0.1, 0.1));
     let answer = Err(geom_brep::curve_face::CrossRefusal {
         beside_ends: Vec::new(),
+        end_runs: Vec::new(),
         found: Vec::new(),
         windows: vec![tangency((-s, s))],
     });

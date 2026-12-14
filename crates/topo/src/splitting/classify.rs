@@ -453,7 +453,7 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         {
             continue;
         }
-        let (roots, at_end) =
+        let (roots, at_ends) =
             match edge_roots(curve.carrier(), params, &surface, ends_recorded, band) {
                 Ok(Err(margin)) => {
                     lies.insert(edge_key, margin);
@@ -465,7 +465,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
         // Sides decided opposite past the band: both offsets read off the
         // plane, not a section's side of a vertex on it.
         let opposite = !recorded && opposite_sides;
-        if opposite && roots.is_empty() && !at_end {
+        // An end's meeting is its end's vertex's wherever in its allowance
+        // it stands: no vertex is inserted for it, whatever the candidate,
+        // and it holds the edge's change of side.
+        if opposite && roots.is_empty() && at_ends.is_empty() {
             return Err(refused(CrossWhy::Method {
                 door: geom_brep::curve_face::Door::PlaneCrossing,
                 fault: MeetFault::Contradiction {
@@ -584,21 +587,23 @@ fn stored_crossing<T: Decide + geom_brep::curve_face::StoresCrossing>(
 }
 
 /// [`edge_roots`]'s answer: each meeting strictly inside the span at its
-/// place, and whether a meeting sits at an end.
-type EdgeRoots<T> = (Vec<geom_brep::curve_face::Place<T>>, bool);
+/// place, and each meeting at an end with its allowance.
+type EdgeRoots<T> = (
+    Vec<geom_brep::curve_face::Place<T>>,
+    Vec<geom_brep::curve_face::AtEnd<<T as geom_core::Real>::Value>>,
+);
 
 /// **An edge's meetings with the split plane** ([`insert_crossings`]):
 /// `Err` of the deciding margin where the carrier lies in the plane; else
-/// the parameters strictly inside the span, ascending, and whether a
-/// meeting sits at an end. With an end `recorded` on the plane, a
-/// placement window at an end (a root in band of it, or two roots in band
-/// of each other there: the window's centre the span reads at an end or
-/// in band of one) is that vertex's, read by its record, and the
-/// meetings outside the windows stand. A meeting the span's end rule
-/// gives an end by a run decided on the plane
-/// (`geom_brep::curve_face::OnSpan::Joined`) is that end's vertex's by
-/// that vertex's own record (`ends_recorded`, the start's first); without
-/// it the run contradicts the vertex's reading, and refuses.
+/// the parameters strictly inside the span, ascending, and each meeting
+/// at an end with its allowance ([`geom_brep::curve_face::end_meeting`]),
+/// none at the end's point alone. A meeting the span's end rule gives an
+/// end by a run decided on the plane (`OnSpan::Joined`), and a window
+/// that is an end's, is that end's vertex's by that vertex's own record
+/// (`ends_recorded`, the start's first). Without it a run contradicts the
+/// vertex's reading and refuses, and a window is a window's refusal; the
+/// meetings outside the windows stand only where every window is a
+/// recorded end's.
 fn edge_roots<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     params: (T, T),
@@ -606,22 +611,22 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
     ends_recorded: (bool, bool),
     band: Band,
 ) -> Result<Result<EdgeRoots<T>, geom_core::MarginDiag>, CrossWhy> {
-    let recorded = ends_recorded.0 || ends_recorded.1;
-    let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, at_end: bool| {
+    use geom_brep::curve_face::{EndQuestion, end_meeting};
+    use geom_brep::curve_pair::SpanEnd;
+    let span = Span::new(carrier, params);
+    let recorded = |end| match end {
+        SpanEnd::Start => ends_recorded.0,
+        SpanEnd::Stop => ends_recorded.1,
+    };
+    let read = |meetings: Vec<geom_brep::curve_face::Meeting<T>>, mut ends: Vec<_>| {
         let mut roots = Vec::new();
-        let mut at_end = at_end;
         for m in meetings {
-            match m.on_span {
-                OnSpan::Inside => roots.push(m.place),
+            match end_meeting(&span, EndQuestion::Meeting(&m), band) {
+                None => roots.push(m.place),
                 // An end's meeting by its run stands on that end of the
                 // carrier being on the plane, which is that end's own
                 // vertex's record here: the other end's says nothing of it.
-                OnSpan::Joined { end, .. }
-                    if !match end {
-                        geom_brep::curve_pair::SpanEnd::Start => ends_recorded.0,
-                        geom_brep::curve_pair::SpanEnd::Stop => ends_recorded.1,
-                    } =>
-                {
+                Some(at) if matches!(m.on_span, OnSpan::Joined { .. }) && !recorded(at.end) => {
                     return Err(CrossWhy::Method {
                         door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
                         fault: MeetFault::Contradiction {
@@ -631,35 +636,30 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
                         },
                     });
                 }
-                OnSpan::End(_) | OnSpan::Joined { .. } => at_end = true,
+                Some(at) => ends.push(at),
             }
         }
-        Ok(Ok((roots, at_end)))
+        Ok(Ok((roots, ends)))
     };
-    match cross(&Span::new(carrier, params), surface, band) {
+    match cross(&span, surface, band) {
         Ok(found) => match found.pose {
             Pose::Lies(margin) => Ok(Err(margin)),
             // No meeting: sides decided opposite across it contradict it.
-            Pose::Apart => Ok(Ok((Vec::new(), false))),
-            Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_) => read(found.meetings, false),
+            Pose::Apart => Ok(Ok((Vec::new(), Vec::new()))),
+            Pose::Tangent(_) | Pose::Isolated(_) | Pose::Through(_) => {
+                read(found.meetings, Vec::new())
+            }
         },
         Err(refusal) => {
-            let span = Span::new(carrier, params);
-            let at_an_end = |w: &geom_brep::curve_face::Undecided<T, CrossWhy>| {
-                geom_brep::curve_face::window_at_an_end(&span, w, band)
-            };
-            if recorded && refusal.windows.iter().all(&at_an_end) {
-                return read(refusal.found, true);
-            }
-            let Some(why) = refusal
-                .windows
-                .iter()
-                .find(|w| !(recorded && at_an_end(w)))
-                .map(|w| w.why)
-            else {
-                unreachable!("a crossing refusal holds a window")
-            };
-            Err(why)
+            // Each window as a recorded end's meeting, or its refusal.
+            let ends = (0..refusal.windows.len())
+                .map(|k| {
+                    end_meeting(&span, EndQuestion::Window(&refusal, k), band)
+                        .filter(|at| recorded(at.end))
+                        .ok_or(refusal.windows[k].why)
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            read(refusal.found, ends)
         }
     }
 }
@@ -694,7 +694,11 @@ mod tests {
         let read = |recorded| super::edge_roots(&line, (0.0, 1.0), &plane, recorded, band);
         let own = read((true, false));
         assert!(
-            matches!(&own, Ok(Ok((roots, true))) if roots.is_empty()),
+            matches!(
+                &own,
+                Ok(Ok((roots, ends))) if roots.is_empty()
+                    && matches!(ends[..], [at] if at.end == geom_brep::curve_pair::SpanEnd::Start)
+            ),
             "the start's vertex recorded: {own:?}"
         );
         for recorded in [(false, true), (false, false)] {
@@ -1296,12 +1300,12 @@ mod torn_rows {
     }
 }
 
-/// **A ring composite's refusal at an end is never read as the end's
-/// meeting**: its window is the end's run, which reaches past the band's
-/// escalation into the span, so `edge_roots` answers the composite's
-/// typed refusal where `cross` refuses at an end, whatever the end's
-/// record. Carriers and the exact oracle are geom-brep's
-/// (`curve_face::composite::test_support_end_window`).
+/// **A ring composite's meeting at a recorded end is read with its run**:
+/// its window at an end is the end's run, which reaches past the band's
+/// escalation into the span and holds at most one root, so `edge_roots`
+/// answers the end's meeting with the run as its allowance, and every
+/// candidate in the span lies in it. Carriers and the exact oracle are
+/// geom-brep's (`curve_face::composite::test_support_end_window`).
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod end_window_rows {
@@ -1309,8 +1313,8 @@ mod end_window_rows {
     use geom_brep::curve_face::composite::test_support_end_window::{
         NEAR, THIN_RING_LEN, exact_root, stepped, straight, thin_ring,
     };
-    use geom_brep::curve_face::{CrossWhy, Door, Place, cross};
-    use geom_brep::curve_pair::{MeetFault, Span};
+    use geom_brep::curve_face::{AtEnd, CrossWhy, Door, Place, cross};
+    use geom_brep::curve_pair::{Span, SpanEnd};
     use geom_core::{Band, Tol};
 
     fn carrier(net: &NurbsCurve3<f64>) -> geom::Curve3<f64> {
@@ -1329,49 +1333,80 @@ mod end_window_rows {
         (root.0 - t).abs() * len <= reach && (root.1 - t).abs() * len <= reach
     }
 
+    /// Whether an end's allowance holds the exact root `root`.
+    fn holds(at: &AtEnd<f64>, root: (f64, f64)) -> bool {
+        at.run.0 <= root.0 && root.1 <= at.run.1
+    }
+
+    /// The straight cubic `0.002` long meeting a 1 km cylinder at the
+    /// sine `10⁻⁴`, and its crossing by the exact oracle.
+    fn shallow() -> (geom::Curve3<f64>, Surface<f64>, (f64, f64)) {
+        let (net, wall): (NurbsCurve3<f64>, Surface<f64>) = straight(
+            ("cylinder", (1000.0, 0.0)),
+            1e-4,
+            (3, SHALLOW_LEN, 0.37),
+            (NEAR, Tol::witness()),
+        );
+        let root = exact_root(&net, &wall, (0.369, 0.371)).expect("the oracle's crossing");
+        (carrier(&net), wall, root)
+    }
+
+    const SHALLOW_LEN: f64 = 0.002;
+
     /// **The thin ring's crossing, read from every float step about
     /// `t = 0.37` with the start's vertex recorded, is read where it
     /// stands or refused typed, never dropped.** A meeting inside the
     /// span is the oracle's crossing. The start's meeting with nothing
-    /// inside stands only where `cross` answers it (the end rule), or
-    /// where the oracle's root lies within the band of the start. Where
-    /// `cross` refuses, the answer is that refusal. At `2·10⁻¹³` the
-    /// root stands 2.4 bands inside every span, at `10⁻⁹` `5·10⁻⁴`
-    /// bands from every start: there every start is read as the start's
-    /// meeting. Red where a refused end's window is the end alone.
+    /// inside stands where its allowance holds the crossing, or where the
+    /// oracle's root lies within the band of the start. Where `cross`
+    /// refuses and `edge_roots` does not, the start's run was read as
+    /// its meeting. At `2·10⁻¹³` the root stands 2.4 bands inside every
+    /// span, at `10⁻⁹` `5·10⁻⁴` bands from every start: there every start
+    /// is read as the start's meeting. Red where a refused end's window
+    /// is the end alone, or the end's meeting is read at its point.
     #[test]
-    fn a_crossing_bands_inside_a_refused_start_is_read_or_refused_never_dropped() {
+    fn a_crossing_bands_inside_a_recorded_start_is_read_with_its_run_or_refused() {
         let (net, ring) = thin_ring(Tol::witness());
         let root = exact_root(&net, &ring, (0.369, 0.371)).expect("the oracle's crossing");
         let carrier = carrier(&net);
         for zero in [1e-9, 1e-12, 2e-13] {
             let band = Band::linear_at(Tol::witness(), zero).unwrap();
-            let (mut refused, mut at_start) = (0, 0);
+            let (mut run_read, mut at_start) = (0, 0);
             for t0 in (-40..40).map(|k| stepped(0.37, k)) {
                 let crossed = cross(&Span::new(&carrier, (t0, 1.0)), &ring, band);
                 let answer = super::edge_roots(&carrier, (t0, 1.0), &ring, (true, false), band);
                 let within = (root.0 - t0) * THIN_RING_LEN <= zero;
                 match &answer {
-                    Ok(Ok((roots, end))) => {
+                    Ok(Ok((roots, ends))) => {
                         for place in roots {
                             assert!(
                                 reads(place, root, THIN_RING_LEN),
                                 "ε {zero:e}, start {t0}: {place:?} is not the crossing {root:?}"
                             );
                         }
+                        for at in ends {
+                            assert!(
+                                at.end == SpanEnd::Start && (holds(at, root) || within),
+                                "ε {zero:e}, start {t0}: the end's meeting {at:?} does not \
+                                 hold the crossing {root:?}"
+                            );
+                        }
                         assert!(
-                            !roots.is_empty() || (*end && (crossed.is_ok() || within)),
-                            "ε {zero:e}, start {t0}: the crossing {root:?} inside the span is \
-                             answered {answer:?}"
+                            !roots.is_empty() || !ends.is_empty(),
+                            "ε {zero:e}, start {t0}: the crossing {root:?} is answered \
+                             {answer:?}"
                         );
                         if roots.is_empty() {
                             at_start += 1;
+                            if crossed.is_err() {
+                                run_read += 1;
+                            }
                         }
                     }
                     Err(CrossWhy::Method {
                         door: Door::SplineComposite,
                         ..
-                    }) if crossed.is_err() => refused += 1,
+                    }) if crossed.is_err() => {}
                     other => panic!("ε {zero:e}, start {t0}: answered {other:?}"),
                 }
             }
@@ -1380,36 +1415,25 @@ mod end_window_rows {
             }
             if zero == 2e-13 {
                 assert!(
-                    refused >= 3,
-                    "ε {zero:e}: {refused} refusals, the row's mode"
+                    run_read >= 3,
+                    "ε {zero:e}: {run_read} starts read by their run, the row's mode"
                 );
             }
         }
     }
 
-    /// **A recorded stop a float step from its shallow crossing refuses**:
-    /// a straight cubic `0.002` long meeting a 1 km cylinder at the sine
-    /// `10⁻⁴`, its stop's vertex recorded, at `10⁻⁹`, from the six stops
-    /// review PR 9249 read it at. Each is within three float steps of the
-    /// oracle's crossing, `10⁻⁷` bands by the chord: the stop's own
-    /// meeting. The composite refuses at the stop
-    /// over the stop's run, `10⁵` bands long, and no reader reads a run
-    /// as an end's meeting, so the edge refuses typed. That is the cost
-    /// of closing the silent losses at `10⁻¹²` and `2·10⁻¹³`, where the
-    /// same reading of a point window dropped a crossing bands inside the
-    /// span; the reading this loses is
-    /// `work/scalar/a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run.md`.
+    /// **A recorded stop a float step from its shallow crossing is read
+    /// with its run**: the shallow cubic, its stop's vertex recorded, at
+    /// `10⁻⁹`, from the six stops review PR 9249 read it at. Each is
+    /// within three float steps of the oracle's crossing, `10⁻⁷` bands by
+    /// the chord: the stop's own meeting. The composite refuses at the
+    /// stop over the stop's run, `10⁵` bands long, which holds at most one
+    /// root, so `edge_roots` answers the stop's meeting with the run as
+    /// its allowance, and nothing inside. Red where a run is not read as
+    /// an end's meeting.
     #[test]
-    fn a_recorded_stop_a_float_step_from_its_shallow_crossing_refuses_typed() {
-        let len = 0.002;
-        let (net, wall): (NurbsCurve3<f64>, Surface<f64>) = straight(
-            ("cylinder", (1000.0, 0.0)),
-            1e-4,
-            (3, len, 0.37),
-            (NEAR, Tol::witness()),
-        );
-        let root = exact_root(&net, &wall, (0.369, 0.371)).expect("the oracle's crossing");
-        let carrier = carrier(&net);
+    fn a_recorded_stop_a_float_step_from_its_shallow_crossing_is_read_with_its_run() {
+        let (carrier, wall, root) = shallow();
         let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
         for t1 in [
             0.369_998_620_083_513_2,
@@ -1420,22 +1444,59 @@ mod end_window_rows {
             0.369_998_620_083_514_3,
         ] {
             assert!(
-                (t1 - root.0).abs() * len <= 1e-7 * band.zero(),
+                (t1 - root.0).abs() * SHALLOW_LEN <= 1e-7 * band.zero(),
                 "the stop {t1} is the crossing's"
             );
-            let answer = super::edge_roots(&carrier, (0.0, t1), &wall, (false, true), band);
             assert!(
-                matches!(
-                    answer,
-                    Err(CrossWhy::Method {
-                        door: Door::SplineComposite,
-                        fault: MeetFault::Escalated(_),
-                    })
-                ),
-                "stop {t1}: {answer:?}. A recorded stop's shallow meeting refuses typed until \
-                 work/scalar/a-recorded-ends-shallow-meeting-refuses-since-its-window-became-a-run \
-                 reads the run as the end's meeting"
+                cross(&Span::new(&carrier, (0.0, t1)), &wall, band).is_err(),
+                "stop {t1}: the composite refuses at the stop"
+            );
+            let answer = super::edge_roots(&carrier, (0.0, t1), &wall, (false, true), band);
+            let Ok(Ok((roots, ends))) = &answer else {
+                panic!("stop {t1}: {answer:?}");
+            };
+            assert!(
+                roots.is_empty()
+                    && matches!(ends[..], [at] if at.end == SpanEnd::Stop && at.run.1 == t1
+                        && (t1 - at.run.0) * SHALLOW_LEN > 1e3 * band.zero()
+                        && (root.1 > t1 || holds(&at, root))),
+                "stop {t1}: the stop's meeting with its run: {answer:?}"
             );
         }
+    }
+
+    /// **A recorded stop's meeting bands past the band from its stop is
+    /// held by its run**: the shallow cubic at `10⁻¹²`, its stop `10²`
+    /// and `10³` bands past the oracle's crossing along the carrier, its
+    /// vertex recorded. The crossing is inside the span past the band's
+    /// escalation, and the end's meeting is read with an allowance that
+    /// holds it: the run of a window the composite refused (`10²`), or
+    /// the run the end rule joined (`10³`). Red where the end's meeting
+    /// comes back at the stop's point (`END_MEETING_POINT_MUTANT`).
+    #[test]
+    fn a_recorded_stops_meeting_past_the_band_inside_its_span_is_held_by_its_run() {
+        let (carrier, wall, root) = shallow();
+        let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+        let mut windows = 0;
+        for bands in [100.0, 1000.0] {
+            let t1 = root.0 + bands * band.zero() / SHALLOW_LEN;
+            assert!(
+                (t1 - root.1) * SHALLOW_LEN > band.escalate(),
+                "{bands} bands: the crossing is past the band's escalation from the stop"
+            );
+            if cross(&Span::new(&carrier, (0.0, t1)), &wall, band).is_err() {
+                windows += 1;
+            }
+            let answer = super::edge_roots(&carrier, (0.0, t1), &wall, (false, true), band);
+            assert!(
+                matches!(&answer, Ok(Ok((roots, ends))) if roots.is_empty()
+                    && matches!(ends[..], [at] if at.end == SpanEnd::Stop && holds(&at, root))),
+                "{bands} bands: the stop's meeting holds the crossing {root:?}: {answer:?}"
+            );
+        }
+        assert!(
+            windows >= 1,
+            "a stop whose meeting is a refused window's run"
+        );
     }
 }

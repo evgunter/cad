@@ -215,10 +215,10 @@ enum Meeting<T> {
     /// itself). The window holds the span's interior only; the arc covers
     /// both sides.
     End(T, (T, T), Option<T>),
-    /// A span end's run, from the end to where `f` reads past the band,
-    /// that no reading places, and why. It holds every meeting at the
-    /// end.
-    Stretch((T, T), MeetFault),
+    /// A span end's run, from the end (the parameter) to where `f` reads
+    /// past the band, that no reading places, and why. It holds every
+    /// meeting at the end.
+    Stretch(T, (T, T), MeetFault),
     /// A near end whose meeting lies past the end, beyond the band: no
     /// meeting of the span.
     Past,
@@ -1296,7 +1296,7 @@ fn near_end<T: Decide>(
                         // No row reaches this refusal: review PR 9249's
                         // census (110 carriers, three bands, three scalars)
                         // never did.
-                        Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
+                        Err(diag) => Meeting::Stretch(end, run(), MeetFault::Escalated(diag)),
                     });
                 }
                 // Shallow, both ends decided past the band on one side: no
@@ -1369,12 +1369,13 @@ fn near_end<T: Decide>(
                     Ok(end_meeting(end, window, speed, past))
                 }
                 Ok(_) => Ok(Meeting::Stretch(
+                    end,
                     window,
                     MeetFault::Unsettled(Unsettled::Tangency),
                 )),
                 // A stretch is no band's reach about one root: its meeting
                 // may lie anywhere on it, a meeting in band.
-                Err(diag) => Ok(Meeting::Stretch(window, MeetFault::Touch(diag))),
+                Err(diag) => Ok(Meeting::Stretch(end, window, MeetFault::Touch(diag))),
             }
         }
     }
@@ -1431,9 +1432,9 @@ fn past_the_end<T: Decide>(
     match decide(ROOT_ON, off(end).1, band) {
         Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch(run(), MeetFault::Escalated(diag))),
+        Err(diag) => return Ok(Meeting::Stretch(end, run(), MeetFault::Escalated(diag))),
     }
-    let tangency = || Meeting::Stretch(run(), MeetFault::Unsettled(Unsettled::Tangency));
+    let tangency = || Meeting::Stretch(end, run(), MeetFault::Unsettled(Unsettled::Tangency));
     for k in CONTINUATIONS {
         let beyond = continued(piece, at_start, k);
         if !positive(&beyond.carrier[3])
@@ -1465,7 +1466,7 @@ fn past_the_end<T: Decide>(
         return Ok(match decide(STRETCH, Margin::of(reach * speed), band) {
             Ok(Sign::Zero) => end_meeting(end, run(), inward, reach * speed),
             Ok(_) => tangency(),
-            Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
+            Err(diag) => Meeting::Stretch(end, run(), MeetFault::Escalated(diag)),
         });
     }
     Ok(tangency())
@@ -1648,7 +1649,8 @@ fn settle<T: Decide>(
             // reads, so its knot's point read alone against a crease only
             // chooses which refusal that window carries.
             Meeting::Touch(t, run, refusal) => (t, Bracket::End(t, None), run, Some(refusal)),
-            Meeting::Stretch(window, fault) => {
+            Meeting::Stretch(end, window, fault) => {
+                walked.end_run(end, None);
                 walked.windows.push((window, fault));
                 continue;
             }
@@ -1688,7 +1690,10 @@ fn settle<T: Decide>(
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
-            (Err(diag), true) => walked.windows.push((held, MeetFault::Escalated(diag))),
+            (Err(diag), true) => {
+                walked.end_run(t, bracket.reach());
+                walked.windows.push((held, MeetFault::Escalated(diag)));
+            }
             (Err(diag), false) => walked
                 .windows
                 .push((held, CompositeRefusal::Escalated(diag).fault())),
