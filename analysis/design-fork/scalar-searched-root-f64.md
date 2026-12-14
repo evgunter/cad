@@ -121,3 +121,22 @@
   - "yes" recommended because it keeps 8145's claim and outcome, needs nothing new built, and does not answer on the wrong side meanwhile;
   - A's case stated fairly: fewer moving parts in the placing doors, and the ε ÷ sine disagreement on an edge's side, which the "yes" designers would serve with its own reader under either answer;
   - "yes" is the reversible answer.
+
+## Ev's second set of questions (round 6)
+
+- Ev, on PR 9181 at 2026-12-14T17:04:15Z (comment 7707155273), on the 06:29Z answer. Verbatim:
+  - "1. was it explicitly contrasted to the current state then, or was the alternative just not considered?"
+  - "2. sure, but which state is simpler in the long run? (especially with the "they would build it as its own reader" thing)"
+- **The orchestrator's reading of PR 8145**, given to the designers as F1 to check:
+  - The reader half of "no" was contrasted. The second answer was Designer A's: keep the ON stretch and re-pose the trim reader as an edge × edge meeting. B's alternatives B and C were contrasted too.
+  - Those answers lost because a spline crossing and a straight crossing read differently, because no run is read on a cone or a spline face, and because the thin torus's stretch is a millimetre.
+  - Not contrasted: Answer 1's premise that an adjacent-float bracket holds the root at `f64`. The miss of u·L ÷ sine was found on 2026-12-13.
+  - F2: SPLICE's `curve_face::stretch` (PR 8039) reads only in-band runs, on carriers with `run_on`. It is not wired for strict crossings.
+- **Ev told at 17:13:44Z** (comment 7707437907) that the questions are back with the designers. The comment gives F1 in short and says the 06:29Z point 1 overstated the case.
+- **Round 6 dispatched** at about 17:12Z to all three designers, each resumed with its own context. The brief is `briefs/fork-f64-root/round-6-ev.md` @ `42b8a85cdf0` on `scalar/briefs`, the same for all three. It asks six things:
+  - F1 confirmed or corrected, and whether 8145's grounds hold against today's "no";
+  - the long-run mechanisms of each answer, with the reader counted under both, and whether "yes" is "no" plus the test;
+  - whether the reader is needed under "yes";
+  - span ends and close roots under "no";
+  - what a user sees differently;
+  - the recommendation, as ≤12 lines for Ev.
