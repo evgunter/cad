@@ -1939,6 +1939,22 @@ impl TrimmedFace<'_> {
                 if self.folded(normal, tri, singular) {
                     a_fold = true;
                 }
+                if let (Some(th), ChartRow::Analytic(a)) = (std::env::var("LANE_DOTS").ok(), self.row) {
+                    let th: f64 = th.parse().unwrap();
+                    let bound = crate::validate::normal_bound(tri);
+                    let mut worst = f64::INFINITY;
+                    for k in 0..3 {
+                        if singular[k] && !a.normal_at_singular_points() { continue; }
+                        let out = geom_brep::implicit_outward_normal(a.surface, self.sense, tri[k]).vec();
+                        worst = worst.min(normal.dot(out) / bound);
+                    }
+                    let shortest = (0..3).map(|k| (tri[(k + 1) % 3] - tri[k]).norm()).fold(f64::INFINITY, f64::min);
+                    if worst < th || shortest < 1e-12 {
+                        let tag = |k: usize| match ids[k] { PatchVertex::Shared(i) => format!("B{i}"), _ => "I".to_string() };
+                        eprintln!("DOT [{}] {:?} dot/bound={worst:.4e} shortest_side_m={shortest:.4e} bound={bound:.3e} corners {}", crate::lane_probe::label(), self.fk,
+                            (0..3).map(|k| format!("{}({:.6}°,{:.4}°)", tag(k), uv[k][0].to_degrees(), uv[k][1].to_degrees())).collect::<Vec<_>>().join(" "));
+                    }
+                }
                 if std::env::var_os("LANE_RIMTRI").is_some() {
                     let (pv0, pv1) = self.polygon.points.iter().fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
                     let onrim = |k: usize| matches!(ids[k], PatchVertex::Shared(_)) && (uv[k][1] == pv0 || uv[k][1] == pv1);

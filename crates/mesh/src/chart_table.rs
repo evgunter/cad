@@ -89,7 +89,7 @@ pub(crate) enum ChartRow<'a> {
 /// surface's own data ([`Self::kind`]), stored once, so a row's kind and
 /// its surface cannot disagree.
 pub(crate) struct AnalyticRow<'a> {
-    surface: &'a Surface<f64>,
+    pub(crate) surface: &'a Surface<f64>,
     /// The face's window where the chart's steps read one: a cone face's
     /// largest radius, a sphere face's latitude cosine nearest the
     /// equator; unread on every other chart ([`Self::kind`]).
