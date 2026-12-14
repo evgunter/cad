@@ -105,3 +105,4 @@
     - All three agree on the local (surface-frame) residual, on no `Interval` inside `f64`, on withdrawing "final", on sentences as principles, and on the remaining cases being unnatural at the true R.
     - They split on what happens past R: A runs no test and re-poses the reader as curve against edge; B holds the band stretch; C refuses.
     - Under that lies the standard itself: a stored root within the headroom of the stored model's exact root, which B and C keep and A questions.
+- **Round 5 dispatched** at about 05:55Z (`briefs/fork-f64-root/round-5-cross.md`, `scalar/briefs` `c738e9f44a7`). Each designer reads the other two round-4 reports and answers its peers' examples: A's ε ÷ sine spread across admissible models, and B's and C's trim edge 20 bands out at 1e-12. Each names the ratified source for the along-the-curve standard and puts any remaining split as one question.
