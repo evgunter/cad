@@ -23,7 +23,7 @@ for line in open(sys.argv[1]):
         d[k] = V(xs)
     S, U, Vv = d["S"], d["U"], d["V"]
     a, b = d["ab"]
-    origin, PU, PV = d["origin"], d["PU"], d["PV"]
+    origin, PU, PV = d["O"], d["PU"], d["PV"]
     hu, pu, qu = d["FU"]
     hv, pv, qv = d["FV"]
     t0, t1 = d["T"]
