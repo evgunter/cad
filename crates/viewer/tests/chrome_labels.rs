@@ -197,7 +197,7 @@ mod chrome {
         assert!(passing.is_empty(), "these pass: {passing:?}");
     }
 
-    /// REVIEW (9146 delta 3), claim 8: Microsoft's reserved device
+    /// Microsoft's reserved device
     /// names, in any ASCII case, with and without an extension; and
     /// the 255-byte bound counted in UTF-8 bytes with `.pncad`.
     #[test]

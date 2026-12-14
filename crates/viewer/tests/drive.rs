@@ -823,7 +823,7 @@ mod document_name_and_checks_window {
     fn escape_closes_every_floating_window() {
         use viewer::app::Floating;
         let mut driver = started_empty("escape-every-window");
-        for (window, _) in Floating::ALL {
+        for window in Floating::ALL {
             match window {
                 Floating::Checks => open_checks(&mut driver),
                 Floating::Controls => driver.click("Controls", 0).expect("the guide opens"),
@@ -848,15 +848,15 @@ mod document_name_and_checks_window {
         };
         let closed: Vec<usize> = Floating::ALL
             .iter()
-            .map(|(_, title)| painted(&driver, title))
+            .map(|window| painted(&driver, window.title()))
             .collect();
         driver
             .key(egui::Key::Escape, egui::Modifiers::NONE)
             .expect("Escape");
         driver.settle().expect("settles");
-        for ((window, title), open) in Floating::ALL.iter().zip(closed) {
+        for (window, open) in Floating::ALL.iter().zip(closed) {
             assert_eq!(
-                painted(&driver, title),
+                painted(&driver, window.title()),
                 open - 1,
                 "{window:?} closed: {}",
                 driver.dump()
@@ -910,6 +910,10 @@ mod document_name_and_checks_window {
     /// **Every floating window is built through `Floating::window`**, so
     /// Escape knows to close it and it keeps below the toolbar: the one
     /// `Window::new` in the crate's production code is that door's.
+    ///
+    /// It counts the spelling `Window::new`, so a window built through an
+    /// alias of the type (`use egui::Window as W; W::new`) or through
+    /// another constructor (`Window::from`) is not seen.
     #[test]
     fn every_floating_window_is_built_through_its_door() {
         let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");

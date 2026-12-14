@@ -2310,7 +2310,7 @@ impl ViewerApp {
     /// **Every [`Floating`] window, closed**: what an Escape nothing
     /// else took does.
     fn close_floating_windows(&mut self) {
-        for (window, _) in Floating::ALL {
+        for window in Floating::ALL {
             match window {
                 Floating::Checks => self.checks_shown = false,
                 Floating::Controls => self.controls_shown = false,
@@ -3746,28 +3746,27 @@ crate::vocab::vocabulary! {
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Floating {
         /// The advisory checks' findings.
-        Checks = "Checks",
+        Checks,
         /// The controls guide.
-        Controls = "Controls",
+        Controls,
         /// The `Add part…` chooser.
-        AddPart = "Add part",
+        AddPart,
     }
 
-    /// Every floating window, with its title.
+    /// Every floating window.
     pub const ALL;
 }
 
 impl Floating {
-    /// The title on the window.
+    /// The title on the window. A match, so a window cannot be added
+    /// without one; the guide's is its toolbar button's word.
     #[must_use]
     pub fn title(self) -> &'static str {
-        Self::ALL
-            .iter()
-            .find(|(window, _)| *window == self)
-            .map_or_else(
-                || unreachable!("`ALL` is projected from every variant"),
-                |(_, title)| title,
-            )
+        match self {
+            Self::Checks => "Checks",
+            Self::Controls => CONTROLS,
+            Self::AddPart => "Add part",
+        }
     }
 
     /// **The one door every floating window is built through**: its
@@ -15763,7 +15762,7 @@ mod properties_pane_tests {
             assert!(driven.app.checks_shown, "and only that: Checks stays open");
         }
 
-        /// REVIEW (9146 delta 2), check 5: refused text standing in the
+        /// Refused text standing in the
         /// profile editor, a drag on `w` in the variables list drawn
         /// after it, abandoned with Escape: nothing is written, and the
         /// Escape was the drag's, so the profile's text still stands.
@@ -15822,7 +15821,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2): Escape typed into the profile field
+        /// Escape typed into the profile field
         /// that holds refused text puts back the value held, as the
         /// slot row's does (`properties.rs` accepts its own field as
         /// `focused_before`; `profile.rs` accepts only none).
@@ -15855,7 +15854,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 3), claim 1: the delta-2 MAJOR with the
+        /// The delta-2 MAJOR with the
         /// refused text in the profile editor. A drag on `w` below it,
         /// abandoned with Escape and released: nothing is written, NO
         /// PREVIEW is left in the session, the text still stands, and
@@ -15924,7 +15923,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 3), pre-existing: a drag on a profile
+        /// A drag on a profile
         /// field abandoned with Escape puts back what the draft held,
         /// as every other drag's Escape does. `GestureVocabulary::held`
         /// maps Escape to `Rest`, which keeps the value the drag left.
@@ -17050,7 +17049,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2): "One Escape does one thing" — an
+        /// "One Escape does one thing" — an
         /// Escape a drag in progress takes (egui aborts it) is the
         /// drag's, so the refused text standing above is left alone.
         #[test]
@@ -17081,7 +17080,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2): an Escape that closes an open menu is
+        /// An Escape that closes an open menu is
         /// the menu's, so the refused text standing above is left
         /// alone.
         #[test]
@@ -17110,7 +17109,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2): an Escape typed into ANOTHER field is
+        /// An Escape typed into ANOTHER field is
         /// that field's (`properties.rs`'s `focused_before` check), so
         /// the refused text standing above is left alone. Guards the
         /// focus check, which no other test does.
@@ -17128,7 +17127,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2), control: an Escape typed into the
+        /// An Escape typed into the
         /// field that holds the refused text puts back the value held.
         #[test]
         fn escape_in_the_slot_field_holding_refused_text_puts_it_back() {
@@ -17152,7 +17151,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2), claim 2: an edit typed into the field
+        /// An edit typed into the field
         /// holding the refused text, then Escape: the revert claims it,
         /// the `DragValue` sees it too, and nothing is written.
         #[test]
@@ -17177,7 +17176,7 @@ mod properties_pane_tests {
             assert_eq!(driven.app.drafts.expr_target, None, "the value is back");
         }
 
-        /// REVIEW (9146 delta 2), check 5: a combo box drawn BELOW the
+        /// A combo box drawn BELOW the
         /// row whose revert acts still sees its Escape and closes.
         #[test]
         fn escape_closes_a_combo_below_standing_text() {
@@ -17202,7 +17201,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2), check 6: the premise
+        /// The premise
         /// `escape_abandons_a_drag_below_standing_text` leaves unsaid —
         /// that its drag moves the value at all.
         #[test]
@@ -17229,7 +17228,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2), check 5: a drag on the row below
+        /// A drag on the row below
         /// standing text, abandoned with Escape, is CANCELLED — the
         /// session holds no preview once the button is up, and the
         /// doors a value gesture refuses (New…) open again. At head the
@@ -17278,7 +17277,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2): a claimed Escape is claimed for its
+        /// A claimed Escape is claimed for its
         /// own frame only — the next Escape, with nothing left to take
         /// it, closes the windows. Guards `Claim::pass`.
         #[test]
@@ -17301,7 +17300,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 2), claim 1: the latch is a frame late.
+        /// The latch is a frame late.
         /// A combo box open on a row that stops being drawn (the
         /// selection moved without a click) is abandoned at egui's end
         /// of pass, after `unclaimed_at_end` recorded it as open; the
@@ -17339,7 +17338,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 3), claim 2: an Escape that abandons a drag
+        /// An Escape that abandons a drag
         /// below standing text, with Checks open, does exactly that: the
         /// drag is cancelled, the refused text stands, Checks stays open,
         /// and New… is open again.
@@ -17391,7 +17390,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 3), claim 2: with Add part open and refused
+        /// With Add part open and refused
         /// text standing, one Escape puts the text back and leaves the
         /// chooser open; the next closes it.
         #[test]
@@ -17413,7 +17412,7 @@ mod properties_pane_tests {
             );
         }
 
-        /// REVIEW (9146 delta 3), claim 2: an Escape that lets go of a
+        /// An Escape that lets go of a
         /// label's selection leaves the refused text standing.
         #[test]
         fn escape_letting_go_of_a_label_selection_leaves_the_standing_text() {

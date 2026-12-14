@@ -3233,7 +3233,7 @@ mod tests {
         }
     }
 
-    /// REVIEW (9146 delta 3), claim 6: the brief's three plants, and
+    /// The brief's three plants, and
     /// the nested shapes the tree spells, read at the extents.
     #[test]
     fn planted_cfgs_are_classified_at_the_extents() {

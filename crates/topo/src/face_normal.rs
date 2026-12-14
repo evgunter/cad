@@ -1418,8 +1418,9 @@ mod tests {
     /// gone is not a red: the claim is that no fold stands unnamed.
     ///
     /// Exempt: the constructor's own home (`geom-brep/src/enters.rs`),
-    /// and every `#[cfg(test)]` or `#[cfg(any(test, …))]` item (a
-    /// `test-support` feature beside `test`), whose rows and helpers spell a flip
+    /// and every test-only item (`test_utils::source::test_only_extents`:
+    /// a cfg that holds in no build without `test` or a test-only
+    /// feature), whose rows and helpers spell a flip
     /// by hand on purpose and reach no material verdict a user sees.
     /// This file's doors are read like any other file's, so a fold in
     /// one of them is a hit.

@@ -271,6 +271,12 @@ fn parse_said(f: &mut core::fmt::Formatter<'_>, error: &ParseError) -> core::fmt
     write!(f, "the expression did not parse: {error}")
 }
 
+/// The toolbar door that abandons a value drag
+/// ([`crate::session::DocSession::cancel_doors`]): the exit a drag
+/// stranded with no pointer behind it has, which
+/// [`Refusal::GestureInFlight`] names.
+pub const CANCEL_DRAG: &str = "Cancel drag";
+
 /// **The names Windows keeps for devices**: no file may have one, with
 /// or without an extension. The one list the refusal checks and says.
 pub const RESERVED_FILE_NAMES: [&str; 30] = [
@@ -1394,7 +1400,10 @@ impl Refusal {
                 say!(out, text)
             }
             Self::NoGesture => say!(out, "no drag is in progress"),
-            Self::GestureInFlight => say!(out, "finish the drag first"),
+            Self::GestureInFlight => say!(
+                out,
+                format_args!("a drag is still open: {CANCEL_DRAG}, in the toolbar, abandons it")
+            ),
             Self::WrongGesture => say!(out, "that is not the drag in progress"),
             Self::Io(error) => match &**error {
                 DocIoError::Persist(error) => {

@@ -1427,7 +1427,7 @@ impl DocSession {
     pub fn cancel_doors(&self) -> [CancelDoor; 2] {
         [
             CancelDoor::of(
-                "Cancel drag",
+                refuse::CANCEL_DRAG,
                 SessionOp::CancelGesture,
                 self.gesture.held().is_some(),
                 Refusal::NoGesture,
@@ -2553,9 +2553,9 @@ impl DocSession {
     ///
     /// The order is the value gesture first. Both drags can be open at
     /// once, and when both refuse the same operation the value
-    /// gesture's refusal is the one shown — *"finish the drag first"*
-    /// names the drag whose preview the operation would have landed
-    /// against, which is the nearer of the two answers.
+    /// gesture's refusal is the one shown: it names the drag whose
+    /// preview the operation would have landed against, which is the
+    /// nearer of the two answers.
     ///
     /// **Rule 1 is the one answer neither table spells**, for either
     /// drag. A begin that arrives under an open gesture is refused by
@@ -3620,7 +3620,7 @@ impl DocSession {
     /// `target` is the caller's check — a driven slot, a variable the
     /// document does not declare — and runs inside the slot's closure
     /// rather than ahead of it, so a begin arriving under an open drag
-    /// is answered *finish the drag first* rather than told about a
+    /// is answered that a drag is still open rather than told about a
     /// field it was never going to open.
     fn start(
         &mut self,

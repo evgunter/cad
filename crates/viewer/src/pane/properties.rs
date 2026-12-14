@@ -305,7 +305,7 @@ impl ViewerBehavior<'_> {
             let room = left_after(ui, &[]) - pickers.width(ui);
             let field = value_field_ops(
                 ui,
-                crate::widgets::variable_field_key(var),
+                None,
                 FieldShowing {
                     room: FieldRoom::Left(room),
                     ..shown
@@ -1054,7 +1054,7 @@ impl ViewerBehavior<'_> {
         // happens to match.
         let field = value_field_ops(
             ui,
-            crate::widgets::slot_field_key(node, row.slot),
+            Some(crate::widgets::slot_field_key(node, row.slot)),
             FieldShowing {
                 room,
                 ..slot_showing(row, None, draft, *self.notation)
@@ -2481,8 +2481,14 @@ fn free_move_probe(
     // translation components; the op vocabulary takes any rigid frame.
     let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
-    ui.horizontal(|ui| {
-        vec3_row_ops(ui, field, (&mut written, over), gesture, typed, ops);
+    // Under an id of its own, the node's, as a slot's value field is
+    // (`widgets::slot_field_key`): the blocks above it come and go, and
+    // a drag in flight on a field whose id moved is never told it ended.
+    let key = egui::Id::new(("free-move probe row", node));
+    ui.scope_builder(egui::UiBuilder::new().id(key), |ui| {
+        ui.horizontal(|ui| {
+            vec3_row_ops(ui, field, (&mut written, over), gesture, typed, ops);
+        });
     });
 }
 
@@ -2982,7 +2988,7 @@ mod layout_tests {
             ui.horizontal(|ui| {
                 super::value_field_ops(
                     ui,
-                    egui::Id::new("depth"),
+                    Some(egui::Id::new("depth")),
                     slot_showing(&row, Some("depth"), None, Notation::DEFAULT),
                     super::value_gesture(crate::session::ValueGestureName::Slot {
                         node: pncad::document::RecipeNodeId::new(0, 1),

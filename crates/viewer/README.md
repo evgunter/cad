@@ -2227,10 +2227,11 @@ is handed no slot row for a selection whose standing is not live, so a
 slot drag whose own preview lands an evaluation its picked face does
 not survive loses its only door under the pointer still holding it:
 nothing reports the release, the drag stays open with no pointer behind
-it, and `Refusal::GestureInFlight` — *"finish the drag first"* — then
-answers every operation that moves the document. A refusal naming a
-remedy that does not exist is the honesty rule inverted, and it was the
-state of both gestures: `SessionOp::CancelGesture` and
+it, and `Refusal::GestureInFlight` then answers every operation that
+moves the document. It names the toolbar's *Cancel drag*
+(`refuse::CANCEL_DRAG`, the door's own label), because a refusal naming
+a remedy that does not exist is the honesty rule inverted, and that was
+once the state of both gestures: `SessionOp::CancelGesture` and
 `SessionOp::CancelFreeMove` each had an arm in `perform` and no emitter
 anywhere in the crate.
 

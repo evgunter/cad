@@ -2546,10 +2546,9 @@ impl OpOutcome {
 /// evaluation its picked face does not survive loses its only door
 /// under the pointer still holding it: no release operation is
 /// emitted, the gesture stays open with no pointer behind it, and
-/// [`Refusal::GestureInFlight`] — *"finish the drag first"* — then
-/// answers every operation that moves the document, naming a remedy
-/// with nothing behind it. A cancel door is that remedy, and its
-/// absence is what made the refusal dishonest.
+/// [`Refusal::GestureInFlight`] then answers every operation that
+/// moves the document. A cancel door is the remedy it names, and a
+/// refusal naming no door would name a remedy with nothing behind it.
 ///
 /// **A door is drawn while its gesture is in flight, and only then**:
 /// the toolbar is where a cancel goes, and a cancel with nothing to
