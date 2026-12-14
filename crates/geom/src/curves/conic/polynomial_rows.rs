@@ -1441,3 +1441,13 @@ fn each_charge_covers_what_its_coefficients_bounds_admit() {
     }
     assert!(moved, "some exact extreme is off its computed value");
 }
+
+/// **Two polynomials about anchors of different phases do not
+/// combine**: their coefficients are of different functions of `θ`.
+#[test]
+#[should_panic(expected = "different placements")]
+fn polynomials_about_two_phases_do_not_combine() {
+    let one = stated_exactly(Held::Arc { phase: (1.0, 0.0) }, &[((1, 0), 1.0)]);
+    let other = stated_exactly(Held::Arc { phase: (0.0, 1.0) }, &[((1, 0), 1.0)]);
+    let _ = one.sum(&other);
+}
