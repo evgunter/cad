@@ -8,6 +8,7 @@ use geom_core::Band;
 
 use super::{edge_geo, edge_is_line};
 use crate::body::Body;
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::boolean::{ContactKind, ContactRecords};
 use crate::entity::{EdgeKey, VertexKey};
 use crate::rest_facts::{RecordTies, SlitTie, SpanTie};
@@ -19,6 +20,7 @@ use crate::validate::{UnreadTie, ValidationError};
 #[derive(Debug, Default)]
 pub(crate) struct SelfTies {
     pub(crate) ties: RecordTies,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     pub(crate) unread: Vec<(crate::SolidKey, [crate::Cell; 2], UnreadTie)>,
     /// The sides reading's findings at the tied points
     /// ([`ValidationError::BoundaryCrossesItself`] and its undecided
@@ -61,6 +63,7 @@ pub(crate) struct SelfTies {
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: &ContactRecords,
     held: bool,
     band: Band,
@@ -78,6 +81,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let pairs: Vec<[VertexKey; 2]> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexVertex(a, b) => Some([a, b]),
             _ => None,
         })
@@ -86,6 +90,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let resting: Vec<(VertexKey, EdgeKey)> = own
         .iter()
         .filter_map(|(_, row)| match row.record.kind() {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             ContactKind::VertexEdge(v, e) => Some((v, e)),
             _ => None,
         })
@@ -122,11 +127,13 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             unread(UnreadTie::Held)
         } else {
             match record.kind() {
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexVertex(a, b) => {
                     out.ties.vertices.push([a, b]);
                     pointwise.push(row.clone());
                     None
                 }
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeEdge(a, b) => match end_to_end(body, (a, b), &pairs, band) {
                     Ok(reversed) => {
                         links.push(Link {
@@ -152,6 +159,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                     },
                     Err(kind) => unread(kind),
                 },
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexEdge(v, e) => {
                     if line_between_planes(body, e) {
                         on_edges.push((solid, record.cells(), v, e));
@@ -161,6 +169,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         unread(UnreadTie::VertexEdgeOffPlanes)
                     }
                 }
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::VertexFace(v, f) => {
                     if planar(body, f) {
                         out.ties.on_faces.push((v, f));
@@ -170,6 +179,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         unread(UnreadTie::VertexCurvedFace)
                     }
                 }
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeFace(e, f) => {
                     let read = slit_ends(body, (e, f), &pairs, &resting, &on_faces_of, &crossing)
                         .and_then(|ends| {
@@ -193,6 +203,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                         Err(kind) => unread(kind),
                     }
                 }
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::FaceFace(..) => unread(UnreadTie::FaceFace),
             }
         };
@@ -202,6 +213,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         match unrecorded_pair(&class, &links) {
             Some([a, b]) => out.unread.push((
                 solid,
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 [crate::Cell::Edge(a), crate::Cell::Edge(b)],
                 UnreadTie::EdgeUnrecordedPair,
             )),
@@ -295,6 +307,7 @@ fn one_overlap<T: crate::props::AtRestPolicy>(
 /// is taken, where no point is tied.
 fn tied_point_sides<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     records: &ContactRecords,
     band: Band,
 ) -> Vec<ValidationError> {
@@ -308,6 +321,7 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
         return Vec::new();
     }
     let geo = super::snapshot(body);
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let declared = super::Declared::index(&geo, records);
     let mut errors = Vec::new();
     super::sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
@@ -577,9 +591,11 @@ mod kind_rows {
     #![allow(clippy::expect_used, clippy::panic)]
 
     use super::self_ties;
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::boolean::{Contact, ContactRecords};
     use crate::coincidence::{Backing, Cited, Cites};
     use crate::validate::UnreadTie;
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     use crate::{Body, Cell};
     use geom_core::{Band, Point3, Tol};
 
@@ -628,15 +644,19 @@ mod kind_rows {
             body.faces()
                 .map(|(k, _)| k)
                 .find(|&f| {
+                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                     !crate::boolean::records::incident(&body, [Cell::Vertex(v), Cell::Face(f)])
                 })
                 .expect("a face off the corner")
         };
         let (ox, top) = (edge(o, x), edge(xy, xyz));
         let far = face_off(o);
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let records_on = |body: &Body<f64>, pairs: &[(Cell, Cell)]| {
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             let mut out = ContactRecords::default();
             for &(a, b) in pairs {
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 let contact = Contact::new(body, a, b).expect("two cells apart");
                 out.push(Cited::new(contact, Cites::one(Backing::Decided(0))));
             }
@@ -646,17 +666,24 @@ mod kind_rows {
         // Each row: the record's cells, the refusal, and the ties it reads
         // (two vertices, a vertex inside an edge, a vertex inside a face).
         let rows = [
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(o), Cell::Vertex(xyz), None, (1, 0, 0)),
             (
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Edge(ox),
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Edge(top),
                 Some(UnreadTie::EdgeMeetingUnread),
                 (0, 0, 0),
             ),
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(xyz), Cell::Edge(ox), None, (0, 1, 0)),
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             (Cell::Vertex(o), Cell::Face(far), None, (0, 0, 1)),
             (
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Edge(ox),
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 Cell::Face(far),
                 Some(UnreadTie::EdgeFaceEndUnrecorded),
                 (0, 0, 0),
@@ -688,6 +715,7 @@ mod kind_rows {
                 (!ends(f).contains(&s)).then_some((s, f))
             })
             .expect("a vertex of one rim off the other");
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let curved = records_on(&drum, &[(Cell::Vertex(on_rim), Cell::Edge(high))]);
         // Two lines bounding a curved face: a cylinder sheet's two rulings.
         let mut sheet = Body::<f64>::new();
@@ -766,10 +794,12 @@ mod kind_rows {
         let opposite = faces
             .iter()
             .flat_map(|&f| faces.iter().map(move |&g| (f, g)))
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             .find(|&(f, g)| f != g && Contact::new(&body, Cell::Face(f), Cell::Face(g)).is_ok())
             .expect("two faces apart");
         let read = self_ties(
             &body,
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             &records(&[(Cell::Face(opposite.0), Cell::Face(opposite.1))]),
             false,
             band,
@@ -809,8 +839,10 @@ mod kind_rows {
             bottom([0.0, 0.0, 0.0], [2.0, 2.0, 0.0]),
             bottom([2.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
         );
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let mut crossing = ContactRecords::default();
         crossing.push(Cited::new(
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             Contact::new(&twisted, Cell::Edge(diagonal), Cell::Edge(anti))
                 .expect("two edges apart"),
             Cites::one(Backing::Decided(0)),
@@ -823,6 +855,7 @@ mod kind_rows {
         );
         let held = self_ties(
             &body,
+            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
             &records(&[(Cell::Vertex(o), Cell::Vertex(xyz))]),
             true,
             band,

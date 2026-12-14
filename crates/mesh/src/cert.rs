@@ -706,7 +706,7 @@ pub(crate) fn uv_scale(bound: f64, uv: [[f64; 2]; 3]) -> f64 {
 /// - a lattice azimuth is exact to an ulp of itself, which moves a
 ///   step-wide chord's sag by `cos α·sin α·v·|u|·Δu·ε/4`: the `π`, which
 ///   with the verdict's eight ulps covers `|u|·Δu ≤ 32π`, a chart of
-///   twenty turns at the angular cap and more at a finer step.
+///   eighteen turns at the angular cap and more at a finer step.
 ///
 /// Past that a triangle landing on δ reads as exceeded, a refusal and
 /// never a pass.

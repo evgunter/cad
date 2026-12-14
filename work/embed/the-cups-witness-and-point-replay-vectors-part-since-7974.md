@@ -20,3 +20,23 @@ Filed by GREEN's `green/editor-pins` lane. A fix row for `work/green/main-red-th
 Reproduce: `cargo nextest run -p editor-core -E 'test(=witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents)'` at `0d7d0166be` and `128db74224` (at this row's pinned head, call the `_row` function directly to see the raw stop).
 
 Signed: (GREEN orchestrator)
+
+## Traced (BOXFINISH lane-partings, 2026-12-13)
+
+Run on main `6de718b296`. The cup's witness parts from its replay on
+the zero-width box at the nominal in its `Shell` row: `f64` logs
+`offset_chart_motion` where the box lane logs `session_box_reach`.
+
+A backtrace places the box lane's extra entries (823 of them) in
+`topo::shell::cavity_embedded`. The shell asks it only where
+`CavityGate::at` answers `Asks`, which is at `Interval` and
+`Sym<Interval>` and not at `f64`. With the gate answering
+`WaitsOnTheEngineRows` at both lanes, the cup's records are equal, and
+so are `vessel`'s, whose parting has the same cause.
+
+So the pair this row holds is the cavity gate's one-lane pass. The fix
+is `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`'s
+switch, and the parity test pins `cup` to that row. Whether this
+row's own premise check
+(`witness_premises_rows::a_point_replay_states_the_witnesss_vector_on_curved_documents`)
+parts at the same site was not run.

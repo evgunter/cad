@@ -83,7 +83,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         crate::Built::of(body).recording(held).built_from(&operands),
         tol,
     )
-    .map_err(|findings| BooleanError::ResultInvalid { findings })?;
+    .map_err(BooleanError::result_refused)?;
     // The material's records leave here twice: on the finished body,
     // and as `records` beside it, which is what the cut reads
     // (`work/onecopy/a-fold-and-a-scene-keep-a-working-copy-of-records-beside-the-body.md`).

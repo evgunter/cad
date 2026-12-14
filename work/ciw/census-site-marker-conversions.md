@@ -1,0 +1,12 @@
+---
+id: census-site-marker-conversions
+kind: unit
+title: the remaining census tables become site markers or merge-base deltas
+status: open
+opened: 2026-12-11
+priority: P4
+cost: M
+refs: [8965]
+---
+
+From PR 8965 (the census rule, `scripts/gates/README.md`, Ev approved). The tables left after the in-flight PRs: `cover-kind-match.readers` (direction marker at each reader), `bounds-allowlist.sh`'s inline list (ruling marker at each bound; stays a grep per PR 2067), `escalation-question-marks`/`-discards` (4 tables), `atan2-sites`, `period-spelling`, `loop-boundary-discards`, `display-payload-only` rule 2, `span-end-gap-sites`, `argmin-folds`, `conic-centre-reads`/`frame-mint-doors` counts (the `#[expect(reason)]` already present is the marker), `any-climb-pins` and `ladder-re-export-callers` (merge-base delta, or finish the move), `lever-sources.counts` (merge-base delta until the doors go, Ev PR 7141). Small rosters: `bounds_census`, `staleness_posture`, `review_m1_pr5_internal` ALLOWED, `prose_census` UNDECIDED, `sym_rule_f` copysign, pncad `NOT_CARRIED` (derive like the binding census), `tree_badges`, mesh eps inventory; `node_standing` by privacy. Split into units as taken.

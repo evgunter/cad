@@ -249,10 +249,14 @@ fn nurbs_vector_area<T: SpanLocate>(
         let half_len = ((hi - lo) * half).max(T::zero());
         let mid = (lo + hi) * half;
         for (x, w) in nodes.iter().zip(weights) {
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
+            //   table held as f64): a Gauss node
             let t = mid + half_len * T::from_f64(*x);
             // `P × P′` at one parameter: one order-1 basis pass
             // answers both halves of the integrand.
             let (p, d) = span.ders1_in_span(t);
+            // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a rule
+            //   table held as f64): a Gauss weight
             acc = acc + (p - ref_point).cross(d) * (half_len * T::from_f64(*w));
         }
     }

@@ -212,8 +212,8 @@
 //! - **`_structural`** holds no certified lane (H5 ruling 3): check 7
 //!   through the closed form, and at tier 3′ no chart-region door in the
 //!   census. Check 2 is the scalar's at every door: each edge certified
-//!   again through [`crate::AtRestPolicy::reattach_edge`], every check at
-//!   a certifying scalar (its locus read by its support) and the mint at
+//!   again through [`geom_brep::EdgeCurve::reattach`], every check at
+//!   a certifying scalar (its locus read by its support) and nothing at
 //!   a dual. Every door without it
 //!   has a twin with it. At tier 3 the twin also GATES check 7
 //!   differently: it runs the battery in one call, so check 7 waits on
@@ -398,9 +398,11 @@ use std::borrow::Cow;
 
 use geom::Surface;
 
-use crate::SurfaceSlot;
-use geom_brep::recourse::{Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass};
+use geom_brep::recourse::{
+    Reading, Refused, RefusedArm, RefusedSide, SizedDecision, SizedPass, Standing,
+};
 use geom_brep::{CertCheck, CertifyError, SideLength};
+use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
 use geom_core::{Band, BandError, Decide, Indeterminate, Margin, NOT_YET_ENDING, Real, Sign, Tol};
@@ -1138,7 +1140,7 @@ pub enum ValidationError {
         to: GeomRef,
     },
     /// Tier 3: a face's surface slot is pending
-    /// ([`crate::SurfaceSlot::Pending`]) at rest; a describing door
+    /// ([`crate::SurfaceSlot::pending`]) at rest; a describing door
     /// (`Body::set_face_surface`) must give it a surface before rest.
     UncertifiableSurface {
         /// The face whose surface is pending.
@@ -1154,12 +1156,11 @@ pub enum ValidationError {
     /// Tier 3: a face's **approximating** surface failed to
     /// re-certify against its own stored description at rest.
     ///
-    /// The stored certificate holds no record of the support it was
-    /// derived over, so it is not read (O5): the two-limb bound is
-    /// derived again per validation call from the description and the
-    /// fit, and classified against the
-    /// **run's** ε_precision (O3's ratified claim is what tier 3
-    /// verifies; the surface stores no tolerance). A fit that has
+    /// Raised where the slot's certificate is not read (O5: its support
+    /// is not the face's surface, or it was classified at another
+    /// target): the two-limb bound is derived again from the
+    /// description and the fit, and classified against the **run's**
+    /// ε_precision (O3's ratified claim is what tier 3 verifies). A fit that has
     /// drifted from what it claims to approximate — coarsened, edited,
     /// grafted onto another base — reports here, naming the limb that
     /// caught it, and so does one minted looser than the ε this run
@@ -1242,6 +1243,42 @@ pub enum ValidationError {
         kind: geom::CurveKind,
         /// The datum that describes no locus.
         datum: geom::CurveDatum,
+    },
+    /// Tier 3: a face's `Nurbs` surface holds a crease in its knots — an
+    /// interior run of multiplicity at least the degree
+    /// ([`geom_core::spline::KnotStructure::crease_runs`]), across which
+    /// the net has no derivative by its structure. Every face chart is
+    /// C¹ by its knot structure strictly inside its cell (DESIGN
+    /// `[topology]`): a construction puts an edge at such a knot, and an
+    /// import splits the face there, so a chart that still holds one is
+    /// refused. Read off the knot structure exactly, on no band. One
+    /// finding per crease, `u` before `v`, ascending.
+    CreasedSurface {
+        /// The face whose surface holds the crease.
+        face: FaceKey,
+        /// The chart parameter whose knots hold it.
+        axis: geom_brep::ChartAxis,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The degree in that parameter.
+        degree: usize,
+    },
+    /// Tier 3: an edge's `Nurbs` carrier holds a crease in its knots —
+    /// the curve half of [`ValidationError::CreasedSurface`], read the
+    /// same way and for the same reason: an edge carrier is C¹ by its
+    /// knot structure strictly inside its cell, and a vertex goes at
+    /// such a knot. One finding per crease, ascending.
+    CreasedCurve {
+        /// The edge whose carrier holds the crease.
+        edge: EdgeKey,
+        /// The crease knot's value.
+        knot: f64,
+        /// Its multiplicity.
+        multiplicity: usize,
+        /// The carrier's degree.
+        degree: usize,
     },
     /// Tier 3: an edge's carrier re-certification failed at rest — the
     /// stored cache no longer satisfies D4 ¶2's `residual ≤ ε` against
@@ -2371,6 +2408,7 @@ pub enum ValidationError {
         /// The solid.
         solid: SolidKey,
         /// The record's two cells.
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         cells: [crate::Cell; 2],
         /// Why it is no tie the question reads.
         kind: UnreadTie,
@@ -2659,7 +2697,8 @@ pub enum ValidationError {
     /// A finished body an isometry could not move
     /// ([`crate::FinishedBody::moved`]): the data map met a state the
     /// gate refuses (a reference that does not resolve, a null scaffold,
-    /// a pending surface), which a finished body never holds.
+    /// a pending surface), which a finished body never holds, or an
+    /// image it cannot restate ([`crate::TransformError::Unrestated`]).
     Unmovable {
         /// What the map met, as a clause.
         found: &'static str,
@@ -3270,26 +3309,25 @@ impl WedgeCheck {
         }
     }
 
-    /// This decision's one ending for an undecided `cause`, read at rest.
-    fn ending(self, cause: &Indeterminate) -> Cow<'static, str> {
+    /// **This decision's one ending for an undecided `cause`**, as the
+    /// decision that picks it: what the finding's words render at rest
+    /// and its standing reads ([`ValidationError::refusal`]).
+    pub(crate) fn end(self, cause: &Indeterminate) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
         let arm = RefusedArm::Undecided(cause);
         match self {
-            Self::Arm => geom_brep::DIHEDRAL_ARM
-                .recourse(arm, Reading::AtRest)
-                .into(),
-            Self::Dihedral => WEDGE.recourse(arm, Reading::AtRest).into(),
+            Self::Arm => End::Sized(geom_brep::DIHEDRAL_ARM, arm),
+            Self::Dihedral => End::Sized(WEDGE, arm),
             // A corner's class decided, its sign did not: the signed
             // wedge has the class's magnitude wherever the walk runs along
             // the crease, so it reaches the band only where the edge's
             // curve leaves the faces' crossing — a body built wrong.
-            Self::Sign => DEFECT.into(),
-            Self::SecondOrder => SEPARATION.recourse(arm, Reading::AtRest).into(),
-            Self::MaterialPairing => geom_brep::MATERIAL_PAIRING
-                .recourse(arm, Reading::AtRest)
-                .into(),
+            Self::Sign => End::Defect,
+            Self::SecondOrder => End::Sized(SEPARATION, arm),
+            Self::MaterialPairing => End::Sized(geom_brep::MATERIAL_PAIRING, arm),
             // A side read after the decisions before it came out
             // definite: no margin of its own gives a size or a lever.
-            Self::MaterialSide => DEFECT.into(),
+            Self::MaterialSide => End::Defect,
         }
     }
 }
@@ -3359,17 +3397,38 @@ const NARROW: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// The ending of a tie's width [`NARROW`] left in band, read at rest.
-fn narrow_ending(source: &Indeterminate) -> Cow<'static, str> {
-    NARROW
-        .recourse(RefusedArm::Undecided(source), Reading::AtRest)
-        .into()
-}
-
-/// The ending of a tie [`TIE`] left in band, read at rest.
-fn tie_ending(source: &Indeterminate) -> Cow<'static, str> {
-    TIE.recourse(RefusedArm::Undecided(source), Reading::AtRest)
-        .into()
+impl crate::TieRefused {
+    /// **The ending of a tie's refusal, as the decision that picks it**
+    /// ([`ValidationError::TiedVertexUnread`]'s words read it at rest, and
+    /// [`crate::TieRefused::refusal`] its class):
+    ///
+    /// - a parting or a width in band ends as [`TIE`] or [`NARROW`] gives
+    ///   it, ranked by its margin;
+    /// - a curvature that did not read is a defect;
+    /// - two sides that curve alike, or stay within the zero of each other
+    ///   along the shorter, end in their move and stand unbuilt (row 2): no
+    ///   act reads two curves alike as one, nor a lune narrower than the
+    ///   zero. A Zero that stands so is the tie's own; a dihedral arm's
+    ///   Zero is [`geom_brep::DIHEDRAL_ARM`]'s, read as that decision ends
+    ///   it ([`ValidationError::NoDihedralArm`]).
+    pub(crate) fn end(&self) -> geom_brep::recourse::End<'_> {
+        use geom_brep::recourse::End;
+        match self {
+            Self::InBand(source) => End::Sized(TIE, RefusedArm::Undecided(source)),
+            Self::Narrow(crate::TieGap::InBand(source)) => {
+                End::Sized(NARROW, RefusedArm::Undecided(source))
+            }
+            Self::Unread => End::Defect,
+            Self::CurveAlike => End::Text(
+                geom_core::move_recourse!(tie_move!()).into(),
+                Ok(Refusal::Limit),
+            ),
+            Self::Narrow(crate::TieGap::Zero) => End::Text(
+                geom_core::move_recourse!(narrow_move!()).into(),
+                Ok(Refusal::Limit),
+            ),
+        }
+    }
 }
 
 /// The ending a kernel defect gets: nothing the user can change in
@@ -3549,14 +3608,78 @@ impl UncoveredCause {
     }
 }
 
+/// The subject of [`ValidationError::CensusEscalated`] on a pose.
+pub(crate) const BODY_TOUCH_SUBJECT: &str = "whether two parts of the body touch";
+
+/// The subject of [`ValidationError::CensusEscalated`] on a
+/// span-precision predicate ([`crate::census::is_span_precision`]).
+pub(crate) const SPAN_OVERLAP_SUBJECT: &str = "whether two long straight edges on one line overlap";
+
+/// The subject of a contact certifier's escalation
+/// ([`ContactRefusal::Escalated`]).
+pub(crate) const FACES_TOUCH_SUBJECT: &str = "whether the faces touch";
+
+/// [`ValidationError::CensusEscalated`]'s subject and recourse: two long
+/// edges' ends read past their rounding are the precision limit, whose
+/// recourse is no move apart; any other pose's is [`too_close`].
+///
+/// The recourse is one [`geom_brep::recourse::End`], which the finding's
+/// standing reads too ([`ValidationError::refusal`]).
+fn census_escalated_words(
+    cause: &Indeterminate,
+) -> (&'static str, geom_brep::recourse::End<'static>) {
+    if crate::census::is_span_precision(cause.predicate) {
+        (
+            SPAN_OVERLAP_SUBJECT,
+            geom_brep::recourse::End::Text(
+                format!("Recourse: {}", crate::census::SPAN_PRECISION_RECOURSE).into(),
+                Ok(Refusal::InBand),
+            ),
+        )
+    } else {
+        (BODY_TOUCH_SUBJECT, too_close(&cause.margin))
+    }
+}
+
+/// **The recourse the census ends an in-band reading with**, its
+/// family's own: [`ValidationError::CensusEscalated`]'s, and the contact,
+/// chart-region and containment classifiers' on their escalations.
+pub(crate) fn census_escalation_recourse(
+    escalation: &crate::CensusEscalation,
+) -> Cow<'static, str> {
+    use crate::CensusDecision as D;
+    let diag = escalation.cause;
+    match escalation.decision {
+        D::Touch | D::SpanOverlap => at_rest(census_escalated_words(&diag).1).into(),
+        D::FacesTouch => classify_contact_lane(&ContactRefusal::Escalated { diag })
+            .1
+            .into(),
+        D::RegionsOverlap => classify_chart_region(&ChartRegionError::Escalated(diag)).1,
+        D::Containment {
+            decision,
+            escalation,
+        } => {
+            classify_contain(&ContainError::Escalated {
+                decision,
+                escalation,
+                diag,
+            })
+            .1
+        }
+    }
+}
+
 /// The ending of a margin the band could not decide, where a coincidence
 /// between two things has an object to declare: the shared menu
 /// ([`geom_core::COINCIDENCE_RECOURSE`], which
 /// `too_close_spells_the_shared_menu` holds this spelling to), or, for a
 /// poisoned margin, the defect ending, as [`own_close`] gives it: no
 /// declaration or move makes the margin readable.
-fn too_close(margin: &geom_core::MarginDiag) -> &'static str {
-    own_close(margin, geom_core::MOVE_RECOURSE)
+fn too_close(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    own_close(
+        margin,
+        geom_brep::recourse::End::lever(geom_core::MOVE_RECOURSE),
+    )
 }
 
 /// The ending of an undecided margin whose refusal does not carry which
@@ -3566,8 +3689,43 @@ fn too_close(margin: &geom_core::MarginDiag) -> &'static str {
 /// invalid margin a site mints where it has none to report), the defect
 /// ending, since no lever makes the margin readable. `lever` is a site's
 /// own, or [`too_close`]'s coincidence menu.
-fn own_close(margin: &geom_core::MarginDiag, lever: &'static str) -> &'static str {
-    if margin.is_invalid() { DEFECT } else { lever }
+fn own_close(
+    margin: &geom_core::MarginDiag,
+    lever: geom_brep::recourse::End<'static>,
+) -> geom_brep::recourse::End<'static> {
+    if margin.is_invalid() {
+        geom_brep::recourse::End::Defect
+    } else {
+        lever
+    }
+}
+
+/// **A finding's own ending, in its words at rest**: the one spelling
+/// of the at-rest door a finding's `write` reads its own decisions at,
+/// outside the `write` that renders it.
+fn at_rest(end: geom_brep::recourse::End<'_>) -> String {
+    end.render(Reading::AtRest)
+}
+
+/// [`ValidationError::RingContactEscalated`]'s ending.
+fn hole_inside_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    own_close(margin, geom_brep::recourse::End::lever(HOLE_INSIDE))
+}
+
+/// [`ValidationError::RingPairContactEscalated`]'s ending.
+fn holes_apart_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    own_close(margin, geom_brep::recourse::End::lever(HOLES_APART))
+}
+
+/// [`ValidationError::CycleSideUndecided`]'s ending.
+fn cycles_nest_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    own_close(margin, geom_brep::recourse::End::lever(CYCLES_NEST))
+}
+
+/// [`ValidationError::PinchCornerEscalated`]'s ending: no lever of its
+/// own, so a margin read is the scalar's limit.
+fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    own_close(margin, undecided_scalar_end(margin))
 }
 
 /// A hole against its face's outline: the lever of check 9's contact
@@ -3636,13 +3794,13 @@ pub(crate) fn with_article(words: &str) -> String {
 /// contradiction (an undecided reading may be on either side). Read over a box, a narrower box or the
 /// symbolic scalar decides it ([`geom_brep::recourse::BOX_SCALAR_RECOURSE`]);
 /// read at a point, in the band, the last resort.
-fn undecided_scalar_recourse(margin: &geom_core::MarginDiag) -> &'static str {
-    match margin.kind() {
+fn undecided_scalar_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<'static> {
+    geom_brep::recourse::End::last_resort(match margin.kind() {
         geom_core::MarginKind::Enclosure => geom_brep::recourse::BOX_SCALAR_RECOURSE,
         geom_core::MarginKind::Value | geom_core::MarginKind::Invalid => {
             geom_core::KERNEL_LIMIT_RECOURSE
         }
-    }
+    })
 }
 
 /// A poisoned datum's defect in words: a direction that is not finite
@@ -3689,7 +3847,7 @@ fn classify_band(e: &BandError) -> &'static str {
 const CARRIER_ENCLOSURE: &str = "the check cannot enclose a curve over part of its range, so it \
      cannot bound how far the curve strays from its faces between samples";
 
-fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
+fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::AnalyticRung3Refusal as A;
     use geom_brep::PlaneNurbsRefusal as P;
     const MISMATCH: &str = "its stored description does not match its geometry";
@@ -3791,6 +3949,10 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
         CertifyError::AnalyticRung3(A::KernelLimit { .. }) => {
             "the check's certified bound on how far it strays from its faces does not clear the \
              tolerance, the kernel's approximation limit"
+        }
+        CertifyError::AnalyticRung3(A::PastReach { .. }) => {
+            "its curve lies past the reach within which a face's stored frame is read, the \
+             kernel's approximation limit"
         }
         CertifyError::AnalyticRung3(A::NoOffsetBound { .. }) => {
             "its curve's distance from a face has no certified bound (it reaches a cone's \
@@ -3899,22 +4061,30 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
     // The ending: a decision's refused arm ends as that decision's
     // routing gives it at rest (`CertifyError::ending`), the one table
     // the certifier reads too; a refusal no decision owns ends here.
-    let recourse = match e.ending(Reading::AtRest) {
-        Some(ending) => Cow::Owned(ending),
-        None => Cow::Borrowed(match e {
+    // Its standing is that ending's class: the door's where a decision
+    // owns it (`CertifyError::standing`), stated beside each ending here
+    // otherwise.
+    let (recourse, standing) = match (e.ending(Reading::AtRest), e.standing(Reading::AtRest)) {
+        (Some(ending), Some(standing)) => (Cow::Owned(ending), standing),
+        _ => match e {
             CertifyError::UnresolvedSurface { .. }
             | CertifyError::IntersectionSameSurface { .. }
             | CertifyError::PeriodicView(_)
-            | CertifyError::WrapOnNonPeriodic => DEFECT,
-            CertifyError::PendingSurface { .. } => crate::pcurves::PLACEHOLDER_RECOURSE,
+            | CertifyError::WrapOnNonPeriodic => (DEFECT.into(), Err(Aborts)),
+            // A face pending its description is scaffolding a finished body
+            // never holds: definite, beside the lever a builder takes.
+            CertifyError::PendingSurface { .. } => {
+                (crate::pcurves::PLACEHOLDER_RECOURSE.into(), Err(Aborts))
+            }
             CertifyError::Unimplemented
             | CertifyError::Row {
                 refusal: geom_brep::RowRefusal::OffSide | geom_brep::RowRefusal::Singular,
                 ..
             }
             | CertifyError::TangentCertificateUnsupported
-            | CertifyError::TangentDriftUnargued { .. } => NOT_YET_ENDING,
-            CertifyError::Band(_) => TOLERANCE,
+            | CertifyError::TangentDriftUnargued { .. } => (NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
+            // A band the run's tolerance cannot form: invalid input, row 1(a).
+            CertifyError::Band(_) => (TOLERANCE.into(), Err(Aborts)),
             CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
             | CertifyError::StatedImageUnsettled
@@ -3945,9 +4115,9 @@ fn classify_certify(e: &CertifyError) -> (&'static str, Cow<'static, str>) {
             | CertifyError::TangentOrientationFlips { .. } => {
                 unreachable!("a refusal whose ending its own type gives always has one")
             }
-        }),
+        },
     };
-    (why, recourse)
+    (why, recourse, standing)
 }
 
 /// Why an edge's certification decision refused undecided, in the words
@@ -4045,7 +4215,9 @@ fn chart_speed_reason(r: geom_brep::ChartSpeedRefusal) -> &'static str {
     }
 }
 
-fn classify_offset_fit(e: &geom_brep::OffsetFitError) -> (&'static str, Cow<'static, str>) {
+fn classify_offset_fit(
+    e: &geom_brep::OffsetFitError,
+) -> (&'static str, Cow<'static, str>, Standing) {
     use geom_brep::OffsetFitError as O;
     use geom_brep::offset_meters::MeterError as M;
     // Each recourse is written for the at-rest reading. It is the fit's
@@ -4055,7 +4227,7 @@ fn classify_offset_fit(e: &geom_brep::OffsetFitError) -> (&'static str, Cow<'sta
     // distance the caller can re-supply.
     const DRIFT: &str =
         "the fitted surface does not stay within the tolerance of the one it stands for";
-    let (why, recourse) = match e {
+    let (why, recourse, standing) = match e {
         // Each meter's refusal ends as its decision gives its verdict,
         // read at rest: the one table the fit's own message reads.
         O::Meter(m) => {
@@ -4083,34 +4255,48 @@ fn classify_offset_fit(e: &geom_brep::OffsetFitError) -> (&'static str, Cow<'sta
                     ..
                 } => "the offset folds over itself on this face",
             };
-            return (why, m.ending(Reading::AtRest).into());
+            return (
+                why,
+                m.ending(Reading::AtRest).into(),
+                m.end().standing(Reading::AtRest),
+            );
         }
-        O::WallReached { .. } => (DRIFT, "Recourse: split the face"),
+        // The fit's limits a smaller face clears: its lever.
+        O::WallReached { .. } => (DRIFT, "Recourse: split the face", Ok(Refusal::InBand)),
         O::SeedOverCap { .. } => (
             "its fitted surface has more knot spans than the fit's sample limit can seed",
             "Recourse: split the face",
+            Ok(Refusal::InBand),
         ),
-        O::RefinementStalled { .. } | O::BoundNotFinite { best: Some(_), .. } => {
-            (DRIFT, geom_core::KERNEL_LIMIT_RECOURSE)
-        }
+        O::RefinementStalled { .. } | O::BoundNotFinite { best: Some(_), .. } => (
+            DRIFT,
+            geom_core::KERNEL_LIMIT_RECOURSE,
+            Ok(Refusal::Unsettled),
+        ),
         O::BoundNotFinite { best: None, .. } => (
             "the fitted surface's error cannot be bounded at this offset distance",
             "Recourse: use an offset distance of larger magnitude",
+            Ok(Refusal::InBand),
         ),
-        O::Limb { .. } => (DRIFT, geom_brep::offset_fit::LIMB_REFIT_RECOURSE),
+        O::Limb { .. } => (
+            DRIFT,
+            geom_brep::offset_fit::LIMB_REFIT_RECOURSE,
+            Ok(Refusal::InBand),
+        ),
         // Raised only by the mint: re-deriving a stored fit refuses a
         // limb as `Limb`, so at rest this is unreachable, and a mint's
         // certificate disagreeing with its own loop is a defect.
         O::MintLimb { .. } => (
             "its fit's certificate disagrees with the fit that made it",
             DEFECT,
+            Err(Aborts),
         ),
         O::PatchBound(_)
         | O::Fit(_)
         | O::Structure(_)
         | O::InvalidRequest { .. }
         | O::NonFiniteSample { .. }
-        | O::WindowUnsupported { .. } => ("its stored fit is not well-formed", DEFECT),
+        | O::WindowUnsupported { .. } => ("its stored fit is not well-formed", DEFECT, Err(Aborts)),
         // The body was checked at a valid tolerance whose derived band
         // failed anyway, so `classify_band`'s repairs (thresholds that
         // are not finite and positive) are not this arm's: what every
@@ -4118,9 +4304,11 @@ fn classify_offset_fit(e: &geom_brep::OffsetFitError) -> (&'static str, Cow<'sta
         O::Band(_) => (
             "the tolerance is too extreme for the fit's ambiguity band to form",
             "Recourse: check the body at a less extreme tolerance",
+            // A band the run's tolerance cannot form: invalid input, row 1(a).
+            Err(Aborts),
         ),
     };
-    (why, recourse.into())
+    (why, recourse.into(), standing)
 }
 
 /// **What a mass-properties refusal says about the body**, as tier 3's
@@ -4135,36 +4323,50 @@ pub(crate) struct MassPropsReading {
     /// What to do about it — or the defect ending, where the body's own
     /// structure is at fault.
     pub(crate) recourse: Cow<'static, str>,
+    /// The recourse's class: a face's refusal's own standing
+    /// ([`geom_brep::props::PropsError::refusal`]) where it agrees with
+    /// the words at rest, and stated beside the words where it does not
+    /// ([`classify_mass_props`]).
+    pub(crate) standing: Standing,
 }
 
 pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassPropsReading {
     use crate::props::MassPropsError as M;
     use geom_brep::props::{PropsCheck, PropsError as P};
-    let reading = |why, recourse: Cow<'static, str>| MassPropsReading { why, recourse };
+    let reading = |why, recourse: Cow<'static, str>, standing| MassPropsReading {
+        why,
+        recourse,
+        standing,
+    };
     match e {
-        M::Band { error } => reading(classify_band(error), TOLERANCE.into()),
+        M::Band { error } => reading(classify_band(error), TOLERANCE.into(), Err(Aborts)),
         M::Face { source, .. } => match source {
             // **Both halves read the variant's own check**, so this
             // window and the refusal itself cannot disagree about what
             // was being decided or what to do: the ending is
             // `PropsCheck`'s table, and only an incidence premise — one
             // no valid body violates — is read as a defect.
-            P::Escalated { cause, check } => reading(
-                match check {
-                    PropsCheck::Exact => {
-                        "a stored boundary edge may not lie on its own face's surface"
-                    }
-                    PropsCheck::Inventory => {
-                        geom_core::undecided!("a face's contribution")
-                    }
-                    PropsCheck::Extent => {
-                        "a face's area could not be certified positive at this tolerance"
-                    }
-                },
-                check
-                    .ending(RefusedArm::Undecided(cause), Reading::AtRest)
-                    .into(),
-            ),
+            P::Escalated { cause, check } => {
+                let end = check.end(RefusedArm::Undecided(cause));
+                reading(
+                    match check {
+                        PropsCheck::Exact => {
+                            "a stored boundary edge may not lie on its own face's surface"
+                        }
+                        PropsCheck::Inventory => {
+                            geom_core::undecided!("a face's contribution")
+                        }
+                        PropsCheck::Extent => {
+                            "a face's area could not be certified positive at this tolerance"
+                        }
+                    },
+                    end.clone().render(Reading::AtRest).into(),
+                    end.standing(Reading::AtRest),
+                )
+            }
+            // A cone face across both nappes is a lane not built, as its
+            // words say; the face's own standing aborts on it as a payload
+            // that mixes classes, which a reader at rest does not.
             P::Unimplemented
             | P::NotIsoRectangle { .. }
             | P::NappeSpanning
@@ -4172,6 +4374,7 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             | P::QuadratureUnsupported { .. } => reading(
                 "the kernel cannot yet measure a face of this kind",
                 NOT_YET_ENDING.into(),
+                Ok(Refusal::Limit),
             ),
             // An edge that does not lie on its own face's surface: a
             // premise no valid body violates, so it is the body's own
@@ -4179,18 +4382,21 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             P::OffSurface { .. } => reading(
                 "a stored boundary edge does not lie on its own face's surface",
                 DEFECT.into(),
+                source.refusal(),
             ),
             // A state of the parse no correct kernel reaches from stored
             // data: the kernel's own fault, whatever the body.
             P::Defect { .. } => reading(
                 "a face's boundary reached a state no correct parse of a stored body reaches",
                 DEFECT.into(),
+                source.refusal(),
             ),
             // A span certification admits on no edge: the stored data
             // contradicts the certification it was stored under.
             P::SpanUncertified { .. } => reading(
                 "a stored boundary edge's span is one no certified edge has",
                 DEFECT.into(),
+                source.refusal(),
             ),
             // A sphere face whose loops do not bound a region of its
             // sphere, or whose bit its boundary contradicts (an inverted
@@ -4199,89 +4405,114 @@ pub(crate) fn classify_mass_props(e: &crate::props::MassPropsError) -> MassProps
             P::SphereLoop { .. } => reading(
                 "a sphere face's boundary does not bound a region of its sphere",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::SenseContradicted => reading(
                 "a sphere face is inside-out against its own boundary, or holds a pole of \
                  its sphere inside it",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::SenseInverted => reading(
                 "a sphere face with holes is inside-out against its own boundary",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::SeamRegionOvercovered { .. } => reading(
                 "the faces of one sphere overlap, covering their region more than once",
                 DEFECT.into(),
+                source.refusal(),
             ),
+            // In band of the half-sphere threshold, as the finding of its
+            // own is ([`ValidationError::SeamRegionCoverUnresolved`]).
             P::SeamRegionCoverUnresolved => reading(
                 geom_core::undecided!("whether the faces of one sphere overlap"),
                 TOLERANCE.into(),
+                Ok(Refusal::InBand),
             ),
             P::SeamRegionSensesDisagree => reading(
                 "two faces of one sphere meet with their material on one side of their seam",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::ConeLoop { .. } => reading(
                 "a cone face's boundary does not bound a region of its cone once",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::HolesExceedFace => reading(
                 "a face's holes cover more area than its outer boundary encloses",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::RingWoundWithFace => reading(
                 "a hole in a face is wound the same way as the face",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::ChartLoopOpen => reading(
                 "a face's stored boundary does not close on its surface",
                 DEFECT.into(),
+                source.refusal(),
             ),
             P::LoopsWindChart => reading(
                 "a face's stored boundary loops wind around its surface as no boundary does",
                 DEFECT.into(),
+                source.refusal(),
             ),
             // Raised on an extent decided zero at the band and on a
             // quadrature area whose enclosure reaches zero: a face too
             // thin to certify, not a contradiction in the body.
-            P::DegenerateFace => reading(
-                "a face's area could not be certified positive at this tolerance",
-                geom_brep::props::FACE_EXTENT
-                    .recourse(RefusedArm::SignCertain(None), Reading::AtRest)
-                    .into(),
-            ),
+            P::DegenerateFace => {
+                let end = geom_brep::recourse::End::Sized(
+                    geom_brep::props::FACE_EXTENT,
+                    RefusedArm::SignCertain(None),
+                );
+                reading(
+                    "a face's area could not be certified positive at this tolerance",
+                    end.clone().render(Reading::AtRest).into(),
+                    end.standing(Reading::AtRest),
+                )
+            }
         },
         M::RingOnCurvedFace { .. } => reading(
             "the kernel cannot yet measure a curved face with a hole",
             NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
         ),
         M::Corrupt { .. } | M::NullScaffoldEdge { .. } => {
-            reading("its structure is incomplete", DEFECT.into())
+            reading("its structure is incomplete", DEFECT.into(), Err(Aborts))
         }
         M::PendingFace { .. } => reading(
             geom_brep::PENDING_SURFACE,
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+            Err(Aborts),
         ),
-        M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into()),
+        M::NoOutline(_) => reading(LONE_LOOP, DEFECT.into(), Err(Aborts)),
         M::ResolutionFinerThanEps { .. } => reading(
             "a measurement was asked for finer than the tolerance",
             "Recourse: ask for a resolution of at least the tolerance".into(),
+            Err(Aborts),
         ),
         M::Budget { .. } => reading(
             "a measurement was given a budget of less than one reading of its surface",
             "Recourse: give a budget of at least one reading".into(),
+            Err(Aborts),
         ),
         M::EmptyContains => reading(
             "a measurement was asked whether the volume lies in a range whose least value is above its greatest",
             "Recourse: give the least value first".into(),
+            Err(Aborts),
         ),
         M::Undecided { .. } => reading(
             "the measurement's question is still undecided where refinement stopped",
             geom_core::NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
         ),
         M::Poisoned { cause } => reading(
             "the measurement's question could not be decided",
             cause.to_string().into(),
+            Ok(Refusal::Margin(*cause)),
         ),
     }
 }
@@ -4324,10 +4555,11 @@ fn incidence_reason(read: geom_brep::IncidenceRead) -> &'static str {
 /// ([`incidence_reason`]) and its ending from the one map
 /// ([`geom_brep::IncidenceRead::ending`]), which the build-time render
 /// reads too.
-fn incidence_ending(read: geom_brep::IncidenceRead) -> (&'static str, Cow<'static, str>) {
+fn incidence_ending(read: geom_brep::IncidenceRead) -> (&'static str, Cow<'static, str>, Standing) {
     (
         incidence_reason(read),
         Cow::Owned(read.ending(Reading::AtRest)),
+        read.standing(Reading::AtRest),
     )
 }
 
@@ -4337,22 +4569,25 @@ fn read_at_rest(at: geom_brep::recourse::ReadAt) -> bool {
     at == geom_brep::recourse::ReadAt::Run(Reading::AtRest)
 }
 
-fn classify_pcurve(e: &crate::pcurves::PcurveMintError) -> (&'static str, Cow<'static, str>) {
+fn classify_pcurve(
+    e: &crate::pcurves::PcurveMintError,
+) -> (&'static str, Cow<'static, str>, Standing) {
     use crate::pcurves::PcurveMintError as M;
     use geom_brep::PcurveCertifyError as C;
     use geom_brep::pcurve_cache::FittedEnding;
     const BOUND: &str = bound_reason!("the stored boundary strays from the face");
     const KIND: &str = "the kernel cannot yet map a boundary of this kind";
-    let (why, recourse) = match e {
+    let (why, recourse, standing) = match e {
         M::LoopDiscontinuity { .. }
         | M::LoopNotClosed { .. }
         | M::MissingCache { .. }
-        | M::RowInterval { .. } => (WRONG, DEFECT),
+        | M::RowInterval { .. } => (WRONG, DEFECT, Err(Aborts)),
         // Every row derives and certifies; the body reached tier 3
         // without the finish that completes it.
         M::Unminted { .. } => (
             "a curved face stores no certified boundary description",
             DEFECT,
+            Err(Aborts),
         ),
         // A net closed in `v` whose `v` sections sit in the band's sliver
         // of collapsing: an undecided reading, read as one.
@@ -4360,26 +4595,35 @@ fn classify_pcurve(e: &crate::pcurves::PcurveMintError) -> (&'static str, Cow<'s
             return (
                 CLOSE,
                 geom_brep::recourse::not_yet(RefusedArm::Undecided(cause), Reading::AtRest).into(),
+                geom_brep::recourse::not_yet_standing(),
             );
         }
         // Never produced at rest: only the loop windings raise it.
-        M::JointWithoutRoom { .. } => (CLOSE, NOT_YET_ENDING),
+        M::JointWithoutRoom { .. } => (CLOSE, NOT_YET_ENDING, Ok(Refusal::Limit)),
         M::SingularTurn { .. } => (
             "a corner of the face on its surface's pole or apex names no one side of the point",
             crate::pcurves::SINGULAR_TURN_RECOURSE,
+            // A corner the face holds on a pole, decided: definite,
+            // beside the lever its builder takes (row 1(a)).
+            Err(Aborts),
         ),
-        M::Band(b) => (classify_band(b), TOLERANCE),
+        M::Band(b) => (classify_band(b), TOLERANCE, Err(Aborts)),
         // A null edge at rest is tier 2's finding, and a row stored on
         // one of its halves is the producer's.
-        M::NoCarrier { .. } => ("an edge of the face has no curve yet", DEFECT),
+        M::NoCarrier { .. } => ("an edge of the face has no curve yet", DEFECT, Err(Aborts)),
         // Never produced at rest: the pass takes no key from a caller,
         // so a key it named that did not resolve would be its own.
-        M::Stale { .. } => ("a key the boundary names does not resolve", DEFECT),
+        M::Stale { .. } => (
+            "a key the boundary names does not resolve",
+            DEFECT,
+            Err(Aborts),
+        ),
         // Never produced at rest (the pass skips a pending face);
         // classified as its Display states it.
         M::PlaceholderChart { .. } => (
             geom_brep::PENDING_SURFACE,
             crate::pcurves::PLACEHOLDER_RECOURSE,
+            Err(Aborts),
         ),
         M::Certify { error, .. } => {
             // Why it refused, worded for a body at rest; its ending is the
@@ -4432,28 +4676,40 @@ fn classify_pcurve(e: &crate::pcurves::PcurveMintError) -> (&'static str, Cow<'s
                 C::FittedEscalated { .. } | C::Escalated { .. } => CLOSE,
                 C::Band(b) => classify_band(b),
             };
-            return (why, error.ending(Reading::AtRest).into());
+            return (
+                why,
+                error.ending(Reading::AtRest).into(),
+                error.standing(Reading::AtRest),
+            );
         }
     };
-    (why, recourse.into())
+    (why, recourse.into(), standing)
 }
 
-fn classify_contain(e: &ContainError) -> (Cow<'static, str>, Cow<'static, str>) {
+fn classify_contain(e: &ContainError) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     match e {
         ContainError::Escalated {
             decision,
             escalation,
             diag,
         } => close_to_boundary(*decision, *escalation, diag),
-        ContainError::RayExhausted(_) => (GRAZED.into(), geom_core::MOVE_RECOURSE.into()),
+        ContainError::RayExhausted(_) => (
+            GRAZED.into(),
+            geom_core::MOVE_RECOURSE.into(),
+            Ok(Refusal::InBand),
+        ),
         ContainError::StaleFace(_) => (
             "a face the check asked about does not resolve in the body".into(),
             DEFECT.into(),
+            Err(Aborts),
         ),
-        ContainError::EmptyLoop(_) => (LONE_LOOP.into(), DEFECT.into()),
-        ContainError::LoopUnreadable(_) => (UNWALKABLE.into(), DEFECT.into()),
+        // A loop a finished body holds that cannot be read is a defect;
+        // the ladder's limit for it is a control a reader at rest does
+        // not reach past.
+        ContainError::EmptyLoop(_) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
+        ContainError::LoopUnreadable(_) => (UNWALKABLE.into(), DEFECT.into(), Err(Aborts)),
         ContainError::Curved(e) => classify_point_in_solid(e),
-        ContainError::Uncrossable(u) => (uncrossable(u), NOT_YET_ENDING.into()),
+        ContainError::Uncrossable(u) => (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit)),
         ContainError::ArcEndClearOfCorners(gaps) => arc_end_clear_of_corners(gaps),
     }
 }
@@ -4466,20 +4722,24 @@ fn classify_contain(e: &ContainError) -> (Cow<'static, str>, Cow<'static, str>) 
 /// end's own lever is the way through.
 fn arc_end_clear_of_corners(
     gaps: &crate::contain::ArcEndGaps,
-) -> (Cow<'static, str>, Cow<'static, str>) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     use crate::contain::{ContainDecision, placement_lever};
-    (
-        format!("a point lies at an arc's end clear of its corners: {gaps}").into(),
-        if gaps.off_corner() {
-            DEFECT.into()
-        } else {
+    let why = format!("a point lies at an arc's end clear of its corners: {gaps}").into();
+    if gaps.off_corner() {
+        (why, DEFECT.into(), Err(Aborts))
+    } else {
+        // Two definite readings of one end that disagree within the
+        // band of its corner: the arc's placement, which its lever moves.
+        (
+            why,
             format!(
                 "Recourse: {}",
                 placement_lever(Some(ContainDecision::ArcEnd))
             )
-            .into()
-        },
-    )
+            .into(),
+            Ok(Refusal::InBand),
+        )
+    }
 }
 
 const UNWALKABLE: &str = "its boundary could not be walked";
@@ -4498,14 +4758,16 @@ fn close_to_boundary(
     decision: Option<crate::contain::ContainDecision>,
     escalation: crate::splitting::Escalation,
     diag: &Indeterminate,
-) -> (Cow<'static, str>, Cow<'static, str>) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
+    let end = crate::contain::placement_end(decision, escalation.arm(diag));
     (
         format!(
             "{} is undecided at this tolerance",
             crate::contain::placement_subject(decision)
         )
         .into(),
-        crate::contain::placement_ending(decision, escalation, diag, Reading::AtRest).into(),
+        end.clone().render(Reading::AtRest).into(),
+        end.standing(Reading::AtRest),
     )
 }
 
@@ -4529,7 +4791,7 @@ fn uncrossable(u: &crate::splitting::Uncrossable) -> Cow<'static, str> {
 /// corrupt or off-plane loop) is the producer's defect.
 pub(crate) fn classify_point_in_solid(
     e: &crate::solid_contain::PointInSolidError,
-) -> (Cow<'static, str>, Cow<'static, str>) {
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     use crate::solid_contain::PointInSolidError as S;
     use crate::splitting::{OffPlaneCause, PointInLoopError as L};
     match e {
@@ -4552,18 +4814,22 @@ pub(crate) fn classify_point_in_solid(
                 crate::solid_contain::KERNEL_BUG_NOTE
             )
             .into(),
+            Ok(Refusal::InBand),
         ),
-        S::RayExhausted | S::RegionRayExhausted { .. } | S::Loop(L::RayExhausted { .. }) => {
-            (GRAZED.into(), geom_core::MOVE_RECOURSE.into())
-        }
-        S::Loop(L::CorruptLoop { .. }) => (UNWALKABLE.into(), DEFECT.into()),
+        S::RayExhausted | S::RegionRayExhausted { .. } | S::Loop(L::RayExhausted { .. }) => (
+            GRAZED.into(),
+            geom_core::MOVE_RECOURSE.into(),
+            Ok(Refusal::InBand),
+        ),
+        S::Loop(L::CorruptLoop { .. }) => (UNWALKABLE.into(), DEFECT.into(), Err(Aborts)),
         S::PendingFace { .. } => (
             geom_brep::PENDING_SURFACE.into(),
             crate::pcurves::PLACEHOLDER_RECOURSE.into(),
+            Err(Aborts),
         ),
-        S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into()),
+        S::Loop(L::LoneLoop { .. }) => (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
         S::Loop(L::Uncrossable(u)) | S::EdgeCarrierUnsupported { cause: u, .. } => {
-            (uncrossable(u), NOT_YET_ENDING.into())
+            (uncrossable(u), NOT_YET_ENDING.into(), Ok(Refusal::Limit))
         }
         S::Loop(L::OffPlane(o)) => (
             match o.cause {
@@ -4577,16 +4843,19 @@ pub(crate) fn classify_point_in_solid(
             }
             .into(),
             DEFECT.into(),
+            Err(Aborts),
         ),
         S::CorruptFace { .. } => (
             "a face the check read is broken: it cannot be walked, or names something that is \
              gone"
                 .into(),
             DEFECT.into(),
+            Err(Aborts),
         ),
         S::NoSuchSolid { .. } => (
             "a solid the check asked about does not resolve in the body".into(),
             DEFECT.into(),
+            Err(Aborts),
         ),
         // Check 7 passes a volume in band of zero, so the body may carry
         // such a solid at rest; it is the model's to fix, as the census
@@ -4595,17 +4864,22 @@ pub(crate) fn classify_point_in_solid(
             "a solid the check read encloses no measurable volume, so nothing can be inside it"
                 .into(),
             "Recourse: fix that solid so it encloses a volume".into(),
+            Ok(Refusal::InBand),
         ),
         S::VolumeUncertified => (
             "a solid's volume cannot be certified, so which side of it is inside cannot be read"
                 .into(),
             NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
         ),
         S::InsideOut => (
             "a solid the check read holds the side at infinity in its material, so it is \
              inside-out"
                 .into(),
             format!("Recourse: {}", S::INSIDE_OUT_RECOURSE).into(),
+            // A solid decided inside-out: definite, beside its builder's
+            // lever (row 1(a)).
+            Err(Aborts),
         ),
         S::KindUnsupported { kind, .. } => (
             format!(
@@ -4614,6 +4888,14 @@ pub(crate) fn classify_point_in_solid(
             )
             .into(),
             NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
+        ),
+        S::SplineCrossingUnread { .. } => (
+            "a test ray from a point the check read crossed a spline edge of a curved face \
+             where the kernel could not place the crossing along the edge"
+                .into(),
+            geom_core::KERNEL_LIMIT_RECOURSE.into(),
+            Ok(Refusal::Unsettled),
         ),
         S::PartialSphereFace { .. }
         | S::PartialConeFace { .. }
@@ -4622,11 +4904,17 @@ pub(crate) fn classify_point_in_solid(
         | S::WallOutlineUnsupported { .. } => (
             "a curved face's trim is one the check cannot yet read".into(),
             NOT_YET_ENDING.into(),
+            Ok(Refusal::Limit),
         ),
     }
 }
 
-fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'static, str>) {
+/// Its standing is the payload's own ([`ChartRegionError::refusal`]),
+/// except where the ladder's is a control a finished body does not reach
+/// past: a loop that is a lone vertex, and a face with no region, end at
+/// rest in the defect ending and abort; and an escalation, or a trim's
+/// incidence read, stands as its at-rest ending's decision does.
+fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     let (why, recourse): (&'static str, &'static str) = match e {
         ChartRegionError::ChartDivergence { .. } => (
             "the two faces lie on separately described surfaces, which the check cannot \
@@ -4659,10 +4947,18 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
             "the faces' edges touch at this tolerance, so their overlap is undecidable",
             "Recourse: move the edges clearly apart or clearly across each other",
         ),
-        ChartRegionError::Escalated(diag) => (
-            geom_core::undecided!("their overlap"),
-            too_close(&diag.margin),
-        ),
+        ChartRegionError::Escalated(diag) => {
+            let end = too_close(&diag.margin);
+            return (
+                format!(
+                    concat!("{}", geom_core::undecided!()),
+                    crate::chart_region::OVERLAP_SUBJECT
+                )
+                .into(),
+                end.clone().render(Reading::AtRest).into(),
+                end.standing(Reading::AtRest),
+            );
+        }
         // The rays are the check's own: no coincidence to declare, and no
         // margin to size a tolerance by (`ray_walk::NoRaySettled`).
         ChartRegionError::RayExhausted => (GRAZED, geom_core::MOVE_RECOURSE),
@@ -4691,30 +4987,37 @@ fn classify_chart_region(e: &ChartRegionError) -> (Cow<'static, str>, Cow<'stati
             geom_brep::PENDING_SURFACE,
             crate::pcurves::PLACEHOLDER_RECOURSE,
         ),
-        ChartRegionError::NoOutline(_) => (LONE_LOOP, DEFECT),
-        ChartRegionError::FaceUncovered(_) => (
-            "a face's region cannot be bounded (its carrier or a boundary edge has no cover)",
-            DEFECT,
-        ),
+        ChartRegionError::NoOutline(_) => return (LONE_LOOP.into(), DEFECT.into(), Err(Aborts)),
+        ChartRegionError::FaceUncovered(_) => {
+            return (
+                "a face's region cannot be bounded (its carrier or a boundary edge has no \
+                 cover)"
+                    .into(),
+                DEFECT.into(),
+                Err(Aborts),
+            );
+        }
         // A plane trim edge's incidence read: its reason from the one
         // table, its ending by the one map, at rest.
         ChartRegionError::TrimOffFace { read, .. } => {
             return (
                 incidence_reason(*read).into(),
                 read.ending(Reading::AtRest).into(),
+                read.standing(Reading::AtRest),
             );
         }
     };
-    (why.into(), recourse.into())
+    (why.into(), recourse.into(), e.refusal())
 }
 
-fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str) {
+fn classify_contact_lane(e: &ContactRefusal) -> (Cow<'static, str>, &'static str, Standing) {
     match e {
         // A contact site's recourse has no tolerance arm
         // (`CONTACT_RECOURSE`): the faces are moved apart or together.
         ContactRefusal::Escalated { .. } => (
-            "whether the faces touch is too close to call",
+            format!("{FACES_TOUCH_SUBJECT} is too close to call").into(),
             crate::contact::CONTACT_RECOURSE_MARKED,
+            Ok(Refusal::InBand),
         ),
         // No reading covers the kind: a record of it is held, so this
         // sentence is a report, and there is nothing for its reader to
@@ -4724,8 +5027,10 @@ fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str) {
             ..
         } => (
             "the kernel cannot yet check a contact between faces of these kinds, and holds a \
-             record of one on its citation",
+             record of one on its citation"
+                .into(),
             NOT_YET_ENDING,
+            Ok(Refusal::Limit),
         ),
         // A reading ran and did not decide: the body that holds the
         // record refuses, so the sentence ends with the way out for
@@ -4734,8 +5039,11 @@ fn classify_contact_lane(e: &ContactRefusal) -> (&'static str, &'static str) {
             reach: crate::contact::ContactReach::Unread,
             ..
         } => (
-            "the kernel read this contact and could not decide it",
+            "the kernel read this contact and could not decide it".into(),
             crate::contact::UNREAD_CONTACT_RECOURSE,
+            // A declared contact's lever, or an operation's defect: the
+            // refusal does not carry which source the record had.
+            Err(Aborts),
         ),
     }
 }
@@ -4753,21 +5061,33 @@ fn meeting_words(why: geom_brep::curve_pair::MeetUnread) -> String {
     }
 }
 
-fn classify_census_cause(cause: &CensusUnsupportedCause) -> (Cow<'static, str>, Cow<'static, str>) {
+fn classify_census_cause(
+    cause: &CensusUnsupportedCause,
+) -> (Cow<'static, str>, Cow<'static, str>, Standing) {
     match cause {
         CensusUnsupportedCause::ChartRegion(e) => classify_chart_region(e),
         CensusUnsupportedCause::ContactLane(e) => {
-            let (why, recourse) = classify_contact_lane(e);
-            (why.into(), recourse.into())
+            let (why, recourse, standing) = classify_contact_lane(e);
+            (why, recourse.into(), standing)
         }
-        CensusUnsupportedCause::CurvedEdge(why) => (why.sentence().into(), why.recourse().render()),
-        CensusUnsupportedCause::Meeting(why) => {
-            (meeting_words(*why).into(), why.recourse().render())
-        }
+        // Each renders its standing's ending, so stands by that ending
+        // (`geom_core::ladder::Ending::standing`): a meeting whose ladder
+        // aborts renders "not yet" at rest, and stands so.
+        CensusUnsupportedCause::CurvedEdge(why) => (
+            why.sentence().into(),
+            why.recourse().render(),
+            Ok(why.recourse().standing()),
+        ),
+        CensusUnsupportedCause::Meeting(why) => (
+            meeting_words(*why).into(),
+            why.recourse().render(),
+            Ok(why.recourse().standing()),
+        ),
         CensusUnsupportedCause::Containment(e) => classify_contain(e),
         CensusUnsupportedCause::FaceUnboundable => (
             "a face has no corner to bound it by (an empty or broken outer loop)".into(),
             DEFECT.into(),
+            Err(Aborts),
         ),
     }
 }
@@ -4943,7 +5263,7 @@ impl ValidationError {
                  shape"
             ),
             Self::ApproxCertification { error, .. } => {
-                let (why, recourse) = classify_offset_fit(error);
+                let (why, recourse, _) = classify_offset_fit(error);
                 write!(
                     f,
                     "a face's fitted offset surface no longer certifies against the surface \
@@ -4987,8 +5307,35 @@ impl ValidationError {
                     geom::CurveDatum::Dir | geom::CurveDatum::Axis | geom::CurveDatum::URef
                 )),
             ),
+            Self::CreasedSurface {
+                axis,
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline face's surface has no derivative by its knots across its {} knot at \
+                 {knot} (multiplicity {multiplicity} at degree {degree}); a face's surface is \
+                 smooth inside it, with an edge at each crease",
+                match axis {
+                    geom_brep::ChartAxis::U => "u",
+                    geom_brep::ChartAxis::V => "v",
+                }
+            ),
+            Self::CreasedCurve {
+                knot,
+                multiplicity,
+                degree,
+                ..
+            } => write!(
+                f,
+                "a spline edge's curve has no derivative by its knots at its knot {knot} \
+                 (multiplicity {multiplicity} at degree {degree}); an edge's curve is smooth \
+                 inside it, with a vertex at each crease"
+            ),
             Self::EdgeCertification { error, .. } => {
-                let (why, recourse) = classify_certify(error);
+                let (why, recourse, _) = classify_certify(error);
                 write!(
                     f,
                     "an edge's stored curve does not certify against its faces: {why}. \
@@ -5029,7 +5376,7 @@ impl ValidationError {
                 self.incidence_ending(at)
             ),
             Self::SliverDihedral { check, cause, .. } => {
-                write!(f, "{}. {}", check.lead(), check.ending(cause))
+                write!(f, "{}. {}", check.lead(), at_rest(check.end(cause)))
             }
             Self::MixedDihedral { stations, .. } if stations.is_first_order() => {
                 write!(f, "along an edge, {stations}. Recourse: {}", WEDGE.lever)
@@ -5225,6 +5572,13 @@ impl ValidationError {
                          the face's boundary, and no side is read through a spline chart yet{}",
                         ended(ending)
                     ),
+                    Undecided::EveryPoint => write!(
+                        f,
+                        "where {what} lies on a face's boundary on that surface cannot be named: \
+                         it is within the tolerance of every point of a circle edge, whose \
+                         vertices lie off that circle{}",
+                        ended(ending)
+                    ),
                 }
             }
             Self::NegativeVolume { .. } => write!(
@@ -5246,7 +5600,7 @@ impl ValidationError {
                 )
             }
             Self::Pcurve { finding } => {
-                let (why, at_rest) = classify_pcurve(finding);
+                let (why, at_rest, _) = classify_pcurve(finding);
                 // Read at another door — a build's, or the import door,
                 // where a row derived from the file is the file's (D4 ¶1
                 // (iv)) — the finding ends by its own ending there; a
@@ -5281,7 +5635,7 @@ impl ValidationError {
                     geom_core::undecided!("whether a hole in a face touches the face's outline"),
                     ". {}"
                 ),
-                own_close(&source.margin, HOLE_INSIDE)
+                at_rest(hole_inside_end(&source.margin))
             ),
             Self::RingOutsideOuter { .. } => write!(
                 f,
@@ -5310,7 +5664,7 @@ impl ValidationError {
                     geom_core::undecided!("whether two holes in a face touch"),
                     ". {}"
                 ),
-                own_close(&source.margin, HOLES_APART)
+                at_rest(holes_apart_end(&source.margin))
             ),
             Self::PinchCornerCrossed { .. } => write!(
                 f,
@@ -5325,10 +5679,10 @@ impl ValidationError {
                     ),
                     ". {}"
                 ),
-                own_close(&source.margin, undecided_scalar_recourse(&source.margin))
+                at_rest(pinch_corner_end(&source.margin))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
-                crate::TieRefused::InBand(source) => write!(
+                crate::TieRefused::InBand(_) => write!(
                     f,
                     concat!(
                         geom_core::undecided!(
@@ -5337,27 +5691,28 @@ impl ValidationError {
                         ),
                         ". {}"
                     ),
-                    tie_ending(source)
+                    at_rest(cause.end())
                 ),
                 crate::TieRefused::Unread => write!(
                     f,
                     "two edges leave a vertex along one direction, and how they curve apart \
-                     there could not be read. {DEFECT}"
+                     there could not be read. {}",
+                    at_rest(cause.end())
                 ),
                 crate::TieRefused::CurveAlike => write!(
                     f,
                     "two edges leave a vertex along one direction and curve alike there, so \
                      whether they part is not decided by their curvature. {}",
-                    geom_core::move_recourse!(tie_move!())
+                    at_rest(cause.end())
                 ),
                 crate::TieRefused::Narrow(crate::TieGap::Zero) => write!(
                     f,
                     "two edges that meet at a vertex stay within the tolerance of each other \
                      along the shorter of them, and are not read as one curve there, so what \
                      lies between them is too thin to build. {}",
-                    geom_core::move_recourse!(narrow_move!())
+                    at_rest(cause.end())
                 ),
-                crate::TieRefused::Narrow(crate::TieGap::InBand(source)) => write!(
+                crate::TieRefused::Narrow(crate::TieGap::InBand(_)) => write!(
                     f,
                     concat!(
                         geom_core::undecided!(
@@ -5366,11 +5721,11 @@ impl ValidationError {
                         ),
                         ". {}"
                     ),
-                    narrow_ending(source)
+                    at_rest(cause.end())
                 ),
             },
             Self::RingNestingUndecided { source, .. } => {
-                let (why, recourse) = classify_contain(source);
+                let (why, recourse, _) = classify_contain(source);
                 write!(
                     f,
                     "whether a hole in a face lies inside the face's outline could not be \
@@ -5390,7 +5745,7 @@ impl ValidationError {
                     ),
                     ". {}"
                 ),
-                own_close(&source.margin, CYCLES_NEST)
+                at_rest(cycles_nest_end(&source.margin))
             ),
             Self::EssentialCyclesUnpaired { .. } => write!(
                 f,
@@ -5422,10 +5777,7 @@ impl ValidationError {
                 write!(f, ". {}", limit.ending())
             }
             Self::ShellRoleUndecided { error, .. } => {
-                f.write_str(
-                    "a shell's role in its solid cannot be read, so the solid's shells cannot \
-                     be wound: ",
-                )?;
+                f.write_str("a solid's shells cannot be wound: ")?;
                 match at.map(|at| (at, error.recourse(at))) {
                     Some((_, Some(recourse))) => write!(f, "{}. {recourse}", error.payload()),
                     // A nested refusal of the shell door, at a build.
@@ -5505,30 +5857,17 @@ impl ValidationError {
             ),
             // Two long edges' ends read past their rounding: the
             // precision limit, whose recourse is no move apart.
-            Self::CensusEscalated { cause }
-                if crate::census::is_span_precision(cause.predicate) =>
-            {
+            Self::CensusEscalated { cause } => {
+                let (subject, recourse) = census_escalated_words(cause);
                 write!(
                     f,
-                    concat!(
-                        geom_core::undecided!(
-                            "whether two long straight edges on one line overlap"
-                        ),
-                        ". Recourse: {}"
-                    ),
-                    crate::census::SPAN_PRECISION_RECOURSE
+                    concat!("{}", geom_core::undecided!(), ". {}"),
+                    subject,
+                    at_rest(recourse)
                 )
             }
-            Self::CensusEscalated { cause } => write!(
-                f,
-                concat!(
-                    geom_core::undecided!("whether two parts of the body touch"),
-                    ". {}"
-                ),
-                too_close(&cause.margin)
-            ),
             Self::CensusUnsupported { subject, cause } => {
-                let (why, recourse) = classify_census_cause(cause);
+                let (why, recourse, _) = classify_census_cause(cause);
                 write!(
                     f,
                     "{} could not be checked: {why}. {recourse}",
@@ -5805,6 +6144,301 @@ impl ValidationError {
                 "face {face:?} is a construction face left in a finished body"
             ),
         }
+    }
+}
+
+impl ValidationError {
+    /// **What this finding is to a caller of the door whose result it
+    /// refuses** ([`geom_core::ladder::Refusal`]): the class of its own
+    /// words at rest, read off the one decision that picks them, never a
+    /// second table beside them (`[failure.taxonomy]`, `[tolerance]`'s
+    /// structural act, [`geom_brep::recourse::Standing`]):
+    ///
+    /// - a payload states its own standing beside its ending, and the
+    ///   finding asks it (a door's certificate, a chart region, a meeting,
+    ///   a containment, a measurement, a tie, a touch, a join);
+    /// - a decision of the finding's own ends through one
+    ///   [`geom_brep::recourse::End`] that its words render and its
+    ///   standing reads;
+    /// - a definite contradiction of what is stored, a broken structure,
+    ///   and a payload not yet split by cause abort (a body the door built
+    ///   wrong, or a finding a reader cannot class).
+    ///
+    /// **A margin that could not be read** stands as its arm's ending
+    /// reads, like every other: ended in its lever and a note (an
+    /// unreadable margin may be a defect worth reporting), it stands in
+    /// band, the move its words offer; ended in a defect, it aborts. A
+    /// ladder keeps such a margin as a limit ([`geom_core::ladder::Kept::of`]),
+    /// which is that climb's control, not this standing.
+    ///
+    /// **Where a payload's ladder standing and its words part, the words
+    /// decide**: a payload's own `refusal()` that a climb reads to keep or
+    /// stop is that climb's control, and where its class and the ending
+    /// the finding renders at rest disagree (a mass property's spanning
+    /// nappe, a chart region with no outline), the finding stands as its
+    /// ending reads. Each such arm follows its ending, not its ladder.
+    ///
+    /// Row 2 is spelled [`Refusal::Limit`] until the ladder carries its own
+    /// arm (`work/onecopy/row-2-is-a-typed-standing-in-code.md`).
+    /// Exhaustive at every level: no arm, the finding's or a payload's,
+    /// falls through to a catch-all.
+    ///
+    /// # Errors
+    ///
+    /// [`Aborts`] for a definite finding.
+    #[allow(clippy::too_many_lines)] // one arm per finding
+    pub fn refusal(&self) -> Standing {
+        use crate::merge_faces::MergeCoplanarError as Merge;
+        let rest = Reading::AtRest;
+        match self {
+            // A payload's own standing, beside its ending.
+            Self::ApproxCertification { error, .. } => classify_offset_fit(error).2,
+            Self::EdgeCertification { error, .. } => classify_certify(error).2,
+            Self::Pcurve { finding } => classify_pcurve(finding).2,
+            Self::PlanarFaceResidual { .. }
+            | Self::PlanarFaceEscalated { .. }
+            | Self::PlanarBoundaryResidual { .. }
+            | Self::PlanarBoundaryEscalated { .. } => self
+                .incidence_read()
+                .map_or(Err(Aborts), |read| read.standing(rest)),
+            Self::VolumeUncomputable { source, .. } => classify_mass_props(source).standing,
+            Self::VolumeSignUnresolved { limit, .. } => limit.end().standing(rest),
+            Self::ShellRoleUndecided { error, .. } => shell_role_standing(error),
+            Self::OrientationUndecided { reading, .. } => match reading {
+                OrientationUnread::Pair(pair) => geom_brep::recourse::End::Sized(
+                    crate::props::AIMED_PAIR,
+                    RefusedArm::Undecided(&pair.gap),
+                )
+                .standing(rest),
+                OrientationUnread::Volume { .. } => Err(Aborts),
+                OrientationUnread::Ray(source) => source.refusal(),
+            },
+            Self::RingNestingUndecided { source, .. } => classify_contain(source).2,
+            Self::CensusUnsupported { cause, .. } => classify_census_cause(cause).2,
+            Self::ChartSingularityUndecided { reading, .. } => reading.end().standing(rest),
+            // A chart image's own refusal stands as its words read
+            // (`JoinUndecided::at_rest_refusal`).
+            Self::JoinUndecidedAtRest { undecided } => undecided.at_rest_refusal(),
+            Self::TiedVertexUnread { cause, .. } => cause.refusal(),
+            Self::FaceThroughEdgeWedgeUndecided { why, .. }
+            | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
+            Self::CoincidentWedgesOverlapUndecided { why, .. } => why.at_rest_on_line().1,
+            Self::SessionBoxUncovered { cause, .. } => match cause {
+                UncoveredCause::Edge(why) => why.refusal(),
+                UncoveredCause::NotDescribed
+                | UncoveredCause::PoisonedNet
+                | UncoveredCause::InfiniteNet
+                | UncoveredCause::Datum(..)
+                | UncoveredCause::Unnamed(_)
+                | UncoveredCause::LoneVertex
+                | UncoveredCause::NoLoop(_) => Err(Aborts),
+            },
+            // A decision of the finding's own, through its one ending.
+            Self::SliverDihedral { check, cause, .. } => check.end(cause).standing(rest),
+            // Its Zero is a size the model chose, an arm too short or a gap
+            // too narrow, which the decision's move lever opens, so it
+            // stands as that sized decision; a tie's Zero
+            // (`TieRefused::Narrow(TieGap::Zero)`) is two sides within the
+            // zero of each other, which no act built reads, so unbuilt.
+            Self::NoDihedralArm { verdict, .. } => {
+                geom_brep::recourse::End::Sized(geom_brep::DIHEDRAL_ARM, verdict.arm())
+                    .standing(rest)
+            }
+            Self::WrapTipUndecided { cause, .. } => geom_brep::recourse::End::Sized(
+                geom_brep::chart_singularity::WRAP_TIP,
+                RefusedArm::Undecided(cause),
+            )
+            .standing(rest),
+            Self::RingContactEscalated { source, .. } => {
+                hole_inside_end(&source.margin).standing(rest)
+            }
+            Self::RingPairContactEscalated { source, .. } => {
+                holes_apart_end(&source.margin).standing(rest)
+            }
+            Self::CycleSideUndecided { source, .. } => {
+                cycles_nest_end(&source.margin).standing(rest)
+            }
+            Self::PinchCornerEscalated { source, .. } => {
+                pinch_corner_end(&source.margin).standing(rest)
+            }
+            Self::CensusEscalated { cause } => census_escalated_words(cause).1.standing(rest),
+            Self::MergeUndecidedAtRest { refusal, .. } => match &**refusal {
+                Merge::Escalated { diag, .. } => Ok(Refusal::Margin(*diag)),
+                // Its words end in the edge-on-faces lever alone (a move),
+                // so it stands as that lever's ending does.
+                Merge::KeptBoundaryOffFace { .. } => {
+                    geom_brep::recourse::End::lever(crate::merge_faces::EDGE_ON_FACES_LEVER)
+                        .standing(rest)
+                }
+                // A configuration the merge does not take yet: its words end
+                // "no way through yet", row 2.
+                Merge::UnsupportedConfiguration { .. } | Merge::PeriodClosure { .. } => {
+                    Ok(Refusal::Limit)
+                }
+                // The class reading's own standing: its worst cell's margin
+                // in band, in band definite, a limit unread.
+                Merge::ClassUnheld { refusal } => Ok(refusal.refusal()),
+                // The merge's other refusals end in their own words, which
+                // mix classes; none is split yet
+                // (`work/embedcorner/findings-that-abort-though-not-definite.md`).
+                Merge::InputNotClosed { .. }
+                | Merge::ResultNotClosed { .. }
+                | Merge::GroupNotClosed { .. }
+                | Merge::GroupKindSplit { .. }
+                | Merge::PoisonedSurfaceDescription { .. }
+                | Merge::Op { .. }
+                | Merge::OneRecordUncertified { .. }
+                | Merge::PairExtentUnread { .. }
+                | Merge::MergedFaceRoleAmbiguous { .. }
+                | Merge::Band { .. }
+                | Merge::Pcurve { .. }
+                | Merge::Join { .. }
+                | Merge::KeptBoundaryUndescribed { .. }
+                | Merge::KeptBoundaryMixed { .. }
+                | Merge::KeptBoundaryUndecided { .. } => Err(Aborts),
+            },
+            Self::MixedDihedral { stations, .. } => {
+                if stations.is_first_order() {
+                    Ok(Refusal::InBand)
+                } else {
+                    Err(Aborts)
+                }
+            }
+            // Within the band of a half-sphere threshold.
+            Self::SeamRegionCoverUnresolved { .. } => Ok(Refusal::InBand),
+            Self::CensusUndecidable { reason, .. } => match reason {
+                Undecidable::ThinInBand => Ok(Refusal::InBand),
+                // A pair the census could not examine, or a broken part it
+                // could not walk: the finding carries which only in its
+                // words (`work/embedcorner/findings-that-abort-though-not-definite.md`).
+                Undecidable::MayOverlap => Err(Aborts),
+            },
+            // A lane the kernel does not run here, or a bound it cannot
+            // tighten: row 2. Where its words name a change to the model
+            // that avoids the lane, row 2 still holds: the lever steps
+            // round the lane, it does not make the kernel read it
+            // (`finish::standing_tests::ROW_TWO_WITH_A_LEVER`).
+            Self::ApproxLaneUnsupported { .. }
+            | Self::SheetApexReached { .. }
+            | Self::SessionBoxUnshown { .. }
+            | Self::CensusLaneUnsupported { .. } => Ok(Refusal::Limit),
+            // The at-rest gate's: an engine refusal of the embedding
+            // question ends as its blocking width says (the family's: a
+            // narrower parameter box; the cell's: the kernel limit), and a
+            // self-contact no tie reads ends at the kernel limit.
+            Self::EmbeddingUncertified { width, .. } => match width {
+                crate::clearance::BlockingWidth::Family => Ok(Refusal::InBand),
+                crate::clearance::BlockingWidth::Cell => Ok(Refusal::Unsettled),
+            },
+            Self::SelfContactUnread { .. } => Ok(Refusal::Unsettled),
+            // Definite: a contradiction of what is stored, a broken
+            // structure, or invalid input whose words name its lever
+            // (row 1(a)).
+            Self::OutsideSessionBox { .. }
+            | Self::Band { .. }
+            | Self::DanglingDescription { .. }
+            | Self::UncertifiableSurface { .. }
+            | Self::PoisonedSurfaceDescription { .. }
+            | Self::PoisonedSurfaceDatum { .. }
+            | Self::PoisonedCurveDatum { .. }
+            | Self::CreasedSurface { .. }
+            | Self::CreasedCurve { .. }
+            | Self::DescriptionNotAdjacent { .. }
+            | Self::TransverseNotIntrinsic { .. }
+            | Self::ScaffoldAtRest { .. }
+            | Self::JoinableVertexAtRest { .. }
+            | Self::MergeableFacesAtRest { .. }
+            | Self::TangentNotIntrinsic { .. }
+            | Self::LaminaWedge { .. }
+            | Self::LoopRoleInverted { .. }
+            | Self::CurvedSenseInverted { .. }
+            | Self::SeamRegionOvercovered { .. }
+            | Self::ChartSingularityNotAVertex { .. }
+            | Self::WrapTipOffChartSingularity { .. }
+            | Self::WrapTipWithoutChartSingularity { .. }
+            | Self::NegativeVolume { .. }
+            | Self::SliverInsideOut { .. }
+            | Self::RingMeetsOuter { .. }
+            | Self::RingOutsideOuter { .. }
+            | Self::CycleOffFaceSide { .. }
+            | Self::EssentialCyclesUnpaired { .. }
+            | Self::RingMeetsRing { .. }
+            | Self::PinchCornerCrossed { .. }
+            | Self::ShellWinding { .. }
+            | Self::SolidOuterShells { .. }
+            | Self::UnrecordedContact { .. }
+            | Self::StaleContactDeclaration { .. }
+            | Self::ContactContradicted { .. }
+            | Self::FaceThroughEdgeWedge { .. }
+            | Self::CoincidentWedgesOverlap { .. }
+            | Self::BoundaryCrossesItself { .. }
+            | Self::BoundaryMeetsItself { .. }
+            | Self::ArcEndOffCorner { .. }
+            | Self::InstanceInterference { .. }
+            | Self::SameSideInterference { .. }
+            | Self::TouchInterference { .. }
+            | Self::CuspEdgesMissing { .. }
+            | Self::MaterialOnBothSides { .. }
+            | Self::DanglingTopology { .. }
+            | Self::DanglingGeometry { .. }
+            | Self::NextPrevMismatch { .. }
+            | Self::LoopCycleOverrun { .. }
+            | Self::ParentLoopMismatch { .. }
+            | Self::UnreachableHalfEdge { .. }
+            | Self::EdgeHalvesIdentical { .. }
+            | Self::EdgeSlotBackpointerMismatch { .. }
+            | Self::HalfEdgeUnclaimed { .. }
+            | Self::HalfEdgeMultiplyClaimed { .. }
+            | Self::EdgeNotAntiparallel { .. }
+            | Self::EmanatingStartMismatch { .. }
+            | Self::EmptyLoopVertexWithEmanating { .. }
+            | Self::LoneVertexWithIncidence { .. }
+            | Self::VertexOrbitOverrun { .. }
+            | Self::OrbitForeignMember { .. }
+            | Self::SplitVertexOrbit { .. }
+            | Self::OuterListedAsRing { .. }
+            | Self::BackPointerMismatch { .. }
+            | Self::OrphanEntity { .. }
+            | Self::MultiplyOwned { .. }
+            | Self::OrphanGeometry { .. }
+            | Self::Unmovable { .. }
+            | Self::SolidWithoutShells { .. }
+            | Self::ShellWithoutFaces { .. }
+            | Self::EdgeAcrossShells { .. }
+            | Self::MissingProvenance { .. }
+            | Self::LeakedProvenance { .. }
+            | Self::ScaffoldingEmptyLoop { .. }
+            | Self::ScaffoldingStrutVertex { .. }
+            | Self::ShellDisconnected { .. }
+            | Self::NullScaffoldShared { .. }
+            | Self::LeakedNullFaceRecord { .. }
+            | Self::StaleNullFaceLoop { .. }
+            | Self::StaleNullFaceOwnership { .. }
+            | Self::NullEdgeAtRest { .. }
+            | Self::NullFaceAtRest { .. } => Err(Aborts),
+        }
+    }
+}
+
+/// [`ValidationError::ShellRoleUndecided`]'s standing: the shell-role
+/// reading's own ending's class where the refusal is that reading's
+/// ([`crate::props::ShellClassifyError::end`]), and a nested refusal's own
+/// standing where it is a measurement's or a ray's.
+fn shell_role_standing(error: &crate::props::ShellClassifyError) -> Standing {
+    use crate::props::ShellClassifyError as S;
+    match error {
+        S::Props { source, .. } => classify_mass_props(source).standing,
+        S::Ray { source, .. } => source.refusal(),
+        S::Corner { volume, .. } => shell_role_standing(volume),
+        // A band the run's tolerance cannot form: invalid input, row 1(a).
+        S::Band { .. } => Err(Aborts),
+        S::Escalated { .. }
+        | S::RayInBand { .. }
+        | S::ZeroVolume { .. }
+        | S::Straddles { .. }
+        | S::SignUnresolved { .. } => error
+            .end()
+            .map_or(Err(Aborts), |end| end.standing(Reading::AtRest)),
     }
 }
 
@@ -6320,8 +6954,11 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// 1. **Surface implementedness** (faces, arena order): a pending
 ///    slot reports [`ValidationError::UncertifiableSurface`], a `Nurbs`
 ///    net carrying a control point that is not a finite number reports
-///    [`ValidationError::PoisonedSurfaceDescription`], any other net
-///    passes; every analytic surface's stored datums
+///    [`ValidationError::PoisonedSurfaceDescription`], and a net whose
+///    knots hold a crease, an interior run of multiplicity at least the
+///    degree, reports [`ValidationError::CreasedSurface`] (a face chart
+///    is C¹ by its knot structure strictly inside its cell, DESIGN
+///    `[topology]`); every analytic surface's stored datums
 ///    are numbers, and none of its directions is the zero vector
 ///    ([`ValidationError::PoisonedSurfaceDatum`]). Each scalar datum
 ///    lies inside its convention by its type (a radius, D3's ring
@@ -6330,7 +6967,8 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    datum read over every edge's carrier, a `Nurbs` carrier's control
 ///    net included (edges, arena order):
 ///    [`ValidationError::PoisonedCurveDatum`]; a carrier's sizes are held
-///    by their types, so none is read against a convention.
+///    by their types, so none is read against a convention. A `Nurbs`
+///    carrier's crease reports [`ValidationError::CreasedCurve`].
 /// 2. **Carrier re-certification** (edges, arena order): every edge's
 ///    stored [`geom_brep::EdgeCurve`] re-runs its full D4 ¶2
 ///    certification — endpoint pinning against the edge's own vertices'
@@ -6594,6 +7232,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   An ellipse's semi-axes carry no order to certify: its `u_ref` is
 ///   either principal direction.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// A non-empty vector of every failure found: tiers 1–2 verbatim if
@@ -6663,6 +7308,21 @@ pub(crate) fn closed_by_tier<T: Real>(
 /// be failing on is the bound — `E0277`, *required by a bound in
 /// `validate_geometric`*, `CertifiedEnclosure` not implemented for
 /// `Dual<f64>`.
+///
+/// **Tier 3 is local.** Every check of the battery reads one face, edge,
+/// vertex, loop or solid (checks 1-6, 8, 9, 11 and 12 an entity or a pair
+/// of faces across one edge; 7 and 10 a solid), and the session box one
+/// decision on the largest reach. A `⊔` of finished arrivals rests on that
+/// ([`crate::Assembled::carries_its_arrivals`]): its graft is disjoint, so
+/// its gate carries each arrival's verdict and asks none of them again. A
+/// check added here that reads two solids, or two faces of different
+/// solids, is one that gate does not ask; it is the tier-3′ census's, or
+/// the gate has to ask it. Only prose holds this: the row
+/// `topo`'s `at_f64_a_carried_gather_is_what_a_finish_derives` goes red
+/// when such a check REFUSES one of its grafts (copies in one place,
+/// overlapping, touching, apart, turned), and not when it passes there
+/// or only records a fact, which every carrying gate would skip unseen
+/// (`work/embedgate/tier-3s-locality-the-carried-gate-rests-on-is-held-by-prose-and-a-row-that-sees-only-a-refusing-cross-solid-check.md`).
 pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds>(
     body: &Body<T>,
     tol: Tol,
@@ -6721,6 +7381,13 @@ pub fn validate_geometric<T: crate::props::CertifiedPolicy + geom_core::Certifie
 /// [`validate_geometric`]'s is — same rejections, same typed verdicts,
 /// same order.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// As [`validate_geometric`].
@@ -6748,7 +7415,10 @@ pub fn validate_geometric_certificate<
         structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7),
         || validate_geometric_certified(body, tol),
     )
-    .map(|(certificate, _)| certificate)
+    .map(|(certificate, _, handed)| {
+        handed.left_to_the_gate();
+        certificate
+    })
 }
 
 /// **The composed door's two halves, joined**: the structural half's
@@ -6756,11 +7426,18 @@ pub fn validate_geometric_certificate<
 /// made only behind a structural half that is clean or refused by checks
 /// 11 and 12 alone (whose findings then follow the certified half's).
 fn kept_via<C, T: geom_core::Real>(
-    structural: Result<(Option<C>, crate::Tier3Facts<T>), Vec<ValidationError>>,
+    structural: Result<
+        (
+            Option<C>,
+            crate::Tier3Facts<T>,
+            crate::rest_facts::Coincidences,
+        ),
+        Vec<ValidationError>,
+    >,
     certified: impl FnOnce() -> Result<C, Vec<ValidationError>>,
-) -> Result<(C, crate::Tier3Facts<T>), Vec<ValidationError>> {
+) -> Result<(C, crate::Tier3Facts<T>, crate::rest_facts::Coincidences), Vec<ValidationError>> {
     match structural {
-        Ok((_, facts)) => certified().map(|kept| (kept, facts)),
+        Ok((_, facts, handed)) => certified().map(|kept| (kept, facts, handed)),
         Err(joinable) if joinable.iter().all(ValidationError::is_maximal_form) => {
             let mut errors = certified().err().unwrap_or_default();
             errors.extend(joinable);
@@ -6780,6 +7457,13 @@ fn kept_via<C, T: geom_core::Real>(
 /// Check 7 is not made: the facts are the local checks', and a cavity is
 /// a void, whose volume no door of a solid's sign reads.
 ///
+/// **A coincidence is the at-rest gate's.** Two edges leaving a vertex
+/// along one carrier, a line or one curve, are a coincidence, not a tie
+/// (`[topology.tiers]` item 3): tier 3 hands them to the gate
+/// ([`crate::finish()`]), which refuses a pair no record backs and reads
+/// the sides of one a record backs. This door runs tier 3 alone and
+/// refuses no coincidence.
+///
 /// # Errors
 ///
 /// The battery's findings, as [`validate_geometric_structural`] reports
@@ -6788,8 +7472,10 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::Geometric<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7)
-        .map(|(_, facts)| crate::Geometric::new(body, std::sync::Arc::new(facts)))
+    structural_via(body, tol, StructuralPhase::BeforeCertifiedCheck7).map(|(_, facts, handed)| {
+        handed.left_to_the_gate();
+        crate::Geometric::new(body, std::sync::Arc::new(facts))
+    })
 }
 
 /// **Tier 3's facts on construction state the merge alone separates
@@ -6801,7 +7487,9 @@ pub fn geometric<T: geom_core::Decide + geom_core::Bounds + crate::props::AtRest
 /// each. Check 12 runs last and reads no entity's fact, so the facts the
 /// battery kept are whole. For a row that asks the embedding question
 /// of a body split by hand (a seam cut across one surface), which no
-/// door builds and tier 3 refuses at rest.
+/// door builds and tier 3 refuses at rest. It runs tier 3 alone and
+/// refuses no coincidence, which is the at-rest gate's
+/// ([`validate_geometric`]).
 #[cfg(any(test, feature = "test-support"))]
 pub trait ConstructionFacts: geom_core::Real {
     /// The facts, as above.
@@ -6831,10 +7519,12 @@ macro_rules! construction_facts {
                 crate::session_box::in_session_box(body, band)?;
                 let mut marks = slotmap::SecondaryMap::new();
                 let mut facts = crate::Tier3Facts::default();
+                let mut handed = crate::rest_facts::Coincidences::default();
                 let (errors, _) = tier3_local_checks_marked(
                     body,
                     &mut marks,
                     &mut facts,
+                    &mut handed,
                     tol,
                     PlusVCheck::NotMade,
                     <$t as crate::props::AtRestPolicy>::offset_fit_lane(),
@@ -6849,6 +7539,7 @@ macro_rules! construction_facts {
                 let mut want = crate::test_support::glued_edges(body, tol);
                 at.sort();
                 want.sort();
+                handed.left_to_the_gate();
                 if at.len() == errors.len() && at == want {
                     Ok(crate::Geometric::new(body, std::sync::Arc::new(facts)))
                 } else {
@@ -6894,9 +7585,9 @@ construction_facts!(
 /// A face that needed the quadrature is refused typed
 /// ([`ValidationError::VolumeUncomputable`]) rather than passed
 /// unbounded. **Check 2 is the scalar's**, as at every door: each edge
-/// certified again through [`crate::AtRestPolicy::reattach_edge`], every
-/// check at a certifying scalar (its locus read by its support) and its
-/// mint at a dual.
+/// certified again through [`geom_brep::EdgeCurve::reattach`], every
+/// check at a certifying scalar (its locus read by its support) and
+/// nothing at a dual.
 /// Check 10 (shell winding) reads each shell's role off the same sums,
 /// and refuses a several-shell solid one of whose shells needed the
 /// quadrature or reads no role ([`ValidationError::ShellRoleUndecided`]).
@@ -6935,8 +7626,10 @@ pub fn validate_geometric_certificate_structural<
     body: &Body<T>,
     tol: Tol,
 ) -> Result<crate::props::SignCertificate<'_, T>, Vec<ValidationError>> {
-    structural_via(body, tol, StructuralPhase::NoLane)
-        .map(|(certificate, _)| certificate_of_a_clean_verdict(certificate))
+    structural_via(body, tol, StructuralPhase::NoLane).map(|(certificate, _, handed)| {
+        handed.left_to_the_gate();
+        certificate_of_a_clean_verdict(certificate)
+    })
 }
 
 /// **Which of the two callers is running the structural battery**: it
@@ -6967,6 +7660,7 @@ enum StructuralPhase {
 type Structural<'b, T> = (
     Option<crate::props::SignCertificate<'b, T>>,
     crate::Tier3Facts<T>,
+    crate::rest_facts::Coincidences,
 );
 
 fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
@@ -6984,16 +7678,18 @@ fn structural_via<'b, T: geom_core::Decide + geom_core::Bounds + crate::props::A
     crate::session_box::in_session_box(body, band)?;
     let mut marks = slotmap::SecondaryMap::new();
     let mut facts = crate::Tier3Facts::default();
+    let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, certificate) = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut facts,
+        &mut handed,
         tol,
         plus_v,
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
     if errors.is_empty() {
-        Ok((certificate, facts))
+        Ok((certificate, facts, handed))
     } else {
         Err(errors)
     }
@@ -7391,14 +8087,18 @@ pub(crate) fn tier3_local_checks<
     Option<crate::props::SignCertificate<'b, T>>,
 ) {
     let mut marks = slotmap::SecondaryMap::new();
-    tier3_local_checks_marked(
+    let mut handed = crate::rest_facts::Coincidences::default();
+    let read = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut crate::Tier3Facts::default(),
+        &mut handed,
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
-    )
+    );
+    handed.left_to_the_gate();
+    read
 }
 
 /// **Check 7's volume walk's whole verdict**, which is what a
@@ -7691,14 +8391,18 @@ fn contact_marks_via<T: geom_core::Decide + geom_core::Bounds + crate::props::At
     // hand it on (`crate::validate_geometric_certificate` and
     // `crate::validate_pseudomanifold_certificate` are the returning
     // doors).
+    let mut handed = crate::rest_facts::Coincidences::default();
     let (errors, _) = tier3_local_checks_marked(
         body,
         &mut marks,
         &mut crate::Tier3Facts::default(),
+        &mut handed,
         tol,
         PlusVCheck::Through(quad_lane),
         <T as crate::props::AtRestPolicy>::offset_fit_lane(),
     );
+    // Tier 3′'s census, which these marks feed, reads every overlap.
+    handed.left_to_the_gate();
     if errors.is_empty() {
         Ok(marks)
     } else {
@@ -7870,6 +8574,73 @@ pub(crate) fn curve_datum_errors<T: Real>(
         .collect()
 }
 
+/// Each crease of `knots` ([`geom_core::spline::KnotStructure::crease_runs`]),
+/// ascending, as its value and multiplicity: read off the structure,
+/// so exact and on no band.
+fn knot_creases<T: geom_core::spline::SpanLocate>(
+    knots: &geom_core::spline::Knots<T>,
+) -> Vec<(f64, usize)> {
+    let multiplicities = knots.structure().multiplicities();
+    knots
+        .structure()
+        .crease_runs()
+        .zip(knots.crease_values())
+        .map(|(run, value)| (value.value_channel(), multiplicities[run]))
+        .collect()
+}
+
+/// Check 1's crease findings on one `Nurbs` face surface, named for
+/// `face`: [`ValidationError::CreasedSurface`] per crease, `u` first.
+pub(crate) fn surface_crease_errors<T: geom_core::spline::SpanLocate>(
+    face: FaceKey,
+    net: &geom::NurbsSurface<T>,
+) -> Vec<ValidationError> {
+    [
+        (geom_brep::ChartAxis::U, net.knot_values_u()),
+        (geom_brep::ChartAxis::V, net.knot_values_v()),
+    ]
+    .into_iter()
+    .flat_map(|(axis, knots)| {
+        let degree = knots.degree();
+        knot_creases(knots)
+            .into_iter()
+            .map(
+                move |(knot, multiplicity)| ValidationError::CreasedSurface {
+                    face,
+                    axis,
+                    knot,
+                    multiplicity,
+                    degree,
+                },
+            )
+    })
+    .collect()
+}
+
+/// Check 1's crease findings on one edge carrier, named for `edge`:
+/// [`ValidationError::CreasedCurve`] per crease of a `Nurbs` carrier.
+/// No other kind holds a crease: the analytic kinds are smooth, and a
+/// periodic cubic's knots ascend strictly.
+pub(crate) fn curve_crease_errors<T: geom_core::spline::SpanLocate>(
+    edge: EdgeKey,
+    carrier: &geom::Curve3<T>,
+) -> Vec<ValidationError> {
+    let geom::Curve3::Nurbs(spline) = carrier else {
+        return Vec::new();
+    };
+    let knots = spline.knot_values();
+    let degree = knots.degree();
+    knot_creases(knots)
+        .into_iter()
+        .map(|(knot, multiplicity)| ValidationError::CreasedCurve {
+            edge,
+            knot,
+            multiplicity,
+            degree,
+        })
+        .collect()
+}
+
 /// [`tier3_local_checks`] with the check-4 contact marks KEPT (the
 /// same pass — never classifying twice; the mark is the verdict the
 /// dihedral/jet loop derives anyway), and the per-entity facts the
@@ -7886,9 +8657,9 @@ pub(crate) fn curve_datum_errors<T: Real>(
 /// at all, which the vector then says.
 ///
 /// Check 2 certifies every edge again through the scalar's edge door
-/// ([`crate::AtRestPolicy::reattach_edge`]): every check at a certifying
-/// scalar (its locus read by its support), at every door alike, and the
-/// mint at a dual.
+/// ([`geom_brep::EdgeCurve::reattach`]): every check at a certifying
+/// scalar (its locus read by its support), at every door alike, and
+/// nothing at a dual.
 ///
 /// `offset_fit` is check 1's re-derivation door for an `Approx` face
 /// ([`geom_brep::OffsetFitLane`]), handed in for a THIRD reason: what
@@ -7923,6 +8694,7 @@ pub(crate) fn tier3_local_checks_marked<
     body: &'b Body<T>,
     marks: &mut slotmap::SecondaryMap<EdgeKey, ContactMark>,
     facts: &mut crate::Tier3Facts<T>,
+    handed: &mut crate::rest_facts::Coincidences,
     tol: Tol,
     plus_v: PlusVCheck<T>,
     offset_fit: Option<impl geom_brep::OffsetFitLaneOf<T>>,
@@ -7936,6 +8708,11 @@ pub(crate) fn tier3_local_checks_marked<
     };
     let mut errors = Vec::new();
     let mut certificate = None;
+
+    // Every check below reads one face, edge, vertex, loop or solid: a
+    // `⊔` of finished arrivals carries their verdicts on that
+    // (`validate_geometric`, "Tier 3 is local"), so a check reading two
+    // solids is not added here.
 
     // ------------------------------------------------------------------
     // Tier 3, check 1: surface implementedness (face-arena order).
@@ -7956,70 +8733,81 @@ pub(crate) fn tier3_local_checks_marked<
     // reads only what no type holds, a datum that is no number.
     // ------------------------------------------------------------------
     for (face_key, face) in body.faces.iter() {
-        match body.surfaces.get(face.surface) {
-            Some(SurfaceSlot::Pending) => {
+        // Cascade discipline: a face whose surface key does not resolve
+        // is tier 1's `DanglingGeometry`, already reported, and the
+        // coarse gate means we never reach here in that case.
+        let Some(slot) = body.surfaces.get(face.surface) else {
+            continue;
+        };
+        match slot.described() {
+            Err(_) => {
                 errors.push(ValidationError::UncertifiableSurface { face: face_key });
             }
             // A net is real geometry only if every control point is a
             // finite number; one that is not describes no locus, exactly
             // as an infinite radius does not. Real geometry's checks are
             // elsewhere — its seams at check 2, its flux at check 7.
-            Some(SurfaceSlot::Described(Surface::Nurbs(payload))) => {
+            Ok(Surface::Nurbs(payload)) => {
                 if !payload.is_finite() {
                     errors.push(ValidationError::PoisonedSurfaceDescription { face: face_key });
                 }
+                errors.extend(surface_crease_errors(face_key, payload));
             }
-            // The approximating surface's re-derivation (O5): the
-            // two-limb certificate is recomputed from the stored
-            // description and fit on EVERY call, and the stored
-            // certificate is not read. A grid per face is a real cost
-            // where edges pay a line schedule; the alternative —
-            // trust-on-read for surfaces only — would make this the one
-            // unchecked claim in tier 3.
+            // The approximating surface's certificate, read by its
+            // support (O5): the slot's own where the face's surface is
+            // the surface it was derived on and its classification the
+            // run's, derived again on the stored description and fit
+            // wherever a door moved it (or no lane is here to read it).
             //
-            // **Classified against the RUN's ε, exactly as every edge
-            // carrier is**: the surface stores no tolerance, and O3's
-            // ratified claim is `≤ ε_precision`; see
+            // **A derivation classifies against the RUN's ε, exactly as
+            // every edge carrier is**: the surface stores no tolerance,
+            // and O3's ratified claim is `≤ ε_precision`; see
             // `geom_brep::OffsetFitLane::recertify` for the argument,
             // and for why ε-tightening turning a loosely-minted surface
             // red is D4's blessed behaviour rather than a regression.
             // The witness travels; the value is read once, inside the
-            // door, so this site cannot hand it a number of its own.
-            // Nor its band: the door meters at `Band::linear(tol)`,
-            // which it derives itself, NOT at this battery's `band`
-            // (the split the function's docs state).
-            Some(SurfaceSlot::Described(Surface::Approx(approx))) => match offset_fit {
-                Some(lane) => {
-                    if let Err(error) = lane.recertify(approx, tol) {
-                        errors.push(ValidationError::ApproxCertification {
-                            face: face_key,
-                            error,
-                        });
+            // door. Nor its band: the door meters at `Band::linear(tol)`,
+            // which it derives itself, NOT at this battery's `band`.
+            // A slot holding no certificate has none to read: it derives.
+            Ok(Surface::Approx(held_by)) => {
+                match slot.offset().unwrap_or(crate::ApproxRead::Derive(held_by)) {
+                    crate::ApproxRead::Read(classified, _)
+                        if offset_fit.is_some_and(|lane| lane.reads(classified, tol)) =>
+                    {
+                        offset_read_tally::read();
+                    }
+                    crate::ApproxRead::Read(_, approx) | crate::ApproxRead::Derive(approx) => {
+                        offset_read_tally::derived();
+                        match offset_fit {
+                            Some(lane) => {
+                                if let Err(error) = lane.recertify(approx, tol) {
+                                    errors.push(ValidationError::ApproxCertification {
+                                        face: face_key,
+                                        error,
+                                    });
+                                }
+                            }
+                            None => {
+                                errors.push(ValidationError::ApproxLaneUnsupported {
+                                    face: face_key,
+                                    scalar: T::NAME,
+                                });
+                            }
+                        }
                     }
                 }
-                None => {
-                    errors.push(ValidationError::ApproxLaneUnsupported {
-                        face: face_key,
-                        scalar: T::NAME,
-                    });
-                }
-            },
+            }
             // Every analytic kind: its datums that are no number. Every
             // scalar datum a kind stores is held inside its convention by
             // its type, decided where the surface was minted.
-            Some(SurfaceSlot::Described(
+            Ok(
                 surface @ (Surface::Plane { .. }
                 | Surface::Cylinder { .. }
                 | Surface::Cone { .. }
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. }
                 | Surface::Spindle { .. }),
-            )) => errors.extend(surface_datum_errors(face_key, surface)),
-            // Cascade discipline: a face whose surface key does not
-            // resolve is tier 1's `DanglingGeometry`, already reported,
-            // and the coarse gate means we never reach here in that
-            // case.
-            None => {}
+            ) => errors.extend(surface_datum_errors(face_key, surface)),
         }
     }
 
@@ -8037,6 +8825,7 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         errors.extend(curve_datum_errors(edge_key, curve.carrier()));
+        errors.extend(curve_crease_errors(edge_key, curve.carrier()));
     }
 
     // One wedge reader for checks 2 and 4: each face's boundary is
@@ -8063,18 +8852,18 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         // Re-certification runs through the scalar's edge door
-        // (`AtRestPolicy::reattach_edge`): every check at a certifying
-        // scalar, at every door alike, and the mint at a dual, the wedge
+        // (`EdgeCurve::reattach`): every check at a certifying scalar, at
+        // every door alike, and nothing at a dual, the wedge
         // levered at the edge's two faces' reach. The edge's locus
         // certificate is read only where the door compares its support
         // with the edge as it stands, and derived again elsewhere. It meters the chart image the body stores where
         // the op metered it (`Body::stated_pair_image`, an
         // `OnPair` rim's wall image), so rest and op read one image. The
         // body is this door's input, so a span refusal is reported.
-        let stated = match curve.description() {
-            geom_brep::EdgeDescription::OnPair { pair } => body.stated_pair_image(edge_key, *pair),
-            _ => None,
-        };
+        let stated = curve
+            .description()
+            .resting_pair()
+            .and_then(|pair| body.stated_pair_image(edge_key, pair));
         let Ok(sides) = crate::readback::edge_sides(body, edge_key) else {
             continue;
         };
@@ -8090,7 +8879,7 @@ pub(crate) fn tier3_local_checks_marked<
         for (face, run) in faces.into_iter().zip(runs) {
             facts.keep_edge_run(face, edge_key, run);
         }
-        if let Err(error) = crate::policy_lane::recertify_stated(
+        if let Err(error) = crate::policy_lane::reattach(
             crate::policy_lane::Origin::Callers,
             curve,
             p_start,
@@ -8833,10 +9622,12 @@ pub(crate) fn tier3_local_checks_marked<
                         });
                     }
                 },
-                // A reading in band is undecided. Any other refusal (an
-                // edge on a sampled carrier, a loop the placement cannot
-                // read) exempts a pole, and leaves a sheet's apex not
-                // shown clear.
+                // A reading in band is undecided, and so is a point within
+                // the band of every point of a circle edge (its vertices
+                // off the circle, which the edge's certification refuses
+                // too). Any other refusal (an edge on a sampled carrier, a
+                // loop the placement cannot read) exempts a pole, and
+                // leaves a sheet's apex not shown clear.
                 Err(why) => match Undecided::of(&why) {
                     Some(reading) => {
                         errors.push(ValidationError::ChartSingularityUndecided {
@@ -9102,7 +9893,7 @@ pub(crate) fn tier3_local_checks_marked<
     // refused. Before the corner arm, which reads the order of two tied
     // sides at one vertex from the ties kept here (`ray_pair`).
     // ------------------------------------------------------------------
-    crate::tied_vertex::tied_vertex_errors(body, band, facts, &mut errors);
+    crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
     for (face_key, face) in body.faces.iter() {
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
@@ -9959,7 +10750,7 @@ pub(crate) enum RingOuterVerdict {
 /// the walk. Check 9 and the shell verb treat it as a refusal; the
 /// split's hole nesting (`splitting::finish`) reads it as "not decided
 /// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: Decide>(
+pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -9977,7 +10768,7 @@ pub(crate) fn ring_outer_contact<T: Decide>(
 /// whatever face they bound — the split's section loops, read before
 /// their faces wear the section plane. `None` is the recorded residue
 /// of a face with no plane: the edge-pair arm sees nothing.
-pub(crate) fn ring_outer_contact_about_as<T: Decide>(
+pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10174,7 +10965,7 @@ pub(crate) fn ring_outer_contact_about_as<T: Decide>(
 /// end of the edge counts as inside
 /// an arc's trim because arm 1 has already reported a vertex standing
 /// on a vertex.
-fn vertex_on_edge_interior<T: Decide>(
+fn vertex_on_edge_interior<T: geom::StoresFoot>(
     body: &Body<T>,
     he: HalfEdgeKey,
     p: geom_core::Point3<T>,
@@ -10207,7 +10998,11 @@ fn vertex_on_edge_interior<T: Decide>(
 /// arc's [`window`]. A line's END is outside, because a vertex there is
 /// arm 1's; an arc's is inside, [`window`]'s own convention, which arm
 /// 1 has also already answered.
-fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn edge_trim<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => match decide(
             "ring_outer_segment_side",
@@ -10255,7 +11050,7 @@ fn edge_trim<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: 
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn ring_outer_meeting<T: Decide>(
+fn ring_outer_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -10396,11 +11191,8 @@ enum MeetSegment<T: Real> {
     },
     /// An arc of a circle, over `[t0, t1]` of its carrier.
     Arc {
-        /// The circle's frame, as its carrier holds it: its centre, its
-        /// axis and its seam.
-        frame: geom::Frame<T>,
-        /// Its radius, the size the circle holds.
-        radius: geom_core::Size<T>,
+        /// The circle, as its carrier holds it.
+        circle: geom::Circle<T>,
         /// The window's start.
         t0: T,
         /// The window's end.
@@ -10411,10 +11203,6 @@ enum MeetSegment<T: Real> {
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
 /// arm 5 has no meeting point for (`Ellipse`, `Spiric`, `Nurbs`) or an
 /// edge it cannot resolve.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
     let geom = certified_carrier(body, edge)?;
@@ -10424,14 +11212,8 @@ fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, Me
             MeetSegment::Line { a, b }
         }
         geom::Curve3::Circle(circle) => {
-            let radius = circle.radius_size();
             let (t0, t1) = geom.params();
-            MeetSegment::Arc {
-                frame: circle.frame(),
-                radius,
-                t0,
-                t1,
-            }
+            MeetSegment::Arc { circle, t0, t1 }
         }
         _ => return None,
     };
@@ -10459,11 +11241,21 @@ enum Window {
     Unsure(Indeterminate),
 }
 
+/// A meeting arc's stored centre, which arm 5 decides on: the line's
+/// and the other circle's meeting are posed about it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the circle's stored centre, read by arm 5's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
+fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
+    circle.frame().origin()
+}
+
 /// Arm 5 for one pair of edges lying in the plane whose unit normal is
 /// `normal`. Two lines are decided by orientation, with no meeting
 /// point computed; a pair with an arc computes its candidate meeting
 /// points in closed form and hands them to [`meet_at`].
-fn segments_meet<T: Decide>(
+fn segments_meet<T: geom::StoresFoot>(
     first: MeetSegment<T>,
     second: MeetSegment<T>,
     normal: geom_core::Vec3<T>,
@@ -10473,9 +11265,9 @@ fn segments_meet<T: Decide>(
         (MeetSegment::Line { a: a0, b: a1 }, MeetSegment::Line { a: b0, b: b1 }) => {
             lines_meet(a0, a1, b0, b1, normal, band)
         }
-        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { frame, radius, .. })
-        | (arc @ MeetSegment::Arc { frame, radius, .. }, MeetSegment::Line { a, b }) => {
-            let center = frame.origin();
+        (MeetSegment::Line { a, b }, arc @ MeetSegment::Arc { circle, .. })
+        | (arc @ MeetSegment::Arc { circle, .. }, MeetSegment::Line { a, b }) => {
+            let (center, radius) = (arc_centre(&circle), circle.radius_size());
             let e = UnitVec3::squared(b - a);
             // The foot of the centre on the line, and the half-chord
             // either side of it.
@@ -10521,19 +11313,11 @@ fn segments_meet<T: Decide>(
             )
         }
         (
-            first @ MeetSegment::Arc {
-                frame: f1,
-                radius: r1,
-                ..
-            },
-            second @ MeetSegment::Arc {
-                frame: f2,
-                radius: r2,
-                ..
-            },
+            first @ MeetSegment::Arc { circle: k1, .. },
+            second @ MeetSegment::Arc { circle: k2, .. },
         ) => {
-            let (c1, c2) = (f1.origin(), f2.origin());
-            let circles = circles_of(c1, r1.get(), c2, r2.get());
+            let (c1, c2) = (arc_centre(&k1), arc_centre(&k2));
+            let circles = circles_of(c1, k1.radius(), c2, k2.radius());
             let (existence, tangent) = match circle_pair(circles, band) {
                 Ok(CirclePair::Apart | CirclePair::Nested) => return EdgePair::Apart,
                 Ok(CirclePair::Crossing) => (None, false),
@@ -10615,9 +11399,14 @@ fn gaps_apart<T: Decide>(
 /// ([`edge_endpoints`]). Then the four
 /// orientation margins of each one's ends against the other's line —
 /// signed lengths, `(p − o) × ê · n̂`. Both ends strictly on one side of
-/// the other's line separates them; otherwise they meet, unless all of
-/// one's ends lie ON the other's line, where the pair is collinear and
-/// the question is whether the two spans overlap.
+/// the other's line separates them. Both of one's ends ON the other's
+/// line make the pair collinear, and the question is whether the two
+/// spans overlap. Otherwise an end on the other's line is a meeting
+/// where the other's span holds it; with no end on a line, the ends
+/// straddle both ways, a proper crossing. With every end on a line
+/// held off its span past the band, each end lies past the band from
+/// the other segment, by its side or by its span, and two segments
+/// that do not cross are as far apart as their nearest end: apart.
 fn lines_meet<T: Decide>(
     a0: geom_core::Point3<T>,
     a1: geom_core::Point3<T>,
@@ -10654,36 +11443,59 @@ fn lines_meet<T: Decide>(
     }
     let collinear =
         |pair: &[Result<Sign, Indeterminate>; 2]| matches!(pair, [Ok(Sign::Zero), Ok(Sign::Zero)]);
-    // Collinear: do the spans overlap, measured along one edge's own
-    // axis? A point of overlap is a meeting too. The overlap is the one
-    // reading's ([`geom_core::one_line`]), decided past its charge both
-    // ways: a meeting where even its lower bound reaches the band's
-    // zero, apart where even its upper bound is definitely negative, and
-    // the bounds' straddle otherwise.
-    let overlap = |o0: geom_core::Point3<T>,
-                   o1: geom_core::Point3<T>,
+    // How far `[p0, p1]` reaches into `[o0, o1]` along `e`, a point of
+    // overlap being a meeting: the one reading's overlap
+    // ([`geom_core::one_line`]), decided past its charge both ways — a
+    // meeting where even its lower bound reaches the band's zero, apart
+    // where even its upper bound is definitely negative, and the bounds'
+    // straddle otherwise.
+    let overlap = |row: &'static str,
+                   (o0, o1): (geom_core::Point3<T>, geom_core::Point3<T>),
                    e: geom_core::Vec3<T>,
-                   p0: geom_core::Point3<T>,
-                   p1: geom_core::Point3<T>| {
-        const ROW: &str = "ring_outer_meet_overlap";
+                   (p0, p1): (geom_core::Point3<T>, geom_core::Point3<T>)| {
         let along = on_one_line(e, (o0, o1), (p0, p1), T::zero());
-        let lower = match decide_reported(ROW, Margin::of(along.overlap().lower_end()), band) {
+        let lower = match decide_reported(row, Margin::of(along.overlap().lower_end()), band) {
             Ok(d) if matches!(d.sign, Sign::Positive | Sign::Zero) => return EdgePair::Meet,
             Ok(d) => d,
             Err(source) => return EdgePair::Unsure(source),
         };
-        match decide_reported(ROW, Margin::of(along.overlap().upper_end()), band) {
+        match decide_reported(row, Margin::of(along.overlap().upper_end()), band) {
             Ok(d) if d.sign == Sign::Negative => EdgePair::Apart,
-            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(ROW, lower, upper, band)),
+            Ok(upper) => EdgePair::Unsure(geom_core::k_stats::straddle(row, lower, upper, band)),
             Err(source) => EdgePair::Unsure(source),
         }
     };
     if collinear(&on_a) {
-        overlap(a0, a1, ea, b0, b1)
-    } else if collinear(&on_b) {
-        overlap(b0, b1, eb, a0, a1)
-    } else {
-        EdgePair::Meet
+        return overlap("ring_outer_meet_overlap", (a0, a1), ea, (b0, b1));
+    }
+    if collinear(&on_b) {
+        return overlap("ring_outer_meet_overlap", (b0, b1), eb, (a0, a1));
+    }
+    // An end on the other's line meets it only where the other's span
+    // holds it, read as a point span along the other's axis.
+    let ends = [
+        (on_a[0], (a0, a1), ea, b0),
+        (on_a[1], (a0, a1), ea, b1),
+        (on_b[0], (b0, b1), eb, a0),
+        (on_b[1], (b0, b1), eb, a1),
+    ];
+    let mut open = None;
+    let mut on_line = false;
+    for (on, span, e, p) in ends {
+        if !matches!(on, Ok(Sign::Zero)) {
+            continue;
+        }
+        on_line = true;
+        match overlap("ring_outer_meet_end", span, e, (p, p)) {
+            EdgePair::Meet => return EdgePair::Meet,
+            EdgePair::Unsure(source) => open = open.or(Some(source)),
+            EdgePair::Apart => {}
+        }
+    }
+    match open {
+        Some(source) => EdgePair::Unsure(source),
+        None if on_line => EdgePair::Apart,
+        None => EdgePair::Meet,
     }
 }
 
@@ -10694,7 +11506,7 @@ fn lines_meet<T: Decide>(
 /// than a meeting, and a candidate definitely past either trim is
 /// still ruled out, which is what keeps a near-tangency far from both
 /// edges from escalating.
-fn meet_at<T: Decide>(
+fn meet_at<T: geom::StoresFoot>(
     existence: Option<Indeterminate>,
     candidates: &[geom_core::Point3<T>],
     first: MeetSegment<T>,
@@ -10737,7 +11549,11 @@ fn meet_at<T: Decide>(
 /// nothing about the trim, and deciding it first let an in-band radius
 /// escalate a point half a turn away from the arc. An end's
 /// neighbourhood reads inside.
-fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Band) -> Window {
+fn window<T: geom::StoresFoot>(
+    segment: MeetSegment<T>,
+    p: geom_core::Point3<T>,
+    band: Band,
+) -> Window {
     match segment {
         MeetSegment::Line { a, b } => {
             let len = (b - a).norm();
@@ -10758,13 +11574,8 @@ fn window<T: Decide>(segment: MeetSegment<T>, p: geom_core::Point3<T>, band: Ban
                 None => Window::In,
             }
         }
-        MeetSegment::Arc {
-            frame,
-            radius,
-            t0,
-            t1,
-        } => {
-            let carrier = geom::Curve3::Circle(geom::Circle::new(frame, radius));
+        MeetSegment::Arc { circle, t0, t1 } => {
+            let carrier = geom::Curve3::Circle(circle);
             let span = geom_brep::curve_pair::Span::new(&carrier, (t0, t1));
             match span.place(p, geom::mid_param(t0, t1), band) {
                 Ok(geom_brep::curve_pair::Place::Inside | geom_brep::curve_pair::Place::End(_)) => {
@@ -11187,10 +11998,13 @@ pub fn validate_pseudomanifold_certificate_structural<
 /// ([`AtRestBody::bar`]; `[topology.tiers]`: a result "names the bar it
 /// paid (tier 3, or 3′) rather than letting one verdict mean both").
 ///
-/// No gate yet searches a body for a meeting its records do not state
+/// A deciding door's gate raises one kind of meeting its records do not
+/// state: the coincidences tier 3 finds, two edges leaving a vertex
+/// along one carrier, which it refuses unrecorded. It searches for no
+/// other
 /// (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`),
-/// so tier 3′ here is tier 3′ over what the body holds and, at a `⊔`,
-/// between its arrivals.
+/// so tier 3′ here is tier 3′ over what the body holds and those
+/// coincidences and, at a `⊔`, between its arrivals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bar {
     /// **Tier 3.** The body holds no record the census confirmed
@@ -11251,14 +12065,21 @@ impl Bar {
 /// the finished body does not copy them, and [`AtRestBody::into_body`]
 /// drops them with the verdict.
 ///
-/// Its one constructor is the certifying scalars' [`AtRestPolicy::finish`]
+/// It is constructed by the certifying scalars' [`AtRestPolicy::finish`]
 /// (`[topology.tiers]`), which runs [`validate_geometric`] and keeps its
-/// `Ok`; a scalar without certification rights cannot construct one
+/// `Ok`, and from finished bodies alone: their move
+/// ([`AtRestBody::moved_by`]) and a `⊔` of them
+/// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
+/// finish derived; a scalar without certification rights cannot construct one
 /// (its finished type is [`crate::Replay`]). Nothing else can reach
 /// inside: the body is read through [`Deref`](core::ops::Deref) and
 /// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
-/// only by giving up the verdict. So a kept verdict cannot be carried to
-/// any body other than the one it was derived on.
+/// only by giving up the verdict. So a kept verdict is carried only to
+/// the body it was derived on, to that body's image under an isometry
+/// (moved with it through `finish::moved_kept`, the one door every mover
+/// of a kept verdict goes through: this body's move, a `⊔` arrival's graft
+/// at its motion, and a `⊔` replay's move), and into a `⊔`'s graft beside
+/// other arrivals, re-keyed to the cells the graft minted for its own.
 ///
 /// The verdict needs no tolerance beside it: [`Tol`] is the run's one
 /// committed-ε witness, so the tolerance a later door is handed is the
@@ -11312,8 +12133,9 @@ impl Bar {
 /// where it builds it, with the finish's decisions held off that node's
 /// verdict log and kept here, and the one taker door ([`crate::take`])
 /// relogs them where it takes the body. The box scalars' leaf is tier 2
-/// alone and its taker runs tier 3 there, logged, so both lanes log the
-/// finish at the taker (`docs/predicate-dimension-audit.md` F34).
+/// alone and its taker finishes it there, logged (a `⊔`'s gate once per
+/// value, relogged at each take), so both lanes log the finish at the
+/// taker (`docs/predicate-dimension-audit.md` F34).
 #[derive(Clone)]
 pub struct AtRestBody<T: crate::props::AtRestPolicy> {
     body: std::sync::Arc<Body<T>>,
@@ -11347,22 +12169,32 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
             records,
             operands,
         } = built;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
+        let (sign, facts, handed) = geom_core::k_stats::checking(|| {
             kept_via(
                 structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
                 || validate_geometric_certified(&body, tol),
             )
-            .map(|(certificate, facts)| (certificate.into_parts(), facts))
+            .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
         })?;
         // The records, each read where it lies: one the census read and
         // did not confirm refuses; one no lane reads is held on its
-        // citation, and the bar says so.
-        let read = crate::census::confirm_only(
+        // citation, and the bar says so. Each coincidence tier 3 handed
+        // on is backed by a record, whose confirmation reads its sides,
+        // or refuses. The confirm is a check like tier 3's.
+        let band = linear_band(tol)?;
+        let mut read = geom_core::k_stats::checking(|| {
+            crate::census::confirm_only(
+                &body,
+                &records,
+                band,
+                Some(CertifiedLanes::<T>::held().region),
+            )
+        });
+        read.refused.extend(crate::census::unbacked(
             &body,
-            &records,
-            linear_band(tol)?,
-            Some(CertifiedLanes::<T>::held().region),
-        );
+            &handed.into_pairs(),
+            &records.edge_edge().collect::<Vec<_>>(),
+        ));
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
@@ -11395,6 +12227,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
     /// body refuses whole.
     fn read_ties(
         body: &Body<T>,
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         records: &crate::boolean::ContactRecords,
         read: &crate::census::Confirmation,
         facts: &mut crate::Tier3Facts<T>,
@@ -11483,8 +12316,41 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         }
     }
 
-    /// **Tier 3 over a `⊔`'s graft, then its census as the deciding
-    /// operation** ([`crate::census::record_at_rest`]): the certifying
+    /// **A `⊔`'s tier 3, carried from its arrivals**
+    /// ([`Self::validate_assembled`]): check 7's certificate assembled from
+    /// each arrival's runs, re-keyed into the graft, through
+    /// [`crate::SignCertificate::assembled`], which checks they share one
+    /// band, tolerance and lane and partition the graft's face arena; and
+    /// tier 3's facts, each arrival's re-keyed into the graft, side by
+    /// side. Every arrival was finished at the run's one tolerance, the
+    /// gate's `tol`, and so at its `band`; the assembly asserts it.
+    fn carried(
+        body: &Body<T>,
+        band: Band,
+        tol: Tol,
+        kept: Vec<crate::finish::KeptArrival<T>>,
+    ) -> (crate::props::KeptSign<T>, crate::Tier3Facts<T>) {
+        // The gate's own lane, as its derive arm reads it
+        // (`validate_geometric_certified`); every arrival was finished by
+        // this scalar's gate through the same lane, and the assembly
+        // asserts each part's against it.
+        let quad = Some(CertifiedLanes::<T>::held().quad);
+        let mut facts = crate::Tier3Facts::default();
+        let mut parts = Vec::with_capacity(kept.len());
+        for arrival in kept {
+            parts.push(arrival.sign.of(body));
+            facts.absorb(arrival.facts);
+        }
+        let sign =
+            crate::props::SignCertificate::assembled(body, band, tol, quad, parts).into_parts();
+        (sign, facts)
+    }
+
+    /// **Tier 3 over a `⊔`'s graft, carried or derived, then its census
+    /// as the deciding operation** ([`crate::census::record_at_rest`]).
+    /// Tier 3 is carried from the arrivals where every one came finished
+    /// (`Arrivals::carries`, [`Self::carried`]) and derived over the graft
+    /// otherwise; the census runs after either. The certifying
     /// scalars' [`crate::AtRestPolicy::finish_assembled`]. The finished
     /// body holds the records its arrivals carried and each touch the
     /// census recorded between two of them; what the census reports
@@ -11497,26 +12363,48 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
         assembled: crate::finish::Assembled<T>,
         tol: Tol,
     ) -> Result<crate::finish::Censused<T>, Vec<ValidationError>> {
-        crate::finish::count_finish();
         let crate::finish::Assembled {
             body,
             carried,
             arrivals,
-            whole,
         } = assembled;
-        let (sign, facts) = geom_core::k_stats::checking(|| {
-            kept_via(
-                structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
-                || validate_geometric_certified(&body, tol),
-            )
-            .map(|(certificate, facts)| (certificate.into_parts(), facts))
-        })?;
         let band = linear_band(tol)?;
+        // Tier 3 is local (`validate_geometric`), and a disjoint graft
+        // shares no cell between arrivals, so where every arrival came
+        // finished (`Arrivals::carries`, at the run's one tolerance, the
+        // gate's) the graft's tier 3 is theirs: carried, none of it
+        // derived again. Otherwise it is derived.
+        let (arrivals, kept, whole) = arrivals.into_parts();
+        let carried_verdict = kept.map(|kept| Self::carried(&body, band, tol, kept));
+        let (sign, facts) = match carried_verdict {
+            Some(verdict) => verdict,
+            None => {
+                crate::finish::count_finish();
+                let (sign, facts, handed) = geom_core::k_stats::checking(|| {
+                    kept_via(
+                        structural_via(&body, tol, StructuralPhase::BeforeCertifiedCheck7),
+                        || validate_geometric_certified(&body, tol),
+                    )
+                    .map(|(certificate, facts, handed)| (certificate.into_parts(), facts, handed))
+                })?;
+                // The census below finds every overlap, each coincidence
+                // tier 3 handed on among them, and reports an unrecorded
+                // one as a finding at `Bar::Tier3` without refusing it, as
+                // it reports every meeting it finds here. A carried
+                // verdict hands on none: each arrival's own gate took its
+                // coincidences, and a disjoint graft ties no new vertex.
+                handed.left_to_the_gate();
+                (sign, facts)
+            }
+        };
         let region = CertifiedLanes::<T>::held().region;
         // What the arrivals carried in, confirmed where the graft put it
         // as a deciding door's gate confirms its own: a record that does
-        // not confirm here is the graft's defect, and refuses.
-        let read = crate::census::confirm_only(&body, &carried, band, Some(region));
+        // not confirm here is the graft's defect, and refuses. A check,
+        // as there.
+        let read = geom_core::k_stats::checking(|| {
+            crate::census::confirm_only(&body, &carried, band, Some(region))
+        });
         if !read.refused.is_empty() {
             return Err(read.refused);
         }
@@ -11576,6 +12464,7 @@ impl<T: crate::props::CertifiedPolicy<Finished = AtRestBody<T>> + geom_core::Cer
 /// refuses whole, never passes.
 fn tie_refusals(
     sides: Vec<ValidationError>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     unread: Vec<(SolidKey, [crate::Cell; 2], UnreadTie)>,
 ) -> Result<std::collections::BTreeMap<SolidKey, ValidationError>, Vec<ValidationError>> {
     let mut refused = std::collections::BTreeMap::new();
@@ -11615,6 +12504,7 @@ mod tie_refusal_rows {
             solid,
             witness: "(0.0, 0.0, 0.0)".to_owned(),
         };
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
         let cell = crate::Cell::Face(crate::FaceKey::default());
         let unread = (solid, [cell; 2], UnreadTie::FaceFace);
         let got = tie_refusals(vec![crossing.clone()], vec![unread]);
@@ -11747,9 +12637,9 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     ///
     /// [`crate::MoveError::Map`] where the data map refuses.
     /// [`crate::MoveError::NotFinished`] holding the session-box finding,
-    /// or the band's where the tolerance forms none; under a reflection,
-    /// beside completion's refusal of a row the image derives again
-    /// ([`crate::mirror`] drops the rows).
+    /// or the band's where the tolerance forms none, beside completion's
+    /// refusal of a row the image derives again: a reflection's rows
+    /// ([`crate::mirror`] drops them) and a stretched line's net rows.
     pub fn moved_by(&self, iso: &crate::Isometry<T>, tol: Tol) -> Result<Self, crate::MoveError>
     where
         T: crate::props::AtRestPolicy,
@@ -11757,22 +12647,40 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
         // Logged, at every scalar: the finish is carried, and nothing
         // else asks the image (`FinishedBody::MOVE_LOGS_ITS_ASK`).
         let body = crate::finish::moved_and_asked(&self.body, iso, true, tol)?;
+        let (sign, facts) = crate::finish::moved_kept(&self.sign, &self.facts, &self.body, iso)
+            .map_err(crate::MoveError::Map)?;
         Ok(Self {
             body: std::sync::Arc::new(body),
             records: self.records.clone(),
             bar: self.bar,
-            sign: std::sync::Arc::new(self.sign.moved(&iso.to_affine())),
-            facts: std::sync::Arc::new(
-                self.facts
-                    .moved(
-                        &self.body,
-                        &iso.to_affine(),
-                        matches!(iso, crate::Isometry::Improper(_)),
-                    )
-                    .map_err(crate::MoveError::Map)?,
-            ),
+            sign: std::sync::Arc::new(sign),
+            facts: std::sync::Arc::new(facts),
             held: self.held.clone(),
         })
+    }
+
+    /// **Its kept certificate's reference points**, in run order: where
+    /// each face's flux is read about. A row compares a carried
+    /// certificate's against one derived on the same body, to see that
+    /// what was kept moved with the body.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    #[must_use]
+    pub fn kept_reference_points(&self) -> Vec<geom_core::Point3<T>> {
+        self.sign.reference_points()
+    }
+
+    /// **Its tier-3 verdict, for a `⊔`'s gate to carry**
+    /// ([`crate::FinishedBody::kept_verdict`]).
+    pub(crate) fn kept_verdict(&self) -> crate::finish::KeptVerdict<T>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        crate::finish::KeptVerdict {
+            sign: std::sync::Arc::clone(&self.sign),
+            facts: std::sync::Arc::clone(&self.facts),
+            held: self.held.clone(),
+        }
     }
 
     /// **This body with tier 3's facts on it**: what the embedding
@@ -11879,6 +12787,45 @@ pub const INSIDE_OUT_REFUSAL: &str = concat!(
      material and bound negative volume, and it is refused. Recourse: ",
     crate::solid_contain::inside_out_recourse!()
 );
+
+#[cfg(any(test, feature = "test-support"))]
+impl AtRestBody<f64> {
+    /// **Where this finished body and `other` differ**: the body's every
+    /// stored record ([`crate::copy_out::stored_differences`]), and the
+    /// finish's own products, each by its `Debug` (an `f64` prints its
+    /// bits), the facts `Debug` on this type leaves out included.
+    #[must_use]
+    pub fn finished_differences(&self, other: &AtRestBody<f64>) -> Vec<String> {
+        let Self {
+            body,
+            records,
+            bar,
+            sign,
+            facts,
+            held,
+        } = self;
+        let mut out = crate::copy_out::stored_differences(body, &other.body);
+        let mut differ = |name: &str, a: String, b: String| {
+            if a != b {
+                out.push(format!("finish: {name}"));
+            }
+        };
+        differ(
+            "records",
+            format!("{records:?}"),
+            format!("{:?}", other.records),
+        );
+        differ("bar", format!("{bar:?}"), format!("{:?}", other.bar));
+        differ(
+            "sign",
+            format!("{:?}", sign.of(body)),
+            format!("{:?}", other.sign.of(&other.body)),
+        );
+        differ("facts", format!("{facts:?}"), format!("{:?}", other.facts));
+        differ("held", format!("{held:?}"), format!("{:?}", other.held));
+        out
+    }
+}
 
 impl<T: crate::props::AtRestPolicy> fmt::Debug for AtRestBody<T> {
     /// The body, its certificate as [`crate::SignCertificate`]'s render
@@ -13007,6 +13954,41 @@ mod tests {
         );
     }
 
+    /// **Two ends each on the other's line but off its span do not
+    /// meet.** At ε = 10⁻¹², `a = (0,0)→(1,0)` and `b` starting
+    /// `g = 2⁻³⁸ ≈ 3.6ε` past `a1` on `a`'s line, running off at
+    /// `(8, 1)`. `b0` reads Zero on `a`'s line (exactly on it) and `a1`
+    /// Zero on `b`'s (`g/√65 ≈ 0.45ε` off it); the far ends read
+    /// definite, on one side each, so neither pair is separated or
+    /// collinear. The gap screen reads the `3.6ε` gap in band, not apart.
+    /// The segments are `g` apart, in band: `Unsure`, in either order,
+    /// never a meeting.
+    #[test]
+    fn ends_on_each_others_line_but_off_both_spans_do_not_meet() {
+        let band = Band::new(1e-12, 1e-11).unwrap();
+        let g = 2f64.powi(-38);
+        let n = geom_core::Vec3::new(0.0, 0.0, 1.0);
+        let (a0, a1) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let (b0, b1) = (
+            Point3::new(1.0 + g, 0.0, 0.0),
+            Point3::new(9.0 + g, 1.0, 0.0),
+        );
+        for (order, got) in [
+            ("a first", lines_meet(a0, a1, b0, b1, n, band)),
+            ("b first", lines_meet(b0, b1, a0, a1, n, band)),
+        ] {
+            assert!(
+                matches!(got, EdgePair::Unsure(_)),
+                "[{order}] segments {g:e} apart read {}",
+                match got {
+                    EdgePair::Apart => "apart",
+                    EdgePair::Meet => "meeting",
+                    EdgePair::Unsure(_) => "unsure",
+                }
+            );
+        }
+    }
+
     /// **An open round and an unresolved one stay apart once the
     /// schedule runs out**: a sign undecided about the body itself keeps
     /// its escalation for check 7's refusal, and one left unresolved by a
@@ -14011,8 +14993,10 @@ mod tests {
             edge: crate::entity::EdgeKey::default(),
             carrier: UncrossableCarrier::Spline,
         };
-        let read = |e: S| super::classify_contain(&ContainError::Curved(e));
-        let top = |e: ContainError| super::classify_contain(&e);
+        let two =
+            |(why, recourse, _): (Cow<'static, str>, Cow<'static, str>, Standing)| (why, recourse);
+        let read = |e: S| two(super::classify_contain(&ContainError::Curved(e)));
+        let top = |e: ContainError| two(super::classify_contain(&e));
         // The arms the face door also raises at its top level read as
         // that top-level arm does.
         for (carried, own) in [
@@ -14178,11 +15162,11 @@ mod tests {
             band,
         );
         assert_eq!(
-            super::too_close(&straddle.margin),
+            super::too_close(&straddle.margin).render(Reading::AtRest),
             format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE)
         );
         assert_eq!(
-            super::too_close(&geom_core::MarginDiag::INVALID),
+            super::too_close(&geom_core::MarginDiag::INVALID).render(Reading::AtRest),
             super::DEFECT
         );
     }
@@ -14193,7 +15177,7 @@ mod tests {
     fn too_close_spells_the_shared_menu() {
         let menu = geom_core::COINCIDENCE_RECOURSE;
         assert_eq!(
-            super::too_close(&geom_core::MarginDiag::value(5e-9)),
+            super::too_close(&geom_core::MarginDiag::value(5e-9)).render(Reading::AtRest),
             format!("Recourse: {menu}")
         );
     }
@@ -14301,7 +15285,7 @@ mod tests {
                 half_edge: crate::entity::HalfEdgeKey::default(),
                 error: error.clone(),
             };
-            let (why, ending) = classify_pcurve(&finding);
+            let (why, ending, _) = classify_pcurve(&finding);
             assert_eq!(why, reason, "{error:?}");
             let built = finding.render(geom_brep::recourse::Reading::Build);
             match lever {
@@ -14342,16 +15326,16 @@ mod tests {
                 },
             })
         };
-        let (why, recourse) = reason(FittedEnding::NotYet);
+        let (why, recourse, _) = reason(FittedEnding::NotYet);
         assert_eq!(why, "the kernel cannot yet map a boundary of this kind");
         assert!(
             recourse.starts_with(geom_core::NOT_YET_ENDING),
             "{recourse}"
         );
-        let (why, recourse) = reason(FittedEnding::Defect);
+        let (why, recourse, _) = reason(FittedEnding::Defect);
         assert_eq!(why, WRONG);
         assert_eq!(recourse, DEFECT);
-        let (why, _) = reason(FittedEnding::FootUnsettled);
+        let (why, _, _) = reason(FittedEnding::FootUnsettled);
         assert!(why.contains("foot") && why != WRONG, "{why}");
     }
 
@@ -14402,7 +15386,7 @@ mod tests {
             ),
         ];
         for (error, reason, lever) in rows {
-            let (why, ending) = classify_certify(&error);
+            let (why, ending, _) = classify_certify(&error);
             assert_eq!(why, reason, "{error:?}");
             match lever {
                 None => assert_eq!(ending, geom_core::KERNEL_OR_FILE_DEFECT_ENDING, "{error:?}"),
@@ -18408,12 +19392,14 @@ mod tests {
     /// `to` degrees, counter-clockwise, as arm 5 reads it.
     fn arc_segment(center: Point3<f64>, radius: f64, from: f64, to: f64) -> MeetSegment<f64> {
         MeetSegment::Arc {
-            frame: geom::Frame::new(
-                center,
-                geom_core::Vec3::new(0.0, 0.0, 1.0),
-                geom_core::Vec3::new(1.0, 0.0, 0.0),
+            circle: geom::Circle::new(
+                geom::Frame::new(
+                    center,
+                    geom_core::Vec3::new(0.0, 0.0, 1.0),
+                    geom_core::Vec3::new(1.0, 0.0, 0.0),
+                ),
+                geom_core::Size::fixture(radius),
             ),
-            radius: geom_core::Size::fixture(radius),
             t0: from.to_radians(),
             t1: to.to_radians(),
         }
@@ -18636,17 +19622,19 @@ mod tests {
         type Arc = (f64, f64, f64, f64, f64);
         fn seg<T: Real>((x, y, r, t0, t1): Arc) -> MeetSegment<T> {
             MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
-                    geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        Point3::new(T::from_f64(x), T::from_f64(y), T::zero()),
+                        geom_core::Vec3::new(T::zero(), T::zero(), T::one()),
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::fixture(T::from_f64(r)),
                 ),
-                radius: geom_core::Size::fixture(T::from_f64(r)),
                 t0: T::from_f64(t0),
                 t1: T::from_f64(t1),
             }
         }
-        fn read<T: Decide>(first: Arc, second: Arc, band: Band) -> &'static str {
+        fn read<T: geom::StoresFoot>(first: Arc, second: Arc, band: Band) -> &'static str {
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             match segments_meet(seg::<T>(first), seg::<T>(second), n, band) {
                 EdgePair::Apart => "Apart",
@@ -18737,7 +19725,9 @@ mod tests {
     #[test]
     fn arcs_tangent_apart_in_the_band_read_apart_off_their_trims() {
         use geom_core::Interval;
-        fn read<T: Decide>(band: Band) -> (Result<CirclePair, Indeterminate>, &'static str) {
+        fn read<T: geom::StoresFoot>(
+            band: Band,
+        ) -> (Result<CirclePair, Indeterminate>, &'static str) {
             let gap = T::from_f64(Tol::witness().eps() / 4.0);
             let (c1, c2) = (
                 Point3::new(T::zero(), T::zero(), T::zero()),
@@ -18745,12 +19735,14 @@ mod tests {
             );
             let n = geom_core::Vec3::new(T::zero(), T::zero(), T::one());
             let arc = |center, from: f64, to: f64| MeetSegment::Arc {
-                frame: geom::Frame::new(
-                    center,
-                    n,
-                    geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                circle: geom::Circle::new(
+                    geom::Frame::new(
+                        center,
+                        n,
+                        geom_core::Vec3::new(T::one(), T::zero(), T::zero()),
+                    ),
+                    geom_core::Size::one(),
                 ),
-                radius: geom_core::Size::one(),
                 t0: T::from_f64(from.to_radians()),
                 t1: T::from_f64(to.to_radians()),
             };
@@ -19327,7 +20319,7 @@ mod tests {
             // words it, with the one recourse that fits it — never the
             // cause's `Debug`, which is the S6 bug one variant over,
             // and never its library-caller sentence.
-            let (why, recourse) = super::classify_census_cause(&cause);
+            let (why, recourse, _) = super::classify_census_cause(&cause);
             assert!(msg.ends_with(&format!("{why}. {recourse}")), "{msg}");
             assert!(!msg.contains(&format!("{cause:?}")), "{msg}");
             msg
@@ -19985,6 +20977,7 @@ mod offset_fit_door_rows {
             &body,
             &mut marks,
             &mut crate::Tier3Facts::default(),
+            &mut crate::rest_facts::Coincidences::default(),
             tol,
             PlusVCheck::NotMade,
             door,
@@ -20611,6 +21604,7 @@ mod certify_escalation_rows {
                 says(CertifyError::PlaneNurbs(P::TubeStraddles {
                     verdict: tube_zero(0.0),
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -20619,6 +21613,7 @@ mod certify_escalation_rows {
                 says(CertifyError::PlaneNurbs(P::TubeStraddles {
                     verdict: tube_zero(3.0e-10),
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle, or, \
@@ -20630,6 +21625,7 @@ mod certify_escalation_rows {
                         margin: geom_core::MarginDiag::value(-3.0e-9),
                     },
                     boxes: 4,
+                    stop: None,
                 })),
                 "its faces are not certainly crossing along it, so they do not fix where it \
                  runs. Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -21044,8 +22040,8 @@ mod door_roster {
     /// finite cusp**: the sheet's mint decides it a horn, its chart's
     /// apexes are both the centre (the clamped radicand of
     /// `geom::sheet_apex`, where `√(r² − R²)` was NaN), which its chart
-    /// lists once, at `v = π`, and tier 3 reads the cusp, at the top
-    /// face's centre, as reached.
+    /// lists at both copies, `v = ±π`, and tier 3 reads the cusp, at the
+    /// top face's centre, as reached.
     #[test]
     #[allow(clippy::unwrap_used)]
     fn a_horn_a_hair_past_r_closes_at_one_finite_cusp() {
@@ -21063,10 +22059,14 @@ mod door_roster {
             sheet: geom::SpindleSheet::fixture(major, minor, geom_core::Tol::witness()),
         };
         let poles = crate::chart::Chart::of(&sheet).unwrap().poles();
-        assert_eq!(poles.len(), 1, "{poles:?}");
-        for (p, v) in &poles {
+        let vs: Vec<f64> = poles.iter().map(|&(_, v)| v).collect();
+        assert_eq!(
+            vs,
+            [core::f64::consts::PI, -core::f64::consts::PI],
+            "{poles:?}"
+        );
+        for (p, _) in &poles {
             assert_eq!((p.x, p.y, p.z), (center.x, center.y, center.z), "{poles:?}");
-            assert_eq!(*v, core::f64::consts::PI, "{poles:?}");
         }
         let findings = brick_face_on_a_sheet(top, center, major, minor);
         assert_eq!(reached(&findings).len(), 2, "{findings:?}");
@@ -21137,20 +22137,51 @@ pub mod unconfirmed {
                 .map(|(f, _)| f)
                 .unwrap()
         };
-        let mut records = kiss.body.records().clone();
-        records.extend([Cited::new(
-            Contact::new(
-                &kiss.body,
-                Cell::Face(face_at_x(0.0)),
-                Cell::Face(face_at_x(2.0)),
-            )
-            .unwrap(),
-            Cites::decided(7),
-        )]);
-        AtRestBody {
-            records,
-            ..kiss.body.clone()
-        }
+        holding_a_faces_record(&kiss.body, face_at_x(0.0), face_at_x(2.0), 7)
+    }
+
+    /// `finished` holding a record of its faces `a` and `b` touching,
+    /// citing row `row`, unread.
+    fn holding_a_faces_record(
+        finished: &AtRestBody<f64>,
+        a: FaceKey,
+        b: FaceKey,
+        row: u32,
+    ) -> AtRestBody<f64> {
+        let touch = Contact::new(finished, Cell::Face(a), Cell::Face(b)).unwrap();
+        holding(
+            finished,
+            [Cited::new(touch, Cites::decided(row))]
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    /// Two unit blocks `3ε` apart across `x = 1`, finished bare, holding
+    /// a record of their facing faces touching: past the zero band and
+    /// inside the escalation edge, so the census reads it in band.
+    #[must_use]
+    pub fn blocks_holding_an_in_band_record(tol: Tol) -> crate::AtRestBody<f64> {
+        let gap = 1.0 + 3.0 * tol.eps();
+        let mut body = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let block = brick::<f64>((gap, gap + 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let keys = crate::graft_disjoint_all_keyed(&mut body, &block).unwrap();
+        let face_at = |b: &crate::Body<f64>, x: f64| {
+            b.faces()
+                .find(|(_, f)| {
+                    matches!(
+                        b.get_surface(f.surface),
+                        Ok(geom::Surface::Plane { frame })
+                            if frame.axis().x.abs() == 1.0 && frame.origin().x == x
+                    )
+                })
+                .map(|(k, _)| k)
+                .unwrap()
+        };
+        let near = face_at(&body, 1.0);
+        let far = keys.face(face_at(&block, gap)).unwrap();
+        let finished = crate::finish(crate::Built::of(body), tol).unwrap();
+        holding_a_faces_record(&finished, near, far, 0)
     }
 
     /// Whether `findings` are the one false record, refused.
@@ -21243,5 +22274,36 @@ mod lone_vertex_ring_ladder {
                 assert_eq!(words(&body, tol), want, "{name} at d = {d:e}");
             }
         }
+    }
+}
+
+/// **How often the finish read an approximating slot's certificate and
+/// how often it derived one** (O5): what a row reads to see the finish
+/// read by support. Counts in test builds only, on the thread the finish
+/// runs on (check 1 walks the faces on its caller's thread), so rows
+/// run as threads of one process do not share counts.
+pub(crate) mod offset_read_tally {
+    #[cfg(any(test, feature = "test-support"))]
+    thread_local! {
+        static TALLY: core::cell::Cell<(usize, usize)> = const { core::cell::Cell::new((0, 0)) };
+    }
+
+    /// One read of a slot's certificate.
+    pub(crate) fn read() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0 + 1, t.get().1)));
+    }
+
+    /// One derivation on a moved support.
+    pub(crate) fn derived() {
+        #[cfg(any(test, feature = "test-support"))]
+        TALLY.with(|t| t.set((t.get().0, t.get().1 + 1)));
+    }
+
+    /// `(reads, derivations)` on this thread since the last take, which
+    /// resets them.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn take() -> (usize, usize) {
+        TALLY.with(|t| t.replace((0, 0)))
     }
 }

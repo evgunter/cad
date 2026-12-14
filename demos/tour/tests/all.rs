@@ -18,8 +18,12 @@ mod blend1_r1_wall6_probes;
 mod bracket;
 #[path = "budfillet_embedding.rs"]
 mod budfillet_embedding;
+#[path = "chain.rs"]
+mod chain;
 #[path = "chaintol.rs"]
 mod chaintol;
+#[path = "clevis.rs"]
+mod clevis;
 #[path = "eps_regression.rs"]
 mod eps_regression;
 #[path = "gallery.rs"]
@@ -32,6 +36,8 @@ mod impeller;
 mod k_probe_brackets;
 #[path = "klein.rs"]
 mod klein;
+#[path = "lanes_at_the_nominal.rs"]
+mod lanes_at_the_nominal;
 #[path = "lily.rs"]
 mod lily;
 #[path = "mate7a_r2_probes.rs"]

@@ -24,7 +24,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom::Surface;
-use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Tol};
+use geom_core::{Bounds, CertifiedBounds, Decide, Point2, Point3, Sign, Tol};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::chamfer::chamfer_edges;
@@ -546,19 +546,24 @@ fn the_bracket_without_its_bore_chamfers_all_round_at_its_closed_form() {
     assert_corner_rows(&out, 4, "the bore-less bracket");
 }
 
-/// **A blend's bands and corner balls mint their radii under the
-/// convention's row**, through the door: the bracket filleted all round
+/// **A blend's bands and corner balls mint their radii under their own
+/// producers' rows**, through the door: the bracket filleted all round
 /// states cylinder bands and octant corner spheres, each of the
-/// request's radius, and the blend's log shows every radius witness
-/// decided as a stated radius (`surface_radius_positive`), and every
+/// request's radius. The blend's log shows the band cylinders' radii
+/// decided by predicate 3 on their straight spines
+/// (`blend_cylinder_radius`, `RadiusMint::BlendCylinder`), the corner
+/// spheres' as stated radii (`surface_radius_positive`), and every
 /// mixed corner's ring's tube under the convention's tube row
 /// (`torus_tube_positive`, `geom::RingTorus`), none under another
 /// producer's row.
 ///
-/// Mutant: `arms::ball_radius` or `ArmRecord::mint` minting under the
-/// offset's row (`RadiusMint::Offset`) logs `offset_radius_floor`.
+/// Mutants: `arms::ball_radius` or predicate 3's straight arm
+/// (`arms::regular_spine`) minting under the offset's row
+/// (`RadiusMint::Offset`) logs `offset_radius_floor`; the straight arm
+/// minting under the convention's row (`RadiusMint::Convention`) logs no
+/// `blend_cylinder_radius`.
 #[test]
-fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {
+fn a_blends_bands_and_corners_mint_their_radii_under_their_producers_rows() {
     let body = bracket(true);
     let r: f64 = 0.05;
     let log = geom_core::k_stats::Bracket::open();
@@ -586,13 +591,15 @@ fn a_blends_bands_and_corners_mint_their_radii_under_the_conventions_row() {
         .map(|v| v.predicate)
         .filter(|p| geom::rows::RADIUS_ROWS.contains(p))
         .collect();
+    let rows = ["blend_cylinder_radius", "surface_radius_positive"];
     assert!(
-        !radius_rows.is_empty()
+        rows.iter().all(|row| radius_rows.contains(row))
             && radius_rows
                 .iter()
-                .all(|&p| p == "surface_radius_positive" || p == "torus_tube_positive"),
-        "every ball's radius is minted as a stated one, and every mixed corner's \
-         tube under the convention's own tube row: {radius_rows:?}"
+                .all(|p| rows.contains(p) || *p == "torus_tube_positive"),
+        "the band cylinders' radii are predicate 3's, the corner spheres' stated \
+         ones, and every mixed corner's tube under the convention's own tube row: \
+         {radius_rows:?}"
     );
 }
 
@@ -744,13 +751,35 @@ fn a_mixed_corner_the_carve_does_not_build_refuses_typed() {
     assert_eq!(edges.len(), 3, "the leaning corner's three edges");
     for verb in [Verb::Fillet, Verb::Chamfer] {
         let got = verb.run(&body, &edges, R).map(|_| ());
+        let Err(
+            err @ BlendError::ObliqueMixedCorner {
+                vertex,
+                odd: o,
+                margin,
+            },
+        ) = got
+        else {
+            panic!("{verb:?}: the link on an oblique E is not built, got {got:?}")
+        };
         assert!(
-            matches!(got, Err(BlendError::ObliqueMixedCorner { vertex, odd: o })
-                if vertex == corner && o == odd),
-            "{verb:?}: the link on an oblique E is not built, got {got:?}"
+            vertex == corner && o == odd,
+            "{verb:?}: at the corner, its odd edge"
         );
-        let err = got.expect_err("refused");
         assert_eq!(err.edge(), Some(odd), "{verb:?}: names the odd edge");
+        // `E` leans off the odd edge `+x` by `|n̂ × x̂| = 1/√5`, levered by
+        // the odd link's extent, two metres: a reading that drops the
+        // lever, or reads another link's, shows.
+        assert_eq!(margin.predicate, "fillet3_cap_transverse", "{verb:?}");
+        assert_eq!(margin.sign, Sign::Positive, "{verb:?}: decided off square");
+        let lean = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a point reading at f64");
+        assert!(
+            (lean - 2.0 / 5f64.sqrt()).abs() < 1e-12,
+            "{verb:?}: the lean 1/√5 at the odd link's 2 m, got {lean} m"
+        );
         assert_eq!(
             err.render(geom_brep::recourse::Reading::Build),
             format!(
@@ -835,7 +864,7 @@ fn a_pair_edge_too_short_for_its_two_ends_feet_refuses_at_them() {
         assert!(
             matches!(
                 got,
-                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge }))
+                Err(BlendError::UnbuiltEnd(UnbuiltEnd::FeetCross { edge, .. }))
                     if edge == edges[1]
             ),
             "the pair edge 0.3 long ({verb:?}), got {got:?}",

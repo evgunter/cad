@@ -173,7 +173,12 @@ fn r2_wedge_bytes() {
     println!("R2 WEDGE HASHES (nu == 1 branch reached at the coarse deltas)");
     for (name, body) in [("cone_wedge_pi6", &wedge), ("frustum_wedge_pi6", &frustum)] {
         for d in [0.25, 0.1, 0.07, 0.0682, 0.05, 0.025, 0.01, 0.004, 0.001] {
-            let m = mesh::tessellate(body, d, Tol::witness()).unwrap();
+            let m = mesh::tessellate(
+                &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                d,
+                Tol::witness(),
+            )
+            .unwrap();
             let (n, t, h) = mesh_hash(&m);
             println!("{name} d={d} n={n} t={t} => {h:016x}");
         }
@@ -185,7 +190,8 @@ fn r2_wedge_bytes() {
 fn r2_overflow_edge_needle_cone() {
     // Slant (0,0) → (5e-7, 10): dr = 5e-7 (500× ambient ε — decidedly
     // a cone, not a cylinder), dz = 10, half-angle = atan(5e-8).
-    // ρ_max = 5e-7, so at δ = 0.1 (≥ ρ_max·cos α) hu caps at π/4
+    // ρ_max = 5e-7, so at δ = 0.1 (≥ ρ_max·cos α) hu caps at π/4 (the
+    // merge base's cap)
     // and the merge base's v-schedule count is
     // ceil(vspan/(ρ_max·hu)) ≈ ceil(10/(5e-7·π/4)) ≈ 2.55e7 ≥ 2^24.
     // A Partial(0.5) wedge keeps nu = ceil(0.5/(π/4)) = 1.
@@ -208,7 +214,11 @@ fn r2_overflow_edge_needle_cone() {
         "R2 NEEDLE CONE: public-door half_angle = {:.3e} rad",
         half_angle.get()
     );
-    match mesh::tessellate(&needle, 0.1, Tol::witness()) {
+    match mesh::tessellate(
+        &sweep::test_support::finished("the body", needle.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    ) {
         Ok(m) => {
             let wt = check_mesh(&m).is_ok();
             let (tris, max_dev) = cone_patch_report(&needle, &m);
@@ -284,7 +294,11 @@ fn r2_cone_shape_sweep() {
             })
             .expect("cone face");
         for &d in deltas {
-            match mesh::tessellate(&body, d, Tol::witness()) {
+            match mesh::tessellate(
+                &sweep::test_support::finished("the body", body.clone(), geom_core::Tol::witness()),
+                d,
+                Tol::witness(),
+            ) {
                 Ok(m) => {
                     let wt = check_mesh(&m).is_ok();
                     let (tris, max_dev) = cone_patch_report(&body, &m);

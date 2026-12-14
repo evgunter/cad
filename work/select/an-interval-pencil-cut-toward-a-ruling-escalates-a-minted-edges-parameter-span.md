@@ -53,7 +53,21 @@ body the certified scalar cannot build, no wrong answer.
 
 ## Pin
 
-`self_intersection_proves_injectivity::a_pencils_cut_holds_above_and_refuses_below_at_its_walls_seam`
+`self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`
 matches this refusal by variant on that one cut and fails on any other
 error, so the day the cut builds at `Interval` the row goes red and
 takes its `Interval` leg.
+
+## Builds after `conic/quarter-turn` (2026-12-13, PR 9138)
+
+With a section's arcs seamed on one axis the conic decides
+(`geom::Ellipse::seamed_across`, called by `chord_arc` in
+`crates/topo/src/chord_join.rs`) in place of the vertex nearest each
+arc's middle, the cut `(1.0, 0.4, 0.0)` splits at `Interval` on both
+sides and every pose reads `Embedded`. The pin
+`self_intersection_proves_injectivity::a_pencils_cut_holds_on_both_sides_of_its_walls_seam_in_every_pose`
+now asks that leg like the other three. Traced only as far as this: the
+old per-arc rule decided its quarter turn on `|sin| − |cos|` of the arc's
+middle, which a cut toward a ruling can leave straddling at `Interval`,
+and a straddle hulls both seams; that the escalated span was this
+hull was not proved. This row's owner closes it.

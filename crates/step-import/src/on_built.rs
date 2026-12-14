@@ -380,8 +380,10 @@ struct Conic {
 }
 
 impl Conic {
-    /// The circle's or ellipse's form on its own parameter; `None` for
-    /// any other curve.
+    /// The circle's or ellipse's centre form in its principal anomaly,
+    /// along its principal directions: its own parameter on a circle and
+    /// on an ellipse held at its centre, `θ₀` on from it on one held on
+    /// its arc. `None` for any other curve.
     #[expect(
         clippy::disallowed_methods,
         reason = "a conic's centre frame, derived where an ellipse is held on its arc: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -399,7 +401,7 @@ impl Conic {
                 })
             }
             Curve3::Ellipse(e) => {
-                let (u, n) = (e.u_ref(), e.axis());
+                let (u, n) = (e.plane_basis().0, e.axis());
                 Some(Self {
                     center: e.frame().origin(),
                     a: u * e.semi_u(),

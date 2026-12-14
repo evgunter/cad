@@ -457,23 +457,21 @@ pub enum LoftError {
         section: usize,
     },
     /// An interior section's rim found no image on the row `v = 1` of the
-    /// slab wall below it (degree 1 through `k ≥ 3` sections only).
+    /// slab wall below it (degree 1 through `k ≥ 3` sections only): the
+    /// arc-rim pick reads no row holding it, decided off or in band. The
+    /// rim's description is a lane choice (D3), so both readings end in
+    /// the same lever, never a tolerance offer.
     ///
-    /// `None`: no arc-rim image holds the rim. No input is known to
-    /// reach this: the loft cuts every wall at each sub-arc joint any
-    /// section puts in it, so a rim is one rational-quadratic span, at
-    /// end weights the arc rim's image states, and the case that did
-    /// reach it (sections whose arcs split into different numbers of
-    /// sub-arcs) builds
+    /// No input is known to reach this: the loft cuts every wall at each
+    /// sub-arc joint any section puts in it, so a rim is one
+    /// rational-quadratic span, at end weights the arc rim's image
+    /// states, and the case that did reach it (sections whose arcs split
+    /// into different numbers of sub-arcs) builds
     /// (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
     /// It stays typed rather than assumed away.
-    ///
-    /// `Some`: the pick was undecided in band.
     SectionRim {
         /// The section.
         section: usize,
-        /// The pick's escalation, where it was undecided.
-        source: Option<Indeterminate>,
     },
     /// One SLAB definitely stacks AGAINST its own base section's plane
     /// normal. The canonical assembly orients caps and walls by the
@@ -739,27 +737,12 @@ impl LoftError {
                 "a section's loop or segment structure disagrees with the skinned \
                  geometry or with another section (kernel bug, not an input fault)"
             ),
-            Self::SectionRim {
-                section,
-                source: None,
-            } => write!(
+            Self::SectionRim { section } => write!(
                 f,
-                "loft section {section}'s arc rim has no image on the degree-1 wall below it, \
-                 though the wall is one rational-quadratic span along it. Recourse: loft at \
+                "loft section {section}'s arc rim was not shown to have an image on the \
+                 degree-1 wall below it, though the wall is one rational-quadratic span along \
+                 it. Recourse: loft at \
                  v-degree 2 or more, whose walls span every section, so the section is no rim"
-            ),
-            Self::SectionRim {
-                section,
-                source: Some(source),
-            } => write!(
-                f,
-                "{}",
-                source.undecided(
-                    format_args!(
-                        "which row of the wall below loft section {section} holds its rim"
-                    ),
-                    source.ending(geom_core::COINCIDENCE_RECOURSE),
-                )
             ),
             Self::SectionNotFinite { section } => write!(
                 f,
@@ -1040,18 +1023,15 @@ impl<T: Decide, L: SectionLoop<T>> SectionsAtT<'_, T, L> {
     /// point is finite.
     fn first_not_finite(&self) -> Option<usize> {
         match self {
-            Self::Loops(sections) => sections.iter().position(|loops| {
-                !loops
-                    .iter()
-                    .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded))
-            }),
+            Self::Loops(sections) => sections
+                .iter()
+                .position(|loops| !loops.iter().all(|lp| loop_all(lp, T::is_bounded))),
             Self::Validated(sections) => {
                 sections.iter().position(|p| !profile_all(p, T::is_bounded))
             }
-            Self::Swept(profile) => (!profile
-                .iter()
-                .all(|lp| loop_all(lp.as_profile_loop(), T::is_bounded)))
-            .then_some(0),
+            Self::Swept(profile) => {
+                (!profile.iter().all(|lp| loop_all(lp, T::is_bounded))).then_some(0)
+            }
         }
     }
 }
@@ -1330,6 +1310,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
         profile::SegmentKind::Line { .. } => {
             // A crease value is structure: the strip's `u` knots are the
             // sections' sub-arc breaks `k/m`, unioned, so a constant.
+            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+            //   place: a crease value of the compatible strip's u knots (the sections' sub-arc
+            //   breaks k/m and a line's 0 and 1, unioned), where a line section is cut
             let at = |u: f64| seg.a + (seg.b - seg.a) * T::from_f64(u);
             let points: Vec<Point2<T>> = core::iter::once(seg.a)
                 .chain(cuts.iter().map(|&u| at(u)))
@@ -1365,6 +1348,9 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
                 }
                 // `s` is `u·m − k` on structure (`u` a break of the strip's
                 // knots), a constant.
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                //   place: a crease's place on its sub-arc, u·m − k, arithmetic at f64 on the
+                //   strip's u knots
                 let from_middle = geom_brep::sub_arc_angle_at_fraction(T::from_f64(s), tan_q);
                 let into = T::integer(k) + T::lit(geom_core::lit!(0.5)) + from_middle / delta;
                 Ok(into / steps)
@@ -1408,8 +1394,8 @@ fn segment_pieces<T: geom_core::spline::SpanLocate>(
 ///
 /// # Errors
 ///
-/// [`LoftError::SectionRim`] where no arc-rim image holds the circle or
-/// the pick is undecided; the certified setter's refusals.
+/// [`LoftError::SectionRim`] where the pick reads no row holding the
+/// circle, decided off or in band; the certified setter's refusals.
 fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1433,20 +1419,15 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     };
     let (t0, t1) = (spec.param_start, spec.param_end);
     let image = match spec.carrier {
-        Curve3::Circle(..) => geom_brep::pick_arc_rim(
+        Curve3::Circle(..) => match geom_brep::pick_arc_rim(
             &spec.carrier,
             (t0, t1 - t0),
             &Surface::Nurbs(Arc::clone(wall)),
             band,
-        )
-        .map_err(|source| LoftError::SectionRim {
-            section,
-            source: Some(source),
-        })?
-        .ok_or(LoftError::SectionRim {
-            section,
-            source: None,
-        })?,
+        ) {
+            Ok(Some(image)) => image,
+            Ok(None) | Err(_) => return Err(LoftError::SectionRim { section }),
+        },
         _ => geom_brep::Pcurve::iso_row(T::one(), (T::zero(), T::one()), (t0, t1)),
     };
     body.restate_stored_edge(
@@ -1955,11 +1936,11 @@ pub(crate) fn loft_profiles_construction<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Whether `holds` of every value of `lp`.
-fn loop_all<T: Real>(lp: &profile::ProfileLoop<T>, holds: impl Fn(T) -> bool + Copy) -> bool {
+fn loop_all<T: Decide, L: SectionLoop<T>>(lp: &L, holds: impl Fn(T) -> bool + Copy) -> bool {
     lp.vertices().iter().all(|p| point_all(p, holds))
-        && lp.segments().iter().all(|s| match s {
+        && lp.stored_segments().all(|s| match s {
             profile::Segment::Line => true,
-            profile::Segment::Arc(arc) => arc_all(arc, holds),
+            profile::Segment::Arc(arc) => arc_all(&arc, holds),
         })
 }
 

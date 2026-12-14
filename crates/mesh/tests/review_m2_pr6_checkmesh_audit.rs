@@ -50,9 +50,9 @@ fn hand_mesh(positions: Vec<Point3<f64>>, triangles: Vec<[u32; 3]>) -> Mesh {
     hand_mesh_patches(positions, vec![triangles])
 }
 
-/// **The empty mesh is refused, not accepted vacuously.** Every
-/// 2-manifold condition `check_mesh` tests is universal over edges, so
-/// a mesh of no triangles passes all of them by having none — which is
+/// **The empty mesh is refused, not accepted vacuously.** What
+/// `check_mesh` tests of an edge (two uses, opposite ways) is universal
+/// over edges, so a mesh of no triangles passes it by having none — which is
 /// what this validator answered until TESS-4, `signed_volume` zero
 /// beside it. Each arm here is a mesh a caller can hold: no patch at
 /// all, positions with no patch, and a patch carrying nothing (the
@@ -91,7 +91,12 @@ fn survives_checkmesh_refuses_the_empty_mesh() {
 fn survives_the_empty_body_meshes_to_nothing_and_the_validator_says_so() {
     let empty = topo::Body::<f64>::new();
     assert_eq!(empty.faces().count(), 0);
-    let mesh = tessellate(&empty, 0.1, Tol::witness()).expect("the empty body does not refuse");
+    let mesh = tessellate(
+        &topo::test_support::finished("the body", empty.clone(), geom_core::Tol::witness()),
+        0.1,
+        Tol::witness(),
+    )
+    .expect("the empty body does not refuse");
     assert!(mesh.patches.is_empty() && mesh.positions.is_empty());
     assert_eq!(check_mesh(&mesh), Err(MeshError::NoTriangles));
 }
@@ -252,7 +257,7 @@ fn survives_checkmesh_rejects_double_collapsed_fan_fallout() {
 
 #[test]
 fn survives_washer_at_very_coarse_delta() {
-    // π/4 chord cap ⇒ 8-gon rims; slit annuli at their coarsest.
+    // The angular cap ⇒ 8-gon rims; slit annuli at their coarsest.
     let body = washer();
     let pi = core::f64::consts::PI;
     for delta in [0.9, 0.45] {

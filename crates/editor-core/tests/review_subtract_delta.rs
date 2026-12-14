@@ -129,7 +129,7 @@ fn shape(ev: &Evaluation<f64>, id: RecipeNodeId) -> Result<Shape, String> {
             .map(|f| format!("{f:?}").split('{').next().unwrap_or("").to_string())
             .collect::<Vec<_>>()
     });
-    let measured = topo::test_support::finished("the measured body", b.clone(), Tol::witness());
+    let measured = crate::corpus::finished_of(ev, id);
     let volume =
         topo::test_support::pinned_volume("the measured body", &measured, Tol::witness()).volume;
     let points: BTreeMap<_, _> = b.vertex_points().collect();

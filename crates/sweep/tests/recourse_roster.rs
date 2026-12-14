@@ -178,6 +178,7 @@ const COSURFACE: &str = "the swept traversal's cosurface decision, one row name 
 /// [`every_decision_renders_its_own_lever_and_no_other`]. Its
 /// completeness is checked against `BlendDecision::ALL`.
 const PAIRING: &[(BlendDecision, &str)] = &[
+    (BlendDecision::Size, sweep::blend::FILLET3_SIZE_RECOURSE),
     (
         BlendDecision::RadiusHeadroom,
         sweep::blend::FILLET3_RADIUS_RECOURSE,
@@ -222,6 +223,14 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     (
         BlendDecision::RingClearance,
         sweep::blend::FILLET3_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapRing,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
+    ),
+    (
+        BlendDecision::ContactCapsOnePlane,
+        sweep::blend::CONTACT_CAPS_ONE_PLANE_RECOURSE,
     ),
     (
         BlendDecision::SupportCoaxiality,
@@ -532,6 +541,8 @@ const NO_TOLERANCE: &[BlendDecision] = &[
     BlendDecision::ContactArm,
     BlendDecision::ContactWedge,
     BlendDecision::CapTransverse,
+    BlendDecision::ContactCapRing,
+    BlendDecision::ContactCapsOnePlane,
     BlendDecision::TurnFeetGap,
     BlendDecision::TurnOverrunChord,
     BlendDecision::TurnFeet,

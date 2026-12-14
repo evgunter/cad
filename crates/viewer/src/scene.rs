@@ -38,7 +38,7 @@ use pncad::document::{
 use pncad::geom_core::{Affine3, Point3, Tol, Vec3};
 use pncad::mesh::{Mesh, TessellateError, tessellate};
 use pncad::quantity::LengthUnit;
-use pncad::topo::Body;
+use pncad::topo::AtRestBody;
 
 use crate::narrowing::Narrow;
 
@@ -314,7 +314,7 @@ impl SceneError {
                 write!(
                     f,
                     "{}",
-                    Said(error.as_ref(), Speaker::held(held)).sentence()
+                    crate::tree::said(&Said(error.as_ref(), Speaker::held(held)).sentence())
                 )
             }
             Self::NotTessellated(error) => {
@@ -901,27 +901,34 @@ pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), 
 pub enum SceneDocError {
     /// A literal was not a usable length.
     Dimension(pncad::document::DimensionError),
-    /// An edit was refused.
-    Edit(pncad::document::EditError),
+    /// An edit was refused, and the document it was refused against,
+    /// whose nodes its sentence names.
+    Edit {
+        /// The refusal.
+        error: Box<pncad::document::EditError>,
+        /// The document the edit was applied to.
+        doc: Box<Doc<ProfileProgram>>,
+    },
     /// An insert did not mint a node id — an `apply` postcondition,
     /// carried as a value rather than asserted away.
     NoNodeMinted,
-    /// The plate could not be placed over its geometry.
-    Place(pncad::document::PinRefusal),
 }
 
 impl core::fmt::Display for SceneDocError {
-    /// Each payload arm forwards to the document layer's own `Display`;
+    /// Each payload arm says the document layer's own sentence;
     /// only the postcondition arm is this layer's sentence.
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Dimension(error) => write!(f, "{error}"),
-            Self::Edit(error) => write!(f, "{error}"),
+            // The edit's sentence as the viewer writes it, said by the
+            // document it was refused against: no id (G4).
+            Self::Edit { error, doc } => f.write_str(&crate::tree::said(
+                &pncad::document::Said(&**error, pncad::document::Speaker::of(doc)).sentence(),
+            )),
             Self::NoNodeMinted => f.write_str(
                 "an insert minted no node id, so the authored node cannot be referred \
                  to",
             ),
-            Self::Place(refusal) => write!(f, "{refusal}"),
         }
     }
 }
@@ -939,7 +946,7 @@ fn no_product(error: ProductError, doc: &Doc<ProfileProgram>) -> SceneError {
 /// # Errors
 ///
 /// [`SceneError::NoProduct`] for every way the placements fail to gather.
-pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<Body<f64>, SceneError> {
+pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<AtRestBody<f64>, SceneError> {
     let cancel = CancelToken::new();
     let evaluation = evaluate::<f64>(doc, None, &cancel, &EvalOptions::default(), tol);
     let product = pncad::document::product_recorded(doc, &evaluation, tol)
@@ -960,13 +967,13 @@ pub fn product_body(doc: &Doc<ProfileProgram>, tol: Tol) -> Result<Body<f64>, Sc
 pub fn product_in_world(
     product: pncad::document::Product<f64>,
     tol: Tol,
-) -> Result<Body<f64>, ProductError> {
+) -> Result<AtRestBody<f64>, ProductError> {
     let composed = match pncad::export::product_body_in_space(&product, tol) {
-        Ok(std::borrow::Cow::Owned(body)) => Some(body.into_body()),
+        Ok(std::borrow::Cow::Owned(body)) => Some(body),
         Ok(std::borrow::Cow::Borrowed(_)) => None,
         Err(error) => return Err(error),
     };
-    Ok(composed.unwrap_or_else(|| product.body.into_body()))
+    Ok(composed.unwrap_or(product.body))
 }
 
 /// **Gather the product of a pair the landing did not keep one for.**
@@ -985,10 +992,8 @@ pub fn product_of_evaluation(
     doc: &Doc<ProfileProgram>,
     evaluation: &pncad::document::Evaluation<f64>,
     tol: Tol,
-) -> Result<Body<f64>, SceneError> {
-    product(doc, evaluation, tol)
-        .map(|body| body.into_body())
-        .map_err(|error| no_product(error, doc))
+) -> Result<AtRestBody<f64>, SceneError> {
+    product(doc, evaluation, tol).map_err(|error| no_product(error, doc))
 }
 
 /// The scene of a product SOMEONE ELSE gathered.
@@ -1009,7 +1014,7 @@ pub fn product_of_evaluation(
 ///
 /// Every arm of [`SceneError`] except the δ and gather ones.
 pub fn scene_of_body(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     delta: DisplayTolerance,
     tol: Tol,
 ) -> Result<SceneMesh, SceneError> {
@@ -1036,11 +1041,12 @@ pub fn scene_of_body(
 /// - **Over it: the `sagitta_step` curvature.** `mesh::sizing`'s
 ///   `sagitta_step` (cylinders, cones, spheres) is `2·acos(1 − δ/ρ)`,
 ///   steeper than `√δ`, so across a factor of 8 its step shrinks by up
-///   to √8·1.0057 per direction rather than √8. A face sized by it in
-///   both directions then costs up to ~1.1% more per unit of `1/δ` at
+///   to √8·1.0072 per direction rather than √8. A face sized by it in
+///   both directions then costs up to ~1.4% more per unit of `1/δ` at
 ///   the answer than at the rung. The excess vanishes as `δ/ρ → 0` and
-///   reaches 1.1% only where the rung's step sits at the `cap_angular`
-///   cap. `curvature_step` (tori, ellipses, spirics, NURBS grids) is
+///   reaches 1.4% only where the rung's step meets the angular cap
+///   (`mesh::sizing::MAX_ANGULAR_TURNS`, which every angular count
+///   applies). `curvature_step` (tori, ellipses, spirics, NURBS grids) is
 ///   exactly `√δ` and adds nothing.
 /// - **Either way: the `ceil`.** A curved face cut `n_u × n_v` draws
 ///   between 0 and `2(n_u + n_v + 1)` triangles more than its ideal
@@ -1058,7 +1064,7 @@ pub fn scene_of_body(
 ///
 /// δ is a chord tolerance in metres, and nothing about an absolute
 /// length knows how big a model is or how curved: the same 0.1 mm the
-/// application starts at is a small picture of the startup plate and
+/// application starts at is a small picture of the plate fixture and
 /// a 1.6·10⁵-triangle picture of the tour's `hollowring`
 /// (a torus of R = 0.30 m), and a body a few times larger or a δ a
 /// decade finer asks for millions. What that costs is latency and
@@ -1324,9 +1330,9 @@ pub enum ProbeStop {
 ///
 /// What it does not see is the count below that rung, and the same
 /// bound limits it. Across the factor of 8 down to the request a
-/// per-direction step shrinks by at most √8·1.0057 (the `sagitta_step`
-/// term [`TRIANGLE_BUDGET`] states; `cap_angular` only lessens the
-/// shrink), so each `ceil_count` grows at most that much plus one, and
+/// per-direction step shrinks by at most √8·1.0072 (the `sagitta_step`
+/// term [`TRIANGLE_BUDGET`] states; the angular cap only lessens the
+/// shrink), so each count grows at most that much plus one, and
 /// the count drawn at the request is at most about 8.1× the rung's
 /// plus ceil terms: the budget's own band. The NURBS lane's
 /// certificate refinement (`mesh::trimmed`) inserts centroids rather
@@ -1392,7 +1398,7 @@ pub enum ProbeStop {
 /// [`SceneError::InvalidDisplayTolerance`] if the solved δ is not a
 /// usable one.
 pub fn fit_delta(
-    body: &Body<f64>,
+    body: &AtRestBody<f64>,
     requested: DisplayTolerance,
     tol: Tol,
 ) -> Result<FittedDelta, SceneError> {
@@ -1630,7 +1636,10 @@ fn edit(
     // The scene's document has no instance, and its constraints place
     // the plate against the world, which reads no part: the refusing
     // reach is never asked.
-    let applied = apply(&doc, &edit, tol).map_err(SceneDocError::Edit)?;
+    let applied = apply(&doc, &edit, tol).map_err(|error| SceneDocError::Edit {
+        error: Box::new(error),
+        doc: Box::new(doc.clone()),
+    })?;
     Ok((applied.doc, applied.record))
 }
 
@@ -1650,7 +1659,10 @@ fn fetch(points: &[Point3<f64>], corners: &[u32; 3]) -> Option<[Point3<f64>; 3]>
 /// ([`DEGENERATE_NORMAL`]) rather than a NaN, because a NaN in a vertex
 /// buffer poisons the shading of everything the rasterizer blends it
 /// with, while a wrong-facing sliver is invisible at the size a
-/// degenerate triangle has.
+/// degenerate triangle has. A mesh `mesh::tessellate` returns holds
+/// none (`crates/mesh/README.md` `[mesh.winding]`: every triangle's
+/// cross product clears the rounding of its corners); [`Mesh`]'s fields
+/// are public, so one of other provenance may.
 ///
 /// **A direction is the one thing at this seam that cannot overflow**,
 /// which is why it falls back where a POSITION refuses

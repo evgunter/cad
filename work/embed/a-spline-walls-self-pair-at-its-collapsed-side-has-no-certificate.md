@@ -91,3 +91,53 @@ Flaws the sketch must meet (PR 8720's review A):
   showed (it did not conclude in 600 s).
 - (e) `D` must be bounded away from 0 there. A second-order collapse
   (`S_u = 0` along the side) defeats it.
+
+## Measured: two-face pairs at a collapsed `V` split too (2026-12-07, EMBEDCHART)
+
+From `embedchart/collapsed-patch-rectangle` (PR 8731), probe on
+`embedchart/collapsed-patch-rectangle-measure` (MEASUREMENT ONLY):
+- `CPR_SKIP_SELF` lets `certify_self`'s `CollapsedChart` refusal certify,
+  so the walk goes on.
+- `CPR_TRACE` stamps every two-face pair with a collapsed vertex in
+  `near`.
+
+With the self-pair let through, **every two-face pair at `V` splits
+under `Departure`, and none is certified.** That is 21,019 pairs over
+the pinned corner and the lune at f64, in all five poses, each walked
+to the pair budget (65,536, or 16,384 on seven poses for memory):
+- **wall against wall, sharing `V` alone** (the pinned corner only):
+  1,113 to 4,405 pairs a pose. Both are presented with `Zero::None`,
+  signed by value only, and `ψ(V) = 0`.
+- **cap against wall along a cap edge:** 376 to 808 pairs a pose, on
+  both bodies.
+
+The per-pose table is in the EMBEDCHART row
+`a-whole-patch-with-a-placed-collapsed-side-is-presented-as-a-plain-rectangle`.
+
+So a certificate for the self-pair alone does not build these bodies.
+It must also discharge **two-face pairs at a collapsed `V`**: the two
+walls beside the collapse, which share `V` and no edge, and each cap
+against each wall along their shared edge near `V`. Otherwise the walk
+still ends at `Split`, then the pair budget, at the gate. This is a
+measured fact, not a design. The same blow-up candidate (a plane
+through `V` signing `D·n` apart) is the natural reading for the
+wall-against-wall pair; it meets flaws (a) through (e) as the self-pair
+does.
+
+## Measured on main (2026-12-11, EMBEDWALK)
+
+`mesh` `trimmed::collapsed_rows::a_collapsed_side_is_walked_as_its_unpinned_twins_strut_is_chorded`,
+which `embedwalk/budget-refusals-on-valid-bodies-at-the-merged-gate`
+carried as a `Budget(Pairs)` refusal on two NURBS walls, now meets
+`CollapsedChart` first at the gate's ask: its first three non-embedded
+asks are `CollapsedChart` (0.02 s), then three `Budget(Pairs)` on
+Nurbs/Nurbs (`embedwalk/umbrella-trace-2-probe`, MEASUREMENT ONLY: the gate's ask logged and passed on main `7a8a776386`, each refused pair traced, each departure split's presentation states named; hosted `probe.yml` runs 48704418242 and 48707744177, slow set, default ε). It is carried here.
+
+## Red on main at its own pin (2026-12-13, from EMBEDSMOOTH's review of PR 9186)
+
+`a_pinned_corners_wall_refuses_at_its_collapsed_side_at_interval`
+(`crates/sweep/tests/a_wall_against_itself_at_its_collapsed_side.rs`, slow
+set) fails on main `d605af56e6` with `Uncertified { 3, 6, Vertex(1) }`, the
+same message with and without PR 9186's `injective.rs`. Seen by reviewer B
+of 9186 (`~/.local/share/cad-work/banded-meridian-scratch/review-B.md`), not
+bisected. Noted here, not filed again.

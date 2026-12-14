@@ -194,8 +194,9 @@ impl Default for ClearanceConfig {
 /// no other part of the verdict moves.
 ///
 /// **The claim is the implementor's, and the engine cannot check it.**
-/// A sign-definite `Dual<Interval>` enclosure of `∂d/∂pᵢ` composed with
-/// the leaf's box is what earns a `Some` here; the seed door that
+/// A sign-definite enclosure of `∂d/∂pᵢ` over the leaf's box is what
+/// earns a `Some` here (at which scalar one is read is open:
+/// `work/boxfinish/a-derivatives-sign-over-a-box-would-be-read-at-dual-interval-which-forgets-shared-parameters.md`); the seed door that
 /// produces one is a sibling unit's, and until it lands the shipped
 /// implementor is [`NoTangents`], which forfeits every pruning. That is
 /// why the accelerator is defined as a value the caller supplies rather
@@ -265,10 +266,10 @@ pub struct ClearanceQuery<'a> {
     /// at its scalar (`ASSEMBLY.md` A11 (5)), so a face frame's pose
     /// encloses over the box like any other geometry.
     pub resolver: Option<&'a Arc<dyn crate::part::PartResolver>>,
-    /// **The tier the leaf was certified at**, which is the lane it is
-    /// replayed on ([`crate::drive::ParamBoxVerdict::symbolic`]): a leaf
-    /// the symbolic tier certified can carry a node a numeric replay
-    /// refuses. [`clearance_over_at_dials`] reads it off the verdict instead.
+    /// **The dials the leaf was certified at**, which are the dials it is
+    /// replayed at ([`crate::drive::ParamBoxVerdict::symbolic`]): which
+    /// decisions the tier proves rides on them, so a replay at other
+    /// dials can refuse a node the drive's replay certified. [`clearance_over_at_dials`] reads it off the verdict instead.
     pub symbolic: crate::drive::SymbolicDials,
 }
 
@@ -738,8 +739,8 @@ impl crate::spoken::Say for ClearanceRefusal {
                 f,
                 "a clearance is decided by the certified sweep, which the {scalar} scalar cannot \
                  run: a point search finds a near pair, not a verdict. Recourse: certify it at \
-                 the {interval} lane",
-                interval = <geom_core::Interval as geom_core::Real>::NAME,
+                 Sym<Interval> inside a symbolic session, which certifies over a point and over a \
+                 span of width alike"
             ),
             Self::ToleranceHasNoBand(error) => {
                 write!(f, "the run's tolerance admits no linear band: {error}")
