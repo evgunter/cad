@@ -1891,3 +1891,19 @@ coincidence is now a margined verdict (no declarations), checked by the
   - The lane's local default-eps run failed four census rows over files the diff doesn't touch. Their kind is already filed under GREEN, and the review is told to flag them only if the diff moves them.
   - The single FULL review has been dispatched on Fable, per the tier logged at dispatch.
   (ENCL orchestrator)
+- 2026-12-14 — **PR 9253's single FULL review returned MERGEABLE-WITH-NITS.** The review found no MAJOR, and all seven claims held. It probed 144k sampled `S_u`, `S_v` and `S_u × S_v` values against the pieces' ratio boxes, with every point wide, including the first. It ran non-finite and near-overflow input through `fit_offset_at`, and every case refused with a typed error. It also ran sweep's saddle pin, which passes. One fix pass is sent to the implementer, and I'll read its delta myself.
+  - **The three MINORs are taken:**
+    - the surface path, `NurbsSurface::pieces` → `stretch_pieces`, also reaches the generic first-point door; correct the PR body and the residue;
+    - `PointBlock`'s doc claimed both doors give exact points, but at a wide `P₀` only `P₀ − P₀` is exact;
+    - pin the exact zero; at present no row goes red without it.
+  - **Style taken:**
+    - one home for the first-point rule;
+    - the history-tense prose in `offset_fit` rewritten;
+    - the non-finite doc made precise, since public doors refuse at `meter_patch` first;
+    - the double lift in `enclose::translate` removed if that is trivial.
+  - **Declined:**
+    - `derive_pairs`' two-slice form;
+    - renaming the `recentre_origin` vocabulary;
+    - `PointBlock` being exported with no constructor.
+  - **Logged, not taken:** three spellings of an exact `f64` lift sit around this seam: `from_f64`, `Interval::point` and `from_bounds(x, x)`, the last at about ten sites under `curve_face/` and `net::homogeneous_about`. This is the class Ev's PR 9233 note covers ("unified then"). It is not this unit's, and it is recorded here as a candidate if a further one-off lift appears.
+  (ENCL orchestrator)
