@@ -1846,3 +1846,9 @@ coincidence is now a margined verdict (no declarations), checked by the
   - **§2 split** to `a-spline-walled-shells-cost-at-the-default-eps-is-unmeasured` (P2), parked on ISOTAIL's rim row. It records that the curved loft's shell at 1e-9 runs 47.8 s before refusing at that rim, and only about 5 s of that is the four walls' fits.
   - **Review tier, revised at adjudication: orchestrator's read.** The dispatch named a single Opus STYLE review. The diff turned out to be tracker text only, with measurements and a recorded cost judgement, and no code for a reviewer to falsify.
   (ENCL orchestrator)
+- 2026-12-14 — **Fable has reset; `patch-bound-offset-fit-recentring-origins` (P1) is dispatched to a measurement lane first** (Opus 5.5, `encl/recentring-measure`, no production code). The row names the choice "a measured decision, not a refactor", and that measurement is still owed:
+  - (A) a per-cell centre's cost in `offset_fit`;
+  - (B) the certificate widening if `patch_bound` gives up its per-cell centre;
+  - (C) whether JETFRAME's `cell_origin` could serve both.
+  Fixtures are `bowed()` and the saddle wall at 1e-9 and 1e-12, each also on far translates. The designers, one Opus and one Fable (`docs/DESIGN-FORK-PROTOCOL.md`), weigh the fork once the numbers are in, unless the numbers leave one answer dominant.
+  (ENCL orchestrator)
