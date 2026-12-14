@@ -23916,7 +23916,7 @@ mod presentation_rows {
     }
 
     /// A direction as `heading` or `wall` states it.
-    type Rounded = fn([f64; 3]) -> [f64; 3];
+    type Stated = fn([f64; 3]) -> [f64; 3];
 
     /// `d` as computed: `cos 90°` leaves `6.1e-17` where the axis has 0.
     fn as_rounded(d: [f64; 3]) -> [f64; 3] {
@@ -23939,7 +23939,7 @@ mod presentation_rows {
     /// direction through `stated`: the pair of
     /// `two_pinched_faces_folded_on_their_shared_line_are_parted`.
     fn folded_pinched(
-        stated: Rounded,
+        stated: Stated,
     ) -> ((Surface<Interval>, Boundary), (Surface<Interval>, Boundary)) {
         let floor = pinched_at_vertex_1(
             PZ,
@@ -23959,7 +23959,7 @@ mod presentation_rows {
     }
 
     /// [`WITNESS`]'s floor, its rims through `stated`.
-    fn witness_floor(stated: Rounded) -> (Surface<Interval>, Boundary) {
+    fn witness_floor(stated: Stated) -> (Surface<Interval>, Boundary) {
         pinched_at_vertex_1(
             PZ,
             PX,
