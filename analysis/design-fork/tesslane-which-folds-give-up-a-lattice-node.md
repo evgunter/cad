@@ -582,3 +582,19 @@ Full texts: `…-add19-A.md`, `…-add19-B.md` (both 22:29Z).
   the count form only; the duplicate position is out of every
   send-back list (the probe's orphan ids).
 - Addendum 22 on the problem branch @ f8a9cfd84a.
+
+## Addendum 22 answered; addendum 23 sent (recorded 22:41Z, 2026-12-14)
+
+- **The one `For Ev`:** A yes, with two figures put in brackets
+  ("⟦7⟧ of two rims", "at tolerances ⟦from unbounded to 0.1⟧"). No
+  other word changed.
+- **`repeat_columns`:** A withdraws "does not lay that line" for B's
+  further line (dropping leaves no line between the copies, against
+  the `MAX_ANGULAR_TURNS` note). B: the unit chooses by the
+  constructed cell, leaning to the further line. Taken as settled: the
+  unit's; it builds the further line and reads the cell with both
+  means; n never raised; the text says nothing.
+- **Addendum 23** (problem branch 642c606992, one file for both): the
+  draft README diff, with the six clauses that are the orchestrator's
+  assembly numbered for yes or fewest words.
+- Copies: `…-add22-A.md`, `…-add22-B.md`.
