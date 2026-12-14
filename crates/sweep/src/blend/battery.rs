@@ -72,7 +72,7 @@ use geom_core::{
     Band, Bounds, Decide, Lever, Margin, MarginDiag, OrthonormalizeError, Point3, Real, Sign, Size,
     Vec3,
 };
-use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceKey, VertexKey};
+use topo::{Body, EdgeKey, EntityId, FaceKey, SolidKey, SurfaceKey, VertexKey};
 
 use super::arms::{
     ArmRecord, BallSection, BandRecord, BlendArm, Branch, Meridian, Ruling, Spine, SupportTrace,
@@ -2177,6 +2177,7 @@ pub fn run_battery_for<T: geom_brep::ScalarLanes + Bounds>(
             }
         }
     }
+    shared_pieces(body, &links, &contacts)?;
     let blended: Vec<EdgeKey> = req
         .meets
         .iter()
@@ -2884,8 +2885,40 @@ pub(super) fn cap_incidence<T: Decide>(
     Some((rim_on(face_a)?, rim_on(face_b)?, t.shared))
 }
 
-/// **Predicate 6 at a contact's ends**: each cap's plane is square to the
-/// band's ruling (`fillet3_cap_transverse` decided Zero), so the band is
+/// **A contact carves alone on its pieces.** A contact's carve is
+/// planned on the source body and run on the body the request's other
+/// carves have already changed, so a contact whose solids meet the
+/// solids of any other requested meet (another contact, or an edge's
+/// link) refuses before construction.
+///
+/// # Errors
+/// [`BlendError::ContactUnbuilt`] ([`super::ContactUnbuilt::Shared`]),
+/// on the first contact in request order that shares a solid.
+fn shared_pieces<T: Decide, B>(
+    body: &Body<T>,
+    links: &[Link<T, B>],
+    contacts: &[super::ContactLink<T, B>],
+) -> Result<(), BlendError> {
+    let solids = |faces: [FaceKey; 2]| faces.map(|f| body.solid_of_face(f));
+    for c in contacts {
+        let mine = solids([c.face_a, c.face_b]);
+        let meets = |s: [Option<SolidKey>; 2]| s.iter().flatten().any(|k| mine.contains(&Some(*k)));
+        let edge = links.iter().any(|l| meets(solids([l.face_a, l.face_b])));
+        let contact = contacts
+            .iter()
+            .any(|o| o.site.contact != c.site.contact && meets(solids([o.face_a, o.face_b])));
+        if edge || contact {
+            return Err(BlendError::ContactUnbuilt {
+                contact: c.site.contact,
+                why: super::ContactUnbuilt::Shared,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **Predicate 6 at a contact's ends**: each of the four caps (two per
+/// end, one per side) is a plane square to the band's ruling (`fillet3_cap_transverse` decided Zero), so the band is
 /// cut off in the circle of its radius there.
 ///
 /// # Errors
@@ -2904,8 +2937,8 @@ fn contact_caps_square<T: Decide>(
             "a contact link's band is not a cylinder about its line",
         ));
     };
-    for end in ends.iter() {
-        let Ok(Surface::Plane { frame: cap }) = body.face_surface(end.caps[0]) else {
+    for cap in ends.iter().flat_map(|end| end.caps) {
+        let Ok(Surface::Plane { frame: cap }) = body.face_surface(cap) else {
             return Err(BlendError::ContactUnbuilt {
                 contact,
                 why: super::ContactUnbuilt::Caps,

@@ -21,7 +21,7 @@ use std::f64::consts::PI;
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, SketchPlane};
-use sweep::blend::{BlendError, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
+use sweep::blend::{BlendError, ContactUnbuilt, KnifeRefusal, Meet, chamfer_edges, fillet_edges};
 use sweep::test_support::{corners, extruded, finished};
 use topo::{AtRestBody, BooleanResult, Cell, Contact, ContactKind};
 
@@ -31,9 +31,14 @@ fn tol() -> Tol {
 
 /// `loops` extruded over `z ∈ [0, 1]`, finished.
 fn slab(loops: Vec<ProfileLoop<f64>>) -> AtRestBody<f64> {
+    slab_h(loops, 1.0)
+}
+
+/// `loops` extruded over `z ∈ [0, h]`, finished.
+fn slab_h(loops: Vec<ProfileLoop<f64>>, h: f64) -> AtRestBody<f64> {
     finished(
         "a slab",
-        extruded(SketchPlane::xy(), loops, 1.0, tol()),
+        extruded(SketchPlane::xy(), loops, h, tol()),
         tol(),
     )
 }
@@ -64,9 +69,9 @@ fn volume(what: &str, body: &AtRestBody<f64>) -> f64 {
     topo::test_support::pinned_volume(what, body, tol()).volume
 }
 
-/// The one record of `body` that touches along a line (its cells are no
-/// vertex) and lies on `x = at.0, y = at.1` — read by kind, and placed by
-/// its cells' own points.
+/// The one record of `body` that touches along a line: read by kind (its
+/// cells are no vertex), and an edge cell must run along `z` (a cap rim's
+/// touch is at a point, not the line).
 fn line_contact(what: &str, body: &AtRestBody<f64>) -> Contact {
     let found: Vec<Contact> = body
         .records()
@@ -286,7 +291,26 @@ fn a_contact_fillet_keeps_the_other_touch_on_its_support() {
             left[0],
             "{what}: the other rod's"
         );
+        let (twice, _) = filleted(&format!("{what}, then the other"), &built, left[0], 0.2);
+        assert_eq!(twice.solids().count(), 1, "{what}: then one solid");
+        assert!(
+            line_contacts(&twice).is_empty(),
+            "{what}: then no touch left"
+        );
     }
+    let both = [rods[0], rods[1]].map(|c| Meet::Contact(contact_about(&body, c)));
+    let refused = fillet_edges(&body, &both, 0.2, tol()).expect_err("two contacts on one plate");
+    assert!(
+        matches!(
+            refused.error,
+            BlendError::ContactUnbuilt {
+                contact,
+                why: ContactUnbuilt::Shared,
+            } if Meet::Contact(contact) == both[0]
+        ),
+        "the first contact refuses as sharing the plate: {:?}",
+        refused.error
+    );
 }
 
 /// **A seam inside the crescent changes nothing**: where a circle's chart
@@ -367,6 +391,28 @@ fn bridged_tubes_lose_their_self_contact() {
     assert_close("the bridged tubes", dv, 2.0 * tube_horn(r));
     assert_eq!(built.solids().count(), 1, "one solid after");
     consumed("the bridged tubes", &bridged, &built, contact);
+}
+
+/// **The bridged tubes at a tenth of a millimetre**: every length of
+/// [`bridged_tubes_lose_their_self_contact`] times `1e-4`. Which face the
+/// end arcs leave of the self-touching cap is the cap is decided as a
+/// length, so it reads at this scale as it does at a metre.
+#[test]
+fn bridged_tubes_build_alike_at_a_tenth_of_a_millimetre() {
+    let s = 1e-4;
+    let a = slab_h(vec![circle((0.0, 0.0), s, PI / 2.0)], s);
+    let b = slab_h(vec![circle((2.0 * s, 0.0), s, PI / 2.0)], s);
+    let block = slab_h(vec![rect(-0.5 * s, 0.5 * s, 2.5 * s, 1.5 * s)], s);
+    let bridged = union("the small tubes", &union("the small kiss", &a, &b), &block);
+    let contact = line_contact("the small tubes", &bridged);
+    let (built, dv) = filleted("the small tubes", &bridged, contact, 0.05 * s);
+    let want = 2.0 * tube_horn(0.05) * s.powi(3);
+    assert!(
+        (dv - want).abs() < 1e-6 * want,
+        "the small tubes: ΔV {dv:e} against the closed form {want:e}"
+    );
+    assert_eq!(built.solids().count(), 1, "one solid after");
+    consumed("the small tubes", &bridged, &built, contact);
 }
 
 /// **A rod on a plate**, its seam on the line (an edge–face record) and

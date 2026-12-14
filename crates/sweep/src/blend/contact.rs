@@ -118,8 +118,9 @@ fn side<T: Decide>(body: &Body<T>, cell: Cell, contact: Contact) -> Result<Side,
             faces: vec![f],
         }),
         Cell::Edge(e) => {
-            let sides =
-                topo::readback::edge_sides(body, e).map_err(|_| unbuilt(ContactUnbuilt::Line))?;
+            let sides = topo::readback::edge_sides(body, e).map_err(|_| {
+                super::surgery::unresolved(topo::EntityId::Edge(e), "a contact side's two faces")
+            })?;
             let (a, b) = sides.surfaces();
             if a != b {
                 return Err(unbuilt(ContactUnbuilt::Transverse));
@@ -145,6 +146,12 @@ fn side<T: Decide>(body: &Body<T>, cell: Cell, contact: Contact) -> Result<Side,
 /// bore (one inside) touches on the bore's wall, along the common normal
 /// from the bore's axis through the rod's. Two cylinders whose material
 /// is outside both meet in no line contact of material.
+///
+/// The axes are not checked parallel, nor a cylinder's axis parallel to
+/// the plane: the line is read off the record's cells, and a skew pair
+/// touches at a point. Where such a point is recorded as a touch of two
+/// faces, no two records bound the pair at the line's ends, and the
+/// contact refuses as [`ContactUnbuilt::Ends`].
 fn touch_line<T: Decide>(body: &Body<T>, sides: &[Side; 2]) -> Option<(Point3<T>, Vec3<T>)> {
     for s in sides {
         if let Cell::Edge(e) = s.cell {
@@ -253,35 +260,28 @@ fn contact_ends<T: Decide>(
     <[ContactEnd<T>; 2]>::try_from(ends).map_err(|_| unbuilt(ContactUnbuilt::Ends))
 }
 
-/// Where the line `(origin, dir)` leaves `cell`: a vertex's point, or
-/// where it crosses a circle's plane or meets a line.
+/// Where the line `(origin, dir)` (`dir` a unit) leaves `cell`: a
+/// vertex's point, or the foot on the line of an edge's start point.
+///
+/// The foot is the crossing exactly when the edge lies in a plane square
+/// to the line, and an end that is built runs into such a plane: its
+/// caps are decided square ([`ContactUnbuilt::Caps`]) before the band is
+/// minted. So no crossing is solved, and nothing divides by a cosine
+/// that could vanish.
 fn end_point<T: Decide>(
     body: &Body<T>,
     cell: Cell,
     (origin, dir): (Point3<T>, Vec3<T>),
 ) -> Option<Point3<T>> {
-    match cell {
-        Cell::Vertex(v) => super::surgery::point_of(body, v),
+    let on = match cell {
+        Cell::Vertex(v) => return super::surgery::point_of(body, v),
         Cell::Edge(e) => {
             let (carrier, t0, _) = super::battery::carrier_of(body, e).ok()?;
-            match carrier {
-                Curve3::Circle(c) => {
-                    let n = c.axis();
-                    let t = (carrier.eval(t0) - origin).dot(n) / dir.dot(n);
-                    Some(origin + dir * t)
-                }
-                Curve3::Line(l) => {
-                    let d2 = l.dir.get();
-                    let w = origin - l.origin;
-                    let b = dir.dot(d2);
-                    let t = (b * d2.dot(w) - dir.dot(w)) / (T::one() - b.powi(2));
-                    Some(origin + dir * t)
-                }
-                _ => None,
-            }
+            carrier.eval(t0)
         }
-        Cell::Face(_) => None,
-    }
+        Cell::Face(_) => return None,
+    };
+    Some(origin + dir * (on - origin).dot(dir))
 }
 
 /// The one face about the end cell `cell` that is not one of the
@@ -328,12 +328,14 @@ fn facing<T: Decide>(
             contact,
             why: ContactUnbuilt::Ends,
         };
-        let sides = topo::readback::edge_sides(body, e).map_err(|_| unbuilt())?;
+        let missing = |detail| super::surgery::unresolved(topo::EntityId::Edge(e), detail);
+        let sides = topo::readback::edge_sides(body, e)
+            .map_err(|_| missing("a contact side's seam faces"))?;
         let (plus, minus) = sides.faces();
         let start = body
             .get_half_edge(sides.plus.half_edge)
             .map(|h| h.start)
-            .ok_or_else(unbuilt)?;
+            .ok_or_else(|| missing("a contact side's seam half-edge"))?;
         let at = |j: usize| ends[j].record.cells().contains(&Cell::Vertex(start));
         let along = match (at(0), at(1)) {
             (true, false) => true,

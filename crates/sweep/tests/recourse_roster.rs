@@ -226,7 +226,7 @@ const PAIRING: &[(BlendDecision, &str)] = &[
     ),
     (
         BlendDecision::ContactCapRing,
-        sweep::blend::CONTACT_UNBUILT_RECOURSE,
+        sweep::blend::CONTACT_CAP_RING_RECOURSE,
     ),
     (
         BlendDecision::SupportCoaxiality,

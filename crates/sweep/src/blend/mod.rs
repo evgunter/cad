@@ -513,8 +513,8 @@ impl BlendDecision {
             Self::ContactCapRing => {
                 "which face a line contact's end arcs leave of a cap that touches itself is \
                  the cap and which the loop round the void it encloses (the margin is twice \
-                 the signed area a face's outer loop turns about the cap's plane, in square \
-                 meters)"
+                 the signed area a face's outer loop turns about the cap's plane over the \
+                 loop's length, in meters)"
             }
             Self::CapTransverse => {
                 "whether a cylinder band's plane end face is perpendicular to its spine, \
@@ -582,7 +582,7 @@ impl BlendDecision {
             Self::ContactSecondOrder => FILLET3_CONTACT_RECOURSE,
             Self::CornerIndependence => FILLET3_CORNER_INDEPENDENCE_RECOURSE,
             Self::CapTransverse => FILLET3_CAP_TILT_RECOURSE,
-            Self::ContactCapRing => CONTACT_UNBUILT_RECOURSE,
+            Self::ContactCapRing => CONTACT_CAP_RING_RECOURSE,
             Self::CutOffFeet => FILLET3_CORNER_RECOURSE,
             Self::TurnFeetGap | Self::TurnOverrunChord | Self::TurnFeet | Self::MitreSection => {
                 FILLET3_TURN_RECOURSE
@@ -1005,8 +1005,9 @@ pub enum ContactUnbuilt {
     /// transverse, and its notches' carve is not built.
     Transverse,
     /// The touch is not along a straight line the arms read: two
-    /// cylinders on parallel axes, a cylinder on a plane, or a straight
-    /// edge on either side.
+    /// cylinders, a cylinder and a plane, or a straight edge on either
+    /// side. (A skew pair touches at a point, and refuses as
+    /// [`ContactUnbuilt::Ends`].)
     Line,
     /// The body does not record the touch's two ends, one touch of the
     /// two sides' boundary cells at each.
@@ -1014,6 +1015,10 @@ pub enum ContactUnbuilt {
     /// An end does not run into one plane face per side, the two on one
     /// stored plane square to the line.
     Caps,
+    /// A piece the contact touches is a piece of another meet in the
+    /// same request; the contact's carve is planned on the body as it
+    /// stands, and is not built on a body another carve has changed.
+    Shared,
 }
 
 impl ContactUnbuilt {
@@ -1027,12 +1032,16 @@ impl ContactUnbuilt {
                 "is a transverse touch, a crease on one side, whose notches' band is not built"
             }
             Self::Line => {
-                "does not touch along a straight line between two cylinders on parallel axes, \
+                "does not touch along a straight line between two cylinders, \
                  a cylinder and a plane, or a straight edge"
             }
             Self::Ends => "has no two recorded ends where its line leaves the two pieces' faces",
             Self::Caps => {
                 "does not end in one plane face on each side, both on one plane square to the line"
+            }
+            Self::Shared => {
+                "shares a piece with another contact or edge in the same request; \
+                 blend them one request at a time"
             }
         }
     }
@@ -1695,7 +1704,15 @@ pub const CHAMFER_ARM_RECOURSE: &str = "chamfer edges whose two supports are bot
 /// ([`BlendError::ContactUnbuilt`]).
 pub const CONTACT_UNBUILT_RECOURSE: &str = "fillet a line contact between two smooth sheets \
      (cylinders on parallel axes, or a cylinder on a plane) that ends in one plane cap on both \
-     sides, square to the line; or join the pieces and fillet the edge between them";
+     sides, square to the line, in a request of its own; or join the pieces and fillet the edge \
+     between them";
+
+/// **The recourse where a self-touching cap's two faces are not told
+/// apart** (`fillet3_contact_cap_ring` in band): the void the touching
+/// pieces enclose at the contact's end is too thin to read which way
+/// its loop turns.
+pub const CONTACT_CAP_RING_RECOURSE: &str = "widen the void the touching pieces enclose at the \
+     contact's end well past the tolerance, or join the pieces and fillet the edge between them";
 
 /// **How the body failed to hold together** where a
 /// [`BlendError::BodyNotIntact`] read it, rendered by kind so the
@@ -2786,8 +2803,9 @@ impl core::error::Error for BlendError {}
 /// `test-support` for the same reason `test_support` is — a `tests/`
 /// file cannot name a `#[cfg(test)]` item.
 #[cfg(any(test, feature = "test-support"))]
-pub const ALL_RECOURSES: [(&str, &str); 33] = [
+pub const ALL_RECOURSES: [(&str, &str); 34] = [
     ("contact-unbuilt", CONTACT_UNBUILT_RECOURSE),
+    ("contact-cap-ring", CONTACT_CAP_RING_RECOURSE),
     ("size", FILLET3_SIZE_RECOURSE),
     ("radius", FILLET3_RADIUS_RECOURSE),
     ("contact", FILLET3_CONTACT_RECOURSE),

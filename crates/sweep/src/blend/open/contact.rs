@@ -7,7 +7,10 @@
 //! 1. Two solids become one: the second side's solid is folded into the
 //!    first's ([`topo::construction::Construct::fold_solid_into`]).
 //! 2. Per crescent, end and side: the cap's rim splits at the foot, where
-//!    the support's trimline crosses the cap's plane.
+//!    the support's trimline crosses the cap's plane. The foot is sought
+//!    on the rim of every face on the support's stored surface facing the
+//!    same way, so a chart seam between the line and the foot changes
+//!    nothing.
 //! 3. Per crescent and side: the trimline `mef` along the ruling between
 //!    the two feet. The new face is the side toward the line, the STRIP;
 //!    the support keeps its key.
@@ -18,13 +21,16 @@
 //!    toward the line, the SLIVER) where they stand in one. A face of the
 //!    cap left beside the cap, a loop round the void a self-touching cap
 //!    enclosed, becomes the cap's ring (`kfmrh`).
-//! 5. The strips and slivers, every face holding a cell that reaches the
-//!    line, are one annulus between the two crescents' bands: every edge
+//! 5. The strips and slivers are one annulus between the two crescents'
+//!    bands, flooded from the faces holding a cell that reaches the line
+//!    across every edge but the trimlines and end arcs: every edge
 //!    between two of them dies (`kev` a spur, `kef` two faces, `kemr` one
 //!    face), and the annulus's ring becomes the second band's face
 //!    (`mfkrh`).
-//! 6. A support the trimlines left in two faces across its own seam is
-//!    one face again (`kef` of the seam).
+//! 6. Each face left beside a band merges, transitively, with every
+//!    neighbour on its stored surface facing the same way that is not a
+//!    band (`kef` of the edge between them): a support the trimlines or a
+//!    seam left in pieces is one face again.
 //!
 //! Every new edge's carrier is described in the shared description pass:
 //! the trimlines as the band's tangent contact with its support, the end
@@ -595,8 +601,14 @@ impl<T: Decide> ContactPlan<'_, T> {
     /// **Which of two faces a self-touching cap leaves is the cap**, and
     /// which the loop round the void it enclosed (`fillet3_contact_cap_ring`):
     /// the cap's outer loop turns about the plane's normal as the source
-    /// cap's did, the void's the other way. Each turn is decided, not read
-    /// off a bracket, and a pair that does not split one each way refuses.
+    /// cap's did, the void's the other way.
+    ///
+    /// Not structural: a cap pinched at the line into a lobe round a void
+    /// and one pinched into two lobes of material are one topology, told
+    /// apart only by the way each lobe turns in the plane. So each turn is
+    /// decided, as a length ([`loop_turn`]); a loop thinner than the
+    /// tolerance (decided Zero) refuses as geometry the surgery does not
+    /// build, and a pair that does not split one each way is a defect.
     fn cap_and_ring(
         &self,
         body: &Body<T>,
@@ -611,17 +623,24 @@ impl<T: Decide> ContactPlan<'_, T> {
         let n = frame.axis();
         let site = self.links[0].blend_site();
         let turn_of = |b: &Body<T>, f: FaceKey| -> Result<Sign, BlendError> {
-            crate::blend::classify(
+            let sign = crate::blend::classify(
                 site,
                 BlendDecision::ContactCapRing,
                 Margin::of(loop_turn(b, f, n)?),
                 self.band,
-            )
+            )?;
+            if sign == Sign::Zero {
+                return Err(unbuilt_geometry(
+                    EntityId::Face(f),
+                    "a self-touching cap's loop turns about its plane by less than the tolerance",
+                ));
+            }
+            Ok(sign)
         };
         let source_turn = turn_of(source, cap)?;
         match (turn_of(body, a)?, turn_of(body, b)?) {
-            (x, y) if x == source_turn && y != source_turn && y != Sign::Zero => Ok((a, b)),
-            (x, y) if y == source_turn && x != source_turn && x != Sign::Zero => Ok((b, a)),
+            (x, y) if x == source_turn && y == source_turn.flip() => Ok((a, b)),
+            (x, y) if y == source_turn && x == source_turn.flip() => Ok((b, a)),
             _ => Err(disagrees(
                 at.entity(),
                 "a self-touching cap's two faces turn one each way about its plane",
@@ -645,9 +664,13 @@ impl<T: Decide> ContactPlan<'_, T> {
     }
 }
 
-/// **Twice the signed area `face`'s outer loop encloses about `n`**, read
-/// off its vertices in loop order: the polygon through them, whose sign
-/// is the loop's turn about the plane's normal.
+/// **How `face`'s outer loop turns about `n`, as a length**: twice the
+/// signed area it encloses about `n` over its length, both read off the
+/// polygon through [`LOOP_SAMPLES`] places along each half-edge's own
+/// curve, in the half-edge's direction. Sampling each curve, not only
+/// its vertices, reads a loop of two arcs; dividing by the length makes
+/// the margin metres, so it decides on the linear tolerance at any
+/// scale. A face's loop has a length, so the division is not near zero.
 fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, BlendError> {
     let unread = || unresolved(EntityId::Face(face), "a cap face's outer loop");
     let first = body
@@ -658,22 +681,33 @@ fn loop_turn<T: Decide>(body: &Body<T>, face: FaceKey, n: Vec3<T>) -> Result<T, 
             topo::LoopBoundary::Empty { .. } => None,
         })
         .ok_or_else(unread)?;
-    let points: Vec<Point3<T>> = body
-        .loop_cycle(first)
-        .ok_or_else(unread)?
-        .into_iter()
-        .map(|h| body.get_half_edge(h).and_then(|x| point_of(body, x.start)))
-        .collect::<Option<_>>()
-        .ok_or_else(unread)?;
+    let mut points: Vec<Point3<T>> = Vec::new();
+    for h in body.loop_cycle(first).ok_or_else(unread)? {
+        let e = edge_of(body, h)?;
+        let plus = body.get_edge(e).ok_or_else(unread)?.he_plus == h;
+        let (carrier, t0, t1) = crate::blend::battery::carrier_of(body, e)?;
+        // The schedule's places run 0..LOOP_SAMPLES, both ends included;
+        // each half-edge contributes all but its last, the next one's first.
+        for i in 0..LOOP_SAMPLES - 1 {
+            let k = if plus { i } else { LOOP_SAMPLES - 1 - i };
+            points.push(carrier.eval(geom_brep::schedule_param(t0, t1, k, LOOP_SAMPLES)));
+        }
+    }
     let Some(&o) = points.first() else {
         return Err(unread());
     };
-    let mut twice = T::zero();
-    for w in points.windows(2) {
-        twice = twice + (w[0] - o).cross(w[1] - o).dot(n);
+    let (mut twice, mut length) = (T::zero(), T::zero());
+    for (i, &p) in points.iter().enumerate() {
+        let q = points[(i + 1) % points.len()];
+        twice = twice + (p - o).cross(q - o).dot(n);
+        length = length + (q - p).norm();
     }
-    Ok(twice)
+    Ok(twice / length)
 }
+
+/// The places [`loop_turn`] reads along each half-edge of a loop, its
+/// two ends included.
+const LOOP_SAMPLES: u32 = 16;
 
 impl ContactCarve {
     /// **Steps 5 and 6** of the walk (module docs): the annulus merged and
