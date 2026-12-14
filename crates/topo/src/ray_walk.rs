@@ -108,11 +108,14 @@ pub(crate) enum RayFault<E> {
     /// three kinds it is. No reader of the fault tells them apart; a
     /// reader of the diagnostics does ([`geom_core::ladder::in_band`]).
     InBand(E),
-    /// A limit of the reader this ray meets that no tolerance moves — a
-    /// face or an edge it has no exact reading for, met on definite
-    /// decisions alone, or a computation of this ray's own that came out
-    /// wrong (two counts of its crossings that disagree) — and another
-    /// ray might miss.
+    /// A limit of the reader this ray meets — a face or an edge it has no
+    /// exact reading for, met on definite decisions alone, or a
+    /// computation of this ray's own that came out wrong (two counts of
+    /// its crossings that disagree) — and another ray might miss. No
+    /// tolerance moves one, but for a spline crossing the kernel could not
+    /// place along its edge (`region::RegionRefusal::CrossingUnread`),
+    /// which a band may move and which carries no margin to rank it by
+    /// (work/scalar/a-kept-crossings-reach-leaves-crossing-unread-blocked.md).
     Blocked(E),
     /// A refusal of the whole query.
     Fatal(E),
@@ -285,7 +288,8 @@ impl<T: Decide, H> Crossings<T, H> {
     }
 
     /// How far crossing `k` could stand from its advance either way, read
-    /// off its span; `None` for one at its advance alone.
+    /// off its span: the larger of its two sides, so an asymmetric span
+    /// is bounded too; `None` for one at its advance alone.
     fn reach(&self, k: usize) -> Option<T> {
         let at = self.ahead[k].0;
         self.spans[k].map(|(from, to)| (to - at).max(at - from))
@@ -1086,6 +1090,24 @@ mod tests {
             RayFault::Graze => "graze",
             _ => "other",
         })
+    }
+
+    /// **An asymmetric span is ordered by its larger side**: a crossing at
+    /// `1.0` that could stand anywhere in `[0.8, 1.05]`, against one at
+    /// `1.15`, straddles their order (its reach is `0.2`, behind it); read
+    /// by the side ahead of it alone, `0.05`, it would be ordered. Mutant:
+    /// [`Crossings::closest`] reading `to − at` alone.
+    #[test]
+    fn an_asymmetric_span_is_ordered_by_its_larger_side() {
+        let mut c = Crossings::new();
+        c.push_span(1.0, (0.8, 1.05), 1u8, false);
+        c.push_reaching(1.15, None, 2u8, false);
+        let got = c.closest(
+            "test_ray_walk_order",
+            band(),
+            |_, _, _| RayFault::InBand(()),
+        );
+        assert!(matches!(got, Err(RayFault::InBand(()))), "{got:?}");
     }
 
     /// **A crossing offered with a reach is counted over its span**

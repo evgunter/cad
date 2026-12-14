@@ -1279,9 +1279,16 @@ fn near_end<T: Decide>(
                 Err(CompositeRefusal::Unsettled(Unsettled::Meter { row: BRACKET_SIDE })) => {
                     // Inward the run within the band; outward the band's
                     // reach past the end, where the sign change may stand
-                    // by rounding. No row reaches this arm yet: a steep
-                    // crossing at the end closes its bracket at `f64`
-                    // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
+                    // by rounding. Reached, at any scalar, by a steep
+                    // crossing within the band of the piece's end whose
+                    // residual at the end itself rounds to the far side's
+                    // sign (above). No row reaches it: at `f64` a steep
+                    // crossing at the end closes its bracket
+                    // (straight splines crossing a ruling's plane at sines
+                    // `1` to `10⁻⁵`, `10⁻¹¹` to `10⁻⁶` short of the end and
+                    // past it, every one closed), and the unit's rows run
+                    // at `f64`
+                    // (work/scalar/a-kept-crossings-reach-leaves-crossing-unread-blocked.md).
                     let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
                         Ok(Sign::Zero) => end_meeting(end, run(), speed, past),
@@ -1349,9 +1356,13 @@ fn near_end<T: Decide>(
                 // The stretch the chord was read over: every crossing of
                 // the piece lies on it, `f` proved on the far side past it,
                 // and a straddling member's root may stand past the end by
-                // the band's reach. Reached where the end's sign is not
-                // proved, an enclosure's: no row reaches it yet
-                // (work/scalar/the-walks-unclosed-and-stretch-end-arms-have-no-row.md).
+                // the band's reach, so the arc covers outward too.
+                // Reached where the end's sign is not proved, which
+                // `prove` leaves only where an enclosure straddles zero: an
+                // `Interval` piece within the band of its end over a
+                // stretch the band's zero long. No row reaches it: the
+                // unit's rows run at `f64`, where every sign is proved
+                // (work/scalar/a-kept-crossings-reach-leaves-crossing-unread-blocked.md).
                 Ok(Sign::Zero) => {
                     let speed = sup_speed(piece).ok_or(Unsettled::Reach)?;
                     let past = past_the_end_reach(net, band).ok_or(Unsettled::Reach)?;
@@ -1632,6 +1643,10 @@ fn settle<T: Decide>(
         let (t, bracket, held, touch) = match meeting {
             Meeting::Crossing(t, bracket) => (t, bracket, bracket.ends(), None),
             Meeting::End(t, run, arc) => (t, Bracket::End(t, arc), run, None),
+            // A touch carries no arc: it is never proposed and never
+            // placed, but refused over its run whichever way the crease
+            // reads, so its knot's point read alone against a crease only
+            // chooses which refusal that window carries.
             Meeting::Touch(t, run, refusal) => (t, Bracket::End(t, None), run, Some(refusal)),
             Meeting::Stretch(window, fault) => {
                 walked.windows.push((window, fault));

@@ -1214,29 +1214,39 @@ pub enum CoSurface<T: Real> {
     Roots(Vec<Meeting<T>>),
 }
 
+/// **An end a run joins roots to** ([`OnSpan::Joined`]), as
+/// [`reach_of`] reads it: the end's parameter on the read carrier, and
+/// whether the run joins several roots.
+#[derive(Clone, Copy)]
+struct JoinedEnd<T> {
+    at: T,
+    several: bool,
+}
+
 /// **The one site a meeting's reach is made** ([`Reached`]), on the read
 /// carrier over its span `(t0, t1)`. A meeting its place stands for is
 /// that place's ([`crate::curve_face::Place::reach`]): a searched
 /// crossing's bracket length, none for a root in closed form or an end
-/// proved the root. An end a run joins roots to (`joined`, the end's
-/// parameter and whether the run joins several) may stand anywhere on
-/// the run: its reach is an upper bound on the carrier's length over the
-/// run ([`geom::carrier_speed::length_hi`], read off the carrier's own
-/// speed, so a body placed by an enclosure does not widen it by its
-/// placement), the run running from the end to the place's bracket, or
-/// over the whole span where it joins several roots, the others'
-/// parameters not carried.
+/// proved the root. An end a run joins roots to ([`JoinedEnd`]) may stand
+/// anywhere on the run: its reach is an upper bound on the carrier's
+/// length over the run ([`geom::carrier_speed::length_hi`], read off the
+/// carrier's own speed, so a body placed by an enclosure does not widen
+/// it by its placement), from the end to the place's bracket.
 fn reach_of<T: Decide>(
     place: &crate::curve_face::Place<T>,
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
-    joined: Option<(T, bool)>,
+    joined: Option<JoinedEnd<T>>,
 ) -> Option<T> {
     use crate::curve_face::Place;
-    let Some((at, several)) = joined else {
+    let Some(JoinedEnd { at, several }) = joined else {
         return place.reach();
     };
     let (lo, hi) = if several {
+        // The run's hull, which holds every root it joins, is carried on
+        // the value channel alone (`OnSpan::Joined`'s `run`), and this
+        // reach is read at `T`, where the section is decided: no value
+        // enters `T`. The span holds the run, so it bounds it.
         (t0, t1)
     } else {
         let (lo, hi) = match place {
@@ -1491,7 +1501,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     &m.place,
                     read_carrier,
                     read_span,
-                    joined.map(|(at, _, several)| (at, several)),
+                    joined.map(|(at, _, several)| JoinedEnd { at, several }),
                 );
                 let side = match joined_at {
                     Some(point) => section_at(point, reach),

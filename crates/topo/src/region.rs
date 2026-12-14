@@ -901,8 +901,11 @@ pub(crate) trait Region<T: Decide> {
 /// **Where points lie along a leg's course**: the line or circle it runs
 /// along from its start at place `0`, places measured in metres along it.
 pub(crate) trait Placing<T: Decide> {
-    /// Where `y`, a crossing on the course, lies along it, on the row
-    /// `at`: `Some(place)` ahead of the start, `None` behind it.
+    /// Where `y`, a point on the course, lies along it, on the row
+    /// `at`: `Some(place)` ahead of the start, `None` behind it. The
+    /// point is read alone, with no reach: its one production caller is
+    /// [`Placing::reach`], for an edge's own ends; a crossing is placed
+    /// with its reach ([`Leg::place`]).
     ///
     /// # Errors
     ///
@@ -996,7 +999,9 @@ impl<T: Decide, C: Placing<T>> Leg<T, C> {
         };
         // At an open end `Zero` and `Negative` answer alike, off the leg:
         // where the far bound reads either, so does every place, whatever
-        // the near bound reads.
+        // the near bound reads. The read is the door's own far bound
+        // (`v + a` of [`decide_reaching_signed`], on the same row), taken
+        // alone first because the door would call this case a straddle.
         if let (true, Some(image)) = (end.open, image)
             && matches!(
                 decide(end.row, Margin::of(end.place - s + image), band),
@@ -1413,7 +1418,10 @@ impl<T: Decide> Places<T> {
     ///   height across that diameter moving by at most the reach, so a
     ///   point and its true place are on one side of the start's
     ///   antipode, where the image bounds them; a point alone takes its
-    ///   side by its sign, as [`arc`] does.
+    ///   side by its sign, as [`arc`] does. A point near the start within
+    ///   its reach of that diameter thus comes back at the place `π·R`
+    ///   with an image of nearly `π·R`: its spread is nearly the whole
+    ///   turn, so whatever else is on the circle reads within it.
     ///
     /// # Errors
     ///
@@ -1935,7 +1943,11 @@ mod tests {
     /// whose place is `π + 10⁻⁶`. A leg ending `2e-8` short of that true
     /// place is not read past by the point's way round alone: the
     /// reading is in band. Mutant: the way round taken by the point's
-    /// sign alone, which reads the end short.
+    /// sign alone, which reads the end short. This pins the selection of
+    /// the half turn, not its widened image: beside the antipode the
+    /// half turn's two ways round agree to within the band, and the
+    /// image is pinned beside the start
+    /// (`a_point_beside_the_start_within_its_reach_of_the_diameter_spreads_both_ways`).
     #[test]
     fn a_candidate_across_the_antipode_is_read_on_the_half_turn() {
         let (c, d) = (1e-6_f64, 1e-6_f64);
@@ -1951,6 +1963,40 @@ mod tests {
         assert!(
             matches!(got, Err(RayFault::InBand(_))),
             "the point with its reach: {got:?}"
+        );
+    }
+
+    /// **Within its reach of the start's diameter, beside the start, a
+    /// point's spread holds both ways round.** On the unit circle leg from
+    /// `(1, 0, 0)`, a true point `5.5e-5` behind the start (its place
+    /// `2π − 5.5e-5`) is read at a point `9.8e-4` from it, off the leg's
+    /// plane and within a reach of `10⁻³`: the point's 3D angle from the
+    /// start clears the image, so the start is decided, and its height
+    /// across the start's diameter is inside the reach, so its side of
+    /// the diameter is not. The spread is the half turn widened to both
+    /// ways round, and holds the true place. Mutant: the half turn taken
+    /// with the bare image, which puts the place at `π ± 10⁻³`.
+    #[test]
+    fn a_point_beside_the_start_within_its_reach_of_the_diameter_spreads_both_ways() {
+        let theta = 6.283_130_466_938_616_f64;
+        let truth = Point3::new(theta.cos(), theta.sin(), 0.0);
+        let y = Point3::new(
+            0.999_847_208_263_231_5,
+            -0.000_781_867_460_941_187_3,
+            0.000_637_974_739_848_277_2,
+        );
+        let a = 1e-3;
+        assert!((y - truth).norm() <= a, "the point is within its reach");
+        let round = leg(unit_round(), None).values();
+        let spread = round
+            .place(y, Some(a), AT, b())
+            .expect("the start is decided")
+            .expect("ahead of it");
+        let image = spread.image.expect("a reach has an image");
+        assert!(
+            (theta - spread.place).abs() <= image,
+            "the spread {} ± {image:e} holds the true place {theta}",
+            spread.place
         );
     }
 
