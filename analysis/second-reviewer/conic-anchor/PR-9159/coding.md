@@ -1,7 +1,7 @@
 # PR 9159 — blind coding
 
 - **Coding byte:** 200, drawn 2026-12-14T11:03:58Z with `od -An -N1 -tu1 /dev/urandom`. Rule: even → A = R1, B = R2; odd → A = R2, B = R1. 200 is even, so **A = R1, B = R2**.
-- **Coder:** a fresh local subagent of the orchestrator (general-purpose, on the orchestrator's model, Opus 5.5), given only `A.md`, `B.md`, `brief.md` (as committed in fccf9a8501), rules 4, 6 and 7 of `docs/DUAL-REVIEW-PROTOCOL.md`, and PR-9152's `coding.md` as a form example, with four neutral facts for 6(e). It read nothing else and ran no code. Dispatched about 11:13Z; returned about 11:22Z (517 s; 151,259 tokens as the harness reports them).
+- **Coder:** a fresh local subagent of the orchestrator (general-purpose, on the orchestrator's model, Opus 5.5), given only `A.md`, `B.md`, `brief.md` (as committed in fccf9a8501), rules 4, 6 and 7 of `docs/DUAL-REVIEW-PROTOCOL.md`, and PR-9152's `coding.md` as a form example, with four neutral facts for 6(e). It read nothing else and ran no code. Dispatched about 11:11Z; returned about 11:20Z, before this file's commit at 11:20:34Z (517 s; 151,259 tokens as the harness reports them).
 - **The pre-note** (`prenote.md`, 7902697435) was committed before the coder ran.
 
 ---
