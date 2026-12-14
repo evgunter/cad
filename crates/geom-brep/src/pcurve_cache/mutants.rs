@@ -24,10 +24,11 @@ const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
 /// Every site this crate's hooks name. topo's `chord_join` declares its
 /// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 63] = [
+pub(super) const SITES: [&str; 64] = [
     "class-circle",
     "fit-held-as-stated",
     "split-child-unchecked",
+    "seam-fit-unpadded",
     "zero-winding",
     "torus-parallel",
     "torus-parallel-constant",
@@ -556,4 +557,10 @@ pub(crate) fn fit_held_as_stated() -> bool {
 /// (`PcurveCache::certify_stated_image`; its rows are `fitted_arm_rows`).
 pub(crate) fn split_child_unchecked() -> bool {
     on("split-child-unchecked")
+}
+
+/// The seam's dihedral reads a point a fit placed at the caller's band,
+/// unpadded (`dihedral::classify_seam`; its rows are `fitted_arm_rows`).
+pub(crate) fn seam_fit_unpadded() -> bool {
+    on("seam-fit-unpadded")
 }

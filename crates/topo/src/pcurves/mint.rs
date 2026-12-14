@@ -591,6 +591,7 @@ pub(crate) fn seam_face<'s, T: Decide + AtRestPolicy>(
     Some(SeamSide(geom_brep::SeamFace::Spline {
         chart,
         uv: (uv.x, uv.y),
+        fitted: matches!(image, Pcurve::Fitted(_)),
     }))
 }
 

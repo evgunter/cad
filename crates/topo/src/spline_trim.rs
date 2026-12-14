@@ -33,7 +33,10 @@
 //! decided past the band first, since a piece the gap does not hold
 //! inside the window is at least that far. So a query within the band of
 //! the trim's boundary, along the chart, escalates rather than reading a
-//! side. On a chart closed in a channel, the query's copies a period
+//! side. A trim with a fit on its boundary is read at the band padded
+//! by the band's zero threshold, within which the fit's check decided its
+//! envelope: the boundary the fit stands for may lie that much further,
+//! so a side is read only where every admitted fit gives it (DL5.2). On a chart closed in a channel, the query's copies a period
 //! apart are each read in the chart's cover: in where one is in, out
 //! where every one is out.
 //!
@@ -607,7 +610,8 @@ fn mutant(site: &str) -> bool {
 
 /// Every site [`mutant`] answers for.
 #[cfg(test)]
-const MUTANTS: [&str; 7] = [
+const MUTANTS: [&str; 8] = [
+    "spline-trim-fit-unpadded",
     "spline-trim-charge-dropped",
     "spline-trim-cut-dropped",
     "spline-trim-read-dropped",
@@ -775,6 +779,12 @@ pub(crate) struct Trim {
     periods: [Option<f64>; 2],
     /// The piece visits one query's reading may make.
     piece_visits: usize,
+    /// Whether a piece is a fit's ([`geom_brep::Pcurve::Fitted`]): the
+    /// boundary it stands for is within the fit's envelope of it, which
+    /// its check decided within the band's zero threshold, so a side is
+    /// read at the band padded by that threshold ([`Band::padded`]) and
+    /// is the side every admitted fit gives (DL5.2, DL5.3).
+    fitted: bool,
 }
 
 /// **The chart a trim is read in**: its periods, its knot domain and
@@ -985,8 +995,12 @@ impl Trim {
         let view = body.proven_face(face);
         let sheet = TrimChart::of(view.surface().ok()?, chart, band).ok()?;
         let mut chains = Vec::new();
+        let mut fitted = false;
         for (lk, _, role) in view.loops() {
             let lift = Lift::read_past_placeholders(body, lk).ok()?;
+            fitted |= lift
+                .iter()
+                .any(|row| matches!(row.image.form(), geom_brep::Pcurve::Fitted(_)));
             // A ring with no row is a point and bounds no area. An outer
             // loop with none bounds nothing to read, and `chain` refuses it.
             if lift.is_empty() && !role.is_outer() {
@@ -997,7 +1011,8 @@ impl Trim {
         let mut chains = chains.into_iter();
         let outer = Self::from_pieces(chains.next()?, sheet.domain, sheet.periods, piece_visits)?;
         let rings: Vec<Vec<Piece>> = chains.collect();
-        outer.with_rings(cells, rings, band)
+        let trim = outer.with_rings(cells, rings, band)?;
+        Some(Self { fitted, ..trim })
     }
 
     /// The trim the chain `pieces` bounds, with no ring.
@@ -1021,6 +1036,7 @@ impl Trim {
             domain,
             periods,
             piece_visits,
+            fitted: false,
         })
     }
 
@@ -1075,6 +1091,14 @@ impl Trim {
         q: Rect,
         band: Band,
     ) -> Side {
+        let band = if self.fitted && !mutant("spline-trim-fit-unpadded") {
+            match band.padded(band.zero()) {
+                Ok(padded) => padded,
+                Err(_) => unreachable!("a band's zero threshold is finite and positive"),
+            }
+        } else {
+            band
+        };
         self.read_window(cells, q, band, true)
     }
 

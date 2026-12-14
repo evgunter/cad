@@ -5245,9 +5245,9 @@ type Image = (
 /// A fit is read, not crossed (DL5.3): its held net crossed as a bare net,
 /// moved by the translation of the deck element it is read beside, and
 /// held as a net image in the certificate's chart curve alone, never in a
-/// body. The certificate reads every net row by its enclosures, and
-/// charges the stored row's envelope beside it (`injective`'s
-/// `pcurve_envelope`).
+/// body. The certificate reads every net row by its enclosures, and the
+/// sweep charges the face's widest row envelope beside it
+/// ([`measured_allowance`]).
 fn row_at_interval<T: CertifiedBounds>(
     image: &LiftedImage<T>,
     (t0, t1): (Interval, Interval),

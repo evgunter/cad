@@ -891,6 +891,13 @@ pub enum SeamFace<'a, T: Real> {
         chart: &'a geom::NurbsSurface<T>,
         /// The point's parameters on it.
         uv: (T, T),
+        /// Whether `uv` was read off a fit ([`crate::Pcurve::Fitted`]): a
+        /// point within the fit's envelope of the model's, which its check
+        /// decided within the band's zero threshold. The seam then reads
+        /// the band padded by that threshold ([`Band::padded`]), the
+        /// stored value's band as its allowance (DL5.3), so it decides
+        /// what every fit the check admits would.
+        fitted: bool,
     },
 }
 
@@ -942,6 +949,19 @@ pub fn classify_seam<T: Decide>(
     lane: Option<impl crate::NurbsLaneOf<T>>,
     band: Band,
 ) -> Result<DihedralClass, SeamEscalation> {
+    let fitted = faces
+        .iter()
+        .any(|f| matches!(f, SeamFace::Spline { fitted: true, .. }));
+    #[cfg(test)]
+    let fitted = fitted && !crate::pcurve_cache::mutants::seam_fit_unpadded();
+    let band = if fitted {
+        match band.padded(band.zero()) {
+            Ok(padded) => padded,
+            Err(_) => unreachable!("a band's zero threshold is finite and positive"),
+        }
+    } else {
+        band
+    };
     let [a, b] = [
         seam_face_reading(faces[0], p, reach.below(), lane, band)?,
         seam_face_reading(faces[1], p, reach.below(), lane, band)?,
@@ -999,7 +1019,7 @@ fn seam_face_reading<T: Decide>(
                 bracketed: false,
             });
         }
-        SeamFace::Spline { chart, uv } => (chart, uv),
+        SeamFace::Spline { chart, uv, .. } => (chart, uv),
     };
     // Where the chart's normal is defined is the chart's own question,
     // read over its control net's reach as the sector walk reads it; the
@@ -4229,6 +4249,7 @@ mod seam_rows {
         SeamFace::Spline {
             chart,
             uv: (0.5, v),
+            fitted: false,
         }
     }
 
