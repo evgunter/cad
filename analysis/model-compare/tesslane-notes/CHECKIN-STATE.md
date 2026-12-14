@@ -988,3 +988,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Lane's ONLY task now (sent priority now): merged count + M-h (columns and rims-alike cut general on every arm, removal off, ci set + pole map + controls), reports 1–6; to say first how it generalises and how long.
 - Chord-cut lane told the second cut is the recommendation pending count and Ev; asked again to push.
 - When the count lands: addendum 9 to both designers → final For Ev with blanks filled → [ev] PR on a branch stacked on tesslane/ev-rim-chord-fold (README: add the sentence after the first paragraph of "Rim chords use the face's grid step"; strike the second paragraph of "The lattice keeps clear of the boundary" from "A lattice node that a triangle wound against its face joins…" to "…keeps the cure at its centre."), fork-log row first half (labels only; protocol hash 01b2fbcb3f, re-check).
+
+## 21:10Z
+- Both designers answered addendum 8 (ev12/{A,B}-on-add8-2108Z.md; record db1e126f2e): no move; For Ev amended (removal costs a correction round on the pole map; no single rim cures the two-rim face). Fallback wording (signed vs wide) differs between them, live only on a withdraw. Lane asked to label pole-map cells so the pairing is by label.
