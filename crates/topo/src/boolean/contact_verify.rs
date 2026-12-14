@@ -238,7 +238,7 @@ pub fn tangent_locus_relation<T: Decide + crate::props::AtRestPolicy>(
 /// `reach`, the ball the verdict is used over, where the caller names one
 /// ([`table_extent`]).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn tangent_locus_relation_within<T: Decide + crate::props::AtRestPolicy>(
     s1: &geom::Surface<T>,
     sense1: bool,
     s2: &geom::Surface<T>,
