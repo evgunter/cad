@@ -1185,3 +1185,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - 22:38Z: VERIFIED by reading main a41ea9fd6c: crates/mesh/tests/r1_probe_hash.rs::r1_probe_corpus_hashes prints only; r2_bytes.rs::r2_byte_stability_report asserts only the line count. Existing row work/tesslane/mesh-tests-carry-eight-private-fnv-digests.md: ADD this evidence there at PR 9299's state-sync (not a new row): "a test that asserts nothing is never a gate" (implementer-discipline §8) -> drop or #[ignore] with run command.
 - Implementer's per-turn result events: newest page of 100 had none; implementation/fix-pass token split likely "missing" in the row (cumulative only) unless paged back.
 - Check-in armed 23:13Z trig_01U26tvisXrWtR6Exy58cTJM. Other orchestrators' triggers (embedchart, heldrecords, SPLICE) show in list_triggers: NOT mine, do not touch.
+
+## 2026-12-14 22:39Z — addendum 21 answered, 22 sent (problem branch f8a9cfd84a; record fb15b1af74+1)
+- Closed: five words; spindle (a)-(f); origin walk from least-key face. Open: repeat_columns means (A drop the line / B add a line as an end) -> addendum 22; A's yes on the ONE For Ev (ev12/JOINT-ForEv-v1-2237Z.md, written by B). Next addendum = 23.
+- Lane told: least-key start, odd-n turned-chart control, spindle list, repeat_columns cell (no composition).
+- The 22:35Z check-in fired (old prompt); its items were done at 22:34-22:37Z. Next check-in 23:13Z.
+- NEXT for me: cut tesslane/ev-one-division off tesslane/ev-rim-chord-fold and draft the README edits (Change 1 paragraph, Change 2 strike, the three count clauses), bracket clause pending cell A.
