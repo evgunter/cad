@@ -6,9 +6,8 @@ status: closed
 opened: 2026-11-23
 priority: P2
 cost: C
-closed: 2026-12-08
+closed: 2026-12-14
 pr: 8779
-branch: embedchart/presentation-rows-side
 ---
 
 
