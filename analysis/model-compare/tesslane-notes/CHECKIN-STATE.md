@@ -1072,3 +1072,13 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - ROUND 11 first answers in (ev12/{A,B}-round11-2146Z.md), both written BEFORE the round-11 supplement: each TOOK THE OTHER'S on (a)(b)(c) (they swapped; wording still two texts by crossing, not by disagreement). (d) nearly one rule (B: no outcome worse + rounds/triangles condition or reported; A: fold made by signed removal's gap + no outcome cost + wide takes no more nodes than signed on faces meshing with both). (e) lens cut: B = no conflict under the guarantee as worded (a cut splits a chord; lines stay at chord ends), division first then lens cut; A = the point joins the run's lines. End rule: A clearance, B ε (supplement replies pending).
 - NEXT: wait for both supplement replies, then ROUND 12 SERIALLY-SHAPED to stop the crossing: one composite text of elements each has signed, each asked yes / the one word to change; (e) B's argument put to A; end rule per replies + lane's switch run.
 - Lane told: read patch memo key before reporting the arm (or memo off); say whether earlier probe runs could have been memo-served.
+
+## 21:49Z (clock)
+- B on the round-11 supplement (ev12/B-round11b-2147Z.md): HOLDS ε rule (clearance rule makes the guarantee false at every such end; computed fold for tubes < ~0.028 at end 2.8° before a division point; ~6% finer runs); grants its idiom; names the cells that choose (tubes 0.02/0.01 at c 0.7396 / 0.7242, both rules; very short end pieces 1e-3°..1e-9° under ε; ci distribution of end distances). Takes "its run's division points" with no rimless clause, won't swap again; "any rim asks" (finest piece as a count of the turn, after floors); drops identity 1. Gives the split in two sentences if it must go to Ev.
+- Lane told the constructed cells; identity dropped from the arm.
+- Waiting: A's supplement reply → ROUND 12.
+
+## 21:50Z (clock)
+- A on the supplement (ev12/A-round11b-2148Z.md): WITHDRAWS clearance-with-column-kept; proposes E-drop (point dropped on the rim AND as a line of the faces it bounds; exact, no ε, no sliver; gap ≤ 1+clearance steps it says). Count phrase: "anything in its run asks, rims and lattices alike". Rimless clause in.
+- Lane told E-drop as a third switch state (+ report gaps, dropped lines).
+- ROUND 12 dispatched (problem branch @ 0e30965e74): ONE composite sentence (yes / fewest words), end rule fixed before the run, one rule for (d), lens cut argument each way.
