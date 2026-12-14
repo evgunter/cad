@@ -433,3 +433,24 @@ nonzero length, whose curve on the face's chart holds one coordinate
 fixed while the other runs along the axis.
 
 Open, and not between the designers: the corrected arm's run (the count from steps; the division carried through shared rims; the end rule in space), the two-rim cells and the tube-0.02 cell (if a fold comes back: A ranks keep-the-signed-removal, then ends as lines on their own face, then ends shared; B ranks ends on own face, ends shared, the removal last), the sliver cells, the ci set and pole map, the count of runs whose routes disagree, and the memo statement. The removal: strike, provisional on those.
+
+## The corrected count: the fold comes back; end lines cure it (recorded 2026-12-14T22:27Z)
+
+Full text: `…-corrected-cells-lane.md` (received 22:26Z; lane's figures).
+
+- Memo: no cell, control, pole-map or R3 run went through a memo.
+- n from steps = 8 on the two-rim cells. The one-rim cells and the
+  tube-0.1 two-rim cells mesh. **Two-rim tube 0.05 (c 0.8, 0.85), tube
+  0.02 (c 0.617) and both mid-step cells FOLD under removal off, signed
+  and wide alike**: both designers' prediction of the fold holds, and
+  A's "the signed removal then meshes it" is refuted. The tube-0.02
+  fold has two lattice nodes and one boundary point, as B computed.
+- Variants (c) (a rim's end is also a line on its own face; the face's
+  other rims take a chord point there) and (b) (shared across the run)
+  mesh every folding cell and keep every control; (c) lays fewer
+  triangles.
+- Sent to both, identical, as `addendum-18.md`: a candidate text
+  assembled from their words (the mirror clause in the principle; (c)
+  in the means) for yes or the fewest words; the face across the rim;
+  ends meeting as lines; the removal; what the ci run under (c) must
+  show; each `For Ev` in full with brackets.
