@@ -461,6 +461,9 @@ fn tessellate_impl(
     if std::env::var_os("LANE_CUT").is_some() {
         crate::lane_cut::cut(body, band, &mut chords, &mut positions)?;
     }
+    if std::env::var_os("LANE_DIV").is_some() {
+        crate::lane_div::divide(body, band, tol.get().eps, &mut chords, &mut positions)?;
+    }
     // Every id a face can SHARE with another face is now minted:
     // topology vertices, then chord points, then (per face, below) that
     // face's own interior grid. So a shared id is exactly an id below

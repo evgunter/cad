@@ -1,0 +1,209 @@
+//! LANE SCRATCH PROBE — fork 12 "one division at the source": each run of
+//! coaxial analytic faces (joined through shared coordinate-line rims)
+//! divides its u axis once from the chart origin into n equal parts, n the
+//! largest turn-equivalent count of its rims; each rim takes the division
+//! points inside its arc plus its own ends; the columns are the division.
+use std::collections::{HashMap, HashSet};
+use std::io::Write as _;
+use std::sync::Mutex;
+
+use geom::Surface;
+use geom_brep::{Channel, ChartAxis, Pcurve};
+use geom_core::{Band, Point3};
+use topo::{Body, EdgeKey, FaceKey};
+
+use crate::chords::ChordPass;
+
+const TAU: f64 = std::f64::consts::TAU;
+
+/// Each face's division count, for the columns.
+pub(crate) static FACE_N: Mutex<Option<HashMap<FaceKey, usize>>> = Mutex::new(None);
+
+pub(crate) fn face_n(fk: FaceKey) -> Option<usize> {
+    FACE_N.lock().unwrap().as_ref().and_then(|m| m.get(&fk).copied())
+}
+
+fn log(line: &str) {
+    let Some(p) = std::env::var_os("LANE_CUT_LOG") else { return };
+    let test = std::env::var("NEXTEST_TEST_NAME").unwrap_or_else(|_| "?".into());
+    let label = crate::lane_probe::label();
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap();
+    f.write_all(format!("{test}\t{label}\t{line}\n").as_bytes()).unwrap();
+}
+
+fn kind(s: &Surface<f64>) -> &'static str {
+    match s {
+        Surface::Torus { .. } => "torus",
+        Surface::Cylinder { .. } => "cylinder",
+        Surface::Cone { .. } => "cone",
+        Surface::Sphere { .. } => "sphere",
+        _ => "other",
+    }
+}
+
+/// u = phase + w·t on an Angle channel: (phase, w).
+fn affine_u(p: &Pcurve<f64>) -> Option<(f64, f64)> {
+    match p {
+        Pcurve::Harmonic { u: Channel::Angle { phase, winding }, .. } if *winding != 0 => {
+            Some((*phase, f64::from(*winding)))
+        }
+        _ => None,
+    }
+}
+
+struct Rim {
+    fk: FaceKey,
+    ek: EdgeKey,
+    pcurve: Pcurve<f64>,
+    /// The u held by the u-holding edges joined at the rim's start and end
+    /// on this face (loop order), if any.
+    joined: [Option<f64>; 2],
+}
+
+pub(crate) fn divide(
+    body: &Body<f64>,
+    band: Band,
+    eps: f64,
+    chords: &mut ChordPass,
+    positions: &mut Vec<Point3<f64>>,
+) -> Result<(), crate::types::TessellateError> {
+    let mut rims: Vec<Rim> = Vec::new();
+    let mut kinds: HashMap<FaceKey, &'static str> = HashMap::new();
+    for (fk, _) in body.faces() {
+        let Ok(surface) = body.face_surface(fk) else { continue };
+        let k = kind(&surface);
+        if k == "other" || surface.spline_chart().is_some() {
+            continue;
+        }
+        kinds.insert(fk, k);
+        let Ok(lift) = crate::trimmed::face_domain(body, fk, band) else { continue };
+        for l in crate::trimmed::every_loop(&lift) {
+            let rows = l.rows();
+            let n = rows.len();
+            for (i, row) in rows.iter().enumerate() {
+                let Some(held) = row.pcurve.coordinate_line() else { continue };
+                if held.line.axis != ChartAxis::V {
+                    continue;
+                }
+                let Some(he) = body.get_half_edge(row.half_edge) else { continue };
+                let ts = &chords.params[&he.edge];
+                // Nonzero length: its u span is not nothing.
+                if row.pcurve.eval(ts[0]).x == row.pcurve.eval(ts[ts.len() - 1]).x {
+                    continue;
+                }
+                let holds_u = |r: &topo::pcurves::LiftedRow<f64>| {
+                    r.pcurve.coordinate_line().filter(|h| h.line.axis == ChartAxis::U).map(|h| h.line.value)
+                };
+                let prev = holds_u(&rows[(i + n - 1) % n]);
+                let next = holds_u(&rows[(i + 1) % n]);
+                rims.push(Rim { fk, ek: he.edge, pcurve: row.pcurve.clone(), joined: [prev, next] });
+            }
+        }
+    }
+    // Runs: faces joined by a shared rim edge.
+    let faces: Vec<FaceKey> = rims.iter().map(|r| r.fk).collect::<HashSet<_>>().into_iter().collect();
+    let mut parent: HashMap<FaceKey, FaceKey> = faces.iter().map(|&f| (f, f)).collect();
+    fn find(p: &mut HashMap<FaceKey, FaceKey>, x: FaceKey) -> FaceKey {
+        let mut r = x;
+        while p[&r] != r { r = p[&r]; }
+        p.insert(x, r);
+        r
+    }
+    let mut by_edge: HashMap<EdgeKey, Vec<usize>> = HashMap::new();
+    for (i, r) in rims.iter().enumerate() {
+        by_edge.entry(r.ek).or_default().push(i);
+    }
+    for idx in by_edge.values() {
+        for w in idx.windows(2) {
+            let (a, b) = (find(&mut parent, rims[w[0]].fk), find(&mut parent, rims[w[1]].fk));
+            if a != b { parent.insert(a, b); }
+        }
+    }
+    // Each run's n.
+    let mut run_n: HashMap<FaceKey, usize> = HashMap::new();
+    for r in &rims {
+        let ts = &chords.params[&r.ek];
+        let (t0, t1) = (ts[0], ts[ts.len() - 1]);
+        let span = (r.pcurve.eval(t1).x - r.pcurve.eval(t0).x).abs();
+        if span == 0.0 { continue; }
+        #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let n = ((ts.len() - 1) as f64 * TAU / span).ceil() as usize;
+        let root = find(&mut parent, r.fk);
+        let e = run_n.entry(root).or_insert(0);
+        *e = (*e).max(n);
+    }
+    let mut face_n: HashMap<FaceKey, usize> = HashMap::new();
+    for &f in &faces {
+        let root = find(&mut parent, f);
+        if let Some(&n) = run_n.get(&root) { face_n.insert(f, n); }
+    }
+    // Lay each rim edge once, from the first face that holds it.
+    let mut done: HashSet<EdgeKey> = HashSet::new();
+    let (mut eps_cmp, mut eps_dropped, mut nonaffine, mut origin_mismatch) = (0usize, 0usize, 0usize, 0usize);
+    for r in &rims {
+        // Origin check: every face holding this edge reads the same u at t.
+        for &j in &by_edge[&r.ek] {
+            let o = &rims[j];
+            let t = chords.params[&r.ek][0];
+            let d = (r.pcurve.eval(t).x - o.pcurve.eval(t).x).rem_euclid(TAU);
+            if d != 0.0 && (TAU - d) != 0.0 && d.min(TAU - d) > 0.0 { origin_mismatch += 1; }
+        }
+        if !done.insert(r.ek) { continue; }
+        let Some(&n) = face_n.get(&r.fk) else { continue };
+        let Some((phase, w)) = affine_u(&r.pcurve) else { nonaffine += 1; continue };
+        let ts = chords.params[&r.ek].clone();
+        let ids = chords.ids[&r.ek].clone();
+        let (t0, t1) = (ts[0], ts[ts.len() - 1]);
+        let (ua, ub) = (phase + w * t0, phase + w * t1);
+        // The ends' u as the face reads them: a joined u-holding edge's, else the rim's own.
+        let end_u = [r.joined[0].unwrap_or(ua), r.joined[1].unwrap_or(ub)];
+        let joined = [r.joined[0].is_some(), r.joined[1].is_some()];
+        let (lo, hi) = (ua.min(ub), ua.max(ub));
+        let step = TAU / n as f64;
+        let mut interior: Vec<f64> = Vec::new();
+        let kmin = (lo / step).floor() as i64 - 1;
+        let kmax = (hi / step).ceil() as i64 + 1;
+        for k in kmin..=kmax {
+            #[allow(clippy::cast_precision_loss)]
+            let u = TAU * (k as f64) / n as f64;
+            if !(u > lo && u < hi) { continue; }
+            // A division point at an end vertex is that vertex.
+            let mut drop = false;
+            for e in 0..2 {
+                let eu = end_u[e];
+                let d = ((u - eu + TAU / 2.0).rem_euclid(TAU) - TAU / 2.0).abs();
+                if d == 0.0 { drop = true; }
+                else if !joined[e] && d <= eps * eu.abs().max(1.0) { eps_cmp += 1; eps_dropped += 1; drop = true; }
+            }
+            if drop { continue; }
+            interior.push(u);
+        }
+        let t_of = |u: f64| (u - phase) / w;
+        let mut new_ts: Vec<f64> = interior.iter().map(|&u| t_of(u)).collect();
+        let asc = t1 > t0;
+        new_ts.sort_by(|a, b| if asc { a.total_cmp(b) } else { b.total_cmp(a) });
+        let shortest = {
+            let all: Vec<f64> = std::iter::once(ua).chain(interior.iter().copied()).chain(std::iter::once(ub)).collect::<Vec<_>>();
+            let mut s: Vec<f64> = all.clone(); s.sort_by(f64::total_cmp);
+            s.windows(2).map(|x| x[1] - x[0]).fold(f64::INFINITY, f64::min) / step
+        };
+        let curve = crate::boundary::edge_curve(body, r.ek)?;
+        let mut out_ts = vec![t0];
+        let mut out_ids = vec![ids[0]];
+        for t in new_ts {
+            #[allow(clippy::cast_possible_truncation)]
+            let id = positions.len() as u32;
+            positions.push(curve.carrier().eval(t));
+            out_ts.push(t);
+            out_ids.push(id);
+        }
+        out_ts.push(t1);
+        out_ids.push(ids[ids.len() - 1]);
+        log(&format!("DIVRIM\t{:?}\t{:?}\t{}\tn={n}\tbefore={}\tafter={}\tshortest_end_piece={:.4}\tjoined={:?}", r.fk, r.ek, kinds[&r.fk], ts.len() - 1, out_ts.len() - 1, shortest, joined));
+        chords.params.insert(r.ek, out_ts);
+        chords.ids.insert(r.ek, out_ids);
+    }
+    log(&format!("DIVBODY\truns={}\trims={}\teps_compared={eps_cmp}\teps_dropped={eps_dropped}\tnonaffine={nonaffine}\torigin_mismatch={origin_mismatch}", run_n.len(), rims.len()));
+    *FACE_N.lock().unwrap() = Some(face_n);
+    Ok(())
+}

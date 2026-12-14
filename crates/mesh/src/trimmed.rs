@@ -729,7 +729,13 @@ pub(crate) fn tessellate_trimmed(
     if let ChartRow::Analytic(ref a) = row
         && walkable(surface, lift, &singular)
     {
-        return walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol);
+        let walked = walk_face(body, fk, a, &straight, &polygon, &singular, shared, tol);
+        crate::lane_probe::flush(&format!(
+            "{fk:?}\tsurf={}\tfolds=0\tremovals=0\tcorr=0\t{}\twalked=1",
+            match surface { Surface::Cone { .. } => "cone", Surface::Cylinder { .. } => "cyl", _ => "other" },
+            match &walked { Ok(p) => format!("ok tris={}", p.triangles.len()), Err(e) => format!("{e:?}").chars().take(60).collect() }
+        ));
+        return walked;
     }
     // A CHART WITH SINGULAR POINTS keeps its polygon to the shapes
     // `singular_row_shape` admits: no point past a row that ends the
@@ -814,7 +820,15 @@ pub(crate) fn tessellate_trimmed(
                 us.dedup_by(|a, b| (*a - *b).abs() <= 1e-9 * a.abs().max(1.0));
                 let near_cols = before_dedup - us.len();
                 let note = |what: &str| crate::lane_probe::with(|f| f.colnote = what.to_string());
-                if seam && std::env::var_os("LANE_NOGUARD_SEAM").is_none() { note("seam-kept"); None }
+                let div = if std::env::var_os("LANE_DIV").is_some() { crate::lane_div::face_n(fk) } else { None };
+                if let Some(n) = div {
+                    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+                    let (k0, k1) = ((u0 / std::f64::consts::TAU * n as f64).floor() as i64 - 1, (u1 / std::f64::consts::TAU * n as f64).ceil() as i64 + 1);
+                    #[allow(clippy::cast_precision_loss)]
+                    let d: Vec<f64> = (k0..=k1).map(|k| std::f64::consts::TAU * (k as f64) / n as f64).filter(|&u| u > u0 && u < u1).collect();
+                    note(&format!("div n={n} cols {}", d.len() + 1));
+                    Some(d)
+                } else if seam && std::env::var_os("LANE_NOGUARD_SEAM").is_none() { note("seam-kept"); None }
                 else if us.is_empty() && std::env::var_os("LANE_NOGUARD_NORIM").is_none() { note("no-rim-kept"); None }
                 else if us.is_empty() { note("no-rim-empty"); Some(us) }
                 else {
@@ -1324,6 +1338,17 @@ impl TrimmedFace<'_> {
         falsification: &mut Falsification,
     ) -> Result<Next, TessellateError> {
         let fk = self.fk;
+        if std::env::var_os("LANE_DUMP_POLY").is_some() && rounds.folds == 0 && rounds.removals == 0 && rounds.corrections == 0 {
+            for (i, p) in self.polygon.points.iter().enumerate() {
+                eprintln!("POLY {fk:?} i {i} id B{} u {:.4} v {:.4} side_edge {:?}", p.2, p.0.to_degrees(), p.1.to_degrees(), self.polygon.edges[i]);
+            }
+            let mut us: Vec<f64> = candidates.points.iter().map(|c| c.0.to_degrees()).collect();
+            us.sort_by(f64::total_cmp); us.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+            eprintln!("COLS {fk:?} {:?}", us.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
+            let mut vs: Vec<f64> = candidates.points.iter().map(|c| c.1.to_degrees()).collect();
+            vs.sort_by(f64::total_cmp); vs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+            eprintln!("ROWS {fk:?} {:?}", vs.iter().map(|u| format!("{u:.4}")).collect::<Vec<_>>());
+        }
         if std::env::var_os("LANE_RIMCHECK").is_some() && rounds.removals == 1 && rounds.folds == 0 && !CHECKED.with(|c| c.replace(true)) {
             self.rim_check();
         }
@@ -8083,6 +8108,39 @@ mod lane_scratch {
         })
         .ok()
     }
+    #[test]
+    #[ignore]
+    fn lane_sphere_cell() {
+        use geom_core::{Affine3, Point3, Vec3};
+        let tol = Tol::witness();
+        let ball = |r: f64, turn: Affine3<f64>, c: Vec3<f64>| {
+            let at = sweep::test_support::ball_poled_y(r, Vec3::new(0.0, 0.0, 0.0), tol);
+            let at = topo::transform_rigid(&at, &geom_core::test_support::rigid(&turn, tol)).unwrap();
+            let at = topo::transform_rigid(&at, &geom_core::RigidMotion::translation(c).unwrap()).unwrap();
+            sweep::test_support::finished("the ball", at, tol)
+        };
+        let r = 0.01f64;
+        let a = (1.0 - r * r / 2.0).acos() + 1e-3;
+        let dir = Vec3::new(0.0, a.cos(), a.sin());
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let across = z.cross(dir);
+        let tilt = Affine3::rotation_about_axis(Point3::origin(), across / across.norm(), a.sin().acos());
+        let body = topo::boolean::union(&ball(1.0, Affine3::identity(), Vec3::new(0.0, 0.0, 0.0)), &ball(r, tilt, dir), tol)
+            .unwrap().body().unwrap().body.clone();
+        let ds: Vec<f64> = std::env::var("LANE_DELTAS").map(|d| d.split(',').map(|x| x.parse().unwrap()).collect()).unwrap_or_else(|_| vec![0.2]);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+        pool.install(|| {
+            for delta in ds {
+                crate::lane_probe::set_label(&format!("sphere_d{delta:e}"));
+                let res = match crate::tessellate(&body, delta, Tol::witness()) {
+                    Ok(m) => match crate::validate::check_mesh(&m) { Ok(()) => format!("meshes, tris {}", m.patches.iter().map(|p| p.triangles.len()).sum::<usize>()), Err(e) => format!("check_mesh {e:?}") },
+                    Err(e) => format!("{e:?}"),
+                };
+                println!("CELL sphere δ {delta:e}: {res}");
+            }
+        });
+    }
+
     #[test]
     #[ignore]
     fn lane_torus_cells() {
