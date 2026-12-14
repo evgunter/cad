@@ -1180,3 +1180,9 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **Rows and mutants:** six new rows; three mutants killed (claim-by-`meets`, clear-all, no bound). Two still survive (region doubled, de-dup), with no fixture found.
 - **Re-review:** the fix adds new kernel logic to soundness accounting, so a focused Fable re-review of the delta `54c1d61f53..333d76d4da` is dispatched (brief `rereview-8958.md`). PR 9242 may retire the mechanism, but that is open, and 8958 stands on its own.
 - **Expect a conflict:** 8958's C5 re-wording and PR 9242's touch the same paragraph; whichever lands second merges.
+
+## 2026-12-14 05:25Z — Ev's question on PR 9242
+
+- **Ev asked:** is this an equally sound but stronger method, and are there analogous sites?
+- **Answered on the PR:** yes for all three parts, each still a proof and none changing what is decided. I listed four analogous sites from the designers' reports (tube transversality, the exclusion test, the crease pass, the `Jets` readers).
+- Dispatched a read-only Fable audit for further low-order or translation-variant enclosures; its result goes on PR 9242.
