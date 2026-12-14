@@ -982,3 +982,9 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 ## 21:08Z
 - Lane sent 1(a)/1(b)/1(d) and the pole-map log read (crossed with my reorder): ev12/lane-1abd-2107Z.md, ev12/lane-polemap-log-2107Z.md. Addendum 8 @ 36131373f2 to both designers (identical message, to fold into round 7). Lane's stated next was M-h; my reorder (count first) should override — CHECK at next event.
 - Lane says: single-rim columns refuse r 0.05 either way; uncut-rim columns at r 0.1 c 0.85 mesh only under wide (2116 triangles, "heavily cured"); with no hack W and wide mesh r 0.1 c 0.85; only M-f′ meshes r 0.05. Pole map: every removal meshing takes exactly one correction round it does not take with removal off; no outcome changes.
+
+## 21:09Z
+- Fork 12 round 7: BOTH in (ev12/{A,B}-round7-2108Z.md; analysis record 4f8c5c9012). AGREED: one final state, Ev asked once after the count. Pre-fixed reading of the count recorded on the analysis record (stricter of each; one difference in outcome: a rounding-near rim pair with no readable identity → B withdraws, A keeps text with a rule owed; put to both only if found).
+- Lane's ONLY task now (sent priority now): merged count + M-h (columns and rims-alike cut general on every arm, removal off, ci set + pole map + controls), reports 1–6; to say first how it generalises and how long.
+- Chord-cut lane told the second cut is the recommendation pending count and Ev; asked again to push.
+- When the count lands: addendum 9 to both designers → final For Ev with blanks filled → [ev] PR on a branch stacked on tesslane/ev-rim-chord-fold (README: add the sentence after the first paragraph of "Rim chords use the face's grid step"; strike the second paragraph of "The lattice keeps clear of the boundary" from "A lattice node that a triangle wound against its face joins…" to "…keeps the cure at its centre."), fork-log row first half (labels only; protocol hash 01b2fbcb3f, re-check).
