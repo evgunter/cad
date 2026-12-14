@@ -1453,3 +1453,76 @@ mod end_window_rows {
         }
     }
 }
+
+/// Review probe of PR 9249: an edge that stops a float step from its
+/// shallow crossing of a 1 km cylinder, its stop's vertex recorded, at
+/// the default band.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+mod review_end_window_rows {
+    use geom::{NurbsCurve3, Surface};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn unit(v: Vec3<f64>) -> Vec3<f64> {
+        v * (1.0 / v.norm())
+    }
+
+    /// A straight cubic `len` long through `q` at the share `0.37`,
+    /// meeting a cylinder of `radius` there at the sine `sin`.
+    fn wall(radius: f64, sin: f64, len: f64) -> (geom::Curve3<f64>, Surface<f64>) {
+        let q = Point3::new(0.13, -0.27, 0.41);
+        let d = unit(Vec3::new(0.61, 0.33, -0.2));
+        let side = unit(d.cross(Vec3::new(0.1, 0.9, 0.3)));
+        let n = unit(d * sin + side * (1.0f64 - sin * sin).sqrt());
+        let a = unit(n.cross(Vec3::unit_z()));
+        let surface = Surface::Cylinder {
+            frame: geom::Frame::new(q - n * radius, a, n),
+            radius: geom::Radius::fixture(radius, Tol::witness()),
+        };
+        let (p0, p1) = (q - d * (0.37 * len), q + d * (0.63 * len));
+        let control = (0..=3)
+            .map(|i| p0 + (p1 - p0) * (f64::from(i) / 3.0))
+            .collect();
+        let net = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
+            control,
+            vec![1.0; 4],
+        )
+        .unwrap();
+        (geom::Curve3::Nurbs(std::sync::Arc::new(net)), surface)
+    }
+
+    /// The exact-rational oracle (geom-brep's `exact_side`, bisected to
+    /// adjacent floats) puts this carrier's crossing between
+    /// `0.36999862008351364` and `0.36999862008351386`: every stop below
+    /// is within three float steps of it, `10⁻⁷` bands by the chord, so
+    /// each is the stop's own meeting. Green at the base `af8135f30`
+    /// (the point window is read as the recorded stop's), red at
+    /// `e84f3d669` (the run, `10⁵` bands long, is never read as an
+    /// end's).
+    #[test]
+    fn review_red_a_recorded_stop_a_float_step_from_its_shallow_crossing_is_the_stops() {
+        let (carrier, surface) = wall(1000.0, 1e-4, 0.002);
+        let band = Band::linear_at(Tol::witness(), 1e-9).unwrap();
+        let mut refused = Vec::new();
+        for t1 in [
+            0.369_998_620_083_513_2,
+            0.369_998_620_083_513_4,
+            0.369_998_620_083_513_64,
+            0.369_998_620_083_513_86,
+            0.369_998_620_083_514_1,
+            0.369_998_620_083_514_3,
+        ] {
+            let answer = super::edge_roots(&carrier, (0.0, t1), &surface, (false, true), band);
+            println!("REVIEW|stop {t1:?}|{answer:?}");
+            if !matches!(&answer, Ok(Ok((roots, true))) if roots.is_empty()) {
+                refused.push(t1);
+            }
+        }
+        assert!(
+            refused.is_empty(),
+            "the recorded stop's meeting is not read at {refused:?}"
+        );
+    }
+}

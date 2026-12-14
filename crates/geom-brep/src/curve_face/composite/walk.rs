@@ -1223,7 +1223,7 @@ fn near_end<T: Decide>(
                     return Ok(match decide(ROOT_ON, off(end).1, band) {
                         Ok(Sign::Zero) => Meeting::End(end, run()),
                         Ok(Sign::Positive | Sign::Negative) => Meeting::Past,
-                        Err(diag) => Meeting::Stretch(run(), MeetFault::Escalated(diag)),
+                        Err(diag) => Meeting::Stretch(review_pt(b'd', run(), end), MeetFault::Escalated(diag)),
                     });
                 }
                 // Shallow, both ends decided past the band on one side: no
@@ -1276,7 +1276,7 @@ fn near_end<T: Decide>(
                 Margin::norm3(net.eval(until) - net.eval(end)),
                 band,
             ) {
-                Ok(Sign::Zero) => Ok(Meeting::End(end, window)),
+                Ok(Sign::Zero) => Ok(Meeting::End(end, review_pt(b'h', window, end))),
                 Ok(_) => Ok(Meeting::Stretch(
                     window,
                     MeetFault::Unsettled(Unsettled::Tangency),
@@ -1340,9 +1340,9 @@ fn past_the_end<T: Decide>(
     match decide(ROOT_ON, off(end).1, band) {
         Ok(Sign::Positive | Sign::Negative) => return Ok(Meeting::Past),
         Ok(Sign::Zero) => {}
-        Err(diag) => return Ok(Meeting::Stretch(run, MeetFault::Escalated(diag))),
+        Err(diag) => return Ok(Meeting::Stretch(review_pt(b'a', run, end), MeetFault::Escalated(diag))),
     }
-    let tangency = Meeting::Stretch(run, MeetFault::Unsettled(Unsettled::Tangency));
+    let tangency = || Meeting::Stretch(review_pt(b'b', run, end), MeetFault::Unsettled(Unsettled::Tangency));
     for k in CONTINUATIONS {
         let beyond = continued(piece, at_start, k);
         if !positive(&beyond.carrier[3])
@@ -1370,11 +1370,11 @@ fn past_the_end<T: Decide>(
         };
         return Ok(match decide(STRETCH, Margin::of(reach * speed), band) {
             Ok(Sign::Zero) => Meeting::End(end, run),
-            Ok(_) => tangency,
-            Err(diag) => Meeting::Stretch(run, MeetFault::Escalated(diag)),
+            Ok(_) => tangency(),
+            Err(diag) => Meeting::Stretch(review_pt(b'c', run, end), MeetFault::Escalated(diag)),
         });
     }
-    Ok(tangency)
+    Ok(tangency())
 }
 
 /// **The piece's polynomial continued past its start (`at_start`) or its
@@ -1548,7 +1548,16 @@ fn settle<T: Decide>(
         // refused at a crease or by its own reading.
         let (t, bracket, held, touch) = match meeting {
             Meeting::Crossing(t, bracket) => (t, bracket, bracket.ends(), None),
-            Meeting::End(t, run) => (t, Bracket::End(t), run, None),
+            Meeting::End(t, run) => {
+                // REVIEW INSTRUMENTATION (not the PR's): the end's run, for
+                // `review_end_window_rows`.
+                #[cfg(test)]
+                REVIEW_END_RUNS.with(|r| {
+                    r.borrow_mut()
+                        .push((run.0.value_channel(), run.1.value_channel()));
+                });
+                (t, Bracket::End(t), run, None)
+            }
             Meeting::Touch(t, run, refusal) => (t, Bracket::End(t), run, Some(refusal)),
             Meeting::Stretch(window, fault) => {
                 walked.windows.push((window, fault));
@@ -1571,7 +1580,9 @@ fn settle<T: Decide>(
                 },
                 Err(diag) => CompositeRefusal::Escalated(diag),
             };
-            walked.windows.push((held, refusal.fault()));
+            let is_end = touch.is_none() && matches!(bracket, Bracket::End(_));
+            let over = if is_end { review_pt(b'e', held, t) } else { held };
+            walked.windows.push((over, refusal.fault()));
             continue 'meetings;
         }
         if let Some(refusal) = touch {
@@ -1588,7 +1599,7 @@ fn settle<T: Decide>(
             )),
             // An end's point in the gap: the end's own meeting is
             // undecided, over the run that holds it.
-            (Err(diag), true) => walked.windows.push((held, MeetFault::Escalated(diag))),
+            (Err(diag), true) => walked.windows.push((review_pt(b'f', held, t), MeetFault::Escalated(diag))),
             (Err(diag), false) => walked
                 .windows
                 .push((held, CompositeRefusal::Escalated(diag).fault())),
@@ -1596,3 +1607,33 @@ fn settle<T: Decide>(
     }
     walked
 }
+
+#[cfg(test)]
+thread_local! {
+    /// REVIEW INSTRUMENTATION (not the PR's): every `Meeting::End`'s run
+    /// `settle` read on this thread, on the value channel.
+    pub(super) static REVIEW_END_RUNS: std::cell::RefCell<Vec<(f64, f64)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// REVIEW MUTANTS (not the PR's): `REVIEW_MUTANT=<letter>` reads the
+/// named site's window as the end alone, as before the PR.
+fn review_pt<T: Decide>(site: u8, run: (T, T), end: T) -> (T, T) {
+    static MUTANT: std::sync::OnceLock<Option<u8>> = std::sync::OnceLock::new();
+    let on = *MUTANT.get_or_init(|| {
+        std::env::var("REVIEW_MUTANT")
+            .ok()
+            .and_then(|v| v.bytes().next())
+    });
+    if on == Some(b'!') {
+        eprintln!("REVIEW-SITE-REACHED {}", char::from(site));
+        panic!("REVIEW-SITE-REACHED {}", char::from(site));
+    }
+    REVIEW_HITS[usize::from(site)].fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    if on == Some(site) { (end, end) } else { run }
+}
+
+/// REVIEW INSTRUMENTATION: how often each end-window site was reached.
+pub(super) static REVIEW_HITS: [std::sync::atomic::AtomicUsize; 256] =
+    [const { std::sync::atomic::AtomicUsize::new(0) }; 256];
+

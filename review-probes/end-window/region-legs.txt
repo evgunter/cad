@@ -1,0 +1,36 @@
+REGION|w0|h=+0.0 bands|spline: ok sided=1 sideless=2|circle: ok sided=1 sideless=1
+REGION|w0|h=-0.0 bands|spline: ok sided=1 sideless=2|circle: ok sided=1 sideless=1
+REGION|w0|h=+0.5 bands|spline: set-aside Graze|circle: ok sided=1 sideless=1
+REGION|w0|h=-0.5 bands|spline: set-aside Graze|circle: ok sided=1 sideless=1
+REGION|w0|h=+1.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(1.|circle: ok sided=2 sideless=0
+REGION|w0|h=-1.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-1|circle: ok sided=2 sideless=0
+REGION|w0|h=+2.4 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(2.|circle: ok sided=2 sideless=0
+REGION|w0|h=-2.4 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-2|circle: ok sided=2 sideless=0
+REGION|w0|h=+4.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(3.|circle: ok sided=2 sideless=0
+REGION|w0|h=-4.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-4|circle: ok sided=2 sideless=0
+REGION|w0|h=+6.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(6.|circle: ok sided=2 sideless=0
+REGION|w0|h=-6.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-5|circle: ok sided=2 sideless=0
+REGION|w0|h=+8.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(8.|circle: ok sided=2 sideless=0
+REGION|w0|h=-8.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-8|circle: ok sided=2 sideless=0
+REGION|w0|h=+9.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(9.|circle: ok sided=2 sideless=0
+REGION|w0|h=-9.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-9|circle: ok sided=2 sideless=0
+REGION|w0|h=+12.0 bands|spline: ok sided=2 sideless=0|circle: ok sided=2 sideless=0
+REGION|w0|h=-12.0 bands|spline: ok sided=2 sideless=0|circle: ok sided=2 sideless=0
+REGION|w1|h=+0.0 bands|spline: ok sided=1 sideless=2|circle: ok sided=1 sideless=1
+REGION|w1|h=-0.0 bands|spline: ok sided=1 sideless=2|circle: ok sided=1 sideless=1
+REGION|w1|h=+0.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(2.|circle: ok sided=1 sideless=1
+REGION|w1|h=-0.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(2.|circle: ok sided=1 sideless=1
+REGION|w1|h=+1.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(7.|circle: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(7.
+REGION|w1|h=-1.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-1|circle: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(7.
+REGION|w1|h=+2.4 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(2.|circle: ok sided=2 sideless=0
+REGION|w1|h=-2.4 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-2|circle: ok sided=2 sideless=0
+REGION|w1|h=+4.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(3.|circle: ok sided=2 sideless=0
+REGION|w1|h=-4.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-3|circle: ok sided=2 sideless=0
+REGION|w1|h=+6.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(5.|circle: ok sided=2 sideless=0
+REGION|w1|h=-6.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-5|circle: ok sided=2 sideless=0
+REGION|w1|h=+8.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(7.|circle: ok sided=2 sideless=0
+REGION|w1|h=-8.0 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-8|circle: ok sided=2 sideless=0
+REGION|w1|h=+9.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(9.|circle: ok sided=2 sideless=0
+REGION|w1|h=-9.5 bands|spline: set-aside InBand(Escalated(Indeterminate { margin: MarginDiag(Value(-9|circle: ok sided=2 sideless=0
+REGION|w1|h=+12.0 bands|spline: ok sided=2 sideless=0|circle: ok sided=2 sideless=0
+REGION|w1|h=-12.0 bands|spline: ok sided=2 sideless=0|circle: ok sided=2 sideless=0

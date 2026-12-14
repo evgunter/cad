@@ -192,3 +192,6 @@ mod review_r2_rows;
 
 #[cfg(test)]
 mod end_window_rows;
+
+#[cfg(test)]
+mod review_end_window_rows;

@@ -365,3 +365,39 @@ fn a_spline_rim_reads_at_a_dual_as_its_base_build() {
     }
     assert!(landed > 0, "the leg lands on the rim");
 }
+
+/// Review probe of PR 9249: legs whose planes pass the vertex
+/// `(r, 0, ½)` of [`halves`] inside the band's gap, so the ring
+/// composite's reading of that end refuses, against the same legs over
+/// the rim on its circle.
+#[test]
+#[allow(clippy::print_stdout)]
+fn review_region_legs_past_a_spline_arcs_end_in_the_gap() {
+    let net = rim_spline();
+    let v = net.eval(0.0) - Point3::origin();
+    let summary = |met: Result<Vec<(Point3<f64>, bool)>, String>| match met {
+        Ok(met) => format!(
+            "ok sided={} sideless={}",
+            met.iter().filter(|(_, s)| !s).count(),
+            met.iter().filter(|(_, s)| *s).count()
+        ),
+        Err(f) => format!("set-aside {}", f.chars().take(60).collect::<String>()),
+    };
+    for (i, w) in [Vec3::new(0.3, -0.7, 0.2), Vec3::new(-0.5, 0.5, -0.4)]
+        .into_iter()
+        .enumerate()
+    {
+        for bands in [0.0, 0.5, 1.5, 2.4, 4.0, 6.0, 8.0, 9.5, 12.0] {
+            for sign in [1.0, -1.0] {
+                let h = sign * bands * band().zero();
+                let n = plane_at_height(v, w, h);
+                println!(
+                    "REGION|w{i}|h={:+.1} bands|spline: {}|circle: {}",
+                    sign * bands,
+                    summary(landings_of(&halves(), n)),
+                    summary(landings_of(&circle(), n)),
+                );
+            }
+        }
+    }
+}

@@ -416,7 +416,8 @@ pub(crate) fn landings<T: geom_brep::ScalarLanes, D: Legs<T>>(
                         fault: MeetFault::Escalated(_),
                     },
                 ) => {
-                    if matches!(door, geom_brep::curve_face::Door::SplineComposite)
+                    if std::env::var("REVIEW_MUTANT").as_deref() != Ok("g")
+                        && matches!(door, geom_brep::curve_face::Door::SplineComposite)
                         && !geom_brep::curve_face::window_at_an_end(
                             &geom_brep::curve_pair::Span::new(&edge.carrier, (edge.t0, edge.t1)),
                             w,
