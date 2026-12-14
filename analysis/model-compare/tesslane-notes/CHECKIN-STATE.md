@@ -1280,3 +1280,6 @@ PR 7044, 7051, 7043, 7049, 7046, 7054, 7041, 7096, 7485, 7498, 7517. Tally: impl
 - Lane re-ordered 23:27Z: (1) clearance trace + run + the 100 runs and ci under it; (2) x100 on-point line; (3) count of angle-holding edges; (4) near-threshold slivers.
 - ALL FOUR originally held items are in. PR to Ev now waits on: the clearance run (decides one bracket + four words in the clearance bullet), the designers' yes on 35, the count of angle-holding edges (the one result that could reopen scope, per B).
 - PR 9299: head a5b5a3c569 (23:23Z; run in progress); lane still in the fix pass; five late additions sent 23:25Z.
+- 23:29Z: A yes to all four points of addendum 35 (ev12/A-add35-2329Z.md). Waiting on B and the lane's clearance run.
+- 23:29Z: B yes to addendum 35 with two wordings + a pointer (ev12/B-add35-2329Z.md); addendum 36 (257e28ffd9) to both for yes on three wordings. For Ev v7 built with them (ev12/JOINT-ForEv-v7-2330Z.md), pending yes. Next addendum = 37. Unit's list +: runs join faces that LAY A LATTICE, read from the lane, never a list of kinds.
+- 23:30Z: addendum 36 answered (A corrected point 2 on a fact; B 'up to'); addendum 37 (bd2d31f2e3) one sentence to both; For Ev v7 updated with it. Next addendum = 38.
