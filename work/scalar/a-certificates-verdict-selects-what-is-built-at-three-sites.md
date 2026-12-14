@@ -2,11 +2,14 @@
 id: a-certificates-verdict-selects-what-is-built-at-three-sites
 kind: issue
 title: A certificate's pass or fail selects what is built at three sites, so a scalar that does not certify builds a different body
-status: open
+status: closed
 opened: 2026-11-25
+closed: 2026-12-14
 priority: P1
 cost: M
 parent: from-computed-claims-a-zero-tangent-at-a-dual
+pr: 9170
+branch: scalar/a-pick-decides-what-is-built
 ---
 
 
@@ -76,3 +79,7 @@ rowless, not refused, so a dual's body never holds a different row,
 it holds none there. Whether that refusal should name
 the measured step rather than the general lane is the only residue,
 and is naming, not construction.
+
+## Closed
+
+PR 9170 (2026-12-14). At site 1, the arc rim the pick shows is the construction, and its certificate's refusal is a finding: `nurbs_iso_derive` no longer sends a refused rim to the general lane. At site 2, `row_certifies`' `is_ok()` no longer decides topology. The boolean's spline pair and `seam_intersection` read the picked row through `picked_pcurve_of`, and the row's own certificate (`certify_side_row`, the shared row's description certificate) is the check; its refusal is `BooleanError::KnownRowUncertified`, classed by its payload at the boolean's reading. Site 3 needed no change (above). Its one residue, naming, is `a-duals-skipped-measured-step-refuses-as-the-general-lane` (P4). The site mint's own selection (`the-site-mint-clears-a-face-whose-derived-rows-do-not-certify`) was re-filed by this unit at P2 with `design: true`, with its `walk_cycle` arm, the sense-flip door and the lane's counts.
