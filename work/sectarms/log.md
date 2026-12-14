@@ -1144,3 +1144,16 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - **New stop:** the whole door then stops at `Pinched { ssi_tube_transversality }`, which is untraced.
 - Waiting for A before any reconciliation; nothing shown across lanes.
 - **PR 8958:** because B's route would delete the survivor cap, I told its fix pass to skip the bounded arrival-order attempt and take the fallback (file, pin, state the limit).
+
+## 2026-12-14 ~05:00Z — PR 8993 merged; join's last layer dispatched
+
+- **The 8993 fix pass is back at head `7608289f87`.** It addressed every ruling.
+  - m2's 20× bracket: the flux is taken about each shell's first stored vertex, 2 from the wall with the prism first and 0.1 or 0.05 with the ball first, so not a defect.
+  - `clears_plane` removed.
+  - m3 filed as `a-closed-conic-at-a-germ-site-read-off-a-spline-face-has-no-row` (P2).
+  - The rim-ball item closed, and GREEN's matching pin item closed too.
+- **Two hosted reds, both main's and both held by open GREEN items:**
+  - slow set: `offer_rows::every_withdrawn_tolerance_stays_withdrawn`, red with the same message on main's nightly;
+  - demos: tour wall 1, reproduced with `slit.rs` put back to main's version.
+- **Merged** as `76f6484f93` over the inherited reds; unsubscribed.
+- **The join unit's last layer** (retire `GermLane::PlaneWall`/`WallPlane` for a NURBS wall): an Opus lane is dispatched with brief `lane-join2.md`, on branch `sectarms/join-retire-plane-wall`. The 1e-12 row still waits on PR 7537.
