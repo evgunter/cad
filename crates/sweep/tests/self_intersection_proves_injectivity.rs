@@ -538,7 +538,9 @@ fn a_370_degree_flat_ribbon_reads_violated() {
 
 /// **The carvetail loft**: two pentagons at `z = 0` and `z = 1`,
 /// lofted at `v_degree = 1`; joint 1 turns +170° in one section and
-/// −170° in the other.
+/// −170° in the other, so the ruled edges at its joints turn from convex
+/// to concave along their length and tier 3 refuses the body
+/// (`MixedDihedral`). It is asked on [`carved`]'s fixture facts.
 fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let pent = |pts: [(f64, f64); 5]| {
         lifted(&[ProfileLoop::polygon(
@@ -564,6 +566,13 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
     sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
         .expect("the carvetail lofts")
+}
+
+/// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
+/// it first for a ruled edge whose dihedral changes sign along it, the
+/// fold the body is built to hold.
+fn carved<T: Scalar>(lofted: &sweep::Lofted<T, Body<T>>) -> topo::Geometric<'_, T> {
+    sheet(&lofted.body, "MixedDihedral")
 }
 
 /// **The carvetail fold reads `Violated`, its witness at `v ≈ ½`.** In
@@ -599,12 +608,12 @@ fn the_carvetail_fold_reads_violated_at_its_middle_station() {
         (lofted, walls)
     }
     let (lofted, walls) = fold::<f64>();
-    let report = injective(&lofted.body, Some(walls.clone()), BUDGET);
+    let report = injective_on(&carved(&lofted), Some(walls.clone()), BUDGET);
     let (twin, twin_walls) = fold::<Interval>();
     same_class(
         "the fold",
         &report,
-        &injective(&twin.body, Some(twin_walls), BUDGET),
+        &injective_on(&carved(&twin), Some(twin_walls), BUDGET),
     );
     println!("[selfx] fold: {:?} {:?}", report.verdict, report.receipt);
     let BoundVerdict::Violated(w) = report.verdict else {
@@ -3168,15 +3177,16 @@ fn a_closed_spine_reads_violated_top_against_bottom() {
 
 /// **The carvetail loft reads `Violated` over the whole body**: the fold
 /// of [`the_carvetail_fold_reads_violated_at_its_middle_station`], every
-/// face asked. Wall 0 crosses wall 3.
+/// face asked on [`carved`]'s fixture facts. Wall 0 crosses wall 3.
 #[test]
 fn the_carvetail_loft_reads_violated_over_every_face() {
     let lofted = carvetail::<f64>();
-    let report = decided_at_both(
+    let twin = carvetail::<Interval>();
+    let report = injective_on(&carved(&lofted), None, BUDGET);
+    same_class(
         "the carvetail loft",
-        &lofted,
-        &carvetail::<Interval>(),
-        BUDGET,
+        &report,
+        &injective_on(&carved(&twin), None, BUDGET),
     );
     let BoundVerdict::Violated(w) = report.verdict else {
         panic!("the carvetail loft crosses itself: {:?}", report.verdict)

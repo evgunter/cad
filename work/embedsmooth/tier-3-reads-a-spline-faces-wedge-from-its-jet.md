@@ -2,7 +2,7 @@
 id: tier-3-reads-a-spline-faces-wedge-from-its-jet
 kind: issue
 title: Tier 3 reads a spline face's wedge and κ_rel from its parametric jet, retiring check 4's and rim_wedge's by-kind exemption (Ev, PR 9191)
-status: dispatched
+status: review
 opened: 2026-12-14
 priority: P1
 cost: H
@@ -70,18 +70,26 @@ escalates"), lamina or mixed edge refuses at rest.
   verbs, topo and geom-brep, each run cut at 58 minutes) classes Crease,
   Seam or End; the only in-band readings were rowless or corrupt test
   walls (now read on their derived pcurve where one derives).
-- Stopped before the PR: a later focused run reds lofts the loft door
-  pins as building. `pinned_corners_at_the_loft_door` (the tilted D, the
-  tilted circle elbow, the tight-bend tube, the elbow's spellings) and
-  `degree1_loft_slabs::an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two`
-  refuse `MixedDihedral`; the tilted D's bottom arc edge is read off the
-  wall's jet turning from convex to concave where its rulings cross the
-  cap's plane (probed: the stored rows land on the carrier to 5e-16).
-  `shell_general_door`'s spline-capped box restates its cap edges with
-  another description, and the carvetail loft now refuses at tier 3
-  before injectivity is asked. Whether these are D1's mixed refusal
-  (the loft door then has to refuse them first) or a misreading is the
-  orchestrator's call before this row goes on.
+- Lofts that turn a ruled edge from convex to concave along its length
+  now refuse at rest `MixedDihedral` (D1). The probe for each takes the
+  sign of `(n₊ × n₋)·τ̂` along the seam, and that sign genuinely
+  changes:
+  - the tilted D's bottom arc, +1.0 → −0.17;
+  - the tight-bend tube's middle creases, −0.54 → 0 → +0.54;
+  - the circle elbow's rim arc, +0.41 → −0.27 → +0.81;
+  - the non-uniform degree-2 arc's sub-wall seams, +0.71 → −0.17 → +0.50.
+
+  Their rows in `pinned_corners_at_the_loft_door` and
+  `degree1_loft_slabs` re-pin that refusal, each with a probe note. The
+  carvetail loft is built to fold, so its two injectivity rows are asked
+  on fixture facts after asserting tier 3 refuses it `MixedDihedral`
+  first.
+- `shell_general_door`'s two spline-capped-box rows and the slow
+  `a_stated_wrong_general_row_keeps_its_term_at_f64` red identically on
+  origin/main (`green/main-red-a-spline-capped-boxs-shell-door-rows-red-again-on-e9e7d098f`,
+  `green/main-the-stated-wrong-general-rows-cost-five-minutes-each`).
 - Filed: `a-spline-faces-smooth-edge-walk-carries-no-drift-bound` (P3),
   `a-spline-face-at-a-shared-rim-is-read-only-off-one-closed-edge-riding-it`
-  (P3).
+  (P3),
+  `carverest/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam`
+  (P1).
