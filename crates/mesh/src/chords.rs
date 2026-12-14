@@ -188,6 +188,66 @@ pub(crate) fn compute_chords(
         params.insert(ek, ts);
         holders.insert(ek, edge_holders(body, ek)?);
     }
+    if std::env::var_os("LANE_RIMUNION").is_some() {
+        // LANE SCRATCH: each rim (a circle of radius 1 about y at y = ±h)
+        // takes the other rim's chord azimuths.
+        let az = |p: geom_core::Point3<f64>| p.z.atan2(p.x);
+        let mut rim_edges: Vec<(EdgeKey, f64)> = Vec::new();
+        for (ek, _) in body.edges() {
+            let curve = crate::boundary::edge_curve(body, ek)?;
+            let (t0, t1) = curve.params();
+            let pts: Vec<_> = (0..=8).map(|i| curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 8.0)).collect();
+            let y = pts[0].y;
+            if y.abs() > 1e-6 && pts.iter().all(|p| ((p.x * p.x + p.z * p.z).sqrt() - 1.0).abs() < 1e-9 && (p.y - y).abs() < 1e-12) {
+                rim_edges.push((ek, y));
+            }
+        }
+        let mut azs: Vec<(f64, f64)> = Vec::new(); // (y, azimuth)
+        for &(ek, y) in &rim_edges {
+            for &id in &chords[&ek] {
+                azs.push((y, az(positions[id as usize])));
+            }
+        }
+        for &(ek, y) in &rim_edges {
+            let curve = crate::boundary::edge_curve(body, ek)?;
+            let ts = params[&ek].clone();
+            let (t0, t1) = (ts[0], ts[ts.len() - 1]);
+            let a0 = az(curve.carrier().eval(t0));
+            let eps = 1e-6 * (t1 - t0);
+            let mut sgn = az(curve.carrier().eval(t0 + eps)) - a0;
+            if sgn.abs() > 1.0 { sgn -= sgn.signum() * std::f64::consts::TAU; }
+            let s = sgn / eps;
+            let mut new_ts: Vec<f64> = Vec::new();
+            for &(oy, phi) in &azs {
+                if (oy - y).abs() < 1e-12 { continue; }
+                let mut d = (phi - a0) / s;
+                let span = std::f64::consts::TAU / s.abs();
+                while d <= 0.0 { d += span; }
+                while d > span { d -= span; }
+                let t = t0 + d;
+                if t > t0 + 1e-9 * (t1 - t0).abs() && t < t1 - 1e-9 * (t1 - t0).abs()
+                    && ts.iter().all(|&x| (x - t).abs() > 1e-9) && new_ts.iter().all(|&x: &f64| (x - t).abs() > 1e-9) {
+                    new_ts.push(t);
+                }
+            }
+            if new_ts.is_empty() { continue; }
+            let ids = &chords[&ek];
+            let mut merged: Vec<(f64, u32)> = ts.iter().copied().zip(ids.iter().copied()).collect();
+            for t in new_ts {
+                #[allow(clippy::cast_possible_truncation)]
+                let id = positions.len() as u32;
+                positions.push(curve.carrier().eval(t));
+                merged.push((t, id));
+            }
+            merged.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if std::env::var_os("LANE_DUMP").is_some() {
+                eprintln!("RIMUNION edge {ek:?} y {y:+.3}: before {:?}", ts.iter().map(|&t| az(curve.carrier().eval(t)).to_degrees()).map(|a| format!("{a:.3}")).collect::<Vec<_>>());
+                eprintln!("RIMUNION edge {ek:?} y {y:+.3}: after  {:?}", merged.iter().map(|&(t, _)| az(curve.carrier().eval(t)).to_degrees()).map(|a| format!("{a:.3}")).collect::<Vec<_>>());
+            }
+            params.insert(ek, merged.iter().map(|m| m.0).collect());
+            chords.insert(ek, merged.iter().map(|m| m.1).collect());
+        }
+    }
     Ok(ChordPass {
         ids: chords,
         params,

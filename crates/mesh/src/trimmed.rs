@@ -782,7 +782,7 @@ pub(crate) fn tessellate_trimmed(
             let mut cols: Vec<f64> = polygon
                 .points
                 .iter()
-                .filter(|p| (p.1 == v0 || p.1 == v1) && p.0 > u0 && p.0 < u1)
+                .filter(|p| { let which = std::env::var("LANE_ONEDIV").unwrap_or_default(); (match which.as_str() { "v0" => p.1 == v0, "v1" => p.1 == v1, _ => p.1 == v0 || p.1 == v1 }) && p.0 > u0 && p.0 < u1 })
                 .map(|p| p.0)
                 .collect();
             cols.sort_by(f64::total_cmp);
