@@ -330,17 +330,17 @@ impl Azimuth<geom_core::Interval> {
 
 impl<T: Decide> Azimuth<T> {
     /// **Whether the direction has no angle to read**, the one rule
-    /// [`Self::near`] reads: a point direction whose components are both
-    /// exactly zero (any other has an angle, however small its length,
-    /// one whose squares underflow included), or an enclosure whose
-    /// length is not held apart from zero, which may hold a direction of
-    /// any angle.
+    /// [`Self::near`], [`Self::principal_in`] and their kin read: neither
+    /// component is held apart from zero (`geom_core::structure_nonzero`
+    /// of each). At a point scalar that is both components exactly zero,
+    /// so any other point direction has an angle, however small its
+    /// length; at an enclosure, a box that reaches zero in both, which
+    /// may hold a direction of any angle. No square is formed, so a
+    /// zero-width box agrees with its point at every scale, underflow
+    /// included.
     #[must_use]
     pub fn is_undirected(self) -> bool {
-        match (self.y.point_value(), self.x.point_value()) {
-            (Some(y), Some(x)) => y == 0.0 && x == 0.0,
-            _ => !geom_core::structure_nonzero(self.length()),
-        }
+        !geom_core::structure_nonzero(self.y) && !geom_core::structure_nonzero(self.x)
     }
 
     /// The principal angle in the angle window ([`Window::Angle`],
@@ -442,7 +442,7 @@ impl<T: Decide> Azimuth<T> {
         {
             return T::from_f64(f64::NAN);
         }
-        if !geom_core::structure_nonzero(self.length()) {
+        if self.is_undirected() {
             return T::zero();
         }
         match window {

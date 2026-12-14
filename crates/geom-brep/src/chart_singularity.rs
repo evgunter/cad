@@ -128,6 +128,11 @@ pub const LOOP_SIDE: SizedDecision = SizedDecision {
 pub const SPLINE_SIDE_RECOURSE: &str = "Recourse: make the collapsed side's point a vertex of \
     the face, or trim the face clear of it";
 
+/// The one ending of [`Undecided::EveryPoint`]: the point lies within
+/// the band of every point of a circle edge whose vertices stand off it.
+pub const EVERY_POINT_RECOURSE: &str = "Recourse: put the edge's vertices on its circle, or \
+    make the point a vertex of the face";
+
 /// Which singular point of its chart a point is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Singularity {
@@ -429,7 +434,9 @@ impl<T> Unread<T> {
 /// could not place on its boundary or a side of it, and tier 3 one
 /// [`place_on_boundary`] or the face's point-in-face door could not, and
 /// the one ending each refusal carries ([`Undecided::recourse`]). The
-/// exempt readings ([`Unread::Carrier`], [`Unread::Loop`]) are not one.
+/// exempt readings ([`Unread::Carrier`], [`Unread::Loop`]) are not one;
+/// [`Unread::EveryPoint`] is, so no reading that refuses to name a place
+/// passes validation silently.
 /// Not on a curated `pncad` list, argued at [`SideUnread`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Undecided {
@@ -440,6 +447,10 @@ pub enum Undecided {
     /// A spline net's collapsed side off the face's boundary, whose side
     /// no reading through a spline chart states yet ([`Unread::SplineSide`]).
     SplineSide,
+    /// Every point of a circle edge is within the band of it, at no
+    /// vertex ([`Unread::EveryPoint`]): it lies on that edge at no one
+    /// place, the edge's vertices off its circle.
+    EveryPoint,
 }
 
 impl Undecided {
@@ -450,7 +461,8 @@ impl Undecided {
             Unread::Boundary { cause, .. } => Some(Self::Boundary(*cause)),
             Unread::Side { why, .. } => Some(Self::Side(*why)),
             Unread::SplineSide => Some(Self::SplineSide),
-            Unread::Carrier { .. } | Unread::Loop { .. } | Unread::EveryPoint { .. } => None,
+            Unread::EveryPoint { .. } => Some(Self::EveryPoint),
+            Unread::Carrier { .. } | Unread::Loop { .. } => None,
         }
     }
 
@@ -460,7 +472,7 @@ impl Undecided {
     pub fn cause(&self) -> Option<&Indeterminate> {
         match self {
             Self::Boundary(cause) | Self::Side(SideUnread::Banded(cause)) => Some(cause),
-            Self::Side(SideUnread::Straddle) | Self::SplineSide => None,
+            Self::Side(SideUnread::Straddle) | Self::SplineSide | Self::EveryPoint => None,
         }
     }
 
@@ -487,6 +499,7 @@ impl Undecided {
             }
             Self::Side(SideUnread::Straddle) => End::Sized(LOOP_SIDE, RefusedArm::Straddle),
             Self::SplineSide => End::Text(SPLINE_SIDE_RECOURSE.into(), Ok(Refusal::Limit)),
+            Self::EveryPoint => End::Text(EVERY_POINT_RECOURSE.into(), Ok(Refusal::Unsettled)),
         }
     }
 }
@@ -1713,6 +1726,17 @@ mod refusal_rows {
         }
     }
 
+    /// **A point within the band of every point of an edge is unsettled and
+    /// undecided, never exempt**: it ranks as a reading a finer band can
+    /// settle, and tier 3 reports it rather than passing it.
+    #[test]
+    fn every_point_of_an_edge_is_unsettled_and_undecided() {
+        use super::Undecided;
+        let why = Unread::<f64>::EveryPoint { r#loop: 0, edge: 0 };
+        assert_eq!(why.refusal(), Refusal::Unsettled);
+        assert_eq!(Undecided::of(&why), Some(Undecided::EveryPoint));
+    }
+
     /// **Each reading's refusal**: a margin is ranked by itself, a
     /// straddle and a walk that does not read are limits, and a sampled
     /// edge that does not settle is unsettled (it moves with the band and
@@ -1936,7 +1960,9 @@ mod axis_rows {
     /// point is `centre + 4·axis` as doubles compute it, which stands
     /// about `1e-16` off the axis. At `f64` that offset has an angle, so
     /// the reading takes a foot and reads its end gaps; on the zero-width
-    /// box it reaches the axis and is read on its one distance. Both are
+    /// box it reaches the axis and is read on its one distance; where the
+    /// noise angle falls outside the arc, `f64` reads Off by an end gap
+    /// with no distance read at all. Both are
     /// off (a structure decision read off the value at a point scalar and
     /// certified at an enclosure, so the two lanes' records part at the
     /// rounding shell of a direction).
@@ -1947,7 +1973,7 @@ mod axis_rows {
         for o in [0.0, 1e3, 1e6] {
             let centre = Point3::new(o, -o, o);
             let x = centre + axis * 4.0;
-            for arc in [(0.5, 2.0), (-1.0, 4.0)] {
+            for arc in [(0.5, 2.0), (-1.0, 4.0), (2.5, 4.0)] {
                 let (e, ei) = arcs((centre, axis, u_ref), 3.0, arc);
                 assert_eq!(read(&e, x).0, "off", "{o:e} {arc:?}: off at f64");
                 assert_eq!(
@@ -1957,6 +1983,18 @@ mod axis_rows {
                 );
             }
         }
+        // At the origin, f64 names the noise angle `π/2`, outside
+        // `(2.5, 4)`: its end gap reads Off with no distance read, while
+        // the box reads the one distance. The answer is alike.
+        let (e, _) = arcs((Point3::new(0.0, 0.0, 0.0), axis, u_ref), 3.0, (2.5, 4.0));
+        let (answer, record) = read(&e, Point3::new(0.0, 0.0, 0.0) + axis * 4.0);
+        assert_eq!(answer, "off", "off by its end gap at f64");
+        assert!(
+            !record
+                .iter()
+                .any(|(p, _)| *p == "chart_singularity_on_boundary"),
+            "no distance read at f64: {record:?}"
+        );
     }
 
     /// **A circle within the band of a point on its axis, whose vertex

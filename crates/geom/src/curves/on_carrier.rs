@@ -53,7 +53,7 @@
 //! is nearest: a foot's parameter is chosen (an enclosure's middle, the
 //! seed at a point scalar) and its gap read there, `Foot::nearest` is
 //! `None`, and [`Curve3::nearest`] answers [`Nearest::Every`] with the
-//! point's one distance, naming no parameter. On an ellipse, a
+//! point's distance from the circle, naming no parameter. On an ellipse, a
 //! spiric oval and a spline it is a polished stationary point, which may
 //! be a far branch's (a spline's hairpin, or a seed on the wrong side): a
 //! reading that rests on the foot being nearest — that the point lies off
@@ -286,11 +286,13 @@ pub enum Nearest<T> {
     At(T),
     /// Every point of the circle is equally near the point: its computed
     /// direction about the centre has no angle to read
-    /// ([`crate::Azimuth::is_undirected`]). `clearance` is the point's
-    /// distance from the circle ([`Curve3::clearance`]): every point's
-    /// distance at a point scalar, and at an enclosure reaching the axis
-    /// a lower bound on each member's distance from each point of the
-    /// circle, which may exceed it by the box's width.
+    /// ([`crate::Azimuth::is_undirected`]). `clearance` is
+    /// [`Curve3::clearance`], the point's distance from the whole circle,
+    /// a one-sided bound: no point of the circle is nearer than it. At a
+    /// point scalar on the axis every point is at that distance; at an
+    /// enclosure reaching the axis it is a lower bound on each member's
+    /// distance from each point of the circle, which a member's distance
+    /// from a given point can exceed. It decides Off, never On.
     Every {
         /// The point's distance from the whole circle.
         clearance: T,
@@ -542,9 +544,9 @@ impl<T: Decide> Curve3<T> {
     /// - a circle: the angle of `q` about the centre read near `near`
     ///   ([`crate::Azimuth::near`]), or [`Nearest::Every`] where that
     ///   direction has no angle to read ([`crate::Azimuth::is_undirected`],
-    ///   the one rule `near` reads: the computed in-plane offset has both
-    ///   components exactly zero at a point scalar, or a length not held
-    ///   apart from zero at an enclosure). No parameter is named there,
+    ///   the one rule `near` reads: neither component of the computed
+    ///   in-plane offset is held apart from zero, exactly zero at a point
+    ///   scalar, reaching zero at an enclosure). No parameter is named there,
     ///   at any scalar, as [`Foot::nearest`] names none;
     /// - every other kind: [`Nearest::Unread`].
     pub fn nearest(&self, q: Point3<T>, near: T) -> Nearest<T> {
