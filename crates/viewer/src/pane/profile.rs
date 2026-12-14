@@ -1375,7 +1375,7 @@ impl StepRow {
 pub(crate) fn step_rows_ui(
     ui: &mut egui::Ui,
     (salt, within): (&str, Option<[[f64; 2]; 2]>),
-    (tol, whole): (Tol, usize),
+    (tol, whole): (Tol, WholeBuilds),
     args: &mut dyn ArgDoors,
     steps: &mut [StepRow],
     rows: &mut RowsFocus,
@@ -1432,23 +1432,24 @@ pub(crate) fn step_rows_ui(
     // counted: the whole path, or the rows before one shown as written
     // ([`move_refused`]).
     let judged_rows = &listed[..written_at];
-    let (built, cap): (Built, usize) = if written_at == steps.len() {
-        (sketch::replayable_prefix, usize::MAX)
+    // The rows before a written one cannot see what the rows from it on
+    // decide; the whole path, as its landed run says, can. The whole
+    // path's own count needs no cap.
+    let (built, whole): (Built, Option<WholeBuilds>) = if written_at == steps.len() {
+        (sketch::replayable_prefix, None)
     } else {
-        // The rows before a written one cannot see what the rows from
-        // it on decide; the whole path, as its landed run says, can.
-        (sketch::open_prefix, whole)
+        (sketch::open_prefix, Some(whole))
     };
     // What the list builds, replayed once and only when a move is asked
     // about (a menu open, a drag live).
     let prefix_now = std::cell::OnceCell::new();
     let move_refusal = |from: usize, to: usize| -> Option<String> {
         let now = *prefix_now.get_or_init(|| {
-            built(
+            let open = built(
                 &judged_rows.iter().flatten().copied().collect::<Vec<_>>(),
                 tol,
-            )
-            .min(cap)
+            );
+            whole.map_or(open, |whole| whole.capping(open))
         });
         move_refused(judged_rows, (from, to), (now, built), tol)
     };
@@ -1786,42 +1787,76 @@ pub(crate) struct RowsFocus {
     pub(crate) lit: Option<usize>,
 }
 
-/// **How many of loop `loop_`'s steps the whole path builds, as the
-/// landed run says** — read off its evaluation, with no replay of its
-/// own: all of them where the profile has a value or the run refused a
-/// later loop, the refused step where it refused this one
-/// (`NodeErrorKind::ProfileReplay`), and none where it cannot say (an
-/// earlier loop refused, or the profile failed for another cause).
+/// **What the whole path builds, as its landed run says** — the cap
+/// on what the rows before a written one count as built now
+/// ([`step_rows_ui`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum WholeBuilds {
+    /// The run cannot say: the draft is ahead of it, an earlier loop
+    /// refused, or the profile failed for another cause. Caps the count
+    /// at none, so no move before a written row is greyed.
+    CannotSay,
+    /// Every step: the profile has a value, or a later loop refused.
+    All,
+    /// The steps before the one the run refused in this loop.
+    Before(usize),
+}
+
+impl WholeBuilds {
+    /// `open`, the open count of the rows before a written one, capped
+    /// by what the whole path builds.
+    fn capping(self, open: usize) -> usize {
+        match self {
+            Self::CannotSay => 0,
+            Self::All => open,
+            Self::Before(step) => open.min(step),
+        }
+    }
+}
+
+/// **What loop `loop_` of the whole path builds, as the landed run
+/// says** ([`WholeBuilds`]) — read off its evaluation, with no replay
+/// of its own: every step where the profile has a value or the run
+/// refused a later loop, the steps before the refused one where it
+/// refused this one (`NodeErrorKind::ProfileReplay`; a chain's written
+/// step lowers to one kernel step, so that step is the row's place),
+/// and nothing it can say where an earlier loop refused or the profile
+/// failed for another cause.
 ///
 /// The run answers the draft only while the draft holds what the
 /// document does and that document's run has landed. While the draft is
-/// `ahead` of it (an edit not yet landed, a run owed), it says none: a
-/// cap that greys no move a row shown as written could make, which the
-/// draft's own refusal then speaks for. So it is never more than the
-/// whole path builds.
-fn landed_builds(session: &DocSession, edit: &ProfileEdit, loop_: usize, ahead: bool) -> usize {
+/// `ahead` of it (an edit not yet landed, a run owed), it cannot say,
+/// which greys no move a row shown as written could make; the draft's
+/// own refusal then speaks for it. So it never says more is built than
+/// the whole path builds.
+fn landed_builds(
+    session: &DocSession,
+    edit: &ProfileEdit,
+    loop_: usize,
+    ahead: bool,
+) -> WholeBuilds {
     use pncad::document::NodeErrorKind;
     if ahead {
-        return 0;
+        return WholeBuilds::CannotSay;
     }
     let Some(run) = session.evaluation() else {
-        return 0;
+        return WholeBuilds::CannotSay;
     };
     if run.built(edit.node).is_ok() {
-        return usize::MAX;
+        return WholeBuilds::All;
     }
     match run.node_error(edit.node) {
         Some(error) if error.node == edit.node => match &error.kind {
             NodeErrorKind::ProfileReplay {
                 loop_: at, error, ..
             } => match usize::try_from(*at).map(|at| at.cmp(&loop_)) {
-                Ok(core::cmp::Ordering::Equal) => error.step(),
-                Ok(core::cmp::Ordering::Greater) => usize::MAX,
-                Ok(core::cmp::Ordering::Less) | Err(_) => 0,
+                Ok(core::cmp::Ordering::Equal) => WholeBuilds::Before(error.step()),
+                Ok(core::cmp::Ordering::Greater) => WholeBuilds::All,
+                Ok(core::cmp::Ordering::Less) | Err(_) => WholeBuilds::CannotSay,
             },
-            _ => 0,
+            _ => WholeBuilds::CannotSay,
         },
-        _ => 0,
+        _ => WholeBuilds::CannotSay,
     }
 }
 
@@ -1972,7 +2007,7 @@ mod tests {
             let _ = super::step_rows_ui(
                 ui,
                 ("held", None),
-                (pncad::geom_core::Tol::witness(), usize::MAX),
+                (pncad::geom_core::Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(crate::props::Notation::CANONICAL),
                 &mut rows,
                 &mut focus,
@@ -2000,7 +2035,7 @@ mod tests {
         let edit = super::step_rows_ui(
             ui,
             (salt, None),
-            (tol, usize::MAX),
+            (tol, super::WholeBuilds::All),
             args,
             &mut rows,
             &mut super::RowsFocus::default(),
@@ -2246,7 +2281,7 @@ mod tests {
             let _hovered_only = super::step_rows_ui(
                 ui,
                 ("probe", None),
-                (Tol::witness(), usize::MAX),
+                (Tol::witness(), super::WholeBuilds::All),
                 &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                 &mut rows,
                 &mut super::RowsFocus::default(),
@@ -2398,7 +2433,7 @@ mod tests {
                 edits.extend(super::step_rows_ui(
                     ui,
                     ("probe", None),
-                    (Tol::witness(), usize::MAX),
+                    (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
                     &mut super::RowsFocus::default(),
@@ -5516,7 +5551,7 @@ mod tests {
                 let _hovered_only = super::step_rows_ui(
                     ui,
                     ("probe", None),
-                    (Tol::witness(), usize::MAX),
+                    (Tol::witness(), super::WholeBuilds::All),
                     &mut crate::widgets::WrittenIn(Notation::CANONICAL),
                     &mut rows,
                     &mut super::RowsFocus::default(),

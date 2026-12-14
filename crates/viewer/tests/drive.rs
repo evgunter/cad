@@ -691,7 +691,7 @@ mod inspector_holds {
         );
     }
 
-    /// **delta-6 review (claim 5): the re-rested hold drive can go
+    /// **the re-rested hold drive can go
     /// red.** [`a_refusal_in_a_profile_row_moves_no_control_under_the_pointer`]
     /// checks only that `Clear` stays put and that `zz` stands; it
     /// passes as well if no sentence ever arrives between the row and
@@ -701,7 +701,7 @@ mod inspector_holds {
     /// arrives between them — and once with the pointer on `Clear`,
     /// where it must not.
     #[test]
-    fn reviewer6_the_profile_row_refusal_arrives_above_clear_and_is_held_only_under_the_pointer() {
+    fn the_profile_row_refusal_arrives_above_clear_and_is_held_only_under_the_pointer() {
         let shift = |rest_on: &str| -> f32 {
             let mut d = empty("rev6-hold-profile", egui::vec2(1400.0, 900.0));
             profile_with(&mut d, "Add rectangle loop");

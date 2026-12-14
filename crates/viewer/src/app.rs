@@ -19135,11 +19135,8 @@ mod properties_pane_tests {
         for nth in [3, 2] {
             let range = through(nth, &[crate::widgets::RANGE_DOOR]);
             assert!(
-                range.iter().any(|run| run.contains("target x"))
-                    && range
-                        .iter()
-                        .any(|run| run == "stop" || run.contains("checked")),
-                "row {nth}'s range… opens its prover line and its stop: {range:?}"
+                range.iter().any(|run| run.contains("target x")),
+                "row {nth}'s range… opens its prover line: {range:?}"
             );
             let name = through(nth, &[crate::widgets::NAME_DOOR]);
             assert!(
@@ -19152,6 +19149,34 @@ mod properties_pane_tests {
                 "row {nth}'s unit opens the units it can be written in: {unit:?}"
             );
         }
+        // The written row's prover does not finish at once: on the frame
+        // after `range…` is clicked its stop is drawn, and clicked it
+        // ends the proving.
+        let mut driven = fresh();
+        let painted = driven.quiet();
+        let handle = painted
+            .iter()
+            .filter(|(run, _)| run == crate::app::GLYPH_HANDLE)
+            .nth(2)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("handle 2: {painted:?}"));
+        driven.click_at(handle);
+        let painted = driven.quiet();
+        let range = Driven::only(&painted, crate::widgets::RANGE_DOOR);
+        driven.click_at(range);
+        let proving = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        let stop = proving
+            .iter()
+            .find(|(run, _)| run == "stop")
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("row 2's range… draws its stop while proving: {proving:?}"));
+        driven.click_at(stop);
+        let stopped = runs(driven.quiet());
+        assert!(
+            !stopped.iter().any(|run| run == "stop")
+                && stopped.iter().any(|run| run.contains("stopped after")),
+            "row 2's stop, clicked, ends the proving where it stood: {stopped:?}"
+        );
     }
 
     /// **delta-5 review (claim 2): each door a row shown as written
@@ -19239,7 +19264,7 @@ mod properties_pane_tests {
         );
     }
 
-    /// **delta-6 review (claim 4): an offer can stand under a held
+    /// **an offer can stand under a held
     /// profile row.** The lane says no profile field produces an offer,
     /// so no driven test exercises the `("offers", node, slots)` block.
     /// But the slot door is the session's, not the editor's: a
@@ -19250,7 +19275,7 @@ mod properties_pane_tests {
     /// square runs (0,0) → (10,0) → (10,20) → (0,20) → start; row 3's
     /// y is set to 20 mm, the value row 2's y already holds.
     #[test]
-    fn reviewer6_a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
+    fn a_slot_set_through_the_session_opens_an_offer_under_the_held_row() {
         use pncad::document::StepArg;
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");

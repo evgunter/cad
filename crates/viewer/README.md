@@ -185,8 +185,10 @@ cannot see:
 - at or past where the rows before already stop;
 - at the last row before the written one, where its own geometric
   refusal is one the open replay cannot tell from one the written row
-  settles: in the delta review's corpus, 2 of 55,309 moves, each a `line
-  to` doubling straight back over the leg before it.
+  settles. Measured once, at `b6cc8740d`, over the corpus of
+  `reviewer5_every_let_through_before_a_written_row_is_a_disclosed_class`:
+  2 of 55,309 moves, each a `line to` doubling straight back over the
+  leg before it.
 
 Each step's number
 is drawn in the viewport at its own point; clicking a segment of the
