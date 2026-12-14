@@ -1498,3 +1498,15 @@ The single full review of `65505b6f8` read APPROVE-WITH-FIXES, with no MAJOR, fi
 
 - Ev merged the CLAUDE.md paragraph (`996debbc9f0`) without a comment: ratified text states a principle, and a detail in it is the current means.
 - From here, every brief and every `[ev]` sentence this program writes follows it: the principle first, with each detail marked as its means. 9181's two sentences were already rewritten that way.
+
+### 2026-12-14 06:29Z — 9181: Ev asks what decision 2 was
+
+- Ev could not find decision 2 in the rewritten body, and asked why "yes" is recommended over "no" (comment 7689764472).
+- The answer (comment 7689805892), also added to the body:
+  - the original sentence, and the rejected wording beside it;
+  - the difference is one condition;
+  - "yes" keeps 8145's claim and outcome, needs nothing new built, and meanwhile does not answer on the wrong side;
+  - the case for "no", stated fairly;
+  - "yes" is the reversible one.
+- **Lesson for `[ev]` bodies:** when a body is rewritten around a narrower question, quote the decisions it replaces. Ev reads the PR across revisions, and text that vanishes loses the thread.
+- 9241's fix list went to its lane (`3f659f854cd`, 17 items), and both reviewers hold for a delta re-read. Its blind coding is running (byte 99).
