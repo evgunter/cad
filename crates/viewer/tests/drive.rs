@@ -934,7 +934,14 @@ mod pattern_member_pick {
             .click_at(to, egui::PointerButton::Primary, egui::Modifiers::NONE, 1)
             .expect("clicked");
         driver
-            .key(egui::Key::A, egui::Modifiers::CTRL)
+            .key(
+                egui::Key::A,
+                egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            )
             .expect("select all");
         driver.type_text(value).expect("typed");
         driver
@@ -970,16 +977,19 @@ mod pattern_member_pick {
             tol,
         )
         .expect("the app starts");
-        click(&mut driver, "Add feature");
+        click(&mut driver, "Add");
         click(&mut driver, "New profile");
         click(&mut driver, "Add rectangle loop");
-        click(&mut driver, "Extrude*");
+        click(&mut driver, "Extrude");
+        click(&mut driver, "Add");
         click(&mut driver, "New profile");
         click(&mut driver, "Add circle loop");
         field(&mut driver, "radius = ", 0, "1 mm");
         field(&mut driver, "x = ", 0, "-3 mm");
-        click(&mut driver, "Extrude*");
-        field(&mut driver, "= ", 0, "10 mm");
+        click(&mut driver, "Extrude");
+        // Extrude commits at once and selects the extrude: its distance
+        // row is the inspector's.
+        field(&mut driver, "distance", 0, "10 mm");
         click(&mut driver, "Zoom to fit");
 
         // Where the plate and the pin are drawn, found by clicking.
@@ -1002,7 +1012,7 @@ mod pattern_member_pick {
             .find(|hit| hit.2 != plate)
             .unwrap_or_else(|| panic!("the pin is drawn somewhere: {hits:?}"));
         let pin_at = (pin_at.0, pin_at.1);
-        click(&mut driver, "Combine bodies");
+        click(&mut driver, "Combine");
         click(&mut driver, "Pattern tool…");
         vclick(&mut driver, pin_at.0, pin_at.1);
         click(&mut driver, "Commit pattern");
@@ -1025,6 +1035,7 @@ mod pattern_member_pick {
             .iter()
             .find(|hit| hit.2 == pattern && hit.3 != 0)
             .unwrap_or_else(|| panic!("a member other than 0 is drawn: {hits:?}"));
+        click(&mut driver, "Combine");
         click(&mut driver, "Boolean tool…");
         click(&mut driver, "subtract");
         vclick(&mut driver, plate_at.0, plate_at.1);
